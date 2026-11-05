@@ -115,7 +115,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(background)
+            setBackgroundColor(this@MainActivity.background)
         }
 
         val header = LinearLayout(this).apply {
