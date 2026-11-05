@@ -7,21 +7,29 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Typeface
+import android.graphics.LinearGradient
+import android.graphics.Shader
+import android.graphics.Path
+import android.graphics.drawable.GradientDrawable
+import android.content.Context
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
-import android.content.Context
+import kotlin.math.sin
+import kotlin.math.cos
 
 class MainActivity : Activity() {
 
+    private lateinit var root: LinearLayout
     private lateinit var conversation: TextView
     private lateinit var input: EditText
-    private lateinit var orb: OrbView
-    private lateinit var status: TextView
 
     private var mode = "JARVIS"
     private var colorIndex = 0
+
+    private val history = StringBuilder()
 
     private val colors = intArrayOf(
         Color.rgb(35, 175, 255),
@@ -34,142 +42,103 @@ class MainActivity : Activity() {
     private val accent: Int
         get() = colors[colorIndex]
 
+    private val backgroundColor = Color.rgb(5, 10, 23)
+    private val panelColor = Color.rgb(13, 23, 42)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val prefs = getSharedPreferences("orion_settings", MODE_PRIVATE)
+        val prefs = getSharedPreferences(
+            "orion_settings",
+            MODE_PRIVATE
+        )
 
         mode = prefs.getString("interface", "JARVIS") ?: "JARVIS"
         colorIndex = prefs.getInt("color", 0)
 
+        history.append(
+            "ORION ULTIMATE\n\n" +
+            "Système initialisé.\n" +
+            "Bienvenue dans votre assistant personnel.\n\n" +
+            "Le moteur d'intelligence artificielle est en cours d'intégration."
+        )
+
         construireInterface()
     }
 
+    // =====================================================
+    // CONSTRUCTION GENERALE
+    // =====================================================
+
     private fun construireInterface() {
 
-        val root = LinearLayout(this).apply {
+        root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(20, 25, 20, 15)
-            setBackgroundColor(Color.rgb(5, 10, 23))
+            setPadding(dp(16), dp(15), dp(16), dp(12))
+            setBackgroundColor(backgroundColor)
         }
 
-        val header = TextView(this).apply {
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+        }
+
+        val title = TextView(this).apply {
             text = "ORION"
             textSize = 32f
-            gravity = Gravity.CENTER
             setTextColor(accent)
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            letterSpacing = 0.18f
         }
 
         val subtitle = TextView(this).apply {
             text = "ULTIMATE INTELLIGENCE SYSTEM"
-            textSize = 10f
-            gravity = Gravity.CENTER
-            setTextColor(Color.LTGRAY)
-        }
-
-        status = TextView(this).apply {
-            text = "● SYSTEME INITIALISE"
-            textSize = 11f
-            gravity = Gravity.CENTER
-            setTextColor(accent)
-            setPadding(0, 15, 0, 5)
-        }
-
-        orb = OrbView(this)
-        orb.mode = mode
-        orb.accent = accent
-
-        val modeTitle = TextView(this).apply {
-            text = "CHOISIR UNE INTERFACE"
-            textSize = 12f
+            textSize = 9f
             setTextColor(Color.LTGRAY)
             gravity = Gravity.CENTER
-            setPadding(0, 8, 0, 8)
+            letterSpacing = 0.15f
         }
 
-        val modes = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-
-        ajouterMode(modes, "JARVIS")
-        ajouterMode(modes, "FUTURISTE")
-        ajouterMode(modes, "MINIMALISTE")
-        ajouterMode(modes, "PERSONNALISE")
-
-        conversation = TextView(this).apply {
-            text = """
-                ORION ULTIMATE
-
-                Bonjour. Je suis ORION.
-
-                Mon interface est opérationnelle.
-                Mon moteur d'intelligence artificielle est encore en cours d'intégration.
-            """.trimIndent()
-
-            textSize = 14f
-            setTextColor(Color.WHITE)
-            setPadding(15, 20, 15, 20)
-        }
-
-        val scroll = ScrollView(this).apply {
-            addView(conversation)
-        }
-
-        input = EditText(this).apply {
-            hint = "Communiquer avec ORION..."
-            setHintTextColor(Color.GRAY)
-            setTextColor(Color.WHITE)
-            textSize = 15f
-            setSingleLine(true)
-        }
-
-        val send = Button(this).apply {
-            text = "ENVOYER"
-            setOnClickListener { envoyerMessage() }
-        }
-
-        val customize = Button(this).apply {
-            text = "CHANGER LA COULEUR"
-            setOnClickListener {
-                colorIndex = (colorIndex + 1) % colors.size
-                sauvegarder()
-                actualiserInterface()
-            }
-        }
-
-        root.addView(header)
-        root.addView(subtitle)
-        root.addView(status)
+        header.addView(title)
+        header.addView(subtitle)
 
         root.addView(
-            orb,
+            header,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
-                dp(205)
+                dp(58)
             )
         )
 
-        root.addView(modeTitle)
+        ajouterSeparateur()
 
-        val modeScroll = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(modes)
+        ajouterNavigation()
+
+        val content = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
         }
 
-        root.addView(modeScroll)
+        val contentLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        content.addView(contentLayout)
+
+        when (mode) {
+
+            "JARVIS" -> construireJarvis(contentLayout)
+
+            "FUTURISTE" -> construireFuturiste(contentLayout)
+
+            "MINIMALISTE" -> construireMinimaliste(contentLayout)
+
+            "PERSONNALISE" -> construirePersonnalise(contentLayout)
+        }
 
         root.addView(
-            customize,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        )
-
-        root.addView(
-            scroll,
+            content,
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 0,
@@ -177,67 +146,427 @@ class MainActivity : Activity() {
             )
         )
 
-        root.addView(input)
+        ajouterZoneConversation()
 
-        root.addView(
-            send,
-            LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
-        )
-
-        window.statusBarColor = Color.rgb(5, 10, 23)
-        window.navigationBarColor = Color.rgb(5, 10, 23)
+        window.statusBarColor = backgroundColor
+        window.navigationBarColor = backgroundColor
 
         setContentView(root)
     }
 
-    private fun ajouterMode(parent: LinearLayout, nom: String) {
+    // =====================================================
+    // NAVIGATION ENTRE LES INTERFACES
+    // =====================================================
 
-        val button = Button(this).apply {
-            text = when (nom) {
-                "JARVIS" -> "JARVIS"
-                "FUTURISTE" -> "FUTURISTE"
+    private fun ajouterNavigation() {
+
+        val navigation = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+
+        val modes = listOf(
+            "JARVIS",
+            "FUTURISTE",
+            "MINIMALISTE",
+            "PERSONNALISE"
+        )
+
+        modes.forEach { selected ->
+
+            val label = when (selected) {
+                "PERSONNALISE" -> "PERSO"
                 "MINIMALISTE" -> "MINIMAL"
-                else -> "PERSONNALISE"
+                else -> selected
             }
 
-            textSize = 9f
+            val button = TextView(this).apply {
 
-            setOnClickListener {
-                mode = nom
-                sauvegarder()
-                actualiserInterface()
+                text = label
+                textSize = 9f
+                gravity = Gravity.CENTER
+                setPadding(dp(9), dp(12), dp(9), dp(12))
+
+                setTextColor(
+                    if (mode == selected) accent
+                    else Color.LTGRAY
+                )
+
+                background = roundedBackground(
+                    if (mode == selected) panelColor
+                    else backgroundColor,
+                    if (mode == selected) accent
+                    else Color.TRANSPARENT
+                )
+
+                setOnClickListener {
+
+                    mode = selected
+                    sauvegarder()
+
+                    construireInterface()
+                }
             }
+
+            navigation.addView(
+                button,
+                LinearLayout.LayoutParams(
+                    0,
+                    dp(45),
+                    1f
+                ).apply {
+                    setMargins(dp(2), dp(5), dp(2), dp(5))
+                }
+            )
+        }
+
+        root.addView(navigation)
+    }
+
+    // =====================================================
+    // INTERFACE 1 : JARVIS
+    // =====================================================
+
+    private fun construireJarvis(parent: LinearLayout) {
+
+        ajouterTitreSection(
+            parent,
+            "J.A.R.V.I.S. INTERFACE",
+            "HOLOGRAPHIC COMMAND CENTER"
+        )
+
+        val status = creerTexte(
+            "● SYSTEM ONLINE     ● CORE ACTIVE",
+            10f,
+            accent
+        )
+
+        status.gravity = Gravity.CENTER
+
+        parent.addView(status)
+
+        val orb = HolographicOrb(this).apply {
+            accentColor = accent
+            style = "JARVIS"
         }
 
         parent.addView(
-            button,
+            orb,
             LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                dp(48)
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(280)
             )
+        )
+
+        ajouterSeparateurDans(parent)
+
+        ajouterTitreSection(
+            parent,
+            "SYSTEM MONITOR",
+            "LIVE INTERFACE STATUS"
+        )
+
+        val grid = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+
+        ajouterCarte(grid, "CORE", "ACTIVE", "PROCESSING")
+        ajouterCarte(grid, "NETWORK", "READY", "CONNECTIVITY")
+
+        parent.addView(grid)
+
+        val grid2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+
+        ajouterCarte(grid2, "INTERFACE", "ONLINE", "DISPLAY")
+        ajouterCarte(grid2, "ENGINE", "PENDING", "LOCAL AI")
+
+        parent.addView(grid2)
+
+        ajouterPanneau(
+            parent,
+            "COMMAND CENTER",
+            "ORION PERSONAL ASSISTANT\n\n" +
+            "Interface holographique activée.\n" +
+            "Moteur IA : intégration en cours."
         )
     }
 
-    private fun actualiserInterface() {
-        orb.mode = mode
-        orb.accent = accent
-        orb.invalidate()
+    // =====================================================
+    // INTERFACE 2 : FUTURISTE
+    // =====================================================
 
-        status.text = "● INTERFACE ACTIVE : $mode"
-        status.setTextColor(accent)
+    private fun construireFuturiste(parent: LinearLayout) {
+
+        ajouterTitreSection(
+            parent,
+            "FUTURISTIC CONTROL",
+            "ADVANCED SYSTEM DASHBOARD"
+        )
+
+        val orb = HolographicOrb(this).apply {
+            accentColor = accent
+            style = "FUTURISTE"
+        }
+
+        parent.addView(
+            orb,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(175)
+            )
+        )
+
+        ajouterPanneau(
+            parent,
+            "SYSTEM OVERVIEW",
+            "ORION CONTROL SYSTEM\n" +
+            "Interface : ACTIVE\n" +
+            "Local engine : NOT CONNECTED\n" +
+            "Network module : READY"
+        )
+
+        ajouterSeparateurDans(parent)
+
+        val row1 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+
+        ajouterCarte(row1, "PROCESSOR", "READY", "SYSTEM")
+        ajouterCarte(row1, "MEMORY", "READY", "STORAGE")
+
+        parent.addView(row1)
+
+        val row2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+
+        ajouterCarte(row2, "SECURITY", "READY", "PROTECTION")
+        ajouterCarte(row2, "NETWORK", "READY", "CONNECTION")
+
+        parent.addView(row2)
+
+        ajouterPanneau(
+            parent,
+            "TECHNICAL INFORMATION",
+            "ORION ULTIMATE\n" +
+            "Android application\n" +
+            "Interface version 1.0\n" +
+            "AI integration pending"
+        )
     }
 
-    private fun sauvegarder() {
-        getSharedPreferences(
-            "orion_settings",
-            MODE_PRIVATE
-        ).edit()
-            .putString("interface", mode)
-            .putInt("color", colorIndex)
-            .apply()
+    // =====================================================
+    // INTERFACE 3 : MINIMALISTE
+    // =====================================================
+
+    private fun construireMinimaliste(parent: LinearLayout) {
+
+        parent.addView(
+            creerTexte(
+                "Bonjour.",
+                29f,
+                Color.WHITE
+            ).apply {
+                typeface = Typeface.DEFAULT_BOLD
+                setPadding(0, dp(35), 0, dp(5))
+            }
+        )
+
+        parent.addView(
+            creerTexte(
+                "Je suis ORION, votre assistant personnel.",
+                14f,
+                Color.LTGRAY
+            )
+        )
+
+        val orb = HolographicOrb(this).apply {
+            accentColor = accent
+            style = "MINIMALISTE"
+        }
+
+        parent.addView(
+            orb,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(175)
+            )
+        )
+
+        ajouterPanneau(
+            parent,
+            "ETAT DU SYSTEME",
+            "Interface opérationnelle.\n" +
+            "Moteur IA : en intégration."
+        )
+
+        ajouterPanneau(
+            parent,
+            "ORION",
+            "Un assistant personnel conçu pour fonctionner " +
+            "avec des modules locaux et des services connectés."
+        )
+    }
+
+    // =====================================================
+    // INTERFACE 4 : PERSONNALISEE
+    // =====================================================
+
+    private fun construirePersonnalise(parent: LinearLayout) {
+
+        ajouterTitreSection(
+            parent,
+            "PERSONNALISATION",
+            "CONFIGURE YOUR ORION"
+        )
+
+        ajouterPanneau(
+            parent,
+            "COULEUR PRINCIPALE",
+            "Choisis la couleur de ton interface."
+        )
+
+        val colorRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+
+        colors.forEachIndexed { index, color ->
+
+            val colorButton = View(this).apply {
+
+                background = roundedBackground(
+                    color,
+                    Color.WHITE
+                )
+
+                setOnClickListener {
+
+                    colorIndex = index
+                    sauvegarder()
+                    construireInterface()
+                }
+            }
+
+            colorRow.addView(
+                colorButton,
+                LinearLayout.LayoutParams(
+                    dp(42),
+                    dp(42)
+                ).apply {
+                    setMargins(dp(5), dp(12), dp(5), dp(12))
+                }
+            )
+        }
+
+        parent.addView(colorRow)
+
+        ajouterSeparateurDans(parent)
+
+        ajouterPanneau(
+            parent,
+            "INTERFACE ACTIVE",
+            "Mode actuel : PERSONNALISE\n" +
+            "Couleur sauvegardée automatiquement."
+        )
+
+        val reset = creerBouton(
+            "REVENIR A JARVIS"
+        ) {
+            mode = "JARVIS"
+            sauvegarder()
+            construireInterface()
+        }
+
+        parent.addView(reset)
+    }
+
+    // =====================================================
+    // ZONE DE CONVERSATION
+    // =====================================================
+
+    private fun ajouterZoneConversation() {
+
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(5))
+            background = roundedBackground(panelColor, accent)
+        }
+
+        conversation = TextView(this).apply {
+            text = history.toString()
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            setPadding(dp(5), dp(5), dp(5), dp(10))
+        }
+
+        val scroll = ScrollView(this).apply {
+            addView(conversation)
+            isVerticalScrollBarEnabled = true
+        }
+
+        panel.addView(
+            scroll,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(85)
+            )
+        )
+
+        val inputRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        input = EditText(this).apply {
+            hint = "Écrire à ORION..."
+            setHintTextColor(Color.GRAY)
+            setTextColor(Color.WHITE)
+            textSize = 13f
+            maxLines = 2
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = roundedBackground(
+                backgroundColor,
+                Color.DKGRAY
+            )
+        }
+
+        val send = TextView(this).apply {
+            text = "➤"
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setTextColor(accent)
+            setPadding(dp(15), dp(8), dp(10), dp(8))
+
+            setOnClickListener {
+                envoyerMessage()
+            }
+        }
+
+        inputRow.addView(
+            input,
+            LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                1f
+            )
+        )
+
+        inputRow.addView(send)
+
+        panel.addView(inputRow)
+
+        root.addView(
+            panel,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                setMargins(0, dp(8), 0, 0)
+            }
+        )
     }
 
     private fun envoyerMessage() {
@@ -246,112 +575,212 @@ class MainActivity : Activity() {
 
         if (message.isEmpty()) return
 
-        conversation.append("\n\nTOI : $message")
+        history.append("\n\nVOUS : ")
+        history.append(message)
 
-        conversation.append(
-            "\n\nORION : Message reçu. Mon moteur IA sera connecté lors d'une prochaine étape."
+        history.append(
+            "\n\nORION : Votre message a été reçu. " +
+            "Le moteur IA n'est pas encore connecté."
         )
+
+        conversation.text = history.toString()
 
         input.text.clear()
     }
 
-    private fun dp(value: Int): Int {
-        return (value * resources.displayMetrics.density).toInt()
+    // =====================================================
+    // COMPOSANTS GRAPHIQUES
+    // =====================================================
+
+    private fun ajouterTitreSection(
+        parent: LinearLayout,
+        title: String,
+        subtitle: String
+    ) {
+
+        val titleView = creerTexte(
+            title,
+            17f,
+            accent
+        )
+
+        titleView.typeface = Typeface.DEFAULT_BOLD
+        titleView.setPadding(0, dp(12), 0, dp(3))
+
+        parent.addView(titleView)
+
+        parent.addView(
+            creerTexte(
+                subtitle,
+                9f,
+                Color.LTGRAY
+            )
+        )
     }
 
-    inner class OrbView(context: Context) : View(context) {
+    private fun ajouterCarte(
+        parent: LinearLayout,
+        title: String,
+        value: String,
+        subtitle: String
+    ) {
 
-        var mode = "JARVIS"
-        var accent = Color.CYAN
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(12), dp(8), dp(12))
+            background = roundedBackground(
+                panelColor,
+                Color.rgb(30, 55, 85)
+            )
+        }
 
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        card.addView(creerTexte(title, 10f, Color.LTGRAY))
 
-        private val rect = RectF()
+        val valueView = creerTexte(value, 16f, accent)
+        valueView.typeface = Typeface.DEFAULT_BOLD
 
-        override fun onDraw(canvas: Canvas) {
-            super.onDraw(canvas)
+        card.addView(valueView)
 
-            val cx = width / 2f
-            val cy = height / 2f
+        card.addView(
+            creerTexte(
+                subtitle,
+                8f,
+                Color.GRAY
+            )
+        )
 
-            val time = SystemClock.uptimeMillis() / 1000f
-            val pulse = 1f + 0.045f * kotlin.math.sin(time * 2f)
-
-            val radius = 65f * pulse
-
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 2f
-            paint.color = accent
-
-            if (mode == "MINIMALISTE") {
-
-                paint.strokeWidth = 3f
-                canvas.drawCircle(cx, cy, radius, paint)
-
-                paint.style = Paint.Style.FILL
-                canvas.drawCircle(cx, cy, 7f, paint)
-
-            } else {
-
-                paint.strokeWidth = 2f
-                canvas.drawCircle(cx, cy, radius, paint)
-
-                paint.strokeWidth = 1f
-                canvas.drawCircle(cx, cy, radius + 12f, paint)
-
-                canvas.drawCircle(cx, cy, radius + 25f, paint)
-
-                rect.set(
-                    cx - radius - 20f,
-                    cy - radius - 20f,
-                    cx + radius + 20f,
-                    cy + radius + 20f
-                )
-
-                canvas.drawArc(
-                    rect,
-                    time * 45f,
-                    100f,
-                    false,
-                    paint
-                )
-
-                rect.set(
-                    cx - radius - 32f,
-                    cy - radius - 32f,
-                    cx + radius + 32f,
-                    cy + radius + 32f
-                )
-
-                canvas.drawArc(
-                    rect,
-                    -time * 30f,
-                    75f,
-                    false,
-                    paint
-                )
-
-                paint.style = Paint.Style.FILL
-
-                canvas.drawCircle(cx, cy, 8f, paint)
-
-                if (mode == "JARVIS") {
-                    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                        color = accent
-                        textSize = 11f
-                        textAlign = Paint.Align.CENTER
-                    }
-
-                    canvas.drawText(
-                        "ORION ONLINE",
-                        cx,
-                        cy + radius + 48f,
-                        textPaint
-                    )
-                }
+        parent.addView(
+            card,
+            LinearLayout.LayoutParams(
+                0,
+                dp(85),
+                1f
+            ).apply {
+                setMargins(dp(3), dp(4), dp(3), dp(4))
             }
+        )
+    }
 
-            postInvalidateDelayed(40)
+    private fun ajouterPanneau(
+        parent: LinearLayout,
+        title: String,
+        message: String
+    ) {
+
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(13), dp(12), dp(13), dp(12))
+            background = roundedBackground(
+                panelColor,
+                Color.rgb(30, 55, 85)
+            )
+        }
+
+        val heading = creerTexte(
+            title,
+            12f,
+            accent
+        )
+
+        heading.typeface = Typeface.DEFAULT_BOLD
+
+        panel.addView(heading)
+
+        val body = creerTexte(
+            message,
+            11f,
+            Color.LTGRAY
+        )
+
+        body.setPadding(0, dp(8), 0, 0)
+
+        panel.addView(body)
+
+        parent.addView(
+            panel,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                setMargins(0, dp(7), 0, dp(7))
+            }
+        )
+    }
+
+    private fun ajouterSeparateur() {
+        val line = View(this).apply {
+            setBackgroundColor(Color.rgb(25, 55, 85))
+        }
+
+        root.addView(
+            line,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(1)
+            )
+        )
+    }
+
+    private fun ajouterSeparateurDans(parent: LinearLayout) {
+
+        val line = View(this).apply {
+            setBackgroundColor(Color.rgb(25, 55, 85))
+        }
+
+        parent.addView(
+            line,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp(1)
+            ).apply {
+                setMargins(0, dp(12), 0, dp(12))
+            }
+        )
+    }
+
+    private fun creerTexte(
+        value: String,
+        size: Float,
+        color: Int
+    ): TextView {
+
+        return TextView(this).apply {
+            text = value
+            textSize = size
+            setTextColor(color)
         }
     }
-}
+
+    private fun creerBouton(
+        label: String,
+        action: () -> Unit
+    ): TextView {
+
+        return TextView(this).apply {
+            text = label
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(accent)
+            setPadding(dp(15), dp(14), dp(15), dp(14))
+            background = roundedBackground(panelColor, accent)
+            setOnClickListener { action() }
+        }
+    }
+
+    private fun roundedBackground(
+        color: Int,
+        strokeColor: Int
+    ): GradientDrawable {
+
+        return GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = dp(12).toFloat()
+            setStroke(dp(1), strokeColor)
+        }
+    }
+
+    // =====================================================
+    // SAUVEGARDE
+    // =====================================================
+
+    pri
