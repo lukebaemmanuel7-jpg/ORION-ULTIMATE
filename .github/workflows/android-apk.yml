@@ -1,59 +1,54 @@
 name: Construire ORION APK
 
 on:
-workflow_dispatch:
+  workflow_dispatch:
 
-push:
-paths:
-- 'android-app/**'
-- '.github/workflows/android-apk.yml'
+  push:
+    paths:
+      - 'android-app/**'
+      - '.github/workflows/android-apk.yml'
 
 permissions:
-contents: read
+  contents: read
 
 jobs:
-build:
-name: Compiler ORION Android
-runs-on: ubuntu-latest
+  build:
+    name: Compiler ORION Android
+    runs-on: ubuntu-latest
 
-steps:
-  - name: Recuperer le projet
-    uses: actions/checkout@v4
+    steps:
+      - name: Recuperer le projet
+        uses: actions/checkout@v4
 
-  - name: Installer Java 17
-    uses: actions/setup-java@v4
-    with:
-      distribution: temurin
-      java-version: '17'
+      - name: Installer Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
 
-  - name: Installer Android SDK
-    uses: android-actions/setup-android@v3
+      - name: Installer Android SDK
+        uses: android-actions/setup-android@v3
 
-  - name: Accepter les licences Android
-    run: yes | sdkmanager --licenses
+      - name: Accepter les licences Android
+        run: yes | sdkmanager --licenses
 
-  - name: Installer NDK
-    run: sdkmanager --install "ndk;27.0.12077973"
+      - name: Installer Android 35
+        run: |
+          sdkmanager --install "platforms;android-35"
+          sdkmanager --install "build-tools;35.0.0"
 
-  - name: Installer CMake
-    run: sdkmanager --install "cmake;3.22.1"
+      - name: Installer Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
-  - name: Installer Gradle
-    uses: gradle/actions/setup-gradle@v4
-    with:
-      gradle-version: '8.9'
+      - name: Compiler ORION
+        run: gradle :android-app:app:assembleDebug
 
-  - name: Recuperer llama.cpp
-    run: |
-      git clone --depth 1 https://github.com/ggml-org/llama.cpp.git android-app/app/src/main/cpp/llama.cpp
-
-  - name: Compiler ORION
-    run: gradle :android-app:app:assembleDebug
-
-  - name: Publier APK
-    uses: actions/upload-artifact@v4
-    with:
-      name: ORION-ULTIMATE-APK
-      path: android-app/app/build/outputs/apk/debug/*.apk
-      if-no-files-found: error
-      retention-days: 14
+      - name: Publier APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ORION-ULTIMATE-APK
+          path: android-app/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
