@@ -5,7 +5,6 @@ workflow_dispatch:
 
 permissions:
 contents: write
-workflows: write
 
 jobs:
 extract:
@@ -28,5 +27,6 @@ steps:
       git config user.name "github-actions[bot]"
       git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
       git add -A
-      git commit -m "Installation du projet Android ORION" || echo "Aucun changement"
+      git reset -- .github/workflows/android-apk.yml
+      git commit -m "Installation du projet Android ORION"
       git push
