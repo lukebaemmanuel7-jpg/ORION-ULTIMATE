@@ -10,15 +10,12 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.LinearGradient
 import android.graphics.Shader
-import android.graphics.Path
 import android.graphics.drawable.GradientDrawable
 import android.content.Context
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.*
-import kotlin.math.sin
-import kotlin.math.cos
 
 class MainActivity : Activity() {
 
@@ -54,13 +51,17 @@ class MainActivity : Activity() {
         )
 
         mode = prefs.getString("interface", "JARVIS") ?: "JARVIS"
-        colorIndex = prefs.getInt("color", 0)
+        if (mode !in listOf("JARVIS", "FUTURISTE", "MINIMALISTE", "PERSONNALISE")) {
+            mode = "JARVIS"
+        }
+
+        colorIndex = prefs.getInt("color", 0).coerceIn(0, colors.lastIndex)
 
         history.append(
             "ORION ULTIMATE\n\n" +
             "Système initialisé.\n" +
             "Bienvenue dans votre assistant personnel.\n\n" +
-            "Le moteur d'intelligence artificielle est en cours d'intégration."
+            "Moteur IA : en cours d'intégration."
         )
 
         construireInterface()
@@ -112,7 +113,6 @@ class MainActivity : Activity() {
         )
 
         ajouterSeparateur()
-
         ajouterNavigation()
 
         val content = ScrollView(this).apply {
@@ -127,13 +127,9 @@ class MainActivity : Activity() {
         content.addView(contentLayout)
 
         when (mode) {
-
             "JARVIS" -> construireJarvis(contentLayout)
-
             "FUTURISTE" -> construireFuturiste(contentLayout)
-
             "MINIMALISTE" -> construireMinimaliste(contentLayout)
-
             "PERSONNALISE" -> construirePersonnalise(contentLayout)
         }
 
@@ -155,7 +151,7 @@ class MainActivity : Activity() {
     }
 
     // =====================================================
-    // NAVIGATION ENTRE LES INTERFACES
+    // NAVIGATION
     // =====================================================
 
     private fun ajouterNavigation() {
@@ -181,29 +177,23 @@ class MainActivity : Activity() {
             }
 
             val button = TextView(this).apply {
-
                 text = label
                 textSize = 9f
                 gravity = Gravity.CENTER
                 setPadding(dp(9), dp(12), dp(9), dp(12))
 
                 setTextColor(
-                    if (mode == selected) accent
-                    else Color.LTGRAY
+                    if (mode == selected) accent else Color.LTGRAY
                 )
 
                 background = roundedBackground(
-                    if (mode == selected) panelColor
-                    else backgroundColor,
-                    if (mode == selected) accent
-                    else Color.TRANSPARENT
+                    if (mode == selected) panelColor else backgroundColor,
+                    if (mode == selected) accent else Color.TRANSPARENT
                 )
 
                 setOnClickListener {
-
                     mode = selected
                     sauvegarder()
-
                     construireInterface()
                 }
             }
@@ -224,7 +214,7 @@ class MainActivity : Activity() {
     }
 
     // =====================================================
-    // INTERFACE 1 : JARVIS
+    // INTERFACE JARVIS
     // =====================================================
 
     private fun construireJarvis(parent: LinearLayout) {
@@ -236,13 +226,12 @@ class MainActivity : Activity() {
         )
 
         val status = creerTexte(
-            "● SYSTEM ONLINE     ● CORE ACTIVE",
+            "● INTERFACE ACTIVE     ● IA NON CONNECTÉE",
             10f,
             accent
         )
 
         status.gravity = Gravity.CENTER
-
         parent.addView(status)
 
         val orb = HolographicOrb(this).apply {
@@ -263,15 +252,15 @@ class MainActivity : Activity() {
         ajouterTitreSection(
             parent,
             "SYSTEM MONITOR",
-            "LIVE INTERFACE STATUS"
+            "ETAT DES MODULES"
         )
 
         val grid = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
         }
 
-        ajouterCarte(grid, "CORE", "ACTIVE", "PROCESSING")
-        ajouterCarte(grid, "NETWORK", "READY", "CONNECTIVITY")
+        ajouterCarte(grid, "CORE", "INTERFACE", "AFFICHAGE")
+        ajouterCarte(grid, "NETWORK", "NON TESTÉ", "CONNEXION")
 
         parent.addView(grid)
 
@@ -279,22 +268,22 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
         }
 
-        ajouterCarte(grid2, "INTERFACE", "ONLINE", "DISPLAY")
-        ajouterCarte(grid2, "ENGINE", "PENDING", "LOCAL AI")
+        ajouterCarte(grid2, "ENGINE", "EN ATTENTE", "MOTEUR IA")
+        ajouterCarte(grid2, "VOICE", "EN ATTENTE", "MODULE VOCAL")
 
         parent.addView(grid2)
 
         ajouterPanneau(
             parent,
             "COMMAND CENTER",
-            "ORION PERSONAL ASSISTANT\n\n" +
+            "ORION ULTIMATE\n\n" +
             "Interface holographique activée.\n" +
-            "Moteur IA : intégration en cours."
+            "Moteur IA : non connecté."
         )
     }
 
     // =====================================================
-    // INTERFACE 2 : FUTURISTE
+    // INTERFACE FUTURISTE
     // =====================================================
 
     private fun construireFuturiste(parent: LinearLayout) {
@@ -322,9 +311,9 @@ class MainActivity : Activity() {
             parent,
             "SYSTEM OVERVIEW",
             "ORION CONTROL SYSTEM\n" +
-            "Interface : ACTIVE\n" +
-            "Local engine : NOT CONNECTED\n" +
-            "Network module : READY"
+            "Interface : active\n" +
+            "Moteur local : non connecté\n" +
+            "Réseau : non testé"
         )
 
         ajouterSeparateurDans(parent)
@@ -333,8 +322,8 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
         }
 
-        ajouterCarte(row1, "PROCESSOR", "READY", "SYSTEM")
-        ajouterCarte(row1, "MEMORY", "READY", "STORAGE")
+        ajouterCarte(row1, "PROCESSOR", "NON TESTÉ", "SYSTEM")
+        ajouterCarte(row1, "MEMORY", "NON TESTÉ", "STORAGE")
 
         parent.addView(row1)
 
@@ -342,8 +331,8 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
         }
 
-        ajouterCarte(row2, "SECURITY", "READY", "PROTECTION")
-        ajouterCarte(row2, "NETWORK", "READY", "CONNECTION")
+        ajouterCarte(row2, "SECURITY", "EN ATTENTE", "PROTECTION")
+        ajouterCarte(row2, "NETWORK", "NON TESTÉ", "CONNECTION")
 
         parent.addView(row2)
 
@@ -351,14 +340,14 @@ class MainActivity : Activity() {
             parent,
             "TECHNICAL INFORMATION",
             "ORION ULTIMATE\n" +
-            "Android application\n" +
+            "Application Android\n" +
             "Interface version 1.0\n" +
-            "AI integration pending"
+            "Intégration IA à réaliser."
         )
     }
 
     // =====================================================
-    // INTERFACE 3 : MINIMALISTE
+    // INTERFACE MINIMALISTE
     // =====================================================
 
     private fun construireMinimaliste(parent: LinearLayout) {
@@ -397,9 +386,9 @@ class MainActivity : Activity() {
 
         ajouterPanneau(
             parent,
-            "ETAT DU SYSTEME",
+            "ÉTAT DU SYSTÈME",
             "Interface opérationnelle.\n" +
-            "Moteur IA : en intégration."
+            "Moteur IA : en cours d'intégration."
         )
 
         ajouterPanneau(
@@ -411,7 +400,7 @@ class MainActivity : Activity() {
     }
 
     // =====================================================
-    // INTERFACE 4 : PERSONNALISEE
+    // INTERFACE PERSONNALISEE
     // =====================================================
 
     private fun construirePersonnalise(parent: LinearLayout) {
@@ -436,14 +425,9 @@ class MainActivity : Activity() {
         colors.forEachIndexed { index, color ->
 
             val colorButton = View(this).apply {
-
-                background = roundedBackground(
-                    color,
-                    Color.WHITE
-                )
+                background = roundedBackground(color, Color.WHITE)
 
                 setOnClickListener {
-
                     colorIndex = index
                     sauvegarder()
                     construireInterface()
@@ -468,13 +452,11 @@ class MainActivity : Activity() {
         ajouterPanneau(
             parent,
             "INTERFACE ACTIVE",
-            "Mode actuel : PERSONNALISE\n" +
+            "Mode actuel : PERSONNALISÉ\n" +
             "Couleur sauvegardée automatiquement."
         )
 
-        val reset = creerBouton(
-            "REVENIR A JARVIS"
-        ) {
+        val reset = creerBouton("REVENIR À JARVIS") {
             mode = "JARVIS"
             sauvegarder()
             construireInterface()
@@ -555,7 +537,6 @@ class MainActivity : Activity() {
         )
 
         inputRow.addView(send)
-
         panel.addView(inputRow)
 
         root.addView(
@@ -584,7 +565,6 @@ class MainActivity : Activity() {
         )
 
         conversation.text = history.toString()
-
         input.text.clear()
     }
 
@@ -683,7 +663,6 @@ class MainActivity : Activity() {
         )
 
         heading.typeface = Typeface.DEFAULT_BOLD
-
         panel.addView(heading)
 
         val body = creerTexte(
@@ -693,7 +672,6 @@ class MainActivity : Activity() {
         )
 
         body.setPadding(0, dp(8), 0, 0)
-
         panel.addView(body)
 
         parent.addView(
@@ -708,6 +686,7 @@ class MainActivity : Activity() {
     }
 
     private fun ajouterSeparateur() {
+
         val line = View(this).apply {
             setBackgroundColor(Color.rgb(25, 55, 85))
         }
@@ -780,7 +759,11 @@ class MainActivity : Activity() {
     }
 
     // =====================================================
-    // SAUVEGARDE
+    // SAUVEGARDE DES PREFERENCES
     // =====================================================
 
-    pri
+    private fun sauvegarder() {
+
+        getSharedPreferences(
+            "orion_settings",
+            MODE_PR
