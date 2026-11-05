@@ -1,32 +1,53 @@
 name: Installer les fichiers ORION
 
 on:
-workflow_dispatch:
+  workflow_dispatch:
 
 permissions:
-contents: write
+  contents: write
 
 jobs:
-extract:
-runs-on: ubuntu-latest
+  extract:
+    runs-on: ubuntu-latest
 
-steps:
-  - name: Recuperer le depot
-    uses: actions/checkout@v4
+    steps:
+      - name: Recuperer le depot
+        uses: actions/checkout@v4
 
-  - name: Extraire le projet
-    run: |
-      mkdir extraction
-      unzip -q ORION-ULTIMATE-ANDROID-STARTER.zip -d extraction
-      cp -Rn extraction/ORION-ULTIMATE/. .
-      rm -rf extraction
-      rm ORION-ULTIMATE-ANDROID-STARTER.zip
+      - name: Verifier les fichiers
+        run: |
+          if [ ! -f ORION-ULTIMATE-ANDROID-STARTER.zip ]; then
+            echo "ERREUR : Archive ORION introuvable"
+            exit 1
+          fi
 
-  - name: Enregistrer les fichiers
-    run: |
-      git config user.name "github-actions[bot]"
-      git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-      git add -A
-      git reset -- .github/workflows/android-apk.yml
-      git commit -m "Installation du projet Android ORION"
-      git push
+      - name: Extraire le projet
+        run: |
+          set -e
+          mkdir -p extraction
+          unzip -q ORION-ULTIMATE-ANDROID-STARTER.zip -d extraction
+
+          if [ ! -d extraction/ORION-ULTIMATE ]; then
+            echo "ERREUR : Dossier ORION-ULTIMATE introuvable"
+            exit 1
+          fi
+
+          cp -Rn extraction/ORION-ULTIMATE/. .
+          rm -rf extraction
+          rm ORION-ULTIMATE-ANDROID-STARTER.zip
+
+      - name: Enregistrer les fichiers
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add -A
+          git reset -- .github/workflows/android-apk.yml
+
+          if git diff --cached --quiet; then
+            echo "Aucun changement à enregistrer"
+            exit 0
+          fi
+
+          git commit -m "Installation du projet Android ORION"
+          git push
