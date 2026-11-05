@@ -4,39 +4,78 @@ name: ORION ULTIMATE APK
 max_build_duration: 120
 instance_type: mac_mini_m2
 
-environment:
-  vars:
-    ANDROID_SDK_ROOT: /opt/android-sdk
-
 scripts:
   - name: Vérifier le projet
     script: |
       set -e
+      echo "Verification du projet ORION"
       pwd
       ls -la
       test -f settings.gradle.kts
       test -f android-app/app/build.gradle.kts
-
-  - name: Installer Gradle
-    script: |
-      brew install gradle
+      test -f android-app/app/src/main/cpp/CMakeLists.txt
 
   - name: Configurer Android SDK
     script: |
       set -e
-      echo "sdk.dir=$ANDROID_SDK_ROOT" > android-app/local.properties
-      yes | sdkmanager --licenses
-      sdkmanager --install "ndk;27.0.12077973" "cmake;3.22.1"
+
+      export ANDROID_HOME="/usr/local/share/android-sdk"
+      export ANDROID_SDK_ROOT="$ANDROID_HOME"
+
+      SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+
+      if [ ! -x "$SDKMANAGER" ]; then
+        echo "ERREUR : sdkmanager introuvable"
+        find "$ANDROID_HOME/cmdline-tools" -name sdkmanager
+        exit 1
+      fi
+
+      echo "sdk.dir=$ANDROID_HOME" > local.properties
+
+      yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses
+
+      "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install \
+        "platforms;android-35" \
+        "build-tools;35.0.0" \
+        "ndk;27.0.12077973" \
+        "cmake;3.22.1"
+
+  - name: Installer Gradle
+    script: |
+      set -e
+      if ! command -v gradle >/dev/null 2>&1; then
+        brew install gradle
+      fi
+      gradle --version
 
   - name: Télécharger llama.cpp
     script: |
       set -e
-      git clone --depth 1 https://github.com/ggml-org/llama.cpp.git android-app/app/src/main/cpp/llama.cpp
+
+      LLAMA_DIR="android-app/app/src/main/cpp/llama.cpp"
+
+      if [ ! -d "$LLAMA_DIR" ]; then
+        git clone --depth 1 \
+          https://github.com/ggml-org/llama.cpp.git \
+          "$LLAMA_DIR"
+      else
+        echo "llama.cpp est deja present"
+      fi
+
+      test -f "$LLAMA_DIR/CMakeLists.txt"
 
   - name: Compiler ORION
     script: |
       set -e
       gradle :android-app:app:assembleDebug
+
+  - name: Vérifier APK
+    script: |
+      set -e
+      APK="android-app/app/build/outputs/apk/debug/app-debug.apk"
+      test -f "$APK"
+      ls -lh "$APK"
+      echo "APK ORION generee avec succes"
 
 artifacts:
   - android-app/app/build/outputs/apk/debug/*.apk
