@@ -1,0 +1,28 @@
+workflows:
+  orion-android:
+    name: ORION ULTIMATE APK
+    max_build_duration: 120
+    instance_type: mac_mini_m2
+
+    scripts:
+      - name: Installer Gradle
+        script: |
+          brew install gradle
+
+      - name: Configurer Android SDK
+        script: |
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/android-app/local.properties"
+          yes | sdkmanager --licenses || true
+          sdkmanager --install "ndk;27.0.12077973" "cmake;3.22.1"
+
+      - name: Télécharger llama.cpp
+        script: |
+          git clone --depth 1 https://github.com/ggml-org/llama.cpp.git android-app/app/src/main/cpp/llama.cpp
+
+      - name: Compiler ORION
+        script: |
+          cd android-app
+          gradle :app:assembleDebug
+
+    artifacts:
+      - android-app/app/build/outputs/apk/debug/*.apk
