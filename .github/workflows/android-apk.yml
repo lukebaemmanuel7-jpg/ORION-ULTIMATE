@@ -27,6 +27,10 @@ jobs:
       - name: Installer Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Recuperer llama.cpp
+        run: |
+          git clone --depth 1 https://github.com/ggml-org/llama.cpp.git android-app/app/src/main/cpp/llama.cpp
+
       - name: Compiler ORION
         run: gradle :android-app:app:assembleDebug
 
