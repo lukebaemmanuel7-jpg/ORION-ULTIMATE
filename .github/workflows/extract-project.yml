@@ -1,0 +1,30 @@
+name: Installer les fichiers ORION
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Recuperer le depot
+        uses: actions/checkout@v4
+
+      - name: Extraire le projet
+        run: |
+          mkdir extraction
+          unzip -q ORION-ULTIMATE-ANDROID-STARTER.zip -d extraction
+          cp -Rn extraction/ORION-ULTIMATE/. .
+          rm ORION-ULTIMATE-ANDROID-STARTER.zip
+
+      - name: Enregistrer les fichiers
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Installation du projet Android ORION" || echo "Aucun changement"
+          git push
