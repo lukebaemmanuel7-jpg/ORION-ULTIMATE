@@ -45,7 +45,10 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val prefs = getSharedPreferences("orion_settings", MODE_PRIVATE)
+        val prefs = getSharedPreferences(
+            "orion_settings",
+            MODE_PRIVATE
+        )
 
         mode = prefs.getString("interface", "JARVIS") ?: "JARVIS"
 
@@ -220,7 +223,11 @@ class MainActivity : Activity() {
 
     private fun jarvis(parent: LinearLayout) {
 
-        titreSection(parent, "J.A.R.V.I.S", "HOLOGRAPHIC COMMAND CENTER")
+        titreSection(
+            parent,
+            "J.A.R.V.I.S",
+            "HOLOGRAPHIC COMMAND CENTER"
+        )
 
         parent.addView(
             texte("● INTERFACE ACTIVE", 10f, accent).apply {
@@ -260,7 +267,11 @@ class MainActivity : Activity() {
 
     private fun futuriste(parent: LinearLayout) {
 
-        titreSection(parent, "FUTURISTIC CONTROL", "ADVANCED DASHBOARD")
+        titreSection(
+            parent,
+            "FUTURISTIC CONTROL",
+            "ADVANCED DASHBOARD"
+        )
 
         parent.addView(
             HolographicOrb(this),
@@ -440,7 +451,9 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setTextColor(accent)
             setPadding(dp(13), dp(8), dp(8), dp(8))
-            setOnClickListener { envoyerMessage() }
+            setOnClickListener {
+                envoyerMessage()
+            }
         }
 
         row.addView(
@@ -469,6 +482,7 @@ class MainActivity : Activity() {
         if (message.isEmpty()) return
 
         history.append("\n\nVOUS : $message")
+
         history.append(
             "\n\nORION : Message reçu. " +
             "Le moteur IA n'est pas encore connecté."
@@ -487,6 +501,7 @@ class MainActivity : Activity() {
         title: String,
         subtitle: String
     ) {
+
         parent.addView(
             texte(title, 17f, accent).apply {
                 typeface = Typeface.DEFAULT_BOLD
@@ -515,7 +530,10 @@ class MainActivity : Activity() {
                 val card = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(dp(9), dp(10), dp(7), dp(10))
-                    background = fond(panelColor, Color.rgb(30, 55, 85))
+                    background = fond(
+                        panelColor,
+                        Color.rgb(30, 55, 85)
+                    )
                 }
 
                 card.addView(
@@ -560,7 +578,10 @@ class MainActivity : Activity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(11), dp(12), dp(11))
-            background = fond(panelColor, Color.rgb(30, 55, 85))
+            background = fond(
+                panelColor,
+                Color.rgb(30, 55, 85)
+            )
         }
 
         box.addView(
@@ -595,11 +616,14 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(dp(14), dp(14), dp(14), dp(14))
             background = fond(panelColor, accent)
-            setOnClickListener { action() }
+            setOnClickListener {
+                action()
+            }
         }
     }
 
     private fun separator(parent: LinearLayout) {
+
         parent.addView(
             View(this).apply {
                 setBackgroundColor(Color.rgb(25, 55, 85))
@@ -616,6 +640,7 @@ class MainActivity : Activity() {
         size: Float,
         color: Int
     ): TextView {
+
         return TextView(this).apply {
             text = value
             textSize = size
@@ -627,6 +652,7 @@ class MainActivity : Activity() {
         color: Int,
         border: Int
     ): GradientDrawable {
+
         return GradientDrawable().apply {
             setColor(color)
             cornerRadius = dp(12).toFloat()
@@ -654,6 +680,7 @@ class MainActivity : Activity() {
     // =================================================
 
     private fun dp(value: Int): Int {
+
         return (
             value * resources.displayMetrics.density
         ).toInt()
@@ -763,17 +790,4 @@ class MainActivity : Activity() {
             // Contour
 
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = dp(2).toFloat()
-            paint.color = accent
-
-            canvas.drawCircle(
-                cx,
-                cy,
-                radius * 0.65f,
-                paint
-            )
-
-            // Centre
-
-            paint.style = Paint.Style.FILL
-            paint.color = Color.WHITE
+            paint.str
