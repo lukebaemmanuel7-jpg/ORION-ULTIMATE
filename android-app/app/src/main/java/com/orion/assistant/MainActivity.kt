@@ -790,4 +790,30 @@ class MainActivity : Activity() {
             // Contour
 
             paint.style = Paint.Style.STROKE
-            paint.str
+            paint.strokeWidth = dp(2).toFloat()
+paint.color = accent
+canvas.drawCircle(cx, cy, radius, paint)
+
+// Centre lumineux
+paint.style = Paint.Style.FILL
+paint.color = Color.WHITE
+canvas.drawCircle(cx, cy, radius * 0.12f, paint)
+
+// Texte ORION
+paint.color = accent
+paint.textSize = dp(12).toFloat()
+paint.typeface = Typeface.DEFAULT_BOLD
+paint.textAlign = Paint.Align.CENTER
+
+canvas.drawText(
+    "ORION",
+    cx,
+    cy + radius * 1.35f,
+    paint
+)
+
+canvas.restore()
+postInvalidateDelayed(40)
+        }
+    }
+}
