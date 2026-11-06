@@ -17,22 +17,27 @@ jobs:
     timeout-minutes: 100
 
     steps:
+      # 1. Récupération du dépôt
       - name: Récupérer le dépôt
         uses: actions/checkout@v4
 
+      # 2. Extraction et vérification du projet
       - name: Vérifier et extraire ORION
         shell: bash
         run: |
           set -euo pipefail
+
           ARCHIVE="ORION_ULTIMATE_0.6.1_SOURCE_GITHUB.zip"
 
           test -f "$ARCHIVE" || {
-            echo "ERREUR : Archive introuvable : $ARCHIVE"
+            echo "ERREUR : Archive introuvable"
             exit 1
           }
 
           unzip -t "$ARCHIVE"
+
           mkdir -p "$RUNNER_TEMP/orion-source"
+
           unzip -q "$ARCHIVE" -d "$RUNNER_TEMP/orion-source"
 
           test -d "$RUNNER_TEMP/orion-source/ORION_CONSOLIDATED"
@@ -45,38 +50,40 @@ jobs:
 
           echo "Structure ORION vérifiée."
 
+      # 3. Installation Java
       - name: Installer Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
+      # 4. Installation Python
       - name: Installer Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
+      # 5. Tests Python
       - name: Tests Python
         working-directory: legacy/python_reference
         run: |
           python -m pip install --disable-pip-version-check -r requirements.txt pytest
           python -m pytest -q
 
+      # 6. Installation Android SDK corrigée
       - name: Installer Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+          accept-android-sdk-licenses: 'true'
+          log-accepted-android-sdk-licenses: 'false'
 
-      - name: Accepter les licences Android
-        shell: bash
-        run: |
-          set +o pipefail
-          yes | sdkmanager --licenses
-          SDK_STATUS=${PIPESTATUS[1]}
-          set -o pipefail
-          exit "$SDK_STATUS"
-
+      # 7. Installation des composants Android
       - name: Installer SDK, NDK et CMake
         shell: bash
         run: |
+          set -euo pipefail
+
           sdkmanager --install \
             "platforms;android-35" \
             "build-tools;35.0.0" \
@@ -84,14 +91,18 @@ jobs:
             "cmake;3.22.1" \
             "platform-tools"
 
+      # 8. Installation Gradle
       - name: Installer Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
+      # 9. Compilation APK
       - name: Compiler ORION APK ARM64
-        run: gradle --no-daemon --stacktrace :android-app:app:assembleDebug
+        run: |
+          gradle --no-daemon --stacktrace :android-app:app:assembleDebug
 
+      # 10. Publication APK
       - name: Publier l'APK
         if: success()
         uses: actions/upload-artifact@v4
@@ -101,6 +112,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      # 11. Rapports en cas d'échec
       - name: Publier les rapports en cas d'échec
         if: failure()
         uses: actions/upload-artifact@v4
