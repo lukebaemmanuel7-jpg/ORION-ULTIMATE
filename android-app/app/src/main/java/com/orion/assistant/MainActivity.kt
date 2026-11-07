@@ -36,6 +36,7 @@ class MainActivity : Activity() {
     private var speech: TextToSpeech? = null
     private var requestInProgress = false
     private val ggufStore by lazy { GgufModelStore(this) }
+    private val knowledgeStore by lazy { LocalKnowledgeStore(this) }
     // COMMAND_CENTER est le thème initial ; les autres palettes restent sélectionnables et persistantes.
     private val selectedInterface: String get() = prefs.getString("orion_interface", "COMMAND_CENTER").orEmpty()
     private val cyan: Int get() = when (selectedInterface) {
@@ -347,10 +348,15 @@ class MainActivity : Activity() {
             .takeLast(2)
         val memories = if (memoryPolicy.isEnabled()) personalMemory.latest(2)
             .joinToString("; ").take(80) else ""
+        val knowledge = knowledgeStore.search(currentQuestion, 2)
         return buildString {
             // Garder le début du prompt : le couper supprimait le rôle système et le format Qwen.
             append("<|im_start|>system\nTu es ORION, assistant francophone. Réponds clairement, utilement et honnêtement.\n")
             if (memories.isNotBlank()) append("Mémoire utile : ").append(memories).append("\n")
+            knowledge.forEach { (name, excerpt) ->
+                append("Extrait du document « ").append(name).append(" » : ")
+                    .append(excerpt.take(300)).append("\n")
+            }
             previousTurns.forEach { turn ->
                 val role = if (turn.role == "user") "user" else "assistant"
                 append("<|im_start|>").append(role).append("\n")
@@ -822,7 +828,10 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated by Android; retained for compatibility with the minimum SDK")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQUEST_KNOWLEDGE_IMPORT && resultCode == RESULT_OK) {\n            data?.data?.let { importKnowledgeDocument(it) }\n            return\n        }\n        if (requestCode == REQUEST_GGUF_IMPORT && resultCode == RESULT_OK) {
+        if (requestCode == REQUEST_KNOWLEDGE_IMPORT && resultCode == RESULT_OK) {
+            data?.data?.let { importKnowledgeDocument(it) }
+            return
+        }\n        if (requestCode == REQUEST_GGUF_IMPORT && resultCode == RESULT_OK) {
             data?.data?.let { importGguf(it) }
             return
         }
