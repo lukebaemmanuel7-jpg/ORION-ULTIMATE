@@ -695,7 +695,7 @@ class MainActivity : Activity() {
                     }
                     "local_model", "diagnostics" -> showLocalModelSettings()
                     "memory" -> showMemory()
-                    "voice" -> startVoiceInput()
+                    "voice" -> showVoiceModule()
                     "android_actions" -> showAndroidActions()
                     "appearance" -> showInterfaceSettings()
                     "privacy" -> showPrivacyModule()
@@ -708,6 +708,61 @@ class MainActivity : Activity() {
             }
             .setNegativeButton("FERMER", null)
             .show()
+    }
+
+    private fun showVoiceModule() {
+        val enabled = CheckBox(this).apply {
+            text = "Lire automatiquement les réponses d'ORION"
+            setTextColor(Color.WHITE)
+            isChecked = prefs.getBoolean("voice_read_aloud", false)
+        }
+        val engineStatus = when {
+            speech == null -> "Synthèse vocale en cours d'initialisation ou indisponible."
+            else -> "Synthèse vocale Android initialisée. La qualité et la voix dépendent des services installés sur le téléphone."
+        }
+        val info = text(
+            "COMMANDES VOCALES\n\n" +
+                "• Reconnaissance : utilise le service vocal Android disponible.\n" +
+                "• Lecture : ORION peut prononcer ses réponses en français.\n" +
+                "• Le mot de réveil permanent n'est pas encore activé.\n\n" +
+                engineStatus,
+            13f, Color.LTGRAY
+        )
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(8), dp(22), dp(8))
+            addView(enabled)
+            addView(info)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("ORION • CENTRE VOCAL")
+            .setView(content)
+            .setPositiveButton("ENREGISTRER", null)
+            .setNeutralButton("TESTER LA VOIX", null)
+            .setNegativeButton("FERMER", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                prefs.edit().putBoolean("voice_read_aloud", enabled.isChecked).apply()
+                Toast.makeText(this, "Préférences vocales enregistrées.", Toast.LENGTH_SHORT).show()
+                dialog.dismiss()
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                val engine = speech
+                if (engine == null) {
+                    Toast.makeText(this, "Le service vocal n'est pas encore prêt.", Toast.LENGTH_LONG).show()
+                } else {
+                    engine.language = Locale.FRENCH
+                    engine.speak(
+                        "Bonjour. Le centre vocal ORION fonctionne.",
+                        TextToSpeech.QUEUE_FLUSH,
+                        null,
+                        "orion-voice-test"
+                    )
+                }
+            }
+        }
+        dialog.show()
     }
 
     private fun showAndroidActions() {
