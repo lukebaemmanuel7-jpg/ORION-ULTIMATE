@@ -209,6 +209,20 @@ class MainActivity : Activity() {
                     return@execute
                 }
                 if (prefs.getString("ai_mode", "ONLINE") == "LOCAL") {
+                    // Les commandes système explicites ne doivent pas attendre le chargement du LLM.
+                    val localAction = localSettingsAction(message)
+                    if (localAction != null) {
+                        val actionAnswer = OrionActionExecutor(this).executeIfRequested(localAction, message)
+                        if (actionAnswer != null) {
+                            history += OrionAiClient.Turn("assistant", actionAnswer)
+                            saveHistory()
+                            runOnUiThread {
+                                addBubble("ORION", actionAnswer)
+                                status.text = "●  COMMANDE ANDROID EXÉCUTÉE"
+                            }
+                            return@execute
+                        }
+                    }
                     val modelFile = ggufStore.activeFile() ?: throw IllegalStateException("Importe d'abord un modèle GGUF dans le module GGUF.")
                     val bridge = LlamaCppBridge.shared
                     runOnUiThread { status.text = "●  CHARGEMENT DU MODÈLE GGUF…" }
