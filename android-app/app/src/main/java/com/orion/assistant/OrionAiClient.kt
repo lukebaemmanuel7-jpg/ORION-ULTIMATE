@@ -26,7 +26,8 @@ object OrionAiClient {
             messages.put(JSONObject().put("role", "system").put("content", SYSTEM_PROMPT))
             turns.forEach { messages.put(JSONObject().put("role", it.role).put("content", it.content)) }
             val body = JSONObject().put("model", model).put("messages", messages)
-                .put("temperature", 0.35)
+                .put("store", false)
+                .put("response_format", JSONObject().put("type", "json_object"))
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
