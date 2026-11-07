@@ -201,9 +201,7 @@ class MainActivity : Activity() {
                 if (prefs.getString("ai_mode", "ONLINE") == "LOCAL") {
                     val modelFile = ggufStore.activeFile() ?: throw IllegalStateException("Importe d'abord un modèle GGUF dans le module GGUF.")
                     val bridge = LlamaCppBridge.shared
-                    if (!bridge.isLoaded() && !bridge.load(modelFile.absolutePath, 512)) {
-                        throw IllegalStateException("Le modèle n'a pas pu être chargé. Vérifie sa compatibilité et la mémoire disponible.")
-                    }
+                    ensureLocalModelLoaded(modelFile, bridge)
                     val localPrompt = buildString {
                         append("Tu es ORION, assistant personnel francophone. Réponds clairement et honnêtement.\n")
                         if (memoryPolicy.isEnabled()) {
@@ -338,18 +336,25 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun ensureLocalModelLoaded(modelFile: java.io.File, bridge: LlamaCppBridge = LlamaCppBridge.shared) {
+        if (bridge.isLoaded()) return
+        val memoryInfo = ActivityManager.MemoryInfo()
+        (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memoryInfo)
+        val required = modelFile.length() + 450L * 1024 * 1024
+        check(memoryInfo.availMem > required) {
+            "Mémoire vive disponible insuffisante pour ce modèle. Ferme les applications inutilisées ou choisis un GGUF plus petit."
+        }
+        check(bridge.load(modelFile.absolutePath, 512)) {
+            "Le modèle n'a pas pu être chargé par llama.cpp. Vérifie sa compatibilité et la mémoire disponible."
+        }
+    }
+
     private fun loadLocalModel(path: String) {
         status.text = "●  CHARGEMENT DU MODÈLE LOCAL…"
         worker.execute {
             try {
                 val modelFile = java.io.File(path)
-                val memoryInfo = ActivityManager.MemoryInfo()
-                (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memoryInfo)
-                val required = modelFile.length() + 450L * 1024 * 1024
-                check(memoryInfo.availMem > required) {
-                    "Mémoire vive disponible insuffisante pour ce modèle. Ferme les applications inutilisées ou choisis un GGUF plus petit."
-                }
-                check(LlamaCppBridge.shared.load(path, 512)) { "Le modèle n'a pas pu être chargé par llama.cpp." }
+                ensureLocalModelLoaded(modelFile)
                 runOnUiThread {
                     status.text = "●  MOTEUR GGUF LOCAL ACTIF"
                     Toast.makeText(this, "Moteur local prêt.", Toast.LENGTH_LONG).show()
