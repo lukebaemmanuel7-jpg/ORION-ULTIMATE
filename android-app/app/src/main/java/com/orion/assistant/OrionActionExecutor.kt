@@ -12,12 +12,30 @@ class OrionActionExecutor(private val context: Context) {
         Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
             .replace("\\p{Mn}+".toRegex(), "").trim()
 
-    fun executeIfRequested(action: JSONObject?): String? {
+    fun executeIfRequested(action: JSONObject?, userRequest: String): String? {
         if (action == null) return null
+        val request = normalize(userRequest)
+        val hasExplicitLaunchIntent = listOf("ouvre", "ouvrir", "lance", "lancer", "demarre", "demarrer")
+            .any { request.contains(it) }
+        if (!hasExplicitLaunchIntent) return null
         return try {
             when (action.optString("type")) {
-                "open_settings" -> openSettings(action.optString("target"))
-                "open_app" -> openApp(action.optString("app"))
+                "open_settings" -> {
+                    val target = action.optString("target")
+                    val targetMentioned = when (target) {
+                        "wifi" -> request.contains("wifi") || request.contains("wi fi")
+                        "bluetooth" -> request.contains("bluetooth")
+                        "system" -> request.contains("parametres") || request.contains("reglages") || request.contains("systeme")
+                        else -> false
+                    }
+                    if (!targetMentioned) return null
+                    openSettings(target)
+                }
+                "open_app" -> {
+                    val app = action.optString("app")
+                    if (app.isBlank() || !request.contains(normalize(app))) return null
+                    openApp(app)
+                }
                 else -> "Action non autorisée ou non prise en charge."
             }
         } catch (_: SecurityException) {
