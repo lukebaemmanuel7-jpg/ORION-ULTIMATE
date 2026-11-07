@@ -296,10 +296,13 @@ class MainActivity : Activity() {
                     status.text = "●  IA CONNECTÉE"
                 }
             } catch (e: Exception) {
+                val error = e.message ?: e.javaClass.simpleName.ifBlank { "Erreur inconnue" }
+                history += OrionAiClient.Turn("assistant", "Diagnostic : $error")
+                saveHistory()
                 runOnUiThread {
-                    val error = e.message ?: "Erreur inconnue"
-                    addBubble("ORION", "Je ne peux pas traiter cette demande : $error")
-                    status.text = "●  MOTEUR IA INDISPONIBLE"
+                    addBubble("ORION • DIAGNOSTIC", "Traitement interrompu : $error")
+                    status.text = "●  ÉCHEC DU MOTEUR — VOIR LE DIAGNOSTIC"
+                    status.setTextColor(Color.rgb(255, 120, 100))
                 }
             } finally {
                 runOnUiThread { requestInProgress = false }
@@ -355,14 +358,26 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
             isChecked = prefs.getString("ai_mode", "ONLINE") == "LOCAL"
         }
-        val nativeState = if (LlamaCppBridge.available) "disponible" else "indisponible"
-        val modelInfo = if (model == null) "Aucun modèle importé." else "Modèle : ${model.name}\nTaille : ${model.length() / (1024 * 1024)} Mo"
+        val nativeState = if (LlamaCppBridge.available) "disponible" else "INDISPONIBLE"
+        val bridge = LlamaCppBridge.shared
+        val loaded = model != null && bridge.isLoaded(model.absolutePath)
+        val memoryInfo = ActivityManager.MemoryInfo()
+        (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memoryInfo)
+        val ramMb = memoryInfo.availMem / (1024 * 1024)
+        val modelInfo = if (model == null) "Aucun modèle importé." else
+            "Modèle : ${model.name}\nTaille : ${model.length() / (1024 * 1024)} Mo\nFichier : ${model.absolutePath}"
+        val engineState = when {
+            !LlamaCppBridge.available -> "BIBLIOTHÈQUE NATIVE INDISPONIBLE"
+            model == null -> "MODÈLE GGUF ABSENT"
+            loaded -> "MODÈLE CHARGÉ EN MÉMOIRE — PRÊT"
+            else -> "MODÈLE IMPORTÉ — PAS ENCORE CHARGÉ"
+        }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 8, 24, 8)
-            addView(text("$modelInfo\nBibliothèque native : $nativeState", 13f, Color.LTGRAY))
+            addView(text("$modelInfo\nBibliothèque native : $nativeState\nÉtat réel : $engineState\nRAM disponible : ${ramMb} Mo", 13f, Color.LTGRAY))
             addView(localToggle)
-            addView(text("Conseil : commence par un modèle 1B quantifié Q4, idéalement inférieur à 1 Go. Le chargement consomme plusieurs centaines de Mo de RAM supplémentaires.", 12f, Color.LTGRAY))
+            addView(text("Le modèle est chargé à la première demande ou avec le bouton ACTIVER après import. Si une demande reste bloquée, le statut de traitement permettra de distinguer chargement et génération.", 12f, Color.LTGRAY))
         }
         val dialog = AlertDialog.Builder(this)
             .setTitle("MOTEUR IA LOCAL — GGUF")
@@ -600,14 +615,18 @@ class MainActivity : Activity() {
         val configured = !prefs.getString("ai_endpoint", DEFAULT_AI_ENDPOINT).isNullOrBlank() &&
             !prefs.getString("ai_model", DEFAULT_AI_MODEL).isNullOrBlank() && SecretStore.get(this).isNotBlank()
         val localMode = prefs.getString("ai_mode", "ONLINE") == "LOCAL"
-        val localReady = ggufStore.activeFile() != null && LlamaCppBridge.available
+        val model = ggufStore.activeFile()
+        val nativeReady = LlamaCppBridge.available
+        val loaded = model != null && nativeReady && LlamaCppBridge.shared.isLoaded(model.absolutePath)
         status.text = when {
-            localMode && localReady -> "●  MOTEUR GGUF LOCAL — MODÈLE À CHARGER"
-            localMode -> "●  MOTEUR LOCAL — MODÈLE REQUIS"
+            localMode && !nativeReady -> "●  BIBLIOTHÈQUE GGUF INDISPONIBLE"
+            localMode && model == null -> "●  MODÈLE GGUF REQUIS"
+            localMode && loaded -> "●  MOTEUR GGUF ACTIF — MODÈLE CHARGÉ"
+            localMode -> "●  MODÈLE GGUF IMPORTÉ — EN ATTENTE DE CHARGEMENT"
             configured -> "●  MOTEUR IA CONFIGURÉ — PRÊT À COMMUNIQUER"
             else -> "●  CŒUR ORION — CONFIGURATION REQUISE"
         }
-        status.setTextColor(if ((localMode && localReady) || (!localMode && configured)) Color.rgb(80, 240, 170) else Color.rgb(255, 195, 90))
+        status.setTextColor(if ((localMode && nativeReady && model != null) || (!localMode && configured)) Color.rgb(80, 240, 170) else Color.rgb(255, 195, 90))
     }
 
     private fun showApps() {
