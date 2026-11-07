@@ -191,7 +191,7 @@ class MainActivity : Activity() {
         }
         val endpoint = field("URL API Chat Completions (OpenAI préconfiguré)", prefs.getString("ai_endpoint", "https://api.openai.com/v1/chat/completions").orEmpty())
         val model = field("Modèle OpenAI (gpt-5.6-terra préconfiguré)", prefs.getString("ai_model", "gpt-5.6-terra").orEmpty())
-        val key = field("Clé API (facultative en local)", prefs.getString("ai_key", "").orEmpty(), true)
+        val key = field("Clé API (facultative en local)", SecretStore.get(this), true)
         AlertDialog.Builder(this)
             .setTitle("Connecter le cerveau IA")
             .setMessage("OpenAI est préconfiguré. Modèle par défaut : gpt-5.6-terra. La clé API est chiffrée avec Android Keystore et reste sur cet appareil. Les appels API peuvent être facturés selon ton compte OpenAI.")
