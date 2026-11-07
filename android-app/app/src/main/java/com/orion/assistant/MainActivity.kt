@@ -2,6 +2,7 @@ package com.orion.assistant
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -342,6 +343,13 @@ class MainActivity : Activity() {
         status.text = "●  CHARGEMENT DU MODÈLE LOCAL…"
         worker.execute {
             try {
+                val modelFile = java.io.File(path)
+                val memoryInfo = ActivityManager.MemoryInfo()
+                (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memoryInfo)
+                val required = modelFile.length() + 450L * 1024 * 1024
+                check(memoryInfo.availMem > required) {
+                    "Mémoire vive disponible insuffisante pour ce modèle. Ferme les applications inutilisées ou choisis un GGUF plus petit."
+                }
                 check(LlamaCppBridge.shared.load(path, 512)) { "Le modèle n'a pas pu être chargé par llama.cpp." }
                 runOnUiThread {
                     status.text = "●  MOTEUR GGUF LOCAL ACTIF"
