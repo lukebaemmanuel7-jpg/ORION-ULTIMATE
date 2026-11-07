@@ -232,6 +232,21 @@ class MainActivity : Activity() {
         addBubble("VOUS", message)
         history += OrionAiClient.Turn("user", message)
         saveHistory()
+
+        // Routage local des demandes de navigation : aucun appel au LLM n'est nécessaire.
+        val destination = detectModuleIntent(message)
+        if (destination != null) {
+            val (label, action) = destination
+            val answer = "Je t'oriente vers le module $label."
+            history += OrionAiClient.Turn("assistant", answer)
+            saveHistory()
+            addBubble("ORION • ORCHESTRATION", answer)
+            status.text = "●  MODULE : ${label.uppercase(Locale.getDefault())}"
+            action()
+            requestInProgress = false
+            return
+        }
+
         status.text = "●  ORION ANALYSE VOTRE DEMANDE…"
 
         worker.execute {
@@ -331,6 +346,41 @@ class MainActivity : Activity() {
      * Actions hors-ligne volontairement limitées aux réglages Android non sensibles.
      * Une formulation impérative explicite est exigée avant d'ouvrir un écran système.
      */
+    /**
+     * Route les demandes de navigation clairement formulées vers les modules locaux.
+     * Les requêtes ambiguës restent traitées par le moteur conversationnel.
+     */
+    private fun detectModuleIntent(raw: String): Pair<String, () -> Unit>? {
+        val command = normalizeMemoryCommand(raw)
+        val explicit = Regex("^(ouvre|ouvrir|affiche|afficher|va dans|aller dans|montre|montrer|accede a|acceder a|lance le module)\\b")
+            .containsMatchIn(command)
+        if (!explicit) return null
+
+        return when {
+            command.contains("memoire") || command.contains("souvenir") ->
+                "Mémoire" to { showMemory() }
+            command.contains("connaissance") || command.contains("document") || command.contains("bibliotheque") ->
+                "Connaissances" to { showKnowledgeModule() }
+            command.contains("routine") || command.contains("automatisation") || command.contains("planning") ->
+                "Automatisations" to { showRoutinesModule() }
+            command.contains("voix") || command.contains("vocal") || command.contains("reconnaissance") ->
+                "Centre vocal" to { showVoiceModule() }
+            command.contains("gguf") || command.contains("modele") || command.contains("moteur ia") ->
+                "Moteur IA local" to { showLocalModelSettings() }
+            command.contains("confidentialite") || command.contains("securite") ->
+                "Confidentialité et sécurité" to { showPrivacyModule() }
+            command.contains("apparence") || command.contains("interface") || command.contains("theme") ->
+                "Personnalisation" to { showInterfaceSettings() }
+            command.contains("etat systeme") || command.contains("diagnostic") || command.contains("tableau de bord") ->
+                "État système" to { showCommandCenterModule() }
+            command.contains("action android") || command.contains("reglages android") ->
+                "Actions Android" to { showAndroidActions() }
+            command.contains("module") || command.contains("centre de commande") ->
+                "Centre des modules" to { showModules() }
+            else -> null
+        }
+    }
+
     private fun localSettingsAction(raw: String): org.json.JSONObject? {
         val command = normalizeMemoryCommand(raw)
         if (!Regex("^(ouvre|ouvrir|lance|lancer|demarre|demarrer)\\b").containsMatchIn(command)) return null
