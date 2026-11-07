@@ -10,6 +10,8 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.InputMethodManager
@@ -28,6 +30,7 @@ class MainActivity : Activity() {
     private lateinit var input: EditText
     private lateinit var status: TextView
     private val history = mutableListOf<OrionAiClient.Turn>()
+    private var speech: TextToSpeech? = null
     private val selectedInterface: String get() = prefs.getString("orion_interface", "JARVIS_HOLO").orEmpty()
     private val cyan: Int get() = if (selectedInterface == "JARVIS_CLASSIC") Color.rgb(0, 220, 190) else Color.rgb(74, 218, 255)
     private val backgroundColor: Int get() = if (selectedInterface == "JARVIS_CLASSIC") Color.rgb(5, 14, 19) else Color.rgb(3, 9, 22)
@@ -36,6 +39,11 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         loadHistory()
+        speech = TextToSpeech(this) { result ->
+            if (result == TextToSpeech.SUCCESS) {
+                speech?.language = Locale.FRENCH
+            }
+        }
         buildHome()
     }
 
@@ -117,6 +125,14 @@ class MainActivity : Activity() {
             setPadding(15, 10, 15, 10)
         }
         composer.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
+        val voice = Button(this).apply {
+            text = "🎙"
+            isAllCaps = false
+            setTextColor(cyan)
+            background = panel()
+            setOnClickListener { startVoiceInput() }
+        }
+        composer.addView(voice, LinearLayout.LayoutParams(52, 54).apply { setMargins(6, 0, 0, 0) })
         val send = Button(this).apply {
             text = "ENVOYER"
             isAllCaps = false
@@ -172,6 +188,7 @@ class MainActivity : Activity() {
                     saveHistory()
                     runOnUiThread {
                         addBubble("ORION", memoryAnswer)
+                        speakIfEnabled(memoryAnswer)
                         status.text = "●  MÉMOIRE LOCALE"
                     }
                     return@execute
@@ -204,6 +221,7 @@ class MainActivity : Activity() {
                 saveHistory()
                 runOnUiThread {
                     addBubble("ORION", answer)
+                    speakIfEnabled(answer)
                     status.text = "●  IA CONNECTÉE"
                 }
             } catch (e: Exception) {
@@ -236,6 +254,12 @@ class MainActivity : Activity() {
 
     private fun showAiSettings() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 0, 20, 0) }
+        val voiceToggle = CheckBox(this).apply {
+            text = "Lire les réponses à voix haute"
+            setTextColor(Color.WHITE)
+            isChecked = prefs.getBoolean("voice_read_aloud", false)
+        }
+        box.addView(voiceToggle)
         val memoryToggle = CheckBox(this).apply {
             text = "Activer la mémoire personnelle (souvenirs uniquement sur demande explicite)"
             setTextColor(Color.WHITE)
@@ -263,6 +287,7 @@ class MainActivity : Activity() {
                     .remove("ai_key").apply()
                 SecretStore.put(this, key.text.toString())
                 memoryPolicy.setEnabled(memoryToggle.isChecked)
+                prefs.edit().putBoolean("voice_read_aloud", voiceToggle.isChecked).apply()
                 refreshStatus()
                 Toast.makeText(this, "Configuration enregistrée", Toast.LENGTH_SHORT).show()
             }
@@ -384,8 +409,47 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun startVoiceInput() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Parle à ORION…")
+        }
+        try {
+            startActivityForResult(intent, REQUEST_VOICE_INPUT)
+        } catch (_: Exception) {
+            Toast.makeText(this, "Aucun service de reconnaissance vocale n'est disponible sur cet appareil.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun speakIfEnabled(message: String) {
+        if (prefs.getBoolean("voice_read_aloud", false)) {
+            speech?.speak(message.take(3500), TextToSpeech.QUEUE_FLUSH, null, "orion-response")
+        }
+    }
+
+    @Deprecated("Deprecated by Android; retained for compatibility with the minimum SDK")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_VOICE_INPUT && resultCode == RESULT_OK) {
+            val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+            if (spoken.isNotBlank()) {
+                input.setText(spoken)
+                input.setSelection(input.text.length)
+                sendMessage()
+            }
+        }
+    }
+
     override fun onDestroy() {
         worker.shutdownNow()
+        speech?.stop()
+        speech?.shutdown()
+        speech = null
         super.onDestroy()
+    }
+
+    companion object {
+        private const val REQUEST_VOICE_INPUT = 4107
     }
 }
