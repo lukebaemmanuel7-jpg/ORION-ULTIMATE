@@ -28,31 +28,39 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_orion_assistant_core_LlamaCppBrid
  } catch(...) { if(path)env->ReleaseStringUTFChars(jpath,path); release_model(); LOGE("GGUF load failed"); return JNI_FALSE; }
 }
 extern "C" JNIEXPORT jstring JNICALL Java_com_orion_assistant_core_LlamaCppBridge_nativeGenerate(JNIEnv *env,jobject,jstring jprompt,jint maxTokens){
- const char *prompt=env->GetStringUTFChars(jprompt,nullptr); if(!prompt)return env->NewStringUTF("Prompt indisponible.");
+ const char *raw=env->GetStringUTFChars(jprompt,nullptr);
+ if(!raw)return env->NewStringUTF("Prompt indisponible.");
+ std::string prompt;
+ try { prompt.assign(raw); }
+ catch(...) { env->ReleaseStringUTFChars(jprompt,raw); return env->NewStringUTF("Mémoire insuffisante pour préparer le prompt."); }
+ env->ReleaseStringUTFChars(jprompt,raw);
  std::lock_guard<std::mutex> guard(lock_runtime);
  try {
-  if(!model||!ctx||!sampler){env->ReleaseStringUTFChars(jprompt,prompt);return env->NewStringUTF("Aucun modèle chargé.");}
-  const auto *vocab=llama_model_get_vocab(model); size_t bytes=strnlen(prompt,20000);
-  int needed=-llama_tokenize(vocab,prompt,(int)bytes,nullptr,0,true,true);
-  if(bytes==0||bytes>=20000||needed<=0||needed>4096){env->ReleaseStringUTFChars(jprompt,prompt);return env->NewStringUTF("Prompt trop long ou invalide.");}
+  if(!model||!ctx||!sampler)return env->NewStringUTF("Aucun modèle chargé.");
+  if(prompt.empty()||prompt.size()>=20000)return env->NewStringUTF("Prompt trop long ou invalide.");
+  const auto *vocab=llama_model_get_vocab(model);
+  int needed=-llama_tokenize(vocab,prompt.c_str(),(int)prompt.size(),nullptr,0,true,true);
+  if(needed<=0||needed>4096)return env->NewStringUTF("Prompt trop long ou invalide.");
   std::vector<llama_token> tokens((size_t)needed);
-  int count=llama_tokenize(vocab,prompt,(int)bytes,tokens.data(),needed,true,true);
-  env->ReleaseStringUTFChars(jprompt,prompt);
+  int count=llama_tokenize(vocab,prompt.c_str(),(int)prompt.size(),tokens.data(),needed,true,true);
   if(count<=0||count>needed)return env->NewStringUTF("Erreur de tokenisation.");
   tokens.resize((size_t)count);
   if((int)tokens.size()>(int)llama_n_ctx(ctx)-16)return env->NewStringUTF("Contexte trop long.");
   llama_memory_clear(llama_get_memory(ctx));
+  llama_sampler_reset(sampler);
   auto batch=llama_batch_get_one(tokens.data(),(int)tokens.size());
   if(llama_decode(ctx,batch)!=0)return env->NewStringUTF("Erreur de traitement du prompt.");
   std::string answer;
   for(int i=0;i<std::clamp((int)maxTokens,1,128);++i){
    llama_token token=llama_sampler_sample(sampler,ctx,-1);
    if(llama_vocab_is_eog(vocab,token))break;
-   char piece[2048]; int n=llama_token_to_piece(vocab,token,piece,sizeof(piece),0,true);
+   char piece[2048];
+   int n=llama_token_to_piece(vocab,token,piece,sizeof(piece),0,true);
    if(n>0)answer.append(piece,(size_t)n);
-   auto next=llama_batch_get_one(&token,1); if(llama_decode(ctx,next)!=0)break;
+   auto next=llama_batch_get_one(&token,1);
+   if(llama_decode(ctx,next)!=0)break;
   }
   return env->NewStringUTF(answer.c_str());
- } catch(...) { env->ReleaseStringUTFChars(jprompt,prompt); return env->NewStringUTF("Erreur interne du moteur local."); }
+ } catch(...) { LOGE("GGUF generation failed"); return env->NewStringUTF("Erreur interne du moteur local."); }
 }
 extern "C" JNIEXPORT void JNICALL Java_com_orion_assistant_core_LlamaCppBridge_nativeUnload(JNIEnv *,jobject){std::lock_guard<std::mutex> guard(lock_runtime);release_model();}
