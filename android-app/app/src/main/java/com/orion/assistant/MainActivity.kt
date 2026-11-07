@@ -44,6 +44,7 @@ class MainActivity : Activity() {
     private var speech: TextToSpeech? = null
     private var requestInProgress = false
     private var dueRoutinePromptShown = false
+    private var dueTaskPromptShown = false
     private val ggufStore by lazy { GgufModelStore(this) }
     private val knowledgeStore by lazy { LocalKnowledgeStore(this) }
     // COMMAND_CENTER est le thème initial ; les autres palettes restent sélectionnables et persistantes.
@@ -1096,55 +1097,59 @@ class MainActivity : Activity() {
     }
 
     private fun createTask() {
-        val title = EditText(this).apply {
-            hint = "Ex. Réviser le cours d'électronique"
-            setSingleLine(true)
-        }
+        val title = EditText(this).apply { hint = "Ex. Réviser un cours"; setSingleLine(true) }
         val priority = Spinner(this).apply {
-            adapter = ArrayAdapter(
-                this@MainActivity,
-                android.R.layout.simple_spinner_dropdown_item,
-                listOf("Normale", "Importante", "Urgente")
-            )
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("Normale", "Importante", "Urgente"))
+        }
+        var dueAt: Long? = null
+        val dueLabel = text("Aucune échéance définie", 12f, Color.LTGRAY)
+        val chooseDue = Button(this).apply {
+            text = "CHOISIR UNE ÉCHÉANCE"; isAllCaps = false; setTextColor(cyan); background = panel()
+            setOnClickListener {
+                val initial = Calendar.getInstance().apply { timeInMillis = dueAt ?: System.currentTimeMillis() }
+                DatePickerDialog(this@MainActivity, { _, year, month, day ->
+                    val selected = Calendar.getInstance().apply {
+                        set(Calendar.YEAR, year); set(Calendar.MONTH, month); set(Calendar.DAY_OF_MONTH, day)
+                        set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+                    }
+                    TimePickerDialog(this@MainActivity, { _, hour, minute ->
+                        selected.set(Calendar.HOUR_OF_DAY, hour); selected.set(Calendar.MINUTE, minute)
+                        dueAt = selected.timeInMillis
+                        dueLabel.text = "Échéance : " + java.text.DateFormat.getDateTimeInstance().format(selected.time)
+                    }, initial.get(Calendar.HOUR_OF_DAY), initial.get(Calendar.MINUTE), true).show()
+                }, initial.get(Calendar.YEAR), initial.get(Calendar.MONTH), initial.get(Calendar.DAY_OF_MONTH)).show()
+            }
+        }
+        val clearDue = Button(this).apply {
+            text = "RETIRER L ECHEANCE"; isAllCaps = false
+            setOnClickListener { dueAt = null; dueLabel.text = "Aucune échéance définie" }
         }
         val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(8), dp(22), dp(8))
+            orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(8), dp(22), dp(8))
             addView(title)
             addView(text("Priorité", 12f, Color.LTGRAY).apply { setPadding(0, dp(10), 0, dp(3)) })
-            addView(priority)
+            addView(priority); addView(dueLabel.apply { setPadding(0, dp(12), 0, dp(4)) })
+            addView(chooseDue); addView(clearDue)
         }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("NOUVELLE TÂCHE")
-            .setView(box)
-            .setPositiveButton("ENREGISTRER", null)
-            .setNegativeButton("ANNULER", null)
-            .create()
+        val dialog = AlertDialog.Builder(this).setTitle("NOUVELLE TÂCHE").setView(box)
+            .setPositiveButton("ENREGISTRER", null).setNegativeButton("ANNULER", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val value = title.text.toString().trim()
-                if (value.isBlank()) {
-                    title.error = "Le titre est obligatoire"
-                    return@setOnClickListener
+                if (value.isBlank()) { title.error = "Le titre est obligatoire"; return@setOnClickListener }
+                if (dueAt != null && dueAt!! <= System.currentTimeMillis()) {
+                    Toast.makeText(this, "Choisis une échéance future.", Toast.LENGTH_LONG).show(); return@setOnClickListener
                 }
-                val tasks = loadTasks()
-                tasks.put(
-                    JSONObject()
-                        .put("id", UUID.randomUUID().toString())
-                        .put("title", value.take(120))
-                        .put("priority", priority.selectedItem.toString())
-                        .put("done", false)
-                        .put("createdAt", System.currentTimeMillis())
-                )
-                saveTasks(tasks)
-                dialog.dismiss()
-                Toast.makeText(this, "Tâche enregistrée localement.", Toast.LENGTH_SHORT).show()
-                showTasksModule()
+                val task = JSONObject().put("id", UUID.randomUUID().toString()).put("title", value.take(120))
+                    .put("priority", priority.selectedItem.toString()).put("done", false)
+                    .put("createdAt", System.currentTimeMillis()).put("reminded", false)
+                dueAt?.let { task.put("dueAt", it) }
+                saveTasks(loadTasks().put(task)); dialog.dismiss()
+                Toast.makeText(this, "Tâche enregistrée localement.", Toast.LENGTH_SHORT).show(); showTasksModule()
             }
         }
         dialog.show()
     }
-
     private fun showTaskDetails(index: Int) {
         val tasks = loadTasks()
         if (index !in 0 until tasks.length()) return
@@ -1153,11 +1158,14 @@ class MainActivity : Activity() {
         val created = java.text.DateFormat.getDateTimeInstance().format(
             java.util.Date(item.optLong("createdAt", System.currentTimeMillis()))
         )
+        val dueAt = item.optLong("dueAt", 0L)
+        val dueText = if (dueAt > 0L) java.text.DateFormat.getDateTimeInstance().format(java.util.Date(dueAt)) else "Aucune"
         val dialog = AlertDialog.Builder(this)
             .setTitle(item.optString("title", "Tâche"))
             .setMessage(
                 "Priorité : ${item.optString("priority", "Normale")}\n" +
                     "Créée : $created\n" +
+                    "Échéance : $dueText\n" +
                     "État : ${if (done) "Terminée" else "À faire"}"
             )
             .setPositiveButton(if (done) "RÉOUVRIR" else "MARQUER TERMINÉE") { _, _ ->
@@ -1288,7 +1296,36 @@ class MainActivity : Activity() {
             .setOnCancelListener { dueRoutinePromptShown = false }.show()
     }
 
-    override fun onResume() { super.onResume(); window.decorView.postDelayed({ checkDueRoutines() }, 350) }
+    private fun checkDueTasks() {
+        if (dueTaskPromptShown || isFinishing) return
+        val tasks = loadTasks()
+        val now = System.currentTimeMillis()
+        val dueIndex = (0 until tasks.length()).firstOrNull { index ->
+            val item = tasks.optJSONObject(index) ?: return@firstOrNull false
+            !item.optBoolean("done", false) && !item.optBoolean("reminded", false) && item.optLong("dueAt", Long.MAX_VALUE) <= now
+        } ?: return
+        val task = tasks.optJSONObject(dueIndex) ?: return
+        task.put("reminded", true); saveTasks(tasks); dueTaskPromptShown = true
+        AlertDialog.Builder(this).setTitle("ÉCHÉANCE DE TÂCHE")
+            .setMessage("« " + task.optString("title") + " » est arrivée à échéance.")
+            .setPositiveButton("MARQUER TERMINÉE") { _, _ ->
+                dueTaskPromptShown = false; task.put("done", true); saveTasks(tasks)
+                window.decorView.postDelayed({ checkDueTasks() }, 300)
+            }
+            .setNeutralButton("RAPPELER DANS 1 H") { _, _ ->
+                dueTaskPromptShown = false; task.put("dueAt", System.currentTimeMillis() + 60L * 60L * 1000L)
+                task.put("reminded", false); saveTasks(tasks)
+            }
+            .setNegativeButton("FERMER", null)
+            .setOnDismissListener { dueTaskPromptShown = false }
+            .show()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        window.decorView.postDelayed({ checkDueRoutines() }, 350)
+        window.decorView.postDelayed({ checkDueTasks() }, 1200)
+    }
     private fun showPlannedModule(title: String, description: String) {
         AlertDialog.Builder(this)
             .setTitle("ORION • $title")
