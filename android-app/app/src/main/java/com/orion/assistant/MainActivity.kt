@@ -28,9 +28,10 @@ class MainActivity : Activity() {
     private lateinit var input: EditText
     private lateinit var status: TextView
     private val history = mutableListOf<OrionAiClient.Turn>()
-    private val cyan = Color.rgb(74, 218, 255)
-    private val backgroundColor = Color.rgb(3, 9, 22)
-    private val cardColor = Color.rgb(8, 25, 53)
+    private val selectedInterface: String get() = prefs.getString("orion_interface", "JARVIS_HOLO").orEmpty()
+    private val cyan: Int get() = if (selectedInterface == "JARVIS_CLASSIC") Color.rgb(0, 220, 190) else Color.rgb(74, 218, 255)
+    private val backgroundColor: Int get() = if (selectedInterface == "JARVIS_CLASSIC") Color.rgb(5, 14, 19) else Color.rgb(3, 9, 22)
+    private val cardColor: Int get() = if (selectedInterface == "JARVIS_CLASSIC") Color.rgb(9, 34, 39) else Color.rgb(8, 25, 53)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,6 +58,14 @@ class MainActivity : Activity() {
         }
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         header.addView(text("ORION", 25f, cyan, true), LinearLayout.LayoutParams(0, -2, 1f))
+        val interfaceButton = Button(this).apply {
+            text = "UI"
+            textSize = 11f
+            setTextColor(cyan)
+            background = panel()
+            setOnClickListener { showInterfaceSettings() }
+        }
+        header.addView(interfaceButton, LinearLayout.LayoutParams(52, 48).apply { setMargins(0, 0, 6, 0) })
         val settings = Button(this).apply {
             text = "⚙"
             setTextColor(cyan)
@@ -205,6 +214,24 @@ class MainActivity : Activity() {
                 }
             }
         }
+    }
+
+    private fun showInterfaceSettings() {
+        val choices = arrayOf(
+            "JARVIS HOLOGRAPHIQUE — interface principale",
+            "JARVIS CLASSIQUE — variante turquoise"
+        )
+        val selected = if (selectedInterface == "JARVIS_CLASSIC") 1 else 0
+        AlertDialog.Builder(this)
+            .setTitle("CHOISIR L'INTERFACE ORION")
+            .setSingleChoiceItems(choices, selected) { dialog, which ->
+                val mode = if (which == 1) "JARVIS_CLASSIC" else "JARVIS_HOLO"
+                prefs.edit().putString("orion_interface", mode).apply()
+                dialog.dismiss()
+                recreate()
+            }
+            .setNegativeButton("FERMER", null)
+            .show()
     }
 
     private fun showAiSettings() {
