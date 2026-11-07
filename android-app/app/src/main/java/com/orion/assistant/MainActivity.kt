@@ -401,6 +401,7 @@ class MainActivity : Activity() {
             .setNeutralButton("IMPORTER UN GGUF", null)
             .setNegativeButton("FERMER", null)
             .create()
+        voiceDialog = dialog
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 if (localToggle.isChecked && ggufStore.activeFile() == null) {
@@ -728,6 +729,7 @@ class MainActivity : Activity() {
                 engineStatus,
             13f, Color.LTGRAY
         )
+        var voiceDialog: AlertDialog? = null
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), dp(8), dp(22), dp(8))
@@ -739,7 +741,7 @@ class MainActivity : Activity() {
                 setTextColor(cyan)
                 background = panel()
                 setOnClickListener {
-                    (it.parent as? android.view.ViewGroup)?.let { parent -> parent.isEnabled = false }
+                    voiceDialog?.dismiss()
                     startVoiceInput()
                 }
             }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
