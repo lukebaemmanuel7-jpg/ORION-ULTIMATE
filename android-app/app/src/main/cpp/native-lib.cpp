@@ -43,7 +43,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_orion_assistant_core_LlamaCppBridg
   if(prompt.empty()||prompt.size()>=20000)return env->NewStringUTF("ERREUR ORION: prompt trop long ou invalide.");
   const auto *vocab=llama_model_get_vocab(model);
   int needed=-llama_tokenize(vocab,prompt.c_str(),(int)prompt.size(),nullptr,0,true,true);
-  if(needed<=0||needed>4096)return env->NewStringUTF("Prompt trop long ou invalide.");
+  if(needed<=0||needed>4096)return env->NewStringUTF("ERREUR ORION: prompt trop long ou invalide.");
   std::vector<llama_token> tokens((size_t)needed);
   int count=llama_tokenize(vocab,prompt.c_str(),(int)prompt.size(),tokens.data(),needed,true,true);
   if(count<=0||count>needed)return env->NewStringUTF("ERREUR ORION: erreur de tokenisation.");
@@ -60,8 +60,10 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_orion_assistant_core_LlamaCppBridg
    char piece[2048];
    int n=llama_token_to_piece(vocab,token,piece,sizeof(piece),0,true);
    if(n>0)answer.append(piece,(size_t)n);
-   auto next=llama_batch_get_one(&token,1);
-   if(llama_decode(ctx,next)!=0)break;
+   if(i+1<std::clamp((int)maxTokens,1,64)) {
+    auto next=llama_batch_get_one(&token,1);
+    if(llama_decode(ctx,next)!=0)return env->NewStringUTF("ERREUR ORION: échec du décodage pendant la génération.");
+   }
   }
   return env->NewStringUTF(answer.c_str());
  } catch(...) { LOGE("GGUF generation failed"); return env->NewStringUTF("ERREUR ORION: erreur native pendant la génération."); }
