@@ -36,6 +36,7 @@ class MainActivity : Activity() {
     private var speech: TextToSpeech? = null
     private var requestInProgress = false
     private val ggufStore by lazy { GgufModelStore(this) }
+    // COMMAND_CENTER est le thème initial ; les autres palettes restent sélectionnables et persistantes.
     private val selectedInterface: String get() = prefs.getString("orion_interface", "COMMAND_CENTER").orEmpty()
     private val cyan: Int get() = when (selectedInterface) {
         "REACTOR" -> Color.rgb(56, 232, 208)
