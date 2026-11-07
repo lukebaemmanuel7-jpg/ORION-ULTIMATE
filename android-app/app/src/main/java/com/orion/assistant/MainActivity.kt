@@ -247,6 +247,28 @@ class MainActivity : Activity() {
             return
         }
 
+        // Ouverture d'application : commande locale, avec confirmation obligatoire.
+        val appName = detectLocalAppIntent(message)
+        if (appName != null) {
+            AlertDialog.Builder(this)
+                .setTitle("CONFIRMER L’OUVERTURE")
+                .setMessage("ORION va rechercher l’application portant exactement le nom « $appName » et l’ouvrir. Continuer ?")
+                .setNegativeButton("ANNULER") { _, _ -> requestInProgress = false }
+                .setPositiveButton("CONFIRMER") { _, _ ->
+                    val action = org.json.JSONObject().put("type", "open_app").put("app", appName)
+                    val result = OrionActionExecutor(this).executeIfRequested(action, message)
+                        ?: "Commande non reconnue. Vérifie le nom exact de l’application."
+                    history += OrionAiClient.Turn("assistant", result)
+                    saveHistory()
+                    addBubble("ORION • ACTION LOCALE", result)
+                    status.text = "●  ACTION ANDROID"
+                    requestInProgress = false
+                }
+                .setOnCancelListener { requestInProgress = false }
+                .show()
+            return
+        }
+
         status.text = "●  ORION ANALYSE VOTRE DEMANDE…"
 
         worker.execute {
@@ -379,6 +401,23 @@ class MainActivity : Activity() {
                 "Centre des modules" to { showModules() }
             else -> null
         }
+    }
+
+    /**
+     * Détecte uniquement une demande explicite d'ouverture d'application.
+     * Le lancement reste soumis à confirmation et à une correspondance exacte du nom visible.
+     */
+    private fun detectLocalAppIntent(raw: String): String? {
+        var command = normalizeMemoryCommand(raw)
+        val verb = Regex("^(?:s il te plait )?(?:peux tu )?(?:ouvre|ouvrir|lance|lancer|demarre|demarrer)\\b")
+        if (!verb.containsMatchIn(command)) return null
+        command = command.replace(verb, "").trim()
+        command = command.replace(Regex("^(?:l application|application|l app|app)\\s+"), "").trim()
+        command = command.trim().trimEnd('.', '!', '?', ',')
+        if (command.isBlank() || command.length > 80) return null
+        // Écarter les demandes de réglages déjà traitées par le routeur système.
+        if (command in setOf("wifi", "wi fi", "bluetooth", "parametres", "reglages", "systeme")) return null
+        return command
     }
 
     private fun localSettingsAction(raw: String): org.json.JSONObject? {
