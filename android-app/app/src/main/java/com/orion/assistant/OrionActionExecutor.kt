@@ -41,11 +41,11 @@ class OrionActionExecutor(private val context: Context) {
             normalize(it.loadLabel(pm).toString()) == target
         } ?: matches.firstOrNull {
             normalize(it.loadLabel(pm).toString()).contains(target)
-        } ?: return "Je n'ai pas trouvé l'application « $$requested » parmi les applications visibles."
+        } ?: return "Je n'ai pas trouvé l'application « $requested » parmi les applications visibles."
         val launch = pm.getLaunchIntentForPackage(resolved.activityInfo.packageName)
             ?: return "Cette application ne fournit pas de raccourci de lancement."
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(launch)
-        return "Application ouverte : $${resolved.loadLabel(pm)}."
+        return "Application ouverte : ${resolved.loadLabel(pm)}."
     }
 }
