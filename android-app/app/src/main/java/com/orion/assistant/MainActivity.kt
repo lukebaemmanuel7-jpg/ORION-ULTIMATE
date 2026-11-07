@@ -51,6 +51,8 @@ class MainActivity : Activity() {
         buildHome()
     }
 
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
+
     private fun panel(color: Int = cardColor, stroke: Int = cyan, radius: Float = 22f) =
         GradientDrawable().apply { setColor(color); cornerRadius = radius; setStroke(2, stroke) }
 
@@ -66,7 +68,7 @@ class MainActivity : Activity() {
         val reactorMode = selectedInterface == "REACTOR" || selectedInterface == "JARVIS_CLASSIC"
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(14, 10, 14, 10)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
             setBackgroundColor(backgroundColor)
         }
 
@@ -83,18 +85,18 @@ class MainActivity : Activity() {
             background = panel()
             setOnClickListener { showInterfaceSettings() }
         }
-        header.addView(interfaceButton, LinearLayout.LayoutParams(86, 44).apply { setMargins(0, 0, 6, 0) })
+        header.addView(interfaceButton, LinearLayout.LayoutParams(dp(86), dp(44)).apply { setMargins(0, 0, 6, 0) })
         val settings = Button(this).apply {
             text = "⚙"
             setTextColor(cyan)
             background = panel()
             setOnClickListener { showAiSettings() }
         }
-        header.addView(settings, LinearLayout.LayoutParams(48, 44))
+        header.addView(settings, LinearLayout.LayoutParams(dp(48), dp(44)))
         root.addView(header)
 
         val dashboard = OrionDashboardView(this, reactorMode)
-        root.addView(dashboard, LinearLayout.LayoutParams(-1, 214).apply { setMargins(0, 8, 0, 7) })
+        root.addView(dashboard, LinearLayout.LayoutParams(-1, dp(214)).apply { setMargins(0, dp(8), 0, dp(7)) })
 
         status = text("●  INITIALISATION DU CENTRE DE COMMANDE", 10f, Color.rgb(255, 195, 90), true)
         status.setPadding(3, 5, 3, 7)
@@ -114,7 +116,7 @@ class MainActivity : Activity() {
         scroll = ScrollView(this).apply { isFillViewport = false }
         messages = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 6, 0, 6) }
         scroll.addView(messages)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { setMargins(0, 5, 0, 5) })
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { setMargins(0, dp(5), 0, dp(5)) })
         history.takeLast(30).forEach { addBubble(if (it.role == "user") "VOUS" else "ORION", it.content) }
 
         val composer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -135,7 +137,7 @@ class MainActivity : Activity() {
             background = panel()
             setOnClickListener { startVoiceInput() }
         }
-        composer.addView(voice, LinearLayout.LayoutParams(48, 52).apply { setMargins(5, 0, 0, 0) })
+        composer.addView(voice, LinearLayout.LayoutParams(dp(48), dp(52)).apply { setMargins(dp(5), 0, 0, 0) })
         val send = Button(this).apply {
             text = "ENVOYER"
             textSize = 11f
@@ -144,7 +146,7 @@ class MainActivity : Activity() {
             background = panel(Color.rgb(0, 95, 155))
             setOnClickListener { sendMessage() }
         }
-        composer.addView(send, LinearLayout.LayoutParams(-2, 52).apply { setMargins(6, 0, 0, 0) })
+        composer.addView(send, LinearLayout.LayoutParams(-2, dp(52)).apply { setMargins(dp(6), 0, 0, 0) })
         root.addView(composer)
         setContentView(root)
         if (history.isEmpty()) addBubble("ORION", "Centre de commande prêt. Configure le moteur IA dans ⚙ pour activer la compréhension et le raisonnement.")
@@ -160,7 +162,7 @@ class MainActivity : Activity() {
             background = panel()
             setOnClickListener { action() }
         }
-        parent.addView(b, LinearLayout.LayoutParams(0, 42, 1f).apply { setMargins(3, 3, 3, 3) })
+        parent.addView(b, LinearLayout.LayoutParams(0, dp(42), 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
     }
 
     private fun addBubble(who: String, body: String) {
