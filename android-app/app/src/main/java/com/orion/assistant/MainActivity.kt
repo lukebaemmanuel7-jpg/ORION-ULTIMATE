@@ -12,6 +12,9 @@ import android.os.Bundle
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
+import android.net.Uri
+import com.orion.assistant.core.GgufModelStore
+import com.orion.assistant.core.LlamaCppBridge
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.InputMethodManager
@@ -31,6 +34,7 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private val history = mutableListOf<OrionAiClient.Turn>()
     private var speech: TextToSpeech? = null
+    private val ggufStore by lazy { GgufModelStore(this) }
     private val selectedInterface: String get() = prefs.getString("orion_interface", "JARVIS_HOLO").orEmpty()
     private val cyan: Int get() = if (selectedInterface == "JARVIS_CLASSIC") Color.rgb(0, 220, 190) else Color.rgb(74, 218, 255)
     private val backgroundColor: Int get() = if (selectedInterface == "JARVIS_CLASSIC") Color.rgb(5, 14, 19) else Color.rgb(3, 9, 22)
@@ -106,6 +110,7 @@ class MainActivity : Activity() {
         quickButton(quick, "WI-FI") { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
         quickButton(quick, "SYSTÈME") { startActivity(Intent(Settings.ACTION_SETTINGS)) }
         quickButton(quick, "MÉMOIRE") { showMemory() }
+        quickButton(quick, "GGUF") { showLocalModelSettings() }
         root.addView(quick)
 
         scroll = ScrollView(this)
@@ -193,6 +198,34 @@ class MainActivity : Activity() {
                     }
                     return@execute
                 }
+                if (prefs.getString("ai_mode", "ONLINE") == "LOCAL") {
+                    val modelFile = ggufStore.activeFile() ?: throw IllegalStateException("Importe d'abord un modèle GGUF dans le module GGUF.")
+                    val bridge = LlamaCppBridge.shared
+                    if (!bridge.isLoaded() && !bridge.load(modelFile.absolutePath, 512)) {
+                        throw IllegalStateException("Le modèle n'a pas pu être chargé. Vérifie sa compatibilité et la mémoire disponible.")
+                    }
+                    val localPrompt = buildString {
+                        append("Tu es ORION, assistant personnel francophone. Réponds clairement et honnêtement.\n")
+                        if (memoryPolicy.isEnabled()) {
+                            val saved = personalMemory.latest(8)
+                            if (saved.isNotEmpty()) append("Souvenirs utiles : ").append(saved.joinToString("; ").take(900)).append("\n")
+                        }
+                        history.takeLast(8).forEach { turn ->
+                            append(if (turn.role == "user") "Utilisateur: " else "ORION: ")
+                            append(turn.content.take(700)).append("\n")
+                        }
+                        append("ORION: ")
+                    }
+                    val answer = bridge.generate(localPrompt, 96)
+                    history += OrionAiClient.Turn("assistant", answer)
+                    saveHistory()
+                    runOnUiThread {
+                        addBubble("ORION • IA LOCALE", answer)
+                        speakIfEnabled(answer)
+                        status.text = "●  MOTEUR GGUF LOCAL ACTIF"
+                    }
+                    return@execute
+                }
                 val endpoint = prefs.getString("ai_endpoint", "").orEmpty()
                 val model = prefs.getString("ai_model", "").orEmpty()
                 val key = SecretStore.get(this)
@@ -229,6 +262,95 @@ class MainActivity : Activity() {
                     val error = e.message ?: "Erreur inconnue"
                     addBubble("ORION", "Je ne peux pas traiter cette demande : $error")
                     status.text = "●  MOTEUR IA INDISPONIBLE"
+                }
+            }
+        }
+    }
+
+    private fun showLocalModelSettings() {
+        val model = ggufStore.activeFile()
+        val localToggle = CheckBox(this).apply {
+            text = "Utiliser le moteur local (sans API)"
+            setTextColor(Color.WHITE)
+            isChecked = prefs.getString("ai_mode", "ONLINE") == "LOCAL"
+        }
+        val nativeState = if (LlamaCppBridge.available) "disponible" else "indisponible"
+        val modelInfo = if (model == null) "Aucun modèle importé." else "Modèle : ${model.name}\nTaille : ${model.length() / (1024 * 1024)} Mo"
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 8, 24, 8)
+            addView(text("$modelInfo\nBibliothèque native : $nativeState", 13f, Color.LTGRAY))
+            addView(localToggle)
+            addView(text("Conseil : commence par un modèle 1B quantifié Q4, idéalement inférieur à 1 Go. Le chargement consomme plusieurs centaines de Mo de RAM supplémentaires.", 12f, Color.LTGRAY))
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("MOTEUR IA LOCAL — GGUF")
+            .setView(box)
+            .setPositiveButton("ENREGISTRER", null)
+            .setNeutralButton("IMPORTER UN GGUF", null)
+            .setNegativeButton("FERMER", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (localToggle.isChecked && ggufStore.activeFile() == null) {
+                    Toast.makeText(this, "Importe d'abord un modèle GGUF.", Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
+                prefs.edit().putString("ai_mode", if (localToggle.isChecked) "LOCAL" else "ONLINE").apply()
+                refreshStatus()
+                dialog.dismiss()
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                dialog.dismiss()
+                val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                }
+                startActivityForResult(pick, REQUEST_GGUF_IMPORT)
+            }
+        }
+        dialog.show()
+    }
+
+    private fun importGguf(uri: Uri) {
+        status.text = "●  IMPORTATION DU MODÈLE GGUF…"
+        worker.execute {
+            try {
+                val file = ggufStore.import(uri)
+                runOnUiThread {
+                    AlertDialog.Builder(this)
+                        .setTitle("Modèle importé")
+                        .setMessage("${file.name}\n${file.length() / (1024 * 1024)} Mo\n\nVeux-tu activer le moteur local ?")
+                        .setPositiveButton("ACTIVER") { _, _ ->
+                            prefs.edit().putString("ai_mode", "LOCAL").apply()
+                            loadLocalModel(file.absolutePath)
+                        }
+                        .setNegativeButton("PLUS TARD", null)
+                        .show()
+                    status.text = "●  MODÈLE GGUF IMPORTÉ"
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    status.text = "●  IMPORT GGUF ÉCHOUÉ"
+                    Toast.makeText(this, e.message ?: "Erreur d'importation.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun loadLocalModel(path: String) {
+        status.text = "●  CHARGEMENT DU MODÈLE LOCAL…"
+        worker.execute {
+            try {
+                check(LlamaCppBridge.shared.load(path, 512)) { "Le modèle n'a pas pu être chargé par llama.cpp." }
+                runOnUiThread {
+                    status.text = "●  MOTEUR GGUF LOCAL ACTIF"
+                    Toast.makeText(this, "Moteur local prêt.", Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    status.text = "●  MOTEUR LOCAL INDISPONIBLE"
+                    Toast.makeText(this, e.message ?: "Erreur de chargement.", Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -380,9 +502,15 @@ class MainActivity : Activity() {
     private fun refreshStatus() {
         val configured = !prefs.getString("ai_endpoint", "").isNullOrBlank() &&
             !prefs.getString("ai_model", "").isNullOrBlank() && SecretStore.get(this).isNotBlank()
-        status.text = if (configured) "●  MOTEUR IA CONFIGURÉ — PRÊT À COMMUNIQUER"
-            else "●  CŒUR ORION — CONFIGURATION REQUISE"
-        status.setTextColor(if (configured) Color.rgb(80, 240, 170) else Color.rgb(255, 195, 90))
+        val localMode = prefs.getString("ai_mode", "ONLINE") == "LOCAL"
+        val localReady = ggufStore.activeFile() != null && LlamaCppBridge.available
+        status.text = when {
+            localMode && localReady -> "●  MOTEUR GGUF LOCAL — MODÈLE À CHARGER"
+            localMode -> "●  MOTEUR LOCAL — MODÈLE REQUIS"
+            configured -> "●  MOTEUR IA CONFIGURÉ — PRÊT À COMMUNIQUER"
+            else -> "●  CŒUR ORION — CONFIGURATION REQUISE"
+        }
+        status.setTextColor(if ((localMode && localReady) || (!localMode && configured)) Color.rgb(80, 240, 170) else Color.rgb(255, 195, 90))
     }
 
     private fun showApps() {
@@ -431,6 +559,10 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated by Android; retained for compatibility with the minimum SDK")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_GGUF_IMPORT && resultCode == RESULT_OK) {
+            data?.data?.let { importGguf(it) }
+            return
+        }
         if (requestCode == REQUEST_VOICE_INPUT && resultCode == RESULT_OK) {
             val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
             if (spoken.isNotBlank()) {
@@ -445,11 +577,13 @@ class MainActivity : Activity() {
         worker.shutdownNow()
         speech?.stop()
         speech?.shutdown()
+        try { LlamaCppBridge.shared.unload() } catch (_: Exception) { }
         speech = null
         super.onDestroy()
     }
 
     companion object {
         private const val REQUEST_VOICE_INPUT = 4107
+        private const val REQUEST_GGUF_IMPORT = 4108
     }
 }
