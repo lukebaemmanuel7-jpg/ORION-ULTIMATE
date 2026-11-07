@@ -679,10 +679,7 @@ class MainActivity : Activity() {
                     "android_actions" -> showAndroidActions()
                     "appearance" -> showInterfaceSettings()
                     "privacy" -> showPrivacyModule()
-                    "knowledge" -> showPlannedModule(
-                        "CENTRE DE CONNAISSANCES",
-                        "Le module est prévu pour indexer les documents que tu choisis sur ton téléphone et proposer une recherche Internet facultative. L'import et l'indexation seront activés dans une prochaine étape."
-                    )
+                    "knowledge" -> showKnowledgeModule()
                     "routines" -> showPlannedModule(
                         "AUTOMATISATIONS",
                         "Les routines seront créées à partir d'actions autorisées, avec aperçu, calendrier et confirmation. Aucune tâche ne sera programmée sans ton accord."
@@ -853,5 +850,6 @@ class MainActivity : Activity() {
         private const val DEFAULT_AI_MODEL = ""
         private const val REQUEST_VOICE_INPUT = 4107
         private const val REQUEST_GGUF_IMPORT = 4108
+        private const val REQUEST_KNOWLEDGE_IMPORT = 4109
     }
 }
