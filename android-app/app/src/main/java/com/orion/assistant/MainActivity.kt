@@ -35,10 +35,10 @@ class MainActivity : Activity() {
     private val history = mutableListOf<OrionAiClient.Turn>()
     private var speech: TextToSpeech? = null
     private val ggufStore by lazy { GgufModelStore(this) }
-    private val selectedInterface: String get() = prefs.getString("orion_interface", "JARVIS_HOLO").orEmpty()
-    private val cyan: Int get() = if (selectedInterface == "JARVIS_CLASSIC") Color.rgb(0, 220, 190) else Color.rgb(74, 218, 255)
-    private val backgroundColor: Int get() = if (selectedInterface == "JARVIS_CLASSIC") Color.rgb(5, 14, 19) else Color.rgb(3, 9, 22)
-    private val cardColor: Int get() = if (selectedInterface == "JARVIS_CLASSIC") Color.rgb(9, 34, 39) else Color.rgb(8, 25, 53)
+    private val selectedInterface: String get() = prefs.getString("orion_interface", "COMMAND_CENTER").orEmpty()
+    private val cyan: Int get() = if (selectedInterface == "REACTOR" || selectedInterface == "JARVIS_CLASSIC") Color.rgb(56, 232, 208) else Color.rgb(85, 223, 255)
+    private val backgroundColor: Int get() = if (selectedInterface == "REACTOR" || selectedInterface == "JARVIS_CLASSIC") Color.rgb(3, 17, 22) else Color.rgb(2, 8, 20)
+    private val cardColor: Int get() = if (selectedInterface == "REACTOR" || selectedInterface == "JARVIS_CLASSIC") Color.rgb(7, 31, 37) else Color.rgb(7, 23, 48)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,60 +63,58 @@ class MainActivity : Activity() {
         }
 
     private fun buildHome() {
+        val reactorMode = selectedInterface == "REACTOR" || selectedInterface == "JARVIS_CLASSIC"
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(18, 14, 18, 14)
+            setPadding(14, 10, 14, 10)
             setBackgroundColor(backgroundColor)
         }
+
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        header.addView(text("ORION", 25f, cyan, true), LinearLayout.LayoutParams(0, -2, 1f))
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        brand.addView(text("ORION", 23f, cyan, true))
+        brand.addView(text(if (reactorMode) "HOLOGRAPHIC REACTOR" else "JARVIS COMMAND CENTER", 9f, Color.LTGRAY, true))
+        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         val interfaceButton = Button(this).apply {
-            text = "UI"
-            textSize = 11f
+            text = "INTERFACE"
+            textSize = 9f
+            isAllCaps = false
             setTextColor(cyan)
             background = panel()
             setOnClickListener { showInterfaceSettings() }
         }
-        header.addView(interfaceButton, LinearLayout.LayoutParams(52, 48).apply { setMargins(0, 0, 6, 0) })
+        header.addView(interfaceButton, LinearLayout.LayoutParams(86, 44).apply { setMargins(0, 0, 6, 0) })
         val settings = Button(this).apply {
             text = "⚙"
             setTextColor(cyan)
             background = panel()
             setOnClickListener { showAiSettings() }
         }
-        header.addView(settings, LinearLayout.LayoutParams(56, 48))
+        header.addView(settings, LinearLayout.LayoutParams(48, 44))
         root.addView(header)
 
-        status = text("●  CŒUR ORION — CONFIGURATION REQUISE", 11f, Color.rgb(255, 195, 90), true)
-        status.setPadding(2, 14, 2, 12)
+        val dashboard = OrionDashboardView(this, reactorMode)
+        root.addView(dashboard, LinearLayout.LayoutParams(-1, 214).apply { setMargins(0, 8, 0, 7) })
+
+        status = text("●  INITIALISATION DU CENTRE DE COMMANDE", 10f, Color.rgb(255, 195, 90), true)
+        status.setPadding(3, 5, 3, 7)
         root.addView(status)
 
-        val core = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            background = panel(Color.rgb(4, 22, 51), cyan, 34f)
-            elevation = 10f
-            setPadding(12, 22, 12, 22)
-        }
-        core.addView(text("◉", 65f, cyan, true))
-        core.addView(text("ORION CORE", 22f, Color.WHITE, true))
-        core.addView(text("ASSISTANT IA • ANDROID", 11f, cyan, true))
-        root.addView(core, LinearLayout.LayoutParams(-1, 0, 0.75f).apply {
-            setMargins(0, 8, 0, 12)
-        })
+        val rowOne = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        quickButton(rowOne, "APPLICATIONS") { showApps() }
+        quickButton(rowOne, "WI-FI") { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
+        quickButton(rowOne, "SYSTÈME") { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        root.addView(rowOne)
+        val rowTwo = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        quickButton(rowTwo, "MÉMOIRE") { showMemory() }
+        quickButton(rowTwo, "MOTEUR GGUF") { showLocalModelSettings() }
+        quickButton(rowTwo, "INTERFACES") { showInterfaceSettings() }
+        root.addView(rowTwo)
 
-        val quick = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        quickButton(quick, "APPLICATIONS") { showApps() }
-        quickButton(quick, "WI-FI") { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
-        quickButton(quick, "SYSTÈME") { startActivity(Intent(Settings.ACTION_SETTINGS)) }
-        quickButton(quick, "MÉMOIRE") { showMemory() }
-        quickButton(quick, "GGUF") { showLocalModelSettings() }
-        root.addView(quick)
-
-        scroll = ScrollView(this)
-        messages = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 8, 0, 8) }
+        scroll = ScrollView(this).apply { isFillViewport = false }
+        messages = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 6, 0, 6) }
         scroll.addView(messages)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1.25f).apply { setMargins(0, 8, 0, 8) })
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { setMargins(0, 5, 0, 5) })
         history.takeLast(30).forEach { addBubble(if (it.role == "user") "VOUS" else "ORION", it.content) }
 
         val composer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -127,7 +125,7 @@ class MainActivity : Activity() {
             textSize = 14f
             maxLines = 3
             background = panel()
-            setPadding(15, 10, 15, 10)
+            setPadding(13, 9, 13, 9)
         }
         composer.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
         val voice = Button(this).apply {
@@ -137,28 +135,32 @@ class MainActivity : Activity() {
             background = panel()
             setOnClickListener { startVoiceInput() }
         }
-        composer.addView(voice, LinearLayout.LayoutParams(52, 54).apply { setMargins(6, 0, 0, 0) })
+        composer.addView(voice, LinearLayout.LayoutParams(48, 52).apply { setMargins(5, 0, 0, 0) })
         val send = Button(this).apply {
             text = "ENVOYER"
+            textSize = 11f
             isAllCaps = false
             setTextColor(Color.WHITE)
             background = panel(Color.rgb(0, 95, 155))
             setOnClickListener { sendMessage() }
         }
-        composer.addView(send, LinearLayout.LayoutParams(-2, 54).apply { setMargins(8, 0, 0, 0) })
+        composer.addView(send, LinearLayout.LayoutParams(-2, 52).apply { setMargins(6, 0, 0, 0) })
         root.addView(composer)
         setContentView(root)
-        if (history.isEmpty()) addBubble("ORION", "Je suis prêt. Configure un moteur IA dans ⚙ pour activer la compréhension du langage et le raisonnement.")
+        if (history.isEmpty()) addBubble("ORION", "Centre de commande prêt. Configure le moteur IA dans ⚙ pour activer la compréhension et le raisonnement.")
         refreshStatus()
     }
 
     private fun quickButton(parent: LinearLayout, label: String, action: () -> Unit) {
         val b = Button(this).apply {
-            text = label; textSize = 10f; isAllCaps = false; setTextColor(cyan)
+            text = label
+            textSize = 9f
+            isAllCaps = false
+            setTextColor(cyan)
             background = panel()
             setOnClickListener { action() }
         }
-        parent.addView(b, LinearLayout.LayoutParams(0, 48, 1f).apply { setMargins(3, 0, 3, 0) })
+        parent.addView(b, LinearLayout.LayoutParams(0, 42, 1f).apply { setMargins(3, 3, 3, 3) })
     }
 
     private fun addBubble(who: String, body: String) {
@@ -381,14 +383,14 @@ class MainActivity : Activity() {
 
     private fun showInterfaceSettings() {
         val choices = arrayOf(
-            "JARVIS HOLOGRAPHIQUE — interface principale",
-            "JARVIS CLASSIQUE — variante turquoise"
+            "JARVIS COMMAND CENTER — interface principale",
+            "RÉACTEUR HOLOGRAPHIQUE — interface alternative"
         )
-        val selected = if (selectedInterface == "JARVIS_CLASSIC") 1 else 0
+        val selected = if (selectedInterface == "REACTOR" || selectedInterface == "JARVIS_CLASSIC") 1 else 0
         AlertDialog.Builder(this)
             .setTitle("CHOISIR L'INTERFACE ORION")
             .setSingleChoiceItems(choices, selected) { dialog, which ->
-                val mode = if (which == 1) "JARVIS_CLASSIC" else "JARVIS_HOLO"
+                val mode = if (which == 1) "REACTOR" else "COMMAND_CENTER"
                 prefs.edit().putString("orion_interface", mode).apply()
                 dialog.dismiss()
                 recreate()
