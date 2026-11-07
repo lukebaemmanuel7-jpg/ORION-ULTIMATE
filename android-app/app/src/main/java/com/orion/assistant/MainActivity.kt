@@ -156,7 +156,7 @@ class MainActivity : Activity() {
             try {
                 val endpoint = prefs.getString("ai_endpoint", "").orEmpty()
                 val model = prefs.getString("ai_model", "").orEmpty()
-                val key = prefs.getString("ai_key", "").orEmpty()
+                val key = SecretStore.get(this)
                 if (endpoint.isBlank() || model.isBlank()) {
                     throw IllegalStateException("Configure l'adresse du moteur et le nom du modèle dans ⚙.")
                 }
@@ -199,7 +199,8 @@ class MainActivity : Activity() {
             .setPositiveButton("ENREGISTRER") { _, _ ->
                 prefs.edit().putString("ai_endpoint", endpoint.text.toString().trim())
                     .putString("ai_model", model.text.toString().trim())
-                    .putString("ai_key", key.text.toString()).apply()
+                    .remove("ai_key").apply()
+                SecretStore.put(this, key.text.toString())
                 refreshStatus()
                 Toast.makeText(this, "Configuration enregistrée", Toast.LENGTH_SHORT).show()
             }
