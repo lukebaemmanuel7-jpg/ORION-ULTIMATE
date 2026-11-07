@@ -100,6 +100,15 @@ class MainActivity : Activity() {
         }
         brand.addView(text(interfaceLabel, 9f, Color.LTGRAY, true))
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        val modulesButton = Button(this).apply {
+            text = "MODULES"
+            textSize = 9f
+            isAllCaps = false
+            setTextColor(cyan)
+            background = panel()
+            setOnClickListener { showModules() }
+        }
+        header.addView(modulesButton, LinearLayout.LayoutParams(dp(76), dp(44)).apply { setMargins(0, 0, 5, 0) })
         val interfaceButton = Button(this).apply {
             text = "INTERFACE"
             textSize = 9f
@@ -627,6 +636,103 @@ class MainActivity : Activity() {
             else -> "●  CŒUR ORION — CONFIGURATION REQUISE"
         }
         status.setTextColor(if ((localMode && nativeReady && model != null) || (!localMode && configured)) Color.rgb(80, 240, 170) else Color.rgb(255, 195, 90))
+    }
+
+    private fun showModules() {
+        val entries = OrionModuleRegistry.modules
+        fun stateLabel(id: String, state: OrionModuleState): String {
+            if (id == "local_model") {
+                val model = ggufStore.activeFile()
+                val loaded = model != null && LlamaCppBridge.available &&
+                    LlamaCppBridge.shared.isLoaded(model.absolutePath)
+                return when {
+                    !LlamaCppBridge.available -> "Bibliothèque native indisponible"
+                    model == null -> "Modèle à importer"
+                    loaded -> "Prêt — modèle chargé"
+                    else -> "Modèle importé — chargement à la demande"
+                }
+            }
+            return when (state) {
+                OrionModuleState.DISABLED -> "Désactivé"
+                OrionModuleState.READY -> "Prêt"
+                OrionModuleState.RUNNING -> "En cours"
+                OrionModuleState.NEEDS_PERMISSION -> "Permission au premier usage"
+                OrionModuleState.NEEDS_CONFIGURATION -> "Configuration nécessaire"
+                OrionModuleState.ERROR -> "Erreur — diagnostic requis"
+            }
+        }
+        val labels = entries.map { module ->
+            "${module.title}\n${module.subtitle} • ${stateLabel(module.id, module.state)}"
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("ORION • CENTRE DES MODULES")
+            .setItems(labels) { _, index ->
+                when (entries[index].id) {
+                    "assistant" -> {
+                        input.requestFocus()
+                        (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+                            .showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
+                    }
+                    "local_model", "diagnostics" -> showLocalModelSettings()
+                    "memory" -> showMemory()
+                    "voice" -> startVoiceInput()
+                    "android_actions" -> showAndroidActions()
+                    "appearance" -> showInterfaceSettings()
+                    "privacy" -> showPrivacyModule()
+                    "knowledge" -> showPlannedModule(
+                        "CENTRE DE CONNAISSANCES",
+                        "Le module est prévu pour indexer les documents que tu choisis sur ton téléphone et proposer une recherche Internet facultative. L'import et l'indexation seront activés dans une prochaine étape."
+                    )
+                    "routines" -> showPlannedModule(
+                        "AUTOMATISATIONS",
+                        "Les routines seront créées à partir d'actions autorisées, avec aperçu, calendrier et confirmation. Aucune tâche ne sera programmée sans ton accord."
+                    )
+                }
+            }
+            .setNegativeButton("FERMER", null)
+            .show()
+    }
+
+    private fun showAndroidActions() {
+        val actions = arrayOf("Ouvrir les réglages Wi-Fi", "Ouvrir les réglages Bluetooth", "Ouvrir les réglages système")
+        AlertDialog.Builder(this)
+            .setTitle("ACTIONS ANDROID AUTORISÉES")
+            .setItems(actions) { _, index ->
+                val action = when (index) {
+                    0 -> Settings.ACTION_WIFI_SETTINGS
+                    1 -> Settings.ACTION_BLUETOOTH_SETTINGS
+                    else -> Settings.ACTION_SETTINGS
+                }
+                runCatching { startActivity(Intent(action)) }
+                    .onFailure { Toast.makeText(this, "Action indisponible : ${it.message}", Toast.LENGTH_LONG).show() }
+            }
+            .setNegativeButton("ANNULER", null)
+            .show()
+    }
+
+    private fun showPrivacyModule() {
+        val model = ggufStore.activeFile()
+        val modelInfo = model?.let { "${it.name} • ${it.length() / (1024 * 1024)} Mo" } ?: "Aucun modèle GGUF importé"
+        AlertDialog.Builder(this)
+            .setTitle("CONFIDENTIALITÉ & SÉCURITÉ")
+            .setMessage(
+                "• Le modèle GGUF sélectionné est exécuté localement.\n" +
+                "• La mémoire personnelle est stockée localement et chiffrée.\n" +
+                "• Les fonctions réseau restent facultatives.\n" +
+                "• Les actions Android disponibles ouvrent les panneaux système ; elles ne modifient pas les réglages en silence.\n\n" +
+                "Modèle : $modelInfo\n\n" +
+                "Les connexions externes et les permissions supplémentaires devront être activées explicitement."
+            )
+            .setPositiveButton("COMPRIS", null)
+            .show()
+    }
+
+    private fun showPlannedModule(title: String, description: String) {
+        AlertDialog.Builder(this)
+            .setTitle("ORION • $title")
+            .setMessage(description)
+            .setPositiveButton("COMPRIS", null)
+            .show()
     }
 
     private fun showApps() {
