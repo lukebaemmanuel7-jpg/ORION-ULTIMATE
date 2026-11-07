@@ -162,7 +162,7 @@ class MainActivity : Activity() {
                 }
                 val result = OrionAiClient.respond(endpoint, model, key, history.takeLast(24))
                 val actionMessage = OrionActionExecutor(this).executeIfRequested(result.action)
-                val answer = if (actionMessage != null) "$${result.answer}\n\n$$actionMessage" else result.answer
+                val answer = if (actionMessage != null) "${result.answer}\n\n$actionMessage" else result.answer
                 history += OrionAiClient.Turn("assistant", answer)
                 saveHistory()
                 runOnUiThread {
@@ -172,7 +172,7 @@ class MainActivity : Activity() {
             } catch (e: Exception) {
                 runOnUiThread {
                     val error = e.message ?: "Erreur inconnue"
-                    addBubble("ORION", "Je ne peux pas traiter cette demande : $$error")
+                    addBubble("ORION", "Je ne peux pas traiter cette demande : $error")
                     status.text = "●  MOTEUR IA INDISPONIBLE"
                 }
             }
