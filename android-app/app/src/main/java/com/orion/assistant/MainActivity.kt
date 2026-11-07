@@ -605,12 +605,8 @@ class MainActivity : Activity() {
 
     private fun showMemory() {
         val entries = personalMemory.latest(30)
-        val body = if (entries.isEmpty()) {
-            "Aucun souvenir enregistré. La mémoire est désactivée par défaut et n'enregistre que les informations que tu demandes explicitement de retenir."
-        } else entries.joinToString("\n\n") { "• $it" }
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle("MÉMOIRE PERSONNELLE — ${personalMemory.count()}")
-            .setMessage(body)
             .setPositiveButton("FERMER", null)
             .setNeutralButton("TOUT EFFACER") { _, _ ->
                 AlertDialog.Builder(this)
@@ -620,10 +616,28 @@ class MainActivity : Activity() {
                     .setPositiveButton("EFFACER") { _, _ ->
                         val removed = personalMemory.clearAll()
                         Toast.makeText(this, "$removed souvenir(s) supprimé(s).", Toast.LENGTH_SHORT).show()
+                        showMemory()
                     }
                     .show()
             }
-            .show()
+        if (entries.isEmpty()) {
+            dialog.setMessage("Aucun souvenir enregistré. ORION n'enregistre que les informations que tu demandes explicitement de retenir.")
+        } else {
+            dialog.setItems(entries.map { it.take(90) }.toTypedArray()) { _, index ->
+                val selected = entries[index]
+                AlertDialog.Builder(this)
+                    .setTitle("SOUVENIR ENREGISTRÉ")
+                    .setMessage(selected)
+                    .setNegativeButton("FERMER", null)
+                    .setPositiveButton("SUPPRIMER CE SOUVENIR") { _, _ ->
+                        val removed = personalMemory.deleteExact(selected)
+                        Toast.makeText(this, if (removed) "Souvenir supprimé." else "Ce souvenir n'a pas pu être supprimé.", Toast.LENGTH_SHORT).show()
+                        showMemory()
+                    }
+                    .show()
+            }
+        }
+        dialog.show()
     }
 
     private fun refreshStatus() {
