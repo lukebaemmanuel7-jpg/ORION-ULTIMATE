@@ -385,6 +385,8 @@ class MainActivity : Activity() {
                 "Mémoire" to { showMemory() }
             command.contains("connaissance") || command.contains("document") || command.contains("bibliotheque") ->
                 "Connaissances" to { showKnowledgeModule() }
+            command.contains("tache") || command.contains("todo") ->
+                "Gestionnaire de tâches" to { showTasksModule() }
             command.contains("routine") || command.contains("automatisation") || command.contains("planning") ->
                 "Automatisations" to { showRoutinesModule() }
             command.contains("voix") || command.contains("vocal") || command.contains("reconnaissance") ->
@@ -870,6 +872,7 @@ class MainActivity : Activity() {
                     "appearance" -> showInterfaceSettings()
                     "privacy" -> showPrivacyModule()
                     "knowledge" -> showKnowledgeModule()
+                    "tasks" -> showTasksModule()
                     "routines" -> showRoutinesModule()
                 }
             }
@@ -1034,6 +1037,149 @@ class MainActivity : Activity() {
                 runOnUiThread { Toast.makeText(this, e.message ?: "Importation impossible.", Toast.LENGTH_LONG).show() }
             }
         }
+    }
+
+    private fun loadTasks(): JSONArray = runCatching {
+        JSONArray(prefs.getString("orion_tasks_v1", "[]") ?: "[]")
+    }.getOrDefault(JSONArray())
+
+    private fun saveTasks(items: JSONArray) {
+        prefs.edit().putString("orion_tasks_v1", items.toString()).apply()
+    }
+
+    private fun showTasksModule() {
+        val tasks = loadTasks()
+        if (tasks.length() == 0) {
+            val dialog = AlertDialog.Builder(this)
+                .setTitle("ORION • GESTIONNAIRE DE TÂCHES")
+                .setMessage("Aucune tâche enregistrée. Crée une tâche pour commencer. Les tâches restent stockées dans l'espace privé de l'application.")
+                .setPositiveButton("CRÉER UNE TÂCHE", null)
+                .setNegativeButton("FERMER", null)
+                .create()
+            dialog.setOnShowListener {
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                    dialog.dismiss()
+                    createTask()
+                }
+            }
+            dialog.show()
+            return
+        }
+        val labels = (0 until tasks.length()).map { index ->
+            val item = tasks.optJSONObject(index) ?: JSONObject()
+            val mark = if (item.optBoolean("done", false)) "✓" else "○"
+            val priority = item.optString("priority", "Normale")
+            "$mark  ${item.optString("title", "Tâche")}\nPriorité : $priority"
+        }.toTypedArray()
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("ORION • TÂCHES — ${tasks.length()}")
+            .setItems(labels) { _, index -> showTaskDetails(index) }
+            .setPositiveButton("AJOUTER", null)
+            .setNeutralButton("NETTOYER TERMINÉES") { _, _ ->
+                val remaining = JSONArray()
+                for (i in 0 until tasks.length()) {
+                    val item = tasks.optJSONObject(i) ?: continue
+                    if (!item.optBoolean("done", false)) remaining.put(item)
+                }
+                saveTasks(remaining)
+                showTasksModule()
+            }
+            .setNegativeButton("FERMER", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                dialog.dismiss()
+                createTask()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun createTask() {
+        val title = EditText(this).apply {
+            hint = "Ex. Réviser le cours d'électronique"
+            setSingleLine(true)
+        }
+        val priority = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                listOf("Normale", "Importante", "Urgente")
+            )
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(8), dp(22), dp(8))
+            addView(title)
+            addView(text("Priorité", 12f, Color.LTGRAY).apply { setPadding(0, dp(10), 0, dp(3)) })
+            addView(priority)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("NOUVELLE TÂCHE")
+            .setView(box)
+            .setPositiveButton("ENREGISTRER", null)
+            .setNegativeButton("ANNULER", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val value = title.text.toString().trim()
+                if (value.isBlank()) {
+                    title.error = "Le titre est obligatoire"
+                    return@setOnClickListener
+                }
+                val tasks = loadTasks()
+                tasks.put(
+                    JSONObject()
+                        .put("id", UUID.randomUUID().toString())
+                        .put("title", value.take(120))
+                        .put("priority", priority.selectedItem.toString())
+                        .put("done", false)
+                        .put("createdAt", System.currentTimeMillis())
+                )
+                saveTasks(tasks)
+                dialog.dismiss()
+                Toast.makeText(this, "Tâche enregistrée localement.", Toast.LENGTH_SHORT).show()
+                showTasksModule()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showTaskDetails(index: Int) {
+        val tasks = loadTasks()
+        if (index !in 0 until tasks.length()) return
+        val item = tasks.optJSONObject(index) ?: return
+        val done = item.optBoolean("done", false)
+        val created = java.text.DateFormat.getDateTimeInstance().format(
+            java.util.Date(item.optLong("createdAt", System.currentTimeMillis()))
+        )
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(item.optString("title", "Tâche"))
+            .setMessage(
+                "Priorité : ${item.optString("priority", "Normale")}\n" +
+                    "Créée : $created\n" +
+                    "État : ${if (done) "Terminée" else "À faire"}"
+            )
+            .setPositiveButton(if (done) "RÉOUVRIR" else "MARQUER TERMINÉE") { _, _ ->
+                item.put("done", !done)
+                saveTasks(tasks)
+                showTasksModule()
+            }
+            .setNeutralButton("SUPPRIMER") { _, _ ->
+                AlertDialog.Builder(this)
+                    .setTitle("Supprimer cette tâche ?")
+                    .setMessage("Cette suppression ne concerne que cette tâche.")
+                    .setNegativeButton("ANNULER", null)
+                    .setPositiveButton("SUPPRIMER") { _, _ ->
+                        val updated = JSONArray()
+                        for (i in 0 until tasks.length()) if (i != index) updated.put(tasks.getJSONObject(i))
+                        saveTasks(updated)
+                        showTasksModule()
+                    }
+                    .show()
+            }
+            .setNegativeButton("FERMER", null)
+            .show()
     }
 
     private fun loadRoutines(): JSONArray = runCatching {
