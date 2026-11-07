@@ -215,7 +215,10 @@ class MainActivity : Activity() {
                     ensureLocalModelLoaded(modelFile, bridge)
                     runOnUiThread { status.text = "●  GÉNÉRATION DE LA RÉPONSE…" }
                     val localPrompt = buildLocalPrompt()
-                    val answer = bridge.generate(localPrompt, 48)
+                    val generatedAnswer = bridge.generate(localPrompt, 48)
+                    val actionMessage = OrionActionExecutor(this)
+                        .executeIfRequested(localSettingsAction(message), message)
+                    val answer = if (actionMessage != null) "$generatedAnswer\\n\\n$actionMessage" else generatedAnswer
                     history += OrionAiClient.Turn("assistant", answer)
                     saveHistory()
                     runOnUiThread {
@@ -266,6 +269,23 @@ class MainActivity : Activity() {
                 runOnUiThread { requestInProgress = false }
             }
         }
+    }
+
+    /**
+     * Actions hors-ligne volontairement limitées aux réglages Android non sensibles.
+     * Une formulation impérative explicite est exigée avant d'ouvrir un écran système.
+     */
+    private fun localSettingsAction(raw: String): org.json.JSONObject? {
+        val command = normalizeMemoryCommand(raw)
+        if (!Regex("^(ouvre|ouvrir|lance|lancer|demarre|demarrer)\\b").containsMatchIn(command)) return null
+        val target = when {
+            command.contains("wifi") || command.contains("wi fi") -> "wifi"
+            command.contains("bluetooth") -> "bluetooth"
+            command.contains("parametres") || command.contains("reglages") ||
+                command.contains("parametre systeme") || command.contains("systeme") -> "system"
+            else -> return null
+        }
+        return org.json.JSONObject().put("type", "open_settings").put("target", target)
     }
 
     /**
