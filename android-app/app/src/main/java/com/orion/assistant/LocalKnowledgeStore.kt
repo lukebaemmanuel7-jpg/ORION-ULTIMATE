@@ -53,6 +53,16 @@ class LocalKnowledgeStore(private val context: Context) {
 
     @Synchronized fun list(): List<Document> = readAll().map { it.copy(text = "") }
 
+    @Synchronized fun get(id: String): Document? =
+        readAll().firstOrNull { it.id == id }
+
+    @Synchronized fun delete(id: String): Boolean {
+        val docs = readAll().toMutableList()
+        val removed = docs.removeAll { it.id == id }
+        if (removed) writeAll(docs)
+        return removed
+    }
+
     @Synchronized fun search(query: String, limit: Int = 3): List<Pair<String, String>> {
         val terms = normalize(query).split(" ").filter { it.length > 2 }.distinct()
         if (terms.isEmpty()) return emptyList()
