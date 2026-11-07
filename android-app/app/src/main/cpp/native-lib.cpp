@@ -12,21 +12,24 @@ static llama_model *model=nullptr;
 static llama_context *ctx=nullptr;
 static llama_sampler *sampler=nullptr;
 static bool backend_ready=false;
+static std::string last_error;
 static void release_model(){ if(sampler){llama_sampler_free(sampler);sampler=nullptr;} if(ctx){llama_free(ctx);ctx=nullptr;} if(model){llama_model_free(model);model=nullptr;} }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_orion_assistant_core_LlamaCppBridge_nativeLoad(JNIEnv *env,jobject,jstring jpath,jint contextSize){
- const char *path=env->GetStringUTFChars(jpath,nullptr); if(!path)return JNI_FALSE;
+ last_error.clear();
+ const char *path=env->GetStringUTFChars(jpath,nullptr); if(!path){last_error="Impossible de lire le chemin du modèle.";return JNI_FALSE;}
  std::lock_guard<std::mutex> guard(lock_runtime);
  try {
   if(!backend_ready){llama_backend_init();backend_ready=true;}
   release_model(); auto mp=llama_model_default_params(); mp.use_mmap=true;
   model=llama_model_load_from_file(path,mp); env->ReleaseStringUTFChars(jpath,path); path=nullptr;
-  if(!model)return JNI_FALSE;
-  auto cp=llama_context_default_params(); cp.n_ctx=(uint32_t)std::clamp((int)contextSize,384,512); cp.n_batch=128; cp.n_threads=2; cp.n_threads_batch=2;
-  ctx=llama_init_from_model(model,cp); if(!ctx){release_model();return JNI_FALSE;}
-  sampler=llama_sampler_init_greedy(); if(!sampler){release_model();return JNI_FALSE;}
+  if(!model){last_error="llama.cpp n'a pas pu ouvrir le GGUF. Vérifie le fichier, son format et la mémoire disponible.";return JNI_FALSE;}
+  auto cp=llama_context_default_params(); cp.n_ctx=(uint32_t)std::clamp((int)contextSize,384,512); cp.n_batch=128; cp.n_ubatch=128; cp.n_threads=2; cp.n_threads_batch=2;
+  ctx=llama_init_from_model(model,cp); if(!ctx){last_error="La création du contexte 512 tokens a échoué (mémoire insuffisante possible).";release_model();return JNI_FALSE;}
+  sampler=llama_sampler_init_greedy(); if(!sampler){last_error="Impossible d'initialiser le générateur de tokens.";release_model();return JNI_FALSE;}
   return JNI_TRUE;
- } catch(...) { if(path)env->ReleaseStringUTFChars(jpath,path); release_model(); LOGE("GGUF load failed"); return JNI_FALSE; }
+ } catch(...) { if(path)env->ReleaseStringUTFChars(jpath,path); last_error="Erreur native inattendue pendant le chargement GGUF."; release_model(); LOGE("GGUF load failed"); return JNI_FALSE; }
 }
+extern "C" JNIEXPORT jstring JNICALL Java_com_orion_assistant_core_LlamaCppBridge_nativeLastError(JNIEnv *env,jobject){return env->NewStringUTF(last_error.c_str());}
 extern "C" JNIEXPORT jstring JNICALL Java_com_orion_assistant_core_LlamaCppBridge_nativeGenerate(JNIEnv *env,jobject,jstring jprompt,jint maxTokens){
  const char *raw=env->GetStringUTFChars(jprompt,nullptr);
  if(!raw)return env->NewStringUTF("Prompt indisponible.");
