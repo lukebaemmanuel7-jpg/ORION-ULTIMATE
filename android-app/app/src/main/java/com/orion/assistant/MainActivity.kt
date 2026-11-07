@@ -13,7 +13,6 @@ import android.os.Bundle
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
-import android.net.Uri
 import com.orion.assistant.core.GgufModelStore
 import com.orion.assistant.core.LlamaCppBridge
 import android.view.Gravity
