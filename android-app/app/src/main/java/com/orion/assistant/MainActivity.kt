@@ -228,20 +228,16 @@ class MainActivity : Activity() {
     }
 
     private fun loadHistory() {
-        val raw = prefs.getString("conversation_json", "[]") ?: "[]"
-        try {
-            val array = JSONArray(raw)
-            for (i in 0 until array.length()) {
-                val item = array.getJSONObject(i)
-                history += OrionAiClient.Turn(item.getString("role"), item.getString("content"))
-            }
-        } catch (_: Exception) { history.clear() }
+        history.clear()
+        history.addAll(ConversationStore.load(this))
     }
 
     private fun saveHistory() {
-        val array = JSONArray()
-        history.takeLast(60).forEach { array.put(org.json.JSONObject().put("role", it.role).put("content", it.content)) }
-        prefs.edit().putString("conversation_json", array.toString()).apply()
+        if (!ConversationStore.save(this, history)) {
+            runOnUiThread {
+                Toast.makeText(this, "Impossible de sécuriser l'historique sur cet appareil.", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     override fun onDestroy() {
