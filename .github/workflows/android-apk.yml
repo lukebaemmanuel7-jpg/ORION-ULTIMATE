@@ -3,7 +3,7 @@ name: ORION ULTIMATE — Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, "rebuild/**"]
+    branches: [main, "rebuild/**", "prototype/**"]
     paths:
       - "android-app/**"
       - "build.gradle.kts"
@@ -53,6 +53,7 @@ jobs:
           test -f android-app/app/src/main/AndroidManifest.xml
           test -f android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           test -f android-app/app/src/main/java/com/orion/assistant/OrionDashboardView.kt
+          test -f android-app/app/src/main/java/com/orion/assistant/OrionModuleRegistry.kt
           test -f android-app/app/src/main/java/com/orion/assistant/OrionAiClient.kt
           test -f android-app/app/src/main/java/com/orion/assistant/OrionActionExecutor.kt
           test -f android-app/app/src/main/java/com/orion/assistant/ConversationStore.kt
