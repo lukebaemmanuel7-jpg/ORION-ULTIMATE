@@ -1,52 +1,50 @@
-name: Construire ORION APK
+name: ORION ULTIMATE — Android APK
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, "rebuild/**"]
     paths:
-      - 'android-app/**'
-      - 'build.gradle.kts'
-      - 'settings.gradle.kts'
-      - 'gradle.properties'
-      - '.github/workflows/android-apk.yml'
+      - "android-app/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - ".github/workflows/android-apk.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: orion-android-build-${{ github.ref }}
+  group: orion-android-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
-    name: Compiler ORION Android
+    name: Compile and verify ORION APK
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-
+    timeout-minutes: 40
     steps:
-      - name: Recuperer le projet
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Installer Java 17
+      - name: Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
 
-      - name: Installer Android SDK et accepter les licences
+      - name: Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
-          accept-android-sdk-licenses: 'true'
-          log-accepted-android-sdk-licenses: 'false'
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+          accept-android-sdk-licenses: "true"
+          log-accepted-android-sdk-licenses: "false"
 
-      - name: Installer Gradle 8.9
+      - name: Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: "8.9"
 
-      - name: Verifier la structure Android
+      - name: Validate source
         shell: bash
         run: |
           set -euo pipefail
@@ -54,24 +52,36 @@ jobs:
           test -f android-app/app/build.gradle.kts
           test -f android-app/app/src/main/AndroidManifest.xml
           test -f android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
-          echo "Structure Android verifiee."
+          test -f android-app/app/src/main/java/com/orion/assistant/OrionAiClient.kt
+          test -f android-app/app/src/main/java/com/orion/assistant/OrionActionExecutor.kt
 
-      - name: Compiler ORION APK
+      - name: Compile debug APK
         run: gradle --no-daemon --stacktrace :android-app:app:assembleDebug
 
-      - name: Verifier le fichier APK
+      - name: Verify APK
         shell: bash
         run: |
           set -euo pipefail
           APK="android-app/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           ls -lh "$APK"
-          echo "APK ORION generee."
+          sha256sum "$APK"
 
-      - name: Publier APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-ULTIMATE-APK
+          name: ORION-ULTIMATE-0.5.0-APK
           path: android-app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload build reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ORION-BUILD-REPORTS
+          path: |
+            **/build/reports/**
+            **/build/outputs/logs/**
+          if-no-files-found: ignore
+          retention-days: 7
