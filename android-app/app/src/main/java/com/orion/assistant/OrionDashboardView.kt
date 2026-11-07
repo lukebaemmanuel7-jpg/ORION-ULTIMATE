@@ -1,0 +1,110 @@
+package com.orion.assistant
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.view.View
+import kotlin.math.min
+
+/**
+ * Tableau de bord holographique ORION, dessiné nativement pour rester fluide
+ * et léger sur les téléphones Android modestes.
+ */
+class OrionDashboardView(context: Context, private val reactorMode: Boolean) : View(context) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val cyan = if (reactorMode) 0xFF38E8D0.toInt() else 0xFF55DFFF.toInt()
+    private val blue = if (reactorMode) 0xFF168F9B.toInt() else 0xFF2878D8.toInt()
+    private val white = 0xFFEAFBFF.toInt()
+    private val panel = 0xFF07182B.toInt()
+    private val bounds = RectF()
+
+    init { setLayerType(View.LAYER_TYPE_SOFTWARE, null) }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        p.style = Paint.Style.FILL
+        p.color = panel
+        canvas.drawRoundRect(0f, 0f, w, h, 26f, 26f, p)
+
+        p.color = 0x1837BCEB
+        p.strokeWidth = 1f
+        p.style = Paint.Style.STROKE
+        val step = 28f
+        var x = 0f
+        while (x < w) { canvas.drawLine(x, 0f, x, h, p); x += step }
+        var y = 0f
+        while (y < h) { canvas.drawLine(0f, y, w, y, p); y += step }
+
+        p.color = cyan
+        p.strokeWidth = 1.4f
+        bounds.set(10f, 10f, w - 10f, h - 10f)
+        canvas.drawRoundRect(bounds, 22f, 22f, p)
+
+        val cx = w * .5f
+        val cy = h * .48f
+        val radius = min(w * .205f, h * .34f)
+        val tick = (System.currentTimeMillis() % 12000L) / 12000f * 360f
+
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 2f
+        p.color = 0x6638BFEA
+        canvas.drawCircle(cx, cy, radius * 1.62f, p)
+        p.color = cyan
+        p.strokeWidth = 2.4f
+        bounds.set(cx - radius * 1.48f, cy - radius * 1.48f, cx + radius * 1.48f, cy + radius * 1.48f)
+        canvas.drawArc(bounds, tick, if (reactorMode) 265f else 205f, false, p)
+        p.strokeWidth = 1.4f
+        bounds.set(cx - radius * 1.27f, cy - radius * 1.27f, cx + radius * 1.27f, cy + radius * 1.27f)
+        canvas.drawArc(bounds, 180f - tick * .65f, if (reactorMode) 245f else 285f, false, p)
+
+        if (reactorMode) {
+            p.color = 0xAA38E8D0.toInt()
+            p.strokeWidth = 2f
+            canvas.drawCircle(cx, cy, radius * 1.08f, p)
+            canvas.drawCircle(cx, cy, radius * .91f, p)
+        } else {
+            p.color = 0x884ABFEA.toInt()
+            p.strokeWidth = 1.2f
+            for (i in 0..7) {
+                val a = Math.toRadians((i * 45f + tick).toDouble())
+                val r1 = radius * 1.35f
+                val r2 = radius * 1.52f
+                canvas.drawLine(cx + kotlin.math.cos(a).toFloat() * r1, cy + kotlin.math.sin(a).toFloat() * r1,
+                    cx + kotlin.math.cos(a).toFloat() * r2, cy + kotlin.math.sin(a).toFloat() * r2, p)
+            }
+        }
+
+        p.style = Paint.Style.FILL
+        p.shader = RadialGradient(cx, cy, radius, intArrayOf(0xFFE8FFFF.toInt(), cyan, blue, 0x003078D8), null, Shader.TileMode.CLAMP)
+        canvas.drawCircle(cx, cy, radius, p)
+        p.shader = null
+        p.color = 0xAAFFFFFF.toInt()
+        canvas.drawCircle(cx - radius * .22f, cy - radius * .24f, radius * .12f, p)
+
+        drawLabel(canvas, "ORION CORE", cx, 22f, 15f, cyan, true)
+        drawLabel(canvas, if (reactorMode) "REACTEUR HOLOGRAPHIQUE" else "CENTRE DE COMMANDE", cx, h - 34f, 10f, white, true)
+        drawLabel(canvas, "IA  •  ACTIVE", 22f, 45f, 9f, cyan, true, true)
+        drawLabel(canvas, "LOCAL / CLOUD", w - 22f, 45f, 9f, cyan, true, false)
+        drawLabel(canvas, "ANALYSE", 22f, h - 55f, 9f, white, true, true)
+        drawLabel(canvas, "SYSTÈME", w - 22f, h - 55f, 9f, white, true, false)
+
+        if (isAttachedToWindow) postInvalidateDelayed(45L)
+    }
+
+    private fun drawLabel(canvas: Canvas, value: String, x: Float, y: Float, size: Float, color: Int, bold: Boolean, left: Boolean = false) {
+        p.shader = null
+        p.style = Paint.Style.FILL
+        p.color = color
+        p.textSize = size * resources.displayMetrics.density
+        p.typeface = if (bold) Typeface.create("sans-serif", Typeface.BOLD) else Typeface.DEFAULT
+        p.textAlign = if (left) Paint.Align.LEFT else if (x == width - 22f) Paint.Align.RIGHT else Paint.Align.CENTER
+        canvas.drawText(value, x, y * resources.displayMetrics.density, p)
+    }
+}
