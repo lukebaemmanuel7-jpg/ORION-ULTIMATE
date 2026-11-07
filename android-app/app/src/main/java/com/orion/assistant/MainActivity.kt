@@ -356,7 +356,7 @@ class MainActivity : Activity() {
     }
 
     private fun ensureLocalModelLoaded(modelFile: java.io.File, bridge: LlamaCppBridge = LlamaCppBridge.shared) {
-        if (bridge.isLoaded()) return
+        if (bridge.isLoaded(modelFile.absolutePath)) return
         val memoryInfo = ActivityManager.MemoryInfo()
         (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memoryInfo)
         val required = modelFile.length() + 450L * 1024 * 1024
