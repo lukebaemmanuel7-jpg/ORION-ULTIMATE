@@ -189,12 +189,12 @@ class MainActivity : Activity() {
             box.addView(edit)
             return edit
         }
-        val endpoint = field("URL complète /v1/chat/completions", prefs.getString("ai_endpoint", "").orEmpty())
-        val model = field("Identifiant du modèle", prefs.getString("ai_model", "").orEmpty())
+        val endpoint = field("URL API Chat Completions (OpenAI préconfiguré)", prefs.getString("ai_endpoint", "https://api.openai.com/v1/chat/completions").orEmpty())
+        val model = field("Modèle OpenAI (gpt-5.6-terra préconfiguré)", prefs.getString("ai_model", "gpt-5.6-terra").orEmpty())
         val key = field("Clé API (facultative en local)", prefs.getString("ai_key", "").orEmpty(), true)
         AlertDialog.Builder(this)
             .setTitle("Connecter le cerveau IA")
-            .setMessage("Compatible API Chat Completions. Utilise un fournisseur HTTPS ou un serveur local que tu contrôles. Une clé API est conservée sur cet appareil.")
+            .setMessage("OpenAI est préconfiguré. Modèle par défaut : gpt-5.6-terra. La clé API est chiffrée avec Android Keystore et reste sur cet appareil. Les appels API peuvent être facturés selon ton compte OpenAI.")
             .setView(box)
             .setPositiveButton("ENREGISTRER") { _, _ ->
                 prefs.edit().putString("ai_endpoint", endpoint.text.toString().trim())
