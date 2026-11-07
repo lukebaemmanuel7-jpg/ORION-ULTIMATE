@@ -48,13 +48,24 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_orion_assistant_core_LlamaCppBridg
   int count=llama_tokenize(vocab,prompt.c_str(),(int)prompt.size(),tokens.data(),needed,true,true);
   if(count<=0||count>needed)return env->NewStringUTF("ERREUR ORION: erreur de tokenisation.");
   tokens.resize((size_t)count);
-  if((int)tokens.size()>(int)llama_n_ctx(ctx)-16)return env->NewStringUTF("ERREUR ORION: contexte trop long pour ce modèle.");
+  const int contextLimit=(int)llama_n_ctx(ctx);
+  const int outputLimit=std::clamp((int)maxTokens,1,64);
+  // Réserver de la place pour la réponse : le contexte est petit sur les téléphones.
+  if((int)tokens.size()>contextLimit-outputLimit-1)
+   return env->NewStringUTF("ERREUR ORION: prompt trop long. Réduis l'historique ou la question.");
   llama_memory_clear(llama_get_memory(ctx));
   llama_sampler_reset(sampler);
-  auto batch=llama_batch_get_one(tokens.data(),(int)tokens.size());
-  if(llama_decode(ctx,batch)!=0)return env->NewStringUTF("ERREUR ORION: llama.cpp n'a pas pu traiter le prompt.");
+  // llama_decode accepte au maximum n_batch tokens. Traiter le prompt par blocs
+  // évite l'échec systématique lorsque le prompt Qwen dépasse 128 tokens.
+  for(size_t offset=0;offset<tokens.size();){
+   const int chunk=(int)std::min<size_t>(128,tokens.size()-offset);
+   auto promptBatch=llama_batch_get_one(tokens.data()+offset,chunk);
+   if(llama_decode(ctx,promptBatch)!=0)
+    return env->NewStringUTF("ERREUR ORION: llama.cpp a échoué pendant le traitement d'un bloc du prompt.");
+   offset+=(size_t)chunk;
+  }
   std::string answer;
-  for(int i=0;i<std::clamp((int)maxTokens,1,64);++i){
+  for(int i=0;i<outputLimit;++i){
    llama_token token=llama_sampler_sample(sampler,ctx,-1);
    if(llama_vocab_is_eog(vocab,token))break;
    char piece[2048];
