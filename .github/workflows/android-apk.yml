@@ -3,12 +3,13 @@ name: Construire ORION APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'integration/**']
     paths:
       - 'android-app/**'
       - 'build.gradle.kts'
       - 'settings.gradle.kts'
       - 'gradle.properties'
+      - 'ORION_ULTIMATE_0.7.0_INTEGRATION.zip'
       - '.github/workflows/android-apk.yml'
 
 permissions:
@@ -45,6 +46,18 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+
+      - name: Integrer le paquet ORION 0.7.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          ARCHIVE="ORION_ULTIMATE_0.7.0_INTEGRATION.zip"
+          if [ -f "$ARCHIVE" ]; then
+            echo "Paquet ORION 0.7.0 détecté : intégration des fichiers."
+            unzip -o "$ARCHIVE" -d .
+          else
+            echo "Aucun paquet d'intégration fourni ; compilation du code déjà présent."
+          fi
 
       - name: Verifier la structure Android
         shell: bash
