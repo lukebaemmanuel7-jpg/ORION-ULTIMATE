@@ -733,6 +733,16 @@ class MainActivity : Activity() {
             setPadding(dp(22), dp(8), dp(22), dp(8))
             addView(enabled)
             addView(info)
+            addView(Button(this).apply {
+                text = "LANCER LA RECONNAISSANCE VOCALE"
+                isAllCaps = false
+                setTextColor(cyan)
+                background = panel()
+                setOnClickListener {
+                    (it.parent as? android.view.ViewGroup)?.let { parent -> parent.isEnabled = false }
+                    startVoiceInput()
+                }
+            }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
         }
         val dialog = AlertDialog.Builder(this)
             .setTitle("ORION • CENTRE VOCAL")
