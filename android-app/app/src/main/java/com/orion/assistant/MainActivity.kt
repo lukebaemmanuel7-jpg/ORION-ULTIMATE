@@ -266,22 +266,23 @@ class MainActivity : Activity() {
      * d'anciens échanges ou de souvenirs.
      */
     private fun buildLocalPrompt(): String {
-        val currentQuestion = history.lastOrNull { it.role == "user" }?.content.orEmpty().takeLast(420)
+        val currentQuestion = history.lastOrNull { it.role == "user" }?.content.orEmpty().takeLast(320)
         val previousTurns = history.dropLast(if (history.lastOrNull()?.role == "user") 1 else 0)
-            .takeLast(3)
-        val memories = if (memoryPolicy.isEnabled()) personalMemory.latest(3)
-            .joinToString("; ").take(120) else ""
+            .takeLast(2)
+        val memories = if (memoryPolicy.isEnabled()) personalMemory.latest(2)
+            .joinToString("; ").take(80) else ""
         return buildString {
+            // Garder le début du prompt : le couper supprimait le rôle système et le format Qwen.
             append("<|im_start|>system\nTu es ORION, assistant francophone. Réponds clairement, utilement et honnêtement.\n")
             if (memories.isNotBlank()) append("Mémoire utile : ").append(memories).append("\n")
             previousTurns.forEach { turn ->
                 val role = if (turn.role == "user") "user" else "assistant"
                 append("<|im_start|>").append(role).append("\n")
-                    .append(turn.content.takeLast(80)).append("<|im_end|>\n")
+                    .append(turn.content.takeLast(55)).append("<|im_end|>\n")
             }
             append("<|im_end|>\n<|im_start|>user\n")
                 .append(currentQuestion).append("<|im_end|>\n<|im_start|>assistant\n")
-        }.takeLast(900)
+        }
     }
     private fun showLocalModelSettings() {
         val model = ggufStore.activeFile()
