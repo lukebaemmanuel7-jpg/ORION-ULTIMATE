@@ -239,7 +239,7 @@ class MainActivity : Activity() {
                     }
                     return@execute
                 }
-                if (prefs.getString("ai_mode", "ONLINE") == "LOCAL") {
+                if (prefs.getString("ai_mode", "LOCAL") == "LOCAL") {
                     // Les commandes système explicites ne doivent pas attendre le chargement du LLM.
                     val localAction = localSettingsAction(message)
                     if (localAction != null) {
@@ -365,7 +365,7 @@ class MainActivity : Activity() {
         val localToggle = CheckBox(this).apply {
             text = "Utiliser le moteur local (sans API)"
             setTextColor(Color.WHITE)
-            isChecked = prefs.getString("ai_mode", "ONLINE") == "LOCAL"
+            isChecked = prefs.getString("ai_mode", "LOCAL") == "LOCAL"
         }
         val nativeState = if (LlamaCppBridge.available) "disponible" else "INDISPONIBLE"
         val bridge = LlamaCppBridge.shared
@@ -521,8 +521,8 @@ class MainActivity : Activity() {
         val model = field("Modèle OpenAI (gpt-5.6-terra préconfiguré)", prefs.getString("ai_model", "gpt-5.6-terra").orEmpty())
         val key = field("Clé API OpenAI (obligatoire pour le moteur connecté)", SecretStore.get(this), true)
         AlertDialog.Builder(this)
-            .setTitle("Connecter le cerveau IA")
-            .setMessage("OpenAI est préconfiguré. Modèle par défaut : gpt-5.6-terra. La clé API est chiffrée avec Android Keystore et reste sur cet appareil. Les appels API peuvent être facturés selon ton compte OpenAI.")
+            .setTitle("CONFIGURATION DU MOTEUR IA CONNECTÉ")
+            .setMessage("Le mode local reste prioritaire et fonctionne sans clé API après import d’un modèle GGUF. Tu peux configurer ici un fournisseur distant compatible avec l’API Chat Completions. L’adresse, le modèle et la clé sont facultatifs tant que tu utilises le mode local. Les appels distants peuvent entraîner des frais selon le fournisseur.")
             .setView(box)
             .setPositiveButton("ENREGISTRER") { _, _ ->
                 prefs.edit().putString("ai_endpoint", endpoint.text.toString().trim())
@@ -623,7 +623,7 @@ class MainActivity : Activity() {
     private fun refreshStatus() {
         val configured = !prefs.getString("ai_endpoint", DEFAULT_AI_ENDPOINT).isNullOrBlank() &&
             !prefs.getString("ai_model", DEFAULT_AI_MODEL).isNullOrBlank() && SecretStore.get(this).isNotBlank()
-        val localMode = prefs.getString("ai_mode", "ONLINE") == "LOCAL"
+        val localMode = prefs.getString("ai_mode", "LOCAL") == "LOCAL"
         val model = ggufStore.activeFile()
         val nativeReady = LlamaCppBridge.available
         val loaded = model != null && nativeReady && LlamaCppBridge.shared.isLoaded(model.absolutePath)
@@ -805,8 +805,8 @@ class MainActivity : Activity() {
     }
 
     companion object {
-        private const val DEFAULT_AI_ENDPOINT = "https://api.openai.com/v1/chat/completions"
-        private const val DEFAULT_AI_MODEL = "gpt-5.6-terra"
+        private const val DEFAULT_AI_ENDPOINT = ""
+        private const val DEFAULT_AI_MODEL = ""
         private const val REQUEST_VOICE_INPUT = 4107
         private const val REQUEST_GGUF_IMPORT = 4108
     }
