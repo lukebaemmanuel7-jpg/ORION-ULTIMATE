@@ -27,8 +27,19 @@ class LocalKnowledgeStore(private val context: Context) {
         require(mime.startsWith("text/") || name.endsWith(".md", true) || name.endsWith(".txt", true)) {
             "Pour cette première version, seuls les fichiers texte et Markdown sont acceptés."
         }
-        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readNBytes(MAX_BYTES + 1) }
-            ?: error("Impossible de lire ce document.")
+        val bytes = context.contentResolver.openInputStream(uri)?.use { stream ->
+            val output = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val count = stream.read(buffer)
+                if (count < 0) break
+                total += count
+                require(total <= MAX_BYTES) { "Document trop volumineux : limite de 250 Ko." }
+                output.write(buffer, 0, count)
+            }
+            output.toByteArray()
+        } ?: error("Impossible de lire ce document.")
         require(bytes.size <= MAX_BYTES) { "Document trop volumineux : limite de 250 Ko." }
         val body = String(bytes, Charsets.UTF_8).trim()
         require(body.isNotBlank()) { "Le document est vide ou illisible." }
