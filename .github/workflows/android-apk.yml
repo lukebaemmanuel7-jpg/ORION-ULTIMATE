@@ -21,7 +21,7 @@ jobs:
   build:
     name: Compile and verify ORION APK
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 55
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -35,7 +35,7 @@ jobs:
       - name: Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.0.12077973 cmake;3.22.1"
           accept-android-sdk-licenses: "true"
           log-accepted-android-sdk-licenses: "false"
 
@@ -57,6 +57,10 @@ jobs:
           test -f android-app/app/src/main/java/com/orion/assistant/ConversationStore.kt
           test -f android-app/app/src/main/java/com/orion/assistant/PersonalMemoryPolicy.kt
           test -f android-app/app/src/main/java/com/orion/assistant/PersonalMemoryStore.kt
+          test -f android-app/app/src/main/java/com/orion/assistant/core/LlamaCppBridge.kt
+          test -f android-app/app/src/main/java/com/orion/assistant/core/GgufModelStore.kt
+          test -f android-app/app/src/main/cpp/CMakeLists.txt
+          test -f android-app/app/src/main/cpp/native-lib.cpp
 
       - name: Compile debug APK
         run: gradle --no-daemon --stacktrace :android-app:app:assembleDebug
@@ -73,7 +77,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-ULTIMATE-0.6.4-APK
+          name: ORION-ULTIMATE-0.6.5-APK
           path: android-app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
