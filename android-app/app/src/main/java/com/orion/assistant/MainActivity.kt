@@ -173,6 +173,9 @@ class MainActivity : Activity() {
                 if (endpoint.isBlank() || model.isBlank()) {
                     throw IllegalStateException("Configure l'adresse du moteur et le nom du modèle dans ⚙.")
                 }
+                if (key.isBlank()) {
+                    throw IllegalStateException("Ajoute ta clé API OpenAI dans ⚙ pour activer le moteur connecté.")
+                }
                 val requestTurns = mutableListOf<OrionAiClient.Turn>()
                 if (memoryPolicy.isEnabled()) {
                     val saved = personalMemory.latest(12)
@@ -222,7 +225,7 @@ class MainActivity : Activity() {
         }
         val endpoint = field("URL API Chat Completions (OpenAI préconfiguré)", prefs.getString("ai_endpoint", "https://api.openai.com/v1/chat/completions").orEmpty())
         val model = field("Modèle OpenAI (gpt-5.6-terra préconfiguré)", prefs.getString("ai_model", "gpt-5.6-terra").orEmpty())
-        val key = field("Clé API (facultative en local)", SecretStore.get(this), true)
+        val key = field("Clé API OpenAI (obligatoire pour le moteur connecté)", SecretStore.get(this), true)
         AlertDialog.Builder(this)
             .setTitle("Connecter le cerveau IA")
             .setMessage("OpenAI est préconfiguré. Modèle par défaut : gpt-5.6-terra. La clé API est chiffrée avec Android Keystore et reste sur cet appareil. Les appels API peuvent être facturés selon ton compte OpenAI.")
@@ -258,7 +261,10 @@ class MainActivity : Activity() {
         }
 
         if (normalized.startsWith("qu est ce que tu sais de ") || normalized.startsWith("que sais tu de ")) {
-            val query = raw.substringAfterLast("de", "").trim()
+            val query = raw.replace(
+                Regex("(?i)^(qu.?est-ce que tu sais de|que sais-tu de|que sais tu de)\\s*"),
+                ""
+            ).trim()
             if (query.isBlank()) return "Précise le sujet que tu veux retrouver dans ta mémoire."
             val found = personalMemory.search(query)
             return if (found.isEmpty()) "Je n'ai trouvé aucun souvenir correspondant à « $query »."
@@ -321,7 +327,7 @@ class MainActivity : Activity() {
 
     private fun refreshStatus() {
         val configured = !prefs.getString("ai_endpoint", "").isNullOrBlank() &&
-            !prefs.getString("ai_model", "").isNullOrBlank()
+            !prefs.getString("ai_model", "").isNullOrBlank() && SecretStore.get(this).isNotBlank()
         status.text = if (configured) "●  MOTEUR IA CONFIGURÉ — PRÊT À COMMUNIQUER"
             else "●  CŒUR ORION — CONFIGURATION REQUISE"
         status.setTextColor(if (configured) Color.rgb(80, 240, 170) else Color.rgb(255, 195, 90))
