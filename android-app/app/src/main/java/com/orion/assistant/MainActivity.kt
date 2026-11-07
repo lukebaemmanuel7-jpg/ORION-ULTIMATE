@@ -727,6 +727,50 @@ class MainActivity : Activity() {
             .show()
     }
 
+
+    private fun showKnowledgeModule() {
+        val docs = knowledgeStore.list()
+        val labels = docs.map { it.name }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("CENTRE DE CONNAISSANCES — " + docs.size + "/20")
+            .setItems(labels) { _, index ->
+                AlertDialog.Builder(this).setTitle(docs[index].name)
+                    .setMessage("Document conservé dans le stockage privé chiffré d'ORION.")
+                    .setPositiveButton("OK", null).show()
+            }
+            .setNeutralButton("IMPORTER UN TEXTE") { _, _ ->
+                val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "text/*"
+                }
+                startActivityForResult(pick, REQUEST_KNOWLEDGE_IMPORT)
+            }
+            .setNegativeButton("EFFACER LA BIBLIOTHÈQUE") { _, _ ->
+                AlertDialog.Builder(this).setTitle("Effacer les documents ?")
+                    .setMessage("Les documents importés seront supprimés du stockage local chiffré.")
+                    .setNegativeButton("ANNULER", null)
+                    .setPositiveButton("EFFACER") { _, _ ->
+                        val count = knowledgeStore.clear()
+                        Toast.makeText(this, count.toString() + " document(s) supprimé(s).", Toast.LENGTH_SHORT).show()
+                    }.show()
+            }
+            .show()
+    }
+
+    private fun importKnowledgeDocument(uri: Uri) {
+        worker.execute {
+            try {
+                val name = knowledgeStore.import(uri)
+                runOnUiThread {
+                    Toast.makeText(this, "Document ajouté : " + name, Toast.LENGTH_LONG).show()
+                    status.text = "●  CONNAISSANCES LOCALES ACTUALISÉES"
+                }
+            } catch (e: Exception) {
+                runOnUiThread { Toast.makeText(this, e.message ?: "Importation impossible.", Toast.LENGTH_LONG).show() }
+            }
+        }
+    }
+
     private fun showPlannedModule(title: String, description: String) {
         AlertDialog.Builder(this)
             .setTitle("ORION • $title")
@@ -781,7 +825,7 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated by Android; retained for compatibility with the minimum SDK")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == REQUEST_GGUF_IMPORT && resultCode == RESULT_OK) {
+        if (requestCode == REQUEST_KNOWLEDGE_IMPORT && resultCode == RESULT_OK) {\n            data?.data?.let { importKnowledgeDocument(it) }\n            return\n        }\n        if (requestCode == REQUEST_GGUF_IMPORT && resultCode == RESULT_OK) {
             data?.data?.let { importGguf(it) }
             return
         }
