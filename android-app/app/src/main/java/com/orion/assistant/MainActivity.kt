@@ -205,9 +205,11 @@ class MainActivity : Activity() {
                 if (prefs.getString("ai_mode", "ONLINE") == "LOCAL") {
                     val modelFile = ggufStore.activeFile() ?: throw IllegalStateException("Importe d'abord un modèle GGUF dans le module GGUF.")
                     val bridge = LlamaCppBridge.shared
+                    runOnUiThread { status.text = "●  CHARGEMENT DU MODÈLE GGUF…" }
                     ensureLocalModelLoaded(modelFile, bridge)
+                    runOnUiThread { status.text = "●  GÉNÉRATION DE LA RÉPONSE…" }
                     val localPrompt = buildLocalPrompt()
-                    val answer = bridge.generate(localPrompt, 96)
+                    val answer = bridge.generate(localPrompt, 48)
                     history += OrionAiClient.Turn("assistant", answer)
                     saveHistory()
                     runOnUiThread {
