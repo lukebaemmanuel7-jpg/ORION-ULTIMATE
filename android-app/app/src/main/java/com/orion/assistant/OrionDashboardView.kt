@@ -22,8 +22,6 @@ class OrionDashboardView(context: Context, private val reactorMode: Boolean) : V
     private val panel = 0xFF07182B.toInt()
     private val bounds = RectF()
 
-    init { setLayerType(View.LAYER_TYPE_SOFTWARE, null) }
-
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val w = width.toFloat()
@@ -90,12 +88,12 @@ class OrionDashboardView(context: Context, private val reactorMode: Boolean) : V
 
         drawLabel(canvas, "ORION CORE", cx, 22f * resources.displayMetrics.density, 15f, cyan, true)
         drawLabel(canvas, if (reactorMode) "REACTEUR HOLOGRAPHIQUE" else "CENTRE DE COMMANDE", cx, h - 34f * resources.displayMetrics.density, 10f, white, true)
-        drawLabel(canvas, "IA  •  ACTIVE", 22f * resources.displayMetrics.density, 45f * resources.displayMetrics.density, 9f, cyan, true, true)
+        drawLabel(canvas, "ORION  •  CORE", 22f * resources.displayMetrics.density, 45f * resources.displayMetrics.density, 9f, cyan, true, true)
         drawLabel(canvas, "LOCAL / CLOUD", w - 22f * resources.displayMetrics.density, 45f * resources.displayMetrics.density, 9f, cyan, true, false, true)
         drawLabel(canvas, "ANALYSE", 22f * resources.displayMetrics.density, h - 55f * resources.displayMetrics.density, 9f, white, true, true)
         drawLabel(canvas, "SYSTÈME", w - 22f * resources.displayMetrics.density, h - 55f * resources.displayMetrics.density, 9f, white, true, false, true)
 
-        if (isAttachedToWindow) postInvalidateDelayed(45L)
+        if (isAttachedToWindow) postInvalidateDelayed(80L)
     }
 
     private fun drawLabel(canvas: Canvas, value: String, x: Float, y: Float, size: Float, color: Int, bold: Boolean, left: Boolean = false, alignRight: Boolean = false) {
