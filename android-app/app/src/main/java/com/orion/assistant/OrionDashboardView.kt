@@ -88,23 +88,23 @@ class OrionDashboardView(context: Context, private val reactorMode: Boolean) : V
         p.color = 0xAAFFFFFF.toInt()
         canvas.drawCircle(cx - radius * .22f, cy - radius * .24f, radius * .12f, p)
 
-        drawLabel(canvas, "ORION CORE", cx, 22f, 15f, cyan, true)
-        drawLabel(canvas, if (reactorMode) "REACTEUR HOLOGRAPHIQUE" else "CENTRE DE COMMANDE", cx, h - 34f, 10f, white, true)
-        drawLabel(canvas, "IA  •  ACTIVE", 22f, 45f, 9f, cyan, true, true)
-        drawLabel(canvas, "LOCAL / CLOUD", w - 22f, 45f, 9f, cyan, true, false)
-        drawLabel(canvas, "ANALYSE", 22f, h - 55f, 9f, white, true, true)
-        drawLabel(canvas, "SYSTÈME", w - 22f, h - 55f, 9f, white, true, false)
+        drawLabel(canvas, "ORION CORE", cx, 22f * resources.displayMetrics.density, 15f, cyan, true)
+        drawLabel(canvas, if (reactorMode) "REACTEUR HOLOGRAPHIQUE" else "CENTRE DE COMMANDE", cx, h - 34f * resources.displayMetrics.density, 10f, white, true)
+        drawLabel(canvas, "IA  •  ACTIVE", 22f * resources.displayMetrics.density, 45f * resources.displayMetrics.density, 9f, cyan, true, true)
+        drawLabel(canvas, "LOCAL / CLOUD", w - 22f * resources.displayMetrics.density, 45f * resources.displayMetrics.density, 9f, cyan, true, false, true)
+        drawLabel(canvas, "ANALYSE", 22f * resources.displayMetrics.density, h - 55f * resources.displayMetrics.density, 9f, white, true, true)
+        drawLabel(canvas, "SYSTÈME", w - 22f * resources.displayMetrics.density, h - 55f * resources.displayMetrics.density, 9f, white, true, false, true)
 
         if (isAttachedToWindow) postInvalidateDelayed(45L)
     }
 
-    private fun drawLabel(canvas: Canvas, value: String, x: Float, y: Float, size: Float, color: Int, bold: Boolean, left: Boolean = false) {
+    private fun drawLabel(canvas: Canvas, value: String, x: Float, y: Float, size: Float, color: Int, bold: Boolean, left: Boolean = false, alignRight: Boolean = false) {
         p.shader = null
         p.style = Paint.Style.FILL
         p.color = color
         p.textSize = size * resources.displayMetrics.density
         p.typeface = if (bold) Typeface.create("sans-serif", Typeface.BOLD) else Typeface.DEFAULT
-        p.textAlign = if (left) Paint.Align.LEFT else if (x == width - 22f) Paint.Align.RIGHT else Paint.Align.CENTER
-        canvas.drawText(value, x, y * resources.displayMetrics.density, p)
+        p.textAlign = if (left) Paint.Align.LEFT else if (alignRight) Paint.Align.RIGHT else Paint.Align.CENTER
+        canvas.drawText(value, x, y, p)
     }
 }
