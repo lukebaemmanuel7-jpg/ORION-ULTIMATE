@@ -15,9 +15,10 @@ class OrionActionExecutor(private val context: Context) {
     fun executeIfRequested(action: JSONObject?, userRequest: String): String? {
         if (action == null) return null
         val request = normalize(userRequest)
-        val hasExplicitLaunchIntent = listOf("ouvre", "ouvrir", "lance", "lancer", "demarre", "demarrer")
-            .any { request.contains(it) }
-        if (!hasExplicitLaunchIntent) return null
+        // Ne déclenche une action que si la demande commence par un impératif explicite.
+        // Cela bloque les formulations négatives ou les actions simplement citées.
+        val explicitCommand = Regex("^(?:s il te plait )?(?:(?:peux-tu|peut-on|pourrais-tu) )?(?:ouvre|ouvrir|lance|lancer|demarre|demarrer)\\b")
+        if (!explicitCommand.containsMatchIn(request)) return null
         return try {
             when (action.optString("type")) {
                 "open_settings" -> {
