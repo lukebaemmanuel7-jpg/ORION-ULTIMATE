@@ -268,20 +268,21 @@ class MainActivity : Activity() {
     private fun buildLocalPrompt(): String {
         val currentQuestion = history.lastOrNull { it.role == "user" }?.content.orEmpty().takeLast(420)
         val previousTurns = history.dropLast(if (history.lastOrNull()?.role == "user") 1 else 0)
-            .takeLast(4)
+            .takeLast(3)
         val memories = if (memoryPolicy.isEnabled()) personalMemory.latest(3)
-            .joinToString("; ").take(160) else ""
+            .joinToString("; ").take(120) else ""
         return buildString {
-            append("Tu es ORION, assistant francophone. Réponds utilement et honnêtement.\n")
+            append("<|im_start|>system\nTu es ORION, assistant francophone. Réponds clairement, utilement et honnêtement.\n")
             if (memories.isNotBlank()) append("Mémoire utile : ").append(memories).append("\n")
             previousTurns.forEach { turn ->
-                append(if (turn.role == "user") "Utilisateur : " else "ORION : ")
-                append(turn.content.takeLast(100)).append("\n")
+                val role = if (turn.role == "user") "user" else "assistant"
+                append("<|im_start|>").append(role).append("\n")
+                    .append(turn.content.takeLast(80)).append("<|im_end|>\n")
             }
-            append("Utilisateur : ").append(currentQuestion).append("\nORION : ")
-        }.takeLast(1100)
+            append("<|im_end|>\n<|im_start|>user\n")
+                .append(currentQuestion).append("<|im_end|>\n<|im_start|>assistant\n")
+        }.takeLast(900)
     }
-
     private fun showLocalModelSettings() {
         val model = ggufStore.activeFile()
         val localToggle = CheckBox(this).apply {
