@@ -21,7 +21,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_orion_assistant_core_LlamaCppBrid
   release_model(); auto mp=llama_model_default_params(); mp.use_mmap=true;
   model=llama_model_load_from_file(path,mp); env->ReleaseStringUTFChars(jpath,path); path=nullptr;
   if(!model)return JNI_FALSE;
-  auto cp=llama_context_default_params(); cp.n_ctx=(uint32_t)std::clamp((int)contextSize,384,768); cp.n_batch=64; cp.n_threads=3; cp.n_threads_batch=3;
+  auto cp=llama_context_default_params(); cp.n_ctx=(uint32_t)std::clamp((int)contextSize,384,768); cp.n_batch=512; cp.n_threads=3; cp.n_threads_batch=3;
   ctx=llama_init_from_model(model,cp); if(!ctx){release_model();return JNI_FALSE;}
   sampler=llama_sampler_init_greedy(); if(!sampler){release_model();return JNI_FALSE;}
   return JNI_TRUE;
