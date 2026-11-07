@@ -10,6 +10,9 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.BatteryManager
+import android.os.Build
+import android.os.StatFs
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
@@ -138,7 +141,7 @@ class MainActivity : Activity() {
         val rowOne = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         quickButton(rowOne, "APPLICATIONS") { showApps() }
         quickButton(rowOne, "WI-FI") { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
-        quickButton(rowOne, "SYSTÈME") { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        quickButton(rowOne, "ÉTAT SYSTÈME") { showCommandCenterModule() }
         root.addView(rowOne)
         val rowTwo = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         quickButton(rowTwo, "MÉMOIRE") { showMemory() }
@@ -401,7 +404,6 @@ class MainActivity : Activity() {
             .setNeutralButton("IMPORTER UN GGUF", null)
             .setNegativeButton("FERMER", null)
             .create()
-        voiceDialog = dialog
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 if (localToggle.isChecked && ggufStore.activeFile() == null) {
@@ -641,6 +643,77 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
+    private fun commandCenterReport(): String {
+        val activityManager = getSystemService(ACTIVITY_SERVICE) as ActivityManager
+        val memory = ActivityManager.MemoryInfo()
+        activityManager.getMemoryInfo(memory)
+        val totalRamMb = memory.totalMem / (1024 * 1024)
+        val freeRamMb = memory.availMem / (1024 * 1024)
+        val usedRamMb = (memory.totalMem - memory.availMem).coerceAtLeast(0) / (1024 * 1024)
+        val storage = StatFs(filesDir.absolutePath)
+        val totalStorageMb = storage.totalBytes / (1024 * 1024)
+        val freeStorageMb = storage.availableBytes / (1024 * 1024)
+        val batteryManager = getSystemService(BATTERY_SERVICE) as BatteryManager
+        val battery = batteryManager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+        val modelFile = ggufStore.activeFile()
+        val native = LlamaCppBridge.available
+        val loaded = modelFile != null && native && LlamaCppBridge.shared.isLoaded(modelFile.absolutePath)
+        val localMode = prefs.getString("ai_mode", "LOCAL") == "LOCAL"
+        val engine = when {
+            !localMode -> "Mode connecté sélectionné"
+            !native -> "Bibliothèque native indisponible"
+            modelFile == null -> "Aucun modèle GGUF importé"
+            loaded -> "Modèle chargé en mémoire"
+            else -> "Modèle importé, chargement à la demande"
+        }
+        val docs = runCatching { knowledgeStore.list().size }.getOrDefault(0)
+        val memories = runCatching { personalMemory.count() }.getOrDefault(0)
+        val batteryText = if (battery in 0..100) "$battery %" else "Indisponible"
+        return buildString {
+            append("APPAREIL\n")
+            append("${Build.MANUFACTURER} ${Build.MODEL}\nAndroid ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\n\n")
+            append("RESSOURCES\n")
+            append("RAM utilisée estimée : ${usedRamMb} Mo / ${totalRamMb} Mo\n")
+            append("RAM disponible : ${freeRamMb} Mo\n")
+            append("Stockage de la zone application : ${freeStorageMb} Mo libres / ${totalStorageMb} Mo\n")
+            append("Batterie : $batteryText\n\n")
+            append("INTELLIGENCE ORION\n")
+            append("Mode : ${if (localMode) "local" else "connecté"}\n")
+            append("Bibliothèque native : ${if (native) "disponible" else "indisponible"}\n")
+            append("Moteur : $engine\n")
+            append("Modèle : ${modelFile?.name ?: "aucun"}")
+            if (modelFile != null) append(" (${modelFile.length() / (1024 * 1024)} Mo)")
+            append("\n\nDONNÉES LOCALES\n")
+            append("Souvenirs : $memories\n")
+            append("Documents : $docs / 20\n")
+            append("Messages en mémoire de session : ${history.size}\n")
+            append("Lecture vocale : ${if (prefs.getBoolean("voice_read_aloud", false)) "activée" else "désactivée"}")
+        }
+    }
+
+    private fun showCommandCenterModule() {
+        val report = text(commandCenterReport(), 13f, Color.LTGRAY).apply {
+            setPadding(dp(18), dp(14), dp(18), dp(14))
+        }
+        val scrollReport = ScrollView(this).apply {
+            addView(report)
+            isFillViewport = true
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("ORION • ÉTAT DU SYSTÈME")
+            .setView(scrollReport)
+            .setPositiveButton("FERMER", null)
+            .setNeutralButton("ACTUALISER", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                report.text = commandCenterReport()
+                Toast.makeText(this, "État du système actualisé.", Toast.LENGTH_SHORT).show()
+            }
+        }
+        dialog.show()
+    }
+
     private fun refreshStatus() {
         val configured = !prefs.getString("ai_endpoint", DEFAULT_AI_ENDPOINT).isNullOrBlank() &&
             !prefs.getString("ai_model", DEFAULT_AI_MODEL).isNullOrBlank() && SecretStore.get(this).isNotBlank()
@@ -694,7 +767,8 @@ class MainActivity : Activity() {
                         (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
                             .showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
                     }
-                    "local_model", "diagnostics" -> showLocalModelSettings()
+                    "local_model" -> showLocalModelSettings()
+                    "diagnostics" -> showCommandCenterModule()
                     "memory" -> showMemory()
                     "voice" -> showVoiceModule()
                     "android_actions" -> showAndroidActions()
@@ -753,6 +827,7 @@ class MainActivity : Activity() {
             .setNeutralButton("TESTER LA VOIX", null)
             .setNegativeButton("FERMER", null)
             .create()
+        voiceDialog = dialog
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 prefs.edit().putBoolean("voice_read_aloud", enabled.isChecked).apply()
