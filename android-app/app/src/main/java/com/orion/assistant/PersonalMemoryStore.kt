@@ -66,6 +66,22 @@ class PersonalMemoryStore(context: Context) : SQLiteOpenHelper(
         }
     }
 
+    /** Supprime uniquement le souvenir choisi, sans toucher aux autres entrées. */
+    fun deleteExact(value: String): Boolean {
+        val target = value.trim()
+        if (target.isBlank()) return false
+        val ids = mutableListOf<Long>()
+        readableDatabase.rawQuery("SELECT id, content_cipher, nonce FROM memories", null).use { cursor ->
+            while (cursor.moveToNext()) {
+                val decoded = runCatching { decrypt(cursor.getBlob(1), cursor.getBlob(2)) }.getOrNull()
+                if (decoded == target) ids += cursor.getLong(0)
+            }
+        }
+        return ids.any { id ->
+            writableDatabase.delete("memories", "id = ?", arrayOf(id.toString())) > 0
+        }
+    }
+
     fun clearAll(): Int = writableDatabase.delete("memories", null, null)
 
     private fun readRows(limit: Int): List<String> {
