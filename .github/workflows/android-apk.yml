@@ -61,6 +61,8 @@ jobs:
           test -f android-app/app/src/main/java/com/orion/assistant/core/GgufModelStore.kt
           test -f android-app/app/src/main/cpp/CMakeLists.txt
           test -f android-app/app/src/main/cpp/native-lib.cpp
+          grep -q "showLocalModelSettings" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
+          grep -q "REQUEST_GGUF_IMPORT" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
 
       - name: Compile debug APK
         run: gradle --no-daemon --stacktrace :android-app:app:assembleDebug
@@ -77,7 +79,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-ULTIMATE-0.6.5-APK
+          name: ORION-ULTIMATE-0.6.6-APK
           path: android-app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
