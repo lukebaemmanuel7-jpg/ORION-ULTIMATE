@@ -14,12 +14,28 @@ import kotlin.math.min
  * Tableau de bord holographique ORION, dessiné nativement pour rester fluide
  * et léger sur les téléphones Android modestes.
  */
-class OrionDashboardView(context: Context, private val reactorMode: Boolean) : View(context) {
+class OrionDashboardView(context: Context, private val interfaceMode: String) : View(context) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val cyan = if (reactorMode) 0xFF38E8D0.toInt() else 0xFF55DFFF.toInt()
-    private val blue = if (reactorMode) 0xFF168F9B.toInt() else 0xFF2878D8.toInt()
+    private val reactorMode = interfaceMode == "REACTOR"
+    private val cyan = when (interfaceMode) {
+        "REACTOR" -> 0xFF38E8D0.toInt()
+        "STEALTH" -> 0xFFFFB84D.toInt()
+        "MATRIX" -> 0xFF5BFF8F.toInt()
+        else -> 0xFF55DFFF.toInt()
+    }
+    private val blue = when (interfaceMode) {
+        "REACTOR" -> 0xFF168F9B.toInt()
+        "STEALTH" -> 0xFF9B5B22.toInt()
+        "MATRIX" -> 0xFF168A43.toInt()
+        else -> 0xFF2878D8.toInt()
+    }
     private val white = 0xFFEAFBFF.toInt()
-    private val panel = 0xFF07182B.toInt()
+    private val panel = when (interfaceMode) {
+        "STEALTH" -> 0xFF21170D.toInt()
+        "MATRIX" -> 0xFF071C10.toInt()
+        "REACTOR" -> 0xFF071F25.toInt()
+        else -> 0xFF07182B.toInt()
+    }
     private val bounds = RectF()
 
     override fun onDraw(canvas: Canvas) {
