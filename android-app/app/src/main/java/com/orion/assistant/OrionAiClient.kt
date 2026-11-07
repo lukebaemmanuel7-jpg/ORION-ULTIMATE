@@ -10,9 +10,8 @@ object OrionAiClient {
     data class Result(val answer: String, val action: JSONObject?)
 
     fun respond(endpoint: String, model: String, apiKey: String, turns: List<Turn>): Result {
-        require(endpoint.startsWith("https://") || endpoint.startsWith("http://127.0.0.1") ||
-            endpoint.startsWith("http://localhost")) {
-            "Utilise HTTPS. HTTP est autorisé uniquement pour un moteur local sur l'appareil."
+        require(endpoint.startsWith("https://")) {
+            "Utilise une adresse HTTPS sécurisée pour le moteur IA."
         }
         val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
@@ -32,7 +31,7 @@ object OrionAiClient {
             val code = connection.responseCode
             val stream = if (code in 200..299) connection.inputStream else connection.errorStream
             val raw = stream.bufferedReader().use { it.readText() }
-            if (code !in 200..299) throw IllegalStateException("Erreur HTTP $$code : $${raw.take(240)}")
+            if (code !in 200..299) throw IllegalStateException("Erreur HTTP $code : ${raw.take(240)}")
             val content = JSONObject(raw).getJSONArray("choices").getJSONObject(0)
                 .getJSONObject("message").getString("content").trim()
             return parse(content)
