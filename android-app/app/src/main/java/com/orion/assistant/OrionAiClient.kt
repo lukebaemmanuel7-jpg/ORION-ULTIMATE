@@ -57,10 +57,45 @@ object OrionAiClient {
             .removeSuffix("```").trim()
         return try {
             val json = JSONObject(cleaned)
-            val answer = json.optString("answer", "Action reçue.")
-            val action = json.optJSONObject("action")
-            Result(answer, action)
-        } catch (_: Exception) { Result(content, null) }
+            val answer = json.optString("answer").trim()
+            if (answer.isBlank()) {
+                throw IllegalStateException("Le moteur IA a renvoyé un objet JSON sans réponse exploitable.")
+            }
+            if (answer.length > 12000) {
+                throw IllegalStateException("La réponse du moteur IA dépasse la taille autorisée.")
+            }
+
+            // Liste blanche stricte : une réponse du modèle ne peut pas inventer
+            // de nouvelles catégories d'actions Android.
+            val rawAction = json.optJSONObject("action")
+            val safeAction = when (rawAction?.optString("type")) {
+                "open_app" -> {
+                    val app = rawAction.optString("app").trim()
+                    if (app.isNotBlank() && app.length <= 80) {
+                        JSONObject().put("type", "open_app").put("app", app)
+                    } else null
+                }
+                "open_settings" -> {
+                    val target = rawAction.optString("target")
+                    if (target in setOf("wifi", "bluetooth", "system")) {
+                        JSONObject().put("type", "open_settings").put("target", target)
+                    } else null
+                }
+                else -> null
+            }
+            Result(answer, safeAction)
+        } catch (e: IllegalStateException) {
+            throw e
+        } catch (_: Exception) {
+            // Certains endpoints compatibles renvoient du texte brut malgré
+            // response_format. Le texte reste affichable, mais aucune action
+            // n'est jamais exécutée depuis une réponse non structurée.
+            val fallback = cleaned.take(12000)
+            if (fallback.isBlank()) {
+                throw IllegalStateException("La réponse du moteur IA est vide ou invalide.")
+            }
+            Result(fallback, null)
+        }
     }
 
     private const val SYSTEM_PROMPT = """
