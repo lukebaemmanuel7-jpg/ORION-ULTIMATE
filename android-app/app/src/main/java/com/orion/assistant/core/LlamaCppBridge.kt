@@ -25,7 +25,10 @@ class LlamaCppBridge private constructor() {
         if (!ok) throw IllegalStateException(nativeLastError().ifBlank { "Le chargement GGUF a échoué sans diagnostic natif." })
         true
     }
-    fun isLoaded(): Boolean = synchronized(runtimeLock) { loadedPath != null }
+    fun isLoaded(path: String? = null): Boolean = synchronized(runtimeLock) {
+        val current = loadedPath ?: return@synchronized false
+        path == null || current == File(path).canonicalPath
+    }
     fun generate(prompt: String, maxTokens: Int = 96): String = synchronized(runtimeLock) {
         check(available) { "Bibliothèque native ORION indisponible." }
         check(loadedPath != null) { "Aucun modèle GGUF n'est chargé." }
