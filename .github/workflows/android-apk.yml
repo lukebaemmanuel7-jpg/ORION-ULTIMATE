@@ -52,6 +52,7 @@ jobs:
           test -f android-app/app/build.gradle.kts
           test -f android-app/app/src/main/AndroidManifest.xml
           test -f android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
+          test -f android-app/app/src/main/java/com/orion/assistant/OrionDashboardView.kt
           test -f android-app/app/src/main/java/com/orion/assistant/OrionAiClient.kt
           test -f android-app/app/src/main/java/com/orion/assistant/OrionActionExecutor.kt
           test -f android-app/app/src/main/java/com/orion/assistant/ConversationStore.kt
@@ -79,7 +80,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-ULTIMATE-0.6.6-APK
+          name: ORION-ULTIMATE-0.7.0-APK
           path: android-app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
