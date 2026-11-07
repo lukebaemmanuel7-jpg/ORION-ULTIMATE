@@ -23,7 +23,10 @@ import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.*
 import org.json.JSONArray
+import org.json.JSONObject
 import java.util.Locale
+import java.util.Calendar
+import java.util.UUID
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
@@ -38,6 +41,7 @@ class MainActivity : Activity() {
     private val history = mutableListOf<OrionAiClient.Turn>()
     private var speech: TextToSpeech? = null
     private var requestInProgress = false
+    private var dueRoutinePromptShown = false
     private val ggufStore by lazy { GgufModelStore(this) }
     private val knowledgeStore by lazy { LocalKnowledgeStore(this) }
     // COMMAND_CENTER est le thème initial ; les autres palettes restent sélectionnables et persistantes.
@@ -775,10 +779,7 @@ class MainActivity : Activity() {
                     "appearance" -> showInterfaceSettings()
                     "privacy" -> showPrivacyModule()
                     "knowledge" -> showKnowledgeModule()
-                    "routines" -> showPlannedModule(
-                        "AUTOMATISATIONS",
-                        "Les routines seront créées à partir d'actions autorisées, avec aperçu, calendrier et confirmation. Aucune tâche ne sera programmée sans ton accord."
-                    )
+                    "routines" -> showRoutinesModule()
                 }
             }
             .setNegativeButton("FERMER", null)
@@ -944,6 +945,113 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun loadRoutines(): JSONArray = runCatching {
+        JSONArray(prefs.getString("orion_routines_v1", "[]") ?: "[]")
+    }.getOrDefault(JSONArray())
+
+    private fun saveRoutines(items: JSONArray) {
+        prefs.edit().putString("orion_routines_v1", items.toString()).apply()
+    }
+
+    private fun routineActionLabel(action: String): String = when (action) {
+        "wifi" -> "Ouvrir les réglages Wi-Fi"
+        "bluetooth" -> "Ouvrir les réglages Bluetooth"
+        else -> "Ouvrir les réglages système"
+    }
+
+    private fun runRoutineAction(action: String) {
+        val intentAction = when (action) {
+            "wifi" -> Settings.ACTION_WIFI_SETTINGS
+            "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
+            else -> Settings.ACTION_SETTINGS
+        }
+        runCatching { startActivity(Intent(intentAction)) }
+            .onFailure { Toast.makeText(this, "Action indisponible : ${it.message}", Toast.LENGTH_LONG).show() }
+    }
+
+    private fun showRoutinesModule() {
+        val routines = loadRoutines()
+        val labels = (0 until routines.length()).map { index ->
+            val item = routines.optJSONObject(index) ?: JSONObject()
+            val at = item.optLong("at", 0L)
+            val state = if (item.optBoolean("done", false)) "Terminée" else if (!item.optBoolean("enabled", true)) "Désactivée" else if (at <= System.currentTimeMillis()) "À valider" else "Programmée"
+            val date = if (at > 0L) java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT, Locale.getDefault()).format(java.util.Date(at)) else "Sans date"
+            "${item.optString("title", "Routine")}\n${routineActionLabel(item.optString("action"))} • $date • $state"
+        }.toTypedArray()
+        val dialog = AlertDialog.Builder(this).setTitle("ORION • AUTOMATISATIONS (${routines.length()})")
+            .setItems(labels) { _, index -> showRoutineDetails(index) }
+            .setPositiveButton("CRÉER", null).setNegativeButton("FERMER", null).create()
+        dialog.setOnShowListener { dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { dialog.dismiss(); createRoutine() } }
+        dialog.show()
+    }
+
+    private fun createRoutine() {
+        val name = EditText(this).apply { hint = "Nom de la routine"; setSingleLine(true) }
+        val action = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("Ouvrir les réglages Wi-Fi", "Ouvrir les réglages Bluetooth", "Ouvrir les réglages système"))
+        }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(8), dp(22), dp(8)); addView(name); addView(action) }
+        val dialog = AlertDialog.Builder(this).setTitle("NOUVELLE ROUTINE").setMessage("Choisis un nom et une action Android autorisée.").setView(box)
+            .setPositiveButton("CHOISIR LA DATE", null).setNegativeButton("ANNULER", null).create()
+        dialog.setOnShowListener { dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val title = name.text.toString().trim()
+            if (title.isBlank()) { name.error = "Nom obligatoire"; return@setOnClickListener }
+            dialog.dismiss(); chooseRoutineDate(title, action.selectedItemPosition)
+        } }
+        dialog.show()
+    }
+
+    private fun chooseRoutineDate(title: String, actionIndex: Int) {
+        val now = Calendar.getInstance().apply { add(Calendar.MINUTE, 5) }
+        DatePickerDialog(this, { _, year, month, day ->
+            TimePickerDialog(this, { _, hour, minute ->
+                val scheduled = Calendar.getInstance().apply { set(year, month, day, hour, minute, 0); set(Calendar.MILLISECOND, 0) }
+                if (scheduled.timeInMillis <= System.currentTimeMillis()) { Toast.makeText(this, "Choisis une date future.", Toast.LENGTH_LONG).show(); return@TimePickerDialog }
+                val action = when (actionIndex) { 0 -> "wifi"; 1 -> "bluetooth"; else -> "settings" }
+                val items = loadRoutines()
+                items.put(JSONObject().put("id", UUID.randomUUID().toString()).put("title", title).put("action", action).put("at", scheduled.timeInMillis).put("enabled", true).put("done", false))
+                saveRoutines(items); Toast.makeText(this, "Routine enregistrée.", Toast.LENGTH_SHORT).show(); showRoutinesModule()
+            }, now.get(Calendar.HOUR_OF_DAY), now.get(Calendar.MINUTE), true).show()
+        }, now.get(Calendar.YEAR), now.get(Calendar.MONTH), now.get(Calendar.DAY_OF_MONTH)).show()
+    }
+
+    private fun showRoutineDetails(index: Int) {
+        val items = loadRoutines(); if (index !in 0 until items.length()) return
+        val item = items.optJSONObject(index) ?: return
+        val date = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(item.optLong("at")))
+        AlertDialog.Builder(this).setTitle(item.optString("title"))
+            .setMessage("${routineActionLabel(item.optString("action"))}\nPrévue : $date\n\nL’action nécessite toujours une confirmation.")
+            .setPositiveButton("EXÉCUTER") { _, _ -> confirmRunRoutine(item) }
+            .setNeutralButton("SUPPRIMER") { _, _ -> val updated = JSONArray(); for (i in 0 until items.length()) if (i != index) updated.put(items.getJSONObject(i)); saveRoutines(updated); showRoutinesModule() }
+            .setNegativeButton("FERMER", null).show()
+    }
+
+    private fun confirmRunRoutine(item: JSONObject) {
+        AlertDialog.Builder(this).setTitle("CONFIRMER L’ACTION")
+            .setMessage("ORION va ouvrir : ${routineActionLabel(item.optString("action"))}. Continuer ?")
+            .setNegativeButton("ANNULER", null)
+            .setPositiveButton("CONFIRMER") { _, _ -> markRoutineDone(item.optString("id")); runRoutineAction(item.optString("action")) }.show()
+    }
+
+    private fun markRoutineDone(id: String) {
+        val items = loadRoutines(); val updated = JSONArray()
+        for (i in 0 until items.length()) { val item = items.optJSONObject(i) ?: continue; if (item.optString("id") == id) item.put("done", true).put("enabled", false); updated.put(item) }
+        saveRoutines(updated)
+    }
+
+    private fun checkDueRoutines() {
+        if (dueRoutinePromptShown || isFinishing) return
+        val items = loadRoutines(); val now = System.currentTimeMillis()
+        val due = (0 until items.length()).mapNotNull { items.optJSONObject(it) }.firstOrNull { it.optBoolean("enabled", true) && !it.optBoolean("done", false) && it.optLong("at", Long.MAX_VALUE) <= now } ?: return
+        dueRoutinePromptShown = true
+        AlertDialog.Builder(this).setTitle("ROUTINE À CONFIRMER")
+            .setMessage("${due.optString("title")} est arrivée à échéance. Exécuter ${routineActionLabel(due.optString("action"))} ?")
+            .setPositiveButton("EXÉCUTER") { _, _ -> markRoutineDone(due.optString("id")); runRoutineAction(due.optString("action")) }
+            .setNegativeButton("IGNORER") { _, _ -> markRoutineDone(due.optString("id")) }
+            .setOnCancelListener { dueRoutinePromptShown = false }.show()
+    }
+
+    override fun onResume() { super.onResume(); window.decorView.postDelayed({ checkDueRoutines() }, 350) }
     private fun showPlannedModule(title: String, description: String) {
         AlertDialog.Builder(this)
             .setTitle("ORION • $title")
