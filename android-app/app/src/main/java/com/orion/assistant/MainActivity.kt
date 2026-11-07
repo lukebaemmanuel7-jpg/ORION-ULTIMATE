@@ -386,6 +386,8 @@ class MainActivity : Activity() {
                 "Mémoire" to { showMemory() }
             command.contains("connaissance") || command.contains("document") || command.contains("bibliotheque") ->
                 "Connaissances" to { showKnowledgeModule() }
+            command.contains("mission") || command.contains("projet") ->
+                "Planificateur de missions" to { planMission() }
             command.contains("tache") || command.contains("todo") ->
                 "Gestionnaire de tâches" to { showTasksModule() }
             command.contains("routine") || command.contains("automatisation") || command.contains("planning") ->
@@ -874,6 +876,7 @@ class MainActivity : Activity() {
                     "privacy" -> showPrivacyModule()
                     "knowledge" -> showKnowledgeModule()
                     "tasks" -> showTasksModule()
+                    "missions" -> planMission()
                     "routines" -> showRoutinesModule()
                 }
             }
@@ -1096,6 +1099,51 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
+    /** Propose un découpage local en étapes ; aucune action externe n’est lancée. */
+    private fun planMission() {
+        val goalInput = EditText(this).apply {
+            hint = "Ex. Préparer un exposé sur les télécommunications"
+            minLines = 2
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("ORION • NOUVELLE MISSION")
+            .setMessage("Décris ton objectif. ORION proposera des étapes à valider avant leur ajout.")
+            .setView(goalInput)
+            .setPositiveButton("GÉNÉRER LE PLAN", null)
+            .setNegativeButton("ANNULER", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val goal = goalInput.text.toString().trim().take(180)
+                if (goal.isBlank()) { goalInput.error = "Décris la mission"; return@setOnClickListener }
+                dialog.dismiss()
+                val normalized = normalizeMemoryCommand(goal)
+                val steps = when {
+                    normalized.contains("cours") || normalized.contains("etude") || normalized.contains("expose") || normalized.contains("apprendre") ->
+                        listOf("Définir l’objectif et les notions à couvrir", "Rassembler les cours et sources utiles", "Étudier les notions et prendre des notes", "Préparer une synthèse ou un plan", "Relire et finaliser")
+                    normalized.contains("application") || normalized.contains("develop") || normalized.contains("projet") || normalized.contains("creer") ->
+                        listOf("Préciser le résultat attendu", "Découper le travail en livrables", "Réaliser une première version", "Tester et corriger", "Vérifier le résultat final")
+                    else ->
+                        listOf("Clarifier le résultat attendu", "Lister les ressources nécessaires", "Réaliser la première étape", "Vérifier l’avancement", "Relire et terminer la mission")
+                }
+                val preview = steps.mapIndexed { index, step -> "${index + 1}. $step" }.joinToString("\n")
+                AlertDialog.Builder(this).setTitle("PLAN PROPOSÉ • ${steps.size} ÉTAPES")
+                    .setMessage("Mission : $goal\n\n$preview\n\nPlan indicatif : aucune action ne sera exécutée automatiquement.")
+                    .setPositiveButton("VALIDER ET CRÉER") { _, _ ->
+                        val tasks = loadTasks()
+                        steps.forEachIndexed { index, step ->
+                            tasks.put(JSONObject().put("id", UUID.randomUUID().toString())
+                                .put("title", "${index + 1}/${steps.size} • $step".take(120))
+                                .put("priority", if (index == 0) "Importante" else "Normale")
+                                .put("done", false).put("createdAt", System.currentTimeMillis()).put("mission", goal))
+                        }
+                        saveTasks(tasks)
+                        Toast.makeText(this, "Mission ajoutée au gestionnaire de tâches.", Toast.LENGTH_LONG).show()
+                        showTasksModule()
+                    }.setNegativeButton("ANNULER", null).show()
+            }
+        }
+        dialog.show()
+    }
     private fun createTask() {
         val title = EditText(this).apply { hint = "Ex. Réviser un cours"; setSingleLine(true) }
         val priority = Spinner(this).apply {
