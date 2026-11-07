@@ -59,6 +59,27 @@ jobs:
             echo "Aucun paquet d'intégration fourni ; compilation du code déjà présent."
           fi
 
+      - name: Appliquer les améliorations ORION 0.7.1
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p android-app/app/src/main/assets/www
+          cp orion-overrides/jarvis-command-center.js android-app/app/src/main/assets/www/jarvis-command-center.js
+          python3 orion-overrides/enhance-ai-prompt.py
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android-app/app/src/main/assets/www/index.html")
+          s = p.read_text(encoding="utf-8")
+          tag = '<script src="jarvis-command-center.js"></script>'
+          if tag not in s:
+              marker = '<script src="native-adapter.js"></script>'
+              if marker not in s:
+                  raise SystemExit("Point d'insertion JavaScript introuvable.")
+              s = s.replace(marker, tag + "\\n" + marker)
+              p.write_text(s, encoding="utf-8")
+          print("Interface Jarvis duale activée; thème Jarvis par défaut.")
+          PY
+
       - name: Verifier la structure Android
         shell: bash
         run: |
