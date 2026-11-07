@@ -39,20 +39,20 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_orion_assistant_core_LlamaCppBridg
  env->ReleaseStringUTFChars(jprompt,raw);
  std::lock_guard<std::mutex> guard(lock_runtime);
  try {
-  if(!model||!ctx||!sampler)return env->NewStringUTF("Aucun modèle chargé.");
-  if(prompt.empty()||prompt.size()>=20000)return env->NewStringUTF("Prompt trop long ou invalide.");
+  if(!model||!ctx||!sampler)return env->NewStringUTF("ERREUR ORION: aucun modèle chargé.");
+  if(prompt.empty()||prompt.size()>=20000)return env->NewStringUTF("ERREUR ORION: prompt trop long ou invalide.");
   const auto *vocab=llama_model_get_vocab(model);
   int needed=-llama_tokenize(vocab,prompt.c_str(),(int)prompt.size(),nullptr,0,true,true);
   if(needed<=0||needed>4096)return env->NewStringUTF("Prompt trop long ou invalide.");
   std::vector<llama_token> tokens((size_t)needed);
   int count=llama_tokenize(vocab,prompt.c_str(),(int)prompt.size(),tokens.data(),needed,true,true);
-  if(count<=0||count>needed)return env->NewStringUTF("Erreur de tokenisation.");
+  if(count<=0||count>needed)return env->NewStringUTF("ERREUR ORION: erreur de tokenisation.");
   tokens.resize((size_t)count);
-  if((int)tokens.size()>(int)llama_n_ctx(ctx)-16)return env->NewStringUTF("Contexte trop long.");
+  if((int)tokens.size()>(int)llama_n_ctx(ctx)-16)return env->NewStringUTF("ERREUR ORION: contexte trop long pour ce modèle.");
   llama_memory_clear(llama_get_memory(ctx));
   llama_sampler_reset(sampler);
   auto batch=llama_batch_get_one(tokens.data(),(int)tokens.size());
-  if(llama_decode(ctx,batch)!=0)return env->NewStringUTF("Erreur de traitement du prompt.");
+  if(llama_decode(ctx,batch)!=0)return env->NewStringUTF("ERREUR ORION: llama.cpp n'a pas pu traiter le prompt.");
   std::string answer;
   for(int i=0;i<std::clamp((int)maxTokens,1,64);++i){
    llama_token token=llama_sampler_sample(sampler,ctx,-1);
@@ -64,6 +64,6 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_orion_assistant_core_LlamaCppBridg
    if(llama_decode(ctx,next)!=0)break;
   }
   return env->NewStringUTF(answer.c_str());
- } catch(...) { LOGE("GGUF generation failed"); return env->NewStringUTF("Erreur interne du moteur local."); }
+ } catch(...) { LOGE("GGUF generation failed"); return env->NewStringUTF("ERREUR ORION: erreur native pendant la génération."); }
 }
 extern "C" JNIEXPORT void JNICALL Java_com_orion_assistant_core_LlamaCppBridge_nativeUnload(JNIEnv *,jobject){std::lock_guard<std::mutex> guard(lock_runtime);release_model();}
