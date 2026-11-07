@@ -43,6 +43,7 @@ object OrionModuleRegistry {
         OrionModule("android_actions", "Actions Android", "Ouverture contrôlée des fonctions système", OrionModuleGroup.SYSTEM, OrionModuleState.READY),
         OrionModule("routines", "Automatisations", "Routines planifiées et validées", OrionModuleGroup.AUTOMATION, OrionModuleState.NEEDS_CONFIGURATION),
         OrionModule("tasks", "Gestionnaire de tâches", "Liste locale, priorités et suivi", OrionModuleGroup.AUTOMATION, OrionModuleState.READY),
+        OrionModule("missions", "Planificateur de missions", "Découpage local en étapes à valider", OrionModuleGroup.AUTOMATION, OrionModuleState.READY),
         OrionModule("appearance", "Personnalisation", "Thèmes et préférences d'affichage", OrionModuleGroup.SYSTEM, OrionModuleState.READY),
         OrionModule("privacy", "Confidentialité & sécurité", "Permissions, données et réseau", OrionModuleGroup.PRIVACY, OrionModuleState.READY),
         OrionModule("diagnostics", "Diagnostic", "État réel du moteur et rapports", OrionModuleGroup.SYSTEM, OrionModuleState.READY)
