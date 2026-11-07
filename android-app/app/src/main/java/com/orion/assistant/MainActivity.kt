@@ -21,6 +21,8 @@ import java.util.concurrent.Executors
 class MainActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val prefs by lazy { getSharedPreferences("orion_settings", MODE_PRIVATE) }
+    private val memoryPolicy by lazy { PersonalMemoryPolicy(this) }
+    private val personalMemory by lazy { PersonalMemoryStore(this) }
     private lateinit var messages: LinearLayout
     private lateinit var scroll: ScrollView
     private lateinit var input: EditText
@@ -86,6 +88,7 @@ class MainActivity : Activity() {
         quickButton(quick, "APPLICATIONS") { showApps() }
         quickButton(quick, "WI-FI") { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
         quickButton(quick, "SYSTÈME") { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+        quickButton(quick, "MÉMOIRE") { showMemory() }
         root.addView(quick)
 
         scroll = ScrollView(this)
@@ -154,13 +157,35 @@ class MainActivity : Activity() {
 
         worker.execute {
             try {
+                val memoryAnswer = processMemoryCommand(message)
+                if (memoryAnswer != null) {
+                    history += OrionAiClient.Turn("assistant", memoryAnswer)
+                    saveHistory()
+                    runOnUiThread {
+                        addBubble("ORION", memoryAnswer)
+                        status.text = "●  MÉMOIRE LOCALE"
+                    }
+                    return@execute
+                }
                 val endpoint = prefs.getString("ai_endpoint", "").orEmpty()
                 val model = prefs.getString("ai_model", "").orEmpty()
                 val key = SecretStore.get(this)
                 if (endpoint.isBlank() || model.isBlank()) {
                     throw IllegalStateException("Configure l'adresse du moteur et le nom du modèle dans ⚙.")
                 }
-                val result = OrionAiClient.respond(endpoint, model, key, history.takeLast(24))
+                val requestTurns = mutableListOf<OrionAiClient.Turn>()
+                if (memoryPolicy.isEnabled()) {
+                    val saved = personalMemory.latest(12)
+                    if (saved.isNotEmpty()) {
+                        requestTurns += OrionAiClient.Turn(
+                            "system",
+                            "SOUVENIRS PERSONNELS EXPLICITEMENT ENREGISTRÉS PAR L'UTILISATEUR (à utiliser seulement s'ils sont pertinents) :\n" +
+                                saved.joinToString("\n• ", prefix = "• ").take(3500)
+                        )
+                    }
+                }
+                requestTurns += history.takeLast(24)
+                val result = OrionAiClient.respond(endpoint, model, key, requestTurns)
                 val actionMessage = OrionActionExecutor(this).executeIfRequested(result.action)
                 val answer = if (actionMessage != null) "${result.answer}\n\n$actionMessage" else result.answer
                 history += OrionAiClient.Turn("assistant", answer)
@@ -181,6 +206,12 @@ class MainActivity : Activity() {
 
     private fun showAiSettings() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 0, 20, 0) }
+        val memoryToggle = CheckBox(this).apply {
+            text = "Activer la mémoire personnelle (souvenirs uniquement sur demande explicite)"
+            setTextColor(Color.WHITE)
+            isChecked = memoryPolicy.isEnabled()
+        }
+        box.addView(memoryToggle)
         fun field(hintText: String, value: String, secret: Boolean = false): EditText {
             val edit = EditText(this).apply {
                 hint = hintText; setText(value); textSize = 14f
@@ -201,10 +232,90 @@ class MainActivity : Activity() {
                     .putString("ai_model", model.text.toString().trim())
                     .remove("ai_key").apply()
                 SecretStore.put(this, key.text.toString())
+                memoryPolicy.setEnabled(memoryToggle.isChecked)
                 refreshStatus()
                 Toast.makeText(this, "Configuration enregistrée", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("ANNULER", null)
+            .show()
+    }
+
+    private fun processMemoryCommand(raw: String): String? {
+        val normalized = normalizeMemoryCommand(raw)
+
+        val rememberPattern = Regex(
+            "^(souviens[- ]toi que|retiens que|mémorise que|memorise que|n['’]oublie pas que)\\s*",
+            RegexOption.IGNORE_CASE
+        )
+        val rememberMatch = rememberPattern.find(raw)
+        if (rememberMatch != null) {
+            val fact = raw.substring(rememberMatch.range.last + 1).trim()
+            val rejection = memoryPolicy.validate(fact)
+            if (rejection != null) return rejection
+            val id = personalMemory.remember(fact)
+            return if (id > 0L) "Souvenir enregistré localement et chiffré. Tu peux le consulter ou le supprimer dans le module MÉMOIRE."
+                else "Je n'ai pas pu enregistrer ce souvenir sur cet appareil."
+        }
+
+        if (normalized.startsWith("qu est ce que tu sais de ") || normalized.startsWith("que sais tu de ")) {
+            val query = raw.substringAfterLast("de", "").trim()
+            if (query.isBlank()) return "Précise le sujet que tu veux retrouver dans ta mémoire."
+            val found = personalMemory.search(query)
+            return if (found.isEmpty()) "Je n'ai trouvé aucun souvenir correspondant à « $query »."
+                else "Voici les souvenirs correspondants :\n• " + found.joinToString("\n• ")
+        }
+
+        val forgetPattern = Regex(
+            "^(oublie|supprime de ma mémoire|supprime de ma memoire|efface de ma mémoire|efface de ma memoire)\\s*",
+            RegexOption.IGNORE_CASE
+        )
+        val forgetMatch = forgetPattern.find(raw)
+        if (forgetMatch != null) {
+            val query = raw.substring(forgetMatch.range.last + 1).trim()
+            if (query.isBlank()) return "Précise quel souvenir tu veux oublier."
+            val removed = personalMemory.forget(query)
+            return if (removed > 0) "$removed souvenir(s) supprimé(s) de la mémoire locale."
+                else "Aucun souvenir correspondant n'a été trouvé."
+        }
+
+        if (normalized in setOf("ma memoire", "mes souvenirs", "qu est ce que tu te rappelles")) {
+            val found = personalMemory.latest(15)
+            return if (found.isEmpty()) "Ma mémoire personnelle est vide. Tu peux dire : « Souviens-toi que… » après avoir activé la mémoire dans les réglages."
+                else "Voici mes souvenirs récents :\n• " + found.joinToString("\n• ")
+        }
+
+        if (normalized.contains("combien de souvenirs") || normalized == "etat de la memoire") {
+            return "La mémoire personnelle contient ${personalMemory.count()} souvenir(s)."
+        }
+        return null
+    }
+
+    private fun normalizeMemoryCommand(value: String): String =
+        java.text.Normalizer.normalize(value.lowercase(Locale.FRENCH), java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+            .replace(Regex("[^a-z0-9 ]"), " ")
+            .replace(Regex("\\s+"), " ").trim()
+
+    private fun showMemory() {
+        val entries = personalMemory.latest(30)
+        val body = if (entries.isEmpty()) {
+            "Aucun souvenir enregistré. La mémoire est désactivée par défaut et n'enregistre que les informations que tu demandes explicitement de retenir."
+        } else entries.joinToString("\n\n") { "• $it" }
+        AlertDialog.Builder(this)
+            .setTitle("MÉMOIRE PERSONNELLE — ${personalMemory.count()}")
+            .setMessage(body)
+            .setPositiveButton("FERMER", null)
+            .setNeutralButton("TOUT EFFACER") { _, _ ->
+                AlertDialog.Builder(this)
+                    .setTitle("Effacer tous les souvenirs ?")
+                    .setMessage("Cette suppression est définitive pour la mémoire personnelle locale. L'historique des conversations n'est pas concerné.")
+                    .setNegativeButton("ANNULER", null)
+                    .setPositiveButton("EFFACER") { _, _ ->
+                        val removed = personalMemory.clearAll()
+                        Toast.makeText(this, "$removed souvenir(s) supprimé(s).", Toast.LENGTH_SHORT).show()
+                    }
+                    .show()
+            }
             .show()
     }
 
