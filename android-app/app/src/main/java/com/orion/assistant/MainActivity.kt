@@ -217,8 +217,8 @@ class MainActivity : Activity() {
                     }
                     return@execute
                 }
-                val endpoint = prefs.getString("ai_endpoint", "").orEmpty()
-                val model = prefs.getString("ai_model", "").orEmpty()
+                val endpoint = prefs.getString("ai_endpoint", DEFAULT_AI_ENDPOINT).orEmpty()
+                val model = prefs.getString("ai_model", DEFAULT_AI_MODEL).orEmpty()
                 val key = SecretStore.get(this)
                 if (endpoint.isBlank() || model.isBlank()) {
                     throw IllegalStateException("Configure l'adresse du moteur et le nom du modèle dans ⚙.")
@@ -527,8 +527,8 @@ class MainActivity : Activity() {
     }
 
     private fun refreshStatus() {
-        val configured = !prefs.getString("ai_endpoint", "").isNullOrBlank() &&
-            !prefs.getString("ai_model", "").isNullOrBlank() && SecretStore.get(this).isNotBlank()
+        val configured = !prefs.getString("ai_endpoint", DEFAULT_AI_ENDPOINT).isNullOrBlank() &&
+            !prefs.getString("ai_model", DEFAULT_AI_MODEL).isNullOrBlank() && SecretStore.get(this).isNotBlank()
         val localMode = prefs.getString("ai_mode", "ONLINE") == "LOCAL"
         val localReady = ggufStore.activeFile() != null && LlamaCppBridge.available
         status.text = when {
@@ -610,6 +610,8 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        private const val DEFAULT_AI_ENDPOINT = "https://api.openai.com/v1/chat/completions"
+        private const val DEFAULT_AI_MODEL = "gpt-5.6-terra"
         private const val REQUEST_VOICE_INPUT = 4107
         private const val REQUEST_GGUF_IMPORT = 4108
     }
