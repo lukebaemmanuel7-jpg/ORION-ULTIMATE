@@ -239,7 +239,7 @@ class MainActivity : Activity() {
                 }
                 requestTurns += history.takeLast(24)
                 val result = OrionAiClient.respond(endpoint, model, key, requestTurns)
-                val actionMessage = OrionActionExecutor(this).executeIfRequested(result.action)
+                val actionMessage = OrionActionExecutor(this).executeIfRequested(result.action, message)
                 val answer = if (actionMessage != null) "${result.answer}\n\n$actionMessage" else result.answer
                 history += OrionAiClient.Turn("assistant", answer)
                 saveHistory()
