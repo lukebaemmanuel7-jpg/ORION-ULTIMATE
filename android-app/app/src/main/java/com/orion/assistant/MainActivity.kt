@@ -810,7 +810,7 @@ class MainActivity : Activity() {
             setPadding(dp(22), dp(8), dp(22), dp(8))
             addView(enabled)
             addView(info)
-            addView(Button(this).apply {
+            addView(Button(this@MainActivity).apply {
                 text = "LANCER LA RECONNAISSANCE VOCALE"
                 isAllCaps = false
                 setTextColor(cyan)
@@ -1046,8 +1046,8 @@ class MainActivity : Activity() {
         dueRoutinePromptShown = true
         AlertDialog.Builder(this).setTitle("ROUTINE À CONFIRMER")
             .setMessage("${due.optString("title")} est arrivée à échéance. Exécuter ${routineActionLabel(due.optString("action"))} ?")
-            .setPositiveButton("EXÉCUTER") { _, _ -> markRoutineDone(due.optString("id")); runRoutineAction(due.optString("action")) }
-            .setNegativeButton("IGNORER") { _, _ -> markRoutineDone(due.optString("id")) }
+            .setPositiveButton("EXÉCUTER") { _, _ -> dueRoutinePromptShown = false; markRoutineDone(due.optString("id")); runRoutineAction(due.optString("action")) }
+            .setNegativeButton("IGNORER") { _, _ -> dueRoutinePromptShown = false; markRoutineDone(due.optString("id")); window.decorView.postDelayed({ checkDueRoutines() }, 300) }
             .setOnCancelListener { dueRoutinePromptShown = false }.show()
     }
 
