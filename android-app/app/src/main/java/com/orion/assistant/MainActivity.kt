@@ -387,7 +387,7 @@ class MainActivity : Activity() {
             command.contains("connaissance") || command.contains("document") || command.contains("bibliotheque") ->
                 "Connaissances" to { showKnowledgeModule() }
             command.contains("mission") || command.contains("projet") ->
-                "Planificateur de missions" to { planMission() }
+                "Centre de missions" to { showMissionsModule() }
             command.contains("tache") || command.contains("todo") ->
                 "Gestionnaire de tâches" to { showTasksModule() }
             command.contains("routine") || command.contains("automatisation") || command.contains("planning") ->
@@ -876,7 +876,7 @@ class MainActivity : Activity() {
                     "privacy" -> showPrivacyModule()
                     "knowledge" -> showKnowledgeModule()
                     "tasks" -> showTasksModule()
-                    "missions" -> planMission()
+                    "missions" -> showMissionsModule()
                     "routines" -> showRoutinesModule()
                 }
             }
@@ -1094,6 +1094,95 @@ class MainActivity : Activity() {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 dialog.dismiss()
                 createTask()
+            }
+        }
+        dialog.show()
+    }
+
+
+    private fun showMissionsModule() {
+        val tasks = loadTasks()
+        val missions = (0 until tasks.length()).mapNotNull { tasks.optJSONObject(it) }
+            .mapNotNull { it.optString("mission", "").takeIf { value -> value.isNotBlank() } }.distinct()
+        if (missions.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("ORION • CENTRE DE MISSIONS")
+                .setMessage("Aucune mission active. Crée une mission pour obtenir un plan en plusieurs étapes.")
+                .setPositiveButton("NOUVELLE MISSION") { _, _ -> planMission() }
+                .setNegativeButton("FERMER", null).show()
+            return
+        }
+        val labels = missions.map { goal ->
+            val group = (0 until tasks.length()).mapNotNull { tasks.optJSONObject(it) }.filter { it.optString("mission") == goal }
+            val done = group.count { it.optBoolean("done", false) }
+            val percent = if (group.isEmpty()) 0 else done * 100 / group.size
+            goal + "\n" + done + "/" + group.size + " étapes • " + percent + " % terminé"
+        }.toTypedArray()
+        val dialog = AlertDialog.Builder(this).setTitle("ORION • MISSIONS — " + missions.size)
+            .setItems(labels) { _, index -> showMissionDetails(missions[index]) }
+            .setPositiveButton("NOUVELLE MISSION", null).setNegativeButton("FERMER", null).create()
+        dialog.setOnShowListener { dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { dialog.dismiss(); planMission() } }
+        dialog.show()
+    }
+
+    private fun showMissionDetails(goal: String) {
+        val tasks = loadTasks()
+        val group = (0 until tasks.length()).mapNotNull { tasks.optJSONObject(it) }
+            .filter { it.optString("mission") == goal }
+            .sortedBy { it.optString("title").substringBefore(" • ").substringBefore("/").toIntOrNull() ?: Int.MAX_VALUE }
+        if (group.isEmpty()) { showMissionsModule(); return }
+        val completed = group.count { it.optBoolean("done", false) }
+        val labels = group.mapIndexed { index, item ->
+            val title = item.optString("title")
+            (if (item.optBoolean("done", false)) "✓  " else "○  ") + (index + 1) + ". " + title.substringAfter(" • ", title)
+        }.toTypedArray()
+        val dialog = AlertDialog.Builder(this).setTitle("MISSION • " + completed + "/" + group.size)
+            .setMessage(goal + "\nProgression : " + (completed * 100 / group.size) + " %\nLes étapes suivent l’ordre proposé.")
+            .setItems(labels) { _, index -> editMissionStep(goal, group[index].optString("id"), index, group) }
+            .setPositiveButton("SUPPRIMER LA MISSION", null).setNegativeButton("RETOUR", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                AlertDialog.Builder(this).setTitle("Supprimer cette mission ?")
+                    .setMessage("Toutes les étapes de cette mission seront supprimées. Les tâches indépendantes seront conservées.")
+                    .setNegativeButton("ANNULER", null).setPositiveButton("SUPPRIMER") { _, _ ->
+                        val latest = loadTasks()
+                        val kept = JSONArray()
+                        for (i in 0 until latest.length()) {
+                            val item = latest.optJSONObject(i) ?: continue
+                            if (item.optString("mission") != goal) kept.put(item)
+                        }
+                        saveTasks(kept)
+                        showMissionsModule()
+                    }.show()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun editMissionStep(goal: String, taskId: String, stepIndex: Int, ordered: List<JSONObject>) {
+        val latest = loadTasks()
+        val target = (0 until latest.length()).mapNotNull { latest.optJSONObject(it) }.firstOrNull { it.optString("id") == taskId } ?: return
+        val currentTitle = target.optString("title")
+        val editor = EditText(this).apply { setText(currentTitle.substringAfter(" • ", currentTitle)); setSingleLine(false) }
+        val isDone = target.optBoolean("done", false)
+        val previousDone = stepIndex == 0 || ordered.take(stepIndex).all { it.optBoolean("done", false) }
+        val dialog = AlertDialog.Builder(this).setTitle("ÉTAPE " + (stepIndex + 1))
+            .setMessage(if (previousDone) "Modifie le titre ou mets à jour l’état de cette étape." else "Termine d’abord les étapes précédentes pour respecter les dépendances.")
+            .setView(editor).setPositiveButton("ENREGISTRER", null)
+            .setNeutralButton(if (isDone) "RÉOUVRIR" else "TERMINER", null).setNegativeButton("RETOUR", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val value = editor.text.toString().trim()
+                if (value.isBlank()) { editor.error = "Le titre est obligatoire"; return@setOnClickListener }
+                target.put("title", (stepIndex + 1).toString() + "/" + ordered.size + " • " + value.take(110))
+                saveTasks(latest); dialog.dismiss(); showMissionDetails(goal)
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                if (!isDone && !previousDone) {
+                    Toast.makeText(this, "Termine d’abord les étapes précédentes.", Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
+                target.put("done", !isDone)
+                saveTasks(latest); dialog.dismiss(); showMissionDetails(goal)
             }
         }
         dialog.show()
