@@ -55,6 +55,8 @@ jobs:
           test -f android-app/app/src/main/java/com/orion/assistant/OrionAiClient.kt
           test -f android-app/app/src/main/java/com/orion/assistant/OrionActionExecutor.kt
           test -f android-app/app/src/main/java/com/orion/assistant/ConversationStore.kt
+          test -f android-app/app/src/main/java/com/orion/assistant/PersonalMemoryPolicy.kt
+          test -f android-app/app/src/main/java/com/orion/assistant/PersonalMemoryStore.kt
 
       - name: Compile debug APK
         run: gradle --no-daemon --stacktrace :android-app:app:assembleDebug
@@ -71,7 +73,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-ULTIMATE-0.6.1-APK
+          name: ORION-ULTIMATE-0.6.2-APK
           path: android-app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
