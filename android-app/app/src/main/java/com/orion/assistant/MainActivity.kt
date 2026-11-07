@@ -202,18 +202,7 @@ class MainActivity : Activity() {
                     val modelFile = ggufStore.activeFile() ?: throw IllegalStateException("Importe d'abord un modèle GGUF dans le module GGUF.")
                     val bridge = LlamaCppBridge.shared
                     ensureLocalModelLoaded(modelFile, bridge)
-                    val localPrompt = buildString {
-                        append("Tu es ORION, assistant personnel francophone. Réponds clairement et honnêtement.\n")
-                        if (memoryPolicy.isEnabled()) {
-                            val saved = personalMemory.latest(8)
-                            if (saved.isNotEmpty()) append("Souvenirs utiles : ").append(saved.joinToString("; ").take(900)).append("\n")
-                        }
-                        history.takeLast(8).forEach { turn ->
-                            append(if (turn.role == "user") "Utilisateur: " else "ORION: ")
-                            append(turn.content.take(700)).append("\n")
-                        }
-                        append("ORION: ")
-                    }
+                    val localPrompt = buildLocalPrompt()
                     val answer = bridge.generate(localPrompt, 96)
                     history += OrionAiClient.Turn("assistant", answer)
                     saveHistory()
@@ -263,6 +252,28 @@ class MainActivity : Activity() {
                 }
             }
         }
+    }
+
+    /**
+     * Construit un prompt court pour le contexte 512 tokens des téléphones modestes.
+     * La question actuelle est ajoutée en dernier et n'est jamais sacrifiée au profit
+     * d'anciens échanges ou de souvenirs.
+     */
+    private fun buildLocalPrompt(): String {
+        val currentQuestion = history.lastOrNull { it.role == "user" }?.content.orEmpty().takeLast(420)
+        val previousTurns = history.dropLast(if (history.lastOrNull()?.role == "user") 1 else 0)
+            .takeLast(4)
+        val memories = if (memoryPolicy.isEnabled()) personalMemory.latest(3)
+            .joinToString("; ").take(160) else ""
+        return buildString {
+            append("Tu es ORION, assistant francophone. Réponds utilement et honnêtement.\n")
+            if (memories.isNotBlank()) append("Mémoire utile : ").append(memories).append("\n")
+            previousTurns.forEach { turn ->
+                append(if (turn.role == "user") "Utilisateur : " else "ORION : ")
+                append(turn.content.takeLast(100)).append("\n")
+            }
+            append("Utilisateur : ").append(currentQuestion).append("\nORION : ")
+        }.takeLast(1100)
     }
 
     private fun showLocalModelSettings() {
