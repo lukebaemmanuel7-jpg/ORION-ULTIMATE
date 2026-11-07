@@ -831,7 +831,8 @@ class MainActivity : Activity() {
         if (requestCode == REQUEST_KNOWLEDGE_IMPORT && resultCode == RESULT_OK) {
             data?.data?.let { importKnowledgeDocument(it) }
             return
-        }\n        if (requestCode == REQUEST_GGUF_IMPORT && resultCode == RESULT_OK) {
+        }
+        if (requestCode == REQUEST_GGUF_IMPORT && resultCode == RESULT_OK) {
             data?.data?.let { importGguf(it) }
             return
         }
