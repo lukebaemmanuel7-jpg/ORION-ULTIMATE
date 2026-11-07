@@ -751,9 +751,22 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setTitle("CENTRE DE CONNAISSANCES — " + docs.size + "/20")
             .setItems(labels) { _, index ->
-                AlertDialog.Builder(this).setTitle(docs[index].name)
-                    .setMessage("Document conservé dans le stockage privé chiffré d'ORION.")
-                    .setPositiveButton("OK", null).show()
+                val selected = docs[index]
+                val full = knowledgeStore.get(selected.id)
+                AlertDialog.Builder(this)
+                    .setTitle(selected.name)
+                    .setMessage(full?.text?.take(5000) ?: "Document indisponible.")
+                    .setNeutralButton("SUPPRIMER") { _, _ ->
+                        AlertDialog.Builder(this).setTitle("Supprimer ce document ?")
+                            .setMessage("Seul « " + selected.name + " » sera retiré de la bibliothèque.")
+                            .setNegativeButton("ANNULER", null)
+                            .setPositiveButton("SUPPRIMER") { _, _ ->
+                                val removed = knowledgeStore.delete(selected.id)
+                                Toast.makeText(this, if (removed) "Document supprimé." else "Document déjà absent.", Toast.LENGTH_SHORT).show()
+                                showKnowledgeModule()
+                            }.show()
+                    }
+                    .setPositiveButton("FERMER", null).show()
             }
             .setNeutralButton("IMPORTER UN TEXTE") { _, _ ->
                 val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -769,6 +782,7 @@ class MainActivity : Activity() {
                     .setPositiveButton("EFFACER") { _, _ ->
                         val count = knowledgeStore.clear()
                         Toast.makeText(this, count.toString() + " document(s) supprimé(s).", Toast.LENGTH_SHORT).show()
+                        showKnowledgeModule()
                     }.show()
             }
             .show()
