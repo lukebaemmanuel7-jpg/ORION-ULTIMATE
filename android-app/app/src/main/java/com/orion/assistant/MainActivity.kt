@@ -37,9 +37,24 @@ class MainActivity : Activity() {
     private var requestInProgress = false
     private val ggufStore by lazy { GgufModelStore(this) }
     private val selectedInterface: String get() = prefs.getString("orion_interface", "COMMAND_CENTER").orEmpty()
-    private val cyan: Int get() = if (selectedInterface == "REACTOR" || selectedInterface == "JARVIS_CLASSIC") Color.rgb(56, 232, 208) else Color.rgb(85, 223, 255)
-    private val backgroundColor: Int get() = if (selectedInterface == "REACTOR" || selectedInterface == "JARVIS_CLASSIC") Color.rgb(3, 17, 22) else Color.rgb(2, 8, 20)
-    private val cardColor: Int get() = if (selectedInterface == "REACTOR" || selectedInterface == "JARVIS_CLASSIC") Color.rgb(7, 31, 37) else Color.rgb(7, 23, 48)
+    private val cyan: Int get() = when (selectedInterface) {
+        "REACTOR" -> Color.rgb(56, 232, 208)
+        "STEALTH" -> Color.rgb(255, 184, 77)
+        "MATRIX" -> Color.rgb(91, 255, 143)
+        else -> Color.rgb(85, 223, 255)
+    }
+    private val backgroundColor: Int get() = when (selectedInterface) {
+        "REACTOR" -> Color.rgb(3, 17, 22)
+        "STEALTH" -> Color.rgb(19, 13, 8)
+        "MATRIX" -> Color.rgb(3, 17, 10)
+        else -> Color.rgb(2, 8, 20)
+    }
+    private val cardColor: Int get() = when (selectedInterface) {
+        "REACTOR" -> Color.rgb(7, 31, 37)
+        "STEALTH" -> Color.rgb(39, 25, 12)
+        "MATRIX" -> Color.rgb(7, 34, 17)
+        else -> Color.rgb(7, 23, 48)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -66,7 +81,7 @@ class MainActivity : Activity() {
         }
 
     private fun buildHome() {
-        val reactorMode = selectedInterface == "REACTOR" || selectedInterface == "JARVIS_CLASSIC"
+        val reactorMode = selectedInterface == "REACTOR"
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(10), dp(14), dp(10))
@@ -76,7 +91,13 @@ class MainActivity : Activity() {
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         brand.addView(text("ORION", 23f, cyan, true))
-        brand.addView(text(if (reactorMode) "HOLOGRAPHIC REACTOR" else "JARVIS COMMAND CENTER", 9f, Color.LTGRAY, true))
+        val interfaceLabel = when (selectedInterface) {
+            "REACTOR" -> "HOLOGRAPHIC REACTOR"
+            "STEALTH" -> "STEALTH TACTICAL HUD"
+            "MATRIX" -> "MATRIX NEURAL DISPLAY"
+            else -> "JARVIS COMMAND CENTER"
+        }
+        brand.addView(text(interfaceLabel, 9f, Color.LTGRAY, true))
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         val interfaceButton = Button(this).apply {
             text = "INTERFACE"
@@ -96,7 +117,7 @@ class MainActivity : Activity() {
         header.addView(settings, LinearLayout.LayoutParams(dp(48), dp(44)))
         root.addView(header)
 
-        val dashboard = OrionDashboardView(this, reactorMode)
+        val dashboard = OrionDashboardView(this, selectedInterface)
         root.addView(dashboard, LinearLayout.LayoutParams(-1, dp(214)).apply { setMargins(0, dp(8), 0, dp(7)) })
 
         status = text("●  INITIALISATION DU CENTRE DE COMMANDE", 10f, Color.rgb(255, 195, 90), true)
@@ -430,16 +451,18 @@ class MainActivity : Activity() {
     }
 
     private fun showInterfaceSettings() {
+        val modes = arrayOf("COMMAND_CENTER", "REACTOR", "STEALTH", "MATRIX")
         val choices = arrayOf(
-            "JARVIS COMMAND CENTER — interface principale",
-            "RÉACTEUR HOLOGRAPHIQUE — interface alternative"
+            "JARVIS COMMAND CENTER — bleu holographique (par défaut)",
+            "RÉACTEUR HOLOGRAPHIQUE — cyan énergétique",
+            "STEALTH TACTICAL HUD — ambre tactique",
+            "MATRIX NEURAL DISPLAY — vert numérique"
         )
-        val selected = if (selectedInterface == "REACTOR" || selectedInterface == "JARVIS_CLASSIC") 1 else 0
+        val selected = modes.indexOf(selectedInterface).coerceAtLeast(0)
         AlertDialog.Builder(this)
             .setTitle("CHOISIR L'INTERFACE ORION")
             .setSingleChoiceItems(choices, selected) { dialog, which ->
-                val mode = if (which == 1) "REACTOR" else "COMMAND_CENTER"
-                prefs.edit().putString("orion_interface", mode).apply()
+                prefs.edit().putString("orion_interface", modes[which]).apply()
                 dialog.dismiss()
                 recreate()
             }
