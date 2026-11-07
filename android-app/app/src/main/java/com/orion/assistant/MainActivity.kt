@@ -34,6 +34,7 @@ class MainActivity : Activity() {
     private lateinit var status: TextView
     private val history = mutableListOf<OrionAiClient.Turn>()
     private var speech: TextToSpeech? = null
+    private var requestInProgress = false
     private val ggufStore by lazy { GgufModelStore(this) }
     private val selectedInterface: String get() = prefs.getString("orion_interface", "COMMAND_CENTER").orEmpty()
     private val cyan: Int get() = if (selectedInterface == "REACTOR" || selectedInterface == "JARVIS_CLASSIC") Color.rgb(56, 232, 208) else Color.rgb(85, 223, 255)
@@ -181,6 +182,11 @@ class MainActivity : Activity() {
     private fun sendMessage() {
         val message = input.text.toString().trim()
         if (message.isEmpty()) return
+        if (requestInProgress) {
+            Toast.makeText(this, "ORION traite déjà une demande. Patiente un instant.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        requestInProgress = true
         input.setText("")
         (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
             .hideSoftInputFromWindow(input.windowToken, 0)
@@ -256,6 +262,8 @@ class MainActivity : Activity() {
                     addBubble("ORION", "Je ne peux pas traiter cette demande : $error")
                     status.text = "●  MOTEUR IA INDISPONIBLE"
                 }
+            } finally {
+                runOnUiThread { requestInProgress = false }
             }
         }
     }
