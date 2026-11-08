@@ -1054,48 +1054,128 @@ class MainActivity : Activity() {
     private fun showTasksModule() {
         val tasks = loadTasks()
         if (tasks.length() == 0) {
-            val dialog = AlertDialog.Builder(this)
+            AlertDialog.Builder(this)
                 .setTitle("ORION • GESTIONNAIRE DE TÂCHES")
                 .setMessage("Aucune tâche enregistrée. Crée une tâche pour commencer. Les tâches restent stockées dans l'espace privé de l'application.")
-                .setPositiveButton("CRÉER UNE TÂCHE", null)
-                .setNegativeButton("FERMER", null)
-                .create()
-            dialog.setOnShowListener {
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                    dialog.dismiss()
-                    createTask()
-                }
-            }
-            dialog.show()
+                .setPositiveButton("CRÉER UNE TÂCHE") { _, _ -> createTask() }
+                .setNegativeButton("FERMER", null).show()
             return
         }
-        val labels = (0 until tasks.length()).map { index ->
-            val item = tasks.optJSONObject(index) ?: JSONObject()
-            val mark = if (item.optBoolean("done", false)) "✓" else "○"
-            val priority = item.optString("priority", "Normale")
-            "$mark  ${item.optString("title", "Tâche")}\nPriorité : $priority"
-        }.toTypedArray()
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(6))
+            setBackgroundColor(backgroundColor)
+        }
+        val search = EditText(this).apply {
+            hint = "Rechercher une tâche…"
+            setSingleLine(true)
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.GRAY)
+            background = panel()
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        val filter = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("Toutes", "À faire", "Terminées", "Urgentes"))
+        }
+        val summary = text("", 11f, Color.LTGRAY, true).apply { setPadding(0, dp(8), 0, dp(6)) }
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val listScroll = ScrollView(this).apply { isFillViewport = false; addView(list) }
+        root.addView(search)
+        root.addView(filter, LinearLayout.LayoutParams(-1, dp(48)).apply { setMargins(0, dp(5), 0, 0) })
+        root.addView(summary)
+        root.addView(listScroll, LinearLayout.LayoutParams(-1, dp(390)))
+
         val dialog = AlertDialog.Builder(this)
-            .setTitle("ORION • TÂCHES — ${tasks.length()}")
-            .setItems(labels) { _, index -> showTaskDetails(index) }
+            .setTitle("ORION • TÂCHES")
+            .setView(root)
             .setPositiveButton("AJOUTER", null)
-            .setNeutralButton("NETTOYER TERMINÉES") { _, _ ->
-                val remaining = JSONArray()
-                for (i in 0 until tasks.length()) {
-                    val item = tasks.optJSONObject(i) ?: continue
-                    if (!item.optBoolean("done", false)) remaining.put(item)
-                }
-                saveTasks(remaining)
-                showTasksModule()
-            }
+            .setNeutralButton("NETTOYER TERMINÉES", null)
             .setNegativeButton("FERMER", null)
             .create()
+
+        fun render() {
+            val query = search.text.toString().trim().lowercase(Locale.getDefault())
+            val mode = filter.selectedItemPosition
+            val all = (0 until tasks.length()).mapNotNull { index ->
+                tasks.optJSONObject(index)?.let { index to it }
+            }
+            val visible = all.filter { (_, item) ->
+                val title = item.optString("title", "Tâche")
+                val matchesText = query.isBlank() || title.lowercase(Locale.getDefault()).contains(query)
+                val done = item.optBoolean("done", false)
+                val matchesMode = when (mode) {
+                    1 -> !done
+                    2 -> done
+                    3 -> item.optString("priority", "Normale") == "Urgente" && !done
+                    else -> true
+                }
+                matchesText && matchesMode
+            }
+            val doneCount = all.count { it.second.optBoolean("done", false) }
+            summary.text = "${visible.size} résultat(s) • ${all.size} tâches • $doneCount terminée(s)"
+            list.removeAllViews()
+            if (visible.isEmpty()) {
+                list.addView(text("Aucune tâche ne correspond à ce filtre.", 13f, Color.LTGRAY)
+                    .apply { setPadding(dp(8), dp(18), dp(8), dp(18)) })
+                return
+            }
+            visible.forEach { (originalIndex, item) ->
+                val done = item.optBoolean("done", false)
+                val title = item.optString("title", "Tâche")
+                val due = item.optLong("dueAt", 0L)
+                val overdue = due > 0L && due < System.currentTimeMillis() && !done
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = panel(cardColor, if (overdue) Color.rgb(255, 110, 110) else cyan, 16f)
+                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener { dialog.dismiss(); showTaskDetails(originalIndex) }
+                }
+                row.addView(text((if (done) "✓  " else "○  ") + title, 13f, Color.WHITE, true))
+                val dueLabel = if (due > 0L) java.text.DateFormat.getDateTimeInstance(
+                    java.text.DateFormat.SHORT, java.text.DateFormat.SHORT, Locale.getDefault()
+                ).format(java.util.Date(due)) else "Sans échéance"
+                row.addView(text("Priorité : ${item.optString("priority", "Normale")} • " +
+                    (if (overdue) "EN RETARD" else dueLabel), 10f,
+                    if (overdue) Color.rgb(255, 135, 135) else Color.LTGRAY)
+                    .apply { setPadding(0, dp(4), 0, 0) })
+                list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, dp(7)) })
+            }
+        }
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { render() }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        filter.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { render() }
+        }
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 dialog.dismiss()
                 createTask()
             }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                AlertDialog.Builder(this)
+                    .setTitle("Nettoyer les tâches terminées ?")
+                    .setMessage("Seules les tâches déjà terminées seront supprimées. Les tâches en cours et les missions inachevées seront conservées.")
+                    .setNegativeButton("ANNULER", null)
+                    .setPositiveButton("NETTOYER") { _, _ ->
+                        val remaining = JSONArray()
+                        for (i in 0 until tasks.length()) {
+                            val item = tasks.optJSONObject(i) ?: continue
+                            if (!item.optBoolean("done", false)) remaining.put(item)
+                        }
+                        saveTasks(remaining)
+                        showTasksModule()
+                    }.show()
+            }
         }
+        render()
         dialog.show()
     }
 
