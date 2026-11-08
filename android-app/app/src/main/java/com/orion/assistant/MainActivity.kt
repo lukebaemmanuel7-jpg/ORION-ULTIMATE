@@ -987,45 +987,89 @@ class MainActivity : Activity() {
 
 
     private fun showKnowledgeModule() {
-        val docs = knowledgeStore.list()
-        val labels = docs.map { it.name }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle("CENTRE DE CONNAISSANCES — " + docs.size + "/20")
+        val docs = knowledgeStore.list().sortedBy { it.name.lowercase() }
+        val labels = if (docs.isEmpty()) arrayOf("Aucun document importé") else
+            docs.map { "▤  ${it.name}" }.toTypedArray()
+        val builder = AlertDialog.Builder(this)
+            .setTitle("BIBLIOTHÈQUE LOCALE • ${docs.size}/20")
             .setItems(labels) { _, index ->
-                val selected = docs[index]
-                val full = knowledgeStore.get(selected.id)
-                AlertDialog.Builder(this)
-                    .setTitle(selected.name)
-                    .setMessage(full?.text?.take(5000) ?: "Document indisponible.")
-                    .setNeutralButton("SUPPRIMER") { _, _ ->
-                        AlertDialog.Builder(this).setTitle("Supprimer ce document ?")
-                            .setMessage("Seul « " + selected.name + " » sera retiré de la bibliothèque.")
-                            .setNegativeButton("ANNULER", null)
-                            .setPositiveButton("SUPPRIMER") { _, _ ->
-                                val removed = knowledgeStore.delete(selected.id)
-                                Toast.makeText(this, if (removed) "Document supprimé." else "Document déjà absent.", Toast.LENGTH_SHORT).show()
-                                showKnowledgeModule()
-                            }.show()
-                    }
-                    .setPositiveButton("FERMER", null).show()
+                if (docs.isNotEmpty()) showKnowledgeDocument(docs[index].id)
             }
-            .setNeutralButton("IMPORTER UN TEXTE") { _, _ ->
+            .setPositiveButton("RECHERCHER") { _, _ -> promptKnowledgeSearch() }
+            .setNeutralButton("IMPORTER") { _, _ ->
                 val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = "text/*"
                 }
                 startActivityForResult(pick, REQUEST_KNOWLEDGE_IMPORT)
             }
-            .setNegativeButton("EFFACER LA BIBLIOTHÈQUE") { _, _ ->
-                AlertDialog.Builder(this).setTitle("Effacer les documents ?")
-                    .setMessage("Les documents importés seront supprimés du stockage local chiffré.")
+        if (docs.isNotEmpty()) {
+            builder.setNegativeButton("EFFACER TOUT") { _, _ ->
+                AlertDialog.Builder(this).setTitle("Effacer la bibliothèque ?")
+                    .setMessage("Les ${docs.size} documents seront supprimés du stockage local chiffré.")
                     .setNegativeButton("ANNULER", null)
                     .setPositiveButton("EFFACER") { _, _ ->
                         val count = knowledgeStore.clear()
-                        Toast.makeText(this, count.toString() + " document(s) supprimé(s).", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, "$count document(s) supprimé(s).", Toast.LENGTH_SHORT).show()
                         showKnowledgeModule()
                     }.show()
             }
+        } else {
+            builder.setNegativeButton("FERMER", null)
+        }
+        builder.show()
+    }
+
+    private fun promptKnowledgeSearch() {
+        val input = android.widget.EditText(this).apply {
+            hint = "Ex. : réseau, électronique, cours..."
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("RECHERCHE DANS LES DOCUMENTS")
+            .setMessage("ORION recherche les passages pertinents dans les textes importés.")
+            .setView(input)
+            .setNegativeButton("ANNULER", null)
+            .setPositiveButton("RECHERCHER") { _, _ ->
+                val query = input.text.toString().trim()
+                if (query.isBlank()) {
+                    Toast.makeText(this, "Saisis un terme de recherche.", Toast.LENGTH_SHORT).show()
+                } else {
+                    val hits = knowledgeStore.search(query, 10)
+                    val message = if (hits.isEmpty()) "Aucun passage correspondant dans la bibliothèque." else
+                        hits.mapIndexed { index, hit ->
+                            "${index + 1}. ${hit.first}\\n\\n…${hit.second.take(620)}…"
+                        }.joinToString("\\n\\n────────────────\\n\\n")
+                    AlertDialog.Builder(this)
+                        .setTitle("RÉSULTATS • ${hits.size}")
+                        .setMessage(message)
+                        .setPositiveButton("FERMER", null)
+                        .setNeutralButton("BIBLIOTHÈQUE") { _, _ -> showKnowledgeModule() }
+                        .show()
+                }
+            }.show()
+    }
+
+    private fun showKnowledgeDocument(id: String) {
+        val selected = knowledgeStore.get(id) ?: run {
+            Toast.makeText(this, "Document indisponible.", Toast.LENGTH_SHORT).show()
+            showKnowledgeModule()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle(selected.name)
+            .setMessage(selected.text.take(5000))
+            .setNeutralButton("SUPPRIMER") { _, _ ->
+                AlertDialog.Builder(this).setTitle("Supprimer ce document ?")
+                    .setMessage("Seul « ${selected.name} » sera retiré de la bibliothèque.")
+                    .setNegativeButton("ANNULER", null)
+                    .setPositiveButton("SUPPRIMER") { _, _ ->
+                        val removed = knowledgeStore.delete(id)
+                        Toast.makeText(this, if (removed) "Document supprimé." else "Document déjà absent.", Toast.LENGTH_SHORT).show()
+                        showKnowledgeModule()
+                    }.show()
+            }
+            .setPositiveButton("FERMER", null)
             .show()
     }
 
