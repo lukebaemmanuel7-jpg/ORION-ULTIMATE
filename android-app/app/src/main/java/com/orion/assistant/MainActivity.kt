@@ -1513,21 +1513,104 @@ class MainActivity : Activity() {
                 saveTasks(tasks)
                 showTasksModule()
             }
-            .setNeutralButton("SUPPRIMER") { _, _ ->
-                AlertDialog.Builder(this)
-                    .setTitle("Supprimer cette tâche ?")
+            .setNeutralButton("MODIFIER", null)
+            .setNegativeButton("FERMER", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                dialog.dismiss()
+                editTask(index)
+            }
+        }
+        dialog.show()
+    }
+
+    private fun editTask(index: Int) {
+        val tasks = loadTasks()
+        if (index !in 0 until tasks.length()) return
+        val item = tasks.optJSONObject(index) ?: return
+        val title = EditText(this).apply {
+            setText(item.optString("title", ""))
+            setSingleLine(true)
+            hint = "Titre de la tâche"
+        }
+        val priorities = listOf("Normale", "Importante", "Urgente")
+        val priority = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, priorities)
+            setSelection(priorities.indexOf(item.optString("priority", "Normale")).coerceAtLeast(0))
+        }
+        var dueAt = item.optLong("dueAt", 0L).takeIf { it > 0L }
+        val dueLabel = text(
+            dueAt?.let { java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it)) }
+                ?: "Aucune échéance définie", 12f, Color.LTGRAY
+        )
+        val chooseDue = Button(this).apply {
+            text = "CHOISIR DATE ET HEURE"
+            isAllCaps = false
+            setOnClickListener {
+                val initial = Calendar.getInstance().apply { timeInMillis = dueAt ?: System.currentTimeMillis() }
+                DatePickerDialog(this@MainActivity, { _, year, month, day ->
+                    val selected = Calendar.getInstance().apply {
+                        set(Calendar.YEAR, year); set(Calendar.MONTH, month); set(Calendar.DAY_OF_MONTH, day)
+                        set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+                    }
+                    TimePickerDialog(this@MainActivity, { _, hour, minute ->
+                        selected.set(Calendar.HOUR_OF_DAY, hour); selected.set(Calendar.MINUTE, minute)
+                        dueAt = selected.timeInMillis
+                        dueLabel.text = java.text.DateFormat.getDateTimeInstance().format(selected.time)
+                    }, initial.get(Calendar.HOUR_OF_DAY), initial.get(Calendar.MINUTE), true).show()
+                }, initial.get(Calendar.YEAR), initial.get(Calendar.MONTH), initial.get(Calendar.DAY_OF_MONTH)).show()
+            }
+        }
+        val clearDue = Button(this).apply {
+            text = "RETIRER L’ÉCHÉANCE"
+            isAllCaps = false
+            setOnClickListener { dueAt = null; dueLabel.text = "Aucune échéance définie" }
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(8), dp(22), dp(8))
+            addView(title)
+            addView(text("Priorité", 12f, Color.LTGRAY).apply { setPadding(0, dp(8), 0, dp(3)) })
+            addView(priority)
+            addView(dueLabel.apply { setPadding(0, dp(10), 0, dp(4)) })
+            addView(chooseDue)
+            addView(clearDue)
+        }
+        val dialog = AlertDialog.Builder(this).setTitle("MODIFIER LA TÂCHE")
+            .setView(box).setPositiveButton("ENREGISTRER", null)
+            .setNeutralButton("SUPPRIMER", null).setNegativeButton("ANNULER", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val value = title.text.toString().trim()
+                if (value.isBlank()) { title.error = "Le titre est obligatoire"; return@setOnClickListener }
+                if (dueAt != null && dueAt!! <= System.currentTimeMillis()) {
+                    Toast.makeText(this, "Choisis une échéance future.", Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
+                item.put("title", value.take(120))
+                item.put("priority", priority.selectedItem.toString())
+                if (dueAt == null) item.remove("dueAt") else item.put("dueAt", dueAt!!)
+                item.put("reminded", false)
+                saveTasks(tasks)
+                dialog.dismiss()
+                showTasksModule()
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                AlertDialog.Builder(this).setTitle("Supprimer cette tâche ?")
                     .setMessage("Cette suppression ne concerne que cette tâche.")
                     .setNegativeButton("ANNULER", null)
                     .setPositiveButton("SUPPRIMER") { _, _ ->
+                        val latest = loadTasks()
                         val updated = JSONArray()
-                        for (i in 0 until tasks.length()) if (i != index) updated.put(tasks.getJSONObject(i))
+                        for (i in 0 until latest.length()) if (i != index) updated.put(latest.getJSONObject(i))
                         saveTasks(updated)
+                        dialog.dismiss()
                         showTasksModule()
-                    }
-                    .show()
+                    }.show()
             }
-            .setNegativeButton("FERMER", null)
-            .show()
+        }
+        dialog.show()
     }
 
     private fun loadRoutines(): JSONArray = runCatching {
