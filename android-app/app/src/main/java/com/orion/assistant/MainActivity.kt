@@ -1100,10 +1100,36 @@ class MainActivity : Activity() {
     }
 
 
+    private fun missionTasks(tasks: JSONArray, goal: String): List<JSONObject> =
+        (0 until tasks.length()).mapNotNull { tasks.optJSONObject(it) }.filter { it.optString("mission") == goal }
+
+    private fun missionTasksAll(tasks: JSONArray): List<JSONObject> =
+        (0 until tasks.length()).mapNotNull { tasks.optJSONObject(it) }.filter { it.optString("mission").isNotBlank() }
+
+    private fun missionPriorityLabel(value: String): String = when (value) {
+        "Urgente" -> "URGENTE"
+        "Importante" -> "IMPORTANTE"
+        else -> "NORMALE"
+    }
+
     private fun showMissionsModule() {
         val tasks = loadTasks()
-        val missions = (0 until tasks.length()).mapNotNull { tasks.optJSONObject(it) }
-            .mapNotNull { it.optString("mission", "").takeIf { value -> value.isNotBlank() } }.distinct()
+        val missions = missionTasksAll(tasks).map { it.optString("mission") }.distinct().sortedWith(
+            compareBy<String> { goal ->
+                val first = missionTasks(tasks, goal).firstOrNull() ?: JSONObject()
+                when (first.optString("missionPriority", "Normale")) { "Urgente" -> 0; "Importante" -> 1; else -> 2 }
+            }.thenBy { goal ->
+                val due = missionTasks(tasks, goal).firstOrNull()?.optLong("missionDueAt", 0L) ?: 0L
+                if (due > 0L) due else Long.MAX_VALUE
+            })
+        val allSteps = missionTasksAll(tasks)
+        val completed = allSteps.count { it.optBoolean("done", false) }
+        val overdue = missions.count { goal ->
+            val group = missionTasks(tasks, goal)
+            val due = group.firstOrNull()?.optLong("missionDueAt", 0L) ?: 0L
+            due > 0L && due < System.currentTimeMillis() && group.any { !it.optBoolean("done", false) }
+        }
+        val summary = "Missions : " + missions.size + " • Étapes : " + completed + "/" + allSteps.size + " • En retard : " + overdue
         if (missions.isEmpty()) {
             AlertDialog.Builder(this).setTitle("ORION • CENTRE DE MISSIONS")
                 .setMessage("Aucune mission active. Crée une mission pour obtenir un plan en plusieurs étapes.")
@@ -1112,13 +1138,17 @@ class MainActivity : Activity() {
             return
         }
         val labels = missions.map { goal ->
-            val group = (0 until tasks.length()).mapNotNull { tasks.optJSONObject(it) }.filter { it.optString("mission") == goal }
+            val group = missionTasks(tasks, goal)
+            val first = group.firstOrNull() ?: JSONObject()
             val done = group.count { it.optBoolean("done", false) }
-            val percent = if (group.isEmpty()) 0 else done * 100 / group.size
-            goal + "\n" + done + "/" + group.size + " étapes • " + percent + " % terminé"
+            val due = first.optLong("missionDueAt", 0L)
+            val dueLabel = if (due <= 0L) "Sans échéance" else
+                (if (due < System.currentTimeMillis() && done < group.size) "EN RETARD • " else "Échéance • ") +
+                    java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT, Locale.getDefault()).format(java.util.Date(due))
+            goal + "\n" + missionPriorityLabel(first.optString("missionPriority", "Normale")) + " • " + done + "/" + group.size + " étapes • " + (done * 100 / group.size.coerceAtLeast(1)) + " %\n" + dueLabel
         }.toTypedArray()
         val dialog = AlertDialog.Builder(this).setTitle("ORION • MISSIONS — " + missions.size)
-            .setItems(labels) { _, index -> showMissionDetails(missions[index]) }
+            .setMessage(summary).setItems(labels) { _, index -> showMissionDetails(missions[index]) }
             .setPositiveButton("NOUVELLE MISSION", null).setNegativeButton("FERMER", null).create()
         dialog.setOnShowListener { dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { dialog.dismiss(); planMission() } }
         dialog.show()
@@ -1126,33 +1156,85 @@ class MainActivity : Activity() {
 
     private fun showMissionDetails(goal: String) {
         val tasks = loadTasks()
-        val group = (0 until tasks.length()).mapNotNull { tasks.optJSONObject(it) }
-            .filter { it.optString("mission") == goal }
-            .sortedBy { it.optString("title").substringBefore(" • ").substringBefore("/").toIntOrNull() ?: Int.MAX_VALUE }
+        val group = missionTasks(tasks, goal).sortedBy { it.optString("title").substringBefore(" • ").substringBefore("/").toIntOrNull() ?: Int.MAX_VALUE }
         if (group.isEmpty()) { showMissionsModule(); return }
+        val first = group.first()
         val completed = group.count { it.optBoolean("done", false) }
+        val due = first.optLong("missionDueAt", 0L)
+        val dueText = if (due <= 0L) "Non définie" else java.text.DateFormat.getDateTimeInstance().format(java.util.Date(due))
+        val overdue = due > 0L && due < System.currentTimeMillis() && completed < group.size
         val labels = group.mapIndexed { index, item ->
             val title = item.optString("title")
             (if (item.optBoolean("done", false)) "✓  " else "○  ") + (index + 1) + ". " + title.substringAfter(" • ", title)
         }.toTypedArray()
+        val message = goal + "\nProgression : " + (completed * 100 / group.size) + " %\nPriorité : " + first.optString("missionPriority", "Normale") + "\nÉchéance : " + dueText + if (overdue) "\n⚠ EN RETARD" else ""
         val dialog = AlertDialog.Builder(this).setTitle("MISSION • " + completed + "/" + group.size)
-            .setMessage(goal + "\nProgression : " + (completed * 100 / group.size) + " %\nLes étapes suivent l’ordre proposé.")
-            .setItems(labels) { _, index -> editMissionStep(goal, group[index].optString("id"), index, group) }
-            .setPositiveButton("SUPPRIMER LA MISSION", null).setNegativeButton("RETOUR", null).create()
+            .setMessage(message).setItems(labels) { _, index -> editMissionStep(goal, group[index].optString("id"), index, group) }
+            .setPositiveButton("SUPPRIMER LA MISSION", null).setNeutralButton("PRIORITÉ / ÉCHÉANCE", null)
+            .setNegativeButton("RETOUR", null).create()
         dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { dialog.dismiss(); editMissionSettings(goal) }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 AlertDialog.Builder(this).setTitle("Supprimer cette mission ?")
                     .setMessage("Toutes les étapes de cette mission seront supprimées. Les tâches indépendantes seront conservées.")
                     .setNegativeButton("ANNULER", null).setPositiveButton("SUPPRIMER") { _, _ ->
-                        val latest = loadTasks()
-                        val kept = JSONArray()
+                        val latest = loadTasks(); val kept = JSONArray()
                         for (i in 0 until latest.length()) {
                             val item = latest.optJSONObject(i) ?: continue
                             if (item.optString("mission") != goal) kept.put(item)
                         }
-                        saveTasks(kept)
-                        showMissionsModule()
+                        saveTasks(kept); showMissionsModule()
                     }.show()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun editMissionSettings(goal: String) {
+        val tasks = loadTasks(); val group = missionTasks(tasks, goal)
+        if (group.isEmpty()) return
+        val first = group.first()
+        val options = listOf("Normale", "Importante", "Urgente")
+        val priority = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, options)
+            setSelection(options.indexOf(first.optString("missionPriority", "Normale")).coerceAtLeast(0))
+        }
+        var dueAt = first.optLong("missionDueAt", 0L).takeIf { it > 0L }
+        val dueLabel = text(if (dueAt == null) "Aucune échéance définie" else java.text.DateFormat.getDateTimeInstance().format(java.util.Date(dueAt!!)), 12f, Color.LTGRAY)
+        val choose = Button(this).apply {
+            text = "DÉFINIR L’ÉCHÉANCE"; isAllCaps = false; setOnClickListener {
+                val initial = Calendar.getInstance().apply { timeInMillis = dueAt ?: System.currentTimeMillis() }
+                DatePickerDialog(this@MainActivity, { _, y, m, d ->
+                    val selected = Calendar.getInstance().apply { set(y, m, d, 0, 0, 0); set(Calendar.MILLISECOND, 0) }
+                    TimePickerDialog(this@MainActivity, { _, h, min ->
+                        selected.set(Calendar.HOUR_OF_DAY, h); selected.set(Calendar.MINUTE, min)
+                        dueAt = selected.timeInMillis
+                        dueLabel.text = java.text.DateFormat.getDateTimeInstance().format(java.util.Date(dueAt!!))
+                    }, initial.get(Calendar.HOUR_OF_DAY), initial.get(Calendar.MINUTE), true).show()
+                }, initial.get(Calendar.YEAR), initial.get(Calendar.MONTH), initial.get(Calendar.DAY_OF_MONTH)).show()
+            }
+        }
+        val clear = Button(this).apply { text = "RETIRER L’ÉCHÉANCE"; isAllCaps = false; setOnClickListener { dueAt = null; dueLabel.text = "Aucune échéance définie" } }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(8), dp(22), dp(8))
+            addView(text("Priorité globale", 12f, Color.LTGRAY)); addView(priority)
+            addView(dueLabel.apply { setPadding(0, dp(12), 0, dp(5)) }); addView(choose); addView(clear)
+        }
+        val dialog = AlertDialog.Builder(this).setTitle("PARAMÈTRES DE MISSION").setView(box)
+            .setPositiveButton("ENREGISTRER", null).setNegativeButton("ANNULER", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (dueAt != null && dueAt!! <= System.currentTimeMillis()) {
+                    Toast.makeText(this, "Choisis une échéance future ou retire-la.", Toast.LENGTH_LONG).show(); return@setOnClickListener
+                }
+                val latest = loadTasks()
+                for (i in 0 until latest.length()) {
+                    val item = latest.optJSONObject(i) ?: continue
+                    if (item.optString("mission") != goal) continue
+                    item.put("missionPriority", priority.selectedItem.toString())
+                    if (dueAt == null) item.remove("missionDueAt") else item.put("missionDueAt", dueAt!!)
+                }
+                saveTasks(latest); dialog.dismiss(); showMissionDetails(goal)
             }
         }
         dialog.show()
