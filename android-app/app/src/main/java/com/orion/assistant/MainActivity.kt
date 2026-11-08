@@ -1122,14 +1122,6 @@ class MainActivity : Activity() {
                 val due = missionTasks(tasks, goal).firstOrNull()?.optLong("missionDueAt", 0L) ?: 0L
                 if (due > 0L) due else Long.MAX_VALUE
             })
-        val allSteps = missionTasksAll(tasks)
-        val completed = allSteps.count { it.optBoolean("done", false) }
-        val overdue = missions.count { goal ->
-            val group = missionTasks(tasks, goal)
-            val due = group.firstOrNull()?.optLong("missionDueAt", 0L) ?: 0L
-            due > 0L && due < System.currentTimeMillis() && group.any { !it.optBoolean("done", false) }
-        }
-        val summary = "Missions : " + missions.size + " • Étapes : " + completed + "/" + allSteps.size + " • En retard : " + overdue
         if (missions.isEmpty()) {
             AlertDialog.Builder(this).setTitle("ORION • CENTRE DE MISSIONS")
                 .setMessage("Aucune mission active. Crée une mission pour obtenir un plan en plusieurs étapes.")
@@ -1137,19 +1129,68 @@ class MainActivity : Activity() {
                 .setNegativeButton("FERMER", null).show()
             return
         }
-        val labels = missions.map { goal ->
+        val allSteps = missionTasksAll(tasks)
+        val completed = allSteps.count { it.optBoolean("done", false) }
+        val overdue = missions.count { goal ->
+            val group = missionTasks(tasks, goal)
+            val due = group.firstOrNull()?.optLong("missionDueAt", 0L) ?: 0L
+            due > 0L && due < System.currentTimeMillis() && group.any { !it.optBoolean("done", false) }
+        }
+        val urgent = missions.count { goal -> missionTasks(tasks, goal).firstOrNull()?.optString("missionPriority", "Normale") == "Urgente" }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(10), dp(18), dp(8)); setBackgroundColor(backgroundColor) }
+        root.addView(text("VUE D’ENSEMBLE • OBJECTIFS", 11f, cyan, true))
+        root.addView(text("$completed / ${allSteps.size} étapes terminées", 21f, Color.WHITE, true).apply { setPadding(0, dp(5), 0, dp(10)) })
+        val overall = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100; progress = if (allSteps.isEmpty()) 0 else completed * 100 / allSteps.size
+            progressTintList = android.content.res.ColorStateList.valueOf(cyan)
+            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.DKGRAY)
+        }
+        root.addView(overall, LinearLayout.LayoutParams(-1, dp(9)))
+        val stats = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(12), 0, dp(12)) }
+        fun metric(value: String, label: String): LinearLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; background = panel()
+            setPadding(dp(6), dp(10), dp(6), dp(10));
+            addView(text(value, 20f, cyan, true)); addView(text(label, 9f, Color.LTGRAY))
+        }
+        stats.addView(metric(missions.size.toString(), "MISSIONS"), LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(0, 0, dp(5), 0) })
+        stats.addView(metric(overdue.toString(), "EN RETARD"), LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), 0, dp(3), 0) })
+        stats.addView(metric(urgent.toString(), "URGENTES"), LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(5), 0, 0, 0) })
+        root.addView(stats)
+        val section = text("MISSIONS ET PROGRESSION", 10f, Color.LTGRAY, true).apply { setPadding(0, dp(6), 0, dp(8)) }
+        root.addView(section)
+        val cards = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        missions.forEach { goal ->
             val group = missionTasks(tasks, goal)
             val first = group.firstOrNull() ?: JSONObject()
             val done = group.count { it.optBoolean("done", false) }
+            val percent = done * 100 / group.size.coerceAtLeast(1)
             val due = first.optLong("missionDueAt", 0L)
-            val dueLabel = if (due <= 0L) "Sans échéance" else
-                (if (due < System.currentTimeMillis() && done < group.size) "EN RETARD • " else "Échéance • ") +
-                    java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT, Locale.getDefault()).format(java.util.Date(due))
-            goal + "\n" + missionPriorityLabel(first.optString("missionPriority", "Normale")) + " • " + done + "/" + group.size + " étapes • " + (done * 100 / group.size.coerceAtLeast(1)) + " %\n" + dueLabel
-        }.toTypedArray()
-        val dialog = AlertDialog.Builder(this).setTitle("ORION • MISSIONS — " + missions.size)
-            .setMessage(summary).setItems(labels) { _, index -> showMissionDetails(missions[index]) }
-            .setPositiveButton("NOUVELLE MISSION", null).setNegativeButton("FERMER", null).create()
+            val isLate = due > 0L && due < System.currentTimeMillis() && done < group.size
+            val dueLabel = if (due <= 0L) "Aucune échéance" else
+                (if (isLate) "EN RETARD • " else "Échéance • ") + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT, Locale.getDefault()).format(java.util.Date(due))
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; background = panel(cardColor, if (isLate) Color.rgb(255, 105, 105) else cyan)
+                setPadding(dp(14), dp(12), dp(14), dp(12)); isClickable = true; isFocusable = true
+                setOnClickListener { showMissionDetails(goal) }
+            }
+            val titleRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+            titleRow.addView(text(goal, 14f, Color.WHITE, true), LinearLayout.LayoutParams(0, -2, 1f))
+            val badge = text(missionPriorityLabel(first.optString("missionPriority", "Normale")), 9f, if (isLate) Color.rgb(255, 125, 125) else cyan, true)
+            titleRow.addView(badge)
+            card.addView(titleRow)
+            card.addView(text("$done / ${group.size} étapes • $percent %", 11f, Color.LTGRAY).apply { setPadding(0, dp(7), 0, dp(5)) })
+            val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100; progress = percent; progressTintList = android.content.res.ColorStateList.valueOf(cyan)
+                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.DKGRAY)
+            }
+            card.addView(bar, LinearLayout.LayoutParams(-1, dp(7)))
+            card.addView(text(dueLabel, 10f, if (isLate) Color.rgb(255, 130, 130) else Color.LTGRAY).apply { setPadding(0, dp(7), 0, 0) })
+            cards.addView(card, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 0, 0, dp(9)) })
+        }
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(root) }
+        val dialog = AlertDialog.Builder(this).setTitle("ORION • TABLEAU DE MISSIONS")
+            .setView(scroll).setPositiveButton("NOUVELLE MISSION", null).setNegativeButton("FERMER", null).create()
+        root.addView(cards)
         dialog.setOnShowListener { dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { dialog.dismiss(); planMission() } }
         dialog.show()
     }
