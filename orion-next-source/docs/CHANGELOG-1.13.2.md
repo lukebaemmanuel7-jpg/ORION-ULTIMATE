@@ -1,8 +1,11 @@
 # ORION ULTIMATE 1.13.2
 
-- Renforcement de la détection des domaines par correspondance de mots entiers : évite les faux positifs dus à des sous-chaînes (par exemple « art » dans « partage »).
-- Extension du vocabulaire spécialisé : cybersécurité, bases de données, électronique, télécommunications, génétique, thermodynamique, astronomie, géologie, cartographie et comptabilité.
-- Priorité aux termes reconnus les plus spécifiques.
+- Détection des domaines par mots entiers pour éviter les faux positifs de sous-chaînes.
+- Extension du vocabulaire spécialisé et priorité aux termes les plus spécifiques.
+- Paramètres : profondeur de réponse (concis, développé, approfondi) et appellation par domaine.
+- Pont Android : validation des entrées avant enregistrement.
 - Version Android : versionCode 40, versionName 1.13.2.
-- Tests isolés ResponseProfile : 10 assertions réussies.
-- Compilation Android complète et test physique : non exécutés.
+- Tests isolés Kotlin, contrôles JavaScript/UI, audit d'architecture et feuille de route ajoutés.
+
+Tests locaux : 10 assertions Kotlin, syntaxe JavaScript et 5 scénarios UI Studio réussis.
+Non réalisés : compilation Android/NDK, APK release et test physique Android 15.
