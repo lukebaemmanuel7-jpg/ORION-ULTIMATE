@@ -1,15 +1,16 @@
 # Checklist ORION 1.13.2
 
 - [x] Compilation Kotlin isolée de ResponseProfile avec stub OrionSettings.
-- [x] Détection stratégie et sciences malgré un verbe introductif générique.
-- [x] Détection technologie processeur.
-- [x] Détection création par terme exact.
-- [x] Absence de faux positif « art » dans « partage ».
-- [x] Appellations par défaut et domaine.
-- [x] Profondeur approfondie.
-- [x] Pas d'appellation artificielle pour une commande d'action.
-- [x] VersionCode 40 / versionName 1.13.2.
-- [ ] Compilation Android complète sur SDK/NDK.
-- [ ] Test sur appareil Android physique.
+- [x] 10 assertions de domaines, appellations et profondeur.
+- [x] Détection stratégie/sciences/technologie et faux positif « art » dans « partage ».
+- [x] Syntaxe JavaScript des assets.
+- [x] 5 scénarios UI Studio.
+- [x] Cohérence versionCode 40 / versionName 1.13.2.
+- [x] Audit d'architecture et feuille de route.
+- [ ] Compilation Android complète Kotlin/Gradle.
+- [ ] Compilation native llama.cpp NDK/CMake.
+- [ ] Inspection APK, permissions et signature.
+- [ ] Installation/test sur Infinix X6725 Android 15.
+- [ ] Mesures RAM, latence, batterie et stabilité.
 
-Les tests isolés ne remplacent pas une compilation Android complète.
+Les tests isolés ne remplacent pas une compilation Android complète ni un essai sur appareil.
