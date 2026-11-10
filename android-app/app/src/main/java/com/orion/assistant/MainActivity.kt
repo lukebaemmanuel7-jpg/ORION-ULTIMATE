@@ -174,17 +174,31 @@ class MainActivity : Activity() {
         quickButton(nav, "CONNAISSANCES") { showKnowledgeSettings() }
         quickButton(nav, "INTERFACE") { showInterfaceSettings() }
         quickButton(nav, "RÉGLAGES IA") { showAiSettings() }
+        quickButton(nav, "APPEL") { runCatching { startActivity(Intent(Intent.ACTION_DIAL)) } }
+        quickButton(nav, "TÂCHES / RAPPELS") { showTasks() }
+        quickButton(nav, "MÉMOIRE & CONTEXTE") { showMemory() }
+        quickButton(nav, "PARAMÈTRES") { showAiSettings() }
+        quickButton(nav, "À PROPOS") { showAbout() }
+        quickButton(nav, "QUITTER") { finish() }
         navScroll.addView(nav); content.addView(navScroll)
 
         content.addView(text("✦  ACTIONS RAPIDES", 11f, cyan, true).apply { setPadding(dp(3), dp(9), 0, dp(4)) })
-        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actionCard(row1, "MESSAGES", "Historique des échanges", "messages") { showConversationDialog(false) }
-        actionCard(row1, "MÉMOIRE", "Souvenirs locaux", "memory") { showMemory() }
-        content.addView(row1)
-        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actionCard(row2, "MODE IA LOCAL", "Gestion du modèle GGUF", "local") { showLocalModelSettings() }
-        actionCard(row2, "CONNEXIONS", "Réglages Wi-Fi", "connections") { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
-        content.addView(row2)
+        val quickPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(5), dp(5), dp(5), dp(5))
+            background = panel()
+        }
+        val quickRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        actionCard(quickRow1, "MESSAGES", "Conversations", "messages") { showConversationDialog(false) }
+        actionCard(quickRow1, "MODE IA LOCAL", "Modèle GGUF", "local") { showLocalModelSettings() }
+        actionCard(quickRow1, "MÉMOIRE", "Souvenirs", "memory") { showMemory() }
+        quickPanel.addView(quickRow1)
+        val quickRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        actionCard(quickRow2, "CONNEXION", "Wi-Fi et réseau", "connections") { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
+        actionCard(quickRow2, "RECHERCHER", "Web ou fichiers", "knowledge") { showSearchChoices() }
+        actionCard(quickRow2, "CRÉER TÂCHE", "Nouvelle tâche", "tasks") { showCreateTask() }
+        quickPanel.addView(quickRow2)
+        content.addView(quickPanel)
 
         content.addView(text("▣  ÉTAT DU SYSTÈME", 11f, cyan, true).apply { setPadding(dp(3), dp(10), 0, dp(4)) })
         val info = ActivityManager.MemoryInfo()
@@ -252,6 +266,70 @@ class MainActivity : Activity() {
         parent.addView(card, LinearLayout.LayoutParams(0, dp(64), 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
     }
 
+    private fun showSearchChoices() {
+        AlertDialog.Builder(this).setTitle("RECHERCHE ORION")
+            .setItems(arrayOf("Rechercher sur le Web", "Rechercher dans les fichiers locaux", "Importer un fichier de connaissance")) { _, which ->
+                when (which) {
+                    0 -> {
+                        val query = EditText(this).apply { hint = "Que veux-tu rechercher ?" }
+                        AlertDialog.Builder(this).setTitle("RECHERCHE WEB").setView(query)
+                            .setPositiveButton("RECHERCHER") { _, _ ->
+                                val q = query.text.toString().trim()
+                                if (q.isNotBlank()) startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(q))))
+                            }.setNegativeButton("ANNULER", null).show()
+                    }
+                    1 -> showKnowledgeSettings()
+                    2 -> {
+                        val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "*/*" }
+                        startActivityForResult(pick, REQUEST_KNOWLEDGE_IMPORT)
+                    }
+                }
+            }.setNegativeButton("FERMER", null).show()
+    }
+
+    private fun showCreateTask() {
+        val title = EditText(this).apply { hint = "Description de la tâche" }
+        AlertDialog.Builder(this).setTitle("CRÉER UNE TÂCHE").setView(title)
+            .setPositiveButton("ENREGISTRER") { _, _ ->
+                val value = title.text.toString().trim()
+                if (value.isNotBlank()) {
+                    val tasks = prefs.getStringSet("orion_tasks", emptySet()).orEmpty().toMutableSet()
+                    tasks.add("${System.currentTimeMillis()}|$value")
+                    prefs.edit().putStringSet("orion_tasks", tasks).apply()
+                    Toast.makeText(this, "Tâche enregistrée.", Toast.LENGTH_SHORT).show()
+                }
+            }.setNegativeButton("ANNULER", null).show()
+    }
+
+    private fun showTasks() {
+        val tasks = prefs.getStringSet("orion_tasks", emptySet()).orEmpty().toList().sorted()
+        if (tasks.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("TÂCHES ET RAPPELS")
+                .setMessage("Aucune tâche enregistrée pour le moment.")
+                .setPositiveButton("CRÉER") { _, _ -> showCreateTask() }
+                .setNegativeButton("FERMER", null).show()
+            return
+        }
+        val labels = tasks.map { it.substringAfter("|", it) }.toTypedArray()
+        AlertDialog.Builder(this).setTitle("TÂCHES ET RAPPELS")
+            .setItems(labels) { _, which ->
+                val selected = tasks[which]
+                AlertDialog.Builder(this).setTitle("TÂCHE")
+                    .setMessage(selected.substringAfter("|", selected))
+                    .setPositiveButton("SUPPRIMER") { _, _ ->
+                        prefs.edit().putStringSet("orion_tasks", tasks.filterNot { it == selected }.toSet()).apply()
+                        showTasks()
+                    }.setNegativeButton("FERMER", null).show()
+            }.setNeutralButton("NOUVELLE TÂCHE") { _, _ -> showCreateTask() }
+            .setNegativeButton("FERMER", null).show()
+    }
+
+    private fun showAbout() {
+        AlertDialog.Builder(this).setTitle("À PROPOS D'ORION")
+            .setMessage("ORION ULTIMATE\nAssistant personnel IA\n\nInterface Jarvis • Moteur IA connecté ou local GGUF • Mémoire locale • Recherche documentaire.")
+            .setPositiveButton("OK", null).show()
+    }
+
     private fun metricCard(parent: LinearLayout, title: String, icon: String, value: String, detail: String, action: () -> Unit) {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -312,7 +390,12 @@ class MainActivity : Activity() {
             "MÉMOIRE" -> "memory"
             "CONNAISSANCES" -> "knowledge"
             "INTERFACE" -> "interface"
-            "RÉGLAGES IA" -> "settings"
+            "RÉGLAGES IA", "PARAMÈTRES" -> "settings"
+            "APPEL" -> "phone"
+            "TÂCHES / RAPPELS" -> "tasks"
+            "MÉMOIRE & CONTEXTE" -> "memory"
+            "À PROPOS" -> "info"
+            "QUITTER" -> "exit"
             else -> "engine"
         }
         val button = LinearLayout(this).apply {
