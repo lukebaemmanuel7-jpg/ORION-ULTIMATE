@@ -14,3 +14,12 @@
 - [ ] Mesures RAM, latence, batterie et stabilité.
 
 Les tests isolés ne remplacent pas une compilation Android complète ni un essai sur appareil.
+
+
+## Vérifications complémentaires
+- [x] 10 assertions Kotlin ResponseProfile.
+- [x] Syntaxe JavaScript et 5 scénarios UI vérifiés localement.
+- [x] Cohérence versionCode 40 / versionName 1.13.2 / panneau À propos.
+- [x] Cartographie de portage et workflow statique de staging ajoutés.
+- [ ] Compilation Gradle/Android/NDK non exécutée : wrapper JAR, Gradle et SDK absents de l'environnement.
+- [ ] Essais physiques Android 15 non exécutés.
