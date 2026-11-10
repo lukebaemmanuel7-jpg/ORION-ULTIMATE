@@ -48,13 +48,11 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         p.color = panel
         canvas.drawRoundRect(0f, 0f, w, h, 26f, 26f, p)
 
-        p.color = 0x3037BCEB
-        p.strokeWidth = 1.6f
-        p.style = Paint.Style.STROKE
-        var x = 0f
-        while (x < w) { canvas.drawLine(x, 0f, x, h, p); x += 28f }
-        var y = 0f
-        while (y < h) { canvas.drawLine(0f, y, w, y, p); y += 28f }
+        // Fond épuré : aucune grille ni petits carreaux autour du robot.
+        p.shader = RadialGradient(w * .5f, h * .48f, min(w, h) * .62f,
+            intArrayOf(0x242A8FCB, 0x100A4778, 0x00000000), null, Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, w, h, p)
+        p.shader = null
 
         // Cadre rectangulaire extérieur retiré : le robot reste libre sur le HUD.
 
@@ -79,9 +77,13 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         drawLabel(canvas, "SYSTÈME", w - 22f * resources.displayMetrics.density, h - 55f * resources.displayMetrics.density, 9f, white, true, false, true)
     }
 
+    /**
+     * Gardien humanoïde original inspiré de l'esthétique Ultron :
+     * métal argenté, visage mécanique angulaire et yeux rouges lumineux.
+     */
     private fun drawArmoredCore(canvas: Canvas, cx: Float, cy: Float, r: Float, tick: Float) {
-        fun path(points: FloatArray, color: Int, stroke: Boolean = false, width: Float = 1.8f) {
-            val shape = Path().apply {
+        fun shape(points: FloatArray, color: Int, stroke: Boolean = false, width: Float = 1.8f) {
+            val path = Path().apply {
                 moveTo(cx + points[0] * r, cy + points[1] * r)
                 var i = 2
                 while (i + 1 < points.size) { lineTo(cx + points[i] * r, cy + points[i + 1] * r); i += 2 }
@@ -91,98 +93,118 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
             p.color = color
             p.style = if (stroke) Paint.Style.STROKE else Paint.Style.FILL
             p.strokeWidth = width
-            canvas.drawPath(shape, p)
+            canvas.drawPath(path, p)
         }
         fun line(x1: Float, y1: Float, x2: Float, y2: Float, color: Int, width: Float) {
             p.shader = null; p.style = Paint.Style.STROKE; p.color = color; p.strokeWidth = width
             p.strokeCap = Paint.Cap.ROUND
-            canvas.drawLine(cx + x1 * r, cy + y1 * r, cx + x2 * r, cy + y2 * r, p)
+            canvas.drawLine(cx + x1*r, cy + y1*r, cx + x2*r, cy + y2*r, p)
         }
+        val shadow = 0xFF111923.toInt()
+        val steel = 0xFF8796A3.toInt()
+        val silver = 0xFFD6E0E7.toInt()
+        val light = 0xFFF5FAFF.toInt()
+        val darkMetal = 0xFF354553.toInt()
+        val red = 0xFFFF263E.toInt()
+        val redGlow = 0xAAFF1A36.toInt()
 
-        val dark = 0xFF031126.toInt()
-        val armor = 0xFF092C50.toInt()
-        val edge = 0xFF4CCEFF.toInt()
-        val highlight = 0xFFBCEFFF.toInt()
+        // Épaules blindées et bras mécaniques.
+        shape(floatArrayOf(-1.16f,.40f,-.94f,.12f,-.65f,.18f,-.51f,.48f,-.67f,1.18f,-1.04f,1.12f), shadow, true, 3.4f)
+        shape(floatArrayOf(1.16f,.40f,.94f,.12f,.65f,.18f,.51f,.48f,.67f,1.18f,1.04f,1.12f), shadow, true, 3.4f)
+        shape(floatArrayOf(-1.06f,.42f,-.91f,.22f,-.69f,.25f,-.57f,.53f,-.77f,.82f), steel)
+        shape(floatArrayOf(1.06f,.42f,.91f,.22f,.69f,.25f,.57f,.53f,.77f,.82f), steel)
+        shape(floatArrayOf(-.99f,.48f,-.84f,.34f,-.72f,.38f,-.80f,.64f), silver)
+        shape(floatArrayOf(.99f,.48f,.84f,.34f,.72f,.38f,.80f,.64f), silver)
+        line(-.92f,.25f,-.72f,.33f,light,3.2f)
+        line(.92f,.25f,.72f,.33f,light,3.2f)
+        line(-.78f,.70f,-.68f,.91f,darkMetal,4f)
+        line(.78f,.70f,.68f,.91f,darkMetal,4f)
 
-        // Bras et épaules blindés.
-        path(floatArrayOf(-1.12f,.66f, -.92f,.24f, -.63f,.15f, -.48f,.43f, -.62f,1.20f, -1.02f,1.12f), dark, true, 3.6f)
-        path(floatArrayOf(1.12f,.66f, .92f,.24f, .63f,.15f, .48f,.43f, .62f,1.20f, 1.02f,1.12f), dark, true, 3.6f)
-        path(floatArrayOf(-1.02f,.58f, -.88f,.29f, -.63f,.25f, -.52f,.52f, -.76f,.77f), armor)
-        path(floatArrayOf(1.02f,.58f, .88f,.29f, .63f,.25f, .52f,.52f, .76f,.77f), armor)
-        line(-.94f,.48f,-.69f,.37f,highlight,4.8f)
-        line(.94f,.48f,.69f,.37f,highlight,4.8f)
-        line(-.91f,.60f,-.78f,.72f,edge,2.8f)
-        line(.91f,.60f,.78f,.72f,edge,2.8f)
-        line(-.82f,.34f,-.72f,.29f,highlight,2.2f)
-        line(.82f,.34f,.72f,.29f,highlight,2.2f)
+        // Torse massif en plaques métalliques superposées.
+        shape(floatArrayOf(-.72f,.48f,-.48f,.30f,0f,.23f,.48f,.30f,.72f,.48f,.58f,1.38f,0f,1.52f,-.58f,1.38f), shadow, true, 3.8f)
+        shape(floatArrayOf(-.64f,.53f,-.39f,.39f,-.12f,.48f,-.22f,.92f,-.52f,1.18f), steel, true, 2f)
+        shape(floatArrayOf(.64f,.53f,.39f,.39f,.12f,.48f,.22f,.92f,.52f,1.18f), steel, true, 2f)
+        shape(floatArrayOf(-.34f,.46f,0f,.34f,.34f,.46f,.27f,.83f,0f,1.02f,-.27f,.83f), silver)
+        line(-.48f,.56f,-.29f,.78f,light,3.2f)
+        line(.48f,.56f,.29f,.78f,light,3.2f)
+        line(-.53f,1.02f,-.28f,1.23f,darkMetal,4f)
+        line(.53f,1.02f,.28f,1.23f,darkMetal,4f)
+        line(-.57f,.76f,-.43f,.91f,light,2.4f)
+        line(.57f,.76f,.43f,.91f,light,2.4f)
+        shape(floatArrayOf(-.22f,.95f,0f,1.08f,.22f,.95f,.16f,1.27f,0f,1.34f,-.16f,1.27f), darkMetal)
 
-        // Plastron principal et plaques pectorales.
-        path(floatArrayOf(-.72f,.54f, -.48f,.34f, 0f,.27f, .48f,.34f, .72f,.54f, .57f,1.34f, 0f,1.48f, -.57f,1.34f), dark, true, 3.8f)
-        path(floatArrayOf(-.62f,.59f, -.37f,.43f, -.13f,.53f, -.22f,.94f, -.53f,1.13f), armor, true, 2.2f)
-        path(floatArrayOf(.62f,.59f, .37f,.43f, .13f,.53f, .22f,.94f, .53f,1.13f), armor, true, 2.2f)
-        line(-.46f,.62f,-.29f,.78f,highlight,3.8f)
-        line(.46f,.62f,.29f,.78f,highlight,3.8f)
-        line(-.42f,1.13f,-.18f,1.25f,highlight,3.2f)
-        line(.42f,1.13f,.18f,1.25f,highlight,3.2f)
-        line(-.57f,.88f,-.39f,1.02f,edge,2.6f)
-        line(.57f,.88f,.39f,1.02f,edge,2.6f)
-        line(-.30f,.48f,-.22f,.59f,highlight,2.0f)
-        line(.30f,.48f,.22f,.59f,highlight,2.0f)
+        // Cou articulé.
+        shape(floatArrayOf(-.25f,.04f,-.20f,-.20f,.20f,-.20f,.25f,.04f,.15f,.30f,-.15f,.30f), darkMetal)
+        line(-.19f,.06f,0f,.25f,light,2.2f)
+        line(.19f,.06f,0f,.25f,light,2.2f)
 
-        // Cou et casque angulaire.
-        path(floatArrayOf(-.27f,.10f, -.24f,-.18f, .24f,-.18f, .27f,.10f, .16f,.31f, -.16f,.31f), dark, true, 3.2f)
-        path(floatArrayOf(-.48f,-.83f, -.28f,-1.02f, .28f,-1.02f, .48f,-.83f, .43f,-.26f, .25f,.02f, 0f,.12f, -.25f,.02f, -.43f,-.26f), dark, true, 4.2f)
-        path(floatArrayOf(-.37f,-.78f, -.23f,-.91f, .23f,-.91f, .37f,-.78f, .33f,-.34f, .18f,-.10f, 0f,-.02f, -.18f,-.10f, -.33f,-.34f), armor, true, 2.2f)
-        path(floatArrayOf(-.31f,-.47f, -.14f,-.42f, -.04f,-.35f, -.20f,-.29f, -.35f,-.34f), highlight)
-        path(floatArrayOf(.31f,-.47f, .14f,-.42f, .04f,-.35f, .20f,-.29f, .35f,-.34f), highlight)
-        path(floatArrayOf(-.18f,-.17f, 0f,-.10f, .18f,-.17f, .13f,.00f, 0f,.07f, -.13f,.00f), dark, true, 1.2f)
-        line(-.14f,.03f,.14f,.03f,highlight,3.0f)
-        line(-.39f,-.67f,-.30f,-.57f,edge,2.8f)
-        line(.39f,-.67f,.30f,-.57f,edge,2.8f)
-        line(-.27f,-.84f,-.17f,-.88f,highlight,2.4f)
-        line(.27f,-.84f,.17f,-.88f,highlight,2.4f)
+        // Crâne Ultron-esque : front métallique, tempes saillantes, mâchoire segmentée.
+        shape(floatArrayOf(-.50f,-.82f,-.34f,-1.04f,.34f,-1.04f,.50f,-.82f,.45f,-.35f,.31f,-.08f,0f,.12f,-.31f,-.08f,-.45f,-.35f), shadow, true, 4.2f)
+        shape(floatArrayOf(-.40f,-.80f,-.27f,-.94f,.27f,-.94f,.40f,-.80f,.36f,-.39f,.25f,-.15f,0f,.02f,-.25f,-.15f,-.36f,-.39f), silver, true, 2.1f)
+        shape(floatArrayOf(-.27f,-.91f,0f,-.98f,.27f,-.91f,.18f,-.70f,0f,-.65f,-.18f,-.70f), light)
+        shape(floatArrayOf(-.39f,-.72f,-.18f,-.62f,-.04f,-.58f,-.23f,-.47f,-.38f,-.51f), steel)
+        shape(floatArrayOf(.39f,-.72f,.18f,-.62f,.04f,-.58f,.23f,-.47f,.38f,-.51f), steel)
 
-        // Réacteur d'origine : noyau circulaire net, sans cage ni décoration
-        // superposée. Seuls des motifs lumineux orbitent autour de son contour.
-        val coreY = cy + .78f*r
-        val coreRadius = .30f*r
-        p.shader = RadialGradient(cx, coreY, coreRadius * 1.45f,
-            intArrayOf(0xFFFFFFFF.toInt(), 0xFFB7F7FF.toInt(), cyan, 0x003078D8),
-            null, Shader.TileMode.CLAMP)
+        // Yeux rouges brillants, fentes obliques.
+        p.shader = RadialGradient(cx - .205f*r, cy - .57f*r, .16f*r,
+            intArrayOf(0xFFFFE4E8.toInt(), red, 0x00FF1738), null, Shader.TileMode.CLAMP)
         p.style = Paint.Style.FILL
-        canvas.drawCircle(cx, coreY, coreRadius * 1.45f, p)
+        canvas.drawCircle(cx - .205f*r, cy - .57f*r, .16f*r, p)
+        p.shader = RadialGradient(cx + .205f*r, cy - .57f*r, .16f*r,
+            intArrayOf(0xFFFFE4E8.toInt(), red, 0x00FF1738), null, Shader.TileMode.CLAMP)
+        canvas.drawCircle(cx + .205f*r, cy - .57f*r, .16f*r, p)
+        p.shader = null
+        shape(floatArrayOf(-.34f,-.59f,-.12f,-.55f,-.17f,-.48f,-.36f,-.53f), red)
+        shape(floatArrayOf(.34f,-.59f,.12f,-.55f,.17f,-.48f,.36f,-.53f), red)
+
+        // Arête nasale, bouche mécanique et plaques de mâchoire.
+        shape(floatArrayOf(-.10f,-.54f,0f,-.61f,.10f,-.54f,.07f,-.35f,0f,-.29f,-.07f,-.35f), light)
+        line(-.19f,-.36f,0f,-.32f,darkMetal,3f)
+        line(0f,-.32f,.19f,-.36f,darkMetal,3f)
+        shape(floatArrayOf(-.27f,-.34f,-.08f,-.28f,0f,-.25f,.08f,-.28f,.27f,-.34f,.20f,-.12f,0f,-.03f,-.20f,-.12f), steel, true, 2f)
+        line(-.15f,-.18f,.15f,-.18f,shadow,3.5f)
+        line(-.11f,-.12f,0f,-.08f,light,1.8f)
+        line(.11f,-.12f,0f,-.08f,light,1.8f)
+        line(-.43f,-.79f,-.34f,-.68f,light,2.4f)
+        line(.43f,-.79f,.34f,-.68f,light,2.4f)
+        line(-.29f,-.88f,-.19f,-.91f,light,2f)
+        line(.29f,-.88f,.19f,-.91f,light,2f)
+
+        // Réacteur ORION rouge au centre du plastron, anneau cyan conservé.
+        val coreY = cy + .78f*r
+        val coreRadius = .27f*r
+        p.shader = RadialGradient(cx, coreY, coreRadius*1.65f,
+            intArrayOf(0xFFFFFFFF.toInt(), 0xFFFFB7C0.toInt(), redGlow, 0x00FF1738), null, Shader.TileMode.CLAMP)
+        p.style = Paint.Style.FILL
+        canvas.drawCircle(cx, coreY, coreRadius*1.65f, p)
         p.shader = null
         p.style = Paint.Style.STROKE
-        p.color = highlight
-        p.strokeWidth = 3.6f
+        p.color = light
+        p.strokeWidth = 3.4f
         canvas.drawCircle(cx, coreY, coreRadius, p)
         p.color = cyan
-        p.strokeWidth = 2.4f
-        canvas.drawCircle(cx, coreY, coreRadius * .78f, p)
+        p.strokeWidth = 2.2f
+        canvas.drawCircle(cx, coreY, coreRadius*.78f, p)
         p.style = Paint.Style.FILL
-        p.color = 0xFFFFFFFF.toInt()
-        canvas.drawCircle(cx, coreY, coreRadius * .42f, p)
+        p.color = 0xFFFF354C.toInt()
+        canvas.drawCircle(cx, coreY, coreRadius*.40f, p)
 
-        // Segments et points lumineux en orbite, sans toucher au noyau central.
+        // Quelques segments lumineux orbitent autour du réacteur uniquement.
         p.style = Paint.Style.STROKE
         p.strokeCap = Paint.Cap.ROUND
-        p.strokeWidth = 3.0f
-        p.color = 0xEE62DFFF.toInt()
-        val orbitRadius = coreRadius * 1.72f
-        val orbitBounds = RectF(
-            cx - orbitRadius, coreY - orbitRadius,
-            cx + orbitRadius, coreY + orbitRadius
-        )
+        p.strokeWidth = 2.8f
+        val orbitRadius = coreRadius*1.72f
+        val orbitBounds = RectF(cx-orbitRadius, coreY-orbitRadius, cx+orbitRadius, coreY+orbitRadius)
         for (i in 0 until 4) {
-            val angle = Math.toRadians((tick + i * 90f).toDouble())
-            p.style = Paint.Style.STROKE
+            val angleDeg = tick + i*90f
+            val angle = Math.toRadians(angleDeg.toDouble())
             p.color = 0xEE62DFFF.toInt()
-            canvas.drawArc(orbitBounds, tick + i * 90f - 13f, 26f, false, p)
+            canvas.drawArc(orbitBounds, angleDeg-12f, 24f, false, p)
             p.style = Paint.Style.FILL
             p.color = 0xFFFFFFFF.toInt()
-            val px = cx + kotlin.math.cos(angle).toFloat() * orbitRadius
-            val py = coreY + kotlin.math.sin(angle).toFloat() * orbitRadius
-            canvas.drawCircle(px, py, .035f*r, p)
+            canvas.drawCircle(cx+kotlin.math.cos(angle).toFloat()*orbitRadius,
+                coreY+kotlin.math.sin(angle).toFloat()*orbitRadius, .03f*r, p)
+            p.style = Paint.Style.STROKE
         }
         p.shader = null
         p.style = Paint.Style.FILL
