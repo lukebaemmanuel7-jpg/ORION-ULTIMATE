@@ -95,127 +95,142 @@ class MainActivity : Activity() {
         }
 
     private fun buildHome() {
-        val reactorMode = selectedInterface == "REACTOR"
+        val landscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(10), dp(14), dp(10))
+            setPadding(dp(12), dp(8), dp(12), dp(8))
             setBackgroundColor(backgroundColor)
         }
-        // Android 15 impose l'edge-to-edge pour targetSdk 35.
-        // On conserve un contenu lisible en appliquant les insets système au conteneur racine.
         root.setOnApplyWindowInsetsListener { view, insets ->
-            // Android 11+ exposes typed insets; keep the legacy path for minSdk 26.
-            // Returning the original insets avoids consuming them for child views.
-            val bars = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                insets.getInsets(WindowInsets.Type.systemBars())
-            } else {
-                null
-            }
-            val left = bars?.left ?: insets.systemWindowInsetLeft
-            val top = bars?.top ?: insets.systemWindowInsetTop
-            val right = bars?.right ?: insets.systemWindowInsetRight
-            val bottom = bars?.bottom ?: insets.systemWindowInsetBottom
-            view.setPadding(dp(14) + left, dp(10) + top, dp(14) + right, dp(10) + bottom)
+            val bars = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) insets.getInsets(WindowInsets.Type.systemBars()) else null
+            view.setPadding(dp(12) + (bars?.left ?: insets.systemWindowInsetLeft),
+                dp(8) + (bars?.top ?: insets.systemWindowInsetTop),
+                dp(12) + (bars?.right ?: insets.systemWindowInsetRight),
+                dp(8) + (bars?.bottom ?: insets.systemWindowInsetBottom))
             insets
         }
-
-        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(5), dp(3), dp(5), dp(7)) }
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        brand.addView(text("ORION", 23f, cyan, true))
-        val interfaceLabel = when (selectedInterface) {
-            "REACTOR" -> "HOLOGRAPHIC REACTOR"
-            "STEALTH" -> "STEALTH TACTICAL HUD"
-            "MATRIX" -> "MATRIX NEURAL DISPLAY"
-            else -> "JARVIS COMMAND CENTER"
-        }
-        brand.addView(text(interfaceLabel, 9f, Color.LTGRAY, true))
+        brand.addView(text("◉ ORION", 25f, Color.WHITE, true))
+        brand.addView(text("ASSISTANT PERSONNEL IA  •  ULTIMATE", 9f, cyan, true))
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
-        val interfaceButton = Button(this).apply {
-            text = "INTERFACE"
-            textSize = 9f
-            isAllCaps = false
-            setTextColor(cyan)
-            background = panel()
-            setOnClickListener { showInterfaceSettings() }
+        val clock = android.widget.TextClock(this).apply {
+            format12Hour = "HH:mm:ss"; format24Hour = "HH:mm:ss"; textSize = 18f; setTextColor(cyan)
         }
-        header.addView(interfaceButton, LinearLayout.LayoutParams(dp(86), dp(44)).apply { setMargins(0, 0, 6, 0) })
-        val settings = Button(this).apply {
-            text = "⚙"
-            setTextColor(cyan)
-            background = panel()
-            setOnClickListener { showAiSettings() }
-        }
+        header.addView(clock, LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(4), 0, dp(8), 0) })
+        val settings = Button(this).apply { text = "⚙"; setTextColor(cyan); background = panel(); setOnClickListener { showAiSettings() } }
         header.addView(settings, LinearLayout.LayoutParams(dp(48), dp(44)))
         root.addView(header)
 
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val pageScroll = ScrollView(this).apply { isFillViewport = false; clipToPadding = false }
+        pageScroll.addView(content)
         val dashboard = OrionDashboardView(this, selectedInterface)
-        root.addView(dashboard, LinearLayout.LayoutParams(-1, dp(214)).apply { setMargins(0, dp(8), 0, dp(7)) })
+        content.addView(dashboard, LinearLayout.LayoutParams(-1, dp(if (landscape) 300 else 238)).apply { setMargins(0, dp(2), 0, dp(8)) })
 
-        status = text("●  INITIALISATION DU CENTRE DE COMMANDE", 10f, Color.rgb(255, 195, 90), true)
-        status.setPadding(3, 5, 3, 7)
-        root.addView(status)
+        status = text("● INITIALISATION DU CENTRE ORION", 10f, Color.rgb(255, 195, 90), true)
+        status.setPadding(dp(8), dp(7), dp(8), dp(7)); status.background = panel()
+        content.addView(status)
+        content.addView(text("NAVIGATION", 11f, cyan, true).apply { setPadding(dp(3), dp(12), 0, dp(4)) })
+        val navScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
+        val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        quickButton(nav, "ACCUEIL") { pageScroll.smoothScrollTo(0, 0) }
+        quickButton(nav, "APPLICATIONS") { showApps() }
+        quickButton(nav, "MÉMOIRE") { showMemory() }
+        quickButton(nav, "VOIX") { startVoiceInput() }
+        quickButton(nav, "INTERFACE") { showInterfaceSettings() }
+        quickButton(nav, "RÉGLAGES IA") { showAiSettings() }
+        navScroll.addView(nav); content.addView(navScroll)
 
-        val rowOne = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        quickButton(rowOne, "APPLICATIONS") { showApps() }
-        quickButton(rowOne, "WI-FI") { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
-        quickButton(rowOne, "SYSTÈME") { startActivity(Intent(Settings.ACTION_SETTINGS)) }
-        root.addView(rowOne)
-        val rowTwo = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        quickButton(rowTwo, "MÉMOIRE") { showMemory() }
-        quickButton(rowTwo, "MOTEUR GGUF") { showLocalModelSettings() }
-        quickButton(rowTwo, "INTERFACES") { showInterfaceSettings() }
-        root.addView(rowTwo)
+        content.addView(text("ACTIONS RAPIDES", 11f, cyan, true).apply { setPadding(dp(3), dp(9), 0, dp(4)) })
+        val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        actionCard(row1, "PARLER À ORION", "Reconnaissance vocale", "◉") { startVoiceInput() }
+        actionCard(row1, "MÉMOIRE", "Souvenirs locaux", "⌘") { showMemory() }
+        content.addView(row1)
+        val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        actionCard(row2, "MODE IA LOCAL", "Gestion du modèle GGUF", "✧") { showLocalModelSettings() }
+        actionCard(row2, "CONNEXIONS", "Réglages Wi-Fi", "⌁") { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
+        content.addView(row2)
 
+        content.addView(text("ÉTAT DU SYSTÈME", 11f, cyan, true).apply { setPadding(dp(3), dp(10), 0, dp(4)) })
+        val metrics = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val info = ActivityManager.MemoryInfo()
+        (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
+        val totalRam = (info.totalMem / (1024 * 1024)).coerceAtLeast(1)
+        val freeRam = info.availMem / (1024 * 1024)
+        val ramPercent = (((totalRam - freeRam).coerceAtLeast(0) * 100) / totalRam).toInt().coerceIn(0, 100)
+        val stat = android.os.StatFs(android.os.Environment.getDataDirectory().path)
+        val storagePercent = (((stat.totalBytes - stat.availableBytes).coerceAtLeast(0L) * 100L) / stat.totalBytes.coerceAtLeast(1L)).toInt().coerceIn(0, 100)
+        metricCard(metrics, "RAM", ramPercent.toString() + " %", freeRam.toString() + " Mo disponibles")
+        metricCard(metrics, "STOCKAGE", storagePercent.toString() + " %", (stat.availableBytes / (1024L * 1024L)).toString() + " Mo libres")
+        metricCard(metrics, "CPU", "—", "Mesure non exposée")
+        content.addView(metrics)
+
+        content.addView(text("STATUT DU MOTEUR IA", 11f, cyan, true).apply { setPadding(dp(3), dp(10), 0, dp(4)) })
+        val engineCard = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(10), dp(12), dp(10)); background = panel() }
+        val model = ggufStore.activeFile()
+        val localMode = prefs.getString("ai_mode", "ONLINE") == "LOCAL"
+        val engineReady = if (localMode) model != null && LlamaCppBridge.available && LlamaCppBridge.shared.isLoaded(model.absolutePath)
+            else SecretStore.get(this).isNotBlank() && !prefs.getString("ai_endpoint", DEFAULT_AI_ENDPOINT).isNullOrBlank()
+        engineCard.addView(text(if (engineReady) "● CONFIGURATION DISPONIBLE" else "○ CONFIGURATION À TERMINER", 13f,
+            if (engineReady) Color.rgb(47, 220, 77) else Color.rgb(255, 195, 90), true))
+        engineCard.addView(text(if (localMode) (model?.name ?: "Aucun modèle GGUF importé")
+            else if (engineReady) "Connexion configurée ; disponibilité distante à vérifier lors d'une requête."
+            else "Ajoute une clé API dans les réglages ou configure un modèle local.",
+            11f, Color.rgb(207, 232, 255)).apply { setPadding(0, dp(4), 0, 0) })
+        content.addView(engineCard)
+
+        content.addView(text("CONVERSATION", 11f, cyan, true).apply { setPadding(dp(3), dp(12), 0, dp(4)) })
         scroll = ScrollView(this).apply { isFillViewport = false }
-        messages = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 6, 0, 6) }
+        messages = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(4), 0, dp(6)) }
         scroll.addView(messages)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { setMargins(0, dp(5), 0, dp(5)) })
+        content.addView(scroll, LinearLayout.LayoutParams(-1, dp(if (landscape) 150 else 190)))
         history.takeLast(30).forEach { addBubble(if (it.role == "user") "VOUS" else "ORION", it.content) }
+        if (history.isEmpty()) addBubble("ORION", "Centre de commande prêt. Configure le moteur IA dans ⚙ pour activer la compréhension et le raisonnement.")
 
+        root.addView(pageScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         val composer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         input = EditText(this).apply {
-            hint = "Donne une instruction à ORION…"
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
-            textSize = 14f
-            maxLines = 3
-            background = panel()
-            setPadding(13, 9, 13, 9)
+            hint = "Donne une instruction à ORION…"; setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
+            textSize = 14f; maxLines = 3; background = panel(); setPadding(dp(13), dp(9), dp(13), dp(9))
         }
         composer.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
-        val voice = Button(this).apply {
-            text = "🎙"
-            isAllCaps = false
-            setTextColor(cyan)
-            background = panel()
-            setOnClickListener { startVoiceInput() }
-        }
-        composer.addView(voice, LinearLayout.LayoutParams(dp(48), dp(52)).apply { setMargins(dp(5), 0, 0, 0) })
-        val send = Button(this).apply {
-            text = "ENVOYER"
-            textSize = 11f
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            background = panel(Color.rgb(0, 95, 155))
-            setOnClickListener { sendMessage() }
-        }
-        composer.addView(send, LinearLayout.LayoutParams(-2, dp(52)).apply { setMargins(dp(6), 0, 0, 0) })
+        val voice = Button(this).apply { text = "🎙"; isAllCaps = false; setTextColor(cyan); background = panel(); setOnClickListener { startVoiceInput() } }
+        composer.addView(voice, LinearLayout.LayoutParams(dp(48), dp(50)).apply { setMargins(dp(5), 0, 0, 0) })
+        val send = Button(this).apply { text = "ENVOYER"; textSize = 11f; isAllCaps = false; setTextColor(Color.WHITE); background = panel(Color.rgb(0, 95, 155)); setOnClickListener { sendMessage() } }
+        composer.addView(send, LinearLayout.LayoutParams(-2, dp(50)).apply { setMargins(dp(6), 0, 0, 0) })
         root.addView(composer)
         setContentView(root)
-        if (history.isEmpty()) addBubble("ORION", "Centre de commande prêt. Configure le moteur IA dans ⚙ pour activer la compréhension et le raisonnement.")
         refreshStatus()
     }
 
+    private fun actionCard(parent: LinearLayout, title: String, subtitle: String, icon: String, action: () -> Unit) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(9), dp(8), dp(9))
+            background = panel(); isClickable = true; isFocusable = true; setOnClickListener { action() }
+        }
+        card.addView(text(icon, 22f, cyan, true), LinearLayout.LayoutParams(dp(38), -2))
+        val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        labels.addView(text(title, 10f, Color.WHITE, true))
+        labels.addView(text(subtitle, 9f, Color.rgb(207, 232, 255)).apply { setPadding(0, dp(3), 0, 0) })
+        card.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
+        parent.addView(card, LinearLayout.LayoutParams(0, dp(64), 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
+    }
+
+    private fun metricCard(parent: LinearLayout, title: String, value: String, detail: String) {
+        val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(9), dp(9), dp(7), dp(8)); background = panel() }
+        card.addView(text(title, 9f, cyan, true))
+        card.addView(text(value, 19f, Color.WHITE, true).apply { setPadding(0, dp(4), 0, dp(2)) })
+        card.addView(text(detail, 8f, Color.rgb(207, 232, 255)))
+        parent.addView(card, LinearLayout.LayoutParams(0, dp(76), 1f).apply { setMargins(dp(3), dp(2), dp(3), dp(2)) })
+    }
+
     private fun quickButton(parent: LinearLayout, label: String, action: () -> Unit) {
-        val b = Button(this).apply {
-            text = label
-            textSize = 9f
-            isAllCaps = false
-            setTextColor(cyan)
-            background = panel()
+        val button = Button(this).apply {
+            text = label; textSize = 9f; isAllCaps = false; setTextColor(cyan); background = panel()
             setOnClickListener { action() }
         }
-        parent.addView(b, LinearLayout.LayoutParams(0, dp(42), 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
+        parent.addView(button, LinearLayout.LayoutParams(dp(112), dp(42)).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
     }
 
     private fun addBubble(who: String, body: String) {
