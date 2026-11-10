@@ -265,7 +265,7 @@ class MainActivity : Activity() {
                     val generatedAnswer = bridge.generate(localPrompt, 48)
                     val actionMessage = OrionActionExecutor(this)
                         .executeIfRequested(localSettingsAction(message), message)
-                    val answer = if (actionMessage != null) "$generatedAnswer\\n\\n$actionMessage" else generatedAnswer
+                    val answer = if (actionMessage != null) "$generatedAnswer\n\n$actionMessage" else generatedAnswer
                     history += OrionAiClient.Turn("assistant", answer)
                     saveHistory()
                     runOnUiThread {
