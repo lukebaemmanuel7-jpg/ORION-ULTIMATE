@@ -51,6 +51,7 @@ class MainActivity : Activity() {
     @Volatile private var pendingSpeech: String? = null
     private var requestInProgress = false
     private var thinkingIndicator: View? = null
+    private val thinkingAnimators = mutableListOf<android.animation.Animator>()
     private val ggufStore by lazy { GgufModelStore(this) }
     private val knowledgeBase by lazy { com.orion.assistant.core.LocalKnowledgeBase(this) }
     // COMMAND_CENTER est le thème initial ; les autres palettes restent sélectionnables et persistantes.
@@ -351,20 +352,24 @@ class MainActivity : Activity() {
             row.addView(dot, LinearLayout.LayoutParams(dp(13), dp(20)).apply {
                 setMargins(dp(1), 0, dp(1), 0)
             })
-            android.animation.ObjectAnimator.ofFloat(dot, View.TRANSLATION_Y, 0f, -dp(5).toFloat(), 0f).apply {
+            val bounce = android.animation.ObjectAnimator.ofFloat(
+                dot, View.TRANSLATION_Y, 0f, -dp(5).toFloat(), 0f
+            ).apply {
                 duration = 560L
                 startDelay = index * 135L
                 repeatCount = android.animation.ValueAnimator.INFINITE
                 repeatMode = android.animation.ValueAnimator.RESTART
-                start()
             }
-            android.animation.ObjectAnimator.ofFloat(dot, View.ALPHA, .45f, 1f, .45f).apply {
+            val pulse = android.animation.ObjectAnimator.ofFloat(dot, View.ALPHA, .45f, 1f, .45f).apply {
                 duration = 560L
                 startDelay = index * 135L
                 repeatCount = android.animation.ValueAnimator.INFINITE
                 repeatMode = android.animation.ValueAnimator.RESTART
-                start()
             }
+            thinkingAnimators += bounce
+            thinkingAnimators += pulse
+            bounce.start()
+            pulse.start()
         }
         thinkingIndicator = row
         messages.addView(row, LinearLayout.LayoutParams(-2, -2).apply {
@@ -375,6 +380,8 @@ class MainActivity : Activity() {
     }
 
     private fun hideThinkingIndicator() {
+        thinkingAnimators.forEach { it.cancel() }
+        thinkingAnimators.clear()
         val indicator = thinkingIndicator ?: return
         (indicator.parent as? android.view.ViewGroup)?.removeView(indicator)
         indicator.animate().cancel()
