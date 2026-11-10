@@ -74,6 +74,9 @@ jobs:
           grep -q "versionCode = 16" android-app/app/build.gradle.kts
           grep -q 'versionName = "0.7.2"' android-app/app/build.gradle.kts
 
+      - name: Run local prompt regression tests
+        run: gradle --no-daemon --stacktrace :android-app:app:testDebugUnitTest
+
       - name: Compile debug APK
         run: gradle --no-daemon --stacktrace :android-app:app:assembleDebug
 
