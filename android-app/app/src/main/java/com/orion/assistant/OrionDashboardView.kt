@@ -72,7 +72,7 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
 
         // Silhouette d'une armure autonome avancée : casque facetté, épaules,
         // plastron segmenté et réacteur ORION. Illustration vectorielle légère.
-        drawArmoredCore(canvas, cx, cy, radius)
+        drawArmoredCore(canvas, cx, cy, radius, tick)
 
         drawLabel(canvas, "ORION CORE", cx, 22f * resources.displayMetrics.density, 15f, cyan, true)
         drawLabel(canvas, if (reactorMode) "REACTEUR HOLOGRAPHIQUE" else "CENTRE DE COMMANDE", cx, h - 34f * resources.displayMetrics.density, 10f, white, true)
@@ -82,7 +82,7 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         drawLabel(canvas, "SYSTÈME", w - 22f * resources.displayMetrics.density, h - 55f * resources.displayMetrics.density, 9f, white, true, false, true)
     }
 
-    private fun drawArmoredCore(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+    private fun drawArmoredCore(canvas: Canvas, cx: Float, cy: Float, r: Float, tick: Float) {
         fun path(points: FloatArray, color: Int, stroke: Boolean = false, width: Float = 1.8f) {
             val shape = Path().apply {
                 moveTo(cx + points[0] * r, cy + points[1] * r)
