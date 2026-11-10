@@ -88,6 +88,17 @@ class MainActivity : Activity() {
             setPadding(dp(14), dp(10), dp(14), dp(10))
             setBackgroundColor(backgroundColor)
         }
+        // Android 15 impose l'edge-to-edge pour targetSdk 35.
+        // On conserve un contenu lisible en appliquant les insets système au conteneur racine.
+        root.setOnApplyWindowInsetsListener { view, insets ->
+            view.setPadding(
+                dp(14) + insets.systemWindowInsetLeft,
+                dp(10) + insets.systemWindowInsetTop,
+                dp(14) + insets.systemWindowInsetRight,
+                dp(10) + insets.systemWindowInsetBottom
+            )
+            insets.consumeSystemWindowInsets()
+        }
 
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
