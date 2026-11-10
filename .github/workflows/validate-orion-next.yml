@@ -21,16 +21,38 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Vérifier les fichiers de staging effectivement versionnés
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Installer le compilateur Kotlin 2.0.21
+        run: |
+          curl -fsSL https://github.com/JetBrains/kotlin/releases/download/v2.0.21/kotlin-compiler-2.0.21.zip -o /tmp/kotlin.zip
+          unzip -q /tmp/kotlin.zip -d /tmp/kotlin
+          echo "/tmp/kotlin/kotlinc/bin" >> "$GITHUB_PATH"
+      - name: Vérifier la présence des fichiers de staging
         run: |
           test -s orion-next-source/README.md
           test -s orion-next-source/app/src/main/java/com/orion/assistant/ResponseProfile.kt
           test -s orion-next-source/scripts/test-response-profile.sh
+          test -s orion-next-source/scripts/test-ui-studio.js
           test -s orion-next-source/docs/MASTER-ROADMAP-1.13.2.md
           test -s orion-next-source/docs/ARCHITECTURE-AUDIT-1.13.2.md
           test -s orion-next-source/docs/PORT-MAP-1.13.2.md
-          bash -n orion-next-source/scripts/test-response-profile.sh
-      - name: Contrôler la version et les garanties documentées
+      - name: Tester le profil de réponse Kotlin
+        working-directory: orion-next-source
+        run: bash scripts/test-response-profile.sh
+      - name: Vérifier les assets JavaScript
+        working-directory: orion-next-source
+        run: |
+          node --check app/src/main/assets/www/orion-ultimate.js
+          node --check app/src/main/assets/www/native-adapter.js
+          node --check app/src/main/assets/www/ui-customizer.js
+          node scripts/test-ui-studio.js
+      - name: Contrôler les garanties documentées
         run: |
           grep -q '1.13.2' orion-next-source/docs/MASTER-ROADMAP-1.13.2.md
           grep -q 'wrapper' orion-next-source/docs/ARCHITECTURE-AUDIT-1.13.2.md
