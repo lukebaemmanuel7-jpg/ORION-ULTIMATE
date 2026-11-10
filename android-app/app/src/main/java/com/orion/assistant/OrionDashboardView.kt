@@ -3,6 +3,7 @@ package com.orion.assistant
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.RadialGradient
 import android.graphics.Shader
@@ -50,11 +51,10 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         p.color = 0x1837BCEB
         p.strokeWidth = 1f
         p.style = Paint.Style.STROKE
-        val step = 28f
         var x = 0f
-        while (x < w) { canvas.drawLine(x, 0f, x, h, p); x += step }
+        while (x < w) { canvas.drawLine(x, 0f, x, h, p); x += 28f }
         var y = 0f
-        while (y < h) { canvas.drawLine(0f, y, w, y, p); y += step }
+        while (y < h) { canvas.drawLine(0f, y, w, y, p); y += 28f }
 
         p.color = cyan
         p.strokeWidth = 1.4f
@@ -95,48 +95,9 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
             }
         }
 
-        p.style = Paint.Style.FILL
-        p.shader = RadialGradient(cx, cy, radius, intArrayOf(0xFFE8FFFF.toInt(), cyan, blue, 0x003078D8), null, Shader.TileMode.CLAMP)
-        canvas.drawCircle(cx, cy, radius, p)
-        p.shader = null
-        p.color = 0xAAFFFFFF.toInt()
-        canvas.drawCircle(cx - radius * .22f, cy - radius * .24f, radius * .12f, p)
-
-        // Stylised ORION android bust: vector-only so the dashboard needs no remote image
-        // and remains crisp on different phone densities.
-        p.shader = null
-        p.style = Paint.Style.FILL
-        p.color = 0xFF031126.toInt()
-        val head = RectF(cx - radius * .48f, cy - radius * .76f, cx + radius * .48f, cy + radius * .22f)
-        canvas.drawRoundRect(head, radius * .28f, radius * .28f, p)
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = 2.2f
-        p.color = cyan
-        canvas.drawRoundRect(head, radius * .28f, radius * .28f, p)
-        p.style = Paint.Style.FILL
-        p.color = 0xFFBFEFFF.toInt()
-        canvas.drawRoundRect(cx - radius * .31f, cy - radius * .22f, cx - radius * .09f, cy - radius * .13f, 5f, 5f, p)
-        canvas.drawRoundRect(cx + radius * .09f, cy - radius * .22f, cx + radius * .31f, cy - radius * .13f, 5f, 5f, p)
-        p.color = 0xFF031126.toInt()
-        val torso = android.graphics.Path().apply {
-            moveTo(cx - radius * .78f, cy + radius * 1.15f)
-            lineTo(cx - radius * .60f, cy + radius * .48f)
-            quadTo(cx, cy + radius * .12f, cx + radius * .60f, cy + radius * .48f)
-            lineTo(cx + radius * .78f, cy + radius * 1.15f)
-            close()
-        }
-        canvas.drawPath(torso, p)
-        p.style = Paint.Style.STROKE
-        p.color = cyan
-        p.strokeWidth = 2f
-        canvas.drawPath(torso, p)
-        p.style = Paint.Style.FILL
-        p.color = 0xFF0B4C87.toInt()
-        canvas.drawCircle(cx, cy + radius * .72f, radius * .20f, p)
-        p.style = Paint.Style.STROKE
-        p.color = 0xFF8CEBFF.toInt()
-        p.strokeWidth = 2f
-        canvas.drawCircle(cx, cy + radius * .72f, radius * .20f, p)
+        // Silhouette d'une armure autonome avancée : casque facetté, épaules,
+        // plastron segmenté et réacteur ORION. Illustration vectorielle légère.
+        drawArmoredCore(canvas, cx, cy, radius)
 
         drawLabel(canvas, "ORION CORE", cx, 22f * resources.displayMetrics.density, 15f, cyan, true)
         drawLabel(canvas, if (reactorMode) "REACTEUR HOLOGRAPHIQUE" else "CENTRE DE COMMANDE", cx, h - 34f * resources.displayMetrics.density, 10f, white, true)
@@ -144,10 +105,84 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         drawLabel(canvas, "LOCAL / CLOUD", w - 22f * resources.displayMetrics.density, 45f * resources.displayMetrics.density, 9f, cyan, true, false, true)
         drawLabel(canvas, "ANALYSE", 22f * resources.displayMetrics.density, h - 55f * resources.displayMetrics.density, 9f, white, true, true)
         drawLabel(canvas, "SYSTÈME", w - 22f * resources.displayMetrics.density, h - 55f * resources.displayMetrics.density, 9f, white, true, false, true)
+    }
 
-        // Keep the dashboard static between UI events. A perpetual 80 ms redraw loop
-        // repeatedly rasterized the grid, arcs and radial gradient, wasting CPU on
-        // low-memory phones and making message scrolling/typing feel choppy.
+    private fun drawArmoredCore(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+        fun path(points: FloatArray, color: Int, stroke: Boolean = false, width: Float = 1.8f) {
+            val shape = Path().apply {
+                moveTo(cx + points[0] * r, cy + points[1] * r)
+                var i = 2
+                while (i + 1 < points.size) { lineTo(cx + points[i] * r, cy + points[i + 1] * r); i += 2 }
+                close()
+            }
+            p.shader = null
+            p.color = color
+            p.style = if (stroke) Paint.Style.STROKE else Paint.Style.FILL
+            p.strokeWidth = width
+            canvas.drawPath(shape, p)
+        }
+        fun line(x1: Float, y1: Float, x2: Float, y2: Float, color: Int, width: Float) {
+            p.shader = null; p.style = Paint.Style.STROKE; p.color = color; p.strokeWidth = width
+            p.strokeCap = Paint.Cap.ROUND
+            canvas.drawLine(cx + x1 * r, cy + y1 * r, cx + x2 * r, cy + y2 * r, p)
+        }
+
+        val dark = 0xFF031126.toInt()
+        val armor = 0xFF092C50.toInt()
+        val edge = 0xFF4CCEFF.toInt()
+        val highlight = 0xFFBCEFFF.toInt()
+
+        // Bras et épaules blindés.
+        path(floatArrayOf(-1.12f,.66f, -.92f,.24f, -.63f,.15f, -.48f,.43f, -.62f,1.20f, -1.02f,1.12f), dark, true, 2.2f)
+        path(floatArrayOf(1.12f,.66f, .92f,.24f, .63f,.15f, .48f,.43f, .62f,1.20f, 1.02f,1.12f), dark, true, 2.2f)
+        path(floatArrayOf(-1.02f,.58f, -.88f,.29f, -.63f,.25f, -.52f,.52f, -.76f,.77f), armor)
+        path(floatArrayOf(1.02f,.58f, .88f,.29f, .63f,.25f, .52f,.52f, .76f,.77f), armor)
+        line(-.94f,.48f,-.69f,.37f,edge,2.4f)
+        line(.94f,.48f,.69f,.37f,edge,2.4f)
+
+        // Plastron principal et plaques pectorales.
+        path(floatArrayOf(-.72f,.54f, -.48f,.34f, 0f,.27f, .48f,.34f, .72f,.54f, .57f,1.34f, 0f,1.48f, -.57f,1.34f), dark, true, 2.4f)
+        path(floatArrayOf(-.62f,.59f, -.37f,.43f, -.13f,.53f, -.22f,.94f, -.53f,1.13f), armor, true, 1.4f)
+        path(floatArrayOf(.62f,.59f, .37f,.43f, .13f,.53f, .22f,.94f, .53f,1.13f), armor, true, 1.4f)
+        line(-.46f,.62f,-.29f,.78f,edge,1.7f)
+        line(.46f,.62f,.29f,.78f,edge,1.7f)
+        line(-.42f,1.13f,-.18f,1.25f,edge,1.4f)
+        line(.42f,1.13f,.18f,1.25f,edge,1.4f)
+
+        // Cou et casque angulaire.
+        path(floatArrayOf(-.27f,.10f, -.24f,-.18f, .24f,-.18f, .27f,.10f, .16f,.31f, -.16f,.31f), dark, true, 2f)
+        path(floatArrayOf(-.48f,-.83f, -.28f,-1.02f, .28f,-1.02f, .48f,-.83f, .43f,-.26f, .25f,.02f, 0f,.12f, -.25f,.02f, -.43f,-.26f), dark, true, 2.8f)
+        path(floatArrayOf(-.37f,-.78f, -.23f,-.91f, .23f,-.91f, .37f,-.78f, .33f,-.34f, .18f,-.10f, 0f,-.02f, -.18f,-.10f, -.33f,-.34f), armor, true, 1.4f)
+        path(floatArrayOf(-.31f,-.47f, -.14f,-.42f, -.04f,-.35f, -.20f,-.29f, -.35f,-.34f), highlight)
+        path(floatArrayOf(.31f,-.47f, .14f,-.42f, .04f,-.35f, .20f,-.29f, .35f,-.34f), highlight)
+        path(floatArrayOf(-.18f,-.17f, 0f,-.10f, .18f,-.17f, .13f,.00f, 0f,.07f, -.13f,.00f), dark, true, 1.2f)
+        line(-.14f,.03f,.14f,.03f,edge,1.2f)
+
+        // Réacteur circulaire lumineux intégré au plastron.
+        p.shader = RadialGradient(cx, cy + .78f*r, .34f*r,
+            intArrayOf(0xFFFFFFFF.toInt(), 0xFFB7F7FF.toInt(), cyan, 0x003078D8),
+            null, Shader.TileMode.CLAMP)
+        p.style = Paint.Style.FILL
+        canvas.drawCircle(cx, cy + .78f*r, .31f*r, p)
+        p.shader = null
+        p.style = Paint.Style.STROKE
+        p.color = highlight; p.strokeWidth = 2.4f
+        canvas.drawCircle(cx, cy + .78f*r, .28f*r, p)
+        p.color = cyan; p.strokeWidth = 3.2f
+        canvas.drawCircle(cx, cy + .78f*r, .36f*r, p)
+        p.color = 0xAAFFFFFF.toInt(); p.strokeWidth = 1.2f
+        bounds.set(cx - .43f*r, cy + .35f*r, cx + .43f*r, cy + 1.21f*r)
+        canvas.drawArc(bounds, 205f, 250f, false, p)
+        p.style = Paint.Style.FILL
+        p.color = 0xFF031126.toInt()
+        p.textAlign = Paint.Align.CENTER
+        p.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        p.textSize = .115f*r
+        canvas.drawText("ORION", cx, cy + .82f*r, p)
+        p.textSize = .075f*r
+        canvas.drawText("CORE", cx, cy + .96f*r, p)
+        p.shader = null
+        p.style = Paint.Style.FILL
     }
 
     private fun drawLabel(canvas: Canvas, value: String, x: Float, y: Float, size: Float, color: Int, bold: Boolean, left: Boolean = false, alignRight: Boolean = false) {
