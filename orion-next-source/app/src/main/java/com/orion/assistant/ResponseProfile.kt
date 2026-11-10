@@ -31,7 +31,7 @@ internal object ResponseProfile {
 
     private fun containsTerm(text: String, term: String): Boolean {
         val escaped = Regex.escape(term)
-        return Regex("(?<![\\\\p{L}\\\\p{N}_])$escaped(?![\\\\p{L}\\\\p{N}_])").containsMatchIn(text)
+        return Regex("(?<![\\p{L}\\p{N}_])$escaped(?![\\p{L}\\p{N}_])").containsMatchIn(text)
     }
 
     fun domain(query: String): String {
@@ -74,7 +74,7 @@ internal object ResponseProfile {
         if (!isExplanatory(query) || answer.isBlank()) return answer
         val title = appellation(query, settings)
         if (answer.startsWith("$title,") || answer.startsWith("$title ")) return answer
-        return "$title, voici ce que je peux établir.\\n\\n$answer"
+        return "$title, voici ce que je peux établir.\n\n$answer"
     }
 
     fun isExplanatory(query: String): Boolean {
