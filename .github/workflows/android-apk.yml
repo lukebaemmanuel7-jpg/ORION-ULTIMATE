@@ -9,6 +9,13 @@ on:
       - "build.gradle.kts"
       - "settings.gradle.kts"
       - ".github/workflows/android-apk.yml"
+  pull_request:
+    branches: ["integration/orion-knowledge-response-1.13"]
+    paths:
+      - "android-app/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - ".github/workflows/android-apk.yml"
 
 permissions:
   contents: read
