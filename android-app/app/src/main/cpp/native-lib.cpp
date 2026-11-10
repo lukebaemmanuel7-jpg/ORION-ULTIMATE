@@ -25,7 +25,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_orion_assistant_core_LlamaCppBrid
   release_model(); auto mp=llama_model_default_params(); mp.use_mmap=true;
   model=llama_model_load_from_file(path,mp); env->ReleaseStringUTFChars(jpath,path); path=nullptr;
   if(!model){last_error="llama.cpp n'a pas pu ouvrir le GGUF. Vérifie le fichier, son format et la mémoire disponible.";return JNI_FALSE;}
-  auto cp=llama_context_default_params(); cp.n_ctx=(uint32_t)std::clamp((int)contextSize,384,512); cp.n_batch=128; cp.n_ubatch=128; cp.n_threads=2; cp.n_threads_batch=2;
+  auto cp=llama_context_default_params(); cp.n_ctx=(uint32_t)std::clamp((int)contextSize,320,384); cp.n_batch=64; cp.n_ubatch=64; cp.n_threads=2; cp.n_threads_batch=2;
   ctx=llama_init_from_model(model,cp); if(!ctx){last_error="La création du contexte 512 tokens a échoué (mémoire insuffisante possible).";release_model();return JNI_FALSE;}
   sampler=llama_sampler_init_greedy(); if(!sampler){last_error="Impossible d'initialiser le générateur de tokens.";release_model();return JNI_FALSE;}
   return JNI_TRUE;
@@ -63,7 +63,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_orion_assistant_core_LlamaCppBridg
   // llama_decode accepte au maximum n_batch tokens. Traiter le prompt par blocs
   // évite l'échec systématique lorsque le prompt Qwen dépasse 128 tokens.
   for(size_t offset=0;offset<tokens.size();){
-   const int chunk=(int)std::min<size_t>(128,tokens.size()-offset);
+   const int chunk=(int)std::min<size_t>(64,tokens.size()-offset);
    auto promptBatch=llama_batch_get_one(tokens.data()+offset,chunk);
    if(llama_decode(ctx,promptBatch)!=0)
     return env->NewStringUTF("ERREUR ORION: llama.cpp a échoué pendant le traitement d'un bloc du prompt.");
