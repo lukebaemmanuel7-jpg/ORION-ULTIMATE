@@ -3,7 +3,7 @@ name: ORION ULTIMATE — Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, "rebuild/**", "integration/orion-knowledge-response-1.13"]
+    branches: [main, "rebuild/**", "integration/orion-knowledge-response-1.13", "integration/orion-jarvis-fusion"]
     paths:
       - "android-app/**"
       - "build.gradle.kts"
