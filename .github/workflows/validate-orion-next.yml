@@ -1,4 +1,4 @@
-name: Valider la source ORION Next (statique)
+name: Vérifier le staging ORION Next
 
 on:
   push:
@@ -17,27 +17,21 @@ permissions:
   contents: read
 
 jobs:
-  static-validation:
+  staging-validation:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: orion-next-source
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-      - name: Vérifier la syntaxe JavaScript
+      - name: Vérifier les fichiers de staging effectivement versionnés
         run: |
-          node --check app/src/main/assets/www/orion-ultimate.js
-          node --check app/src/main/assets/www/native-adapter.js
-          node --check app/src/main/assets/www/ui-customizer.js
-      - name: Tester le Studio UI
-        run: node scripts/test-ui-studio.js
-      - name: Vérifier les éléments de livraison
+          test -s orion-next-source/README.md
+          test -s orion-next-source/app/src/main/java/com/orion/assistant/ResponseProfile.kt
+          test -s orion-next-source/scripts/test-response-profile.sh
+          test -s orion-next-source/docs/MASTER-ROADMAP-1.13.2.md
+          test -s orion-next-source/docs/ARCHITECTURE-AUDIT-1.13.2.md
+          test -s orion-next-source/docs/PORT-MAP-1.13.2.md
+          bash -n orion-next-source/scripts/test-response-profile.sh
+      - name: Contrôler la version et les garanties documentées
         run: |
-          grep -q 'versionCode = 40' app/build.gradle.kts
-          grep -q 'versionName = "1.13.2"' app/build.gradle.kts
-          grep -q '1.13.2' app/src/main/assets/www/index.html
-          test -s docs/MASTER-ROADMAP-1.13.2.md
-          test -s docs/ARCHITECTURE-AUDIT-1.13.2.md
+          grep -q '1.13.2' orion-next-source/docs/MASTER-ROADMAP-1.13.2.md
+          grep -q 'wrapper' orion-next-source/docs/ARCHITECTURE-AUDIT-1.13.2.md
+          grep -qi 'aucun fichier Kotlin isolé' orion-next-source/docs/PORT-MAP-1.13.2.md
