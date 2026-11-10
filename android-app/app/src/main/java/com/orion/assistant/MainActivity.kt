@@ -531,10 +531,21 @@ class MainActivity : Activity() {
             .setMessage("OpenAI est préconfiguré. Modèle par défaut : gpt-6.1-terra. La clé API est chiffrée avec Android Keystore et reste sur cet appareil. Les appels API peuvent être facturés selon ton compte OpenAI.")
             .setView(box)
             .setPositiveButton("ENREGISTRER") { _, _ ->
+                // Encrypt the credential first; never discard the previous configuration
+                // if Android Keystore is temporarily unavailable.
+                try {
+                    SecretStore.put(this, key.text.toString())
+                } catch (_: Exception) {
+                    Toast.makeText(
+                        this,
+                        "La clé API n'a pas pu être protégée. La configuration précédente est conservée.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return@setPositiveButton
+                }
                 prefs.edit().putString("ai_endpoint", endpoint.text.toString().trim())
                     .putString("ai_model", model.text.toString().trim())
                     .remove("ai_key").apply()
-                SecretStore.put(this, key.text.toString())
                 memoryPolicy.setEnabled(memoryToggle.isChecked)
                 prefs.edit().putBoolean("voice_read_aloud", voiceToggle.isChecked).apply()
                 refreshStatus()
