@@ -51,3 +51,8 @@ La source `app/` de la livraison 1.13.2 et l'application historique `android-app
 ## Correctif complémentaire du moteur JNI historique
 
 Sur la branche GitHub de portage, `android-app/app/src/main/cpp/native-lib.cpp` a été corrigé pour protéger `last_error` avec le même mutex dans `nativeLoad` et `nativeLastError`. Cela supprime une lecture/écriture concurrente de l'état d'erreur pendant le chargement GGUF. Le correctif est statique et n'a pas encore été compilé avec le NDK ; il ne doit donc pas être présenté comme validé à l'exécution.
+
+
+## Compatibilité Android 15 — correctif UI historique
+
+`android-app/.../MainActivity.kt` applique désormais les insets système au conteneur racine. Le but est d'éviter que l'en-tête, les contrôles et le compositeur soient masqués par les barres système lorsque l'edge-to-edge est imposé avec targetSdk 35. Le code doit encore être compilé et vérifié sur un appareil Android 15, notamment en navigation gestuelle et à trois boutons.
