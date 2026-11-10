@@ -68,7 +68,7 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
 
         p.style = Paint.Style.STROKE
         p.strokeWidth = 3.2f
-        p.color = 0xAA38BFEA
+        p.color = 0xAA38BFEA.toInt()
         canvas.drawCircle(cx, cy, radius * 1.62f, p)
         p.color = cyan
         p.strokeWidth = 3.6f
