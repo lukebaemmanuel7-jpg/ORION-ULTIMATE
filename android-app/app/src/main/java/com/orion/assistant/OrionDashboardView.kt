@@ -102,6 +102,42 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         p.color = 0xAAFFFFFF.toInt()
         canvas.drawCircle(cx - radius * .22f, cy - radius * .24f, radius * .12f, p)
 
+        // Stylised ORION android bust: vector-only so the dashboard needs no remote image
+        // and remains crisp on different phone densities.
+        p.shader = null
+        p.style = Paint.Style.FILL
+        p.color = 0xFF031126.toInt()
+        val head = RectF(cx - radius * .48f, cy - radius * .76f, cx + radius * .48f, cy + radius * .22f)
+        canvas.drawRoundRect(head, radius * .28f, radius * .28f, p)
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 2.2f
+        p.color = cyan
+        canvas.drawRoundRect(head, radius * .28f, radius * .28f, p)
+        p.style = Paint.Style.FILL
+        p.color = 0xFFBFEFFF.toInt()
+        canvas.drawRoundRect(cx - radius * .31f, cy - radius * .22f, cx - radius * .09f, cy - radius * .13f, 5f, 5f, p)
+        canvas.drawRoundRect(cx + radius * .09f, cy - radius * .22f, cx + radius * .31f, cy - radius * .13f, 5f, 5f, p)
+        p.color = 0xFF031126.toInt()
+        val torso = android.graphics.Path().apply {
+            moveTo(cx - radius * .78f, cy + radius * 1.15f)
+            lineTo(cx - radius * .60f, cy + radius * .48f)
+            quadTo(cx, cy + radius * .12f, cx + radius * .60f, cy + radius * .48f)
+            lineTo(cx + radius * .78f, cy + radius * 1.15f)
+            close()
+        }
+        canvas.drawPath(torso, p)
+        p.style = Paint.Style.STROKE
+        p.color = cyan
+        p.strokeWidth = 2f
+        canvas.drawPath(torso, p)
+        p.style = Paint.Style.FILL
+        p.color = 0xFF0B4C87.toInt()
+        canvas.drawCircle(cx, cy + radius * .72f, radius * .20f, p)
+        p.style = Paint.Style.STROKE
+        p.color = 0xFF8CEBFF.toInt()
+        p.strokeWidth = 2f
+        canvas.drawCircle(cx, cy + radius * .72f, radius * .20f, p)
+
         drawLabel(canvas, "ORION CORE", cx, 22f * resources.displayMetrics.density, 15f, cyan, true)
         drawLabel(canvas, if (reactorMode) "REACTEUR HOLOGRAPHIQUE" else "CENTRE DE COMMANDE", cx, h - 34f * resources.displayMetrics.density, 10f, white, true)
         drawLabel(canvas, "ORION  •  CORE", 22f * resources.displayMetrics.density, 45f * resources.displayMetrics.density, 9f, cyan, true, true)
