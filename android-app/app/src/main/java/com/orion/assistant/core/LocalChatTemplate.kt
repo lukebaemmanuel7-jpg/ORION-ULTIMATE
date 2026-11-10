@@ -10,10 +10,10 @@ import com.orion.assistant.OrionAiClient
  * ChatML fallback compatible with the Qwen instruct models already used by ORION.
  */
 object LocalChatTemplate {
-    private const val MAX_PROMPT_CHARS = 1_650
-    private const val MAX_CURRENT_TURN_CHARS = 420
-    private const val MAX_PREVIOUS_TURN_CHARS = 120
-    private const val MAX_MEMORY_CHARS = 180
+    private const val MAX_PROMPT_CHARS = 1_000
+    private const val MAX_CURRENT_TURN_CHARS = 260
+    private const val MAX_PREVIOUS_TURN_CHARS = 60
+    private const val MAX_MEMORY_CHARS = 100
 
     fun build(
         history: List<OrionAiClient.Turn>,
@@ -39,11 +39,11 @@ object LocalChatTemplate {
             .take(MAX_MEMORY_CHARS)
 
         val system = buildString {
-            append("Tu es ORION, assistant IA francophone fonctionnant localement sur Android. ")
-            append("Réponds en français, clairement et directement. ")
-            append("Sois honnête si tu ne sais pas. N'affirme jamais avoir exécuté une action sans preuve.")
+            append("Tu es ORION, assistant francophone local sur Android. ")
+            append("Réponds en français, clairement et brièvement. ")
+            append("N'invente pas et ne prétends pas avoir agi sans preuve.")
             if (memory.isNotBlank()) append("\nMémoire personnelle pertinente : ").append(memory)
-            if (!retrievedContext.isNullOrBlank()) append("\n\nDocuments locaux pertinents :\n").append(retrievedContext.take(900))
+            if (!retrievedContext.isNullOrBlank()) append("\n\nDocuments locaux pertinents :\n").append(retrievedContext.take(350))
         }
 
         val turns = buildString {
@@ -65,7 +65,7 @@ object LocalChatTemplate {
         return buildString {
             append("<|im_start|>system\n").append(system).append("<|im_end|>\n")
             append("<|im_start|>user\n")
-                .append(current.takeLast(260))
+                .append(current.takeLast(220))
                 .append("<|im_end|>\n<|im_start|>assistant\n")
         }
     }
