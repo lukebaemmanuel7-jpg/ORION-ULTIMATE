@@ -109,7 +109,9 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         drawLabel(canvas, "ANALYSE", 22f * resources.displayMetrics.density, h - 55f * resources.displayMetrics.density, 9f, white, true, true)
         drawLabel(canvas, "SYSTÈME", w - 22f * resources.displayMetrics.density, h - 55f * resources.displayMetrics.density, 9f, white, true, false, true)
 
-        if (isAttachedToWindow) postInvalidateDelayed(80L)
+        // Keep the dashboard static between UI events. A perpetual 80 ms redraw loop
+        // repeatedly rasterized the grid, arcs and radial gradient, wasting CPU on
+        // low-memory phones and making message scrolling/typing feel choppy.
     }
 
     private fun drawLabel(canvas: Canvas, value: String, x: Float, y: Float, size: Float, color: Int, bold: Boolean, left: Boolean = false, alignRight: Boolean = false) {
