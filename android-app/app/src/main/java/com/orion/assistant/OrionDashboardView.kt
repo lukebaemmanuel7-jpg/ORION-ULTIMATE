@@ -56,10 +56,7 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         var y = 0f
         while (y < h) { canvas.drawLine(0f, y, w, y, p); y += 28f }
 
-        p.color = cyan
-        p.strokeWidth = 2.4f
-        bounds.set(10f, 10f, w - 10f, h - 10f)
-        canvas.drawRoundRect(bounds, 22f, 22f, p)
+        // Cadre rectangulaire extérieur retiré : le robot reste libre sur le HUD.
 
         val cx = w * .5f
         val cy = h * .49f
