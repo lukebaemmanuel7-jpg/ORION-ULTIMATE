@@ -198,9 +198,9 @@ class MainActivity : Activity() {
         val ramPercent = (((totalRam - freeRam).coerceAtLeast(0) * 100) / totalRam).toInt().coerceIn(0, 100)
         val stat = android.os.StatFs(android.os.Environment.getDataDirectory().path)
         val storagePercent = (((stat.totalBytes - stat.availableBytes).coerceAtLeast(0L) * 100L) / stat.totalBytes.coerceAtLeast(1L)).toInt().coerceIn(0, 100)
-        metricCard(metrics, "RAM", ramPercent.toString() + " %", freeRam.toString() + " Mo disponibles")
-        metricCard(metrics, "STOCKAGE", storagePercent.toString() + " %", (stat.availableBytes / (1024L * 1024L)).toString() + " Mo libres")
-        metricCard(metrics, "CPU", "—", "Mesure non exposée")
+        metricCard(metrics, "RAM", "▥", ramPercent.toString() + " %", freeRam.toString() + " Mo disponibles")
+        metricCard(metrics, "STOCKAGE", "▤", storagePercent.toString() + " %", (stat.availableBytes / (1024L * 1024L)).toString() + " Mo libres")
+        metricCard(metrics, "CPU", "▦", "—", "Mesure non exposée")
         content.addView(metrics)
 
         content.addView(text("STATUT DU MOTEUR IA", 11f, cyan, true).apply { setPadding(dp(3), dp(10), 0, dp(4)) })
@@ -235,12 +235,20 @@ class MainActivity : Activity() {
         parent.addView(card, LinearLayout.LayoutParams(0, dp(64), 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
     }
 
-    private fun metricCard(parent: LinearLayout, title: String, value: String, detail: String) {
-        val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(9), dp(9), dp(7), dp(8)); background = panel() }
-        card.addView(text(title, 9f, cyan, true))
-        card.addView(text(value, 19f, Color.WHITE, true).apply { setPadding(0, dp(4), 0, dp(2)) })
+    private fun metricCard(parent: LinearLayout, title: String, icon: String, value: String, detail: String) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(8), dp(6), dp(7))
+            background = panel()
+        }
+        val heading = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        heading.addView(text(icon, 20f, cyan, true), LinearLayout.LayoutParams(dp(27), dp(26)))
+        heading.addView(text(title, 9f, cyan, true))
+        card.addView(heading)
+        card.addView(text(value, 19f, Color.WHITE, true).apply { setPadding(0, dp(3), 0, dp(1)) })
         card.addView(text(detail, 8f, Color.rgb(207, 232, 255)))
-        parent.addView(card, LinearLayout.LayoutParams(0, dp(76), 1f).apply { setMargins(dp(3), dp(2), dp(3), dp(2)) })
+        parent.addView(card, LinearLayout.LayoutParams(0, dp(80), 1f).apply { setMargins(dp(3), dp(2), dp(3), dp(2)) })
     }
 
     private fun quickButton(parent: LinearLayout, label: String, action: () -> Unit) {
