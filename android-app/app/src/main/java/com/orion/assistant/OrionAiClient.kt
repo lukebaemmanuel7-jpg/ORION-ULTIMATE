@@ -2,7 +2,6 @@ package com.orion.assistant
 
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 import javax.net.ssl.HttpsURLConnection
@@ -23,6 +22,7 @@ object OrionAiClient {
             "Utilise une adresse HTTPS valide, sans identifiants intégrés ni fragment."
         }
         require(model.isNotBlank() && model.length <= 160) { "Nom de modèle invalide." }
+        require(apiKey.length <= 4096) { "La clé API dépasse la taille maximale autorisée." }
 
         val connection = (URL(uri.toASCIIString()).openConnection() as? HttpsURLConnection)
             ?: throw IllegalArgumentException("Le moteur IA doit utiliser une connexion HTTPS.")
@@ -35,7 +35,7 @@ object OrionAiClient {
             instanceFollowRedirects = false
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("Accept", "application/json")
-            if (apiKey.isNotBlank()) setRequestProperty("Authorization", "Bearer ${apiKey.take(4096)}")
+            if (apiKey.isNotBlank()) setRequestProperty("Authorization", "Bearer $apiKey")
         }
         try {
             val messages = JSONArray()
