@@ -228,6 +228,11 @@ class MainActivity : Activity() {
         card.addView(text(who, 11f, cyan, true))
         card.addView(text(body, 14f).apply { setPadding(0, 5, 0, 0) })
         messages.addView(card, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 4, 0, 4) })
+        // Keep the rendered view tree bounded. The encrypted conversation store keeps
+        // the longer history; rendering every bubble made long sessions increasingly slow.
+        while (messages.childCount > MAX_VISIBLE_MESSAGES) {
+            messages.removeViewAt(0)
+        }
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 
@@ -740,6 +745,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        private const val MAX_VISIBLE_MESSAGES = 36
         private const val DEFAULT_AI_ENDPOINT = "https://api.openai.com/v1/chat/completions"
         private const val DEFAULT_AI_MODEL = "gpt-6.1-terra"
         private const val REQUEST_VOICE_INPUT = 4107
