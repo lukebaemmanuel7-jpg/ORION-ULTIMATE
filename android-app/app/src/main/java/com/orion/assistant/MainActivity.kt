@@ -341,7 +341,11 @@ class MainActivity : Activity() {
         }
         card.addView(text(who, 10f, cyan, true))
         card.addView(text(body, 14f).apply { setPadding(0, dp(5), 0, 0) })
-        messages.addView(card, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(4), 0, dp(4)) })
+        val bubbleWidth = (resources.displayMetrics.widthPixels * .84f).toInt()
+        messages.addView(card, LinearLayout.LayoutParams(bubbleWidth, -2).apply {
+            gravity = if (who == "VOUS") Gravity.END else Gravity.START
+            setMargins(dp(2), dp(4), dp(2), dp(4))
+        })
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 
@@ -355,7 +359,6 @@ class MainActivity : Activity() {
         val output = text("", 14f).apply { setPadding(0, dp(5), 0, 0) }
         card.addView(output)
         messages.addView(card, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(4), 0, dp(4)) })
-        while (messages.childCount > MAX_VISIBLE_MESSAGES) messages.removeViewAt(0)
         val content = body.take(12000)
         var index = 0
         val step = 3
