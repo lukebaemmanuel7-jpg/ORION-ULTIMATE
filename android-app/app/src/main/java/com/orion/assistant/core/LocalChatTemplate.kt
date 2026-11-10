@@ -43,6 +43,7 @@ object LocalChatTemplate {
             append("Réponds en français, clairement et directement. ")
             append("Sois honnête si tu ne sais pas. N'affirme jamais avoir exécuté une action sans preuve.")
             if (memory.isNotBlank()) append("\nMémoire personnelle pertinente : ").append(memory)
+            if (!retrievedContext.isNullOrBlank()) append("\n\nDocuments locaux pertinents :\n").append(retrievedContext.take(900))
         }
 
         val turns = buildString {
