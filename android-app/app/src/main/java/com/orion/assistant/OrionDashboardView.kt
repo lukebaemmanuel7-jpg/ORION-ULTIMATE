@@ -79,7 +79,7 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
 
     /**
      * Représentation stylisée d'Ultron (univers Avengers / Iron Man) :
-     * métal argenté, visage mécanique angulaire et yeux rouges lumineux.
+     * fusion Ultron × Iron Man : casque angulaire, plaques faciales blindées et énergie bleue ORION.
      */
     private fun drawArmoredCore(canvas: Canvas, cx: Float, cy: Float, r: Float, tick: Float) {
         fun shape(points: FloatArray, color: Int, stroke: Boolean = false, width: Float = 1.8f) {
@@ -100,13 +100,13 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
             p.strokeCap = Paint.Cap.ROUND
             canvas.drawLine(cx + x1*r, cy + y1*r, cx + x2*r, cy + y2*r, p)
         }
-        val shadow = 0xFF111923.toInt()
-        val steel = 0xFF8796A3.toInt()
-        val silver = 0xFFD6E0E7.toInt()
-        val light = 0xFFF5FAFF.toInt()
-        val darkMetal = 0xFF354553.toInt()
-        val red = 0xFFFF263E.toInt()
-        val redGlow = 0xAAFF1A36.toInt()
+        val shadow = 0xFF071426.toInt()
+        val steel = 0xFF2763A5.toInt()
+        val silver = 0xFF78BFFF.toInt()
+        val light = 0xFFDDF4FF.toInt()
+        val darkMetal = 0xFF12345A.toInt()
+        val red = 0xFF20C8FF.toInt()
+        val redGlow = 0xAA168DFF.toInt()
 
         // Épaules blindées et bras mécaniques.
         shape(floatArrayOf(-1.16f,.40f,-.94f,.12f,-.65f,.18f,-.51f,.48f,-.67f,1.18f,-1.04f,1.12f), shadow, true, 3.4f)
@@ -148,9 +148,9 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         shape(floatArrayOf(-.39f,-.72f,-.18f,-.62f,-.04f,-.58f,-.23f,-.47f,-.38f,-.51f), steel)
         shape(floatArrayOf(.39f,-.72f,.18f,-.62f,.04f,-.58f,.23f,-.47f,.38f,-.51f), steel)
 
-        // Yeux rouges brillants, fentes obliques.
+        // Yeux bleu électrique brillants, fentes obliques façon Ultron.
         p.shader = RadialGradient(cx - .205f*r, cy - .57f*r, .16f*r,
-            intArrayOf(0xFFFFE4E8.toInt(), red, 0x00FF1738), null, Shader.TileMode.CLAMP)
+            intArrayOf(0xFFE8FAFF.toInt(), red, 0x0017AFFF), null, Shader.TileMode.CLAMP)
         p.style = Paint.Style.FILL
         canvas.drawOval(cx - .37f*r, cy - .625f*r, cx - .04f*r, cy - .49f*r, p)
         p.shader = RadialGradient(cx + .205f*r, cy - .57f*r, .16f*r,
@@ -173,11 +173,11 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         line(-.29f,-.88f,-.19f,-.91f,light,2f)
         line(.29f,-.88f,.19f,-.91f,light,2f)
 
-        // Réacteur ORION rouge au centre du plastron, anneau cyan conservé.
+        // Réacteur ORION bleu au centre du plastron, cerclé d’arcs énergétiques cyan.
         val coreY = cy + .78f*r
         val coreRadius = .27f*r
         p.shader = RadialGradient(cx, coreY, coreRadius*1.65f,
-            intArrayOf(0xFFFFFFFF.toInt(), 0xFFFFB7C0.toInt(), redGlow, 0x00FF1738), null, Shader.TileMode.CLAMP)
+            intArrayOf(0xFFFFFFFF.toInt(), 0xFF9DEBFF.toInt(), redGlow, 0x0017AFFF), null, Shader.TileMode.CLAMP)
         p.style = Paint.Style.FILL
         canvas.drawCircle(cx, coreY, coreRadius*1.65f, p)
         p.shader = null
@@ -189,7 +189,7 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         p.strokeWidth = 2.2f
         canvas.drawCircle(cx, coreY, coreRadius*.78f, p)
         p.style = Paint.Style.FILL
-        p.color = 0xFFFF354C.toInt()
+        p.color = 0xFF35CFFF.toInt()
         canvas.drawCircle(cx, coreY, coreRadius*.40f, p)
 
         // Quelques segments lumineux orbitent autour du réacteur uniquement.
