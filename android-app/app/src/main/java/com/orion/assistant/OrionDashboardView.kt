@@ -48,8 +48,8 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         p.color = panel
         canvas.drawRoundRect(0f, 0f, w, h, 26f, 26f, p)
 
-        p.color = 0x1837BCEB
-        p.strokeWidth = 1f
+        p.color = 0x3037BCEB
+        p.strokeWidth = 1.6f
         p.style = Paint.Style.STROKE
         var x = 0f
         while (x < w) { canvas.drawLine(x, 0f, x, h, p); x += 28f }
@@ -57,7 +57,7 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         while (y < h) { canvas.drawLine(0f, y, w, y, p); y += 28f }
 
         p.color = cyan
-        p.strokeWidth = 1.4f
+        p.strokeWidth = 2.4f
         bounds.set(10f, 10f, w - 10f, h - 10f)
         canvas.drawRoundRect(bounds, 22f, 22f, p)
 
@@ -67,25 +67,25 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         val tick = (System.currentTimeMillis() % 12000L) / 12000f * 360f
 
         p.style = Paint.Style.STROKE
-        p.strokeWidth = 2f
-        p.color = 0x6638BFEA
+        p.strokeWidth = 3.2f
+        p.color = 0xAA38BFEA
         canvas.drawCircle(cx, cy, radius * 1.62f, p)
         p.color = cyan
-        p.strokeWidth = 2.4f
+        p.strokeWidth = 3.6f
         bounds.set(cx - radius * 1.48f, cy - radius * 1.48f, cx + radius * 1.48f, cy + radius * 1.48f)
         canvas.drawArc(bounds, tick, if (reactorMode) 265f else 205f, false, p)
-        p.strokeWidth = 1.4f
+        p.strokeWidth = 2.4f
         bounds.set(cx - radius * 1.27f, cy - radius * 1.27f, cx + radius * 1.27f, cy + radius * 1.27f)
         canvas.drawArc(bounds, 180f - tick * .65f, if (reactorMode) 245f else 285f, false, p)
 
         if (reactorMode) {
             p.color = 0xAA38E8D0.toInt()
-            p.strokeWidth = 2f
+            p.strokeWidth = 3.2f
             canvas.drawCircle(cx, cy, radius * 1.08f, p)
             canvas.drawCircle(cx, cy, radius * .91f, p)
         } else {
             p.color = 0x884ABFEA.toInt()
-            p.strokeWidth = 1.2f
+            p.strokeWidth = 2.2f
             for (i in 0..7) {
                 val a = Math.toRadians((i * 45f + tick).toDouble())
                 val r1 = radius * 1.35f
@@ -133,30 +133,30 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         val highlight = 0xFFBCEFFF.toInt()
 
         // Bras et épaules blindés.
-        path(floatArrayOf(-1.12f,.66f, -.92f,.24f, -.63f,.15f, -.48f,.43f, -.62f,1.20f, -1.02f,1.12f), dark, true, 2.2f)
-        path(floatArrayOf(1.12f,.66f, .92f,.24f, .63f,.15f, .48f,.43f, .62f,1.20f, 1.02f,1.12f), dark, true, 2.2f)
+        path(floatArrayOf(-1.12f,.66f, -.92f,.24f, -.63f,.15f, -.48f,.43f, -.62f,1.20f, -1.02f,1.12f), dark, true, 3.6f)
+        path(floatArrayOf(1.12f,.66f, .92f,.24f, .63f,.15f, .48f,.43f, .62f,1.20f, 1.02f,1.12f), dark, true, 3.6f)
         path(floatArrayOf(-1.02f,.58f, -.88f,.29f, -.63f,.25f, -.52f,.52f, -.76f,.77f), armor)
         path(floatArrayOf(1.02f,.58f, .88f,.29f, .63f,.25f, .52f,.52f, .76f,.77f), armor)
-        line(-.94f,.48f,-.69f,.37f,edge,2.4f)
-        line(.94f,.48f,.69f,.37f,edge,2.4f)
+        line(-.94f,.48f,-.69f,.37f,edge,3.6f)
+        line(.94f,.48f,.69f,.37f,edge,3.6f)
 
         // Plastron principal et plaques pectorales.
-        path(floatArrayOf(-.72f,.54f, -.48f,.34f, 0f,.27f, .48f,.34f, .72f,.54f, .57f,1.34f, 0f,1.48f, -.57f,1.34f), dark, true, 2.4f)
-        path(floatArrayOf(-.62f,.59f, -.37f,.43f, -.13f,.53f, -.22f,.94f, -.53f,1.13f), armor, true, 1.4f)
-        path(floatArrayOf(.62f,.59f, .37f,.43f, .13f,.53f, .22f,.94f, .53f,1.13f), armor, true, 1.4f)
-        line(-.46f,.62f,-.29f,.78f,edge,1.7f)
-        line(.46f,.62f,.29f,.78f,edge,1.7f)
-        line(-.42f,1.13f,-.18f,1.25f,edge,1.4f)
-        line(.42f,1.13f,.18f,1.25f,edge,1.4f)
+        path(floatArrayOf(-.72f,.54f, -.48f,.34f, 0f,.27f, .48f,.34f, .72f,.54f, .57f,1.34f, 0f,1.48f, -.57f,1.34f), dark, true, 3.8f)
+        path(floatArrayOf(-.62f,.59f, -.37f,.43f, -.13f,.53f, -.22f,.94f, -.53f,1.13f), armor, true, 2.2f)
+        path(floatArrayOf(.62f,.59f, .37f,.43f, .13f,.53f, .22f,.94f, .53f,1.13f), armor, true, 2.2f)
+        line(-.46f,.62f,-.29f,.78f,edge,2.8f)
+        line(.46f,.62f,.29f,.78f,edge,2.8f)
+        line(-.42f,1.13f,-.18f,1.25f,edge,2.4f)
+        line(.42f,1.13f,.18f,1.25f,edge,2.4f)
 
         // Cou et casque angulaire.
-        path(floatArrayOf(-.27f,.10f, -.24f,-.18f, .24f,-.18f, .27f,.10f, .16f,.31f, -.16f,.31f), dark, true, 2f)
-        path(floatArrayOf(-.48f,-.83f, -.28f,-1.02f, .28f,-1.02f, .48f,-.83f, .43f,-.26f, .25f,.02f, 0f,.12f, -.25f,.02f, -.43f,-.26f), dark, true, 2.8f)
-        path(floatArrayOf(-.37f,-.78f, -.23f,-.91f, .23f,-.91f, .37f,-.78f, .33f,-.34f, .18f,-.10f, 0f,-.02f, -.18f,-.10f, -.33f,-.34f), armor, true, 1.4f)
+        path(floatArrayOf(-.27f,.10f, -.24f,-.18f, .24f,-.18f, .27f,.10f, .16f,.31f, -.16f,.31f), dark, true, 3.2f)
+        path(floatArrayOf(-.48f,-.83f, -.28f,-1.02f, .28f,-1.02f, .48f,-.83f, .43f,-.26f, .25f,.02f, 0f,.12f, -.25f,.02f, -.43f,-.26f), dark, true, 4.2f)
+        path(floatArrayOf(-.37f,-.78f, -.23f,-.91f, .23f,-.91f, .37f,-.78f, .33f,-.34f, .18f,-.10f, 0f,-.02f, -.18f,-.10f, -.33f,-.34f), armor, true, 2.2f)
         path(floatArrayOf(-.31f,-.47f, -.14f,-.42f, -.04f,-.35f, -.20f,-.29f, -.35f,-.34f), highlight)
         path(floatArrayOf(.31f,-.47f, .14f,-.42f, .04f,-.35f, .20f,-.29f, .35f,-.34f), highlight)
         path(floatArrayOf(-.18f,-.17f, 0f,-.10f, .18f,-.17f, .13f,.00f, 0f,.07f, -.13f,.00f), dark, true, 1.2f)
-        line(-.14f,.03f,.14f,.03f,edge,1.2f)
+        line(-.14f,.03f,.14f,.03f,edge,2.2f)
 
         // Réacteur circulaire lumineux intégré au plastron.
         p.shader = RadialGradient(cx, cy + .78f*r, .34f*r,
@@ -166,11 +166,11 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         canvas.drawCircle(cx, cy + .78f*r, .31f*r, p)
         p.shader = null
         p.style = Paint.Style.STROKE
-        p.color = highlight; p.strokeWidth = 2.4f
+        p.color = highlight; p.strokeWidth = 3.4f
         canvas.drawCircle(cx, cy + .78f*r, .28f*r, p)
-        p.color = cyan; p.strokeWidth = 3.2f
+        p.color = cyan; p.strokeWidth = 4.4f
         canvas.drawCircle(cx, cy + .78f*r, .36f*r, p)
-        p.color = 0xAAFFFFFF.toInt(); p.strokeWidth = 1.2f
+        p.color = 0xAAFFFFFF.toInt(); p.strokeWidth = 2.2f
         bounds.set(cx - .43f*r, cy + .35f*r, cx + .43f*r, cy + 1.21f*r)
         canvas.drawArc(bounds, 205f, 250f, false, p)
         p.style = Paint.Style.FILL
