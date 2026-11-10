@@ -59,6 +59,10 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Migrate the prototype's invalid default model ID to a current API model.
+        if (prefs.getString("ai_model", null) == "gpt-5.6-terra") {
+            prefs.edit().putString("ai_model", DEFAULT_AI_MODEL).apply()
+        }
         loadHistory()
         speech = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) {
@@ -520,11 +524,11 @@ class MainActivity : Activity() {
             return edit
         }
         val endpoint = field("URL API Chat Completions (OpenAI préconfiguré)", prefs.getString("ai_endpoint", "https://api.openai.com/v1/chat/completions").orEmpty())
-        val model = field("Modèle OpenAI (gpt-5.6-terra préconfiguré)", prefs.getString("ai_model", "gpt-5.6-terra").orEmpty())
+        val model = field("Modèle OpenAI (gpt-6.1-terra préconfiguré)", prefs.getString("ai_model", "gpt-6.1-terra").orEmpty())
         val key = field("Clé API OpenAI (obligatoire pour le moteur connecté)", SecretStore.get(this), true)
         AlertDialog.Builder(this)
             .setTitle("Connecter le cerveau IA")
-            .setMessage("OpenAI est préconfiguré. Modèle par défaut : gpt-5.6-terra. La clé API est chiffrée avec Android Keystore et reste sur cet appareil. Les appels API peuvent être facturés selon ton compte OpenAI.")
+            .setMessage("OpenAI est préconfiguré. Modèle par défaut : gpt-6.1-terra. La clé API est chiffrée avec Android Keystore et reste sur cet appareil. Les appels API peuvent être facturés selon ton compte OpenAI.")
             .setView(box)
             .setPositiveButton("ENREGISTRER") { _, _ ->
                 prefs.edit().putString("ai_endpoint", endpoint.text.toString().trim())
@@ -711,7 +715,7 @@ class MainActivity : Activity() {
 
     companion object {
         private const val DEFAULT_AI_ENDPOINT = "https://api.openai.com/v1/chat/completions"
-        private const val DEFAULT_AI_MODEL = "gpt-5.6-terra"
+        private const val DEFAULT_AI_MODEL = "gpt-6.1-terra"
         private const val REQUEST_VOICE_INPUT = 4107
         private const val REQUEST_GGUF_IMPORT = 4108
     }
