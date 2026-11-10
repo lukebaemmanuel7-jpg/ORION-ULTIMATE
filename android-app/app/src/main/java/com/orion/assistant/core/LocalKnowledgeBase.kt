@@ -13,6 +13,7 @@ import kotlin.math.ln
  * Supports user-selected TXT, Markdown and JSONL files in private app storage.
  */
 class LocalKnowledgeBase(private val context: Context) {
+    private companion object { const val MAX_DOCUMENT_BYTES = 20L * 1024 * 1024 }
     data class Passage(val source: String, val text: String, val tokens: List<String>)
 
     private val directory = File(context.filesDir, "knowledge").apply { mkdirs() }
@@ -31,10 +32,37 @@ class LocalKnowledgeBase(private val context: Context) {
         require(extension in setOf("txt", "md", "jsonl")) { "Formats acceptés : TXT, MD et JSONL." }
         val target = File(directory, safeName)
         val temp = File(directory, safeName + ".importing")
+        val backup = File(directory, safeName + ".previous")
         val input = context.contentResolver.openInputStream(uri) ?: error("Document illisible.")
-        input.use { src -> temp.outputStream().buffered().use { dst -> src.copyTo(dst) } }
-        require(temp.length() in 1..(20L * 1024 * 1024)) { "Le document est vide ou dépasse 20 Mo." }
-        require(temp.renameTo(target)) { temp.delete(); "Impossible d'enregistrer le document." }
+        temp.delete()
+        backup.delete()
+        try {
+            var total = 0L
+            input.use { src ->
+                temp.outputStream().buffered().use { dst ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = src.read(buffer)
+                        if (count < 0) break
+                        if (count == 0) continue
+                        total += count
+                        require(total <= MAX_DOCUMENT_BYTES) { "Le document dépasse la limite de 20 Mo." }
+                        dst.write(buffer, 0, count)
+                    }
+                }
+            }
+            require(total > 0L) { "Le document est vide." }
+            if (target.exists()) require(target.renameTo(backup)) { "Impossible de protéger l'ancien document." }
+            if (!temp.renameTo(target)) {
+                if (backup.exists()) backup.renameTo(target)
+                error("Impossible d'enregistrer le document importé.")
+            }
+            backup.delete()
+        } catch (e: Exception) {
+            temp.delete()
+            if (backup.exists() && !target.exists()) backup.renameTo(target)
+            throw e
+        }
         rebuild()
         return target
     }
