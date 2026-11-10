@@ -9,3 +9,8 @@
 
 Tests locaux : 10 assertions Kotlin, syntaxe JavaScript et 5 scénarios UI Studio réussis.
 Non réalisés : compilation Android/NDK, APK release et test physique Android 15.
+
+
+### Compléments d'audit et de portage
+- Cartographie des dépendances et ordre de portage vers l'application Android historique (`PORT-MAP-1.13.2.md`).
+- Workflow CI distinct de validation du staging ; il ne prétend pas compiler l'APK.
