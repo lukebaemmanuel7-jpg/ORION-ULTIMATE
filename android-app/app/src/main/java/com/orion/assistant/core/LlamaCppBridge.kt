@@ -29,10 +29,10 @@ class LlamaCppBridge private constructor() {
         val current = loadedPath ?: return@synchronized false
         path == null || current == File(path).canonicalPath
     }
-    fun generate(prompt: String, maxTokens: Int = 24): String = synchronized(runtimeLock) {
+    fun generate(prompt: String, maxTokens: Int = 64): String = synchronized(runtimeLock) {
         check(available) { "Bibliothèque native ORION indisponible." }
         check(loadedPath != null) { "Aucun modèle GGUF n'est chargé." }
-        val result = nativeGenerate(prompt.take(1800), maxTokens.coerceIn(8, 32))
+        val result = nativeGenerate(prompt.take(1800), maxTokens.coerceIn(8, 64))
         if (result.startsWith("ERREUR ORION:")) throw IllegalStateException(result.removePrefix("ERREUR ORION:").trim())
         if (result.isBlank()) throw IllegalStateException("Le moteur local n'a produit aucun texte. Vérifie le modèle GGUF et réessaie.")
         result
