@@ -158,8 +158,37 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         path(floatArrayOf(-.18f,-.17f, 0f,-.10f, .18f,-.17f, .13f,.00f, 0f,.07f, -.13f,.00f), dark, true, 1.2f)
         line(-.14f,.03f,.14f,.03f,edge,2.2f)
 
-        // Réacteur circulaire lumineux intégré au plastron.
-        p.shader = RadialGradient(cx, cy + .78f*r, .34f*r,
+        // Noyau énergétique ORION : halo, lignes de flux et points orbitaux.
+        val coreY = cy + .78f*r
+        p.shader = RadialGradient(cx, coreY, .78f*r,
+            intArrayOf(0x6638DFFF, 0x3338DFFF, 0x003078D8),
+            null, Shader.TileMode.CLAMP)
+        p.style = Paint.Style.FILL
+        canvas.drawCircle(cx, coreY, .78f*r, p)
+        p.shader = null
+        p.style = Paint.Style.STROKE
+        p.color = 0xAA8CEEFF.toInt()
+        p.strokeWidth = 2.2f
+        canvas.drawCircle(cx, coreY, .66f*r, p)
+        p.color = cyan
+        p.strokeWidth = 3.2f
+        canvas.drawArc(RectF(cx - .58f*r, coreY - .58f*r, cx + .58f*r, coreY + .58f*r), 205f, 135f, false, p)
+        canvas.drawArc(RectF(cx - .58f*r, coreY - .58f*r, cx + .58f*r, coreY + .58f*r), 25f, 135f, false, p)
+        // Huit nervures lumineuses convergent vers le réacteur.
+        p.strokeWidth = 2.4f
+        p.color = 0xCC62DFFF.toInt()
+        for (i in 0 until 8) {
+            val a = Math.toRadians(i * 45.0)
+            val sx = cx + kotlin.math.cos(a).toFloat() * .68f*r
+            val sy = coreY + kotlin.math.sin(a).toFloat() * .68f*r
+            val ex = cx + kotlin.math.cos(a).toFloat() * .42f*r
+            val ey = coreY + kotlin.math.sin(a).toFloat() * .42f*r
+            canvas.drawLine(sx, sy, ex, ey, p)
+            p.style = Paint.Style.FILL
+            canvas.drawCircle(sx, sy, .035f*r, p)
+            p.style = Paint.Style.STROKE
+        }
+        p.shader = RadialGradient(cx, coreY, .34f*r,
             intArrayOf(0xFFFFFFFF.toInt(), 0xFFB7F7FF.toInt(), cyan, 0x003078D8),
             null, Shader.TileMode.CLAMP)
         p.style = Paint.Style.FILL
