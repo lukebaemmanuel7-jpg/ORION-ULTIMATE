@@ -16,6 +16,7 @@ import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import com.orion.assistant.core.GgufModelStore
 import com.orion.assistant.core.LlamaCppBridge
+import com.orion.assistant.core.LocalChatTemplate
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
@@ -391,24 +392,10 @@ class MainActivity : Activity() {
      */
     private fun buildLocalPrompt(): String {
         val turns = historySnapshot()
-        val currentQuestion = turns.lastOrNull { it.role == "user" }?.content.orEmpty().takeLast(320)
-        val previousTurns = turns.dropLast(if (turns.lastOrNull()?.role == "user") 1 else 0)
-            .takeLast(1)
-        val memories = if (memoryPolicy.isEnabled()) personalMemory.latest(2)
-            .joinToString("; ").take(80) else ""
-        return buildString {
-            // Garder le début du prompt : le couper supprimait le rôle système et le format Qwen.
-            append("<|im_start|>system\nTu es ORION, assistant francophone. Réponds clairement, utilement et honnêtement.\n")
-            if (memories.isNotBlank()) append("Mémoire utile : ").append(memories).append("\n")
-            previousTurns.forEach { turn ->
-                val role = if (turn.role == "user") "user" else "assistant"
-                append("<|im_start|>").append(role).append("\n")
-                    .append(turn.content.takeLast(35)).append("<|im_end|>\n")
-            }
-            append("<|im_end|>\n<|im_start|>user\n")
-                .append(currentQuestion).append("<|im_end|>\n<|im_start|>assistant\n")
-        }
+        val memories = if (memoryPolicy.isEnabled()) personalMemory.latest(2) else emptyList()
+        return LocalChatTemplate.build(turns, memories)
     }
+
     private fun showLocalModelSettings() {
         val model = ggufStore.activeFile()
         val localToggle = CheckBox(this).apply {
