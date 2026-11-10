@@ -10,6 +10,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
@@ -17,6 +18,7 @@ import com.orion.assistant.core.GgufModelStore
 import com.orion.assistant.core.LlamaCppBridge
 import android.view.Gravity
 import android.view.View
+import android.view.WindowInsets
 import android.view.inputmethod.InputMethodManager
 import android.widget.*
 import org.json.JSONArray
@@ -95,13 +97,19 @@ class MainActivity : Activity() {
         // Android 15 impose l'edge-to-edge pour targetSdk 35.
         // On conserve un contenu lisible en appliquant les insets système au conteneur racine.
         root.setOnApplyWindowInsetsListener { view, insets ->
-            view.setPadding(
-                dp(14) + insets.systemWindowInsetLeft,
-                dp(10) + insets.systemWindowInsetTop,
-                dp(14) + insets.systemWindowInsetRight,
-                dp(10) + insets.systemWindowInsetBottom
-            )
-            insets.consumeSystemWindowInsets()
+            // Android 11+ exposes typed insets; keep the legacy path for minSdk 26.
+            // Returning the original insets avoids consuming them for child views.
+            val bars = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                insets.getInsets(WindowInsets.Type.systemBars())
+            } else {
+                null
+            }
+            val left = bars?.left ?: insets.systemWindowInsetLeft
+            val top = bars?.top ?: insets.systemWindowInsetTop
+            val right = bars?.right ?: insets.systemWindowInsetRight
+            val bottom = bars?.bottom ?: insets.systemWindowInsetBottom
+            view.setPadding(dp(14) + left, dp(10) + top, dp(14) + right, dp(10) + bottom)
+            insets
         }
 
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
