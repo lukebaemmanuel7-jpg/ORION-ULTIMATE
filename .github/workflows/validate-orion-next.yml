@@ -1,0 +1,43 @@
+name: Valider la source ORION Next (statique)
+
+on:
+  push:
+    branches: ["integration/orion-knowledge-response-1.13"]
+    paths:
+      - "orion-next-source/**"
+      - ".github/workflows/validate-orion-next.yml"
+  pull_request:
+    branches: ["integration/orion-knowledge-response-1.13"]
+    paths:
+      - "orion-next-source/**"
+      - ".github/workflows/validate-orion-next.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static-validation:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: orion-next-source
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Vérifier la syntaxe JavaScript
+        run: |
+          node --check app/src/main/assets/www/orion-ultimate.js
+          node --check app/src/main/assets/www/native-adapter.js
+          node --check app/src/main/assets/www/ui-customizer.js
+      - name: Tester le Studio UI
+        run: node scripts/test-ui-studio.js
+      - name: Vérifier les éléments de livraison
+        run: |
+          grep -q 'versionCode = 40' app/build.gradle.kts
+          grep -q 'versionName = "1.13.2"' app/build.gradle.kts
+          grep -q '1.13.2' app/src/main/assets/www/index.html
+          test -s docs/MASTER-ROADMAP-1.13.2.md
+          test -s docs/ARCHITECTURE-AUDIT-1.13.2.md
