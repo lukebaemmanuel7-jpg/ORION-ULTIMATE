@@ -17,7 +17,8 @@ object LocalChatTemplate {
 
     fun build(
         history: List<OrionAiClient.Turn>,
-        memories: List<String> = emptyList()
+        memories: List<String> = emptyList(),
+        retrievedContext: String? = null
     ): String {
         val currentIndex = history.indexOfLast { it.role == "user" }
         val current = history.getOrNull(currentIndex)
