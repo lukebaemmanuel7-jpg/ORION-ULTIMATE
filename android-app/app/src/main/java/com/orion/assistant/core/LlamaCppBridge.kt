@@ -14,13 +14,13 @@ class LlamaCppBridge private constructor() {
     private external fun nativeUnload()
     private external fun nativeLastError(): String
     private var loadedPath: String? = null
-    fun load(path: String, contextSize: Int = 512): Boolean = synchronized(runtimeLock) {
+    fun load(path: String, contextSize: Int = 384): Boolean = synchronized(runtimeLock) {
         if (!available) return@synchronized false
         val file = File(path).canonicalFile
         require(file.isFile && file.length() >= 8L) { "Fichier GGUF introuvable ou incomplet." }
         if (loadedPath == file.path) return@synchronized true
         nativeUnload()
-        val ok = nativeLoad(file.path, contextSize.coerceIn(384, 512))
+        val ok = nativeLoad(file.path, contextSize.coerceIn(320, 384))
         loadedPath = if (ok) file.path else null
         if (!ok) throw IllegalStateException(nativeLastError().ifBlank { "Le chargement GGUF a échoué sans diagnostic natif." })
         true
@@ -29,10 +29,10 @@ class LlamaCppBridge private constructor() {
         val current = loadedPath ?: return@synchronized false
         path == null || current == File(path).canonicalPath
     }
-    fun generate(prompt: String, maxTokens: Int = 96): String = synchronized(runtimeLock) {
+    fun generate(prompt: String, maxTokens: Int = 24): String = synchronized(runtimeLock) {
         check(available) { "Bibliothèque native ORION indisponible." }
         check(loadedPath != null) { "Aucun modèle GGUF n'est chargé." }
-        val result = nativeGenerate(prompt.take(3500), maxTokens.coerceIn(16, 64))
+        val result = nativeGenerate(prompt.take(1800), maxTokens.coerceIn(8, 32))
         if (result.startsWith("ERREUR ORION:")) throw IllegalStateException(result.removePrefix("ERREUR ORION:").trim())
         result.ifBlank { "Je n'ai pas pu produire de réponse." }
     }
