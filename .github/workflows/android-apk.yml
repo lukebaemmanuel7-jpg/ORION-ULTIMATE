@@ -71,8 +71,8 @@ jobs:
           test -f android-app/app/src/main/cpp/native-lib.cpp
           grep -q "showLocalModelSettings" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           grep -q "REQUEST_GGUF_IMPORT" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
-          grep -q "versionCode = 17" android-app/app/build.gradle.kts
-          grep -q 'versionName = "0.7.3"' android-app/app/build.gradle.kts
+          grep -q "versionCode = 18" android-app/app/build.gradle.kts
+          grep -q 'versionName = "0.7.4"' android-app/app/build.gradle.kts
 
       - name: Run local prompt regression tests
         run: gradle --no-daemon --stacktrace :android-app:app:testDebugUnitTest
@@ -92,7 +92,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-ULTIMATE-0.7.3-APK
+          name: ORION-ULTIMATE-0.7.4-APK
           path: android-app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
