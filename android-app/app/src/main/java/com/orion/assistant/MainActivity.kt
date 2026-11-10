@@ -325,7 +325,7 @@ class MainActivity : Activity() {
         )
         val saved = historySnapshot()
         if (saved.isEmpty()) addBubble("ORION", "Centre de commande prêt. Configure le moteur IA dans les réglages pour activer le raisonnement.")
-        else saved.takeLast(MAX_VISIBLE_MESSAGES).forEach { addBubble(if (it.role == "user") "VOUS" else "ORION", it.content) }
+        else saved.forEach { addBubble(if (it.role == "user") "VOUS" else "ORION", it.content) }
         if (voice) {
             input.requestFocus()
             startVoiceInput()
@@ -342,7 +342,6 @@ class MainActivity : Activity() {
         card.addView(text(who, 10f, cyan, true))
         card.addView(text(body, 14f).apply { setPadding(0, dp(5), 0, 0) })
         messages.addView(card, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(4), 0, dp(4)) })
-        while (messages.childCount > MAX_VISIBLE_MESSAGES) messages.removeViewAt(0)
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 
