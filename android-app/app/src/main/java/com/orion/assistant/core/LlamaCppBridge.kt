@@ -34,7 +34,8 @@ class LlamaCppBridge private constructor() {
         check(loadedPath != null) { "Aucun modèle GGUF n'est chargé." }
         val result = nativeGenerate(prompt.take(1800), maxTokens.coerceIn(8, 32))
         if (result.startsWith("ERREUR ORION:")) throw IllegalStateException(result.removePrefix("ERREUR ORION:").trim())
-        result.ifBlank { "Je n'ai pas pu produire de réponse." }
+        if (result.isBlank()) throw IllegalStateException("Le moteur local n'a produit aucun texte. Vérifie le modèle GGUF et réessaie.")
+        result
     }
     fun unload() = synchronized(runtimeLock) { if (available) nativeUnload(); loadedPath = null }
 }
