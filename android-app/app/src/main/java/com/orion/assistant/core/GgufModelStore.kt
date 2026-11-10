@@ -27,8 +27,9 @@ class GgufModelStore(private val context: Context) {
         }
         require(name.endsWith(".gguf", true)) { "Sélectionne un fichier .gguf." }
         require(declaredSize == null || declaredSize!! >= HEADER_SIZE) { "Le fichier GGUF annoncé est trop petit." }
-        require(dir.usableSpace > (declaredSize ?: 0L) + MIN_FREE_AFTER_IMPORT) {
-            "Espace insuffisant : garde au moins 384 Mo libres après import."
+        val maxImportBytes = minOf(MAX_MODEL_BYTES, dir.usableSpace - MIN_FREE_AFTER_IMPORT)
+        require(maxImportBytes >= HEADER_SIZE && (declaredSize == null || declaredSize!! <= maxImportBytes)) {
+            "Espace insuffisant ou modèle trop volumineux. Garde au moins 384 Mo libres après import."
         }
 
         val temp = File(dir, "model.importing")
@@ -48,6 +49,9 @@ class GgufModelStore(private val context: Context) {
                         if (count < 0) break
                         if (count == 0) continue
                         copied += count
+                        if (copied > maxImportBytes) {
+                            error("Le modèle dépasse la taille maximale autorisée ou l'espace disponible.")
+                        }
                         if (declaredSize != null && copied > declaredSize!!) {
                             error("Le fichier reçu dépasse la taille annoncée.")
                         }
@@ -119,6 +123,7 @@ class GgufModelStore(private val context: Context) {
     private companion object {
         const val HEADER_SIZE = 8L
         const val MIN_FREE_AFTER_IMPORT = 384L * 1024 * 1024
+        const val MAX_MODEL_BYTES = 2L * 1024 * 1024 * 1024
         const val COPY_BUFFER_SIZE = 1024 * 1024
     }
 }
