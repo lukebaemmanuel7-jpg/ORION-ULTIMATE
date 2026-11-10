@@ -65,7 +65,7 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         // Aucun cercle ni anneau ne doit entourer le robot.
         // Les effets orbitaux sont réservés au réacteur du plastron.
 
-        // Silhouette d'une armure autonome avancée : casque facetté, épaules,
+        // Silhouette d'Ultron : crâne allongé, casque facetté, épaules,
         // plastron segmenté et réacteur ORION. Illustration vectorielle légère.
         drawArmoredCore(canvas, cx, cy, radius, tick)
 
@@ -78,7 +78,7 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
     }
 
     /**
-     * Gardien humanoïde original inspiré de l'esthétique Ultron :
+     * Représentation stylisée d'Ultron (univers Avengers / Iron Man) :
      * métal argenté, visage mécanique angulaire et yeux rouges lumineux.
      */
     private fun drawArmoredCore(canvas: Canvas, cx: Float, cy: Float, r: Float, tick: Float) {
@@ -136,12 +136,15 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         // Cou articulé.
         shape(floatArrayOf(-.25f,.04f,-.20f,-.20f,.20f,-.20f,.25f,.04f,.15f,.30f,-.15f,.30f), darkMetal)
         line(-.19f,.06f,0f,.25f,light,2.2f)
+        line(-.42f,-.69f,-.12f,-.66f,light,2.2f)
+        line(.42f,-.69f,.12f,-.66f,light,2.2f)
         line(.19f,.06f,0f,.25f,light,2.2f)
 
-        // Crâne Ultron-esque : front métallique, tempes saillantes, mâchoire segmentée.
-        shape(floatArrayOf(-.50f,-.82f,-.34f,-1.04f,.34f,-1.04f,.50f,-.82f,.45f,-.35f,.31f,-.08f,0f,.12f,-.31f,-.08f,-.45f,-.35f), shadow, true, 4.2f)
-        shape(floatArrayOf(-.40f,-.80f,-.27f,-.94f,.27f,-.94f,.40f,-.80f,.36f,-.39f,.25f,-.15f,0f,.02f,-.25f,-.15f,-.36f,-.39f), silver, true, 2.1f)
-        shape(floatArrayOf(-.27f,-.91f,0f,-.98f,.27f,-.91f,.18f,-.70f,0f,-.65f,-.18f,-.70f), light)
+        // Tête inspirée d'Ultron : crâne haut et étroit, tempes saillantes, mâchoire segmentée.
+        shape(floatArrayOf(-.48f,-.83f,-.37f,-1.08f,-.20f,-1.16f,.20f,-1.16f,.37f,-1.08f,.48f,-.83f,.45f,-.35f,.31f,-.08f,0f,.12f,-.31f,-.08f,-.45f,-.35f), shadow, true, 4.2f)
+        shape(floatArrayOf(-.39f,-.82f,-.29f,-1.02f,-.16f,-1.09f,.16f,-1.09f,.29f,-1.02f,.39f,-.82f,.36f,-.39f,.25f,-.15f,0f,.02f,-.25f,-.15f,-.36f,-.39f), silver, true, 2.1f)
+        shape(floatArrayOf(-.24f,-1.02f,0f,-1.12f,.24f,-1.02f,.17f,-.83f,0f,-.78f,-.17f,-.83f), light)
+        line(0f,-1.06f,0f,-.82f,darkMetal,2.4f)
         shape(floatArrayOf(-.39f,-.72f,-.18f,-.62f,-.04f,-.58f,-.23f,-.47f,-.38f,-.51f), steel)
         shape(floatArrayOf(.39f,-.72f,.18f,-.62f,.04f,-.58f,.23f,-.47f,.38f,-.51f), steel)
 
@@ -149,13 +152,13 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         p.shader = RadialGradient(cx - .205f*r, cy - .57f*r, .16f*r,
             intArrayOf(0xFFFFE4E8.toInt(), red, 0x00FF1738), null, Shader.TileMode.CLAMP)
         p.style = Paint.Style.FILL
-        canvas.drawCircle(cx - .205f*r, cy - .57f*r, .16f*r, p)
+        canvas.drawOval(cx - .37f*r, cy - .625f*r, cx - .04f*r, cy - .49f*r, p)
         p.shader = RadialGradient(cx + .205f*r, cy - .57f*r, .16f*r,
             intArrayOf(0xFFFFE4E8.toInt(), red, 0x00FF1738), null, Shader.TileMode.CLAMP)
-        canvas.drawCircle(cx + .205f*r, cy - .57f*r, .16f*r, p)
+        canvas.drawOval(cx + .04f*r, cy - .625f*r, cx + .37f*r, cy - .49f*r, p)
         p.shader = null
-        shape(floatArrayOf(-.34f,-.59f,-.12f,-.55f,-.17f,-.48f,-.36f,-.53f), red)
-        shape(floatArrayOf(.34f,-.59f,.12f,-.55f,.17f,-.48f,.36f,-.53f), red)
+        shape(floatArrayOf(-.39f,-.64f,-.12f,-.59f,-.16f,-.53f,-.37f,-.57f), red)
+        shape(floatArrayOf(.39f,-.64f,.12f,-.59f,.16f,-.53f,.37f,-.57f), red)
 
         // Arête nasale, bouche mécanique et plaques de mâchoire.
         shape(floatArrayOf(-.10f,-.54f,0f,-.61f,.10f,-.54f,.07f,-.35f,0f,-.29f,-.07f,-.35f), light)
