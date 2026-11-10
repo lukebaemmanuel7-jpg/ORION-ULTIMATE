@@ -62,38 +62,13 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         canvas.drawRoundRect(bounds, 22f, 22f, p)
 
         val cx = w * .5f
-        val cy = h * .48f
-        val radius = min(w * .205f, h * .34f)
+        val cy = h * .49f
+        // Silhouette agrandie : davantage de place est accordée à l'armure.
+        val radius = min(w * .31f, h * .355f)
         val tick = (System.currentTimeMillis() % 12000L) / 12000f * 360f
 
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = 3.2f
-        p.color = 0xAA38BFEA.toInt()
-        canvas.drawCircle(cx, cy, radius * 1.62f, p)
-        p.color = cyan
-        p.strokeWidth = 3.6f
-        bounds.set(cx - radius * 1.48f, cy - radius * 1.48f, cx + radius * 1.48f, cy + radius * 1.48f)
-        canvas.drawArc(bounds, tick, if (reactorMode) 265f else 205f, false, p)
-        p.strokeWidth = 2.4f
-        bounds.set(cx - radius * 1.27f, cy - radius * 1.27f, cx + radius * 1.27f, cy + radius * 1.27f)
-        canvas.drawArc(bounds, 180f - tick * .65f, if (reactorMode) 245f else 285f, false, p)
-
-        if (reactorMode) {
-            p.color = 0xAA38E8D0.toInt()
-            p.strokeWidth = 3.2f
-            canvas.drawCircle(cx, cy, radius * 1.08f, p)
-            canvas.drawCircle(cx, cy, radius * .91f, p)
-        } else {
-            p.color = 0x884ABFEA.toInt()
-            p.strokeWidth = 2.2f
-            for (i in 0..7) {
-                val a = Math.toRadians((i * 45f + tick).toDouble())
-                val r1 = radius * 1.35f
-                val r2 = radius * 1.52f
-                canvas.drawLine(cx + kotlin.math.cos(a).toFloat() * r1, cy + kotlin.math.sin(a).toFloat() * r1,
-                    cx + kotlin.math.cos(a).toFloat() * r2, cy + kotlin.math.sin(a).toFloat() * r2, p)
-            }
-        }
+        // Aucun cercle ni anneau ne doit entourer le robot.
+        // Les effets orbitaux sont réservés au réacteur du plastron.
 
         // Silhouette d'une armure autonome avancée : casque facetté, épaules,
         // plastron segmenté et réacteur ORION. Illustration vectorielle légère.
@@ -137,17 +112,25 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         path(floatArrayOf(1.12f,.66f, .92f,.24f, .63f,.15f, .48f,.43f, .62f,1.20f, 1.02f,1.12f), dark, true, 3.6f)
         path(floatArrayOf(-1.02f,.58f, -.88f,.29f, -.63f,.25f, -.52f,.52f, -.76f,.77f), armor)
         path(floatArrayOf(1.02f,.58f, .88f,.29f, .63f,.25f, .52f,.52f, .76f,.77f), armor)
-        line(-.94f,.48f,-.69f,.37f,edge,3.6f)
-        line(.94f,.48f,.69f,.37f,edge,3.6f)
+        line(-.94f,.48f,-.69f,.37f,highlight,4.8f)
+        line(.94f,.48f,.69f,.37f,highlight,4.8f)
+        line(-.91f,.60f,-.78f,.72f,edge,2.8f)
+        line(.91f,.60f,.78f,.72f,edge,2.8f)
+        line(-.82f,.34f,-.72f,.29f,highlight,2.2f)
+        line(.82f,.34f,.72f,.29f,highlight,2.2f)
 
         // Plastron principal et plaques pectorales.
         path(floatArrayOf(-.72f,.54f, -.48f,.34f, 0f,.27f, .48f,.34f, .72f,.54f, .57f,1.34f, 0f,1.48f, -.57f,1.34f), dark, true, 3.8f)
         path(floatArrayOf(-.62f,.59f, -.37f,.43f, -.13f,.53f, -.22f,.94f, -.53f,1.13f), armor, true, 2.2f)
         path(floatArrayOf(.62f,.59f, .37f,.43f, .13f,.53f, .22f,.94f, .53f,1.13f), armor, true, 2.2f)
-        line(-.46f,.62f,-.29f,.78f,edge,2.8f)
-        line(.46f,.62f,.29f,.78f,edge,2.8f)
-        line(-.42f,1.13f,-.18f,1.25f,edge,2.4f)
-        line(.42f,1.13f,.18f,1.25f,edge,2.4f)
+        line(-.46f,.62f,-.29f,.78f,highlight,3.8f)
+        line(.46f,.62f,.29f,.78f,highlight,3.8f)
+        line(-.42f,1.13f,-.18f,1.25f,highlight,3.2f)
+        line(.42f,1.13f,.18f,1.25f,highlight,3.2f)
+        line(-.57f,.88f,-.39f,1.02f,edge,2.6f)
+        line(.57f,.88f,.39f,1.02f,edge,2.6f)
+        line(-.30f,.48f,-.22f,.59f,highlight,2.0f)
+        line(.30f,.48f,.22f,.59f,highlight,2.0f)
 
         // Cou et casque angulaire.
         path(floatArrayOf(-.27f,.10f, -.24f,-.18f, .24f,-.18f, .27f,.10f, .16f,.31f, -.16f,.31f), dark, true, 3.2f)
@@ -156,60 +139,54 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         path(floatArrayOf(-.31f,-.47f, -.14f,-.42f, -.04f,-.35f, -.20f,-.29f, -.35f,-.34f), highlight)
         path(floatArrayOf(.31f,-.47f, .14f,-.42f, .04f,-.35f, .20f,-.29f, .35f,-.34f), highlight)
         path(floatArrayOf(-.18f,-.17f, 0f,-.10f, .18f,-.17f, .13f,.00f, 0f,.07f, -.13f,.00f), dark, true, 1.2f)
-        line(-.14f,.03f,.14f,.03f,edge,2.2f)
+        line(-.14f,.03f,.14f,.03f,highlight,3.0f)
+        line(-.39f,-.67f,-.30f,-.57f,edge,2.8f)
+        line(.39f,-.67f,.30f,-.57f,edge,2.8f)
+        line(-.27f,-.84f,-.17f,-.88f,highlight,2.4f)
+        line(.27f,-.84f,.17f,-.88f,highlight,2.4f)
 
-        // Noyau énergétique ORION : halo, lignes de flux et points orbitaux.
+        // Réacteur d'origine : noyau circulaire net, sans cage ni décoration
+        // superposée. Seuls des motifs lumineux orbitent autour de son contour.
         val coreY = cy + .78f*r
-        p.shader = RadialGradient(cx, coreY, .78f*r,
-            intArrayOf(0x6638DFFF, 0x3338DFFF, 0x003078D8),
-            null, Shader.TileMode.CLAMP)
-        p.style = Paint.Style.FILL
-        canvas.drawCircle(cx, coreY, .78f*r, p)
-        p.shader = null
-        p.style = Paint.Style.STROKE
-        p.color = 0xAA8CEEFF.toInt()
-        p.strokeWidth = 2.2f
-        canvas.drawCircle(cx, coreY, .66f*r, p)
-        p.color = cyan
-        p.strokeWidth = 3.2f
-        canvas.drawArc(RectF(cx - .58f*r, coreY - .58f*r, cx + .58f*r, coreY + .58f*r), 205f, 135f, false, p)
-        canvas.drawArc(RectF(cx - .58f*r, coreY - .58f*r, cx + .58f*r, coreY + .58f*r), 25f, 135f, false, p)
-        // Huit nervures lumineuses convergent vers le réacteur.
-        p.strokeWidth = 2.4f
-        p.color = 0xCC62DFFF.toInt()
-        for (i in 0 until 8) {
-            val a = Math.toRadians(i * 45.0)
-            val sx = cx + kotlin.math.cos(a).toFloat() * .68f*r
-            val sy = coreY + kotlin.math.sin(a).toFloat() * .68f*r
-            val ex = cx + kotlin.math.cos(a).toFloat() * .42f*r
-            val ey = coreY + kotlin.math.sin(a).toFloat() * .42f*r
-            canvas.drawLine(sx, sy, ex, ey, p)
-            p.style = Paint.Style.FILL
-            canvas.drawCircle(sx, sy, .035f*r, p)
-            p.style = Paint.Style.STROKE
-        }
-        p.shader = RadialGradient(cx, coreY, .34f*r,
+        val coreRadius = .30f*r
+        p.shader = RadialGradient(cx, coreY, coreRadius * 1.45f,
             intArrayOf(0xFFFFFFFF.toInt(), 0xFFB7F7FF.toInt(), cyan, 0x003078D8),
             null, Shader.TileMode.CLAMP)
         p.style = Paint.Style.FILL
-        canvas.drawCircle(cx, cy + .78f*r, .31f*r, p)
+        canvas.drawCircle(cx, coreY, coreRadius * 1.45f, p)
         p.shader = null
         p.style = Paint.Style.STROKE
-        p.color = highlight; p.strokeWidth = 3.4f
-        canvas.drawCircle(cx, cy + .78f*r, .28f*r, p)
-        p.color = cyan; p.strokeWidth = 4.4f
-        canvas.drawCircle(cx, cy + .78f*r, .36f*r, p)
-        p.color = 0xAAFFFFFF.toInt(); p.strokeWidth = 2.2f
-        bounds.set(cx - .43f*r, cy + .35f*r, cx + .43f*r, cy + 1.21f*r)
-        canvas.drawArc(bounds, 205f, 250f, false, p)
+        p.color = highlight
+        p.strokeWidth = 3.6f
+        canvas.drawCircle(cx, coreY, coreRadius, p)
+        p.color = cyan
+        p.strokeWidth = 2.4f
+        canvas.drawCircle(cx, coreY, coreRadius * .78f, p)
         p.style = Paint.Style.FILL
-        p.color = 0xFF031126.toInt()
-        p.textAlign = Paint.Align.CENTER
-        p.typeface = Typeface.create("sans-serif", Typeface.BOLD)
-        p.textSize = .115f*r
-        canvas.drawText("ORION", cx, cy + .82f*r, p)
-        p.textSize = .075f*r
-        canvas.drawText("CORE", cx, cy + .96f*r, p)
+        p.color = 0xFFFFFFFF.toInt()
+        canvas.drawCircle(cx, coreY, coreRadius * .42f, p)
+
+        // Segments et points lumineux en orbite, sans toucher au noyau central.
+        p.style = Paint.Style.STROKE
+        p.strokeCap = Paint.Cap.ROUND
+        p.strokeWidth = 3.0f
+        p.color = 0xEE62DFFF.toInt()
+        val orbitRadius = coreRadius * 1.72f
+        val orbitBounds = RectF(
+            cx - orbitRadius, coreY - orbitRadius,
+            cx + orbitRadius, coreY + orbitRadius
+        )
+        for (i in 0 until 4) {
+            val angle = Math.toRadians((tick + i * 90f).toDouble())
+            p.style = Paint.Style.STROKE
+            p.color = 0xEE62DFFF.toInt()
+            canvas.drawArc(orbitBounds, tick + i * 90f - 13f, 26f, false, p)
+            p.style = Paint.Style.FILL
+            p.color = 0xFFFFFFFF.toInt()
+            val px = cx + kotlin.math.cos(angle).toFloat() * orbitRadius
+            val py = coreY + kotlin.math.sin(angle).toFloat() * orbitRadius
+            canvas.drawCircle(px, py, .035f*r, p)
+        }
         p.shader = null
         p.style = Paint.Style.FILL
     }
