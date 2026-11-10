@@ -140,7 +140,7 @@ class MainActivity : Activity() {
         }
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(5), dp(3), dp(5), dp(7)) }
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        brand.addView(text("◉ ORION", 25f, Color.WHITE, true))
+        brand.addView(text("✧  ORION", 25f, Color.WHITE, true))
         brand.addView(text("ASSISTANT PERSONNEL IA  •  ULTIMATE", 9f, cyan, true))
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         val clock = android.widget.TextClock(this).apply {
@@ -148,11 +148,11 @@ class MainActivity : Activity() {
         }
         header.addView(clock, LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(4), 0, dp(8), 0) })
         val messagesButton = Button(this).apply {
-            text = "☰"; contentDescription = "Ouvrir les messages"; setTextColor(cyan)
+            text = "▤"; contentDescription = "Ouvrir les messages"; setTextColor(cyan)
             background = panel(); setOnClickListener { showConversationDialog(false) }
         }
         header.addView(messagesButton, LinearLayout.LayoutParams(dp(48), dp(44)).apply { setMargins(0, 0, dp(5), 0) })
-        val settings = Button(this).apply { text = "⚙"; setTextColor(cyan); background = panel(); setOnClickListener { showAiSettings() } }
+        val settings = Button(this).apply { text = "⚙"; contentDescription = "Réglages ORION"; setTextColor(cyan); background = panel(); setOnClickListener { showAiSettings() } }
         header.addView(settings, LinearLayout.LayoutParams(dp(48), dp(44)))
         root.addView(header)
 
@@ -168,7 +168,7 @@ class MainActivity : Activity() {
         status = text("● INITIALISATION DU CENTRE ORION", 10f, Color.rgb(255, 195, 90), true)
         status.setPadding(dp(8), dp(7), dp(8), dp(7)); status.background = panel()
         content.addView(status)
-        content.addView(text("NAVIGATION", 11f, cyan, true).apply { setPadding(dp(3), dp(12), 0, dp(4)) })
+        content.addView(text("⌖  NAVIGATION", 11f, cyan, true).apply { setPadding(dp(3), dp(12), 0, dp(4)) })
         val navScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         quickButton(nav, "ACCUEIL") { pageScroll.smoothScrollTo(0, 0) }
@@ -179,17 +179,17 @@ class MainActivity : Activity() {
         quickButton(nav, "RÉGLAGES IA") { showAiSettings() }
         navScroll.addView(nav); content.addView(navScroll)
 
-        content.addView(text("ACTIONS RAPIDES", 11f, cyan, true).apply { setPadding(dp(3), dp(9), 0, dp(4)) })
+        content.addView(text("✦  ACTIONS RAPIDES", 11f, cyan, true).apply { setPadding(dp(3), dp(9), 0, dp(4)) })
         val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actionCard(row1, "MESSAGES", "Historique des échanges", "☰") { showConversationDialog(false) }
-        actionCard(row1, "MÉMOIRE", "Souvenirs locaux", "⌘") { showMemory() }
+        actionCard(row1, "MESSAGES", "Historique des échanges", "▤") { showConversationDialog(false) }
+        actionCard(row1, "MÉMOIRE", "Souvenirs locaux", "◉") { showMemory() }
         content.addView(row1)
         val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actionCard(row2, "MODE IA LOCAL", "Gestion du modèle GGUF", "✧") { showLocalModelSettings() }
+        actionCard(row2, "MODE IA LOCAL", "Gestion du modèle GGUF", "▧") { showLocalModelSettings() }
         actionCard(row2, "CONNEXIONS", "Réglages Wi-Fi", "⌁") { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
         content.addView(row2)
 
-        content.addView(text("ÉTAT DU SYSTÈME", 11f, cyan, true).apply { setPadding(dp(3), dp(10), 0, dp(4)) })
+        content.addView(text("▣  ÉTAT DU SYSTÈME", 11f, cyan, true).apply { setPadding(dp(3), dp(10), 0, dp(4)) })
         val metrics = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val info = ActivityManager.MemoryInfo()
         (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
@@ -203,14 +203,17 @@ class MainActivity : Activity() {
         metricCard(metrics, "CPU", "▦", "—", "Mesure non exposée")
         content.addView(metrics)
 
-        content.addView(text("STATUT DU MOTEUR IA", 11f, cyan, true).apply { setPadding(dp(3), dp(10), 0, dp(4)) })
+        content.addView(text("◈  STATUT DU MOTEUR IA", 11f, cyan, true).apply { setPadding(dp(3), dp(10), 0, dp(4)) })
         val engineCard = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(10), dp(12), dp(10)); background = panel() }
         val model = ggufStore.activeFile()
         val localMode = prefs.getString("ai_mode", "ONLINE") == "LOCAL"
         val engineReady = if (localMode) model != null && LlamaCppBridge.available && LlamaCppBridge.shared.isLoaded(model.absolutePath)
             else SecretStore.get(this).isNotBlank() && !prefs.getString("ai_endpoint", DEFAULT_AI_ENDPOINT).isNullOrBlank()
-        engineCard.addView(text(if (engineReady) "● CONFIGURATION DISPONIBLE" else "○ CONFIGURATION À TERMINER", 13f,
+        val engineHeading = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        engineHeading.addView(text("◈", 22f, cyan, true), LinearLayout.LayoutParams(dp(34), -2))
+        engineHeading.addView(text(if (engineReady) "CONFIGURATION DISPONIBLE" else "CONFIGURATION À TERMINER", 13f,
             if (engineReady) Color.rgb(47, 220, 77) else Color.rgb(255, 195, 90), true))
+        engineCard.addView(engineHeading)
         engineCard.addView(text(if (localMode) (model?.name ?: "Aucun modèle GGUF importé")
             else if (engineReady) "Connexion configurée ; disponibilité distante à vérifier lors d'une requête."
             else "Ajoute une clé API dans les réglages ou configure un modèle local.",
@@ -252,8 +255,18 @@ class MainActivity : Activity() {
     }
 
     private fun quickButton(parent: LinearLayout, label: String, action: () -> Unit) {
+        val icon = when (label) {
+            "ACCUEIL" -> "⌂"
+            "MESSAGES" -> "▤"
+            "MÉMOIRE" -> "◉"
+            "CONNAISSANCES" -> "▥"
+            "INTERFACE" -> "▦"
+            "RÉGLAGES IA" -> "◈"
+            else -> "✧"
+        }
         val button = Button(this).apply {
-            text = label; textSize = 9f; isAllCaps = false; setTextColor(cyan); background = panel()
+            text = "$icon  $label"; textSize = 9f; isAllCaps = false; setTextColor(cyan); background = panel()
+            contentDescription = label
             setOnClickListener { action() }
         }
         parent.addView(button, LinearLayout.LayoutParams(dp(112), dp(42)).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
