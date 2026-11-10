@@ -15,9 +15,11 @@ static bool backend_ready=false;
 static std::string last_error;
 static void release_model(){ if(sampler){llama_sampler_free(sampler);sampler=nullptr;} if(ctx){llama_free(ctx);ctx=nullptr;} if(model){llama_model_free(model);model=nullptr;} }
 extern "C" JNIEXPORT jboolean JNICALL Java_com_orion_assistant_core_LlamaCppBridge_nativeLoad(JNIEnv *env,jobject,jstring jpath,jint contextSize){
- last_error.clear();
- const char *path=env->GetStringUTFChars(jpath,nullptr); if(!path){last_error="Impossible de lire le chemin du modèle.";return JNI_FALSE;}
+ const char *path=env->GetStringUTFChars(jpath,nullptr);
  std::lock_guard<std::mutex> guard(lock_runtime);
+ // Toutes les lectures/écritures de last_error et l'état du modèle partagent le même verrou.
+ last_error.clear();
+ if(!path){last_error="Impossible de lire le chemin du modèle.";return JNI_FALSE;}
  try {
   if(!backend_ready){llama_backend_init();backend_ready=true;}
   release_model(); auto mp=llama_model_default_params(); mp.use_mmap=true;
@@ -29,7 +31,10 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_orion_assistant_core_LlamaCppBrid
   return JNI_TRUE;
  } catch(...) { if(path)env->ReleaseStringUTFChars(jpath,path); last_error="Erreur native inattendue pendant le chargement GGUF."; release_model(); LOGE("GGUF load failed"); return JNI_FALSE; }
 }
-extern "C" JNIEXPORT jstring JNICALL Java_com_orion_assistant_core_LlamaCppBridge_nativeLastError(JNIEnv *env,jobject){return env->NewStringUTF(last_error.c_str());}
+extern "C" JNIEXPORT jstring JNICALL Java_com_orion_assistant_core_LlamaCppBridge_nativeLastError(JNIEnv *env,jobject){
+ std::lock_guard<std::mutex> guard(lock_runtime);
+ return env->NewStringUTF(last_error.c_str());
+}
 extern "C" JNIEXPORT jstring JNICALL Java_com_orion_assistant_core_LlamaCppBridge_nativeGenerate(JNIEnv *env,jobject,jstring jprompt,jint maxTokens){
  const char *raw=env->GetStringUTFChars(jprompt,nullptr);
  if(!raw)return env->NewStringUTF("Prompt indisponible.");
