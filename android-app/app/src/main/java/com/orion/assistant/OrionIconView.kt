@@ -111,6 +111,33 @@ class OrionIconView(
                 canvas.drawOval(RectF(3f,12f,29f,20f),paint)
                 canvas.drawOval(RectF(12f,3f,20f,29f),paint)
             }
+            "phone" -> {
+                val handset = Path().apply {
+                    moveTo(9f,5f); cubicTo(6f,5f,5f,8f,6f,11f)
+                    cubicTo(8f,20f,12f,24f,21f,26f); cubicTo(24f,27f,27f,25f,27f,22f)
+                    lineTo(21f,18f); lineTo(18f,21f); cubicTo(14f,19f,12f,17f,11f,13f)
+                    lineTo(14f,10f); close()
+                }
+                canvas.drawPath(handset, paint)
+            }
+            "tasks" -> {
+                for (y in listOf(9f,16f,23f)) {
+                    canvas.drawRoundRect(4f,y-3f,10f,y+3f,1f,1f,paint)
+                    canvas.drawLine(14f,y,28f,y,paint)
+                }
+                canvas.drawLine(5f,9f,7f,11f,paint); canvas.drawLine(7f,11f,10f,7f,paint)
+            }
+            "info" -> {
+                canvas.drawCircle(16f,16f,12f,paint)
+                canvas.drawCircle(16f,9f,1f,paint)
+                canvas.drawLine(16f,14f,16f,23f,paint)
+            }
+            "exit" -> {
+                canvas.drawRoundRect(4f,5f,19f,27f,2f,2f,paint)
+                canvas.drawLine(13f,16f,29f,16f,paint)
+                canvas.drawLine(23f,10f,29f,16f,paint)
+                canvas.drawLine(23f,22f,29f,16f,paint)
+            }
             "mic" -> {
                 canvas.drawRoundRect(12f,4f,20f,20f,4f,4f,paint)
                 canvas.drawArc(RectF(7f,10f,25f,27f),0f,180f,false,paint)
