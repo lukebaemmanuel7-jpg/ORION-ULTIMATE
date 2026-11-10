@@ -27,3 +27,7 @@ Détection de domaines par mots entiers ; préférences de profondeur et appella
 
 ## Non réalisé
 Portage complet de la staging vers l'application historique, build APK/NDK, essai Infinix X6725/Android 15, mot de réveil permanent, audit de sécurité indépendant.
+
+
+## Correctifs de fiabilité du profil conversationnel
+Le motif de frontière de mot utilise désormais les classes Unicode regex correctement échappées dans la chaîne Kotlin. La décoration hors ligne insère de vrais sauts de ligne. Les tests ciblent explicitement les accents, apostrophes typographiques, faux positifs et formatage. La validation locale isolée passe avec 14 assertions ; cela ne remplace pas le build Android complet.
