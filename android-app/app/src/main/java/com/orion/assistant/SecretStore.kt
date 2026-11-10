@@ -42,8 +42,13 @@ object SecretStore {
             // One-time migration from the prototype's plaintext preference.
             val legacy = prefs.getString(LEGACY, null).orEmpty()
             if (legacy.isNotBlank()) {
-                put(context, legacy)
-                return legacy
+                return try {
+                    put(context, legacy)
+                    legacy
+                } catch (_: Exception) {
+                    // Keep the legacy value untouched if Keystore migration is unavailable.
+                    ""
+                }
             }
             return ""
         }
