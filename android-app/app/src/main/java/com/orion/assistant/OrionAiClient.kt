@@ -3,42 +3,62 @@ package com.orion.assistant
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
+import javax.net.ssl.HttpsURLConnection
 
 object OrionAiClient {
     data class Turn(val role: String, val content: String)
     data class Result(val answer: String, val action: JSONObject?)
 
+    private const val MAX_RESPONSE_BYTES = 1_048_576
+
     fun respond(endpoint: String, model: String, apiKey: String, turns: List<Turn>): Result {
-        require(endpoint.startsWith("https://")) {
-            "Utilise une adresse HTTPS sécurisée pour le moteur IA."
+        val uri = try { URI(endpoint.trim()) } catch (_: Exception) {
+            throw IllegalArgumentException("Adresse du moteur IA invalide.")
         }
-        val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+        require(uri.scheme.equals("https", ignoreCase = true) &&
+            !uri.host.isNullOrBlank() && uri.rawUserInfo == null &&
+            uri.rawFragment == null && (uri.port == -1 || uri.port in 1..65535)) {
+            "Utilise une adresse HTTPS valide, sans identifiants intégrés ni fragment."
+        }
+        require(model.isNotBlank() && model.length <= 160) { "Nom de modèle invalide." }
+
+        val connection = (URL(uri.toASCIIString()).openConnection() as? HttpsURLConnection)
+            ?: throw IllegalArgumentException("Le moteur IA doit utiliser une connexion HTTPS.")
+        connection.apply {
             requestMethod = "POST"
             connectTimeout = 20000
             readTimeout = 90000
             doOutput = true
-            setRequestProperty("Content-Type", "application/json")
-            if (apiKey.isNotBlank()) setRequestProperty("Authorization", "Bearer $apiKey")
+            useCaches = false
+            instanceFollowRedirects = false
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("Accept", "application/json")
+            if (apiKey.isNotBlank()) setRequestProperty("Authorization", "Bearer ${apiKey.take(4096)}")
         }
         try {
             val messages = JSONArray()
             messages.put(JSONObject().put("role", "system").put("content", SYSTEM_PROMPT))
-            turns.forEach { messages.put(JSONObject().put("role", it.role).put("content", it.content)) }
+            turns.takeLast(60).forEach {
+                if (it.role == "user" || it.role == "assistant") {
+                    messages.put(JSONObject().put("role", it.role).put("content", it.content.take(8000)))
+                }
+            }
             val body = JSONObject().put("model", model).put("messages", messages)
                 .put("store", false)
                 .put("response_format", JSONObject().put("type", "json_object"))
-            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                .toString().toByteArray(Charsets.UTF_8)
+            connection.setFixedLengthStreamingMode(body.size)
+            connection.outputStream.use { it.write(body) }
             val code = connection.responseCode
-            val raw = if (code in 200..299) {
-                connection.inputStream.bufferedReader().use { it.readText() }
-            } else {
-                connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            }
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val raw = stream?.use { readLimited(it) }.orEmpty()
             if (code !in 200..299) {
                 val detail = raw.replace(Regex("\\s+"), " ").take(220)
                 throw IllegalStateException(
-                    if (detail.isBlank()) "Erreur HTTP $code : le serveur n'a fourni aucun détail."
+                    if (code in 300..399) "Le serveur a demandé une redirection. Vérifie l'adresse HTTPS configurée."
+                    else if (detail.isBlank()) "Erreur HTTP $code : le serveur n'a fourni aucun détail."
                     else "Erreur HTTP $code : $detail"
                 )
             }
@@ -49,7 +69,25 @@ object OrionAiClient {
                 throw IllegalStateException("La réponse du moteur IA est vide ou dans un format inattendu.")
             }
             return parse(content)
-        } finally { connection.disconnect() }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun readLimited(input: java.io.InputStream): String {
+        val output = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        var total = 0
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            total += count
+            if (total > MAX_RESPONSE_BYTES) {
+                throw IllegalStateException("La réponse du moteur IA dépasse la limite réseau autorisée (1 Mio).")
+            }
+            output.write(buffer, 0, count)
+        }
+        return output.toString("UTF-8")
     }
 
     private fun parse(content: String): Result {
@@ -64,22 +102,15 @@ object OrionAiClient {
             if (answer.length > 12000) {
                 throw IllegalStateException("La réponse du moteur IA dépasse la taille autorisée.")
             }
-
-            // Liste blanche stricte : une réponse du modèle ne peut pas inventer
-            // de nouvelles catégories d'actions Android.
             val rawAction = json.optJSONObject("action")
             val safeAction = when (rawAction?.optString("type")) {
                 "open_app" -> {
                     val app = rawAction.optString("app").trim()
-                    if (app.isNotBlank() && app.length <= 80) {
-                        JSONObject().put("type", "open_app").put("app", app)
-                    } else null
+                    if (app.isNotBlank() && app.length <= 80) JSONObject().put("type", "open_app").put("app", app) else null
                 }
                 "open_settings" -> {
                     val target = rawAction.optString("target")
-                    if (target in setOf("wifi", "bluetooth", "system")) {
-                        JSONObject().put("type", "open_settings").put("target", target)
-                    } else null
+                    if (target in setOf("wifi", "bluetooth", "system")) JSONObject().put("type", "open_settings").put("target", target) else null
                 }
                 else -> null
             }
@@ -87,13 +118,8 @@ object OrionAiClient {
         } catch (e: IllegalStateException) {
             throw e
         } catch (_: Exception) {
-            // Certains endpoints compatibles renvoient du texte brut malgré
-            // response_format. Le texte reste affichable, mais aucune action
-            // n'est jamais exécutée depuis une réponse non structurée.
             val fallback = cleaned.take(12000)
-            if (fallback.isBlank()) {
-                throw IllegalStateException("La réponse du moteur IA est vide ou invalide.")
-            }
+            if (fallback.isBlank()) throw IllegalStateException("La réponse du moteur IA est vide ou invalide.")
             Result(fallback, null)
         }
     }
