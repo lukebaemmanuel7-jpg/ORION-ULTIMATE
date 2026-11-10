@@ -1,0 +1,114 @@
+package com.orion.assistant.core
+
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import org.json.JSONObject
+import java.io.File
+import java.text.Normalizer
+import kotlin.math.ln
+
+/**
+ * Lightweight offline BM25 index inspired by Jarvis Android.
+ * Supports user-selected TXT, Markdown and JSONL files in private app storage.
+ */
+class LocalKnowledgeBase(private val context: Context) {
+    data class Passage(val source: String, val text: String, val tokens: List<String>)
+
+    private val directory = File(context.filesDir, "knowledge").apply { mkdirs() }
+    private var passages: List<Passage> = emptyList()
+    private var documentFrequency: Map<String, Int> = emptyMap()
+    private var averageLength = 1.0
+
+    fun import(uri: Uri): File {
+        var displayName = "knowledge.txt"
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) displayName = it.getString(0) ?: displayName
+        }
+        val safeName = displayName.substringAfterLast('/').substringAfterLast('\\')
+            .replace(Regex("[^\\p{L}\\p{N}._-]"), "_").take(80)
+        val extension = safeName.substringAfterLast('.', "").lowercase()
+        require(extension in setOf("txt", "md", "jsonl")) { "Formats acceptés : TXT, MD et JSONL." }
+        val target = File(directory, safeName)
+        val temp = File(directory, safeName + ".importing")
+        val input = context.contentResolver.openInputStream(uri) ?: error("Document illisible.")
+        input.use { src -> temp.outputStream().buffered().use { dst -> src.copyTo(dst) } }
+        require(temp.length() in 1..(20L * 1024 * 1024)) { "Le document est vide ou dépasse 20 Mo." }
+        require(temp.renameTo(target)) { temp.delete(); "Impossible d'enregistrer le document." }
+        rebuild()
+        return target
+    }
+
+    fun countSources(): Int = directory.listFiles()?.count { it.isFile && it.extension.lowercase() in setOf("txt", "md", "jsonl") } ?: 0
+
+    fun rebuild() {
+        val loaded = ArrayList<Passage>()
+        directory.listFiles()?.filter { it.isFile }?.sortedBy { it.name }?.forEach { file ->
+            when (file.extension.lowercase()) {
+                "txt", "md" -> file.readText(Charsets.UTF_8).let { loaded += splitIntoPassages(file.name, it) }
+                "jsonl" -> file.forEachLine(Charsets.UTF_8) { line ->
+                    val value = runCatching {
+                        val obj = JSONObject(line)
+                        listOf("text", "content", "body", "passage")
+                            .firstNotNullOfOrNull { key -> obj.optString(key).takeIf(String::isNotBlank) }
+                    }.getOrNull() ?: line.takeIf { it.isNotBlank() }
+                    if (!value.isNullOrBlank()) loaded += splitIntoPassages(file.name, value)
+                }
+            }
+        }
+        passages = loaded
+        val df = HashMap<String, Int>()
+        passages.forEach { passage -> passage.tokens.toSet().forEach { term -> df[term] = (df[term] ?: 0) + 1 } }
+        documentFrequency = df
+        averageLength = passages.map { it.tokens.size }.average().takeIf { it.isFinite() && it > 0 } ?: 1.0
+    }
+
+    fun retrieve(query: String, limit: Int = 3): List<Passage> {
+        if (passages.isEmpty()) rebuild()
+        val terms = tokenize(query).distinct()
+        if (terms.isEmpty()) return emptyList()
+        val n = passages.size.toDouble()
+        val k1 = 1.5
+        val b = 0.75
+        return passages.map { passage ->
+            val tf = passage.tokens.groupingBy { it }.eachCount()
+            var score = 0.0
+            terms.forEach { term ->
+                val frequency = tf[term] ?: 0
+                if (frequency > 0) {
+                    val df = (documentFrequency[term] ?: 0).toDouble()
+                    val idf = ln(1.0 + (n - df + 0.5) / (df + 0.5))
+                    val denominator = frequency + k1 * (1.0 - b + b * passage.tokens.size / averageLength)
+                    score += idf * frequency * (k1 + 1.0) / denominator
+                }
+            }
+            passage to score
+        }.filter { it.second > 0.0 }
+            .sortedByDescending { it.second }
+            .take(limit.coerceIn(1, 5))
+            .map { it.first }
+    }
+
+    private fun splitIntoPassages(source: String, raw: String): List<Passage> {
+        val out = ArrayList<Passage>()
+        raw.split(Regex("\\n\\s*\\n")).map(String::trim).filter { it.length >= 30 }.forEach { paragraph ->
+            var start = 0
+            while (start < paragraph.length) {
+                val end = (start + 700).coerceAtMost(paragraph.length)
+                val piece = paragraph.substring(start, end).trim()
+                val terms = tokenize(piece)
+                if (terms.isNotEmpty()) out += Passage(source, piece, terms)
+                if (end == paragraph.length) break
+                start = (end - 70).coerceAtLeast(start + 1)
+            }
+        }
+        return out
+    }
+
+    private fun tokenize(value: String): List<String> {
+        val normalized = Normalizer.normalize(value.lowercase(), Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+        return Regex("[\\p{L}\\p{N}]+").findAll(normalized)
+            .map { it.value }.filter { it.length >= 2 }.toList()
+    }
+}
