@@ -44,6 +44,8 @@ class MainActivity : Activity() {
         synchronized(historyLock) { history += turn }
     }
     private var speech: TextToSpeech? = null
+    @Volatile private var speechReady = false
+    @Volatile private var pendingSpeech: String? = null
     private var requestInProgress = false
     private val ggufStore by lazy { GgufModelStore(this) }
     private val knowledgeBase by lazy { com.orion.assistant.core.LocalKnowledgeBase(this) }
@@ -77,7 +79,20 @@ class MainActivity : Activity() {
         loadHistory()
         speech = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) {
-                speech?.language = Locale.FRENCH
+                val engine = speech
+                val languageResult = engine?.setLanguage(Locale.FRENCH) ?: TextToSpeech.ERROR
+                speechReady = languageResult != TextToSpeech.ERROR &&
+                    languageResult != TextToSpeech.LANG_MISSING_DATA &&
+                    languageResult != TextToSpeech.LANG_NOT_SUPPORTED
+                if (speechReady) {
+                    val queued = pendingSpeech
+                    pendingSpeech = null
+                    if (!queued.isNullOrBlank()) {
+                        engine?.speak(queued.take(3500), TextToSpeech.QUEUE_FLUSH, null, "orion-response")
+                    }
+                }
+            } else {
+                speechReady = false
             }
         }
         buildHome()
@@ -771,8 +786,15 @@ class MainActivity : Activity() {
     }
 
     private fun speakIfEnabled(message: String) {
-        if (prefs.getBoolean("voice_read_aloud", false)) {
-            speech?.speak(message.take(3500), TextToSpeech.QUEUE_FLUSH, null, "orion-response")
+        if (!prefs.getBoolean("voice_read_aloud", false)) return
+        val spoken = message.take(3500)
+        if (!speechReady || speech == null) {
+            pendingSpeech = spoken
+            return
+        }
+        val result = speech?.speak(spoken, TextToSpeech.QUEUE_FLUSH, null, "orion-response")
+        if (result == TextToSpeech.ERROR) {
+            Toast.makeText(this, "Lecture vocale indisponible. Vérifie le moteur vocal français d'Android.", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -793,12 +815,16 @@ class MainActivity : Activity() {
                 input.setText(spoken)
                 input.setSelection(input.text.length)
                 sendMessage()
+            } else {
+                Toast.makeText(this, "Aucune phrase reconnue. Tu peux réessayer.", Toast.LENGTH_SHORT).show()
             }
         }
     }
 
     override fun onDestroy() {
         worker.shutdownNow()
+        speechReady = false
+        pendingSpeech = null
         speech?.stop()
         speech?.shutdown()
         try { LlamaCppBridge.shared.unload() } catch (_: Exception) { }
