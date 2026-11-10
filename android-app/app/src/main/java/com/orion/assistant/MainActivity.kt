@@ -187,7 +187,6 @@ class MainActivity : Activity() {
         content.addView(row2)
 
         content.addView(text("▣  ÉTAT DU SYSTÈME", 11f, cyan, true).apply { setPadding(dp(3), dp(10), 0, dp(4)) })
-        val metrics = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val info = ActivityManager.MemoryInfo()
         (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
         val totalRam = (info.totalMem / (1024 * 1024)).coerceAtLeast(1)
@@ -195,10 +194,17 @@ class MainActivity : Activity() {
         val ramPercent = (((totalRam - freeRam).coerceAtLeast(0) * 100) / totalRam).toInt().coerceIn(0, 100)
         val stat = android.os.StatFs(android.os.Environment.getDataDirectory().path)
         val storagePercent = (((stat.totalBytes - stat.availableBytes).coerceAtLeast(0L) * 100L) / stat.totalBytes.coerceAtLeast(1L)).toInt().coerceIn(0, 100)
-        metricCard(metrics, "RAM", "ram", ramPercent.toString() + " %", freeRam.toString() + " Mo disponibles")
-        metricCard(metrics, "STOCKAGE", "storage", storagePercent.toString() + " %", (stat.availableBytes / (1024L * 1024L)).toString() + " Mo libres")
-        metricCard(metrics, "CPU", "cpu", "—", "Mesure non exposée")
-        content.addView(metrics)
+        // Un panneau unique rassemble les trois indicateurs, chacun restant interactif.
+        val systemPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(5), dp(7), dp(5), dp(7))
+            background = panel()
+        }
+        metricCard(systemPanel, "CPU", "cpu", "—", Runtime.getRuntime().availableProcessors().toString() + " cœurs") { showCpuDetails() }
+        metricCard(systemPanel, "RAM", "ram", "$ramPercent %", "$freeRam Mo libres") { showRamDetails() }
+        metricCard(systemPanel, "STOCKAGE", "storage", "$storagePercent %", (stat.availableBytes / (1024L * 1024L)).toString() + " Mo libres") { showStorageDetails() }
+        content.addView(systemPanel)
 
         content.addView(text("◈  STATUT DU MOTEUR IA", 11f, cyan, true).apply { setPadding(dp(3), dp(10), 0, dp(4)) })
         val engineCard = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(10), dp(12), dp(10)); background = panel() }
@@ -246,22 +252,59 @@ class MainActivity : Activity() {
         parent.addView(card, LinearLayout.LayoutParams(0, dp(64), 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
     }
 
-    private fun metricCard(parent: LinearLayout, title: String, icon: String, value: String, detail: String) {
+    private fun metricCard(parent: LinearLayout, title: String, icon: String, value: String, detail: String, action: () -> Unit) {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(8), dp(6), dp(7))
-            background = panel()
+            setPadding(dp(5), dp(7), dp(3), dp(7))
+            isClickable = true
+            isFocusable = true
+            contentDescription = "$title — $value. Appuyer pour les détails."
+            setOnClickListener { action() }
+            val selectable = android.util.TypedValue()
+            context.theme.resolveAttribute(android.R.attr.selectableItemBackground, selectable, true)
+            if (selectable.resourceId != 0) setBackgroundResource(selectable.resourceId)
         }
         val heading = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        heading.addView(OrionIconView(this@MainActivity, icon, cyan), LinearLayout.LayoutParams(dp(24), dp(24)).apply { rightMargin = dp(5) })
-        heading.addView(text(title, 9f, cyan, true))
+        heading.addView(OrionIconView(this@MainActivity, icon, cyan), LinearLayout.LayoutParams(dp(22), dp(22)).apply { rightMargin = dp(3) })
+        heading.addView(text(title, 8f, cyan, true))
         card.addView(heading)
-        card.addView(text(value, 19f, Color.WHITE, true).apply { setPadding(0, dp(3), 0, dp(1)) })
-        card.addView(text(detail, 8f, Color.rgb(207, 232, 255)))
-        parent.addView(card, LinearLayout.LayoutParams(0, dp(80), 1f).apply { setMargins(dp(3), dp(2), dp(3), dp(2)) })
+        card.addView(text(value, 17f, Color.WHITE, true).apply { setPadding(0, dp(3), 0, dp(1)) })
+        card.addView(text(detail, 7f, Color.rgb(207, 232, 255)))
+        parent.addView(card, LinearLayout.LayoutParams(0, dp(76), 1f).apply { setMargins(dp(1), 0, dp(1), 0) })
     }
 
+    private fun showRamDetails() {
+        val info = ActivityManager.MemoryInfo()
+        (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
+        val total = info.totalMem / (1024L * 1024L)
+        val available = info.availMem / (1024L * 1024L)
+        val used = (total - available).coerceAtLeast(0L)
+        AlertDialog.Builder(this).setTitle("▣  MÉMOIRE RAM")
+            .setMessage("Utilisée : $used Mo\nDisponible : $available Mo\nTotal : $total Mo\n\nValeurs de la mémoire système Android.")
+            .setPositiveButton("OK", null).show()
+    }
+
+    private fun showStorageDetails() {
+        val stat = android.os.StatFs(android.os.Environment.getDataDirectory().path)
+        val total = stat.totalBytes / (1024L * 1024L)
+        val free = stat.availableBytes / (1024L * 1024L)
+        val used = (total - free).coerceAtLeast(0L)
+        AlertDialog.Builder(this).setTitle("▤  STOCKAGE INTERNE")
+            .setMessage("Utilisé : $used Mo\nLibre : $free Mo\nTotal : $total Mo")
+            .setPositiveButton("GÉRER") { _, _ ->
+                runCatching { startActivity(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)) }
+                    .onFailure { startActivity(Intent(Settings.ACTION_SETTINGS)) }
+            }.setNegativeButton("FERMER", null).show()
+    }
+
+    private fun showCpuDetails() {
+        val cores = Runtime.getRuntime().availableProcessors()
+        val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: "inconnue"
+        AlertDialog.Builder(this).setTitle("◈  PROCESSEUR")
+            .setMessage("Cœurs logiques accessibles : $cores\nArchitecture : $abi\nAndroid : ${Build.VERSION.RELEASE}\n\nAndroid ne fournit pas une mesure CPU globale fiable à toutes les applications. ORION affiche les informations matérielles sans inventer un pourcentage.")
+            .setPositiveButton("OK", null).show()
+    }
     private fun quickButton(parent: LinearLayout, label: String, action: () -> Unit) {
         val icon = when (label) {
             "ACCUEIL" -> "home"
