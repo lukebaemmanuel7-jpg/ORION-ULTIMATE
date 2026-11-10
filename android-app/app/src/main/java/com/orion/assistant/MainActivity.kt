@@ -308,7 +308,7 @@ class MainActivity : Activity() {
                     ensureLocalModelLoaded(modelFile, bridge)
                     dispatchUi { status.text = "●  GÉNÉRATION DE LA RÉPONSE…" }
                     val localPrompt = buildLocalPrompt()
-                    val generatedAnswer = bridge.generate(localPrompt, 48)
+                    val generatedAnswer = bridge.generate(localPrompt, 24)
                     val actionMessage = OrionActionExecutor(this)
                         .executeIfRequested(localSettingsAction(message), message)
                     val answer = if (actionMessage != null) "$generatedAnswer\n\n$actionMessage" else generatedAnswer
@@ -393,7 +393,7 @@ class MainActivity : Activity() {
         val turns = historySnapshot()
         val currentQuestion = turns.lastOrNull { it.role == "user" }?.content.orEmpty().takeLast(320)
         val previousTurns = turns.dropLast(if (turns.lastOrNull()?.role == "user") 1 else 0)
-            .takeLast(2)
+            .takeLast(1)
         val memories = if (memoryPolicy.isEnabled()) personalMemory.latest(2)
             .joinToString("; ").take(80) else ""
         return buildString {
@@ -403,7 +403,7 @@ class MainActivity : Activity() {
             previousTurns.forEach { turn ->
                 val role = if (turn.role == "user") "user" else "assistant"
                 append("<|im_start|>").append(role).append("\n")
-                    .append(turn.content.takeLast(55)).append("<|im_end|>\n")
+                    .append(turn.content.takeLast(35)).append("<|im_end|>\n")
             }
             append("<|im_end|>\n<|im_start|>user\n")
                 .append(currentQuestion).append("<|im_end|>\n<|im_start|>assistant\n")
@@ -500,7 +500,7 @@ class MainActivity : Activity() {
         check(memoryInfo.availMem > required) {
             "Mémoire vive disponible insuffisante pour ce modèle. Ferme les applications inutilisées ou choisis un GGUF plus petit."
         }
-        check(bridge.load(modelFile.absolutePath, 512)) {
+        check(bridge.load(modelFile.absolutePath, 384)) {
             "Le modèle n'a pas pu être chargé par llama.cpp. Vérifie sa compatibilité et la mémoire disponible."
         }
     }
