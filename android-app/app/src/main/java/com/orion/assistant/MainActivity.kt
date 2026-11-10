@@ -35,6 +35,13 @@ class MainActivity : Activity() {
     private lateinit var input: EditText
     private lateinit var status: TextView
     private val history = mutableListOf<OrionAiClient.Turn>()
+    private val historyLock = Any()
+
+    private fun historySnapshot(): List<OrionAiClient.Turn> = synchronized(historyLock) { history.toList() }
+
+    private fun appendHistory(turn: OrionAiClient.Turn) {
+        synchronized(historyLock) { history += turn }
+    }
     private var speech: TextToSpeech? = null
     private var requestInProgress = false
     private val ggufStore by lazy { GgufModelStore(this) }
@@ -185,8 +192,8 @@ class MainActivity : Activity() {
         messages = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(4), 0, dp(6)) }
         scroll.addView(messages)
         content.addView(scroll, LinearLayout.LayoutParams(-1, dp(if (landscape) 150 else 190)))
-        history.takeLast(30).forEach { addBubble(if (it.role == "user") "VOUS" else "ORION", it.content) }
-        if (history.isEmpty()) addBubble("ORION", "Centre de commande prêt. Configure le moteur IA dans ⚙ pour activer la compréhension et le raisonnement.")
+        historySnapshot().takeLast(30).forEach { addBubble(if (it.role == "user") "VOUS" else "ORION", it.content) }
+        if (historySnapshot().isEmpty()) addBubble("ORION", "Centre de commande prêt. Configure le moteur IA dans ⚙ pour activer la compréhension et le raisonnement.")
 
         root.addView(pageScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         val composer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -263,7 +270,7 @@ class MainActivity : Activity() {
         (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
             .hideSoftInputFromWindow(input.windowToken, 0)
         addBubble("VOUS", message)
-        history += OrionAiClient.Turn("user", message)
+        appendHistory(OrionAiClient.Turn("user", message))
         saveHistory()
         status.text = "●  ORION ANALYSE VOTRE DEMANDE…"
 
@@ -271,7 +278,7 @@ class MainActivity : Activity() {
             try {
                 val memoryAnswer = processMemoryCommand(message)
                 if (memoryAnswer != null) {
-                    history += OrionAiClient.Turn("assistant", memoryAnswer)
+                    appendHistory(OrionAiClient.Turn("assistant", memoryAnswer))
                     saveHistory()
                     dispatchUi {
                         addBubble("ORION", memoryAnswer)
@@ -286,7 +293,7 @@ class MainActivity : Activity() {
                     if (localAction != null) {
                         val actionAnswer = OrionActionExecutor(this).executeIfRequested(localAction, message)
                         if (actionAnswer != null) {
-                            history += OrionAiClient.Turn("assistant", actionAnswer)
+                            appendHistory(OrionAiClient.Turn("assistant", actionAnswer))
                             saveHistory()
                             dispatchUi {
                                 addBubble("ORION", actionAnswer)
@@ -305,7 +312,7 @@ class MainActivity : Activity() {
                     val actionMessage = OrionActionExecutor(this)
                         .executeIfRequested(localSettingsAction(message), message)
                     val answer = if (actionMessage != null) "$generatedAnswer\n\n$actionMessage" else generatedAnswer
-                    history += OrionAiClient.Turn("assistant", answer)
+                    appendHistory(OrionAiClient.Turn("assistant", answer))
                     saveHistory()
                     dispatchUi {
                         addBubble("ORION • IA LOCALE", answer)
@@ -334,11 +341,11 @@ class MainActivity : Activity() {
                         )
                     }
                 }
-                requestTurns += history.takeLast(24)
+                requestTurns += historySnapshot().takeLast(24)
                 val result = OrionAiClient.respond(endpoint, model, key, requestTurns)
                 val actionMessage = OrionActionExecutor(this).executeIfRequested(result.action, message)
                 val answer = if (actionMessage != null) "${result.answer}\n\n$actionMessage" else result.answer
-                history += OrionAiClient.Turn("assistant", answer)
+                appendHistory(OrionAiClient.Turn("assistant", answer))
                 saveHistory()
                 dispatchUi {
                     addBubble("ORION", answer)
@@ -347,7 +354,7 @@ class MainActivity : Activity() {
                 }
             } catch (e: Exception) {
                 val error = e.message ?: e.javaClass.simpleName.ifBlank { "Erreur inconnue" }
-                history += OrionAiClient.Turn("assistant", "Diagnostic : $error")
+                appendHistory(OrionAiClient.Turn("assistant", "Diagnostic : $error"))
                 saveHistory()
                 dispatchUi {
                     addBubble("ORION • DIAGNOSTIC", "Traitement interrompu : $error")
@@ -383,8 +390,9 @@ class MainActivity : Activity() {
      * d'anciens échanges ou de souvenirs.
      */
     private fun buildLocalPrompt(): String {
-        val currentQuestion = history.lastOrNull { it.role == "user" }?.content.orEmpty().takeLast(320)
-        val previousTurns = history.dropLast(if (history.lastOrNull()?.role == "user") 1 else 0)
+        val turns = historySnapshot()
+        val currentQuestion = turns.lastOrNull { it.role == "user" }?.content.orEmpty().takeLast(320)
+        val previousTurns = turns.dropLast(if (turns.lastOrNull()?.role == "user") 1 else 0)
             .takeLast(2)
         val memories = if (memoryPolicy.isEnabled()) personalMemory.latest(2)
             .joinToString("; ").take(80) else ""
@@ -702,12 +710,14 @@ class MainActivity : Activity() {
     }
 
     private fun loadHistory() {
-        history.clear()
-        history.addAll(ConversationStore.load(this))
+        synchronized(historyLock) {
+            history.clear()
+            history.addAll(ConversationStore.load(this))
+        }
     }
 
     private fun saveHistory() {
-        if (!ConversationStore.save(this, history)) {
+        if (!ConversationStore.save(this, historySnapshot())) {
             dispatchUi {
                 Toast.makeText(this, "Impossible de sécuriser l'historique sur cet appareil.", Toast.LENGTH_LONG).show()
             }
