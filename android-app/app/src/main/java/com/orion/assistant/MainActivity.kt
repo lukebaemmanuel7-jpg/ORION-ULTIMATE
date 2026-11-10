@@ -3,6 +3,7 @@ package com.orion.assistant
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.ActivityManager
+import android.app.Dialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -35,6 +36,8 @@ class MainActivity : Activity() {
     private lateinit var scroll: ScrollView
     private lateinit var input: EditText
     private lateinit var status: TextView
+    private var conversationDialog: Dialog? = null
+    private var voiceConversationMode = false
     private val history = mutableListOf<OrionAiClient.Turn>()
     private val historyLock = Any()
 
@@ -142,6 +145,11 @@ class MainActivity : Activity() {
             format12Hour = "HH:mm:ss"; format24Hour = "HH:mm:ss"; textSize = 18f; setTextColor(cyan)
         }
         header.addView(clock, LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(4), 0, dp(8), 0) })
+        val messagesButton = Button(this).apply {
+            text = "☰"; contentDescription = "Ouvrir les messages"; setTextColor(cyan)
+            background = panel(); setOnClickListener { showConversationDialog(false) }
+        }
+        header.addView(messagesButton, LinearLayout.LayoutParams(dp(48), dp(44)).apply { setMargins(0, 0, dp(5), 0) })
         val settings = Button(this).apply { text = "⚙"; setTextColor(cyan); background = panel(); setOnClickListener { showAiSettings() } }
         header.addView(settings, LinearLayout.LayoutParams(dp(48), dp(44)))
         root.addView(header)
@@ -150,6 +158,9 @@ class MainActivity : Activity() {
         val pageScroll = ScrollView(this).apply { isFillViewport = false; clipToPadding = false }
         pageScroll.addView(content)
         val dashboard = OrionDashboardView(this, selectedInterface)
+        dashboard.contentDescription = "Réacteur ORION — appuyer pour ouvrir la conversation vocale"
+        dashboard.isClickable = true
+        dashboard.setOnClickListener { showConversationDialog(true) }
         content.addView(dashboard, LinearLayout.LayoutParams(-1, dp(if (landscape) 300 else 238)).apply { setMargins(0, dp(2), 0, dp(8)) })
 
         status = text("● INITIALISATION DU CENTRE ORION", 10f, Color.rgb(255, 195, 90), true)
@@ -159,17 +170,16 @@ class MainActivity : Activity() {
         val navScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
         val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         quickButton(nav, "ACCUEIL") { pageScroll.smoothScrollTo(0, 0) }
-        quickButton(nav, "APPLICATIONS") { showApps() }
+        quickButton(nav, "MESSAGES") { showConversationDialog(false) }
         quickButton(nav, "MÉMOIRE") { showMemory() }
         quickButton(nav, "CONNAISSANCES") { showKnowledgeSettings() }
-        quickButton(nav, "VOIX") { startVoiceInput() }
         quickButton(nav, "INTERFACE") { showInterfaceSettings() }
         quickButton(nav, "RÉGLAGES IA") { showAiSettings() }
         navScroll.addView(nav); content.addView(navScroll)
 
         content.addView(text("ACTIONS RAPIDES", 11f, cyan, true).apply { setPadding(dp(3), dp(9), 0, dp(4)) })
         val row1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actionCard(row1, "PARLER À ORION", "Reconnaissance vocale", "◉") { startVoiceInput() }
+        actionCard(row1, "MESSAGES", "Historique des échanges", "☰") { showConversationDialog(false) }
         actionCard(row1, "MÉMOIRE", "Souvenirs locaux", "⌘") { showMemory() }
         content.addView(row1)
         val row2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -205,26 +215,7 @@ class MainActivity : Activity() {
             11f, Color.rgb(207, 232, 255)).apply { setPadding(0, dp(4), 0, 0) })
         content.addView(engineCard)
 
-        content.addView(text("CONVERSATION", 11f, cyan, true).apply { setPadding(dp(3), dp(12), 0, dp(4)) })
-        scroll = ScrollView(this).apply { isFillViewport = false }
-        messages = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(4), 0, dp(6)) }
-        scroll.addView(messages)
-        content.addView(scroll, LinearLayout.LayoutParams(-1, dp(if (landscape) 150 else 190)))
-        historySnapshot().takeLast(30).forEach { addBubble(if (it.role == "user") "VOUS" else "ORION", it.content) }
-        if (historySnapshot().isEmpty()) addBubble("ORION", "Centre de commande prêt. Configure le moteur IA dans ⚙ pour activer la compréhension et le raisonnement.")
-
         root.addView(pageScroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        val composer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        input = EditText(this).apply {
-            hint = "Donne une instruction à ORION…"; setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
-            textSize = 14f; maxLines = 3; background = panel(); setPadding(dp(13), dp(9), dp(13), dp(9))
-        }
-        composer.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
-        val voice = Button(this).apply { text = "🎙"; isAllCaps = false; setTextColor(cyan); background = panel(); setOnClickListener { startVoiceInput() } }
-        composer.addView(voice, LinearLayout.LayoutParams(dp(48), dp(50)).apply { setMargins(dp(5), 0, 0, 0) })
-        val send = Button(this).apply { text = "ENVOYER"; textSize = 11f; isAllCaps = false; setTextColor(Color.WHITE); background = panel(Color.rgb(0, 95, 155)); setOnClickListener { sendMessage() } }
-        composer.addView(send, LinearLayout.LayoutParams(-2, dp(50)).apply { setMargins(dp(6), 0, 0, 0) })
-        root.addView(composer)
         setContentView(root)
         refreshStatus()
     }
@@ -258,22 +249,127 @@ class MainActivity : Activity() {
         parent.addView(button, LinearLayout.LayoutParams(dp(112), dp(42)).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
     }
 
+    private fun showConversationDialog(voice: Boolean) {
+        voiceConversationMode = voice
+        val dialog = Dialog(this)
+        conversationDialog = dialog
+        val shell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = GradientDrawable().apply {
+                setColor(0xE9081728.toInt())
+                cornerRadius = dp(24).toFloat()
+                setStroke(dp(1), cyan)
+            }
+        }
+        val titleRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val title = text(if (voice) "ORION • CONVERSATION VOCALE" else "ORION • MESSAGES", 15f, cyan, true)
+        titleRow.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+        val close = Button(this).apply {
+            text = "✕"; isAllCaps = false; setTextColor(Color.WHITE); background = panel()
+            setOnClickListener { dialog.dismiss() }
+        }
+        titleRow.addView(close, LinearLayout.LayoutParams(dp(44), dp(42)))
+        shell.addView(titleRow)
+        shell.addView(text(
+            if (voice) "Le réacteur est votre accès direct à la voix. Les échanges restent visibles ici."
+            else "Tous vos échanges avec ORION, dans un espace dédié.",
+            10f, Color.rgb(170, 205, 230)
+        ).apply { setPadding(0, dp(4), 0, dp(8)) })
+        val transcriptScroll = ScrollView(this).apply { isFillViewport = false; clipToPadding = false }
+        messages = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(2), dp(4), dp(2), dp(8))
+        }
+        scroll = transcriptScroll
+        transcriptScroll.addView(messages)
+        shell.addView(transcriptScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val composer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        input = EditText(this).apply {
+            hint = if (voice) "Votre message à ORION…" else "Écrire un message…"
+            setTextColor(Color.WHITE); setHintTextColor(Color.LTGRAY)
+            textSize = 14f; maxLines = 3; background = panel(); setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        composer.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
+        val mic = Button(this).apply {
+            text = "🎙"; isAllCaps = false; setTextColor(cyan); background = panel()
+            contentDescription = "Démarrer la reconnaissance vocale"
+            setOnClickListener { startVoiceInput() }
+        }
+        composer.addView(mic, LinearLayout.LayoutParams(dp(48), dp(48)).apply { setMargins(dp(5), 0, 0, 0) })
+        val send = Button(this).apply {
+            text = "➤"; isAllCaps = false; setTextColor(Color.WHITE); background = panel(Color.rgb(0, 95, 155))
+            setOnClickListener { sendMessage() }
+        }
+        composer.addView(send, LinearLayout.LayoutParams(dp(48), dp(48)).apply { setMargins(dp(5), 0, 0, 0) })
+        shell.addView(composer)
+        dialog.setContentView(shell)
+        dialog.window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent)
+            addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            setDimAmount(0.48f)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setBackgroundBlurRadius(dp(24))
+            setLayout(
+                (resources.displayMetrics.widthPixels - dp(20)).coerceAtLeast(dp(280)),
+                (resources.displayMetrics.heightPixels - dp(48)).coerceAtLeast(dp(360))
+            )
+        }
+        dialog.setOnDismissListener {
+            if (conversationDialog === dialog) conversationDialog = null
+            voiceConversationMode = false
+        }
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels - dp(20)).coerceAtLeast(dp(280)),
+            (resources.displayMetrics.heightPixels - dp(48)).coerceAtLeast(dp(360))
+        )
+        val saved = historySnapshot()
+        if (saved.isEmpty()) addBubble("ORION", "Centre de commande prêt. Configure le moteur IA dans les réglages pour activer le raisonnement.")
+        else saved.takeLast(MAX_VISIBLE_MESSAGES).forEach { addBubble(if (it.role == "user") "VOUS" else "ORION", it.content) }
+        if (voice) {
+            input.requestFocus()
+            startVoiceInput()
+        }
+    }
+
     private fun addBubble(who: String, body: String) {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(13, 10, 13, 10)
+            setPadding(dp(13), dp(10), dp(13), dp(10))
             background = panel(if (who == "VOUS") Color.rgb(7, 48, 83) else cardColor,
                 if (who == "VOUS") Color.rgb(29, 131, 201) else Color.rgb(24, 100, 160), 18f)
         }
-        card.addView(text(who, 11f, cyan, true))
-        card.addView(text(body, 14f).apply { setPadding(0, 5, 0, 0) })
-        messages.addView(card, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 4, 0, 4) })
-        // Keep the rendered view tree bounded. The encrypted conversation store keeps
-        // the longer history; rendering every bubble made long sessions increasingly slow.
-        while (messages.childCount > MAX_VISIBLE_MESSAGES) {
-            messages.removeViewAt(0)
-        }
+        card.addView(text(who, 10f, cyan, true))
+        card.addView(text(body, 14f).apply { setPadding(0, dp(5), 0, 0) })
+        messages.addView(card, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(4), 0, dp(4)) })
+        while (messages.childCount > MAX_VISIBLE_MESSAGES) messages.removeViewAt(0)
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun addBubbleProgressively(who: String, body: String) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(13), dp(10), dp(13), dp(10))
+            background = panel(cardColor, cyan, 18f)
+        }
+        card.addView(text(who, 10f, cyan, true))
+        val output = text("", 14f).apply { setPadding(0, dp(5), 0, 0) }
+        card.addView(output)
+        messages.addView(card, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(4), 0, dp(4)) })
+        while (messages.childCount > MAX_VISIBLE_MESSAGES) messages.removeViewAt(0)
+        val content = body.take(12000)
+        var index = 0
+        val step = 3
+        val ticker = object : Runnable {
+            override fun run() {
+                if (!card.isAttachedToWindow) return
+                index = (index + step).coerceAtMost(content.length)
+                output.text = content.substring(0, index)
+                scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+                if (index < content.length) output.postDelayed(this, 18L)
+            }
+        }
+        output.post(ticker)
     }
 
     private fun sendMessage() {
@@ -287,6 +383,7 @@ class MainActivity : Activity() {
         input.setText("")
         (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
             .hideSoftInputFromWindow(input.windowToken, 0)
+        if (conversationDialog == null) showConversationDialog(false)
         addBubble("VOUS", message)
         appendHistory(OrionAiClient.Turn("user", message))
         saveHistory()
@@ -299,7 +396,7 @@ class MainActivity : Activity() {
                     appendHistory(OrionAiClient.Turn("assistant", memoryAnswer))
                     saveHistory()
                     dispatchUi {
-                        addBubble("ORION", memoryAnswer)
+                        addBubbleProgressively("ORION", memoryAnswer)
                         speakIfEnabled(memoryAnswer)
                         status.text = "●  MÉMOIRE LOCALE"
                     }
@@ -314,7 +411,7 @@ class MainActivity : Activity() {
                             appendHistory(OrionAiClient.Turn("assistant", actionAnswer))
                             saveHistory()
                             dispatchUi {
-                                addBubble("ORION", actionAnswer)
+                                addBubbleProgressively("ORION", actionAnswer)
                                 status.text = "●  COMMANDE ANDROID EXÉCUTÉE"
                             }
                             return@execute
@@ -333,7 +430,7 @@ class MainActivity : Activity() {
                     appendHistory(OrionAiClient.Turn("assistant", answer))
                     saveHistory()
                     dispatchUi {
-                        addBubble("ORION • IA LOCALE", answer)
+                        addBubbleProgressively("ORION • IA LOCALE", answer)
                         speakIfEnabled(answer)
                         status.text = "●  MOTEUR GGUF LOCAL ACTIF"
                     }
@@ -366,7 +463,7 @@ class MainActivity : Activity() {
                 appendHistory(OrionAiClient.Turn("assistant", answer))
                 saveHistory()
                 dispatchUi {
-                    addBubble("ORION", answer)
+                    addBubbleProgressively("ORION", answer)
                     speakIfEnabled(answer)
                     status.text = "●  IA CONNECTÉE"
                 }
@@ -375,7 +472,7 @@ class MainActivity : Activity() {
                 appendHistory(OrionAiClient.Turn("assistant", "Diagnostic : $error"))
                 saveHistory()
                 dispatchUi {
-                    addBubble("ORION • DIAGNOSTIC", "Traitement interrompu : $error")
+                    addBubbleProgressively("ORION • DIAGNOSTIC", "Traitement interrompu : $error")
                     status.text = "●  ÉCHEC DU MOTEUR — VOIR LE DIAGNOSTIC"
                     status.setTextColor(Color.rgb(255, 120, 100))
                 }
@@ -746,17 +843,6 @@ class MainActivity : Activity() {
             else -> "●  CŒUR ORION — CONFIGURATION REQUISE"
         }
         status.setTextColor(if ((localMode && nativeReady && model != null) || (!localMode && configured)) Color.rgb(80, 240, 170) else Color.rgb(255, 195, 90))
-    }
-
-    private fun showApps() {
-        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val apps = packageManager.queryIntentActivities(intent, 0).sortedBy {
-            it.loadLabel(packageManager).toString().lowercase(Locale.getDefault())
-        }
-        val labels = apps.map { it.loadLabel(packageManager).toString() }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("Applications installées").setItems(labels) { _, index ->
-            packageManager.getLaunchIntentForPackage(apps[index].activityInfo.packageName)?.let { startActivity(it) }
-        }.setNegativeButton("FERMER", null).show()
     }
 
     private fun loadHistory() {
