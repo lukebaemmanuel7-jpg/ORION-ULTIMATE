@@ -50,6 +50,7 @@ class MainActivity : Activity() {
     @Volatile private var speechReady = false
     @Volatile private var pendingSpeech: String? = null
     private var requestInProgress = false
+    private var thinkingIndicator: View? = null
     private val ggufStore by lazy { GgufModelStore(this) }
     private val knowledgeBase by lazy { com.orion.assistant.core.LocalKnowledgeBase(this) }
     // COMMAND_CENTER est le thème initial ; les autres palettes restent sélectionnables et persistantes.
@@ -326,10 +327,58 @@ class MainActivity : Activity() {
         val saved = historySnapshot()
         if (saved.isEmpty()) addBubble("ORION", "Centre de commande prêt. Configure le moteur IA dans les réglages pour activer le raisonnement.")
         else saved.forEach { addBubble(if (it.role == "user") "VOUS" else "ORION", it.content) }
+        if (requestInProgress) showThinkingIndicator()
         if (voice) {
             input.requestFocus()
             startVoiceInput()
         }
+    }
+
+    /** Trois points animés, alignés à gauche sous le dernier message utilisateur. */
+    private fun showThinkingIndicator() {
+        if (!::messages.isInitialized || thinkingIndicator?.parent === messages) return
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
+            setPadding(dp(13), dp(7), dp(13), dp(7))
+            background = panel(cardColor, Color.rgb(24, 100, 160), 16f)
+        }
+        repeat(3) { index ->
+            val dot = text("●", 11f, cyan, true).apply {
+                gravity = Gravity.CENTER
+                includeFontPadding = false
+            }
+            row.addView(dot, LinearLayout.LayoutParams(dp(13), dp(20)).apply {
+                setMargins(dp(1), 0, dp(1), 0)
+            })
+            android.animation.ObjectAnimator.ofFloat(dot, View.TRANSLATION_Y, 0f, -dp(5).toFloat(), 0f).apply {
+                duration = 560L
+                startDelay = index * 135L
+                repeatCount = android.animation.ValueAnimator.INFINITE
+                repeatMode = android.animation.ValueAnimator.RESTART
+                start()
+            }
+            android.animation.ObjectAnimator.ofFloat(dot, View.ALPHA, .45f, 1f, .45f).apply {
+                duration = 560L
+                startDelay = index * 135L
+                repeatCount = android.animation.ValueAnimator.INFINITE
+                repeatMode = android.animation.ValueAnimator.RESTART
+                start()
+            }
+        }
+        thinkingIndicator = row
+        messages.addView(row, LinearLayout.LayoutParams(-2, -2).apply {
+            gravity = Gravity.START
+            setMargins(dp(3), dp(1), dp(2), dp(7))
+        })
+        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun hideThinkingIndicator() {
+        val indicator = thinkingIndicator ?: return
+        (indicator.parent as? android.view.ViewGroup)?.removeView(indicator)
+        indicator.animate().cancel()
+        thinkingIndicator = null
     }
 
     private fun addBubble(who: String, body: String) {
@@ -386,7 +435,9 @@ class MainActivity : Activity() {
         (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
             .hideSoftInputFromWindow(input.windowToken, 0)
         if (conversationDialog == null) showConversationDialog(false)
+        hideThinkingIndicator()
         addBubble("VOUS", message)
+        showThinkingIndicator()
         appendHistory(OrionAiClient.Turn("user", message))
         saveHistory()
         status.text = "●  ORION ANALYSE VOTRE DEMANDE…"
@@ -398,6 +449,7 @@ class MainActivity : Activity() {
                     appendHistory(OrionAiClient.Turn("assistant", memoryAnswer))
                     saveHistory()
                     dispatchUi {
+                        hideThinkingIndicator()
                         addBubbleProgressively("ORION", memoryAnswer)
                         speakIfEnabled(memoryAnswer)
                         status.text = "●  MÉMOIRE LOCALE"
@@ -413,6 +465,7 @@ class MainActivity : Activity() {
                             appendHistory(OrionAiClient.Turn("assistant", actionAnswer))
                             saveHistory()
                             dispatchUi {
+                                hideThinkingIndicator()
                                 addBubbleProgressively("ORION", actionAnswer)
                                 status.text = "●  COMMANDE ANDROID EXÉCUTÉE"
                             }
@@ -432,6 +485,7 @@ class MainActivity : Activity() {
                     appendHistory(OrionAiClient.Turn("assistant", answer))
                     saveHistory()
                     dispatchUi {
+                        hideThinkingIndicator()
                         addBubbleProgressively("ORION • IA LOCALE", answer)
                         speakIfEnabled(answer)
                         status.text = "●  MOTEUR GGUF LOCAL ACTIF"
@@ -465,6 +519,7 @@ class MainActivity : Activity() {
                 appendHistory(OrionAiClient.Turn("assistant", answer))
                 saveHistory()
                 dispatchUi {
+                    hideThinkingIndicator()
                     addBubbleProgressively("ORION", answer)
                     speakIfEnabled(answer)
                     status.text = "●  IA CONNECTÉE"
@@ -474,6 +529,7 @@ class MainActivity : Activity() {
                 appendHistory(OrionAiClient.Turn("assistant", "Diagnostic : $error"))
                 saveHistory()
                 dispatchUi {
+                    hideThinkingIndicator()
                     addBubbleProgressively("ORION • DIAGNOSTIC", "Traitement interrompu : $error")
                     status.text = "●  ÉCHEC DU MOTEUR — VOIR LE DIAGNOSTIC"
                     status.setTextColor(Color.rgb(255, 120, 100))
