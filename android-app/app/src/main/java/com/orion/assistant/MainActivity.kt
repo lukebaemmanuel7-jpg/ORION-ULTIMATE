@@ -829,7 +829,10 @@ class MainActivity : Activity() {
         pendingSpeech = null
         speech?.stop()
         speech?.shutdown()
-        try { LlamaCppBridge.shared.unload() } catch (_: Exception) { }
+        // Ne jamais attendre le verrou JNI sur le thread UI pendant onDestroy :
+        // une génération native peut encore tourner jusqu'à son délai maximal.
+        // Le runtime partagé reste chargé pour la prochaine Activity ; Android
+        // récupérera ses ressources lorsque le processus sera réellement arrêté.
         speech = null
         super.onDestroy()
     }
