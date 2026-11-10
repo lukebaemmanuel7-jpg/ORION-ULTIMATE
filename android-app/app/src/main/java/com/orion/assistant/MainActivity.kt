@@ -74,6 +74,13 @@ class MainActivity : Activity() {
         buildHome()
     }
 
+    /** Ignore worker callbacks queued after the Activity has been destroyed. */
+    private fun dispatchUi(action: () -> Unit) {
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed) action()
+        }
+    }
+
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
 
     private fun panel(color: Int = cardColor, stroke: Int = cyan, radius: Float = 22f) =
@@ -246,7 +253,7 @@ class MainActivity : Activity() {
                 if (memoryAnswer != null) {
                     history += OrionAiClient.Turn("assistant", memoryAnswer)
                     saveHistory()
-                    runOnUiThread {
+                    dispatchUi {
                         addBubble("ORION", memoryAnswer)
                         speakIfEnabled(memoryAnswer)
                         status.text = "●  MÉMOIRE LOCALE"
@@ -261,7 +268,7 @@ class MainActivity : Activity() {
                         if (actionAnswer != null) {
                             history += OrionAiClient.Turn("assistant", actionAnswer)
                             saveHistory()
-                            runOnUiThread {
+                            dispatchUi {
                                 addBubble("ORION", actionAnswer)
                                 status.text = "●  COMMANDE ANDROID EXÉCUTÉE"
                             }
@@ -270,9 +277,9 @@ class MainActivity : Activity() {
                     }
                     val modelFile = ggufStore.activeFile() ?: throw IllegalStateException("Importe d'abord un modèle GGUF dans le module GGUF.")
                     val bridge = LlamaCppBridge.shared
-                    runOnUiThread { status.text = "●  CHARGEMENT DU MODÈLE GGUF…" }
+                    dispatchUi { status.text = "●  CHARGEMENT DU MODÈLE GGUF…" }
                     ensureLocalModelLoaded(modelFile, bridge)
-                    runOnUiThread { status.text = "●  GÉNÉRATION DE LA RÉPONSE…" }
+                    dispatchUi { status.text = "●  GÉNÉRATION DE LA RÉPONSE…" }
                     val localPrompt = buildLocalPrompt()
                     val generatedAnswer = bridge.generate(localPrompt, 48)
                     val actionMessage = OrionActionExecutor(this)
@@ -280,7 +287,7 @@ class MainActivity : Activity() {
                     val answer = if (actionMessage != null) "$generatedAnswer\n\n$actionMessage" else generatedAnswer
                     history += OrionAiClient.Turn("assistant", answer)
                     saveHistory()
-                    runOnUiThread {
+                    dispatchUi {
                         addBubble("ORION • IA LOCALE", answer)
                         speakIfEnabled(answer)
                         status.text = "●  MOTEUR GGUF LOCAL ACTIF"
@@ -313,7 +320,7 @@ class MainActivity : Activity() {
                 val answer = if (actionMessage != null) "${result.answer}\n\n$actionMessage" else result.answer
                 history += OrionAiClient.Turn("assistant", answer)
                 saveHistory()
-                runOnUiThread {
+                dispatchUi {
                     addBubble("ORION", answer)
                     speakIfEnabled(answer)
                     status.text = "●  IA CONNECTÉE"
@@ -322,13 +329,13 @@ class MainActivity : Activity() {
                 val error = e.message ?: e.javaClass.simpleName.ifBlank { "Erreur inconnue" }
                 history += OrionAiClient.Turn("assistant", "Diagnostic : $error")
                 saveHistory()
-                runOnUiThread {
+                dispatchUi {
                     addBubble("ORION • DIAGNOSTIC", "Traitement interrompu : $error")
                     status.text = "●  ÉCHEC DU MOTEUR — VOIR LE DIAGNOSTIC"
                     status.setTextColor(Color.rgb(255, 120, 100))
                 }
             } finally {
-                runOnUiThread { requestInProgress = false }
+                dispatchUi { requestInProgress = false }
             }
         }
     }
@@ -436,7 +443,7 @@ class MainActivity : Activity() {
         worker.execute {
             try {
                 val file = ggufStore.import(uri)
-                runOnUiThread {
+                dispatchUi {
                     AlertDialog.Builder(this)
                         .setTitle("Modèle importé")
                         .setMessage("${file.name}\n${file.length() / (1024 * 1024)} Mo\n\nVeux-tu activer le moteur local ?")
@@ -449,7 +456,7 @@ class MainActivity : Activity() {
                     status.text = "●  MODÈLE GGUF IMPORTÉ"
                 }
             } catch (e: Exception) {
-                runOnUiThread {
+                dispatchUi {
                     status.text = "●  IMPORT GGUF ÉCHOUÉ"
                     Toast.makeText(this, e.message ?: "Erreur d'importation.", Toast.LENGTH_LONG).show()
                 }
@@ -476,12 +483,12 @@ class MainActivity : Activity() {
             try {
                 val modelFile = java.io.File(path)
                 ensureLocalModelLoaded(modelFile)
-                runOnUiThread {
+                dispatchUi {
                     status.text = "●  MOTEUR GGUF LOCAL ACTIF"
                     Toast.makeText(this, "Moteur local prêt.", Toast.LENGTH_LONG).show()
                 }
             } catch (e: Exception) {
-                runOnUiThread {
+                dispatchUi {
                     status.text = "●  MOTEUR LOCAL INDISPONIBLE"
                     Toast.makeText(this, e.message ?: "Erreur de chargement.", Toast.LENGTH_LONG).show()
                 }
@@ -681,7 +688,7 @@ class MainActivity : Activity() {
 
     private fun saveHistory() {
         if (!ConversationStore.save(this, history)) {
-            runOnUiThread {
+            dispatchUi {
                 Toast.makeText(this, "Impossible de sécuriser l'historique sur cet appareil.", Toast.LENGTH_LONG).show()
             }
         }
