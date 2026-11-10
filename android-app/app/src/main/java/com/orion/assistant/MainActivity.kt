@@ -46,6 +46,7 @@ class MainActivity : Activity() {
     private var speech: TextToSpeech? = null
     private var requestInProgress = false
     private val ggufStore by lazy { GgufModelStore(this) }
+    private val knowledgeBase by lazy { com.orion.assistant.core.LocalKnowledgeBase(this) }
     // COMMAND_CENTER est le thème initial ; les autres palettes restent sélectionnables et persistantes.
     private val selectedInterface: String get() = prefs.getString("orion_interface", "COMMAND_CENTER").orEmpty()
     private val cyan: Int get() = when (selectedInterface) {
@@ -145,6 +146,7 @@ class MainActivity : Activity() {
         quickButton(nav, "ACCUEIL") { pageScroll.smoothScrollTo(0, 0) }
         quickButton(nav, "APPLICATIONS") { showApps() }
         quickButton(nav, "MÉMOIRE") { showMemory() }
+        quickButton(nav, "CONNAISSANCES") { showKnowledgeSettings() }
         quickButton(nav, "VOIX") { startVoiceInput() }
         quickButton(nav, "INTERFACE") { showInterfaceSettings() }
         quickButton(nav, "RÉGLAGES IA") { showAiSettings() }
@@ -393,7 +395,11 @@ class MainActivity : Activity() {
     private fun buildLocalPrompt(): String {
         val turns = historySnapshot()
         val memories = if (memoryPolicy.isEnabled()) personalMemory.latest(2) else emptyList()
-        return LocalChatTemplate.build(turns, memories)
+        val question = turns.lastOrNull { it.role == "user" }?.content.orEmpty()
+        val references = knowledgeBase.retrieve(question, 3).joinToString("\n\n") {
+            "[Source : " + it.source + "]\n" + it.text
+        }
+        return LocalChatTemplate.build(turns, memories, references)
     }
 
     private fun showLocalModelSettings() {
@@ -451,6 +457,46 @@ class MainActivity : Activity() {
             }
         }
         dialog.show()
+    }
+
+    private fun showKnowledgeSettings() {
+        val count = knowledgeBase.countSources()
+        AlertDialog.Builder(this)
+            .setTitle("CONNAISSANCES LOCALES")
+            .setMessage("$count document(s) disponible(s). Recherche hors ligne dans TXT, MD et JSONL.")
+            .setPositiveButton("IMPORTER UN DOCUMENT") { _, _ ->
+                val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                }
+                startActivityForResult(pick, REQUEST_KNOWLEDGE_IMPORT)
+            }
+            .setNeutralButton("RECONSTRUIRE INDEX") { _, _ ->
+                worker.execute {
+                    runCatching { knowledgeBase.rebuild() }
+                    dispatchUi { Toast.makeText(this, "Index local actualisé.", Toast.LENGTH_SHORT).show() }
+                }
+            }
+            .setNegativeButton("FERMER", null)
+            .show()
+    }
+
+    private fun importKnowledge(uri: Uri) {
+        status.text = "● IMPORTATION DES CONNAISSANCES…"
+        worker.execute {
+            try {
+                val file = knowledgeBase.import(uri)
+                dispatchUi {
+                    status.text = "● CONNAISSANCES LOCALES PRÊTES"
+                    Toast.makeText(this, "Document ajouté : " + file.name, Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                dispatchUi {
+                    status.text = "● IMPORT DOCUMENT ÉCHOUÉ"
+                    Toast.makeText(this, e.message ?: "Import du document impossible.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
 
     private fun importGguf(uri: Uri) {
@@ -737,6 +783,10 @@ class MainActivity : Activity() {
             data?.data?.let { importGguf(it) }
             return
         }
+        if (requestCode == REQUEST_KNOWLEDGE_IMPORT && resultCode == RESULT_OK) {
+            data?.data?.let { importKnowledge(it) }
+            return
+        }
         if (requestCode == REQUEST_VOICE_INPUT && resultCode == RESULT_OK) {
             val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
             if (spoken.isNotBlank()) {
@@ -762,5 +812,6 @@ class MainActivity : Activity() {
         private const val DEFAULT_AI_MODEL = "gpt-6.1-terra"
         private const val REQUEST_VOICE_INPUT = 4107
         private const val REQUEST_GGUF_IMPORT = 4108
+        private const val REQUEST_KNOWLEDGE_IMPORT = 4109
     }
 }
