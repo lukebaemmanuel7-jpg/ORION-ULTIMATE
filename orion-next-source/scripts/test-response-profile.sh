@@ -25,8 +25,8 @@ fun main() {
     check(ResponseProfile.decorateOffline("ouvre WhatsApp", "Ouverture", settings) == "Ouverture")
     val decorated = ResponseProfile.decorateOffline("explique la stratégie", "Planification", settings)
     check(decorated.startsWith("Maître,"))
-    check(decorated.contains("\\n\\n"))
-    check(!decorated.contains("\\\\n"))
+    check(decorated.contains("\n\n"))
+    check(!decorated.contains("\n"))
     settings.responseDepth = "approfondi"
     check(ResponseProfile.instruction("processeur", settings).contains("Réponse approfondie"))
     println("PASS — 14 assertions ResponseProfile")
