@@ -46,3 +46,8 @@ La source `app/` de la livraison 1.13.2 et l'application historique `android-app
 - L'environnement local courant ne dispose ni de Gradle ni d'Android SDK ; aucun build APK local n'est donc possible ici.
 - Le workflow historique compile le projet racine et ne doit pas être présenté comme compilant le sous-dossier de staging.
 - La branche de staging n'est pas la branche principale et ne constitue pas encore une application intégrée.
+
+
+## Correctif complémentaire du moteur JNI historique
+
+Sur la branche GitHub de portage, `android-app/app/src/main/cpp/native-lib.cpp` a été corrigé pour protéger `last_error` avec le même mutex dans `nativeLoad` et `nativeLastError`. Cela supprime une lecture/écriture concurrente de l'état d'erreur pendant le chargement GGUF. Le correctif est statique et n'a pas encore été compilé avec le NDK ; il ne doit donc pas être présenté comme validé à l'exécution.
