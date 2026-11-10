@@ -518,6 +518,8 @@ class MainActivity : Activity() {
         status.text = "●  IMPORTATION DU MODÈLE GGUF…"
         worker.execute {
             try {
+                // Évite de conserver en mémoire l'ancien modèle pendant le remplacement du fichier actif.
+                LlamaCppBridge.shared.unload()
                 val file = ggufStore.import(uri)
                 dispatchUi {
                     AlertDialog.Builder(this)
