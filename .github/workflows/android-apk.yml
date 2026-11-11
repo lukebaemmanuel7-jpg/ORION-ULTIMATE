@@ -3,7 +3,7 @@ name: ORION ULTIMATE — Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, "rebuild/**", "integration/orion-knowledge-response-1.13", "integration/orion-jarvis-fusion", "integration/orion-0.8.1-local-voice-notifications", "integration/orion-0.8.2-startup-diagnostics", "integration/orion-0.8.3-draw-crash-fix", "integration/orion-0.8.4-calm-planetary-halo"]
+    branches: [main, "rebuild/**", "integration/orion-knowledge-response-1.13", "integration/orion-jarvis-fusion", "integration/orion-0.8.1-local-voice-notifications", "integration/orion-0.8.2-startup-diagnostics", "integration/orion-0.8.3-draw-crash-fix", "integration/orion-0.8.4-calm-planetary-halo", "integration/orion-0.8.7-bottom-status"]
     paths:
       - "android-app/**"
       - "build.gradle.kts"
@@ -82,8 +82,8 @@ jobs:
           grep -q "android:name=\".OrionApplication\"" android-app/app/src/main/AndroidManifest.xml
           test -f android-app/app/src/main/java/com/orion/assistant/OrionApplication.kt
           grep -q "showPreviousCrash" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
-          grep -q "versionCode = 30" android-app/app/build.gradle.kts
-          grep -q 'versionName = "0.8.6"' android-app/app/build.gradle.kts
+          grep -q "versionCode = 31" android-app/app/build.gradle.kts
+          grep -q 'versionName = "0.8.7"' android-app/app/build.gradle.kts
 
       - name: Run local prompt regression tests
         run: gradle --no-daemon --stacktrace :android-app:app:testDebugUnitTest
@@ -103,7 +103,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-ULTIMATE-0.8.6-JARVIS-CUSTOM-APK
+          name: ORION-ULTIMATE-0.8.7-JARVIS-CUSTOM-APK
           path: android-app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
