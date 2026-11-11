@@ -51,6 +51,7 @@ class MainActivity : Activity() {
     private var systemStatusView: TextView? = null
     private var networkStatusView: TextView? = null
     private var networkIconView: OrionIconView? = null
+    private var networkIconState: String = ""
     private var notificationControl: TextView? = null
     private val hudClockTick = object : Runnable {
         override fun run() {
@@ -567,16 +568,20 @@ class MainActivity : Activity() {
             capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true -> "connections"
             else -> "wifi"
         }
-        networkIconView?.let { icon ->
-            val parent = icon.parent as? LinearLayout
-            val index = parent?.indexOfChild(icon) ?: -1
-            if (index >= 0) {
-                parent.removeViewAt(index)
-                val replacement = OrionIconView(this, transportIcon,
-                    if (connected) Color.rgb(91, 220, 255) else Color.rgb(255, 166, 135))
-                networkIconView = replacement
-                parent.addView(replacement, index, LinearLayout.LayoutParams(dp(19), dp(19)).apply { rightMargin = dp(4) })
+        val iconState = "$transportIcon:$connected"
+        if (networkIconState != iconState) {
+            networkIconView?.let { icon ->
+                val parent = icon.parent as? LinearLayout
+                val index = parent?.indexOfChild(icon) ?: -1
+                if (index >= 0) {
+                    parent.removeViewAt(index)
+                    val replacement = OrionIconView(this, transportIcon,
+                        if (connected) Color.rgb(91, 220, 255) else Color.rgb(255, 166, 135))
+                    networkIconView = replacement
+                    parent.addView(replacement, index, LinearLayout.LayoutParams(dp(19), dp(19)).apply { rightMargin = dp(4) })
+                }
             }
+            networkIconState = iconState
         }
         systemStatusView?.text = "● SYSTÈME ACTIF"
         systemStatusView?.setTextColor(Color.rgb(91, 242, 159))
