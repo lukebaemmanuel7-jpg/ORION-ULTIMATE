@@ -2,6 +2,7 @@ package com.orion.assistant
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -48,6 +49,9 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         p.color = panel
         canvas.drawRoundRect(0f, 0f, w, h, 26f, 26f, p)
 
+        // Aurores boréales discrètes : rubans flous, couleurs changeant lentement.
+        drawAurora(canvas, w, h)
+
         // Fond épuré : aucune grille ni petits carreaux autour du robot.
         p.shader = RadialGradient(w * .5f, h * .48f, min(w, h) * .62f,
             intArrayOf(0x302A8FCB, 0x181A5E9A, 0x101B2548, 0x00000000), null, Shader.TileMode.CLAMP)
@@ -73,6 +77,41 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         canvas.drawCircle(cx, cy, radius * 2.05f, p)
         p.shader = null
         drawArmoredCore(canvas, cx, cy, radius, tick)
+    }
+
+    private fun drawAurora(canvas: Canvas, w: Float, h: Float) {
+        val phase = (System.currentTimeMillis() % 26000L) / 26000f
+        val drift = kotlin.math.sin(phase * Math.PI * 2.0).toFloat()
+        val palette = intArrayOf(
+            0x183E9FFF, 0x1835D6B1, 0x1A9A78E8.toInt(),
+            0x163B9FE8, 0x1539C6B0
+        )
+        fun ribbon(offset: Float, amplitude: Float, colorShift: Int, thickness: Float) {
+            val path = Path()
+            val y = h * offset + drift * h * .035f
+            path.moveTo(-w * .08f, y)
+            path.cubicTo(w * .24f, y - h * amplitude, w * .42f, y + h * amplitude * .8f,
+                w * .62f, y - h * amplitude * .15f)
+            path.cubicTo(w * .82f, y - h * amplitude, w * 1.02f, y + h * amplitude * .55f,
+                w * 1.10f, y - h * .025f)
+            path.lineTo(w * 1.10f, y + thickness)
+            path.cubicTo(w * .78f, y + h * amplitude + thickness,
+                w * .45f, y - h * amplitude + thickness, -w * .08f, y + thickness)
+            path.close()
+            p.style = Paint.Style.FILL
+            p.shader = LinearGradient(0f, y - h * .12f, w, y + h * .12f,
+                intArrayOf(palette[colorShift % palette.size], palette[(colorShift + 1) % palette.size],
+                    palette[(colorShift + 2) % palette.size]), null, Shader.TileMode.CLAMP)
+            canvas.drawPath(path, p)
+            p.shader = null
+        }
+        ribbon(.20f, .11f, (phase * 5).toInt(), h * .10f)
+        ribbon(.78f, .13f, (phase * 5 + 2).toInt(), h * .12f)
+        p.shader = RadialGradient(w * (.25f + .12f * drift), h * .24f, w * .62f,
+            intArrayOf(0x1A3D9CFF, 0x0C8A62D6, 0x00000000), null, Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, w, h, p)
+        p.shader = null
+        postInvalidateDelayed(110L)
     }
 
     /**
@@ -107,13 +146,13 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         }
 
         val shadow = 0xFF031023.toInt()
-        val deepBlue = 0xFF092B56.toInt()
-        val armor = 0xFF176FCB.toInt()
-        val armorLight = 0xFF83C9FF.toInt()
-        val silver = 0xFFD5D9FF.toInt()
-        val highlight = 0xFFF3F8FF.toInt()
+        val deepBlue = 0xFF321629.toInt()
+        val armor = 0xFFB51F3A.toInt()
+        val armorLight = 0xFFE8B95D.toInt()
+        val silver = 0xFFE7D5AE.toInt()
+        val highlight = 0xFFFFF2D8.toInt()
         val cyanGlow = 0xFF42C7F4.toInt()
-        val paleViolet = 0xFFB9B9F4.toInt()
+        val paleViolet = 0xFFBDB7F0.toInt()
         val softGreen = 0xFF5DD5AD.toInt()
 
         // Épaules et bras : grandes coques lisses, avec arêtes lumineuses.
