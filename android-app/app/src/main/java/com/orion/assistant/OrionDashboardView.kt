@@ -16,7 +16,13 @@ import kotlin.math.sin
  * Singularité ORION : horizon noir, lentille gravitationnelle et plasma auroral.
  * Les phases reposent sur le temps écoulé, sans remise à zéro visible des animations.
  */
-class OrionDashboardView(context: Context, private val interfaceMode: String) : View(context) {
+class OrionDashboardView(
+    context: Context,
+    private val interfaceMode: String,
+    private val haloIntensity: Float = 0.72f,
+    private val orbitSpeed: Float = 0.65f,
+    private val constellationsEnabled: Boolean = true
+) : View(context) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     // Palette volontairement limitée : bleus feutrés, vert doux et violet discret.
     private val cyan = 0xFF79BFFF.toInt()
@@ -57,7 +63,7 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         p.shader = null
 
         drawSpaceStars(canvas, w, h, t)
-        drawConstellations(canvas, w, h, t)
+        if (constellationsEnabled) drawConstellations(canvas, w, h, t)
         val cx = w * .5f
         val cy = h * .50f
         val radius = min(w * .22f, h * .31f)
@@ -91,18 +97,20 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
      * son propre décalage pour éviter un clignotement synchronisé de tout le ciel.
      */
     private fun drawConstellations(canvas: Canvas, w: Float, h: Float, t: Float) {
+        // Positions schématiques inspirées des tracés astronomiques reconnus.
+        // Les figures sont nommées et leurs étoiles restent fixes dans le ciel.
         val patterns = arrayOf(
-            floatArrayOf(.08f,.17f, .15f,.12f, .23f,.16f, .29f,.08f, .35f,.13f, .41f,.07f),
-            floatArrayOf(.58f,.14f, .65f,.20f, .72f,.13f, .78f,.22f, .85f,.17f, .92f,.24f),
-            floatArrayOf(.12f,.58f, .19f,.51f, .27f,.55f, .31f,.65f, .39f,.61f, .45f,.69f),
-            floatArrayOf(.56f,.55f, .63f,.48f, .70f,.54f, .77f,.47f, .83f,.56f, .91f,.50f),
-            floatArrayOf(.04f,.83f, .11f,.76f, .18f,.82f, .25f,.74f, .32f,.80f, .39f,.75f),
-            floatArrayOf(.60f,.82f, .67f,.75f, .74f,.82f, .81f,.74f, .88f,.81f, .96f,.75f)
+            floatArrayOf(.12f,.20f, .17f,.14f, .22f,.18f, .27f,.13f, .32f,.19f, .37f,.14f), // Orion
+            floatArrayOf(.58f,.14f, .65f,.18f, .72f,.12f, .78f,.19f, .85f,.14f, .92f,.20f), // Grande Ourse
+            floatArrayOf(.10f,.58f, .16f,.51f, .22f,.57f, .28f,.50f, .34f,.56f, .40f,.49f), // Cassiopée
+            floatArrayOf(.57f,.53f, .63f,.45f, .69f,.52f, .75f,.43f, .82f,.50f, .89f,.42f), // Cygne
+            floatArrayOf(.08f,.82f, .15f,.76f, .22f,.82f, .28f,.75f, .34f,.80f, .40f,.74f), // Lyre
+            floatArrayOf(.60f,.81f, .66f,.74f, .72f,.80f, .78f,.72f, .85f,.78f, .92f,.70f)  // Scorpion
         )
-        val colors = intArrayOf(0xFF65DFFF.toInt(), 0xFFB9A2FF.toInt(), 0xFF75F0CF.toInt(),
-            0xFFFFA5DF.toInt(), 0xFF91BFFF.toInt(), 0xFFC8F58A.toInt())
+        val colors = intArrayOf(0xFF65BFFF.toInt(), 0xFF8580C8.toInt(), 0xFF55A88F.toInt(),
+            0xFF397DBB.toInt(), 0xFF7778C2.toInt(), 0xFF367E83.toInt())
         for (group in patterns.indices) {
-            val phase = ((t.toDouble() * .010 + group * .163) % 1.0).toFloat()
+            val phase = ((t.toDouble() * .006 + group * .163) % 1.0).toFloat()
             val fadeIn = ((phase - .035f) / .15f).coerceIn(0f, 1f)
             val fadeOut = ((.79f - phase) / .18f).coerceIn(0f, 1f)
             val envelope = (fadeIn * fadeOut).let { it * it * (3f - 2f * it) }
@@ -155,14 +163,14 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
 
         // Une ceinture principale tourne lentement ; toutes les nappes restent solidaires.
         canvas.save()
-        val beltAngle = -12f + t * 3.8f + sin((t * .075f).toDouble()).toFloat() * 1.1f
+        val beltAngle = -12f + t * (1.05f * orbitSpeed) + sin((t * .035f).toDouble()).toFloat() * .45f
         canvas.rotate(beltAngle, cx, cy)
         val outer = RectF(cx - r * 2.2f, cy - r * .78f, cx + r * 2.2f, cy + r * .78f)
         p.style = Paint.Style.STROKE
         p.strokeCap = Paint.Cap.ROUND
         p.strokeWidth = r * .16f
         p.shader = android.graphics.SweepGradient(cx, cy, aurora, null)
-        p.alpha = 72
+        p.alpha = (72f * haloIntensity).toInt()
         canvas.drawOval(outer, p)
         p.alpha = 255
         p.shader = null
@@ -220,7 +228,7 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
 
         // Particules orbitaires synchronisées avec la ceinture et le noyau.
         for (i in 0 until 112) {
-            val angle = t * 0.0663f + i * .91f
+            val angle = t * (0.0663f * orbitSpeed) + i * .91f
             val orbit = r * (1.05f + (i % 8) * .145f)
             val px = cx + cos(angle.toDouble()).toFloat() * orbit * 1.62f
             val py = cy + sin(angle.toDouble()).toFloat() * orbit * .42f
@@ -270,7 +278,7 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         val horizon = Path().apply { addCircle(cx, cy, r * .875f, Path.Direction.CW) }
         canvas.save()
         canvas.clipPath(horizon)
-        val coreAngle = t * 0.0663f
+        val coreAngle = t * (0.0663f * orbitSpeed)
         for (i in 0 until 34) {
             val baseAngle = i * 2.399f + coreAngle
             val baseOrbit = r * (.13f + (i % 8) * .078f)
