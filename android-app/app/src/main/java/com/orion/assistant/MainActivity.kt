@@ -75,7 +75,8 @@ class MainActivity : Activity() {
     }
     private var speech: TextToSpeech? = null
     @Volatile private var speechReady = false
-    @Volatile private var pendingSpeech: String? = null
+    private val pendingSpeechQueue = java.util.ArrayDeque<String>()
+    private var speechUtteranceSequence = 0L
     private var requestInProgress = false
     private var thinkingIndicator: View? = null
     private val thinkingAnimators = mutableListOf<android.animation.Animator>()
@@ -115,10 +116,17 @@ class MainActivity : Activity() {
                 if (speechReady) {
                     applyVoicePreferences()
 
-                    val queued = pendingSpeech
-                    pendingSpeech = null
-                    if (!queued.isNullOrBlank()) {
-                        engine?.speak(queued.take(3500), TextToSpeech.QUEUE_FLUSH, null, "orion-response")
+                    // Rejoue dans l'ordre tous les segments reçus avant la disponibilité du moteur.
+                    var first = true
+                    while (pendingSpeechQueue.isNotEmpty()) {
+                        val segment = pendingSpeechQueue.removeFirst()
+                        engine?.speak(
+                            segment,
+                            if (first) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD,
+                            null,
+                            "orion-pending-${++speechUtteranceSequence}"
+                        )
+                        first = false
                     }
                 }
             } else {
@@ -1755,16 +1763,56 @@ class MainActivity : Activity() {
         }
     }
 
+    /**
+     * Découpe une réponse longue en segments complets compatibles avec les moteurs TTS Android.
+     * Privilégie les fins de phrase et les espaces afin de ne pas couper les mots.
+     */
+    private fun splitForSpeech(message: String, maxLength: Int = 3000): List<String> {
+        val remaining = message.trim()
+        if (remaining.isEmpty()) return emptyList()
+        val parts = mutableListOf<String>()
+        var rest = remaining
+        while (rest.length > maxLength) {
+            val limit = maxLength.coerceAtMost(rest.length)
+            val sentenceBoundary = listOf('.', '!', '?', ';', ':', '\n')
+                .map { rest.lastIndexOf(it, limit - 1) }
+                .filter { it >= maxLength / 2 }
+                .maxOrNull()
+            val boundary = sentenceBoundary?.plus(1)
+                ?: rest.lastIndexOf(' ', limit - 1).takeIf { it >= maxLength / 2 }
+                ?: limit
+            val part = rest.substring(0, boundary).trim()
+            if (part.isNotEmpty()) parts += part
+            rest = rest.substring(boundary).trimStart()
+        }
+        if (rest.isNotEmpty()) parts += rest
+        return parts
+    }
+
     private fun speakOrion(message: String) {
-        val spoken = message.take(3500)
-        if (!speechReady || speech == null) {
-            pendingSpeech = spoken
+        val segments = splitForSpeech(message)
+        if (segments.isEmpty()) return
+        val engine = speech
+        if (!speechReady || engine == null) {
+            // L'initialisation peut prendre du temps : conserver toute la réponse, pas seulement le début.
+            pendingSpeechQueue.clear()
+            segments.forEach { pendingSpeechQueue.addLast(it) }
             return
         }
         applyVoicePreferences()
-        val result = speech?.speak(spoken, TextToSpeech.QUEUE_FLUSH, null, "orion-session")
-        if (result == TextToSpeech.ERROR) {
-            Toast.makeText(this, "Voix ORION indisponible. Vérifie le moteur vocal installé dans Android.", Toast.LENGTH_LONG).show()
+        var first = true
+        for (segment in segments) {
+            val result = engine.speak(
+                segment,
+                if (first) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD,
+                null,
+                "orion-answer-${++speechUtteranceSequence}"
+            )
+            if (result == TextToSpeech.ERROR) {
+                Toast.makeText(this, "La lecture vocale a rencontré une erreur. Vérifie le moteur vocal installé dans Android.", Toast.LENGTH_LONG).show()
+                break
+            }
+            first = false
         }
     }
 
@@ -1892,7 +1940,7 @@ class MainActivity : Activity() {
         hudHandler.removeCallbacks(hudClockTick)
         worker.shutdownNow()
         speechReady = false
-        pendingSpeech = null
+        pendingSpeechQueue.clear()
         speech?.stop()
         speech?.shutdown()
         // Ne jamais attendre le verrou JNI sur le thread UI pendant onDestroy :
