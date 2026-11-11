@@ -434,6 +434,49 @@ class MainActivity : Activity() {
                         canvas.drawCircle(x, y, radius * 3f, paint)
                     }
                 }
+                // Petites constellations visibles sur tout le fond, avec des départs décalés.
+                val stars = arrayOf(
+                    floatArrayOf(.06f,.22f, .11f,.17f, .17f,.20f, .22f,.12f, .28f,.16f),
+                    floatArrayOf(.68f,.09f, .73f,.15f, .80f,.11f, .86f,.18f, .93f,.13f),
+                    floatArrayOf(.04f,.70f, .10f,.64f, .16f,.69f, .22f,.62f, .29f,.67f),
+                    floatArrayOf(.62f,.77f, .69f,.71f, .76f,.78f, .83f,.70f, .91f,.76f),
+                    floatArrayOf(.34f,.42f, .40f,.37f, .47f,.43f, .53f,.36f, .59f,.41f)
+                )
+                val colors = intArrayOf(0xFF65DFFF.toInt(), 0xFFB9A2FF.toInt(),
+                    0xFF75F0CF.toInt(), 0xFFFFA5DF.toInt(), 0xFF91BFFF.toInt())
+                for (g in stars.indices) {
+                    val phase = ((t * .024 + g * .187) % 1.0).toFloat()
+                    val fadeIn = ((phase - .04f) / .14f).coerceIn(0f, 1f)
+                    val fadeOut = ((.82f - phase) / .19f).coerceIn(0f, 1f)
+                    val visibility = fadeIn * fadeOut
+                    if (visibility <= .02f) continue
+                    paint.style = android.graphics.Paint.Style.STROKE
+                    paint.strokeWidth = 1.05f
+                    paint.strokeCap = android.graphics.Paint.Cap.ROUND
+                    paint.color = colors[g]
+                    paint.alpha = (visibility * 150f).toInt()
+                    val count = stars[g].size / 2
+                    for (n in 0 until count - 1) {
+                        canvas.drawLine(
+                            b.left + stars[g][n * 2] * b.width(),
+                            b.top + stars[g][n * 2 + 1] * b.height(),
+                            b.left + stars[g][(n + 1) * 2] * b.width(),
+                            b.top + stars[g][(n + 1) * 2 + 1] * b.height(), paint
+                        )
+                    }
+                    paint.style = android.graphics.Paint.Style.FILL
+                    for (n in 0 until count) {
+                        val x = b.left + stars[g][n * 2] * b.width()
+                        val y = b.top + stars[g][n * 2 + 1] * b.height()
+                        val flicker = .7f + .3f * kotlin.math.sin(t * 1.1 + g + n * 1.3).toFloat()
+                        paint.alpha = (visibility * flicker * 245f).toInt().coerceIn(0, 255)
+                        canvas.drawCircle(x, y, 1.8f, paint)
+                        paint.alpha = (visibility * flicker * 65f).toInt()
+                        canvas.drawCircle(x, y, 5f, paint)
+                    }
+                }
+                paint.alpha = 255
+                paint.style = android.graphics.Paint.Style.FILL
                 scheduleSelf(frame, 110L)
             }
             override fun setAlpha(alpha: Int) { paint.alpha = alpha; invalidateSelf() }
