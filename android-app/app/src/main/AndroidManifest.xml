@@ -12,6 +12,7 @@
         </intent>
     </queries>
     <application
+        android:name=".OrionApplication"
         android:theme="@style/AppTheme"
         android:label="ORION ULTIMATE"
         android:allowBackup="false"
