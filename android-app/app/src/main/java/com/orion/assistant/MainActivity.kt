@@ -346,9 +346,12 @@ class MainActivity : Activity() {
         // Les actions rapides reprennent exactement le langage visuel du panneau ÉTAT DU SYSTÈME.
         val actionsPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(5), dp(6), dp(5), dp(6))
+            setPadding(dp(5), dp(5), dp(5), dp(5))
             background = panel()
         }
+        actionsPanel.addView(text("ACTIONS RAPIDES", 8.5f, cyan, true).apply {
+            setPadding(dp(3), 0, 0, dp(3))
+        })
         val actionStrip = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -419,7 +422,8 @@ class MainActivity : Activity() {
             Triple("home", "Accueil", "Revenir au tableau de bord"),
             Triple("knowledge", "Savoirs et connaissances", "Sources, documents et bibliothèque"),
             Triple("interface", "Thèmes de l'interface", "Couleurs et apparence ORION"),
-            Triple("engine", "IA locale et moteur IA", "Modèle GGUF, moteur et connexion"),
+            Triple("local", "IA locale et modèles GGUF", "Importer et gérer un modèle local"),
+            Triple("engine", "Moteur IA et connexion", "Réglages du moteur et du service IA"),
             Triple("wifi", "Wi-Fi et réseau", "État et réglages de connexion"),
             Triple("tasks", "Tâches et rappels", "Consulter et organiser les tâches"),
             Triple("messages", "Notifications", "Activer ou désactiver les alertes ORION"),
@@ -458,10 +462,11 @@ class MainActivity : Activity() {
                     1 -> showKnowledgeSettings()
                     2 -> showInterfaceSettings()
                     3 -> showLocalModelSettings()
-                    4 -> startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
-                    5 -> showTasks()
-                    6 -> toggleOrionNotifications()
-                    7 -> showAbout()
+                    4 -> showAiSettings()
+                    5 -> startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
+                    6 -> showTasks()
+                    7 -> toggleOrionNotifications()
+                    8 -> showAbout()
                 }
             }
         }
