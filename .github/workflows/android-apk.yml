@@ -3,7 +3,7 @@ name: ORION ULTIMATE — Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, "rebuild/**", "integration/orion-knowledge-response-1.13", "integration/orion-jarvis-fusion", "integration/orion-0.8.1-local-voice-notifications"]
+    branches: [main, "rebuild/**", "integration/orion-knowledge-response-1.13", "integration/orion-jarvis-fusion", "integration/orion-0.8.1-local-voice-notifications", "integration/orion-0.8.2-startup-diagnostics"]
     paths:
       - "android-app/**"
       - "build.gradle.kts"
@@ -79,8 +79,11 @@ jobs:
           grep -q "isReactorTouch" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           grep -q "android.permission.RECORD_AUDIO" android-app/app/src/main/AndroidManifest.xml
           grep -q "android.permission.POST_NOTIFICATIONS" android-app/app/src/main/AndroidManifest.xml
-          grep -q "versionCode = 25" android-app/app/build.gradle.kts
-          grep -q 'versionName = "0.8.1"' android-app/app/build.gradle.kts
+          grep -q "android:name=\".OrionApplication\"" android-app/app/src/main/AndroidManifest.xml
+          test -f android-app/app/src/main/java/com/orion/assistant/OrionApplication.kt
+          grep -q "showPreviousCrash" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
+          grep -q "versionCode = 26" android-app/app/build.gradle.kts
+          grep -q 'versionName = "0.8.2"' android-app/app/build.gradle.kts
 
       - name: Run local prompt regression tests
         run: gradle --no-daemon --stacktrace :android-app:app:testDebugUnitTest
@@ -100,7 +103,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-ULTIMATE-0.8.1-APK
+          name: ORION-ULTIMATE-0.8.2-DIAGNOSTIC-APK
           path: android-app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
