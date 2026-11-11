@@ -10,6 +10,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -27,7 +28,7 @@ jobs:
       - name: Build debug APK
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon :android-app:app:assembleDebug
+          ./gradlew --no-daemon --stacktrace :android-app:app:assembleDebug
       - name: Verify APK
         run: |
           test -s android-app/app/build/outputs/apk/debug/app-debug.apk
