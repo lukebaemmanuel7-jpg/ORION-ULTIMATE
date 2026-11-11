@@ -1294,14 +1294,9 @@ class MainActivity : Activity() {
                     return@execute
                 }
                 val localModeRequested = prefs.getString("ai_mode", "ONLINE") == "LOCAL"
-                val hasOnlineKey = SecretStore.get(this).isNotBlank()
-                val canUseLocalFallback = !localModeRequested && !hasOnlineKey && ggufStore.activeFile() != null
-                if (canUseLocalFallback) {
-                    dispatchUi { status.text = "●  CLÉ API ABSENTE — BASCULE VERS LE MODÈLE LOCAL" }
-                }
-                if (localModeRequested || canUseLocalFallback) {
-                    // Si le service connecté n'est pas configuré mais qu'un GGUF est importé,
-                    // ne pas bloquer les messages : utiliser le modèle local déjà choisi.
+                // Le mode choisi est strict : ONLINE ne bascule jamais silencieusement vers GGUF.
+                // Une clé absente doit produire un diagnostic API clair, pas appeler le moteur local.
+                if (localModeRequested) {
                     // Les commandes système explicites ne doivent pas attendre le chargement du LLM.
                     val localAction = localSettingsAction(message)
                     if (localAction != null) {
@@ -1418,7 +1413,7 @@ class MainActivity : Activity() {
         val turns = historySnapshot()
         val memories = if (memoryPolicy.isEnabled()) personalMemory.latest(2) else emptyList()
         val question = turns.lastOrNull { it.role == "user" }?.content.orEmpty()
-        val references = knowledgeBase.retrieve(question, 2).joinToString("\n\n") {
+        val references = knowledgeBase.retrieve(question, 3).joinToString("\n\n") {
             "[Source : " + it.source + "]\n" + it.text
         }
         return LocalChatTemplate.build(turns, memories, references)
@@ -1888,6 +1883,8 @@ class MainActivity : Activity() {
         val details = "Date : ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.FRANCE).format(java.util.Date())}\n" +
             "Étape : $stage\nMode : ${prefs.getString("ai_mode", "ONLINE")}\n" +
             "Fournisseur : ${prefs.getString("ai_provider", "GEMINI")}\n" +
+            "Fournisseur : ${prefs.getString("ai_provider", "GEMINI")}\n" +
+            "Moteur réellement sélectionné : ${if (prefs.getString("ai_mode", "ONLINE") == "LOCAL") "GGUF LOCAL" else "API ${prefs.getString("ai_provider", "GEMINI")}"}\n" +
             "Modèle : ${prefs.getString("ai_model", DEFAULT_AI_MODEL)}\n" +
             "Internet validé : ${isInternetValidated()}\nRAM libre : ${memory.availMem / (1024 * 1024)} Mo\n\n" + error.stackTraceToString().take(9000)
         prefs.edit().putString("orion_last_engine_diagnostic", details).apply()
