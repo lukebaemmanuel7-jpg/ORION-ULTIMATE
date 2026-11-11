@@ -51,7 +51,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_orion_assistant_core_LlamaCppBrid
   release_model(); auto mp=llama_model_default_params(); mp.use_mmap=true;
   model=llama_model_load_from_file(path,mp); env->ReleaseStringUTFChars(jpath,path); path=nullptr;
   if(!model){last_error="llama.cpp n'a pas pu ouvrir le GGUF. Vérifie le fichier, son format et la mémoire disponible.";return JNI_FALSE;}
-  auto cp=llama_context_default_params(); cp.n_ctx=(uint32_t)std::clamp((int)contextSize,384,512); cp.n_batch=32; cp.n_ubatch=32; cp.n_threads=3; cp.n_threads_batch=3; cp.abort_callback=generation_abort_callback; cp.abort_callback_data=nullptr;
+  auto cp=llama_context_default_params(); cp.n_ctx=(uint32_t)std::clamp((int)contextSize,384,512); cp.n_batch=512; cp.n_ubatch=512; cp.n_threads=3; cp.n_threads_batch=3; cp.abort_callback=generation_abort_callback; cp.abort_callback_data=nullptr;
   ctx=llama_init_from_model(model,cp); if(!ctx){last_error="La création du contexte local (384 à 512 tokens) a échoué ; mémoire insuffisante possible.";release_model();return JNI_FALSE;}
   sampler=llama_sampler_init_greedy(); if(!sampler){last_error="Impossible d'initialiser le générateur de tokens.";release_model();return JNI_FALSE;}
   return JNI_TRUE;
@@ -88,17 +88,15 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_orion_assistant_core_LlamaCppBridg
   llama_sampler_reset(sampler);
   // Le callback CPU de llama.cpp peut interrompre un graphe de calcul trop long.
   GenerationDeadlineGuard deadlineGuard;
-  // llama_decode accepte au maximum n_batch tokens. Traiter le prompt par blocs
-  // évite l'échec systématique lorsque le prompt Qwen dépasse 128 tokens.
-  for(size_t offset=0;offset<tokens.size();){
-   const int chunk=(int)std::min<size_t>(32,tokens.size()-offset);
-   auto promptBatch=llama_batch_get_one(tokens.data()+offset,chunk);
-   if(llama_decode(ctx,promptBatch)!=0) {
-    if(generation_timed_out())
-     return env->NewStringUTF("ERREUR ORION: délai maximal de 90 secondes dépassé pendant le traitement du prompt. Réessaie avec une question plus courte ou un modèle plus léger.");
-    return env->NewStringUTF("ERREUR ORION: llama.cpp a échoué pendant le traitement d'un bloc du prompt.");
-   }
-   offset+=(size_t)chunk;
+  // Décoder le prompt en un seul batch : llama_batch_get_one() repart de la
+  // position 0 à chaque appel. Le découpage en plusieurs batches sans positions
+  // absolues écrasait les tokens précédents dans le cache KV et pouvait empêcher
+  // Qwen de produire une réponse cohérente.
+  auto promptBatch=llama_batch_get_one(tokens.data(),(int)tokens.size());
+  if(llama_decode(ctx,promptBatch)!=0) {
+   if(generation_timed_out())
+    return env->NewStringUTF("ERREUR ORION: délai maximal de 90 secondes dépassé pendant le traitement du prompt. Réessaie avec une question plus courte ou un modèle plus léger.");
+   return env->NewStringUTF("ERREUR ORION: llama.cpp a échoué pendant le traitement du prompt.");
   }
   std::string answer;
   for(int i=0;i<outputLimit;++i){
