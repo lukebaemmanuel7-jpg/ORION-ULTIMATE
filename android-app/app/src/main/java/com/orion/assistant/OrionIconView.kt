@@ -15,7 +15,7 @@ import kotlin.math.min
 class OrionIconView(
     context: Context,
     private val kind: String,
-    private var tint: Int = 0xFF55DFFF.toInt()
+    private val tint: Int = 0xFF55DFFF.toInt()
 ) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -23,11 +23,6 @@ class OrionIconView(
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
         color = tint
-    }
-
-    fun updateTint(color: Int) {
-        tint = color
-        invalidate()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -71,18 +66,6 @@ class OrionIconView(
             "interface" -> {
                 for (y in listOf(9f,16f,23f)) canvas.drawLine(5f,y,27f,y,paint)
                 canvas.drawCircle(12f,9f,2.5f,paint); canvas.drawCircle(21f,16f,2.5f,paint); canvas.drawCircle(15f,23f,2.5f,paint)
-            }
-            "notifications" -> {
-                val bell = Path().apply {
-                    moveTo(8f, 22f)
-                    cubicTo(10f, 19f, 10f, 16f, 10f, 13f)
-                    cubicTo(10f, 5f, 22f, 5f, 22f, 13f)
-                    cubicTo(22f, 16f, 22f, 19f, 24f, 22f)
-                    close()
-                }
-                canvas.drawPath(bell, paint)
-                canvas.drawLine(6f, 23f, 26f, 23f, paint)
-                canvas.drawArc(RectF(13f, 24f, 19f, 30f), 0f, 180f, false, paint)
             }
             "settings" -> {
                 canvas.drawCircle(16f,16f,5f,paint)
