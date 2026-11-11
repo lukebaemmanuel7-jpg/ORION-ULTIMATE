@@ -64,21 +64,21 @@ jobs:
             "cmake;3.22.1" \
             "platform-tools"
 
-      - name: Set up Gradle
+      - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
       - name: Validate project files
         shell: bash
         run: |
           set -euo pipefail
           test -f settings.gradle.kts
-          test -f gradlew
           test -f android-app/app/build.gradle.kts
           test -f android-app/app/src/main/cpp/CMakeLists.txt
-          chmod +x ./gradlew
 
       - name: Compile debug APK
-        run: ./gradlew --no-daemon --stacktrace :android-app:app:assembleDebug
+        run: gradle --no-daemon --stacktrace :android-app:app:assembleDebug
 
       - name: Verify APK
         shell: bash
