@@ -13,7 +13,7 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /**
- * Singularité ORION : horizon noir, lentille gravitationnelle et plasma auroral.
+ * Planète bleue ORION : sphère océanique, continents lumineux et anneaux orbitaux.
  * Les phases reposent sur le temps écoulé, sans remise à zéro visible des animations.
  */
 class OrionDashboardView(
@@ -35,7 +35,7 @@ class OrionDashboardView(
     )
     private val startNanos = System.nanoTime()
 
-    /** Seule la surface noire centrale déclenche la conversation vocale. */
+    /** La surface de la planète centrale déclenche la conversation vocale. */
     fun isReactorTouch(x: Float, y: Float): Boolean {
         val w = width.toFloat()
         val h = height.toFloat()
@@ -271,37 +271,51 @@ class OrionDashboardView(
         p.alpha = 255
         p.shader = null
 
-        // Ombre centrale parfaitement noire.
+        // Sphère bleue : dégradé volumétrique, continents stylisés et atmosphère cyan.
         p.style = Paint.Style.FILL
-        p.shader = RadialGradient(cx - r * .12f, cy - r * .14f, r * 1.04f,
-            intArrayOf(0xFF000000.toInt(), 0xFF000000.toInt(), 0xFF01030A.toInt()),
-            floatArrayOf(0f, .78f, 1f), Shader.TileMode.CLAMP)
+        p.shader = RadialGradient(
+            cx - r * .28f, cy - r * .34f, r * 1.18f,
+            intArrayOf(0xFFB8E8FF.toInt(), 0xFF398FD8.toInt(), 0xFF14529B.toInt(), 0xFF061B45.toInt()),
+            floatArrayOf(0f, .38f, .78f, 1f), Shader.TileMode.CLAMP
+        )
         canvas.drawCircle(cx, cy, r * .88f, p)
         p.shader = null
-
-        // Pointillés bleus et verts dans la singularité : lueur très faible et léger tremblement.
-        // Leur mouvement reste accordé à la ceinture, comme une planète et son anneau.
-        val horizon = Path().apply { addCircle(cx, cy, r * .875f, Path.Direction.CW) }
+        val planetClip = Path().apply { addCircle(cx, cy, r * .88f, Path.Direction.CW) }
         canvas.save()
-        canvas.clipPath(horizon)
-        val coreAngle = t * (0.0663f * orbitSpeed)
-        for (i in 0 until 34) {
-            val baseAngle = i * 2.399f + coreAngle
-            val baseOrbit = r * (.13f + (i % 8) * .078f)
-            val tremble = sin((t * .72f + i * 1.91f).toDouble()).toFloat() * r * .0045f
-            val sx = cx + cos(baseAngle.toDouble()).toFloat() * baseOrbit * 1.12f + tremble
-            val sy = cy + sin(baseAngle.toDouble()).toFloat() * baseOrbit * .82f
-                + sin((t * .61f + i * 1.37f).toDouble()).toFloat() * r * .004f
-            val glow = .45f + .55f * (.5f + .5f * sin((t * .38f + i * 1.7f).toDouble()).toFloat())
-            p.style = Paint.Style.FILL
-            p.color = if (i % 3 == 0) green else aurora[i % 3]
-            p.alpha = (18f + glow * 34f).toInt()
-            canvas.drawCircle(sx, sy, r * (.0045f + (i % 3) * .0012f), p)
-            p.alpha = (7f + glow * 13f).toInt()
-            canvas.drawCircle(sx, sy, r * .017f, p)
+        canvas.clipPath(planetClip)
+        p.style = Paint.Style.FILL
+        p.color = 0x8849B978.toInt()
+        val continentOne = Path().apply {
+            moveTo(cx-r*.70f, cy-r*.15f); cubicTo(cx-r*.56f,cy-r*.48f,cx-r*.22f,cy-r*.48f,cx-r*.12f,cy-r*.25f)
+            cubicTo(cx+r*.04f,cy-r*.10f,cx-r*.02f,cy+r*.04f,cx-r*.24f,cy+r*.10f)
+            cubicTo(cx-r*.36f,cy+r*.31f,cx-r*.60f,cy+r*.22f,cx-r*.70f,cy-r*.15f); close()
         }
-        p.alpha = 255
+        canvas.drawPath(continentOne,p)
+        val continentTwo = Path().apply {
+            moveTo(cx+r*.12f,cy-r*.52f); cubicTo(cx+r*.40f,cy-r*.55f,cx+r*.68f,cy-r*.30f,cx+r*.60f,cy-r*.08f)
+            cubicTo(cx+r*.46f,cy+r*.04f,cx+r*.56f,cy+r*.27f,cx+r*.30f,cy+r*.44f)
+            cubicTo(cx+r*.08f,cy+r*.30f,cx+r*.04f,cy+r*.02f,cx+r*.12f,cy-r*.52f); close()
+        }
+        canvas.drawPath(continentTwo,p)
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = r * .025f
+        p.color = 0x6658D7FF
+        for (i in 0..4) {
+            val yy = cy - r*.58f + i*r*.29f
+            canvas.drawArc(RectF(cx-r*.82f, yy-r*.15f, cx+r*.82f, yy+r*.15f), 195f, 150f, false, p)
+        }
         canvas.restore()
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = r * .035f
+        p.color = 0xFF8BDFFF.toInt()
+        p.alpha = 180
+        canvas.drawCircle(cx, cy, r * .88f, p)
+        p.alpha = 255
+        p.style = Paint.Style.FILL
+        p.shader = RadialGradient(cx-r*.34f,cy-r*.42f,r*.72f,
+            intArrayOf(0x665CE4FF,0x0037A9FF),null,Shader.TileMode.CLAMP)
+        canvas.drawCircle(cx,cy,r*.88f,p)
+        p.shader = null
 
         // Anneau d'horizon lumineux, qui conserve le bord noir comme seule zone tactile.
         p.style = Paint.Style.STROKE
