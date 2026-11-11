@@ -68,6 +68,7 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         p.shader = null
 
         drawSpaceStars(canvas, w, h, t)
+        drawConstellations(canvas, w, h, t)
         val cx = w * .5f
         val cy = h * .50f
         val radius = min(w * .22f, h * .31f)
@@ -79,7 +80,7 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
 
     private fun drawSpaceStars(canvas: Canvas, w: Float, h: Float, t: Float) {
         p.style = Paint.Style.FILL
-        for (i in 0 until 92) {
+        for (i in 0 until 128) {
             val x = ((i * 73 + 19) % 997) / 997f * w
             val y = ((i * 137 + 43) % 991) / 991f * h
             val phase = t * (0.42f + (i % 7) * .11f) + i * 1.73f
@@ -95,11 +96,63 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         }
     }
 
+    /**
+     * Constellations décalées dans le temps : apparition douce, maintien lumineux,
+     * puis effacement progressif. Les phases sont continues et chaque groupe possède
+     * son propre décalage pour éviter un clignotement synchronisé de tout le ciel.
+     */
+    private fun drawConstellations(canvas: Canvas, w: Float, h: Float, t: Float) {
+        val patterns = arrayOf(
+            floatArrayOf(.08f,.17f, .15f,.12f, .23f,.16f, .29f,.08f, .35f,.13f, .41f,.07f),
+            floatArrayOf(.58f,.14f, .65f,.20f, .72f,.13f, .78f,.22f, .85f,.17f, .92f,.24f),
+            floatArrayOf(.12f,.58f, .19f,.51f, .27f,.55f, .31f,.65f, .39f,.61f, .45f,.69f),
+            floatArrayOf(.56f,.55f, .63f,.48f, .70f,.54f, .77f,.47f, .83f,.56f, .91f,.50f),
+            floatArrayOf(.04f,.83f, .11f,.76f, .18f,.82f, .25f,.74f, .32f,.80f, .39f,.75f),
+            floatArrayOf(.60f,.82f, .67f,.75f, .74f,.82f, .81f,.74f, .88f,.81f, .96f,.75f)
+        )
+        val colors = intArrayOf(0xFF65DFFF.toInt(), 0xFFB9A2FF.toInt(), 0xFF75F0CF.toInt(),
+            0xFFFFA5DF.toInt(), 0xFF91BFFF.toInt(), 0xFFC8F58A.toInt())
+        for (group in patterns.indices) {
+            val cycle = 39.0
+            val phase = ((t * .027 + group * .163) % 1.0).toFloat()
+            val fadeIn = ((phase - .035f) / .15f).coerceIn(0f, 1f)
+            val fadeOut = ((.79f - phase) / .18f).coerceIn(0f, 1f)
+            val envelope = (fadeIn * fadeOut).let { it * it * (3f - 2f * it) }
+            if (envelope <= .015f) continue
+            val color = colors[group]
+            val count = patterns[group].size / 2
+            p.style = Paint.Style.STROKE
+            p.strokeCap = Paint.Cap.ROUND
+            p.strokeWidth = 1.05f
+            p.color = color
+            p.alpha = (envelope * 142f).toInt()
+            for (i in 0 until count - 1) {
+                val x1 = patterns[group][i * 2] * w
+                val y1 = patterns[group][i * 2 + 1] * h
+                val x2 = patterns[group][(i + 1) * 2] * w
+                val y2 = patterns[group][(i + 1) * 2 + 1] * h
+                canvas.drawLine(x1, y1, x2, y2, p)
+            }
+            p.style = Paint.Style.FILL
+            for (i in 0 until count) {
+                val twinkle = .65f + .35f * sin((t * (1.15 + group * .07) + i * 1.31 + group).toDouble()).toFloat()
+                val x = patterns[group][i * 2] * w
+                val y = patterns[group][i * 2 + 1] * h
+                p.color = color
+                p.alpha = (envelope * twinkle * 245f).toInt().coerceIn(0, 255)
+                canvas.drawCircle(x, y, 1.65f + twinkle * .7f, p)
+                p.alpha = (envelope * twinkle * 65f).toInt()
+                canvas.drawCircle(x, y, 5.2f, p)
+            }
+        }
+        p.alpha = 255
+    }
+
     private fun drawAccretionDisk(canvas: Canvas, cx: Float, cy: Float, r: Float, t: Float) {
         // Halo volumétrique multicolore et ondulation de type aurore boréale.
         p.style = Paint.Style.FILL
         p.shader = RadialGradient(cx, cy, r * 2.8f,
-            intArrayOf(0x00000000, 0x3342DFFF, 0x775D7CFF, 0x6646EBCB, 0x22FF83D5, 0x00000000),
+            intArrayOf(0x00000000, 0x5542DFFF, 0x995D7CFF, 0x8846EBCB, 0x55FF83D5, 0x00000000),
             floatArrayOf(0f, .36f, .53f, .69f, .84f, 1f), Shader.TileMode.CLAMP)
         canvas.drawCircle(cx, cy, r * 2.8f, p)
         p.shader = null
@@ -128,9 +181,9 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         canvas.drawArc(outer, 34f - t * 10f, 48f, false, p)
 
         // Couronnes fines et lumineuses, avec modulation continue de leur intensité.
-        for (ring in 0 until 4) {
+        for (ring in 0 until 7) {
             val pulse = .5f + .5f * sin((t * (.75f + ring * .13f) + ring).toDouble()).toFloat()
-            p.strokeWidth = r * (.018f + ring * .006f)
+            p.strokeWidth = r * (.015f + ring * .0045f)
             p.color = ( (105 + pulse * 140).toInt() shl 24) or (aurora[ring] and 0x00FFFFFF)
             val oval = RectF(cx - r * (1.72f + ring * .13f), cy - r * (.54f + ring * .055f),
                 cx + r * (1.72f + ring * .13f), cy + r * (.54f + ring * .055f))
@@ -138,7 +191,7 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         }
 
         // Courants de plasma : points orbitaux et traînées lumineuses.
-        for (i in 0 until 54) {
+        for (i in 0 until 76) {
             val speed = .48f + (i % 9) * .115f
             val angle = t * speed + i * .91f
             val orbit = r * (1.05f + (i % 8) * .145f)
