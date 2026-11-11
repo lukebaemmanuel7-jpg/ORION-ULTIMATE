@@ -125,7 +125,7 @@ object OrionAiClient {
                     }
                 }.trim()
                 if (content.isBlank()) {
-                    val reason = candidates?.optJSONObject(0)?.optJSONObject("finishReason")?.toString().orEmpty()
+                    val reason = candidates?.optJSONObject(0)?.optString("finishReason").orEmpty()
                     throw IllegalStateException(
                         if (reason.isNotBlank()) "Gemini n'a pas fourni de texte (fin : $reason). Vérifie le modèle et les paramètres de génération."
                         else "Gemini a renvoyé une réponse vide. Vérifie la clé, le modèle et les limites du compte."
