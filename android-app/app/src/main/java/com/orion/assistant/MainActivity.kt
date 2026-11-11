@@ -676,7 +676,11 @@ class MainActivity : Activity() {
         val enabled = !prefs.getBoolean("orion_notifications_enabled", true)
         prefs.edit().putBoolean("orion_notifications_enabled", enabled).apply()
         updateNotificationControl()
-        if (enabled) postOrionNotification("Notifications ORION activées", "Les alertes locales sont maintenant autorisées.")
+        if (enabled) {
+            postOrionNotification("Notifications ORION activées", "Les alertes locales sont maintenant autorisées.")
+        } else {
+            (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(ORION_NOTIFICATION_ID)
+        }
         Toast.makeText(this, if (enabled) "Notifications ORION activées." else "Notifications ORION désactivées.", Toast.LENGTH_SHORT).show()
     }
 
