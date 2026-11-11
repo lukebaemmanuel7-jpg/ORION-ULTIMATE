@@ -1,9 +1,19 @@
 <resources>
     <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#315BCE</item>
+        <item name="android:colorAccent">#79BFFF</item>
         <item name="android:statusBarColor">#101827</item>
         <item name="android:navigationBarColor">#101827</item>
         <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <!-- Thème commun des onglets, menus de détails et fenêtres de réglages ORION. -->
+    <style name="OrionDialogTheme" parent="android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/orion_dialog_background</item>
+        <item name="android:colorAccent">#79BFFF</item>
+        <item name="android:textColorPrimary">#F2F8FF</item>
+        <item name="android:textColorSecondary">#B8D8F2</item>
+        <item name="android:windowMinWidthMajor">88%</item>
+        <item name="android:windowMinWidthMinor">88%</item>
     </style>
 </resources>
