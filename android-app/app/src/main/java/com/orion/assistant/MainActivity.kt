@@ -414,6 +414,7 @@ class MainActivity : Activity() {
         }
 
     private fun showSettingsMenu() {
+        lateinit var settingsDialog: AlertDialog
         val entries = listOf(
             Triple("home", "Accueil", "Revenir au tableau de bord"),
             Triple("knowledge", "Savoirs et connaissances", "Sources, documents et bibliothèque"),
@@ -475,7 +476,7 @@ class MainActivity : Activity() {
             })
             addView(scroll, LinearLayout.LayoutParams(-1, -2))
         }
-        val settingsDialog = AlertDialog.Builder(this)
+        settingsDialog = AlertDialog.Builder(this)
             .setTitle("PARAMÈTRES ORION")
             .setView(dialogContent)
             .setNegativeButton("FERMER", null)
