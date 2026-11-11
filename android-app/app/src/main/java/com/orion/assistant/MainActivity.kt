@@ -53,7 +53,8 @@ class MainActivity : Activity() {
     private var networkStatusView: TextView? = null
     private var networkIconView: OrionIconView? = null
     private var networkIconState: String = ""
-    private var notificationControl: TextView? = null
+    private var notificationIconView: OrionIconView? = null
+    private var notificationLabelView: TextView? = null
     private val hudClockTick = object : Runnable {
         override fun run() {
             val now = System.currentTimeMillis()
@@ -321,21 +322,54 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        notificationControl = hudControlButton(
-            if (prefs.getBoolean("orion_notifications_enabled", true)) "🔔" else "🔕",
-            "NOTIFICATIONS", "Notifications ORION : activer ou désactiver"
-        ) { toggleOrionNotifications() }
-        notificationControl?.textSize = 7.1f
-        headerActions.addView(notificationControl, LinearLayout.LayoutParams(dp(65), dp(49)).apply {
+        val notificationsEnabled = prefs.getBoolean("orion_notifications_enabled", true)
+        val notificationControl = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+            background = hudPanel(cardColor, cyan)
+            contentDescription = "Notifications ORION : activer ou désactiver"
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { toggleOrionNotifications() }
+        }
+        notificationIconView = OrionIconView(
+            this, "notifications",
+            if (notificationsEnabled) Color.rgb(91, 235, 183) else Color.rgb(150, 165, 184)
+        )
+        notificationLabelView = text("NOTIFICATIONS", 7.6f,
+            if (notificationsEnabled) Color.rgb(224, 246, 255) else Color.rgb(165, 179, 197), true).apply {
+            gravity = Gravity.CENTER
+            maxLines = 1
+            includeFontPadding = false
+            letterSpacing = 0f
+        }
+        notificationControl.addView(notificationIconView, LinearLayout.LayoutParams(dp(23), dp(23)))
+        notificationControl.addView(notificationLabelView, LinearLayout.LayoutParams(-1, dp(14)))
+        headerActions.addView(notificationControl, LinearLayout.LayoutParams(dp(65), dp(52)).apply {
             rightMargin = dp(2)
         })
-        val settingsControl = hudControlButton("⚙", "PARAMÈTRES", "Ouvrir les paramètres et le menu ORION") {
-            showSettingsMenu()
+
+        val settingsControl = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+            background = hudPanel(cardColor, cyan)
+            contentDescription = "Ouvrir les paramètres et le menu ORION"
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { showSettingsMenu() }
         }
-        settingsControl.textSize = 7.1f
-        headerActions.addView(settingsControl, LinearLayout.LayoutParams(dp(65), dp(49)))
-        header.addView(headerActions, FrameLayout.LayoutParams(dp(132), dp(49), Gravity.END or Gravity.CENTER_VERTICAL))
-        content.addView(header, LinearLayout.LayoutParams(-1, dp(56)).apply { bottomMargin = dp(4) })
+        settingsControl.addView(OrionIconView(this, "settings", Color.rgb(112, 190, 255)),
+            LinearLayout.LayoutParams(dp(23), dp(23)))
+        settingsControl.addView(text("PARAMÈTRES", 7.6f, Color.rgb(224, 240, 255), true).apply {
+            gravity = Gravity.CENTER
+            maxLines = 1
+            includeFontPadding = false
+        }, LinearLayout.LayoutParams(-1, dp(14)))
+        headerActions.addView(settingsControl, LinearLayout.LayoutParams(dp(65), dp(52)))
+        header.addView(headerActions, FrameLayout.LayoutParams(dp(132), dp(52), Gravity.END or Gravity.CENTER_VERTICAL))
+        content.addView(header, LinearLayout.LayoutParams(-1, dp(58)).apply { bottomMargin = dp(4) })
         hudHandler.removeCallbacks(hudClockTick)
         hudClockTick.run()
 
@@ -724,9 +758,13 @@ class MainActivity : Activity() {
     }
 
     private fun updateNotificationControl() {
-        notificationControl?.text = if (prefs.getBoolean("orion_notifications_enabled", true))
-            hudControlText("🔔", "NOTIFICATIONS") else hudControlText("🔕", "NOTIFICATIONS")
-        notificationControl?.setTextColor(if (prefs.getBoolean("orion_notifications_enabled", true)) Color.rgb(130, 230, 178) else Color.rgb(179, 190, 205))
+        val enabled = prefs.getBoolean("orion_notifications_enabled", true)
+        notificationIconView?.updateTint(
+            if (enabled) Color.rgb(91, 235, 183) else Color.rgb(150, 165, 184)
+        )
+        notificationLabelView?.setTextColor(
+            if (enabled) Color.rgb(224, 246, 255) else Color.rgb(165, 179, 197)
+        )
     }
 
     private fun updateConnectionStatus() {
