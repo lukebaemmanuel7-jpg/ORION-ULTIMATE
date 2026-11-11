@@ -252,14 +252,14 @@ class MainActivity : Activity() {
             if (prefs.getBoolean("orion_notifications_enabled", true)) "🔔" else "🔕",
             "NOTIFICATIONS", "Notifications ORION : activer ou désactiver"
         ) { toggleOrionNotifications() }
-        notificationControl?.textSize = 6.0f
+        notificationControl?.textSize = 7.2f
         headerActions.addView(notificationControl, LinearLayout.LayoutParams(dp(61), dp(47)).apply {
             rightMargin = dp(2)
         })
         val settingsControl = hudControlButton("⚙", "PARAMÈTRES", "Ouvrir les paramètres et le menu ORION") {
             showSettingsMenu()
         }
-        settingsControl.textSize = 6.0f
+        settingsControl.textSize = 7.2f
         headerActions.addView(settingsControl, LinearLayout.LayoutParams(dp(61), dp(47)))
         header.addView(headerActions, FrameLayout.LayoutParams(dp(124), dp(47), Gravity.END or Gravity.CENTER_VERTICAL))
         content.addView(header, LinearLayout.LayoutParams(-1, dp(56)).apply { bottomMargin = dp(4) })
@@ -306,9 +306,19 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setPadding(dp(10), dp(8), dp(10), dp(8))
             background = hudPanel(cardColor, cyan)
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Bienvenue Emmanuel. Ouvrir l'onglet des messages ORION."
+            setOnClickListener { showConversationDialog(false) }
         }
         welcomePanel.addView(text("BIENVENUE, EMMANUEL", 11f, Color.rgb(203, 228, 255), true).apply {
             gravity = Gravity.CENTER
+            isClickable = false
+        })
+        welcomePanel.addView(text("TOUCHER POUR OUVRIR LES MESSAGES", 7f, Color.rgb(125, 178, 211), true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(3), 0, 0)
+            isClickable = false
         })
         status = text("●  ORION EST À VOTRE ÉCOUTE", 7.5f, Color.rgb(160, 215, 226), true).apply {
             gravity = Gravity.CENTER
@@ -531,7 +541,7 @@ class MainActivity : Activity() {
     private fun hudControlButton(glyph: String, label: String, description: String, action: () -> Unit): TextView =
         TextView(this).apply {
             text = hudControlText(glyph, label)
-            textSize = 6.4f
+            textSize = 7.2f
             setTextColor(Color.rgb(211, 233, 255))
             gravity = Gravity.CENTER
             typeface = Typeface.DEFAULT_BOLD
