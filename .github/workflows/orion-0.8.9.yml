@@ -1,4 +1,4 @@
-name: ORION ULTIMATE — Android APK 0.9.0
+name: ORION ULTIMATE — Android APK 0.9.1
 
 on:
   push:
@@ -15,12 +15,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: orion-0-9-0-build-v2-${{ github.ref }}
+  group: orion-0-9-1-build-v1-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
-    name: Compile and verify ORION 0.9.0 APK
+    name: Compile and verify ORION 0.9.1 APK
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -56,11 +56,11 @@ jobs:
           test -f android-app/app/src/main/java/com/orion/assistant/OrionAiClient.kt
           test -f android-app/app/src/main/java/com/orion/assistant/OrionIconView.kt
           test -f android-app/app/src/main/cpp/CMakeLists.txt
-          grep -q 'versionCode = 34' android-app/app/build.gradle.kts
-          grep -q 'versionName = "0.9.0"' android-app/app/build.gradle.kts
+          grep -q 'versionCode = 35' android-app/app/build.gradle.kts
+          grep -q 'versionName = "0.9.1"' android-app/app/build.gradle.kts
           grep -q 'generateContent' android-app/app/src/main/java/com/orion/assistant/OrionAiClient.kt
-          grep -q '"GEMINI"' android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
-          grep -q '"GEMINI", "Moteur IA", "gemini"' android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
+          grep -q '"ARRÊT VOCAL"' android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
+          grep -q '"DIAGNOSTIC"' android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
 
       - name: Run Android unit tests
         run: gradle --no-daemon --stacktrace :android-app:app:testDebugUnitTest
@@ -81,7 +81,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-ULTIMATE-0.9.0-GEMINI-VOICE-APK
+          name: ORION-ULTIMATE-0.9.1-VOICE-DIAGNOSTIC-APK
           path: android-app/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
@@ -90,7 +90,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-0.9.0-BUILD-REPORTS
+          name: ORION-0.9.1-BUILD-REPORTS
           path: |
             **/build/reports/**
             **/build/outputs/logs/**
