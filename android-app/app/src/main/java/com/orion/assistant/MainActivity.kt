@@ -338,7 +338,10 @@ class MainActivity : Activity() {
             selectedInterface,
             prefs.getFloat("orion_halo_intensity", 0.72f),
             prefs.getFloat("orion_orbit_speed", 0.65f),
-            prefs.getBoolean("orion_constellations_enabled", true)
+            prefs.getBoolean("orion_constellations_enabled", true),
+            prefs.getString("orion_planet_style", "OCEAN").orEmpty(),
+            prefs.getFloat("orion_planet_scale", 1.0f),
+            prefs.getFloat("orion_planet_atmosphere", 0.72f)
         ).apply {
             contentDescription = "Planète bleue ORION en arrière-plan. Toucher la planète pour ouvrir les messages."
             isClickable = true
@@ -395,39 +398,10 @@ class MainActivity : Activity() {
             setPadding(0, dp(4), 0, 0)
         }
         welcomePanel.addView(status)
-        welcomePanel.addView(
-            hudControlButton("■", "ARRÊTER LA VOIX", "Interrompre immédiatement toute lecture vocale d'ORION") {
-                stopOrionSpeech()
-            },
-            LinearLayout.LayoutParams(dp(112), dp(31)).apply { topMargin = dp(4) }
-        )
         content.addView(welcomePanel, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(7)
             bottomMargin = dp(5)
         })
-
-        content.addView(text("ÉTAT DU SYSTÈME", 9f, cyan, true).apply {
-            setPadding(dp(3), dp(6), 0, dp(4))
-        })
-        val info = ActivityManager.MemoryInfo()
-        (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
-        val totalRam = (info.totalMem / (1024 * 1024)).coerceAtLeast(1)
-        val freeRam = info.availMem / (1024 * 1024)
-        val ramPercent = (((totalRam - freeRam).coerceAtLeast(0) * 100) / totalRam).toInt().coerceIn(0, 100)
-        val stat = android.os.StatFs(android.os.Environment.getDataDirectory().path)
-        val storagePercent = (((stat.totalBytes - stat.availableBytes).coerceAtLeast(0L) * 100L) / stat.totalBytes.coerceAtLeast(1L)).toInt().coerceIn(0, 100)
-        val systemPanel = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(5), dp(6), dp(5), dp(6))
-            background = panel()
-        }
-        metricCard(systemPanel, "CPU", "cpu", "—", Runtime.getRuntime().availableProcessors().toString() + " cœurs", null) { showCpuDetails() }
-        metricCard(systemPanel, "RAM", "ram", "$ramPercent %", "$freeRam Mo libres", ramPercent) { showRamDetails() }
-        metricCard(systemPanel, "STOCKAGE", "storage", "$storagePercent %", (stat.availableBytes / (1024L * 1024L)).toString() + " Mo libres", storagePercent) { showStorageDetails() }
-        metricCard(systemPanel, "MÉMOIRE", "memory", if (memoryPolicy.isEnabled()) "ON" else "OFF",
-            "souvenirs", null) { showMemory() }
-        content.addView(systemPanel)
 
         content.addView(text("STATUT DU MOTEUR IA", 9f, cyan, true).apply {
             setPadding(dp(3), dp(8), 0, dp(4))
@@ -454,10 +428,31 @@ class MainActivity : Activity() {
             else "Ajoute une clé API dans les réglages ou configure un modèle local.",
             10f, Color.rgb(207, 232, 255)).apply { setPadding(0, dp(3), 0, 0) }
         engineCard.addView(engineStatusView)
-        engineCard.addView(hudControlButton("ⓘ", "DIAGNOSTIC", "Consulter les erreurs et l'état détaillé du moteur IA") {
-            showEngineDiagnostic()
-        }, LinearLayout.LayoutParams(dp(118), dp(32)).apply { topMargin = dp(7) })
         content.addView(engineCard)
+
+        content.addView(text("ÉTAT DU SYSTÈME", 9f, cyan, true).apply {
+            setPadding(dp(3), dp(6), 0, dp(4))
+        })
+        val info = ActivityManager.MemoryInfo()
+        (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
+        val totalRam = (info.totalMem / (1024 * 1024)).coerceAtLeast(1)
+        val freeRam = info.availMem / (1024 * 1024)
+        val ramPercent = (((totalRam - freeRam).coerceAtLeast(0) * 100) / totalRam).toInt().coerceIn(0, 100)
+        val stat = android.os.StatFs(android.os.Environment.getDataDirectory().path)
+        val storagePercent = (((stat.totalBytes - stat.availableBytes).coerceAtLeast(0L) * 100L) / stat.totalBytes.coerceAtLeast(1L)).toInt().coerceIn(0, 100)
+        val systemPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(5), dp(6), dp(5), dp(6))
+            background = panel()
+        }
+        metricCard(systemPanel, "CPU", "cpu", "—", Runtime.getRuntime().availableProcessors().toString() + " cœurs", null) { showCpuDetails() }
+        metricCard(systemPanel, "RAM", "ram", "$ramPercent %", "$freeRam Mo libres", ramPercent) { showRamDetails() }
+        metricCard(systemPanel, "STOCKAGE", "storage", "$storagePercent %", (stat.availableBytes / (1024L * 1024L)).toString() + " Mo libres", storagePercent) { showStorageDetails() }
+        metricCard(systemPanel, "MÉMOIRE", "memory", if (memoryPolicy.isEnabled()) "ON" else "OFF",
+            "souvenirs", null) { showMemory() }
+        content.addView(systemPanel)
+
 
         root.addView(pageScroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
@@ -478,6 +473,7 @@ class MainActivity : Activity() {
         actionCard(actionStrip, "RECHERCHE", "Web / fichiers", "knowledge") { showSearchChoices() }
         actionCard(actionStrip, "TÂCHE", "Liste / nouvelle", "tasks") { showQuickTaskMenu() }
         actionCard(actionStrip, "ARRÊT VOCAL", "Couper la voix", "stop") { stopOrionSpeech() }
+        actionCard(actionStrip, "DIAGNOSTIC", "Moteur IA", "info") { showEngineDiagnostic() }
         actionsPanel.addView(actionStrip, LinearLayout.LayoutParams(-1, dp(58)))
         root.addView(actionsPanel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
         layeredRoot.addView(root, FrameLayout.LayoutParams(-1, -1))
@@ -1614,6 +1610,21 @@ class MainActivity : Activity() {
         }
         box.addView(text("COULEUR PRINCIPALE", 9f, Color.WHITE, true))
         box.addView(accentPicker)
+        box.addView(text("PERSONNALISATION DE LA PLANÈTE BLEUE", 10f, cyan, true).apply {
+            setPadding(0, dp(12), 0, dp(2))
+        })
+        val planetPicker = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                listOf("Océan bleu", "Cyan lumineux", "Violet cosmique", "Émeraude")
+            )
+            setSelection(when (prefs.getString("orion_planet_style", "OCEAN")) {
+                "CYAN" -> 1; "VIOLET" -> 2; "EMERALD" -> 3; else -> 0
+            })
+        }
+        box.addView(text("APPARENCE DE LA PLANÈTE", 9f, Color.WHITE, true))
+        box.addView(planetPicker)
         fun slider(label: String, key: String, minValue: Int, maxValue: Int, default: Int): SeekBar {
             box.addView(text(label, 9f, Color.WHITE, true).apply { setPadding(0, dp(8), 0, 0) })
             val seek = SeekBar(this).apply {
@@ -1623,6 +1634,8 @@ class MainActivity : Activity() {
             box.addView(seek)
             return seek
         }
+        val planetScale = slider("TAILLE DE LA PLANÈTE", "orion_planet_scale_percent", 80, 120, 100)
+        val atmosphere = slider("INTENSITÉ DE L'ATMOSPHÈRE", "orion_planet_atmosphere_percent", 20, 100, 72)
         val glow = slider("INTENSITÉ DES HALOS", "orion_halo_percent", 20, 100, 72)
         val speed = slider("VITESSE DES ORBITES", "orion_orbit_percent", 20, 120, 65)
         val constellations = CheckBox(this).apply {
@@ -1633,14 +1646,22 @@ class MainActivity : Activity() {
         box.addView(constellations)
         AlertDialog.Builder(this, R.style.OrionDialogTheme)
             .setTitle("PERSONNALISATION JARVIS")
-            .setMessage("Aucun autre modèle d'interface : tous les réglages s'appliquent au tableau de bord Jarvis.")
+            .setMessage("Personnalise le tableau de bord Jarvis et la planète centrale : palette de la planète, taille, atmosphère, halos et vitesse des orbites.")
             .setView(box)
             .setPositiveButton("APPLIQUER") { _, _ ->
                 val accent = when (accentPicker.selectedItemPosition) {
                     1 -> "CYAN"; 2 -> "VIOLET"; 3 -> "GREEN"; else -> "BLUE"
                 }
+                val planetStyle = when (planetPicker.selectedItemPosition) {
+                    1 -> "CYAN"; 2 -> "VIOLET"; 3 -> "EMERALD"; else -> "OCEAN"
+                }
                 prefs.edit()
                     .putString("orion_accent", accent)
+                    .putString("orion_planet_style", planetStyle)
+                    .putInt("orion_planet_scale_percent", planetScale.progress + 80)
+                    .putFloat("orion_planet_scale", (planetScale.progress + 80) / 100f)
+                    .putInt("orion_planet_atmosphere_percent", atmosphere.progress + 20)
+                    .putFloat("orion_planet_atmosphere", (atmosphere.progress + 20) / 100f)
                     .putInt("orion_halo_percent", glow.progress + 20)
                     .putFloat("orion_halo_intensity", (glow.progress + 20) / 100f)
                     .putInt("orion_orbit_percent", speed.progress + 20)

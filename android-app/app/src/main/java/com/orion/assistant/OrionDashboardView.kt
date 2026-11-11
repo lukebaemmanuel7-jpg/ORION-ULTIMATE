@@ -21,18 +21,25 @@ class OrionDashboardView(
     private val interfaceMode: String,
     private val haloIntensity: Float = 0.72f,
     private val orbitSpeed: Float = 0.65f,
-    private val constellationsEnabled: Boolean = true
+    private val constellationsEnabled: Boolean = true,
+    private val planetStyle: String = "OCEAN",
+    private val planetScale: Float = 1.0f,
+    private val atmosphereIntensity: Float = 0.72f
 ) : View(context) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    // Palette volontairement limitée : bleus feutrés, vert doux et violet discret.
-    private val cyan = 0xFF79BFFF.toInt()
-    private val blue = 0xFF397DBB.toInt()
+    // Palette de la planète : la sélection change réellement la surface et ses halos.
+    private val palette = when (planetStyle) {
+        "CYAN" -> intArrayOf(0xFFBDF8FF.toInt(), 0xFF31B9D8.toInt(), 0xFF08749D.toInt(), 0xFF062B4A.toInt())
+        "VIOLET" -> intArrayOf(0xFFE0D0FF.toInt(), 0xFF9876D8.toInt(), 0xFF563D9B.toInt(), 0xFF20133F.toInt())
+        "EMERALD" -> intArrayOf(0xFFC0FFE8.toInt(), 0xFF35B99A.toInt(), 0xFF08765F.toInt(), 0xFF062E35.toInt())
+        else -> intArrayOf(0xFFB8E8FF.toInt(), 0xFF398FD8.toInt(), 0xFF14529B.toInt(), 0xFF061B45.toInt())
+    }
+    private val cyan = palette[0]
+    private val blue = palette[1]
     private val violet = 0xFF8580C8.toInt()
     private val green = 0xFF55A88F.toInt()
-    private val aurora = intArrayOf(
-        0xFF397DBB.toInt(), 0xFF568FCB.toInt(), 0xFF7778C2.toInt(),
-        0xFF8580C8.toInt(), 0xFF55A88F.toInt(), 0xFF367E83.toInt()
-    )
+    private val aurora = intArrayOf(palette[1], palette[0], 0xFF7778C2.toInt(),
+        0xFF8580C8.toInt(), 0xFF55A88F.toInt(), 0xFF367E83.toInt())
     private val startNanos = System.nanoTime()
 
     /** La surface de la planète centrale déclenche la conversation vocale. */
@@ -40,7 +47,7 @@ class OrionDashboardView(
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return false
-        val radius = min(w * .22f, h * .31f) * .78f
+        val radius = min(w * .22f, h * .31f) * planetScale.coerceIn(.80f, 1.20f) * .78f
         val dx = x - w * .5f
         val dy = y - h * .43f
         return dx * dx + dy * dy <= radius * radius
@@ -66,7 +73,7 @@ class OrionDashboardView(
         if (constellationsEnabled) drawConstellations(canvas, w, h, t)
         val cx = w * .5f
         val cy = h * .43f
-        val radius = min(w * .22f, h * .31f)
+        val radius = min(w * .22f, h * .31f) * planetScale.coerceIn(.80f, 1.20f)
         // Angles continus : le modulo n'est appliqué qu'aux coordonnées trigonométriques,
         // ce qui évite tout saut ou redémarrage perceptible de la séquence.
         drawAccretionDisk(canvas, cx, cy, radius, t)
@@ -275,7 +282,7 @@ class OrionDashboardView(
         p.style = Paint.Style.FILL
         p.shader = RadialGradient(
             cx - r * .28f, cy - r * .34f, r * 1.18f,
-            intArrayOf(0xFFB8E8FF.toInt(), 0xFF398FD8.toInt(), 0xFF14529B.toInt(), 0xFF061B45.toInt()),
+            palette,
             floatArrayOf(0f, .38f, .78f, 1f), Shader.TileMode.CLAMP
         )
         canvas.drawCircle(cx, cy, r * .88f, p)
@@ -313,8 +320,14 @@ class OrionDashboardView(
         p.alpha = 255
         p.style = Paint.Style.FILL
         p.shader = RadialGradient(cx-r*.34f,cy-r*.42f,r*.72f,
-            intArrayOf(0x665CE4FF,0x0037A9FF),null,Shader.TileMode.CLAMP)
+            intArrayOf(
+                android.graphics.Color.argb((102f * atmosphereIntensity.coerceIn(.2f, 1f)).toInt(),
+                    android.graphics.Color.red(cyan), android.graphics.Color.green(cyan), android.graphics.Color.blue(cyan)),
+                android.graphics.Color.TRANSPARENT
+            ),null,Shader.TileMode.CLAMP)
+        p.alpha = (255f * atmosphereIntensity.coerceIn(.2f, 1f)).toInt()
         canvas.drawCircle(cx,cy,r*.88f,p)
+        p.alpha = 255
         p.shader = null
 
         // Anneau d'horizon lumineux, qui conserve le bord noir comme seule zone tactile.
