@@ -151,7 +151,7 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         // Halo volumétrique multicolore et ondulation de type aurore boréale.
         p.style = Paint.Style.FILL
         p.shader = RadialGradient(cx, cy, r * 2.8f,
-            intArrayOf(0x00000000, 0x5542DFFF, 0x995D7CFF, 0x8846EBCB, 0x55FF83D5, 0x00000000),
+            intArrayOf(0x00000000, 0x5542DFFF.toInt(), 0x995D7CFF.toInt(), 0x8846EBCB.toInt(), 0x55FF83D5.toInt(), 0x00000000),
             floatArrayOf(0f, .36f, .53f, .69f, .84f, 1f), Shader.TileMode.CLAMP)
         canvas.drawCircle(cx, cy, r * 2.8f, p)
         p.shader = null
