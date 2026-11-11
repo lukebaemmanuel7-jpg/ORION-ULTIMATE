@@ -1311,11 +1311,12 @@ class MainActivity : Activity() {
                     }
                     return@execute
                 }
+                val provider = prefs.getString("ai_provider", "GEMINI").orEmpty()
                 val endpoint = prefs.getString("ai_endpoint", DEFAULT_AI_ENDPOINT).orEmpty()
                 val model = prefs.getString("ai_model", DEFAULT_AI_MODEL).orEmpty()
                 val key = SecretStore.get(this)
-                if (endpoint.isBlank() || model.isBlank()) {
-                    throw IllegalStateException("Configure l'adresse du moteur et le nom du modèle dans ⚙.")
+                if (model.isBlank() || (!provider.equals("GEMINI", true) && endpoint.isBlank())) {
+                    throw IllegalStateException("Configure le fournisseur et le modèle IA dans ⚙.")
                 }
                 if (key.isBlank()) {
                     throw IllegalStateException("Ajoute la clé API du fournisseur sélectionné dans ⚙ pour activer le moteur connecté.")
@@ -1333,7 +1334,7 @@ class MainActivity : Activity() {
                 }
                 requestTurns += historySnapshot().takeLast(24)
                 val result = try {
-                    OrionAiClient.respond(endpoint, model, key, requestTurns, prefs.getString("ai_provider", "GEMINI").orEmpty())
+                    OrionAiClient.respond(endpoint, model, key, requestTurns, provider)
                 } catch (onlineError: Exception) {
                     // Une API indisponible, une clé refusée ou un modèle distant invalide
                     // ne doit pas bloquer ORION si un GGUF local est déjà importé.
@@ -1694,6 +1695,7 @@ class MainActivity : Activity() {
                     .putString("ai_provider", selectedProvider)
                     .putString("ai_endpoint", endpoint.text.toString().trim())
                     .putString("ai_model", selectedModel)
+                    .putString("ai_mode", "ONLINE")
                     .remove("ai_key")
                     .putBoolean("voice_read_aloud", voiceToggle.isChecked)
                     .putBoolean("orion_continuous_mic_enabled", continuousMicToggle.isChecked)
@@ -1792,7 +1794,9 @@ class MainActivity : Activity() {
     private fun refreshStatus() {
         updateConnectionStatus()
         updateNotificationControl()
-        val configured = !prefs.getString("ai_endpoint", DEFAULT_AI_ENDPOINT).isNullOrBlank() &&
+        val provider = prefs.getString("ai_provider", "GEMINI").orEmpty()
+        val configured = (provider.equals("GEMINI", true) ||
+            !prefs.getString("ai_endpoint", DEFAULT_AI_ENDPOINT).isNullOrBlank()) &&
             !prefs.getString("ai_model", DEFAULT_AI_MODEL).isNullOrBlank() && SecretStore.get(this).isNotBlank()
         val localMode = prefs.getString("ai_mode", "ONLINE") == "LOCAL"
         val model = ggufStore.activeFile()
