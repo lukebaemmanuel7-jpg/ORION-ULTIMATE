@@ -114,7 +114,8 @@ object OrionAiClient {
                     "parts", JSONArray().put(JSONObject().put("text", SYSTEM_PROMPT))
                 ))
                 .put("contents", contents)
-                .put("generationConfig", JSONObject().put("responseMimeType", "application/json"))
+                .put("generationConfig", JSONObject().put("responseMimeType", "application/json")
+                    .put("maxOutputTokens", 1024).put("temperature", 0.7).put("topP", 0.9))
                 .toString().toByteArray(Charsets.UTF_8)
             return execute(connection, body) { raw ->
                 val candidates = JSONObject(raw).optJSONArray("candidates")

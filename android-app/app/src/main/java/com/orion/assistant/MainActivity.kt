@@ -1314,7 +1314,7 @@ class MainActivity : Activity() {
                     ensureLocalModelLoaded(modelFile, bridge)
                     dispatchUi { status.text = "●  GÉNÉRATION DE LA RÉPONSE…" }
                     val localPrompt = buildLocalPrompt()
-                    val generatedAnswer = bridge.generate(localPrompt, 64)
+                    val generatedAnswer = bridge.generate(localPrompt, 128)
                     val actionMessage = OrionActionExecutor(this)
                         .executeIfRequested(localSettingsAction(message), message)
                     val answer = if (actionMessage != null) "$generatedAnswer\n\n$actionMessage" else generatedAnswer
@@ -1380,6 +1380,7 @@ class MainActivity : Activity() {
                     status.text = "●  IA CONNECTÉE"
                 }
             } catch (e: Exception) {
+                recordEngineDiagnostic("Génération de réponse", e)
                 val error = e.message ?: e.javaClass.simpleName.ifBlank { "Erreur inconnue" }
                 appendHistory(OrionAiClient.Turn("assistant", "Diagnostic : $error"))
                 saveHistory()

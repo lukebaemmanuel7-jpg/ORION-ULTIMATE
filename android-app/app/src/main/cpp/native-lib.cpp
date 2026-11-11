@@ -80,7 +80,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_orion_assistant_core_LlamaCppBridg
   if(count<=0||count>needed)return env->NewStringUTF("ERREUR ORION: erreur de tokenisation.");
   tokens.resize((size_t)count);
   const int contextLimit=(int)llama_n_ctx(ctx);
-  const int outputLimit=std::clamp((int)maxTokens,1,64);
+  const int outputLimit=std::clamp((int)maxTokens,1,128);
   // Réserver de la place pour la réponse : le contexte est petit sur les téléphones.
   if((int)tokens.size()>contextLimit-outputLimit-1)
    return env->NewStringUTF("ERREUR ORION: prompt trop long. Réduis l'historique ou la question.");
@@ -105,7 +105,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_orion_assistant_core_LlamaCppBridg
    char piece[2048];
    int n=llama_token_to_piece(vocab,token,piece,sizeof(piece),0,true);
    if(n>0)answer.append(piece,(size_t)n);
-   if(i+1<std::clamp((int)maxTokens,1,64)) {
+   if(i+1<std::clamp((int)maxTokens,1,128)) {
     auto next=llama_batch_get_one(&token,1);
     if(llama_decode(ctx,next)!=0) {
      if(generation_timed_out())

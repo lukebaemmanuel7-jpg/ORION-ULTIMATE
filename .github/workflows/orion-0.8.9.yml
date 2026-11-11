@@ -1,4 +1,4 @@
-name: ORION ULTIMATE — Android APK 0.9.2
+name: ORION ULTIMATE — Android APK 0.9.3
 
 on:
   push:
@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   build:
-    name: Compile and verify ORION 0.9.2 APK
+    name: Compile and verify ORION 0.9.3 APK
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -56,9 +56,13 @@ jobs:
           test -f android-app/app/src/main/java/com/orion/assistant/OrionAiClient.kt
           test -f android-app/app/src/main/java/com/orion/assistant/OrionIconView.kt
           test -f android-app/app/src/main/cpp/CMakeLists.txt
-          grep -q 'versionCode = 36' android-app/app/build.gradle.kts
-          grep -q 'versionName = "0.9.2"' android-app/app/build.gradle.kts
+          grep -q 'versionCode = 37' android-app/app/build.gradle.kts
+          grep -q 'versionName = "0.9.3"' android-app/app/build.gradle.kts
           grep -q 'generateContent' android-app/app/src/main/java/com/orion/assistant/OrionAiClient.kt
+          grep -q 'maxOutputTokens' android-app/app/src/main/java/com/orion/assistant/OrionAiClient.kt
+          grep -q 'maxTokens.coerceIn(16, 128)' android-app/app/src/main/java/com/orion/assistant/core/LlamaCppBridge.kt
+          grep -q 'std::clamp((int)maxTokens,1,128)' android-app/app/src/main/cpp/native-lib.cpp
+          grep -q 'recordEngineDiagnostic("Génération de réponse", e)' android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           grep -q '"ARRÊT VOCAL"' android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           grep -q '"DIAGNOSTIC"' android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           grep -q 'PERSONNALISATION DE LA PLANÈTE BLEUE' android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
@@ -86,7 +90,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-ULTIMATE-0.9.2-PLANET-CUSTOMIZATION-APK
+          name: ORION-ULTIMATE-0.9.3-ANSWER-GENERATION-APK
           path: android-app/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
@@ -95,7 +99,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-0.9.2-BUILD-REPORTS
+          name: ORION-0.9.3-BUILD-REPORTS
           path: |
             **/build/reports/**
             **/build/outputs/logs/**
