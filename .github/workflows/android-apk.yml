@@ -10,7 +10,7 @@ on:
       - "settings.gradle.kts"
       - ".github/workflows/android-apk.yml"
   pull_request:
-    branches: ["integration/orion-knowledge-response-1.13"]
+    branches: ["integration/orion-knowledge-response-1.13", "integration/orion-0.8.3-draw-crash-fix"]
     paths:
       - "android-app/**"
       - "build.gradle.kts"
