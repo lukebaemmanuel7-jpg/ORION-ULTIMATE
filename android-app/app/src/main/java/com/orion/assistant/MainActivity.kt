@@ -238,9 +238,17 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         val dashboard = OrionDashboardView(this, selectedInterface).apply {
-            contentDescription = "Armure ORION inspirée de l'esthétique Iron Man — appuyer pour ouvrir la conversation vocale"
+            contentDescription = "Armure de combat ORION. Toucher uniquement le réacteur trou noir au centre du plastron pour ouvrir la conversation vocale."
             isClickable = true
             setOnClickListener { showConversationDialog(true) }
+            setOnTouchListener { _, event ->
+                when (event.actionMasked) {
+                    android.view.MotionEvent.ACTION_DOWN,
+                    android.view.MotionEvent.ACTION_MOVE,
+                    android.view.MotionEvent.ACTION_UP -> isReactorTouch(event.x, event.y)
+                    else -> false
+                }
+            }
         }
         commandRow.addView(dashboard, LinearLayout.LayoutParams(-1, dp(if (landscape) 390 else 410)))
         content.addView(commandRow)
@@ -313,14 +321,18 @@ class MainActivity : Activity() {
 
         root.addView(pageScroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        // Dock inférieur fixe : navigation et actions rapides, séparées en deux rubans.
+        // Deux modules indépendants : MENU et ACTIONS RAPIDES ont chacun leur panneau.
         val bottomDock = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(5), dp(4), dp(5), dp(3))
+        }
+        val menuPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(7), dp(5), dp(7), dp(4))
             background = hudPanel(cardColor, cyan)
         }
-        val menuTitle = text("MENU", 7f, cyan, true)
-        bottomDock.addView(menuTitle)
+        menuPanel.addView(text("MENU", 7.5f, cyan, true).apply {
+            setPadding(dp(2), 0, 0, dp(2))
+        })
         val navStrip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         quickButton(navStrip, "ACCUEIL") { pageScroll.smoothScrollTo(0, 0) }
         quickButton(navStrip, "SAVOIRS") { showKnowledgeSettings() }
@@ -334,9 +346,16 @@ class MainActivity : Activity() {
             overScrollMode = View.OVER_SCROLL_NEVER
             addView(navStrip)
         }
-        bottomDock.addView(navDockScroll, LinearLayout.LayoutParams(-1, dp(34)))
-        bottomDock.addView(text("ACTIONS RAPIDES", 7f, cyan, true).apply {
-            setPadding(0, dp(3), 0, 0)
+        menuPanel.addView(navDockScroll, LinearLayout.LayoutParams(-1, dp(34)))
+        bottomDock.addView(menuPanel, LinearLayout.LayoutParams(-1, -2))
+
+        val actionsPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(7), dp(5), dp(7), dp(4))
+            background = hudPanel(Color.rgb(7, 18, 39), Color.rgb(172, 165, 255))
+        }
+        actionsPanel.addView(text("ACTIONS RAPIDES", 7.5f, Color.rgb(190, 185, 255), true).apply {
+            setPadding(dp(2), 0, 0, dp(2))
         })
         val actionStrip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         actionCard(actionStrip, "IA LOCALE", "Modèle GGUF", "local") { showLocalModelSettings() }
@@ -348,7 +367,10 @@ class MainActivity : Activity() {
             overScrollMode = View.OVER_SCROLL_NEVER
             addView(actionStrip)
         }
-        bottomDock.addView(actionDockScroll, LinearLayout.LayoutParams(-1, dp(43)))
+        actionsPanel.addView(actionDockScroll, LinearLayout.LayoutParams(-1, dp(43)))
+        bottomDock.addView(actionsPanel, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(5)
+        })
         root.addView(bottomDock, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         setContentView(root)
         refreshStatus()
