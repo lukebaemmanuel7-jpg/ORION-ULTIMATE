@@ -100,12 +100,18 @@ class OrionDashboardView(
         // Positions schématiques inspirées des tracés astronomiques reconnus.
         // Les figures sont nommées et leurs étoiles restent fixes dans le ciel.
         val patterns = arrayOf(
-            floatArrayOf(.12f,.20f, .17f,.14f, .22f,.18f, .27f,.13f, .32f,.19f, .37f,.14f), // Orion
-            floatArrayOf(.58f,.14f, .65f,.18f, .72f,.12f, .78f,.19f, .85f,.14f, .92f,.20f), // Grande Ourse
-            floatArrayOf(.10f,.58f, .16f,.51f, .22f,.57f, .28f,.50f, .34f,.56f, .40f,.49f), // Cassiopée
-            floatArrayOf(.57f,.53f, .63f,.45f, .69f,.52f, .75f,.43f, .82f,.50f, .89f,.42f), // Cygne
-            floatArrayOf(.08f,.82f, .15f,.76f, .22f,.82f, .28f,.75f, .34f,.80f, .40f,.74f), // Lyre
-            floatArrayOf(.60f,.81f, .66f,.74f, .72f,.80f, .78f,.72f, .85f,.78f, .92f,.70f)  // Scorpion
+            // Orion : épaules, ceinture alignée et deux pieds.
+            floatArrayOf(.13f,.13f, .23f,.15f, .17f,.25f, .20f,.25f, .23f,.25f, .12f,.35f, .27f,.34f),
+            // Grande Ourse : bol de la Grande Casserole et manche.
+            floatArrayOf(.63f,.11f, .70f,.13f, .72f,.20f, .65f,.19f, .59f,.21f, .53f,.24f, .47f,.27f),
+            // Cassiopée : son célèbre W.
+            floatArrayOf(.08f,.55f, .14f,.48f, .20f,.56f, .26f,.48f, .33f,.54f),
+            // Cygne : croix du Nord.
+            floatArrayOf(.60f,.43f, .65f,.53f, .70f,.62f, .63f,.52f, .56f,.57f, .65f,.53f),
+            // Lyre : Vega et le petit parallélogramme.
+            floatArrayOf(.09f,.75f, .16f,.79f, .22f,.75f, .20f,.69f, .14f,.68f, .16f,.79f),
+            // Scorpion : courbe descendante jusqu'au dard.
+            floatArrayOf(.61f,.72f, .68f,.69f, .74f,.72f, .79f,.78f, .83f,.84f, .89f,.82f, .93f,.75f)
         )
         val colors = intArrayOf(0xFF65BFFF.toInt(), 0xFF8580C8.toInt(), 0xFF55A88F.toInt(),
             0xFF397DBB.toInt(), 0xFF7778C2.toInt(), 0xFF367E83.toInt())
