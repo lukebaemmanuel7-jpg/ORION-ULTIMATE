@@ -148,7 +148,7 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(8), dp(8), dp(8))
-            setBackgroundColor(backgroundColor)
+            background = spaceBackgroundDrawable()
         }
         root.setOnApplyWindowInsetsListener { view, insets ->
             val bars = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) insets.getInsets(WindowInsets.Type.systemBars()) else null
@@ -210,11 +210,12 @@ class MainActivity : Activity() {
         }
         networkLine.addView(OrionIconView(this, "wifi", Color.rgb(91, 220, 255)),
             LinearLayout.LayoutParams(dp(15), dp(15)).apply { rightMargin = dp(3) })
-        networkStatusView = text("CONNECTÉ", 7.0f, Color.rgb(202, 235, 255), true).apply {
+        val networkLabel = text("CONNECTÉ", 7.0f, Color.rgb(202, 235, 255), true).apply {
             gravity = Gravity.CENTER
             maxLines = 1
         }
-        networkLine.addView(networkStatusView)
+        networkStatusView = networkLabel
+        networkLine.addView(networkLabel)
         statusColumn.addView(systemStatusView)
         statusColumn.addView(networkLine)
         header.addView(statusColumn, LinearLayout.LayoutParams(0, dp(43), 1.18f).apply {
@@ -378,7 +379,7 @@ class MainActivity : Activity() {
             override fun draw(canvas: android.graphics.Canvas) {
                 val b = bounds
                 if (b.width() <= 0 || b.height() <= 0) return
-                val phase = (System.currentTimeMillis() % 9000L) / 9000f
+                val phase = (System.currentTimeMillis() % 4200L) / 4200f
                 val angle = phase * (Math.PI * 2.0).toFloat()
                 val dx = kotlin.math.cos(angle) * b.width() * .58f
                 val dy = kotlin.math.sin(angle) * b.height() * .58f
@@ -398,6 +399,42 @@ class MainActivity : Activity() {
             override fun setAlpha(alpha: Int) { fillPaint.alpha = alpha; linePaint.alpha = alpha; invalidateSelf() }
             override fun setColorFilter(filter: android.graphics.ColorFilter?) { fillPaint.colorFilter = filter; linePaint.colorFilter = filter; invalidateSelf() }
             override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+        }
+
+    private fun spaceBackgroundDrawable(): android.graphics.drawable.Drawable =
+        object : android.graphics.drawable.Drawable() {
+            private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            private val frame = Runnable { invalidateSelf() }
+            override fun draw(canvas: android.graphics.Canvas) {
+                val b = bounds
+                if (b.width() <= 0 || b.height() <= 0) return
+                paint.style = android.graphics.Paint.Style.FILL
+                paint.shader = android.graphics.RadialGradient(
+                    b.width() * .48f, b.height() * .38f, maxOf(b.width(), b.height()) * .88f,
+                    intArrayOf(Color.rgb(9, 27, 61), Color.rgb(4, 12, 32), Color.rgb(1, 4, 15)),
+                    null, android.graphics.Shader.TileMode.CLAMP
+                )
+                canvas.drawRect(b, paint)
+                paint.shader = null
+                val t = System.nanoTime() / 1_000_000_000.0
+                for (i in 0 until 118) {
+                    val x = b.left + ((i * 83 + 29) % 997) / 997f * b.width()
+                    val y = b.top + ((i * 149 + 61) % 991) / 991f * b.height()
+                    val pulse = (kotlin.math.sin(t * (.32 + (i % 6) * .09) + i * 1.7) + 1.0) * .5
+                    val alpha = (38 + pulse * 190).toInt().coerceIn(0, 228)
+                    paint.color = (alpha shl 24) or (if (i % 9 == 0) 0xA9DFFF else 0xDDEEFF)
+                    val radius = .45f + (i % 4) * .25f + pulse.toFloat() * .35f
+                    canvas.drawCircle(x, y, radius, paint)
+                    if (i % 17 == 0) {
+                        paint.color = ((alpha / 4) shl 24) or 0x66BFFF
+                        canvas.drawCircle(x, y, radius * 3f, paint)
+                    }
+                }
+                scheduleSelf(frame, 110L)
+            }
+            override fun setAlpha(alpha: Int) { paint.alpha = alpha; invalidateSelf() }
+            override fun setColorFilter(filter: android.graphics.ColorFilter?) { paint.colorFilter = filter; invalidateSelf() }
+            override fun getOpacity(): Int = android.graphics.PixelFormat.OPAQUE
         }
 
     private fun hudControlButton(glyph: String, label: String, description: String, action: () -> Unit): TextView =
@@ -474,7 +511,7 @@ class MainActivity : Activity() {
         val dialogContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(6), dp(8), dp(2))
-            setBackgroundColor(backgroundColor)
+            background = spaceBackgroundDrawable()
             addView(text("ORION • CENTRE DE CONTRÔLE", 9f, cyan, true).apply {
                 gravity = Gravity.CENTER
                 setPadding(0, dp(3), 0, dp(8))
