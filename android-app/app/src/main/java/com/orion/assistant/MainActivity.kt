@@ -1122,7 +1122,7 @@ class MainActivity : Activity() {
         if (requestInProgress) showThinkingIndicator()
         if (voice) {
             input.requestFocus()
-            startVoiceInput()
+            if (!continuousMicEnabled) startVoiceInput()
         }
     }
 
