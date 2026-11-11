@@ -113,8 +113,7 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         val colors = intArrayOf(0xFF65DFFF.toInt(), 0xFFB9A2FF.toInt(), 0xFF75F0CF.toInt(),
             0xFFFFA5DF.toInt(), 0xFF91BFFF.toInt(), 0xFFC8F58A.toInt())
         for (group in patterns.indices) {
-            val cycle = 39.0
-            val phase = ((t * .027 + group * .163) % 1.0).toFloat()
+            val phase = ((t.toDouble() * .027 + group * .163) % 1.0).toFloat()
             val fadeIn = ((phase - .035f) / .15f).coerceIn(0f, 1f)
             val fadeOut = ((.79f - phase) / .18f).coerceIn(0f, 1f)
             val envelope = (fadeIn * fadeOut).let { it * it * (3f - 2f * it) }
@@ -135,7 +134,7 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
             }
             p.style = Paint.Style.FILL
             for (i in 0 until count) {
-                val twinkle = .65f + .35f * sin((t * (1.15 + group * .07) + i * 1.31 + group).toDouble()).toFloat()
+                val twinkle = .65f + .35f * sin((t.toDouble() * (1.15 + group * .07) + i * 1.31 + group)).toFloat()
                 val x = patterns[group][i * 2] * w
                 val y = patterns[group][i * 2 + 1] * h
                 p.color = color
