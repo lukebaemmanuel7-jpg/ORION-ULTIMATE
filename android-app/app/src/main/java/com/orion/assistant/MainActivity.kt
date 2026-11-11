@@ -105,6 +105,8 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (OrionApplication.showPreviousCrash(this)) return
+        // Ne réactive le micro continu au démarrage que si l'utilisateur l'a explicitement enregistré.
+        continuousMicEnabled = prefs.getBoolean("orion_continuous_mic_enabled", false)
         OrionApplication.setStage(this, "MainActivity.onCreate: début")
         // Migrate the prototype's invalid default model ID to a current API model.
         if (prefs.getString("ai_model", null) == "gpt-5.6-terra") {
