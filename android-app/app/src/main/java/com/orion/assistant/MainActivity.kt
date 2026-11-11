@@ -1408,7 +1408,7 @@ class MainActivity : Activity() {
         check(memoryInfo.availMem > required) {
             "Mémoire vive disponible insuffisante pour ce modèle. Ferme les applications inutilisées ou choisis un GGUF plus petit."
         }
-        check(bridge.load(modelFile.absolutePath, 384)) {
+        check(bridge.load(modelFile.absolutePath, 512)) {
             "Le modèle n'a pas pu être chargé par llama.cpp. Vérifie sa compatibilité et la mémoire disponible."
         }
     }
