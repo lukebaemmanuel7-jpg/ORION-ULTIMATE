@@ -46,5 +46,9 @@ class LlamaCppBridge private constructor() {
         if (result.isBlank()) throw IllegalStateException("Le moteur local n'a produit aucun texte. Vérifie le modèle GGUF et réessaie.")
         result
     }
-    fun unload() = synchronized(runtimeLock) { if (available) nativeUnload(); loadedPath = null }
+    fun unload() = synchronized(runtimeLock) {
+        // Ne déclenche pas le chargement JNI uniquement pour vider un modèle inexistant.
+        if (loadedPath != null && available) nativeUnload()
+        loadedPath = null
+    }
 }
