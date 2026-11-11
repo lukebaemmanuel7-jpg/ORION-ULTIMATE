@@ -7,6 +7,11 @@ import android.app.Dialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Handler
+import android.os.Looper
+import java.text.SimpleDateFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -40,6 +45,21 @@ class MainActivity : Activity() {
     private var voiceConversationMode = false
     private val history = mutableListOf<OrionAiClient.Turn>()
     private val historyLock = Any()
+    private val hudHandler = Handler(Looper.getMainLooper())
+    private var hudDateText: TextView? = null
+    private var hudTimeText: TextView? = null
+    private var systemStatusView: TextView? = null
+    private var networkStatusView: TextView? = null
+    private var notificationControl: TextView? = null
+    private val hudClockTick = object : Runnable {
+        override fun run() {
+            val now = System.currentTimeMillis()
+            hudDateText?.text = SimpleDateFormat("EEE dd MMM yyyy", Locale.FRENCH).format(java.util.Date(now)).uppercase(Locale.FRENCH)
+            hudTimeText?.text = SimpleDateFormat("HH:mm:ss", Locale.FRANCE).format(java.util.Date(now))
+            updateConnectionStatus()
+            hudHandler.postDelayed(this, 1000L)
+        }
+    }
 
     private fun historySnapshot(): List<OrionAiClient.Turn> = synchronized(historyLock) { history.toList() }
 
@@ -60,19 +80,19 @@ class MainActivity : Activity() {
         "REACTOR" -> Color.rgb(56, 232, 208)
         "STEALTH" -> Color.rgb(255, 184, 77)
         "MATRIX" -> Color.rgb(91, 255, 143)
-        else -> Color.rgb(85, 223, 255)
+        else -> Color.rgb(112, 190, 255)
     }
     private val backgroundColor: Int get() = when (selectedInterface) {
         "REACTOR" -> Color.rgb(3, 17, 22)
         "STEALTH" -> Color.rgb(19, 13, 8)
         "MATRIX" -> Color.rgb(3, 17, 10)
-        else -> Color.rgb(2, 8, 20)
+        else -> Color.rgb(3, 8, 24)
     }
     private val cardColor: Int get() = when (selectedInterface) {
         "REACTOR" -> Color.rgb(7, 31, 37)
         "STEALTH" -> Color.rgb(39, 25, 12)
         "MATRIX" -> Color.rgb(7, 34, 17)
-        else -> Color.rgb(7, 23, 48)
+        else -> Color.rgb(10, 23, 48)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -143,8 +163,64 @@ class MainActivity : Activity() {
         val pageScroll = ScrollView(this).apply { isFillViewport = false; clipToPadding = false }
         pageScroll.addView(content)
 
-        // Bande supérieure volontairement vide : elle accueillera les futurs éléments du HUD.
-        content.addView(View(this), LinearLayout.LayoutParams(1, dp(if (landscape) 24 else 42)))
+        // HUD supérieur : singularité bleue, horloge octogonale, état système/réseau et commandes.
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val identityColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        identityColumn.addView(BlackHoleLogoView(this), LinearLayout.LayoutParams(dp(52), dp(52)))
+        val clockCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            background = hudPanel(cardColor, cyan)
+        }
+        hudDateText = text("", 6.2f, Color.rgb(157, 224, 218), true).apply { gravity = Gravity.CENTER }
+        hudTimeText = text("", 15f, Color.rgb(220, 241, 255), true).apply { gravity = Gravity.CENTER }
+        clockCard.addView(hudDateText)
+        clockCard.addView(hudTimeText)
+        identityColumn.addView(clockCard, LinearLayout.LayoutParams(dp(104), dp(47)).apply { topMargin = dp(3) })
+        header.addView(identityColumn, LinearLayout.LayoutParams(dp(108), -2).apply { rightMargin = dp(4) })
+
+        val systemCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(6), dp(7), dp(5), dp(7))
+            background = hudPanel(cardColor, cyan)
+        }
+        systemStatusView = text("●  SYSTÈME ACTIF", 8f, Color.rgb(95, 225, 150), true)
+        networkStatusView = text("⌁  VÉRIFICATION RÉSEAU", 7.2f, Color.rgb(185, 215, 239), true)
+        systemCard.addView(systemStatusView)
+        systemCard.addView(networkStatusView, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
+        header.addView(systemCard, LinearLayout.LayoutParams(0, dp(65), 1f).apply { rightMargin = dp(4) })
+
+        val controlGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
+        val controlTop = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        controlTop.addView(hudControlButton("⏻", "SESSION", "Fermer la session ORION") {
+            finishAffinity()
+        }, LinearLayout.LayoutParams(0, dp(31), 1f).apply { rightMargin = dp(2) })
+        notificationControl = hudControlButton(
+            if (prefs.getBoolean("orion_notifications_enabled", true)) "◉" else "○",
+            "NOTIF", "Activer ou désactiver les notifications ORION"
+        ) { toggleOrionNotifications() }
+        controlTop.addView(notificationControl, LinearLayout.LayoutParams(0, dp(31), 1f))
+        controlGrid.addView(controlTop)
+        val controlBottom = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(3), 0, 0) }
+        controlBottom.addView(hudControlButton("⚙", "PARAM.", "Paramètres ORION") {
+            showAiSettings()
+        }, LinearLayout.LayoutParams(0, dp(31), 1f).apply { rightMargin = dp(2) })
+        controlBottom.addView(hudControlButton("☷", "MESS.", "Messages ORION") {
+            showConversationDialog(false)
+        }, LinearLayout.LayoutParams(0, dp(31), 1f))
+        controlGrid.addView(controlBottom)
+        header.addView(controlGrid, LinearLayout.LayoutParams(dp(104), -2))
+        content.addView(header, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
+        hudHandler.removeCallbacks(hudClockTick)
+        hudClockTick.run()
 
         // Composition centrale : navigation à gauche, armure ORION agrandie au centre,
         // actions rapides empilées à droite.
@@ -219,12 +295,22 @@ class MainActivity : Activity() {
         })
         content.addView(commandRow)
 
-        // Le message d'état occupe maintenant la zone immédiatement sous le HUD.
-        status = text("● ORION — EN ATTENTE DE VOS INSTRUCTIONS", 9f, Color.rgb(255, 195, 90), true)
-        status.setPadding(dp(9), dp(9), dp(9), dp(9))
-        status.gravity = Gravity.CENTER_VERTICAL
-        status.background = panel(cardColor, Color.argb(150, Color.red(cyan), Color.green(cyan), Color.blue(cyan)), 13f)
-        content.addView(status, LinearLayout.LayoutParams(-1, -2).apply {
+        // Accueil ORION : bienvenue au centre, sous le robot, avec contour asymétrique.
+        val welcomePanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = hudPanel(cardColor, cyan)
+        }
+        welcomePanel.addView(text("BIENVENUE, EMMANUEL", 11f, Color.rgb(203, 228, 255), true).apply {
+            gravity = Gravity.CENTER
+        })
+        status = text("●  ORION EST À VOTRE ÉCOUTE", 7.5f, Color.rgb(160, 215, 226), true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(4), 0, 0)
+        }
+        welcomePanel.addView(status)
+        content.addView(welcomePanel, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(7)
             bottomMargin = dp(5)
         })
@@ -276,6 +362,82 @@ class MainActivity : Activity() {
         root.addView(pageScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
         refreshStatus()
+    }
+
+    private fun hudPanel(fill: Int, accent: Int): android.graphics.drawable.Drawable =
+        object : android.graphics.drawable.Drawable() {
+            private val fillPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                color = fill
+                style = android.graphics.Paint.Style.FILL
+            }
+            private val linePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                style = android.graphics.Paint.Style.STROKE
+                strokeWidth = dp(1).toFloat()
+                shader = android.graphics.LinearGradient(
+                    0f, 0f, dp(130).toFloat(), dp(70).toFloat(),
+                    intArrayOf(Color.rgb(67, 151, 255), Color.rgb(181, 177, 255), Color.rgb(82, 207, 167)),
+                    null, android.graphics.Shader.TileMode.CLAMP
+                )
+            }
+            private val shape = android.graphics.Path()
+            override fun draw(canvas: android.graphics.Canvas) {
+                val b = bounds
+                if (b.width() <= 0 || b.height() <= 0) return
+                val cut = dp(9).toFloat().coerceAtMost(b.width() / 5f).coerceAtMost(b.height() / 4f)
+                shape.reset()
+                shape.moveTo(b.left + cut, b.top)
+                shape.lineTo(b.right - cut, b.top)
+                shape.lineTo(b.right, b.top + cut)
+                shape.lineTo(b.right, b.bottom - cut)
+                shape.lineTo(b.right - cut, b.bottom)
+                shape.lineTo(b.left + cut, b.bottom)
+                shape.lineTo(b.left, b.bottom - cut)
+                shape.lineTo(b.left, b.top + cut)
+                shape.close()
+                canvas.drawPath(shape, fillPaint)
+                canvas.drawPath(shape, linePaint)
+            }
+            override fun setAlpha(alpha: Int) { fillPaint.alpha = alpha; linePaint.alpha = alpha; invalidateSelf() }
+            override fun setColorFilter(filter: android.graphics.ColorFilter?) { fillPaint.colorFilter = filter; linePaint.colorFilter = filter; invalidateSelf() }
+            override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+        }
+
+    private fun hudControlButton(glyph: String, label: String, description: String, action: () -> Unit): TextView =
+        TextView(this).apply {
+            text = "$glyph\n$label"
+            textSize = 6.4f
+            setTextColor(Color.rgb(211, 233, 255))
+            gravity = Gravity.CENTER
+            typeface = Typeface.DEFAULT_BOLD
+            maxLines = 2
+            setPadding(dp(2), dp(1), dp(2), dp(1))
+            background = hudPanel(cardColor, cyan)
+            contentDescription = description
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action() }
+        }
+
+    private fun toggleOrionNotifications() {
+        val enabled = !prefs.getBoolean("orion_notifications_enabled", true)
+        prefs.edit().putBoolean("orion_notifications_enabled", enabled).apply()
+        updateNotificationControl()
+        Toast.makeText(this, if (enabled) "Notifications ORION activées." else "Notifications ORION désactivées.", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun updateNotificationControl() {
+        notificationControl?.text = if (prefs.getBoolean("orion_notifications_enabled", true)) "◉\nNOTIF" else "○\nNOTIF"
+        notificationControl?.setTextColor(if (prefs.getBoolean("orion_notifications_enabled", true)) Color.rgb(130, 230, 178) else Color.rgb(179, 190, 205))
+    }
+
+    private fun updateConnectionStatus() {
+        val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = manager.activeNetwork
+        val capabilities = network?.let { manager.getNetworkCapabilities(it) }
+        val connected = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        networkStatusView?.text = if (connected) "⌁  CONNECTÉ" else "⌁  DÉCONNECTÉ"
+        networkStatusView?.setTextColor(if (connected) Color.rgb(112, 224, 167) else Color.rgb(255, 125, 132))
     }
 
     private fun iconButton(icon: String, description: String, action: () -> Unit): View =
@@ -1147,6 +1309,10 @@ class MainActivity : Activity() {
     }
 
     private fun refreshStatus() {
+        systemStatusView?.text = "●  SYSTÈME ACTIF"
+        systemStatusView?.setTextColor(Color.rgb(95, 225, 150))
+        updateConnectionStatus()
+        updateNotificationControl()
         val configured = !prefs.getString("ai_endpoint", DEFAULT_AI_ENDPOINT).isNullOrBlank() &&
             !prefs.getString("ai_model", DEFAULT_AI_MODEL).isNullOrBlank() && SecretStore.get(this).isNotBlank()
         val localMode = prefs.getString("ai_mode", "ONLINE") == "LOCAL"
@@ -1229,6 +1395,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        hudHandler.removeCallbacks(hudClockTick)
         worker.shutdownNow()
         speechReady = false
         pendingSpeech = null
