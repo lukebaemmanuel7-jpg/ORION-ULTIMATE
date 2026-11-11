@@ -159,6 +159,12 @@ class OrionIconView(
                 canvas.drawArc(RectF(7f,10f,25f,27f),0f,180f,false,paint)
                 canvas.drawLine(16f,27f,16f,30f,paint); canvas.drawLine(11f,30f,21f,30f,paint)
             }
+            "stop" -> {
+                canvas.drawRoundRect(7f,7f,25f,25f,3f,3f,paint)
+                paint.style = Paint.Style.FILL
+                canvas.drawRoundRect(11f,11f,21f,21f,1.5f,1.5f,paint)
+                paint.style = Paint.Style.STROKE
+            }
             "send" -> {
                 val arrow=Path().apply { moveTo(4f,15f); lineTo(28f,4f); lineTo(20f,28f); lineTo(15f,18f); close() }
                 canvas.drawPath(arrow,paint); canvas.drawLine(15f,18f,28f,4f,paint)
