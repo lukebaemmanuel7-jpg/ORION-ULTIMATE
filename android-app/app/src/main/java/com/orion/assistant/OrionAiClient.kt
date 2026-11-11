@@ -12,8 +12,24 @@ object OrionAiClient {
 
     private const val MAX_RESPONSE_BYTES = 1_048_576
 
-    fun respond(endpoint: String, model: String, apiKey: String, turns: List<Turn>): Result {
-        val uri = try { URI(endpoint.trim()) } catch (_: Exception) {
+    fun respond(
+        endpoint: String,
+        model: String,
+        apiKey: String,
+        turns: List<Turn>,
+        provider: String = "OPENAI"
+    ): Result {
+        require(model.isNotBlank() && model.length <= 160) { "Nom de modèle invalide." }
+        require(apiKey.isNotBlank() && apiKey.length <= 4096) { "Clé API absente ou trop longue." }
+        return if (provider.equals("GEMINI", ignoreCase = true)) {
+            respondGemini(model, apiKey, turns)
+        } else {
+            respondOpenAiCompatible(endpoint, model, apiKey, turns)
+        }
+    }
+
+    private fun openHttps(url: String): HttpsURLConnection {
+        val uri = try { URI(url.trim()) } catch (_: Exception) {
             throw IllegalArgumentException("Adresse du moteur IA invalide.")
         }
         require(uri.scheme.equals("https", ignoreCase = true) &&
@@ -21,11 +37,12 @@ object OrionAiClient {
             uri.rawFragment == null && (uri.port == -1 || uri.port in 1..65535)) {
             "Utilise une adresse HTTPS valide, sans identifiants intégrés ni fragment."
         }
-        require(model.isNotBlank() && model.length <= 160) { "Nom de modèle invalide." }
-        require(apiKey.length <= 4096) { "La clé API dépasse la taille maximale autorisée." }
-
-        val connection = (URL(uri.toASCIIString()).openConnection() as? HttpsURLConnection)
+        return (URL(uri.toASCIIString()).openConnection() as? HttpsURLConnection)
             ?: throw IllegalArgumentException("Le moteur IA doit utiliser une connexion HTTPS.")
+    }
+
+    private fun respondOpenAiCompatible(endpoint: String, model: String, apiKey: String, turns: List<Turn>): Result {
+        val connection = openHttps(endpoint)
         connection.apply {
             requestMethod = "POST"
             connectTimeout = 20000
@@ -35,7 +52,7 @@ object OrionAiClient {
             instanceFollowRedirects = false
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("Accept", "application/json")
-            if (apiKey.isNotBlank()) setRequestProperty("Authorization", "Bearer $apiKey")
+            setRequestProperty("Authorization", "Bearer $apiKey")
         }
         try {
             val messages = JSONArray()
@@ -49,29 +66,108 @@ object OrionAiClient {
                 .put("store", false)
                 .put("response_format", JSONObject().put("type", "json_object"))
                 .toString().toByteArray(Charsets.UTF_8)
-            connection.setFixedLengthStreamingMode(body.size)
-            connection.outputStream.use { it.write(body) }
-            val code = connection.responseCode
-            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-            val raw = stream?.use { readLimited(it) }.orEmpty()
-            if (code !in 200..299) {
-                val detail = raw.replace(Regex("\\s+"), " ").take(220)
-                throw IllegalStateException(
-                    if (code in 300..399) "Le serveur a demandé une redirection. Vérifie l'adresse HTTPS configurée."
-                    else if (detail.isBlank()) "Erreur HTTP $code : le serveur n'a fourni aucun détail."
-                    else "Erreur HTTP $code : $detail"
-                )
+            return execute(connection, body) { raw ->
+                val content = JSONObject(raw).optJSONArray("choices")
+                    ?.optJSONObject(0)?.optJSONObject("message")?.optString("content")
+                    ?.trim().orEmpty()
+                if (content.isBlank()) throw IllegalStateException("Le serveur OpenAI-compatible a renvoyé une réponse vide ou inattendue.")
+                parse(content)
             }
-            val content = JSONObject(raw).optJSONArray("choices")
-                ?.optJSONObject(0)?.optJSONObject("message")?.optString("content")
-                ?.trim().orEmpty()
-            if (content.isBlank()) {
-                throw IllegalStateException("La réponse du moteur IA est vide ou dans un format inattendu.")
-            }
-            return parse(content)
         } finally {
             connection.disconnect()
         }
+    }
+
+    private fun respondGemini(model: String, apiKey: String, turns: List<Turn>): Result {
+        require(model.matches(Regex("[A-Za-z0-9._-]{1,120}"))) { "Identifiant de modèle Gemini invalide." }
+        val connection = openHttps(
+            "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
+        )
+        connection.apply {
+            requestMethod = "POST"
+            connectTimeout = 20000
+            readTimeout = 90000
+            doOutput = true
+            useCaches = false
+            instanceFollowRedirects = false
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("x-goog-api-key", apiKey)
+        }
+        try {
+            val contents = JSONArray()
+            turns.takeLast(60).forEach { turn ->
+                val role = when (turn.role) {
+                    "assistant" -> "model"
+                    "user" -> "user"
+                    else -> null
+                }
+                if (role != null && turn.content.isNotBlank()) {
+                    contents.put(JSONObject().put("role", role).put(
+                        "parts", JSONArray().put(JSONObject().put("text", turn.content.take(8000)))
+                    ))
+                }
+            }
+            if (contents.length() == 0) throw IllegalStateException("Aucun message à envoyer au moteur Gemini.")
+            val body = JSONObject()
+                .put("systemInstruction", JSONObject().put(
+                    "parts", JSONArray().put(JSONObject().put("text", SYSTEM_PROMPT))
+                ))
+                .put("contents", contents)
+                .put("generationConfig", JSONObject().put("responseMimeType", "application/json"))
+                .toString().toByteArray(Charsets.UTF_8)
+            return execute(connection, body) { raw ->
+                val candidates = JSONObject(raw).optJSONArray("candidates")
+                val parts = candidates?.optJSONObject(0)?.optJSONObject("content")?.optJSONArray("parts")
+                val content = buildString {
+                    if (parts != null) for (i in 0 until parts.length()) {
+                        append(parts.optJSONObject(i)?.optString("text").orEmpty())
+                    }
+                }.trim()
+                if (content.isBlank()) {
+                    val reason = candidates?.optJSONObject(0)?.optJSONObject("finishReason")?.toString().orEmpty()
+                    throw IllegalStateException(
+                        if (reason.isNotBlank()) "Gemini n'a pas fourni de texte (fin : $reason). Vérifie le modèle et les paramètres de génération."
+                        else "Gemini a renvoyé une réponse vide. Vérifie la clé, le modèle et les limites du compte."
+                    )
+                }
+                parse(content)
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun <T> execute(
+        connection: HttpsURLConnection,
+        body: ByteArray,
+        parseResponse: (String) -> T
+    ): T {
+        connection.setFixedLengthStreamingMode(body.size)
+        connection.outputStream.use { it.write(body) }
+        val code = connection.responseCode
+        val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+        val raw = stream?.use { readLimited(it) }.orEmpty()
+        if (code !in 200..299) {
+            val detail = try {
+                val json = JSONObject(raw)
+                json.optJSONObject("error")?.optString("message")
+                    ?: json.optString("message").takeIf { it.isNotBlank() }
+                    ?: raw
+            } catch (_: Exception) { raw }
+            val clean = detail.replace(Regex("\\s+"), " ").take(320)
+            throw IllegalStateException(
+                when (code) {
+                    400 -> "Requête refusée (HTTP 400) : $clean"
+                    401, 403 -> "Clé API refusée ou accès non autorisé (HTTP $code) : $clean"
+                    404 -> "Modèle ou adresse API introuvable (HTTP 404) : $clean"
+                    429 -> "Limite d'utilisation du service atteinte (HTTP 429). Réessaie plus tard ou vérifie les quotas."
+                    in 300..399 -> "Le serveur a demandé une redirection. Vérifie l'adresse HTTPS configurée."
+                    else -> "Erreur du moteur IA (HTTP $code) : $clean"
+                }
+            )
+        }
+        return parseResponse(raw)
     }
 
     private fun readLimited(input: java.io.InputStream): String {
@@ -96,12 +192,8 @@ object OrionAiClient {
         return try {
             val json = JSONObject(cleaned)
             val answer = json.optString("answer").trim()
-            if (answer.isBlank()) {
-                throw IllegalStateException("Le moteur IA a renvoyé un objet JSON sans réponse exploitable.")
-            }
-            if (answer.length > 12000) {
-                throw IllegalStateException("La réponse du moteur IA dépasse la taille autorisée.")
-            }
+            if (answer.isBlank()) throw IllegalStateException("Le moteur IA a renvoyé un objet JSON sans réponse exploitable.")
+            if (answer.length > 12000) throw IllegalStateException("La réponse du moteur IA dépasse la taille autorisée.")
             val rawAction = json.optJSONObject("action")
             val safeAction = when (rawAction?.optString("type")) {
                 "open_app" -> {
