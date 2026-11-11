@@ -216,7 +216,7 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         for (ring in 0 until 10) {
             val pulse = .5f + .5f * sin((t * (.75f + ring * .13f) + ring).toDouble()).toFloat()
             p.strokeWidth = r * (.015f + ring * .0045f)
-            p.color = ( (105 + pulse * 140).toInt() shl 24) or (aurora[ring] and 0x00FFFFFF)
+            p.color = ( (105 + pulse * 140).toInt() shl 24) or (aurora[ring % aurora.size] and 0x00FFFFFF)
             val oval = RectF(cx - r * (1.72f + ring * .13f), cy - r * (.54f + ring * .055f),
                 cx + r * (1.72f + ring * .13f), cy + r * (.54f + ring * .055f))
             canvas.drawArc(oval, t * (9f + ring * 2f) + ring * 73f, 205f, false, p)
