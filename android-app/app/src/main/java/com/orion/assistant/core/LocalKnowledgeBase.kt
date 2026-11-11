@@ -21,6 +21,29 @@ class LocalKnowledgeBase(private val context: Context) {
     private var documentFrequency: Map<String, Int> = emptyMap()
     private var averageLength = 1.0
 
+    init {
+        installBundledDocuments()
+    }
+
+    /**
+     * Installe les connaissances générales livrées avec l'APK une seule fois.
+     * Les fichiers importés par l'utilisateur restent dans le même index local.
+     */
+    private fun installBundledDocuments() {
+        val names = context.assets.list("knowledge").orEmpty()
+        names.filter { it.endsWith(".md", ignoreCase = true) || it.endsWith(".txt", ignoreCase = true) }
+            .forEach { name ->
+                val target = File(directory, name)
+                if (!target.exists()) {
+                    runCatching {
+                        context.assets.open("knowledge/$name").use { input ->
+                            target.outputStream().buffered().use { output -> input.copyTo(output) }
+                        }
+                    }.onFailure { target.delete() }
+                }
+            }
+    }
+
     fun import(uri: Uri): File {
         var displayName = "knowledge.txt"
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
