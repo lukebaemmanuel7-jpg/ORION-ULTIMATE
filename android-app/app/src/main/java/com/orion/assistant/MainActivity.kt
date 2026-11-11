@@ -116,6 +116,15 @@ class MainActivity : Activity() {
         } else if (prefs.getString("ai_model", null) in setOf("gpt-5.6-terra", "gpt-6.1-terra")) {
             prefs.edit().putString("ai_model", DEFAULT_AI_MODEL).apply()
         }
+        // Corrige les anciennes configurations incohérentes : un identifiant Gemini
+        // ne doit jamais être envoyé à l'API compatible OpenAI (ou inversement).
+        val configuredProvider = prefs.getString("ai_provider", "GEMINI").orEmpty()
+        val configuredModel = prefs.getString("ai_model", DEFAULT_AI_MODEL).orEmpty()
+        if (configuredProvider.equals("OPENAI", true) && configuredModel.startsWith("gemini-", true)) {
+            prefs.edit().putString("ai_provider", "GEMINI").apply()
+        } else if (configuredProvider.equals("GEMINI", true) && configuredModel.startsWith("gpt-", true)) {
+            prefs.edit().putString("ai_provider", "OPENAI").apply()
+        }
         OrionApplication.setStage(this, "Initialisation des notifications")
         ensureNotificationChannel()
         OrionApplication.setStage(this, "Chargement de l'historique")
@@ -1350,25 +1359,9 @@ class MainActivity : Activity() {
                     }
                 }
                 requestTurns += historySnapshot().takeLast(24)
-                val result = try {
-                    OrionAiClient.respond(endpoint, model, key, requestTurns, provider)
-                } catch (onlineError: Exception) {
-                    // Une API indisponible, une clé refusée ou un modèle distant invalide
-                    // ne doit pas bloquer ORION si un GGUF local est déjà importé.
-                    val fallbackFile = ggufStore.activeFile() ?: throw onlineError
-                    dispatchUi { status.text = "●  SERVICE DISTANT INDISPONIBLE — SECOURS LOCAL" }
-                    ensureLocalModelLoaded(fallbackFile, LlamaCppBridge.shared)
-                    val fallbackAnswer = LlamaCppBridge.shared.generate(buildLocalPrompt(), 384)
-                    appendHistory(OrionAiClient.Turn("assistant", fallbackAnswer))
-                    saveHistory()
-                    dispatchUi {
-                        hideThinkingIndicator()
-                        addBubbleProgressively("ORION • IA LOCALE (SECOURS)", fallbackAnswer)
-                        speakIfEnabled(fallbackAnswer)
-                        status.text = "●  MOTEUR GGUF LOCAL ACTIF"
-                    }
-                    return@execute
-                }
+                // Le mode ONLINE reste strictement en ligne : une erreur API
+                // est affichée telle quelle et ne déclenche jamais silencieusement le GGUF.
+                val result = OrionAiClient.respond(endpoint, model, key, requestTurns, provider)
                 val actionMessage = OrionActionExecutor(this).executeIfRequested(result.action, message)
                 val answer = if (actionMessage != null) "${result.answer}\n\n$actionMessage" else result.answer
                 appendHistory(OrionAiClient.Turn("assistant", answer))
@@ -1425,7 +1418,7 @@ class MainActivity : Activity() {
         val turns = historySnapshot()
         val memories = if (memoryPolicy.isEnabled()) personalMemory.latest(2) else emptyList()
         val question = turns.lastOrNull { it.role == "user" }?.content.orEmpty()
-        val references = knowledgeBase.retrieve(question, 3).joinToString("\n\n") {
+        val references = knowledgeBase.retrieve(question, 2).joinToString("\n\n") {
             "[Source : " + it.source + "]\n" + it.text
         }
         return LocalChatTemplate.build(turns, memories, references)
