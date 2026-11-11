@@ -42,7 +42,7 @@ class OrionDashboardView(
         if (w <= 0f || h <= 0f) return false
         val radius = min(w * .22f, h * .31f) * .78f
         val dx = x - w * .5f
-        val dy = y - h * .5f
+        val dy = y - h * .43f
         return dx * dx + dy * dy <= radius * radius
     }
 
@@ -65,7 +65,7 @@ class OrionDashboardView(
         drawSpaceStars(canvas, w, h, t)
         if (constellationsEnabled) drawConstellations(canvas, w, h, t)
         val cx = w * .5f
-        val cy = h * .50f
+        val cy = h * .43f
         val radius = min(w * .22f, h * .31f)
         // Angles continus : le modulo n'est appliqué qu'aux coordonnées trigonométriques,
         // ce qui évite tout saut ou redémarrage perceptible de la séquence.
