@@ -104,12 +104,17 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (OrionApplication.showPreviousCrash(this)) return
+        OrionApplication.setStage(this, "MainActivity.onCreate: début")
         // Migrate the prototype's invalid default model ID to a current API model.
         if (prefs.getString("ai_model", null) == "gpt-5.6-terra") {
             prefs.edit().putString("ai_model", DEFAULT_AI_MODEL).apply()
         }
+        OrionApplication.setStage(this, "Initialisation des notifications")
         ensureNotificationChannel()
+        OrionApplication.setStage(this, "Chargement de l'historique")
         loadHistory()
+        OrionApplication.setStage(this, "Initialisation de la synthèse vocale")
         speech = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) {
                 val engine = speech
@@ -128,7 +133,9 @@ class MainActivity : Activity() {
                 speechReady = false
             }
         }
+        OrionApplication.setStage(this, "Construction du tableau de bord")
         buildHome()
+        OrionApplication.setStage(this, "Accueil affiché")
     }
 
     /** Ignore worker callbacks queued after the Activity has been destroyed. */
