@@ -123,6 +123,8 @@ class MainActivity : Activity() {
                     languageResult != TextToSpeech.LANG_MISSING_DATA &&
                     languageResult != TextToSpeech.LANG_NOT_SUPPORTED
                 if (speechReady) {
+                    applyVoicePreferences()
+
                     val queued = pendingSpeech
                     pendingSpeech = null
                     if (!queued.isNullOrBlank()) {
@@ -136,6 +138,8 @@ class MainActivity : Activity() {
         OrionApplication.setStage(this, "Construction du tableau de bord")
         buildHome()
         OrionApplication.setStage(this, "Accueil affiché")
+        // Accueil vocal de session : indépendant de la disponibilité du moteur IA.
+        speakOrion("Bienvenue Emmanuel, la session est entièrement ouverte. Je suis prêt. On débute par où ?")
     }
 
     /** Ignore worker callbacks queued after the Activity has been destroyed. */
@@ -1486,6 +1490,11 @@ class MainActivity : Activity() {
             isChecked = prefs.getBoolean("voice_read_aloud", true)
         }
         box.addView(voiceToggle)
+        val voiceSettingsButton = Button(this).apply {
+            text = "PERSONNALISER LA VOIX D’ORION"
+            setOnClickListener { showVoiceSettings() }
+        }
+        box.addView(voiceSettingsButton)
         val memoryToggle = CheckBox(this).apply {
             text = "Activer la mémoire personnelle (souvenirs uniquement sur demande explicite)"
             setTextColor(Color.WHITE)
@@ -1669,17 +1678,97 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun speakIfEnabled(message: String) {
-        if (!prefs.getBoolean("voice_read_aloud", true)) return
+    private fun applyVoicePreferences() {
+        val engine = speech ?: return
+        engine.setPitch(prefs.getFloat("orion_voice_pitch", 1.0f).coerceIn(0.5f, 1.5f))
+        engine.setSpeechRate(prefs.getFloat("orion_voice_rate", 1.0f).coerceIn(0.5f, 1.5f))
+        val wanted = prefs.getString("orion_voice_name", null)
+        if (!wanted.isNullOrBlank()) {
+            engine.voices?.firstOrNull { it.name == wanted }?.let { engine.voice = it }
+        }
+    }
+
+    private fun speakOrion(message: String) {
         val spoken = message.take(3500)
         if (!speechReady || speech == null) {
             pendingSpeech = spoken
             return
         }
-        val result = speech?.speak(spoken, TextToSpeech.QUEUE_FLUSH, null, "orion-response")
+        applyVoicePreferences()
+        val result = speech?.speak(spoken, TextToSpeech.QUEUE_FLUSH, null, "orion-session")
         if (result == TextToSpeech.ERROR) {
-            Toast.makeText(this, "Lecture vocale indisponible. Vérifie le moteur vocal français d'Android.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Voix ORION indisponible. Vérifie le moteur vocal installé dans Android.", Toast.LENGTH_LONG).show()
         }
+    }
+
+    private fun speakIfEnabled(message: String) {
+        if (!prefs.getBoolean("voice_read_aloud", true)) return
+        speakOrion(message)
+    }
+
+    private fun showVoiceSettings() {
+        val engine = speech
+        if (!speechReady || engine == null) {
+            Toast.makeText(this, "Le moteur vocal Android est encore en cours d’initialisation.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val frenchVoices = engine.voices
+            ?.filter { it.locale.language == "fr" }
+            ?.sortedBy { it.name }
+            .orEmpty()
+        val voiceLabels = listOf("Voix française par défaut") + frenchVoices.map {
+            "${it.name} — ${it.locale.displayName}"
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(4), dp(18), dp(4))
+        }
+        box.addView(text("CHOISIR UNE VOIX FRANÇAISE", 13f, Color.WHITE, true))
+        val voicePicker = Spinner(this)
+        voicePicker.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, voiceLabels)
+        val currentName = prefs.getString("orion_voice_name", null)
+        voicePicker.setSelection((frenchVoices.indexOfFirst { it.name == currentName } + 1).coerceAtLeast(0))
+        box.addView(voicePicker)
+        fun addTuning(label: String, key: String): SeekBar {
+            box.addView(text(label, 12f, Color.WHITE, true))
+            val bar = SeekBar(this).apply {
+                max = 100
+                progress = (((prefs.getFloat(key, 1.0f).coerceIn(0.5f, 1.5f) - 0.5f) * 100f).toInt()).coerceIn(0, 100)
+            }
+            box.addView(bar)
+            return bar
+        }
+        val pitchBar = addTuning("HAUTEUR DE VOIX", "orion_voice_pitch")
+        val rateBar = addTuning("VITESSE DE PAROLE", "orion_voice_rate")
+        val preview = Button(this).apply {
+            text = "ÉCOUTER UN ESSAI"
+            setOnClickListener {
+                val index = voicePicker.selectedItemPosition - 1
+                val selected = frenchVoices.getOrNull(index)
+                if (selected != null) engine.voice = selected
+                engine.setPitch(0.5f + pitchBar.progress / 100f)
+                engine.setSpeechRate(0.5f + rateBar.progress / 100f)
+                engine.speak("Bonjour Emmanuel. Je suis ORION, ton assistant. Ma voix est prête.", TextToSpeech.QUEUE_FLUSH, null, "orion-voice-preview")
+            }
+        }
+        box.addView(preview)
+        AlertDialog.Builder(this)
+            .setTitle("PERSONNALISER LA VOIX ORION")
+            .setMessage("Les voix proposées dépendent des voix installées dans Android. Tu peux changer la voix, sa hauteur et sa vitesse, puis écouter un aperçu.")
+            .setView(box)
+            .setPositiveButton("ENREGISTRER") { _, _ ->
+                val index = voicePicker.selectedItemPosition - 1
+                val selected = frenchVoices.getOrNull(index)
+                val editor = prefs.edit()
+                    .putFloat("orion_voice_pitch", 0.5f + pitchBar.progress / 100f)
+                    .putFloat("orion_voice_rate", 0.5f + rateBar.progress / 100f)
+                if (selected == null) editor.remove("orion_voice_name") else editor.putString("orion_voice_name", selected.name)
+                editor.apply()
+                applyVoicePreferences()
+                speakOrion("Paramètres de ma voix enregistrés. Je suis prêt.")
+            }
+            .setNegativeButton("FERMER", null)
+            .show()
     }
 
     override fun onRequestPermissionsResult(
