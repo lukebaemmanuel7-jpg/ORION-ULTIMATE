@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: orion-0-9-0-build-${{ github.ref }}
+  group: orion-0-9-0-build-v2-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
