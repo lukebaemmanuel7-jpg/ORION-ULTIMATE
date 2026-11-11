@@ -18,25 +18,14 @@ import kotlin.math.sin
  */
 class OrionDashboardView(context: Context, private val interfaceMode: String) : View(context) {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val cyan = when (interfaceMode) {
-        "REACTOR" -> 0xFF38E8D0.toInt()
-        "STEALTH" -> 0xFFFFB84D.toInt()
-        "MATRIX" -> 0xFF5BFF8F.toInt()
-        else -> 0xFF79BFFF.toInt()
-    }
-    private val blue = when (interfaceMode) {
-        "REACTOR" -> 0xFF168F9B.toInt()
-        "STEALTH" -> 0xFF9B5B22.toInt()
-        "MATRIX" -> 0xFF168A43.toInt()
-        else -> 0xFF245FAF.toInt()
-    }
-    private val violet = 0xFFB9B5FF.toInt()
-    private val green = 0xFF55E3B4.toInt()
-    private val pink = 0xFFFF83D5.toInt()
-    private val white = 0xFFEAFBFF.toInt()
+    // Palette volontairement limitée : bleus feutrés, vert doux et violet discret.
+    private val cyan = 0xFF79BFFF.toInt()
+    private val blue = 0xFF397DBB.toInt()
+    private val violet = 0xFF8580C8.toInt()
+    private val green = 0xFF55A88F.toInt()
     private val aurora = intArrayOf(
-        0xFF42DFFF.toInt(), 0xFF6E8CFF.toInt(), 0xFFB78CFF.toInt(),
-        0xFFFF83D5.toInt(), 0xFF54F0C0.toInt(), 0xFFB9F66A.toInt()
+        0xFF397DBB.toInt(), 0xFF568FCB.toInt(), 0xFF7778C2.toInt(),
+        0xFF8580C8.toInt(), 0xFF55A88F.toInt(), 0xFF367E83.toInt()
     )
     private val startNanos = System.nanoTime()
 
@@ -62,7 +51,7 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
 
         p.style = Paint.Style.FILL
         p.shader = RadialGradient(w * .5f, h * .5f, min(w, h) * .76f,
-            intArrayOf(0x352A8FCB, 0x201A5E9A, 0x111B2548, 0x00000000),
+            intArrayOf(0x182A8FCB, 0x101A5E9A, 0x081B2548, 0x00000000),
             null, Shader.TileMode.CLAMP)
         canvas.drawRect(0f, 0f, w, h, p)
         p.shader = null
@@ -75,7 +64,7 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         // Angles continus : le modulo n'est appliqué qu'aux coordonnées trigonométriques,
         // ce qui évite tout saut ou redémarrage perceptible de la séquence.
         drawAccretionDisk(canvas, cx, cy, radius, t)
-        postInvalidateDelayed(28L)
+        postInvalidateDelayed(42L)
     }
 
     private fun drawSpaceStars(canvas: Canvas, w: Float, h: Float, t: Float) {
@@ -83,14 +72,14 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         for (i in 0 until 128) {
             val x = ((i * 73 + 19) % 997) / 997f * w
             val y = ((i * 137 + 43) % 991) / 991f * h
-            val phase = t * (0.42f + (i % 7) * .11f) + i * 1.73f
+            val phase = t * (0.16f + (i % 7) * .035f) + i * 1.73f
             val pulse = (sin(phase.toDouble()).toFloat() + 1f) * .5f
-            val alpha = (55 + pulse * 175).toInt().coerceIn(0, 230)
+            val alpha = (24 + pulse * 72).toInt().coerceIn(0, 110)
             p.color = (alpha shl 24) or (0xDDEEFF)
-            val radius = .45f + (i % 4) * .32f + pulse * .38f
+            val radius = .40f + (i % 4) * .22f + pulse * .16f
             canvas.drawCircle(x, y, radius, p)
             if (i % 13 == 0) {
-                p.color = (alpha / 3 shl 24) or 0x55BFFF
+                p.color = (alpha / 4 shl 24) or 0x55BFFF
                 canvas.drawCircle(x, y, radius * 3.2f, p)
             }
         }
@@ -113,7 +102,7 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         val colors = intArrayOf(0xFF65DFFF.toInt(), 0xFFB9A2FF.toInt(), 0xFF75F0CF.toInt(),
             0xFFFFA5DF.toInt(), 0xFF91BFFF.toInt(), 0xFFC8F58A.toInt())
         for (group in patterns.indices) {
-            val phase = ((t.toDouble() * .027 + group * .163) % 1.0).toFloat()
+            val phase = ((t.toDouble() * .010 + group * .163) % 1.0).toFloat()
             val fadeIn = ((phase - .035f) / .15f).coerceIn(0f, 1f)
             val fadeOut = ((.79f - phase) / .18f).coerceIn(0f, 1f)
             val envelope = (fadeIn * fadeOut).let { it * it * (3f - 2f * it) }
@@ -134,7 +123,7 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
             }
             p.style = Paint.Style.FILL
             for (i in 0 until count) {
-                val twinkle = .65f + .35f * sin((t.toDouble() * (1.15 + group * .07) + i * 1.31 + group)).toFloat()
+                val twinkle = .78f + .22f * sin((t.toDouble() * (.34 + group * .025) + i * 1.31 + group)).toFloat()
                 val x = patterns[group][i * 2] * w
                 val y = patterns[group][i * 2 + 1] * h
                 p.color = color
@@ -153,11 +142,11 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         p.shader = RadialGradient(cx, cy, r * 3.0f,
             intArrayOf(
                 0x00000000,
-                android.graphics.Color.argb(112, 50, 218, 255),
-                android.graphics.Color.argb(178, 89, 105, 255),
-                android.graphics.Color.argb(168, 185, 126, 255),
-                android.graphics.Color.argb(172, 50, 235, 194),
-                android.graphics.Color.argb(132, 255, 104, 210),
+                android.graphics.Color.argb(28, 50, 145, 205),
+                android.graphics.Color.argb(42, 89, 105, 190),
+                android.graphics.Color.argb(34, 115, 108, 190),
+                android.graphics.Color.argb(38, 50, 145, 125),
+                android.graphics.Color.argb(22, 50, 125, 145),
                 0x00000000
             ),
             floatArrayOf(0f, .29f, .44f, .58f, .70f, .86f, 1f), Shader.TileMode.CLAMP)
@@ -166,31 +155,38 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
 
         // Plusieurs nappes aurorales tournent à des vitesses distinctes.
         canvas.save()
-        canvas.rotate(-12f + sin((t * .18f).toDouble()).toFloat() * 2.2f, cx, cy)
+        val beltAngle = -12f + t * 3.8f + sin((t * .075f).toDouble()).toFloat() * 1.1f
+        canvas.rotate(beltAngle, cx, cy)
         val outer = RectF(cx - r * 2.2f, cy - r * .78f, cx + r * 2.2f, cy + r * .78f)
         p.style = Paint.Style.STROKE
         p.strokeCap = Paint.Cap.ROUND
-        p.strokeWidth = r * .21f
+        p.strokeWidth = r * .16f
         p.shader = android.graphics.SweepGradient(cx, cy, aurora, null)
+        p.alpha = 72
         canvas.drawOval(outer, p)
+        p.alpha = 255
         p.shader = null
-        p.strokeWidth = r * .12f
-        p.color = 0x8845AFFF.toInt()
-        canvas.drawArc(outer, t * 16f, 106f, false, p)
-        p.strokeWidth = r * .075f
-        p.color = cyan
-        canvas.drawArc(outer, 160f - t * 13f, 84f, false, p)
+        p.strokeWidth = r * .085f
+        p.color = 0x553F91C8
+        canvas.drawArc(outer, t * 3.8f, 106f, false, p)
         p.strokeWidth = r * .052f
+        p.color = cyan
+        p.alpha = 92
+        canvas.drawArc(outer, 160f - t * 3.8f, 84f, false, p)
+        p.strokeWidth = r * .038f
         p.color = violet
-        canvas.drawArc(outer, 278f + t * 8f, 62f, false, p)
-        p.strokeWidth = r * .035f
+        p.alpha = 76
+        canvas.drawArc(outer, 278f + t * 3.8f, 62f, false, p)
+        p.strokeWidth = r * .028f
         p.color = green
-        canvas.drawArc(outer, 34f - t * 10f, 48f, false, p)
+        p.alpha = 82
+        canvas.drawArc(outer, 34f - t * 3.8f, 48f, false, p)
+        p.alpha = 255
 
         // Rubans de plasma auroral : plusieurs courants elliptiques se croisent
         // à des vitesses différentes pour évoquer la matière accélérée par la gravité.
         for (ribbon in 0 until 6) {
-            val pulse = .58f + .42f * sin((t * (.82f + ribbon * .11f) + ribbon * 1.7f).toDouble()).toFloat()
+            val pulse = .72f + .28f * sin((t * (.22f + ribbon * .025f) + ribbon * 1.7f).toDouble()).toFloat()
             val oval = RectF(
                 cx - r * (1.78f + ribbon * .105f),
                 cy - r * (.49f + ribbon * .045f),
@@ -199,24 +195,24 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
             )
             p.style = Paint.Style.STROKE
             p.strokeCap = Paint.Cap.ROUND
-            p.strokeWidth = r * (.075f - ribbon * .006f)
+            p.strokeWidth = r * (.045f - ribbon * .003f)
             p.shader = android.graphics.SweepGradient(cx, cy, aurora, null)
-            p.alpha = (42f + pulse * 72f).toInt()
-            canvas.drawArc(oval, t * (12f + ribbon * 2.6f) + ribbon * 61f,
-                72f + pulse * 48f, false, p)
+            p.alpha = (18f + pulse * 34f).toInt()
+            canvas.drawArc(oval, t * (3.8f + ribbon * .12f) + ribbon * 61f,
+                66f + pulse * 24f, false, p)
             p.shader = null
-            p.strokeWidth = r * .018f
+            p.strokeWidth = r * .010f
             p.color = aurora[(ribbon + 1) % aurora.size]
-            p.alpha = (100f + pulse * 130f).toInt()
+            p.alpha = (38f + pulse * 48f).toInt()
             canvas.drawArc(oval, -t * (8f + ribbon * 1.8f) + ribbon * 83f,
                 42f + pulse * 28f, false, p)
         }
 
         // Couronnes fines et lumineuses, avec modulation continue de leur intensité.
         for (ring in 0 until 10) {
-            val pulse = .5f + .5f * sin((t * (.75f + ring * .13f) + ring).toDouble()).toFloat()
+            val pulse = .72f + .28f * sin((t * (.18f + ring * .018f) + ring).toDouble()).toFloat()
             p.strokeWidth = r * (.015f + ring * .0045f)
-            p.color = ( (105 + pulse * 140).toInt() shl 24) or (aurora[ring % aurora.size] and 0x00FFFFFF)
+            p.color = ( (24 + pulse * 36).toInt() shl 24) or (aurora[ring % aurora.size] and 0x00FFFFFF)
             val oval = RectF(cx - r * (1.72f + ring * .13f), cy - r * (.54f + ring * .055f),
                 cx + r * (1.72f + ring * .13f), cy + r * (.54f + ring * .055f))
             canvas.drawArc(oval, t * (9f + ring * 2f) + ring * 73f, 205f, false, p)
@@ -224,12 +220,12 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
 
         // Courants de plasma : points orbitaux et traînées lumineuses.
         for (i in 0 until 112) {
-            val speed = .48f + (i % 9) * .115f
+            val speed = .12f + (i % 9) * .018f
             val angle = t * speed + i * .91f
             val orbit = r * (1.05f + (i % 8) * .145f)
             val px = cx + cos(angle.toDouble()).toFloat() * orbit * 1.62f
             val py = cy + sin(angle.toDouble()).toFloat() * orbit * .42f
-            val pulse = .5f + .5f * sin((t * (1.4f + i % 4 * .2f) + i).toDouble()).toFloat()
+            val pulse = .72f + .28f * sin((t * (.34f + i % 4 * .035f) + i).toDouble()).toFloat()
             p.color = when (i % 6) {
                 0 -> aurora[0]
                 1 -> aurora[1]
@@ -238,11 +234,11 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
                 4 -> aurora[4]
                 else -> aurora[5]
             }
-            p.alpha = (100 + pulse * 155).toInt()
+            p.alpha = (32 + pulse * 58).toInt()
             p.style = Paint.Style.FILL
-            canvas.drawCircle(px, py, r * (.014f + (i % 3) * .006f), p)
-            p.alpha = 95
-            p.strokeWidth = r * .012f
+            canvas.drawCircle(px, py, r * (.010f + (i % 3) * .003f), p)
+            p.alpha = 24
+            p.strokeWidth = r * .006f
             p.style = Paint.Style.STROKE
             canvas.drawLine(px, py, px - cos(angle.toDouble()).toFloat() * r * .11f,
                 py - sin(angle.toDouble()).toFloat() * r * .035f, p)
@@ -253,11 +249,13 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         // Lentille gravitationnelle : deux arcs lumineux suggèrent la lumière déviée autour du centre.
         p.style = Paint.Style.STROKE
         p.strokeCap = Paint.Cap.ROUND
-        p.strokeWidth = r * .075f
+        p.strokeWidth = r * .038f
         p.shader = android.graphics.SweepGradient(cx, cy, aurora, null)
         val lens = RectF(cx - r * 1.13f, cy - r * 1.02f, cx + r * 1.13f, cy + r * 1.02f)
-        canvas.drawArc(lens, t * 7f + 195f, 138f, false, p)
-        canvas.drawArc(lens, -t * 5f + 18f, 112f, false, p)
+        p.alpha = 48
+        canvas.drawArc(lens, t * 3.8f + 195f, 138f, false, p)
+        canvas.drawArc(lens, -t * 3.8f + 18f, 112f, false, p)
+        p.alpha = 255
         p.shader = null
 
         // Ombre centrale parfaitement noire.
@@ -268,36 +266,26 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         canvas.drawCircle(cx, cy, r * .88f, p)
         p.shader = null
 
-        // Petites étoiles dans l'horizon noir : visibles mais discrètes, avec scintillement doux.
+        // Pointillés bleus et verts dans la singularité : lueur très faible et léger tremblement.
+        // Leur mouvement reste accordé à la ceinture, comme une planète et son anneau.
         val horizon = Path().apply { addCircle(cx, cy, r * .875f, Path.Direction.CW) }
         canvas.save()
         canvas.clipPath(horizon)
-        for (i in 0 until 42) {
-            val a = i * 2.399f + t * (.035f + (i % 5) * .008f)
-            val orbit = r * (.12f + (i % 9) * .075f) * (0.94f + .06f * sin((t * .31f + i).toDouble()).toFloat())
-            val sx = cx + cos(a.toDouble()).toFloat() * orbit * 1.12f
-            val sy = cy + sin(a.toDouble()).toFloat() * orbit * .82f
-            val glow = .35f + .65f * (.5f + .5f * sin((t * (1f + i % 3 * .27f) + i * 2f).toDouble()).toFloat())
+        val coreAngle = t * 0.0663f
+        for (i in 0 until 34) {
+            val baseAngle = i * 2.399f + coreAngle
+            val baseOrbit = r * (.13f + (i % 8) * .078f)
+            val tremble = sin((t * .72f + i * 1.91f).toDouble()).toFloat() * r * .0045f
+            val sx = cx + cos(baseAngle.toDouble()).toFloat() * baseOrbit * 1.12f + tremble
+            val sy = cy + sin(baseAngle.toDouble()).toFloat() * baseOrbit * .82f
+                + sin((t * .61f + i * 1.37f).toDouble()).toFloat() * r * .004f
+            val glow = .45f + .55f * (.5f + .5f * sin((t * .38f + i * 1.7f).toDouble()).toFloat())
             p.style = Paint.Style.FILL
-            p.color = when (i % 5) {
-                0 -> white
-                1 -> aurora[0]
-                2 -> aurora[2]
-                3 -> aurora[4]
-                else -> aurora[3]
-            }
-            p.alpha = (78 + glow * 177).toInt()
-            canvas.drawCircle(sx, sy, r * (.009f + (i % 3) * .004f), p)
-            p.alpha = (45 + glow * 105).toInt()
-            canvas.drawCircle(sx, sy, r * .035f, p)
-            if (i % 9 == 0) {
-                p.style = Paint.Style.STROKE
-                p.strokeWidth = r * .006f
-                p.alpha = (45 + glow * 100).toInt()
-                canvas.drawLine(sx - r * .035f, sy, sx + r * .035f, sy, p)
-                canvas.drawLine(sx, sy - r * .035f, sx, sy + r * .035f, p)
-                p.style = Paint.Style.FILL
-            }
+            p.color = if (i % 3 == 0) green else aurora[i % 3]
+            p.alpha = (18f + glow * 34f).toInt()
+            canvas.drawCircle(sx, sy, r * (.0045f + (i % 3) * .0012f), p)
+            p.alpha = (7f + glow * 13f).toInt()
+            canvas.drawCircle(sx, sy, r * .017f, p)
         }
         p.alpha = 255
         canvas.restore()
