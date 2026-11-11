@@ -441,9 +441,17 @@ class MainActivity : Activity() {
             override fun getOpacity(): Int = android.graphics.PixelFormat.OPAQUE
         }
 
+    private fun hudControlText(glyph: String, label: String): CharSequence {
+        if (label.isBlank()) return glyph
+        return android.text.SpannableString("$glyph\n$label").apply {
+            setSpan(android.text.style.RelativeSizeSpan(1.65f), 0, glyph.length,
+                android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
+
     private fun hudControlButton(glyph: String, label: String, description: String, action: () -> Unit): TextView =
         TextView(this).apply {
-            text = if (label.isBlank()) glyph else "$glyph\n$label"
+            text = hudControlText(glyph, label)
             textSize = 6.4f
             setTextColor(Color.rgb(211, 233, 255))
             gravity = Gravity.CENTER
@@ -553,7 +561,8 @@ class MainActivity : Activity() {
     }
 
     private fun updateNotificationControl() {
-        notificationControl?.text = if (prefs.getBoolean("orion_notifications_enabled", true)) "🔔\nNOTIFICATIONS" else "🔕\nNOTIFICATIONS"
+        notificationControl?.text = if (prefs.getBoolean("orion_notifications_enabled", true))
+            hudControlText("🔔", "ALERTES") else hudControlText("🔕", "ALERTES")
         notificationControl?.setTextColor(if (prefs.getBoolean("orion_notifications_enabled", true)) Color.rgb(130, 230, 178) else Color.rgb(179, 190, 205))
     }
 
