@@ -5,7 +5,16 @@ import java.io.File
 /** Pont JNI unique et partagé entre l'interface et le service vocal. */
 class LlamaCppBridge private constructor() {
     companion object {
-        val available: Boolean = try { System.loadLibrary("orion_llama"); true } catch (_: Throwable) { false }
+        // Chargement différé : un défaut de la bibliothèque native ne doit jamais
+        // empêcher l'ouverture du tableau de bord ou les fonctions non locales.
+        val available: Boolean by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+            try {
+                System.loadLibrary("orion_llama")
+                true
+            } catch (_: Throwable) {
+                false
+            }
+        }
         val shared: LlamaCppBridge by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { LlamaCppBridge() }
         private val runtimeLock = Any()
     }
