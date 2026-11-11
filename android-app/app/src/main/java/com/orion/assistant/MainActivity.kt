@@ -427,7 +427,7 @@ class MainActivity : Activity() {
             haloPaint.strokeWidth = dp(2).toFloat()
             haloPaint.color = Color.argb(90, Color.red(cyan), Color.green(cyan), Color.blue(cyan))
             canvas.drawCircle(cx, cy, radius, haloPaint)
-            haloPaint.strokeWidth = dp(2.8f).toFloat()
+            haloPaint.strokeWidth = dp(3).toFloat()
             haloPaint.strokeCap = android.graphics.Paint.Cap.ROUND
             haloPaint.color = cyan
             val sweep = (percent?.coerceIn(0, 100) ?: 100) * 3.6f
