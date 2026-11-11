@@ -43,7 +43,7 @@ object LocalChatTemplate {
             append("Réponds en français, clairement et brièvement. ")
             append("N'invente pas et ne prétends pas avoir agi sans preuve.")
             if (memory.isNotBlank()) append("\nMémoire personnelle pertinente : ").append(memory)
-            if (!retrievedContext.isNullOrBlank()) append("\n\nDocuments locaux pertinents :\n").append(retrievedContext.take(650))
+            if (!retrievedContext.isNullOrBlank()) append("\n\nDocuments locaux pertinents :\n").append(retrievedContext.take(850))
         }
 
         val turns = buildString {
@@ -63,9 +63,14 @@ object LocalChatTemplate {
         // change increases prompt size; trim only the optional previous context.
         if (turns.length <= MAX_PROMPT_CHARS) return turns
         return buildString {
-            append("<|im_start|>system\n").append(system).append("<|im_end|>\n")
+            val compactSystem = buildString {
+                append("Tu es ORION, assistant francophone local sur Android. Réponds clairement, sans inventer. ")
+                if (memory.isNotBlank()) append("Mémoire pertinente : ").append(memory).append(" ")
+                if (!retrievedContext.isNullOrBlank()) append("Extraits documentaires : ").append(retrievedContext.take(360))
+            }
+            append("<|im_start|>system\n").append(compactSystem).append("<|im_end|>\n")
             append("<|im_start|>user\n")
-                .append(current.takeLast(320))
+                .append(current.takeLast(360))
                 .append("<|im_end|>\n<|im_start|>assistant\n")
         }
     }
