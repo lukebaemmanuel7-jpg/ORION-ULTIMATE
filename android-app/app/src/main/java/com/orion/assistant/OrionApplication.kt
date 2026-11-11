@@ -26,7 +26,7 @@ class OrionApplication : Application() {
                     .getString(KEY_STAGE, "étape inconnue")
                 val stamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
                 File(filesDir, CRASH_FILE).writeText(
-                    "ORION STARTUP DIAGNOSTIC\nDate: $stamp\nThread: \${thread.name}\nÉtape: $stage\n\n\${writer}"
+                    "ORION STARTUP DIAGNOSTIC\nDate: " + stamp + "\nThread: " + thread.name + "\nÉtape: " + stage + "\n\n" + writer.toString()
                 )
             } catch (_: Throwable) {
                 // Préserver l'exception initiale si l'écriture du rapport échoue.
@@ -53,7 +53,7 @@ class OrionApplication : Application() {
             val file = File(activity.filesDir, CRASH_FILE)
             if (!file.isFile()) return false
             val report = try { file.readText() } catch (error: Exception) {
-                "Rapport illisible : \${error.message}"
+                "Rapport illisible : " + error.message
             }
             AlertDialog.Builder(activity)
                 .setTitle("Diagnostic du démarrage ORION")
