@@ -380,6 +380,12 @@ class MainActivity : Activity() {
             setPadding(0, dp(4), 0, 0)
         }
         welcomePanel.addView(status)
+        welcomePanel.addView(
+            hudControlButton("■", "ARRÊTER LA VOIX", "Interrompre immédiatement toute lecture vocale d'ORION") {
+                stopOrionSpeech()
+            },
+            LinearLayout.LayoutParams(dp(112), dp(31)).apply { topMargin = dp(4) }
+        )
         content.addView(welcomePanel, LinearLayout.LayoutParams(-1, -2).apply {
             topMargin = dp(7)
             bottomMargin = dp(5)
