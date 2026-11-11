@@ -383,30 +383,45 @@ class MainActivity : Activity() {
                 color = fill
                 style = android.graphics.Paint.Style.FILL
             }
+            private val glowPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                style = android.graphics.Paint.Style.STROKE
+                strokeWidth = dp(3).toFloat()
+                color = accent
+                alpha = 72
+            }
             private val linePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
                 style = android.graphics.Paint.Style.STROKE
-                strokeWidth = dp(1.2f.toInt()).toFloat()
+                strokeWidth = dp(1.35f.toInt()).toFloat()
             }
             private val frameTick = Runnable { invalidateSelf() }
             override fun draw(canvas: android.graphics.Canvas) {
                 val b = bounds
                 if (b.width() <= 0 || b.height() <= 0) return
-                val phase = (System.currentTimeMillis() % 4200L) / 4200f
-                val angle = phase * (Math.PI * 2.0).toFloat()
+                // Phase fondée sur le temps absolu : aucun compteur ne revient à zéro.
+                // La rotation reste continue, sans pause perceptible à la jonction d'un tour.
+                val angle = (System.nanoTime() / 1_000_000_000.0 * 2.05).toFloat()
                 val dx = kotlin.math.cos(angle) * b.width() * .58f
                 val dy = kotlin.math.sin(angle) * b.height() * .58f
-                linePaint.shader = android.graphics.LinearGradient(
+                val auroraColors = intArrayOf(
+                    accent, Color.rgb(57, 221, 255), Color.rgb(111, 126, 255),
+                    Color.rgb(194, 157, 255), Color.rgb(255, 116, 208),
+                    Color.rgb(78, 244, 184), Color.rgb(205, 255, 128), accent
+                )
+                val shader = android.graphics.LinearGradient(
                     b.exactCenterX() - dx, b.exactCenterY() - dy,
                     b.exactCenterX() + dx, b.exactCenterY() + dy,
-                    intArrayOf(accent, Color.rgb(190, 181, 255), Color.rgb(91, 220, 180), accent),
-                    null, android.graphics.Shader.TileMode.CLAMP
+                    auroraColors, null, android.graphics.Shader.TileMode.CLAMP
                 )
+                linePaint.shader = shader
+                glowPaint.shader = shader
                 val radius = dp(13).toFloat().coerceAtMost(b.height() / 2f)
                 canvas.drawRoundRect(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(),
                     b.bottom.toFloat(), radius, radius, fillPaint)
                 canvas.drawRoundRect(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(),
+                    b.bottom.toFloat(), radius, radius, glowPaint)
+                canvas.drawRoundRect(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(),
                     b.bottom.toFloat(), radius, radius, linePaint)
-                scheduleSelf(frameTick, 70L)
+                scheduleSelf(frameTick, 45L)
             }
             override fun setAlpha(alpha: Int) { fillPaint.alpha = alpha; linePaint.alpha = alpha; invalidateSelf() }
             override fun setColorFilter(filter: android.graphics.ColorFilter?) { fillPaint.colorFilter = filter; linePaint.colorFilter = filter; invalidateSelf() }
@@ -549,8 +564,8 @@ class MainActivity : Activity() {
                 else -> Color.rgb(120, 160, 255)
             }), LinearLayout.LayoutParams(dp(27), dp(27)).apply { rightMargin = dp(10) })
             val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-            labels.addView(text(entry.second, 10.5f, Color.WHITE, true))
-            labels.addView(text(entry.third, 8f, Color.rgb(176, 211, 239)))
+            labels.addView(text(entry.second, 11.0f, Color.WHITE, true))
+            labels.addView(text(entry.third, 8.3f, Color.rgb(190, 221, 246)))
             row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
             list.addView(row, LinearLayout.LayoutParams(-1, dp(54)).apply {
                 bottomMargin = dp(3)
