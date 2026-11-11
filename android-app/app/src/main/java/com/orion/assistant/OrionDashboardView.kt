@@ -335,6 +335,7 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         p.color = 0xFF172B48.toInt()
         canvas.drawCircle(cx, coreY, coreRadius*.88f, p)
         p.style = Paint.Style.FILL
+    }
 
     private fun drawLabel(canvas: Canvas, value: String, x: Float, y: Float, size: Float, color: Int, bold: Boolean, left: Boolean = false, alignRight: Boolean = false) {
         p.shader = null
