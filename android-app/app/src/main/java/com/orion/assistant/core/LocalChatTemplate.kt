@@ -10,10 +10,10 @@ import com.orion.assistant.OrionAiClient
  * ChatML fallback compatible with the Qwen instruct models already used by ORION.
  */
 object LocalChatTemplate {
-    private const val MAX_PROMPT_CHARS = 1_000
-    private const val MAX_CURRENT_TURN_CHARS = 260
-    private const val MAX_PREVIOUS_TURN_CHARS = 60
-    private const val MAX_MEMORY_CHARS = 100
+    private const val MAX_PROMPT_CHARS = 1_400
+    private const val MAX_CURRENT_TURN_CHARS = 420
+    private const val MAX_PREVIOUS_TURN_CHARS = 100
+    private const val MAX_MEMORY_CHARS = 160
 
     fun build(
         history: List<OrionAiClient.Turn>,
@@ -43,7 +43,7 @@ object LocalChatTemplate {
             append("Réponds en français, clairement et brièvement. ")
             append("N'invente pas et ne prétends pas avoir agi sans preuve.")
             if (memory.isNotBlank()) append("\nMémoire personnelle pertinente : ").append(memory)
-            if (!retrievedContext.isNullOrBlank()) append("\n\nDocuments locaux pertinents :\n").append(retrievedContext.take(350))
+            if (!retrievedContext.isNullOrBlank()) append("\n\nDocuments locaux pertinents :\n").append(retrievedContext.take(450))
         }
 
         val turns = buildString {
@@ -65,7 +65,7 @@ object LocalChatTemplate {
         return buildString {
             append("<|im_start|>system\n").append(system).append("<|im_end|>\n")
             append("<|im_start|>user\n")
-                .append(current.takeLast(220))
+                .append(current.takeLast(320))
                 .append("<|im_end|>\n<|im_start|>assistant\n")
         }
     }
