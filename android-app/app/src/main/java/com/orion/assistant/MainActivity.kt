@@ -666,7 +666,7 @@ class MainActivity : Activity() {
             })
             addView(scroll, LinearLayout.LayoutParams(-1, -2))
         }
-        settingsDialog = AlertDialog.Builder(this)
+        settingsDialog = AlertDialog.Builder(this, R.style.OrionDialogTheme)
             .setTitle("PARAMÈTRES ORION")
             .setView(dialogContent)
             .setNegativeButton("FERMER", null)
@@ -680,7 +680,7 @@ class MainActivity : Activity() {
     }
 
     private fun showQuickTaskMenu() {
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, R.style.OrionDialogTheme)
             .setTitle("ACTIONS DES TÂCHES")
             .setItems(arrayOf("Afficher les tâches", "Créer une nouvelle tâche")) { _, which ->
                 if (which == 0) showTasks() else showCreateTask()
@@ -825,12 +825,12 @@ class MainActivity : Activity() {
     }
 
     private fun showSearchChoices() {
-        AlertDialog.Builder(this).setTitle("RECHERCHE ORION")
+        AlertDialog.Builder(this, R.style.OrionDialogTheme).setTitle("RECHERCHE ORION")
             .setItems(arrayOf("Rechercher sur le Web", "Rechercher dans les fichiers locaux", "Importer un fichier de connaissance")) { _, which ->
                 when (which) {
                     0 -> {
                         val query = EditText(this).apply { hint = "Que veux-tu rechercher ?" }
-                        AlertDialog.Builder(this).setTitle("RECHERCHE WEB").setView(query)
+                        AlertDialog.Builder(this, R.style.OrionDialogTheme).setTitle("RECHERCHE WEB").setView(query)
                             .setPositiveButton("RECHERCHER") { _, _ ->
                                 val q = query.text.toString().trim()
                                 if (q.isNotBlank()) startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(q))))
@@ -847,7 +847,7 @@ class MainActivity : Activity() {
 
     private fun showCreateTask() {
         val title = EditText(this).apply { hint = "Description de la tâche" }
-        AlertDialog.Builder(this).setTitle("CRÉER UNE TÂCHE").setView(title)
+        AlertDialog.Builder(this, R.style.OrionDialogTheme).setTitle("CRÉER UNE TÂCHE").setView(title)
             .setPositiveButton("ENREGISTRER") { _, _ ->
                 val value = title.text.toString().trim()
                 if (value.isNotBlank()) {
@@ -862,17 +862,17 @@ class MainActivity : Activity() {
     private fun showTasks() {
         val tasks = prefs.getStringSet("orion_tasks", emptySet()).orEmpty().toList().sorted()
         if (tasks.isEmpty()) {
-            AlertDialog.Builder(this).setTitle("TÂCHES ET RAPPELS")
+            AlertDialog.Builder(this, R.style.OrionDialogTheme).setTitle("TÂCHES ET RAPPELS")
                 .setMessage("Aucune tâche enregistrée pour le moment.")
                 .setPositiveButton("CRÉER") { _, _ -> showCreateTask() }
                 .setNegativeButton("FERMER", null).show()
             return
         }
         val labels = tasks.map { it.substringAfter("|", it) }.toTypedArray()
-        AlertDialog.Builder(this).setTitle("TÂCHES ET RAPPELS")
+        AlertDialog.Builder(this, R.style.OrionDialogTheme).setTitle("TÂCHES ET RAPPELS")
             .setItems(labels) { _, which ->
                 val selected = tasks[which]
-                AlertDialog.Builder(this).setTitle("TÂCHE")
+                AlertDialog.Builder(this, R.style.OrionDialogTheme).setTitle("TÂCHE")
                     .setMessage(selected.substringAfter("|", selected))
                     .setPositiveButton("SUPPRIMER") { _, _ ->
                         prefs.edit().putStringSet("orion_tasks", tasks.filterNot { it == selected }.toSet()).apply()
@@ -883,7 +883,7 @@ class MainActivity : Activity() {
     }
 
     private fun showAbout() {
-        AlertDialog.Builder(this).setTitle("À PROPOS D'ORION")
+        AlertDialog.Builder(this, R.style.OrionDialogTheme).setTitle("À PROPOS D'ORION")
             .setMessage("ORION ULTIMATE\nAssistant personnel IA\n\nInterface Jarvis • Moteur IA connecté ou local GGUF • Mémoire locale • Recherche documentaire.")
             .setPositiveButton("OK", null).show()
     }
@@ -950,7 +950,7 @@ class MainActivity : Activity() {
         val total = info.totalMem / (1024L * 1024L)
         val available = info.availMem / (1024L * 1024L)
         val used = (total - available).coerceAtLeast(0L)
-        AlertDialog.Builder(this).setTitle("▣  MÉMOIRE RAM")
+        AlertDialog.Builder(this, R.style.OrionDialogTheme).setTitle("▣  MÉMOIRE RAM")
             .setMessage("Utilisée : $used Mo\nDisponible : $available Mo\nTotal : $total Mo\n\nValeurs de la mémoire système Android.")
             .setPositiveButton("OK", null).show()
     }
@@ -960,7 +960,7 @@ class MainActivity : Activity() {
         val total = stat.totalBytes / (1024L * 1024L)
         val free = stat.availableBytes / (1024L * 1024L)
         val used = (total - free).coerceAtLeast(0L)
-        AlertDialog.Builder(this).setTitle("▤  STOCKAGE INTERNE")
+        AlertDialog.Builder(this, R.style.OrionDialogTheme).setTitle("▤  STOCKAGE INTERNE")
             .setMessage("Utilisé : $used Mo\nLibre : $free Mo\nTotal : $total Mo")
             .setPositiveButton("GÉRER") { _, _ ->
                 runCatching { startActivity(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS)) }
@@ -971,7 +971,7 @@ class MainActivity : Activity() {
     private fun showCpuDetails() {
         val cores = Runtime.getRuntime().availableProcessors()
         val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: "inconnue"
-        AlertDialog.Builder(this).setTitle("◈  PROCESSEUR")
+        AlertDialog.Builder(this, R.style.OrionDialogTheme).setTitle("◈  PROCESSEUR")
             .setMessage("Cœurs logiques accessibles : $cores\nArchitecture : $abi\nAndroid : ${Build.VERSION.RELEASE}\n\nAndroid ne fournit pas une mesure CPU globale fiable à toutes les applications. ORION affiche les informations matérielles sans inventer un pourcentage.")
             .setPositiveButton("OK", null).show()
     }
@@ -1053,7 +1053,10 @@ class MainActivity : Activity() {
         input = EditText(this).apply {
             hint = if (voice) "Votre message à ORION…" else "Écrire un message…"
             setTextColor(Color.WHITE); setHintTextColor(Color.LTGRAY)
-            textSize = 14f; maxLines = 3; background = panel(); setPadding(dp(12), dp(8), dp(12), dp(8))
+            textSize = 14f; maxLines = 3; imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND; background = panel(); setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        input.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) { sendMessage(); true } else false
         }
         composer.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
         val mic = Button(this).apply {
@@ -1084,10 +1087,14 @@ class MainActivity : Activity() {
             voiceConversationMode = false
         }
         dialog.show()
-        dialog.window?.setLayout(
-            (resources.displayMetrics.widthPixels - dp(20)).coerceAtLeast(dp(280)),
-            (resources.displayMetrics.heightPixels - dp(48)).coerceAtLeast(dp(360))
-        )
+        dialog.window?.apply {
+            setLayout(
+                (resources.displayMetrics.widthPixels - dp(20)).coerceAtLeast(dp(280)),
+                (resources.displayMetrics.heightPixels - dp(48)).coerceAtLeast(dp(360))
+            )
+            setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
+                android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
+        }
         val saved = historySnapshot()
         if (saved.isEmpty()) addBubble("ORION", "Centre de commande prêt. Configure le moteur IA dans les réglages pour activer le raisonnement.")
         else saved.forEach { addBubble(if (it.role == "user") "VOUS" else "ORION", it.content) }
@@ -1194,8 +1201,12 @@ class MainActivity : Activity() {
     }
 
     private fun sendMessage() {
+        if (!::input.isInitialized || !::messages.isInitialized) return
         val message = input.text.toString().trim()
-        if (message.isEmpty()) return
+        if (message.isEmpty()) {
+            Toast.makeText(this, "Écris un message avant de l’envoyer.", Toast.LENGTH_SHORT).show()
+            return
+        }
         if (requestInProgress) {
             Toast.makeText(this, "ORION traite déjà une demande. Patiente un instant.", Toast.LENGTH_SHORT).show()
             return
@@ -1370,7 +1381,7 @@ class MainActivity : Activity() {
             addView(localToggle)
             addView(text("Le modèle est chargé à la première demande ou avec le bouton ACTIVER après import. Si une demande reste bloquée, le statut de traitement permettra de distinguer chargement et génération.", 12f, Color.LTGRAY))
         }
-        val dialog = AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this, R.style.OrionDialogTheme)
             .setTitle("MOTEUR IA LOCAL — GGUF")
             .setView(box)
             .setPositiveButton("ENREGISTRER", null)
@@ -1401,7 +1412,7 @@ class MainActivity : Activity() {
 
     private fun showKnowledgeSettings() {
         val count = knowledgeBase.countSources()
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, R.style.OrionDialogTheme)
             .setTitle("CONNAISSANCES LOCALES")
             .setMessage("$count document(s) disponible(s). Recherche hors ligne dans TXT, MD et JSONL.")
             .setPositiveButton("IMPORTER UN DOCUMENT") { _, _ ->
@@ -1447,7 +1458,7 @@ class MainActivity : Activity() {
                 LlamaCppBridge.shared.unload()
                 val file = ggufStore.import(uri)
                 dispatchUi {
-                    AlertDialog.Builder(this)
+                    AlertDialog.Builder(this, R.style.OrionDialogTheme)
                         .setTitle("Modèle importé")
                         .setMessage("${file.name}\n${file.length() / (1024 * 1024)} Mo\n\nVeux-tu activer le moteur local ?")
                         .setPositiveButton("ACTIVER") { _, _ ->
@@ -1536,7 +1547,7 @@ class MainActivity : Activity() {
             isChecked = prefs.getBoolean("orion_constellations_enabled", true)
         }
         box.addView(constellations)
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, R.style.OrionDialogTheme)
             .setTitle("PERSONNALISATION JARVIS")
             .setMessage("Aucun autre modèle d'interface : tous les réglages s'appliquent au tableau de bord Jarvis.")
             .setView(box)
@@ -1588,7 +1599,7 @@ class MainActivity : Activity() {
         val endpoint = field("URL API Chat Completions (OpenAI préconfiguré)", prefs.getString("ai_endpoint", "https://api.openai.com/v1/chat/completions").orEmpty())
         val model = field("Modèle OpenAI (gpt-6.1-terra préconfiguré)", prefs.getString("ai_model", "gpt-6.1-terra").orEmpty())
         val key = field("Clé API OpenAI (obligatoire pour le moteur connecté)", SecretStore.get(this), true)
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, R.style.OrionDialogTheme)
             .setTitle("Connecter le cerveau IA")
             .setMessage("OpenAI est préconfiguré. Modèle par défaut : gpt-6.1-terra. La clé API est chiffrée avec Android Keystore et reste sur cet appareil. Les appels API peuvent être facturés selon ton compte OpenAI.")
             .setView(box)
@@ -1681,12 +1692,12 @@ class MainActivity : Activity() {
         val body = if (entries.isEmpty()) {
             "Aucun souvenir enregistré. La mémoire est désactivée par défaut et n'enregistre que les informations que tu demandes explicitement de retenir."
         } else entries.joinToString("\n\n") { "• $it" }
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, R.style.OrionDialogTheme)
             .setTitle("MÉMOIRE PERSONNELLE — ${personalMemory.count()}")
             .setMessage(body)
             .setPositiveButton("FERMER", null)
             .setNeutralButton("TOUT EFFACER") { _, _ ->
-                AlertDialog.Builder(this)
+                AlertDialog.Builder(this, R.style.OrionDialogTheme)
                     .setTitle("Effacer tous les souvenirs ?")
                     .setMessage("Cette suppression est définitive pour la mémoire personnelle locale. L'historique des conversations n'est pas concerné.")
                     .setNegativeButton("ANNULER", null)
@@ -1868,7 +1879,7 @@ class MainActivity : Activity() {
             }
         }
         box.addView(preview)
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, R.style.OrionDialogTheme)
             .setTitle("PERSONNALISER LA VOIX ORION")
             .setMessage("Les voix proposées dépendent des voix installées dans Android. Tu peux changer la voix, sa hauteur et sa vitesse, puis écouter un aperçu.")
             .setView(box)
