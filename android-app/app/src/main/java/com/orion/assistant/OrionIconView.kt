@@ -106,6 +106,12 @@ class OrionIconView(
                 canvas.drawCircle(16f,25f,1.8f,paint)
                 canvas.drawLine(16f,25f,16f,29f,paint)
             }
+            "wifi" -> {
+                canvas.drawArc(RectF(3f,4f,29f,30f),225f,90f,false,paint)
+                canvas.drawArc(RectF(8f,10f,24f,26f),225f,90f,false,paint)
+                canvas.drawArc(RectF(13f,16f,19f,22f),225f,90f,false,paint)
+                canvas.drawCircle(16f,27f,1.8f,paint)
+            }
             "engine" -> {
                 canvas.drawCircle(16f,16f,9f,paint); canvas.drawCircle(16f,16f,3f,paint)
                 canvas.drawOval(RectF(3f,12f,29f,20f),paint)
