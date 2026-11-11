@@ -1306,7 +1306,25 @@ class MainActivity : Activity() {
                     }
                 }
                 requestTurns += historySnapshot().takeLast(24)
-                val result = OrionAiClient.respond(endpoint, model, key, requestTurns)
+                val result = try {
+                    OrionAiClient.respond(endpoint, model, key, requestTurns)
+                } catch (onlineError: Exception) {
+                    // Une API indisponible, une clé refusée ou un modèle distant invalide
+                    // ne doit pas bloquer ORION si un GGUF local est déjà importé.
+                    val fallbackFile = ggufStore.activeFile() ?: throw onlineError
+                    dispatchUi { status.text = "●  SERVICE DISTANT INDISPONIBLE — SECOURS LOCAL" }
+                    ensureLocalModelLoaded(fallbackFile, LlamaCppBridge.shared)
+                    val fallbackAnswer = LlamaCppBridge.shared.generate(buildLocalPrompt(), 64)
+                    appendHistory(OrionAiClient.Turn("assistant", fallbackAnswer))
+                    saveHistory()
+                    dispatchUi {
+                        hideThinkingIndicator()
+                        addBubbleProgressively("ORION • IA LOCALE (SECOURS)", fallbackAnswer)
+                        speakIfEnabled(fallbackAnswer)
+                        status.text = "●  MOTEUR GGUF LOCAL ACTIF"
+                    }
+                    return@execute
+                }
                 val actionMessage = OrionActionExecutor(this).executeIfRequested(result.action, message)
                 val answer = if (actionMessage != null) "${result.answer}\n\n$actionMessage" else result.answer
                 appendHistory(OrionAiClient.Turn("assistant", answer))
