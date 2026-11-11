@@ -109,7 +109,10 @@ class MainActivity : Activity() {
         continuousMicEnabled = prefs.getBoolean("orion_continuous_mic_enabled", false)
         OrionApplication.setStage(this, "MainActivity.onCreate: début")
         // Migrate the prototype's invalid default model ID to a current API model.
-        if (prefs.getString("ai_model", null) == "gpt-5.6-terra") {
+        if (prefs.getString("ai_provider", null) == null) {
+            prefs.edit().putString("ai_provider", "GEMINI")
+                .putString("ai_model", DEFAULT_AI_MODEL).apply()
+        } else if (prefs.getString("ai_model", null) in setOf("gpt-5.6-terra", "gpt-6.1-terra")) {
             prefs.edit().putString("ai_model", DEFAULT_AI_MODEL).apply()
         }
         OrionApplication.setStage(this, "Initialisation des notifications")
@@ -1315,7 +1318,7 @@ class MainActivity : Activity() {
                     throw IllegalStateException("Configure l'adresse du moteur et le nom du modèle dans ⚙.")
                 }
                 if (key.isBlank()) {
-                    throw IllegalStateException("Ajoute ta clé API OpenAI dans ⚙ pour activer le moteur connecté.")
+                    throw IllegalStateException("Ajoute la clé API du fournisseur sélectionné dans ⚙ pour activer le moteur connecté.")
                 }
                 val requestTurns = mutableListOf<OrionAiClient.Turn>()
                 if (memoryPolicy.isEnabled()) {
@@ -1330,7 +1333,7 @@ class MainActivity : Activity() {
                 }
                 requestTurns += historySnapshot().takeLast(24)
                 val result = try {
-                    OrionAiClient.respond(endpoint, model, key, requestTurns)
+                    OrionAiClient.respond(endpoint, model, key, requestTurns, prefs.getString("ai_provider", "GEMINI").orEmpty())
                 } catch (onlineError: Exception) {
                     // Une API indisponible, une clé refusée ou un modèle distant invalide
                     // ne doit pas bloquer ORION si un GGUF local est déjà importé.
@@ -1624,6 +1627,14 @@ class MainActivity : Activity() {
 
     private fun showAiSettings() {
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(20, 0, 20, 0) }
+        box.addView(text("FOURNISSEUR DU MOTEUR IA", 11f, cyan, true))
+        val provider = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("Google Gemini", "API compatible OpenAI"))
+            setSelection(if (prefs.getString("ai_provider", "GEMINI") == "OPENAI") 1 else 0)
+        }
+        box.addView(provider)
+        box.addView(text("Gemini utilise directement son API officielle HTTPS. Pour Gemini, le champ adresse n'est pas utilisé. L'API compatible OpenAI conserve son adresse personnalisée.", 10f, Color.LTGRAY))
         val voiceToggle = CheckBox(this).apply {
             text = "Lire les réponses à voix haute"
             setTextColor(Color.WHITE)
@@ -1636,12 +1647,11 @@ class MainActivity : Activity() {
             isChecked = prefs.getBoolean("orion_continuous_mic_enabled", false)
         }
         box.addView(continuousMicToggle)
-        box.addView(text("Le micro continu est désactivé par défaut. Il fonctionne uniquement lorsque l'application est au premier plan. Tu peux dire « stop », « tais-toi » ou « silence » pour interrompre la voix. Le bouton STOP reste toujours disponible pendant une conversation.", 10f, Color.LTGRAY))
-        val voiceSettingsButton = Button(this).apply {
+        box.addView(text("Le micro continu est désactivé par défaut et fonctionne uniquement lorsque l'application est au premier plan. Tu peux dire « stop », « tais-toi » ou « silence » pour interrompre la voix.", 10f, Color.LTGRAY))
+        box.addView(Button(this).apply {
             text = "PERSONNALISER LA VOIX D’ORION"
             setOnClickListener { showVoiceSettings() }
-        }
-        box.addView(voiceSettingsButton)
+        })
         val memoryToggle = CheckBox(this).apply {
             text = "Activer la mémoire personnelle (souvenirs uniquement sur demande explicite)"
             setTextColor(Color.WHITE)
@@ -1649,44 +1659,49 @@ class MainActivity : Activity() {
         }
         box.addView(memoryToggle)
         fun field(hintText: String, value: String, secret: Boolean = false): EditText {
-            val edit = EditText(this).apply {
-                hint = hintText; setText(value); textSize = 14f
+            return EditText(this).apply {
+                hint = hintText
+                setText(value)
+                textSize = 14f
+                setTextColor(Color.WHITE)
+                setHintTextColor(Color.LTGRAY)
                 if (secret) inputType = 129
+                box.addView(this)
             }
-            box.addView(edit)
-            return edit
         }
-        val endpoint = field("URL API Chat Completions (OpenAI préconfiguré)", prefs.getString("ai_endpoint", "https://api.openai.com/v1/chat/completions").orEmpty())
-        val model = field("Modèle OpenAI (gpt-6.1-terra préconfiguré)", prefs.getString("ai_model", "gpt-6.1-terra").orEmpty())
-        val key = field("Clé API OpenAI (obligatoire pour le moteur connecté)", SecretStore.get(this), true)
+        val endpoint = field("Adresse HTTPS API compatible OpenAI",
+            prefs.getString("ai_endpoint", DEFAULT_AI_ENDPOINT).orEmpty())
+        val model = field("Modèle (Gemini : gemini-3.8-flash)",
+            prefs.getString("ai_model", DEFAULT_AI_MODEL).orEmpty())
+        val key = field("Clé API du fournisseur sélectionné",
+            SecretStore.get(this), true)
         AlertDialog.Builder(this, R.style.OrionDialogTheme)
-            .setTitle("Connecter le cerveau IA")
-            .setMessage("OpenAI est préconfiguré. Modèle par défaut : gpt-6.1-terra. La clé API est chiffrée avec Android Keystore et reste sur cet appareil. Les appels API peuvent être facturés selon ton compte OpenAI.")
+            .setTitle("CONNECTER LE CERVEAU IA")
+            .setMessage("Gemini est sélectionné par défaut avec le modèle stable gemini-3.8-flash. La clé est protégée sur cet appareil avec Android Keystore. La disponibilité gratuite dépend des quotas et conditions du compte Google.")
             .setView(box)
             .setPositiveButton("ENREGISTRER") { _, _ ->
-                // Encrypt the credential first; never discard the previous configuration
-                // if Android Keystore is temporarily unavailable.
                 try {
-                    SecretStore.put(this, key.text.toString())
+                    SecretStore.put(this, key.text.toString().trim())
                 } catch (_: Exception) {
-                    Toast.makeText(
-                        this,
-                        "La clé API n'a pas pu être protégée. La configuration précédente est conservée.",
-                        Toast.LENGTH_LONG
-                    ).show()
+                    Toast.makeText(this, "La clé API n'a pas pu être protégée. La configuration précédente est conservée.", Toast.LENGTH_LONG).show()
                     return@setPositiveButton
                 }
-                prefs.edit().putString("ai_endpoint", endpoint.text.toString().trim())
-                    .putString("ai_model", model.text.toString().trim())
-                    .remove("ai_key").apply()
-                memoryPolicy.setEnabled(memoryToggle.isChecked)
+                val selectedProvider = if (provider.selectedItemPosition == 0) "GEMINI" else "OPENAI"
+                val selectedModel = model.text.toString().trim().ifBlank {
+                    if (selectedProvider == "GEMINI") "gemini-3.8-flash" else ""
+                }
                 prefs.edit()
+                    .putString("ai_provider", selectedProvider)
+                    .putString("ai_endpoint", endpoint.text.toString().trim())
+                    .putString("ai_model", selectedModel)
+                    .remove("ai_key")
                     .putBoolean("voice_read_aloud", voiceToggle.isChecked)
                     .putBoolean("orion_continuous_mic_enabled", continuousMicToggle.isChecked)
                     .apply()
+                memoryPolicy.setEnabled(memoryToggle.isChecked)
                 setContinuousMicEnabled(continuousMicToggle.isChecked)
                 refreshStatus()
-                Toast.makeText(this, "Configuration enregistrée", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Configuration enregistrée. Envoie un message court pour tester la connexion.", Toast.LENGTH_LONG).show()
             }
             .setNegativeButton("ANNULER", null)
             .show()
@@ -2162,7 +2177,7 @@ class MainActivity : Activity() {
     companion object {
         private const val MAX_VISIBLE_MESSAGES = 36
         private const val DEFAULT_AI_ENDPOINT = "https://api.openai.com/v1/chat/completions"
-        private const val DEFAULT_AI_MODEL = "gpt-6.1-terra"
+        private const val DEFAULT_AI_MODEL = "gemini-3.8-flash"
         private const val REQUEST_VOICE_INPUT = 4107
         private const val REQUEST_GGUF_IMPORT = 4108
         private const val REQUEST_KNOWLEDGE_IMPORT = 4109
