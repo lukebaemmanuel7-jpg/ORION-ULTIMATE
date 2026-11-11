@@ -127,80 +127,111 @@ class MainActivity : Activity() {
         val landscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setPadding(dp(8), dp(8), dp(8), dp(8))
             setBackgroundColor(backgroundColor)
         }
         root.setOnApplyWindowInsetsListener { view, insets ->
             val bars = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) insets.getInsets(WindowInsets.Type.systemBars()) else null
-            view.setPadding(dp(12) + (bars?.left ?: insets.systemWindowInsetLeft),
+            view.setPadding(dp(8) + (bars?.left ?: insets.systemWindowInsetLeft),
                 dp(8) + (bars?.top ?: insets.systemWindowInsetTop),
-                dp(12) + (bars?.right ?: insets.systemWindowInsetRight),
+                dp(8) + (bars?.right ?: insets.systemWindowInsetRight),
                 dp(8) + (bars?.bottom ?: insets.systemWindowInsetBottom))
             insets
         }
-        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(dp(5), dp(3), dp(5), dp(7)) }
-        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        brand.addView(text("✧  ORION", 25f, Color.WHITE, true))
-        brand.addView(text("ASSISTANT PERSONNEL IA  •  ULTIMATE", 9f, cyan, true))
-        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
-        val clock = android.widget.TextClock(this).apply {
-            format12Hour = "HH:mm:ss"; format24Hour = "HH:mm:ss"; textSize = 18f; setTextColor(cyan)
-        }
-        header.addView(clock, LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(4), 0, dp(8), 0) })
-        header.addView(iconButton("messages", "Ouvrir les messages") { showConversationDialog(false) },
-            LinearLayout.LayoutParams(dp(48), dp(44)).apply { setMargins(0, 0, dp(5), 0) })
-        header.addView(iconButton("settings", "Réglages ORION") { showAiSettings() },
-            LinearLayout.LayoutParams(dp(48), dp(44)))
-        root.addView(header)
 
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val pageScroll = ScrollView(this).apply { isFillViewport = false; clipToPadding = false }
         pageScroll.addView(content)
-        val dashboard = OrionDashboardView(this, selectedInterface)
-        dashboard.contentDescription = "Réacteur ORION — appuyer pour ouvrir la conversation vocale"
-        dashboard.isClickable = true
-        dashboard.setOnClickListener { showConversationDialog(true) }
-        content.addView(dashboard, LinearLayout.LayoutParams(-1, dp(if (landscape) 300 else 238)).apply { setMargins(0, dp(2), 0, dp(8)) })
 
-        status = text("● INITIALISATION DU CENTRE ORION", 10f, Color.rgb(255, 195, 90), true)
-        status.setPadding(dp(8), dp(7), dp(8), dp(7)); status.background = panel()
-        content.addView(status)
-        content.addView(text("⌖  NAVIGATION", 11f, cyan, true).apply { setPadding(dp(3), dp(12), 0, dp(4)) })
-        val navScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
-        val nav = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        // Bande supérieure volontairement vide : elle accueillera les futurs éléments du HUD.
+        content.addView(View(this), LinearLayout.LayoutParams(1, dp(if (landscape) 24 else 42)))
+
+        // Composition centrale : navigation à gauche, armure ORION agrandie au centre,
+        // actions rapides empilées à droite.
+        val commandRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        val navPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            setPadding(dp(3), dp(5), dp(3), dp(5))
+            background = panel(cardColor, Color.argb(205, Color.red(cyan), Color.green(cyan), Color.blue(cyan)), 16f)
+        }
+        navPanel.addView(text("MENU", 8f, cyan, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(2), 0, dp(4))
+        })
+        val navScroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        val nav = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         quickButton(nav, "ACCUEIL") { pageScroll.smoothScrollTo(0, 0) }
         quickButton(nav, "MESSAGES") { showConversationDialog(false) }
         quickButton(nav, "MÉMOIRE") { showMemory() }
-        quickButton(nav, "CONNAISSANCES") { showKnowledgeSettings() }
-        quickButton(nav, "INTERFACE") { showInterfaceSettings() }
-        quickButton(nav, "RÉGLAGES IA") { showAiSettings() }
+        quickButton(nav, "SAVOIRS") { showKnowledgeSettings() }
+        quickButton(nav, "THÈMES") { showInterfaceSettings() }
+        quickButton(nav, "RÉGLAGES") { showAiSettings() }
         quickButton(nav, "APPEL") { runCatching { startActivity(Intent(Intent.ACTION_DIAL)) } }
-        quickButton(nav, "TÂCHES / RAPPELS") { showTasks() }
-        quickButton(nav, "MÉMOIRE & CONTEXTE") { showMemory() }
-        quickButton(nav, "PARAMÈTRES") { showAiSettings() }
-        quickButton(nav, "À PROPOS") { showAbout() }
+        quickButton(nav, "TÂCHES") { showTasks() }
+        quickButton(nav, "CONTEXTE") { showMemory() }
+        quickButton(nav, "PARAM.") { showAiSettings() }
+        quickButton(nav, "INFO") { showAbout() }
         quickButton(nav, "QUITTER") { finish() }
-        navScroll.addView(nav); content.addView(navScroll)
+        navScroll.addView(nav)
+        navPanel.addView(navScroll, LinearLayout.LayoutParams(-1, dp(if (landscape) 265 else 318)))
+        commandRow.addView(navPanel, LinearLayout.LayoutParams(dp(82), -2).apply {
+            rightMargin = dp(3)
+        })
 
-        content.addView(text("✦  ACTIONS RAPIDES", 11f, cyan, true).apply { setPadding(dp(3), dp(9), 0, dp(4)) })
-        val quickPanel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(5), dp(5), dp(5), dp(5))
-            background = panel()
+        val dashboard = OrionDashboardView(this, selectedInterface).apply {
+            contentDescription = "Armure ORION inspirée d'Iron Man — appuyer pour ouvrir la conversation vocale"
+            isClickable = true
+            setOnClickListener { showConversationDialog(true) }
         }
-        val quickRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actionCard(quickRow1, "MESSAGES", "Conversations", "messages") { showConversationDialog(false) }
-        actionCard(quickRow1, "MODE IA LOCAL", "Modèle GGUF", "local") { showLocalModelSettings() }
-        actionCard(quickRow1, "MÉMOIRE", "Souvenirs", "memory") { showMemory() }
-        quickPanel.addView(quickRow1)
-        val quickRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        actionCard(quickRow2, "CONNEXION", "Wi-Fi et réseau", "connections") { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
-        actionCard(quickRow2, "RECHERCHER", "Web ou fichiers", "knowledge") { showSearchChoices() }
-        actionCard(quickRow2, "CRÉER TÂCHE", "Nouvelle tâche", "tasks") { showCreateTask() }
-        quickPanel.addView(quickRow2)
-        content.addView(quickPanel)
+        commandRow.addView(dashboard, LinearLayout.LayoutParams(0, dp(if (landscape) 300 else 326), 1f).apply {
+            leftMargin = dp(1)
+            rightMargin = dp(3)
+        })
 
-        content.addView(text("▣  ÉTAT DU SYSTÈME", 11f, cyan, true).apply { setPadding(dp(3), dp(10), 0, dp(4)) })
+        val actionsPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            setPadding(dp(3), dp(5), dp(3), dp(5))
+            background = panel(cardColor, Color.argb(205, Color.red(cyan), Color.green(cyan), Color.blue(cyan)), 16f)
+        }
+        actionsPanel.addView(text("ACTIONS", 7f, cyan, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(2), 0, dp(4))
+        })
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        actionCard(actions, "MESSAGES", "Conversations", "messages") { showConversationDialog(false) }
+        actionCard(actions, "IA LOCALE", "Modèle GGUF", "local") { showLocalModelSettings() }
+        actionCard(actions, "MÉMOIRE", "Souvenirs", "memory") { showMemory() }
+        actionCard(actions, "RÉSEAU", "Wi-Fi", "connections") { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
+        actionCard(actions, "RECHERCHE", "Web / fichiers", "knowledge") { showSearchChoices() }
+        actionCard(actions, "TÂCHE", "Nouvelle", "tasks") { showCreateTask() }
+        actionsPanel.addView(actions)
+        commandRow.addView(actionsPanel, LinearLayout.LayoutParams(dp(94), -2).apply {
+            leftMargin = dp(1)
+        })
+        content.addView(commandRow)
+
+        // Le message d'état occupe maintenant la zone immédiatement sous le HUD.
+        status = text("● ORION — EN ATTENTE DE VOS INSTRUCTIONS", 9f, Color.rgb(255, 195, 90), true)
+        status.setPadding(dp(9), dp(9), dp(9), dp(9))
+        status.gravity = Gravity.CENTER_VERTICAL
+        status.background = panel(cardColor, Color.argb(150, Color.red(cyan), Color.green(cyan), Color.blue(cyan)), 13f)
+        content.addView(status, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(7)
+            bottomMargin = dp(5)
+        })
+
+        content.addView(text("ÉTAT DU SYSTÈME", 9f, cyan, true).apply {
+            setPadding(dp(3), dp(6), 0, dp(4))
+        })
         val info = ActivityManager.MemoryInfo()
         (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
         val totalRam = (info.totalMem / (1024 * 1024)).coerceAtLeast(1)
@@ -208,33 +239,38 @@ class MainActivity : Activity() {
         val ramPercent = (((totalRam - freeRam).coerceAtLeast(0) * 100) / totalRam).toInt().coerceIn(0, 100)
         val stat = android.os.StatFs(android.os.Environment.getDataDirectory().path)
         val storagePercent = (((stat.totalBytes - stat.availableBytes).coerceAtLeast(0L) * 100L) / stat.totalBytes.coerceAtLeast(1L)).toInt().coerceIn(0, 100)
-        // Un panneau unique rassemble les trois indicateurs, chacun restant interactif.
         val systemPanel = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(5), dp(7), dp(5), dp(7))
+            setPadding(dp(5), dp(6), dp(5), dp(6))
             background = panel()
         }
-        metricCard(systemPanel, "CPU", "cpu", "—", Runtime.getRuntime().availableProcessors().toString() + " cœurs") { showCpuDetails() }
-        metricCard(systemPanel, "RAM", "ram", "$ramPercent %", "$freeRam Mo libres") { showRamDetails() }
-        metricCard(systemPanel, "STOCKAGE", "storage", "$storagePercent %", (stat.availableBytes / (1024L * 1024L)).toString() + " Mo libres") { showStorageDetails() }
+        metricCard(systemPanel, "CPU", "cpu", "—", Runtime.getRuntime().availableProcessors().toString() + " cœurs", null) { showCpuDetails() }
+        metricCard(systemPanel, "RAM", "ram", "$ramPercent %", "$freeRam Mo libres", ramPercent) { showRamDetails() }
+        metricCard(systemPanel, "STOCKAGE", "storage", "$storagePercent %", (stat.availableBytes / (1024L * 1024L)).toString() + " Mo libres", storagePercent) { showStorageDetails() }
         content.addView(systemPanel)
 
-        content.addView(text("◈  STATUT DU MOTEUR IA", 11f, cyan, true).apply { setPadding(dp(3), dp(10), 0, dp(4)) })
-        val engineCard = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(10), dp(12), dp(10)); background = panel() }
+        content.addView(text("STATUT DU MOTEUR IA", 9f, cyan, true).apply {
+            setPadding(dp(3), dp(8), 0, dp(4))
+        })
+        val engineCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = panel()
+        }
         val model = ggufStore.activeFile()
         val localMode = prefs.getString("ai_mode", "ONLINE") == "LOCAL"
         val engineReady = if (localMode) model != null && LlamaCppBridge.available && LlamaCppBridge.shared.isLoaded(model.absolutePath)
             else SecretStore.get(this).isNotBlank() && !prefs.getString("ai_endpoint", DEFAULT_AI_ENDPOINT).isNullOrBlank()
         val engineHeading = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        engineHeading.addView(OrionIconView(this, "engine", cyan), LinearLayout.LayoutParams(dp(30), dp(30)).apply { rightMargin = dp(8) })
-        engineHeading.addView(text(if (engineReady) "CONFIGURATION DISPONIBLE" else "CONFIGURATION À TERMINER", 13f,
+        engineHeading.addView(OrionIconView(this, "engine", cyan), LinearLayout.LayoutParams(dp(26), dp(26)).apply { rightMargin = dp(7) })
+        engineHeading.addView(text(if (engineReady) "CONFIGURATION DISPONIBLE" else "CONFIGURATION À TERMINER", 11f,
             if (engineReady) Color.rgb(47, 220, 77) else Color.rgb(255, 195, 90), true))
         engineCard.addView(engineHeading)
         engineCard.addView(text(if (localMode) (model?.name ?: "Aucun modèle GGUF importé")
             else if (engineReady) "Connexion configurée ; disponibilité distante à vérifier lors d'une requête."
             else "Ajoute une clé API dans les réglages ou configure un modèle local.",
-            11f, Color.rgb(207, 232, 255)).apply { setPadding(0, dp(4), 0, 0) })
+            10f, Color.rgb(207, 232, 255)).apply { setPadding(0, dp(3), 0, 0) })
         content.addView(engineCard)
 
         root.addView(pageScroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -255,15 +291,28 @@ class MainActivity : Activity() {
 
     private fun actionCard(parent: LinearLayout, title: String, subtitle: String, icon: String, action: () -> Unit) {
         val card = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(9), dp(8), dp(9))
-            background = panel(); isClickable = true; isFocusable = true; setOnClickListener { action() }
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(4), dp(3), dp(4))
+            background = GradientDrawable().apply {
+                setColor(Color.argb(150, Color.red(cardColor), Color.green(cardColor), Color.blue(cardColor)))
+                cornerRadius = dp(8).toFloat()
+                setStroke(dp(1), Color.argb(145, Color.red(cyan), Color.green(cyan), Color.blue(cyan)))
+            }
+            isClickable = true
+            isFocusable = true
+            contentDescription = "$title — $subtitle"
+            setOnClickListener { action() }
         }
-        card.addView(OrionIconView(this, icon, cyan), LinearLayout.LayoutParams(dp(30), dp(30)).apply { rightMargin = dp(9) })
+        card.addView(OrionIconView(this@MainActivity, icon, cyan),
+            LinearLayout.LayoutParams(dp(17), dp(17)).apply { rightMargin = dp(3) })
         val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        labels.addView(text(title, 10f, Color.WHITE, true))
-        labels.addView(text(subtitle, 9f, Color.rgb(207, 232, 255)).apply { setPadding(0, dp(3), 0, 0) })
+        labels.addView(text(title, 6.5f, Color.WHITE, true).apply { maxLines = 1 })
+        labels.addView(text(subtitle, 5.5f, Color.rgb(173, 218, 245)).apply { maxLines = 1 })
         card.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
-        parent.addView(card, LinearLayout.LayoutParams(0, dp(64), 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
+        parent.addView(card, LinearLayout.LayoutParams(-1, dp(39)).apply {
+            setMargins(dp(1), dp(2), dp(1), dp(2))
+        })
     }
 
     private fun showSearchChoices() {
@@ -330,29 +379,60 @@ class MainActivity : Activity() {
             .setPositiveButton("OK", null).show()
     }
 
-    private fun metricCard(parent: LinearLayout, title: String, icon: String, value: String, detail: String, action: () -> Unit) {
-        // Petite tuile indépendante, visuellement encadrée, tout en restant dans systemPanel.
+    private fun metricCard(parent: LinearLayout, title: String, icon: String, value: String, detail: String, percent: Int?, action: () -> Unit) {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(4), dp(6), dp(4), dp(6))
-            background = panel(cardColor, Color.argb(150, Color.red(cyan), Color.green(cyan), Color.blue(cyan)), 14f)
+            setPadding(dp(3), dp(5), dp(3), dp(5))
+            background = panel(cardColor, Color.argb(165, Color.red(cyan), Color.green(cyan), Color.blue(cyan)), 13f)
             isClickable = true
             isFocusable = true
             contentDescription = "$title — $value. Appuyer pour les détails."
             setOnClickListener { action() }
         }
-        card.addView(OrionIconView(this@MainActivity, icon, cyan),
-            LinearLayout.LayoutParams(dp(25), dp(25)).apply { bottomMargin = dp(3) })
-        card.addView(text(title, 8f, cyan, true).apply { gravity = Gravity.CENTER })
-        card.addView(text(value, 16f, Color.WHITE, true).apply {
+        val halo = FrameLayout(this)
+        halo.addView(MetricHaloView(this, percent), FrameLayout.LayoutParams(dp(39), dp(39)))
+        halo.addView(OrionIconView(this@MainActivity, icon, cyan),
+            FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+        card.addView(halo, LinearLayout.LayoutParams(dp(39), dp(39)).apply { bottomMargin = dp(3) })
+        card.addView(text(title, 7.5f, cyan, true).apply { gravity = Gravity.CENTER })
+        card.addView(text(value, 14f, Color.WHITE, true).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(2), 0, dp(1))
         })
-        card.addView(text(detail, 7f, Color.rgb(207, 232, 255)).apply { gravity = Gravity.CENTER })
-        parent.addView(card, LinearLayout.LayoutParams(0, dp(88), 1f).apply {
+        card.addView(text(detail, 6.5f, Color.rgb(207, 232, 255)).apply {
+            gravity = Gravity.CENTER
+            maxLines = 1
+        })
+        parent.addView(card, LinearLayout.LayoutParams(0, dp(91), 1f).apply {
             setMargins(dp(3), dp(2), dp(3), dp(2))
         })
+    }
+
+    private inner class MetricHaloView(context: Context, private val percent: Int?) : View(context) {
+        private val haloPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            super.onDraw(canvas)
+            val cx = width / 2f
+            val cy = height / 2f
+            val radius = minOf(cx, cy) - dp(3).toFloat()
+            haloPaint.style = android.graphics.Paint.Style.FILL
+            haloPaint.shader = android.graphics.RadialGradient(cx, cy, radius * 1.35f,
+                intArrayOf(Color.argb(95, Color.red(cyan), Color.green(cyan), Color.blue(cyan)),
+                    Color.argb(24, Color.red(cyan), Color.green(cyan), Color.blue(cyan)), Color.TRANSPARENT),
+                null, android.graphics.Shader.TileMode.CLAMP)
+            canvas.drawCircle(cx, cy, radius * 1.35f, haloPaint)
+            haloPaint.shader = null
+            haloPaint.style = android.graphics.Paint.Style.STROKE
+            haloPaint.strokeWidth = dp(2).toFloat()
+            haloPaint.color = Color.argb(90, Color.red(cyan), Color.green(cyan), Color.blue(cyan))
+            canvas.drawCircle(cx, cy, radius, haloPaint)
+            haloPaint.strokeWidth = dp(2.8f).toFloat()
+            haloPaint.strokeCap = android.graphics.Paint.Cap.ROUND
+            haloPaint.color = cyan
+            val sweep = (percent?.coerceIn(0, 100) ?: 100) * 3.6f
+            canvas.drawArc(cx - radius, cy - radius, cx + radius, cy + radius, -90f, sweep, false, haloPaint)
+        }
     }
 
     private fun showRamDetails() {
@@ -390,30 +470,39 @@ class MainActivity : Activity() {
         val icon = when (label) {
             "ACCUEIL" -> "home"
             "MESSAGES" -> "messages"
-            "MÉMOIRE" -> "memory"
-            "CONNAISSANCES" -> "knowledge"
-            "INTERFACE" -> "interface"
-            "RÉGLAGES IA", "PARAMÈTRES" -> "settings"
+            "MÉMOIRE", "CONTEXTE" -> "memory"
+            "SAVOIRS" -> "knowledge"
+            "THÈMES" -> "interface"
+            "RÉGLAGES", "PARAM." -> "settings"
             "APPEL" -> "phone"
-            "TÂCHES / RAPPELS" -> "tasks"
-            "MÉMOIRE & CONTEXTE" -> "memory"
-            "À PROPOS" -> "info"
+            "TÂCHES" -> "tasks"
+            "INFO" -> "info"
             "QUITTER" -> "exit"
             else -> "engine"
         }
         val button = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(8), 0, dp(8), 0)
-            background = panel()
+            setPadding(dp(1), dp(3), dp(1), dp(3))
+            background = GradientDrawable().apply {
+                setColor(Color.argb(145, Color.red(cardColor), Color.green(cardColor), Color.blue(cardColor)))
+                cornerRadius = dp(8).toFloat()
+                setStroke(dp(1), Color.argb(125, Color.red(cyan), Color.green(cyan), Color.blue(cyan)))
+            }
             isClickable = true
             isFocusable = true
             contentDescription = label
             setOnClickListener { action() }
         }
-        button.addView(OrionIconView(this, icon, cyan), LinearLayout.LayoutParams(dp(19), dp(19)).apply { rightMargin = dp(6) })
-        button.addView(text(label, 9f, cyan, true))
-        parent.addView(button, LinearLayout.LayoutParams(dp(122), dp(42)).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
+        button.addView(OrionIconView(this, icon, cyan), LinearLayout.LayoutParams(dp(15), dp(15)))
+        button.addView(text(label, 6.5f, Color.rgb(222, 243, 255), true).apply {
+            gravity = Gravity.CENTER
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        parent.addView(button, LinearLayout.LayoutParams(-1, dp(25)).apply {
+            setMargins(dp(1), dp(1), dp(1), dp(1))
+        })
     }
 
     private fun showConversationDialog(voice: Boolean) {
