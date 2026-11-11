@@ -3,7 +3,7 @@ name: ORION ULTIMATE — Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, "rebuild/**", "integration/orion-knowledge-response-1.13", "integration/orion-jarvis-fusion"]
+    branches: [main, "rebuild/**", "integration/orion-knowledge-response-1.13", "integration/orion-jarvis-fusion", "integration/orion-0.8.1-local-voice-notifications"]
     paths:
       - "android-app/**"
       - "build.gradle.kts"
@@ -74,8 +74,13 @@ jobs:
           grep -q "addBubbleProgressively" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           ! grep -q 'quickButton(nav, "APPLICATIONS")' android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           grep -q "REQUEST_GGUF_IMPORT" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
-          grep -q "versionCode = 20" android-app/app/build.gradle.kts
-          grep -q 'versionName = "0.7.6"' android-app/app/build.gradle.kts
+          grep -q "REQUEST_RECORD_AUDIO_PERMISSION" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
+          grep -q "REQUEST_POST_NOTIFICATIONS" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
+          grep -q "isReactorTouch" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
+          grep -q "android.permission.RECORD_AUDIO" android-app/app/src/main/AndroidManifest.xml
+          grep -q "android.permission.POST_NOTIFICATIONS" android-app/app/src/main/AndroidManifest.xml
+          grep -q "versionCode = 25" android-app/app/build.gradle.kts
+          grep -q 'versionName = "0.8.1"' android-app/app/build.gradle.kts
 
       - name: Run local prompt regression tests
         run: gradle --no-daemon --stacktrace :android-app:app:testDebugUnitTest
@@ -95,7 +100,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-ULTIMATE-0.7.6-APK
+          name: ORION-ULTIMATE-0.8.1-APK
           path: android-app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
