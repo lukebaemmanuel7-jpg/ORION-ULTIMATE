@@ -45,7 +45,7 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return false
-        val radius = min(w * .22f, h * .31f) * .88f
+        val radius = min(w * .22f, h * .31f) * .78f
         val dx = x - w * .5f
         val dy = y - h * .5f
         return dx * dx + dy * dy <= radius * radius
