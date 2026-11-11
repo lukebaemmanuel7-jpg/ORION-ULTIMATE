@@ -1540,8 +1540,11 @@ class MainActivity : Activity() {
             !prefs.getString("ai_model", DEFAULT_AI_MODEL).isNullOrBlank() && SecretStore.get(this).isNotBlank()
         val localMode = prefs.getString("ai_mode", "ONLINE") == "LOCAL"
         val model = ggufStore.activeFile()
-        val nativeReady = LlamaCppBridge.available
-        val loaded = model != null && nativeReady && LlamaCppBridge.shared.isLoaded(model.absolutePath)
+        // Ne charge pas le moteur JNI pendant le démarrage de l'écran principal.
+        // La bibliothèque native est initialisée uniquement si le mode local est demandé.
+        val nativeReady = localMode && LlamaCppBridge.available
+        val loaded = localMode && model != null && nativeReady &&
+            runCatching { LlamaCppBridge.shared.isLoaded(model.absolutePath) }.getOrDefault(false)
         status.text = when {
             localMode && !nativeReady -> "●  BIBLIOTHÈQUE GGUF INDISPONIBLE"
             localMode && model == null -> "●  MODÈLE GGUF REQUIS"
