@@ -331,25 +331,28 @@ class MainActivity : Activity() {
     }
 
     private fun metricCard(parent: LinearLayout, title: String, icon: String, value: String, detail: String, action: () -> Unit) {
+        // Petite tuile indépendante, visuellement encadrée, tout en restant dans systemPanel.
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(5), dp(7), dp(3), dp(7))
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(6), dp(4), dp(6))
+            background = panel(cardColor, Color.argb(150, Color.red(cyan), Color.green(cyan), Color.blue(cyan)), 14f)
             isClickable = true
             isFocusable = true
             contentDescription = "$title — $value. Appuyer pour les détails."
             setOnClickListener { action() }
-            val selectable = android.util.TypedValue()
-            context.theme.resolveAttribute(android.R.attr.selectableItemBackground, selectable, true)
-            if (selectable.resourceId != 0) setBackgroundResource(selectable.resourceId)
         }
-        val heading = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        heading.addView(OrionIconView(this@MainActivity, icon, cyan), LinearLayout.LayoutParams(dp(22), dp(22)).apply { rightMargin = dp(3) })
-        heading.addView(text(title, 8f, cyan, true))
-        card.addView(heading)
-        card.addView(text(value, 17f, Color.WHITE, true).apply { setPadding(0, dp(3), 0, dp(1)) })
-        card.addView(text(detail, 7f, Color.rgb(207, 232, 255)))
-        parent.addView(card, LinearLayout.LayoutParams(0, dp(76), 1f).apply { setMargins(dp(1), 0, dp(1), 0) })
+        card.addView(OrionIconView(this@MainActivity, icon, cyan),
+            LinearLayout.LayoutParams(dp(25), dp(25)).apply { bottomMargin = dp(3) })
+        card.addView(text(title, 8f, cyan, true).apply { gravity = Gravity.CENTER })
+        card.addView(text(value, 16f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(2), 0, dp(1))
+        })
+        card.addView(text(detail, 7f, Color.rgb(207, 232, 255)).apply { gravity = Gravity.CENTER })
+        parent.addView(card, LinearLayout.LayoutParams(0, dp(88), 1f).apply {
+            setMargins(dp(3), dp(2), dp(3), dp(2))
+        })
     }
 
     private fun showRamDetails() {
