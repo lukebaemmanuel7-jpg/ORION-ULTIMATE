@@ -91,8 +91,8 @@ jobs:
           test -s "$APK"
           ls -lh "$APK"
           sha256sum "$APK"
-          apksigner verify --verbose --print-certs "$APK"
-          zipalign -c -P 16 -v 4 "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 "$APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
