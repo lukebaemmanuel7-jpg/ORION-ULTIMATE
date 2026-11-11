@@ -215,7 +215,8 @@ class MainActivity : Activity() {
         TextView(this).apply {
             text = value
             textSize = size
-            setTextColor(Color.WHITE)
+            setTextColor(if (selectedInterface == "LIGHT_STARK" && color == Color.WHITE)
+                Color.rgb(29, 45, 66) else color)
             if (bold) typeface = Typeface.DEFAULT_BOLD
         }
 
@@ -497,6 +498,19 @@ class MainActivity : Activity() {
             "souvenirs", null) { showMemory() }
         content.addView(systemPanel)
 
+        // Réorganisation explicite : l'état système précède désormais le statut du moteur IA.
+        if (content.childCount >= 4) {
+            val statusStart = content.childCount - 4
+            val engineHeadingView = content.getChildAt(statusStart)
+            val engineCardView = content.getChildAt(statusStart + 1)
+            val systemHeadingView = content.getChildAt(statusStart + 2)
+            val systemPanelView = content.getChildAt(statusStart + 3)
+            content.removeViews(statusStart, 4)
+            content.addView(systemHeadingView)
+            content.addView(systemPanelView)
+            content.addView(engineHeadingView)
+            content.addView(engineCardView)
+        }
 
         root.addView(pageScroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
