@@ -40,6 +40,21 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
     }
     private val bounds = RectF()
 
+    /** Seule la zone circulaire du réacteur central répond au toucher. */
+    fun isReactorTouch(x: Float, y: Float): Boolean {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return false
+        val cx = w * .5f
+        val cy = h * .49f
+        val r = min(w * .40f, h * .31f)
+        val reactorY = cy + .78f * r
+        val touchRadius = .43f * r
+        val dx = x - cx
+        val dy = y - reactorY
+        return dx * dx + dy * dy <= touchRadius * touchRadius
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val w = width.toFloat()
@@ -115,9 +130,9 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
     }
 
     /**
-     * Armure ORION inspirée de l'armure classique de super-héros high-tech :
-     * casque lisse et sculpté, masque facial monobloc, épaules profilées,
-     * plastron segmenté et réacteur circulaire bleu. Palette ORION conservée.
+     * Exosquelette de combat ORION original : casque blindé, épaulières
+     * renforcées, plastron segmenté, articulations mécaniques et singularité
+     * bleue au centre de la poitrine.
      */
     private fun drawArmoredCore(canvas: Canvas, cx: Float, cy: Float, r: Float, tick: Float) {
         fun shape(points: FloatArray, color: Int, stroke: Boolean = false, width: Float = 1.8f) {
@@ -145,15 +160,15 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
             canvas.drawLine(cx + x1*r, cy + y1*r, cx + x2*r, cy + y2*r, p)
         }
 
-        val shadow = 0xFF031023.toInt()
-        val deepBlue = 0xFF321629.toInt()
-        val armor = 0xFFB51F3A.toInt()
-        val armorLight = 0xFFE8B95D.toInt()
-        val silver = 0xFFE7D5AE.toInt()
-        val highlight = 0xFFFFF2D8.toInt()
-        val cyanGlow = 0xFF42C7F4.toInt()
-        val paleViolet = 0xFFBDB7F0.toInt()
-        val softGreen = 0xFF5DD5AD.toInt()
+        val shadow = 0xFF020817.toInt()
+        val deepBlue = 0xFF08285C.toInt()
+        val armor = 0xFF0759C8.toInt()
+        val armorLight = 0xFF168BFF.toInt()
+        val silver = 0xFFB8E6FF.toInt()
+        val highlight = 0xFFEAF8FF.toInt()
+        val cyanGlow = 0xFF28D7FF.toInt()
+        val paleViolet = 0xFFB9B5FF.toInt()
+        val softGreen = 0xFF55E3B4.toInt()
 
         // Épaules et bras : grandes coques lisses, avec arêtes lumineuses.
         shape(floatArrayOf(-1.18f,.38f,-1.08f,.05f,-.82f,-.04f,-.56f,.12f,-.48f,.48f,-.68f,1.18f,-1.04f,1.10f), shadow, true, 4f)
@@ -166,8 +181,15 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         line(.96f,.18f,.76f,.24f,highlight,3f)
         line(-.78f,.31f,-.68f,.42f,paleViolet,1.4f)
         line(.78f,.31f,.68f,.42f,paleViolet,1.4f)
+        // Plaques externes et rainures des épaulières blindées.
+        shape(floatArrayOf(-1.08f,.30f,-.98f,.14f,-.82f,.10f,-.69f,.24f,-.77f,.42f,-.98f,.48f), armorLight)
+        shape(floatArrayOf(1.08f,.30f,.98f,.14f,.82f,.10f,.69f,.24f,.77f,.42f,.98f,.48f), armorLight)
+        line(-1.02f,.35f,-.84f,.31f,highlight,2f)
+        line(1.02f,.35f,.84f,.31f,highlight,2f)
         line(-.77f,.58f,-.67f,.84f,deepBlue,5f)
         line(.77f,.58f,.67f,.84f,deepBlue,5f)
+        line(-.73f,.67f,-.66f,.86f,cyanGlow,1.8f)
+        line(.73f,.67f,.66f,.86f,cyanGlow,1.8f)
 
         // Plastron : plaques pectorales bombées et plaques abdominales imbriquées.
         shape(floatArrayOf(-.72f,.43f,-.49f,.20f,-.24f,.17f,0f,.27f,.24f,.17f,.49f,.20f,.72f,.43f,.60f,1.40f,0f,1.55f,-.60f,1.40f), shadow, true, 4f)
@@ -179,8 +201,13 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         line(.55f,.48f,.35f,.72f,highlight,3f)
         line(-.48f,.91f,-.28f,1.13f,deepBlue,4f)
         line(.48f,.91f,.28f,1.13f,deepBlue,4f)
+        // Segments abdominaux superposés et nervures structurelles.
         shape(floatArrayOf(-.28f,.91f,0f,.82f,.28f,.91f,.22f,1.28f,0f,1.39f,-.22f,1.28f), deepBlue)
-        shape(floatArrayOf(-.19f,1.04f,0f,.98f,.19f,1.04f,.15f,1.24f,0f,1.30f,-.15f,1.24f), armor)
+        shape(floatArrayOf(-.19f,1.04f,0f,.98f,.19f,1.04f,.15f,1.24f,0f,1.30f,-.15f,1.24f), armorLight)
+        line(-.43f,1.10f,-.20f,1.18f,cyanGlow,1.8f)
+        line(.43f,1.10f,.20f,1.18f,cyanGlow,1.8f)
+        line(-.34f,1.29f,-.12f,1.36f,deepBlue,3f)
+        line(.34f,1.29f,.12f,1.36f,deepBlue,3f)
 
         // Cou et épaulières de liaison.
         shape(floatArrayOf(-.28f,.04f,-.22f,-.22f,.22f,-.22f,.28f,.04f,.16f,.30f,-.16f,.30f), deepBlue)
@@ -216,52 +243,53 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         line(-.34f,-.78f,-.27f,-.67f,highlight,2f)
         line(.34f,-.78f,.27f,-.67f,highlight,2f)
 
-        // Réacteur circulaire ORION, élément central du plastron.
+        // Réacteur ORION : trou noir véritablement sombre, disque d'accrétion
+        // bleu électrique et filaments cyan/violet/vert en rotation continue.
         val coreY = cy + .78f*r
         val coreRadius = .27f*r
-        p.shader = RadialGradient(cx, coreY, coreRadius*1.8f,
-            intArrayOf(0xFFFFFFFF.toInt(), 0xFF9DEBFF.toInt(), 0xAA168DFF.toInt(), 0x00168DFF), null, Shader.TileMode.CLAMP)
+        p.shader = RadialGradient(cx, coreY, coreRadius*2.15f,
+            intArrayOf(0x00000000, 0x663A9CFF, 0x5534D8FF, 0x00168DFF),
+            null, Shader.TileMode.CLAMP)
         p.style = Paint.Style.FILL
-        canvas.drawCircle(cx, coreY, coreRadius*1.8f, p)
+        canvas.drawCircle(cx, coreY, coreRadius*2.15f, p)
         p.shader = null
-        p.style = Paint.Style.STROKE
-        p.color = highlight
-        p.strokeWidth = 3.5f
-        canvas.drawCircle(cx, coreY, coreRadius, p)
-        p.color = cyanGlow
-        p.strokeWidth = 2.5f
-        canvas.drawCircle(cx, coreY, coreRadius*.77f, p)
-        p.style = Paint.Style.FILL
-        p.color = 0xFF35CFFF.toInt()
-        canvas.drawCircle(cx, coreY, coreRadius*.39f, p)
-        p.color = highlight
-        canvas.drawCircle(cx, coreY, coreRadius*.13f, p)
 
-        // Segments énergétiques fins autour du réacteur uniquement.
+        canvas.save()
+        canvas.rotate(tick, cx, coreY)
+        val disk = RectF(cx-coreRadius*1.72f, coreY-coreRadius*.62f,
+            cx+coreRadius*1.72f, coreY+coreRadius*.62f)
         p.style = Paint.Style.STROKE
         p.strokeCap = Paint.Cap.ROUND
-        p.strokeWidth = 2.8f
-        val orbitRadius = coreRadius*1.62f
-        val orbitBounds = RectF(cx-orbitRadius, coreY-orbitRadius, cx+orbitRadius, coreY+orbitRadius)
-        for (i in 0 until 4) {
-            val angleDeg = tick + i*90f
-            val angle = Math.toRadians(angleDeg.toDouble())
-            p.color = when (i) {
-                1 -> paleViolet
-                3 -> softGreen
-                else -> 0xEE62DFFF.toInt()
-            }
-            canvas.drawArc(orbitBounds, angleDeg-13f, 26f, false, p)
-            p.style = Paint.Style.FILL
-            p.color = highlight
-            canvas.drawCircle(
-                cx+kotlin.math.cos(angle).toFloat()*orbitRadius,
-                coreY+kotlin.math.sin(angle).toFloat()*orbitRadius,
-                .026f*r, p
-            )
-            p.style = Paint.Style.STROKE
-        }
+        p.strokeWidth = 5.5f
+        p.color = cyanGlow
+        canvas.drawArc(disk, 198f, 145f, false, p)
+        p.strokeWidth = 3.4f
+        p.color = paleViolet
+        canvas.drawArc(disk, 18f, 125f, false, p)
+        p.strokeWidth = 2.4f
+        p.color = softGreen
+        canvas.drawArc(disk, 150f, 65f, false, p)
+        val innerDisk = RectF(cx-coreRadius*1.28f, coreY-coreRadius*.37f,
+            cx+coreRadius*1.28f, coreY+coreRadius*.37f)
+        p.strokeWidth = 2.1f
+        p.color = highlight
+        canvas.drawArc(innerDisk, 205f, 112f, false, p)
+        canvas.restore()
+
+        // Horizon des événements : cœur noir profond, sans point lumineux central.
+        p.shader = RadialGradient(cx-coreRadius*.12f, coreY-coreRadius*.14f, coreRadius*1.10f,
+            intArrayOf(0xFF000000.toInt(), 0xFF01040D.toInt(), 0xFF06142C.toInt()),
+            null, Shader.TileMode.CLAMP)
+        p.style = Paint.Style.FILL
+        canvas.drawCircle(cx, coreY, coreRadius*.88f, p)
         p.shader = null
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 3.2f
+        p.color = 0xFF9FEAFF.toInt()
+        canvas.drawCircle(cx, coreY, coreRadius*.91f, p)
+        p.strokeWidth = 1.7f
+        p.color = cyanGlow
+        canvas.drawCircle(cx, coreY, coreRadius*1.06f, p)
         p.style = Paint.Style.FILL
     }
 
