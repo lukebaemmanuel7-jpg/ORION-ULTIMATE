@@ -454,7 +454,7 @@ class MainActivity : Activity() {
         }
 
     private fun showSettingsMenu() {
-        lateinit var settingsDialog: AlertDialog
+        var settingsDialog: AlertDialog? = null
         val entries = listOf(
             Triple("home", "Accueil", "Revenir au tableau de bord"),
             Triple("knowledge", "Savoirs et connaissances", "Sources, documents et bibliothèque"),
@@ -493,7 +493,7 @@ class MainActivity : Activity() {
                 bottomMargin = dp(5)
             })
             row.setOnClickListener {
-                settingsDialog.dismiss()
+                settingsDialog?.dismiss()
                 when (index) {
                     0 -> setContentViewAndReturnHome()
                     1 -> showKnowledgeSettings()
@@ -523,7 +523,7 @@ class MainActivity : Activity() {
             .setView(dialogContent)
             .setNegativeButton("FERMER", null)
             .create()
-        settingsDialog.show()
+        settingsDialog?.show()
     }
 
     private fun setContentViewAndReturnHome() {
