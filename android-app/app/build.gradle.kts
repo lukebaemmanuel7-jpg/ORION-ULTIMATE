@@ -10,13 +10,13 @@ android {
         applicationId = "com.orion.assistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 20
-        versionName = "0.7.6"
+        versionCode = 21
+        versionName = "0.7.7"
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
             cmake {
                 cppFlags += listOf("-std=c++17")
-                arguments += listOf("-DANDROID_STL=c++_shared")
+                arguments += listOf("-DANDROID_STL=c++_shared", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON")
             }
         }
     }
