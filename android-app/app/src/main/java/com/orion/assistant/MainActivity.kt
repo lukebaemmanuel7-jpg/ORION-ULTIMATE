@@ -698,6 +698,66 @@ class MainActivity : Activity() {
             setOnClickListener { action() }
         }
 
+    private val workspaceStore by lazy { OrionWorkspaceStore(this) }
+
+    private fun showModuleCenter() {
+        val items = arrayOf("Missions", "Projets", "Laboratoire technique", "Recherche documentaire", "Stratégie", "Mémoire", "Modèles IA", "Plugins", "Exporter les espaces", "Sécurité", "Diagnostic", "Voix", "Personnalisation")
+        AlertDialog.Builder(this, R.style.OrionDialogTheme).setTitle("CENTRES ORION").setItems(items) { _, i ->
+            when (i) {
+                0 -> showWorkspace("MISSIONS", "MISSIONS")
+                1 -> showWorkspace("PROJETS", "PROJETS")
+                2 -> showWorkspace("TECH LAB", "TECH LAB")
+                3 -> showKnowledgeSettings()
+                4 -> showWorkspace("STRATEGIE", "STRATEGIE")
+                5 -> showMemory()
+                6 -> showLocalModelSettings()
+                7 -> showPluginCenter()
+                8 -> exportWorkspace()
+                9 -> showSecurityCenter()
+                10 -> showEngineDiagnostic()
+                11 -> showAiSettings()
+                12 -> showInterfaceSettings()
+            }
+        }.setNegativeButton("FERMER", null).show()
+    }
+
+    private fun showWorkspace(title: String, category: String) {
+        val entries = workspaceStore.list(category)
+        val summary = if (entries.isEmpty()) "Aucune fiche." else entries.joinToString("\n\n") { it.title + "\n" + it.body.take(180) }
+        AlertDialog.Builder(this, R.style.OrionDialogTheme).setTitle(title).setMessage(summary)
+            .setPositiveButton("AJOUTER") { _, _ -> createWorkspaceEntry(title, category) }
+            .setNegativeButton("FERMER", null).show()
+    }
+
+    private fun createWorkspaceEntry(title: String, category: String) {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(4), dp(16), dp(4)) }
+        val name = styleInputField(EditText(this).apply { hint = "Titre" })
+        val body = styleInputField(EditText(this).apply { hint = "Notes et contenu"; minLines = 4 })
+        box.addView(name); box.addView(body)
+        AlertDialog.Builder(this, R.style.OrionDialogTheme).setTitle("NOUVELLE FICHE • " + title).setView(box)
+            .setPositiveButton("ENREGISTRER") { _, _ -> Toast.makeText(this, if (workspaceStore.add(category, name.text.toString(), body.text.toString())) "Fiche enregistrée." else "Titre et contenu requis.", Toast.LENGTH_SHORT).show() }
+            .setNegativeButton("ANNULER", null).show()
+    }
+
+    private fun showPluginCenter() {
+        AlertDialog.Builder(this, R.style.OrionDialogTheme).setTitle("PLUGIN MANAGER")
+            .setMessage("Les connecteurs externes ne sont pas encore intégrés. Modules natifs : moteur IA, GGUF local, documents, tâches, mémoire et actions Android autorisées.")
+            .setPositiveButton("MOTEUR IA") { _, _ -> showAiSettings() }.setNegativeButton("FERMER", null).show()
+    }
+
+    private fun exportWorkspace() {
+        val send = Intent(Intent.ACTION_SEND).apply { type = "application/json"; putExtra(Intent.EXTRA_TEXT, workspaceStore.exportJson()) }
+        startActivity(Intent.createChooser(send, "Exporter ORION"))
+    }
+
+    private fun showSecurityCenter() {
+        val mic = if (prefs.getBoolean("orion_continuous_mic_enabled", false)) "Micro continu actif au premier plan" else "Micro continu désactivé"
+        val memory = if (memoryPolicy.isEnabled()) "Mémoire activée" else "Mémoire désactivée"
+        val report = mic + "\n" + memory + "\nClés API protégées par Android Keystore. Mémoire chiffrée AES-GCM. Réseau HTTPS. Réveil permanent en arrière-plan non disponible dans cette version."
+        AlertDialog.Builder(this, R.style.OrionDialogTheme).setTitle("SECURITY CENTER").setMessage(report)
+            .setPositiveButton("DIAGNOSTIC") { _, _ -> showEngineDiagnostic() }.setNegativeButton("FERMER", null).show()
+    }
+
     private fun showSettingsMenu() {
         var settingsDialog: AlertDialog? = null
         val entries = listOf(
@@ -710,6 +770,7 @@ class MainActivity : Activity() {
             Triple("wifi", "Wi-Fi et réseau", "État et réglages de connexion"),
             Triple("tasks", "Tâches et rappels", "Consulter et organiser les tâches"),
             Triple("messages", "Notifications", "Activer ou désactiver les alertes ORION"),
+            Triple("modules", "Centres ORION", "Missions, projets, recherche, sécurité et export"),
             Triple("info", "À propos d'ORION", "Version et informations de l'application")
         )
         val list = LinearLayout(this).apply {
@@ -750,7 +811,8 @@ class MainActivity : Activity() {
                     6 -> startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
                     7 -> showTasks()
                     8 -> toggleOrionNotifications()
-                    9 -> showAbout()
+                    9 -> showModuleCenter()
+                    10 -> showAbout()
                 }
             }
         }

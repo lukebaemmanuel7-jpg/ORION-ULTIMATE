@@ -71,6 +71,8 @@ jobs:
           test -f android-app/app/src/main/cpp/native-lib.cpp
           grep -q "showLocalModelSettings" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           grep -q "showConversationDialog(true)" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
+          grep -q "showModuleCenter" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
+          test -f android-app/app/src/main/java/com/orion/assistant/OrionWorkspaceStore.kt
           grep -q "addBubbleProgressively" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           ! grep -q 'quickButton(nav, "APPLICATIONS")' android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           grep -q "REQUEST_GGUF_IMPORT" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
@@ -82,8 +84,8 @@ jobs:
           grep -q "android:name=\".OrionApplication\"" android-app/app/src/main/AndroidManifest.xml
           test -f android-app/app/src/main/java/com/orion/assistant/OrionApplication.kt
           grep -q "showPreviousCrash" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
-          grep -q "versionCode = 40" android-app/app/build.gradle.kts
-          grep -q 'versionName = "0.9.6-consolidation"' android-app/app/build.gradle.kts
+          grep -q "versionCode = 41" android-app/app/build.gradle.kts
+          grep -q 'versionName = "0.9.7-modules"' android-app/app/build.gradle.kts
 
       # Unit tests are deferred in this APK-only lane: GitHub Actions cannot currently resolve junit:junit:4.13.2.
       # The earlier run compiled the complete main Kotlin source successfully before failing at test dependency resolution.
@@ -103,7 +105,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-ULTIMATE-0.9.6-CONSOLIDATION-APK
+          name: ORION-ULTIMATE-0.9.7-MODULES-APK
           path: android-app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
