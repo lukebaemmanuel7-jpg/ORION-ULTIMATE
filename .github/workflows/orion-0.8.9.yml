@@ -62,7 +62,7 @@ jobs:
           grep -q '"ARRÊT VOCAL"' android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           grep -q '"DIAGNOSTIC"' android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           grep -q 'PERSONNALISATION DE LA PLANÈTE BLEUE' android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
-          grep -q 'orion_planet_style' android-app/app/src/main/java/com/orion/assistant/OrionDashboardView.kt
+          grep -q 'planetStyle' android-app/app/src/main/java/com/orion/assistant/OrionDashboardView.kt
           grep -q 'actionCard(actionStrip, "DIAGNOSTIC"' android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           ! grep -q 'hudControlButton("■", "ARRÊTER LA VOIX"' android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           ! grep -q 'engineCard.addView(hudControlButton("ⓘ", "DIAGNOSTIC"' android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
