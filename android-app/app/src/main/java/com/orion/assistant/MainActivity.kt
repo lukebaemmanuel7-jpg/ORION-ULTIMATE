@@ -735,7 +735,7 @@ class MainActivity : Activity() {
             }
             networkIconState = iconState
         }
-        systemStatusView?.text = "● SYSTÈME ACTIF"
+        systemStatusView?.text = "● ACTIF"
         systemStatusView?.setTextColor(Color.rgb(91, 242, 159))
         networkStatusView?.text = if (connected) "CONNECTÉ" else "DÉCONNECTÉ"
         networkStatusView?.setTextColor(if (connected) Color.rgb(110, 238, 255) else Color.rgb(255, 166, 135))
