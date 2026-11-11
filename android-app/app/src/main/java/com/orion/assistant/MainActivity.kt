@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Handler
+import android.os.SystemClock
 import android.os.Looper
 import java.text.SimpleDateFormat
 import android.graphics.Typeface
@@ -99,30 +100,115 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Migrate the prototype's invalid default model ID to a current API model.
-        if (prefs.getString("ai_model", null) == "gpt-5.6-terra") {
-            prefs.edit().putString("ai_model", DEFAULT_AI_MODEL).apply()
-        }
-        loadHistory()
-        speech = TextToSpeech(this) { result ->
-            if (result == TextToSpeech.SUCCESS) {
-                val engine = speech
-                val languageResult = engine?.setLanguage(Locale.FRENCH) ?: TextToSpeech.ERROR
-                speechReady = languageResult != TextToSpeech.ERROR &&
-                    languageResult != TextToSpeech.LANG_MISSING_DATA &&
-                    languageResult != TextToSpeech.LANG_NOT_SUPPORTED
-                if (speechReady) {
-                    val queued = pendingSpeech
-                    pendingSpeech = null
-                    if (!queued.isNullOrBlank()) {
-                        engine?.speak(queued.take(3500), TextToSpeech.QUEUE_FLUSH, null, "orion-response")
+
+        // Chaque étape non essentielle est isolée : une préférence ou un historique
+        // endommagé ne doit plus empêcher l'ouverture du tableau de bord.
+        runCatching {
+            if (prefs.getString("ai_model", null) == "gpt-5.6-terra") {
+                prefs.edit().putString("ai_model", DEFAULT_AI_MODEL).apply()
+            }
+        }.onFailure { recordStartupFailure("Migration des paramètres", it) }
+
+        runCatching { loadHistory() }
+            .onFailure { recordStartupFailure("Restauration de l'historique", it) }
+
+        runCatching { buildHome() }
+            .onFailure {
+                recordStartupFailure("Construction du tableau de bord", it)
+                showStartupRecovery(it)
+            }
+
+        // Le moteur vocal est initialisé après l'affichage, jamais avant l'écran d'accueil.
+        initializeSpeechEngine()
+    }
+
+    private fun initializeSpeechEngine() {
+        runCatching {
+            speech = TextToSpeech(this) { result ->
+                runCatching {
+                    if (isFinishing || isDestroyed) return@TextToSpeech
+                    if (result == TextToSpeech.SUCCESS) {
+                        val engine = speech
+                        val languageResult = engine?.setLanguage(Locale.FRENCH) ?: TextToSpeech.ERROR
+                        speechReady = languageResult != TextToSpeech.ERROR &&
+                            languageResult != TextToSpeech.LANG_MISSING_DATA &&
+                            languageResult != TextToSpeech.LANG_NOT_SUPPORTED
+                        if (speechReady) {
+                            val queued = pendingSpeech
+                            pendingSpeech = null
+                            if (!queued.isNullOrBlank()) {
+                                engine?.speak(queued.take(3500), TextToSpeech.QUEUE_FLUSH, null, "orion-response")
+                            }
+                        }
+                    } else {
+                        speechReady = false
                     }
-                }
-            } else {
-                speechReady = false
+                }.onFailure { recordStartupFailure("Initialisation de la synthèse vocale", it) }
+            }
+        }.onFailure {
+            speechReady = false
+            recordStartupFailure("Création du moteur vocal", it)
+        }
+    }
+
+    private fun recordStartupFailure(stage: String, error: Throwable) {
+        val report = buildString {
+            appendLine("ORION ULTIMATE — DIAGNOSTIC DE DÉMARRAGE")
+            appendLine("Étape : $stage")
+            appendLine("Type : ${error.javaClass.name}")
+            appendLine("Message : ${error.message ?: "(aucun message)"}")
+            appendLine()
+            append(error.stackTraceToString())
+        }
+        runCatching {
+            openFileOutput("orion-startup-diagnostic.txt", MODE_PRIVATE).use {
+                it.write(report.toByteArray(Charsets.UTF_8))
             }
         }
-        buildHome()
+        android.util.Log.e("ORION-STARTUP", report, error)
+    }
+
+    private fun showStartupRecovery(error: Throwable) {
+        hudHandler.removeCallbacks(hudClockTick)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(24), dp(24), dp(24), dp(24))
+            setBackgroundColor(Color.rgb(3, 8, 24))
+        }
+        root.addView(TextView(this).apply {
+            text = "ORION — DÉMARRAGE SÉCURISÉ"
+            textSize = 20f
+            setTextColor(Color.rgb(112, 190, 255))
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+        })
+        root.addView(TextView(this).apply {
+            text = "Le tableau de bord n'a pas pu être construit. Le diagnostic a été enregistré dans le stockage privé de l'application."
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(18), 0, dp(14))
+        })
+        root.addView(TextView(this).apply {
+            text = "${error.javaClass.simpleName}: ${error.message ?: "Erreur sans message"}"
+            textSize = 11f
+            setTextColor(Color.rgb(255, 195, 90))
+            gravity = Gravity.CENTER
+        })
+        root.addView(Button(this).apply {
+            text = "COPIER LE DIAGNOSTIC"
+            setOnClickListener {
+                val report = runCatching { openFileInput("orion-startup-diagnostic.txt").bufferedReader().use { it.readText() } }
+                    .getOrDefault("Diagnostic ORION indisponible.")
+                runCatching {
+                    val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Diagnostic ORION", report))
+                    Toast.makeText(this@MainActivity, "Diagnostic copié.", Toast.LENGTH_LONG).show()
+                }
+            }
+        })
+        setContentView(root)
     }
 
     /** Ignore worker callbacks queued after the Activity has been destroyed. */
@@ -423,7 +509,7 @@ class MainActivity : Activity() {
                     b.bottom.toFloat(), radius, radius, glowPaint)
                 canvas.drawRoundRect(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(),
                     b.bottom.toFloat(), radius, radius, linePaint)
-                scheduleSelf(frameTick, 45L)
+                scheduleSelf(frameTick, SystemClock.uptimeMillis() + 45L)
             }
             override fun setAlpha(alpha: Int) { fillPaint.alpha = alpha; linePaint.alpha = alpha; invalidateSelf() }
             override fun setColorFilter(filter: android.graphics.ColorFilter?) { fillPaint.colorFilter = filter; linePaint.colorFilter = filter; invalidateSelf() }
@@ -502,7 +588,7 @@ class MainActivity : Activity() {
                 }
                 paint.alpha = 255
                 paint.style = android.graphics.Paint.Style.FILL
-                scheduleSelf(frame, 110L)
+                scheduleSelf(frame, SystemClock.uptimeMillis() + 110L)
             }
             override fun setAlpha(alpha: Int) { paint.alpha = alpha; invalidateSelf() }
             override fun setColorFilter(filter: android.graphics.ColorFilter?) { paint.colorFilter = filter; invalidateSelf() }
@@ -1546,11 +1632,10 @@ class MainActivity : Activity() {
         // La bibliothèque native est initialisée uniquement si le mode local est demandé.
         // Ne jamais charger le binaire natif pendant le rafraîchissement de l'accueil.
         // Le diagnostic JNI est déclenché seulement dans Paramètres > IA locale ou à la demande.
-        val loaded = localMode && model != null &&
-            runCatching { LlamaCppBridge.shared.isLoaded(model.absolutePath) }.getOrDefault(false)
+        // Ne pas accéder à LlamaCppBridge ici : son chargement natif reste strictement
+        // différé jusqu'à une action explicite dans le module IA locale.
         status.text = when {
             localMode && model == null -> "●  MODE LOCAL — MODÈLE GGUF REQUIS"
-            localMode && loaded -> "●  MOTEUR GGUF ACTIF — MODÈLE CHARGÉ"
             localMode -> "●  MODE LOCAL — INITIALISATION À LA DEMANDE"
             configured -> "●  MOTEUR IA CONFIGURÉ — PRÊT À COMMUNIQUER"
             else -> "●  CŒUR ORION — CONFIGURATION REQUISE"
