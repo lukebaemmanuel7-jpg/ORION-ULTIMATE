@@ -56,6 +56,7 @@ class MainActivity : Activity() {
     private var hudDateText: TextView? = null
     private var hudTimeText: TextView? = null
     private var systemStatusView: TextView? = null
+    private var engineStatusView: TextView? = null
     private var networkStatusView: TextView? = null
     private var networkIconView: OrionIconView? = null
     private var networkIconState: String = ""
@@ -339,7 +340,7 @@ class MainActivity : Activity() {
             prefs.getFloat("orion_orbit_speed", 0.65f),
             prefs.getBoolean("orion_constellations_enabled", true)
         ).apply {
-            contentDescription = "Noyau ORION en arrière-plan. Toucher le trou noir central pour ouvrir les messages."
+            contentDescription = "Planète bleue ORION en arrière-plan. Toucher la planète pour ouvrir les messages."
             isClickable = true
             var reactorGesture = false
             setOnTouchListener { view, event ->
@@ -448,10 +449,14 @@ class MainActivity : Activity() {
         engineHeading.addView(text(if (engineReady) "CONFIGURATION DISPONIBLE" else "CONFIGURATION À TERMINER", 11f,
             if (engineReady) Color.rgb(47, 220, 77) else Color.rgb(255, 195, 90), true))
         engineCard.addView(engineHeading)
-        engineCard.addView(text(if (localMode) (model?.name ?: "Aucun modèle GGUF importé")
+        engineStatusView = text(if (localMode) (model?.name ?: "Aucun modèle GGUF importé")
             else if (engineReady) "Connexion configurée ; disponibilité distante à vérifier lors d'une requête."
             else "Ajoute une clé API dans les réglages ou configure un modèle local.",
-            10f, Color.rgb(207, 232, 255)).apply { setPadding(0, dp(3), 0, 0) })
+            10f, Color.rgb(207, 232, 255)).apply { setPadding(0, dp(3), 0, 0) }
+        engineCard.addView(engineStatusView)
+        engineCard.addView(hudControlButton("ⓘ", "DIAGNOSTIC", "Consulter les erreurs et l'état détaillé du moteur IA") {
+            showEngineDiagnostic()
+        }, LinearLayout.LayoutParams(dp(118), dp(32)).apply { topMargin = dp(7) })
         content.addView(engineCard)
 
         root.addView(pageScroll, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -472,7 +477,7 @@ class MainActivity : Activity() {
         }
         actionCard(actionStrip, "RECHERCHE", "Web / fichiers", "knowledge") { showSearchChoices() }
         actionCard(actionStrip, "TÂCHE", "Liste / nouvelle", "tasks") { showQuickTaskMenu() }
-        actionCard(actionStrip, "GEMINI", "Moteur IA", "gemini") { showAiSettings() }
+        actionCard(actionStrip, "ARRÊT VOCAL", "Couper la voix", "stop") { stopOrionSpeech() }
         actionsPanel.addView(actionStrip, LinearLayout.LayoutParams(-1, dp(58)))
         root.addView(actionsPanel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
         layeredRoot.addView(root, FrameLayout.LayoutParams(-1, -1))
@@ -816,8 +821,10 @@ class MainActivity : Activity() {
             }
             networkIconState = iconState
         }
-        systemStatusView?.text = "● ACTIF"
-        systemStatusView?.setTextColor(Color.rgb(91, 242, 159))
+        val engineOk = isAiEngineConfiguredOrLoaded() &&
+            (prefs.getString("ai_mode", "ONLINE") == "LOCAL" || connected)
+        systemStatusView?.text = if (engineOk) "● IA OK" else "● IA À VÉRIFIER"
+        systemStatusView?.setTextColor(if (engineOk) Color.rgb(91, 242, 159) else Color.rgb(255, 166, 135))
         networkStatusView?.text = if (connected) "CONNECTÉ" else "DÉCONNECTÉ"
         networkStatusView?.setTextColor(if (connected) Color.rgb(110, 238, 255) else Color.rgb(255, 166, 135))
     }
@@ -1812,7 +1819,6 @@ class MainActivity : Activity() {
     }
 
     private fun refreshStatus() {
-        updateConnectionStatus()
         updateNotificationControl()
         val provider = prefs.getString("ai_provider", "GEMINI").orEmpty()
         val configured = (provider.equals("GEMINI", true) ||
@@ -1822,6 +1828,7 @@ class MainActivity : Activity() {
         val model = ggufStore.activeFile()
         val nativeReady = LlamaCppBridge.available
         val loaded = model != null && nativeReady && LlamaCppBridge.shared.isLoaded(model.absolutePath)
+        val ready = (localMode && loaded) || (!localMode && configured)
         status.text = when {
             localMode && !nativeReady -> "●  BIBLIOTHÈQUE GGUF INDISPONIBLE"
             localMode && model == null -> "●  MODÈLE GGUF REQUIS"
@@ -1830,9 +1837,62 @@ class MainActivity : Activity() {
             configured -> "●  MOTEUR IA CONFIGURÉ — PRÊT À COMMUNIQUER"
             else -> "●  CŒUR ORION — CONFIGURATION REQUISE"
         }
-        status.setTextColor(if ((localMode && nativeReady && model != null) || (!localMode && configured)) Color.rgb(80, 240, 170) else Color.rgb(255, 195, 90))
+        status.setTextColor(if (ready) Color.rgb(80, 240, 170) else Color.rgb(255, 195, 90))
+        engineStatusView?.text = when {
+            localMode && !nativeReady -> "Bibliothèque native GGUF indisponible."
+            localMode && model == null -> "Aucun modèle local importé."
+            localMode && loaded -> "Modèle local chargé : ${model?.name}. Mode hors ligne actif."
+            localMode -> "Modèle importé, mais pas encore chargé. Vérifie la mémoire disponible."
+            !configured -> "Fournisseur, modèle ou clé API à configurer."
+            else -> "Fournisseur configuré. Connexion Internet : " + if (isInternetValidated()) "disponible." else "indisponible."
+        }
+        updateConnectionStatus()
     }
 
+    private fun isAiEngineConfiguredOrLoaded(): Boolean {
+        val localMode = prefs.getString("ai_mode", "ONLINE") == "LOCAL"
+        if (localMode) {
+            val model = ggufStore.activeFile() ?: return false
+            return LlamaCppBridge.available && LlamaCppBridge.shared.isLoaded(model.absolutePath)
+        }
+        val provider = prefs.getString("ai_provider", "GEMINI").orEmpty()
+        val endpointReady = provider.equals("GEMINI", true) || !prefs.getString("ai_endpoint", DEFAULT_AI_ENDPOINT).isNullOrBlank()
+        return endpointReady && !prefs.getString("ai_model", DEFAULT_AI_MODEL).isNullOrBlank() && SecretStore.get(this).isNotBlank()
+    }
+
+    private fun isInternetValidated(): Boolean {
+        val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = manager.activeNetwork
+        val caps = network?.let { manager.getNetworkCapabilities(it) }
+        return caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
+
+    private fun recordEngineDiagnostic(stage: String, error: Throwable) {
+        val memory = ActivityManager.MemoryInfo()
+        (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memory)
+        val details = "Date : ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.FRANCE).format(java.util.Date())}\n" +
+            "Étape : $stage\nMode : ${prefs.getString("ai_mode", "ONLINE")}\n" +
+            "Fournisseur : ${prefs.getString("ai_provider", "GEMINI")}\n" +
+            "Modèle : ${prefs.getString("ai_model", DEFAULT_AI_MODEL)}\n" +
+            "Internet validé : ${isInternetValidated()}\nRAM libre : ${memory.availMem / (1024 * 1024)} Mo\n\n" + error.stackTraceToString().take(9000)
+        prefs.edit().putString("orion_last_engine_diagnostic", details).apply()
+    }
+
+    private fun showEngineDiagnostic() {
+        val stored = prefs.getString("orion_last_engine_diagnostic", null)
+        val mode = prefs.getString("ai_mode", "ONLINE")
+        val network = if (isInternetValidated()) "Internet validé" else "Internet non validé"
+        val configured = isAiEngineConfiguredOrLoaded()
+        val current = "ÉTAT ACTUEL\nMoteur : ${if (configured) "configuration présente / modèle chargé" else "non prêt ou non chargé"}\nMode : $mode\nRéseau : $network\nModèle : ${prefs.getString("ai_model", DEFAULT_AI_MODEL)}\n\n"
+        val report = current + (stored ?: "Aucun échec de chargement ou de requête enregistré.")
+        AlertDialog.Builder(this, R.style.OrionDialogTheme).setTitle("DIAGNOSTIC DU MOTEUR IA")
+            .setMessage(report.take(12000))
+            .setPositiveButton("COPIER") { _, _ ->
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Diagnostic ORION", report))
+                Toast.makeText(this, "Diagnostic copié.", Toast.LENGTH_SHORT).show()
+            }.setNegativeButton("FERMER", null).show()
+    }
     private fun loadHistory() {
         synchronized(historyLock) {
             history.clear()
