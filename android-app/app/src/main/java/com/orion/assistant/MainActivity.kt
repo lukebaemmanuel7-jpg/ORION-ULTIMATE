@@ -161,7 +161,36 @@ class MainActivity : Activity() {
             setPadding(dp(8), dp(8), dp(8), dp(8))
             background = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
         }
-        val layeredRoot = FrameLayout(this).apply {
+        var reactorTouchTarget: OrionDashboardView? = null
+        val layeredRoot = object : FrameLayout(this) {
+            private var reactorGesture = false
+            override fun dispatchTouchEvent(event: android.view.MotionEvent): Boolean {
+                val target = reactorTouchTarget
+                if (target != null) {
+                    val origin = IntArray(2)
+                    target.getLocationOnScreen(origin)
+                    val x = event.rawX - origin[0]
+                    val y = event.rawY - origin[1]
+                    when (event.actionMasked) {
+                        android.view.MotionEvent.ACTION_DOWN -> {
+                            reactorGesture = target.isReactorTouch(x, y)
+                            if (reactorGesture) return true
+                        }
+                        android.view.MotionEvent.ACTION_MOVE -> if (reactorGesture) return true
+                        android.view.MotionEvent.ACTION_UP -> if (reactorGesture) {
+                            reactorGesture = false
+                            if (target.isReactorTouch(x, y)) this@MainActivity.showConversationDialog(true)
+                            return true
+                        }
+                        android.view.MotionEvent.ACTION_CANCEL -> if (reactorGesture) {
+                            reactorGesture = false
+                            return true
+                        }
+                    }
+                }
+                return super.dispatchTouchEvent(event)
+            }
+        }.apply {
             setBackground(spaceBackgroundDrawable())
             clipChildren = false
             clipToPadding = false
@@ -302,28 +331,8 @@ class MainActivity : Activity() {
                 }
             }
         }
+        reactorTouchTarget = dashboard
         layeredRoot.addView(dashboard, FrameLayout.LayoutParams(-1, -1))
-        pageScroll.setOnTouchListener { view, event ->
-            val origin = IntArray(2)
-            dashboard.getLocationOnScreen(origin)
-            val localX = event.rawX - origin[0]
-            val localY = event.rawY - origin[1]
-            when (event.actionMasked) {
-                android.view.MotionEvent.ACTION_DOWN -> {
-                    val hit = dashboard.isReactorTouch(localX, localY)
-                    if (hit) view.parent.requestDisallowInterceptTouchEvent(true)
-                    hit
-                }
-                android.view.MotionEvent.ACTION_MOVE -> dashboard.isReactorTouch(localX, localY)
-                android.view.MotionEvent.ACTION_UP -> {
-                    val hit = dashboard.isReactorTouch(localX, localY)
-                    if (hit) showConversationDialog(true)
-                    hit
-                }
-                android.view.MotionEvent.ACTION_CANCEL -> false
-                else -> false
-            }
-        }
         // Espace de respiration : les cartes de bienvenue et d'état sont placées plus bas.
         content.addView(View(this), LinearLayout.LayoutParams(-1, dp(145)))
         // Accueil ORION : déplacé vers la partie basse du tableau de bord.
