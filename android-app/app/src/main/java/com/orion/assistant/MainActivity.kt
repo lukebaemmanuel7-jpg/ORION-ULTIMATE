@@ -56,7 +56,7 @@ class MainActivity : Activity() {
     private val hudClockTick = object : Runnable {
         override fun run() {
             val now = System.currentTimeMillis()
-            hudDateText?.text = SimpleDateFormat("EEE dd MMM yyyy", Locale.FRENCH).format(java.util.Date(now)).uppercase(Locale.FRENCH)
+            hudDateText?.text = SimpleDateFormat("dd MMM yyyy", Locale.FRENCH).format(java.util.Date(now)).uppercase(Locale.FRENCH)
             hudTimeText?.text = SimpleDateFormat("HH:mm:ss", Locale.FRANCE).format(java.util.Date(now))
             updateConnectionStatus()
             hudHandler.postDelayed(this, 1000L)
@@ -165,23 +165,24 @@ class MainActivity : Activity() {
         val pageScroll = ScrollView(this).apply { isFillViewport = false; clipToPadding = false }
         pageScroll.addView(content)
 
-        // Barre supérieure : identité/date à gauche, états réellement centrés, commandes nommées à droite.
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        // Barre supérieure en trois zones : identité à gauche, états centrés exactement,
+        // commandes nommées à droite. Le FrameLayout évite que les boutons décalent le centre.
+        val header = FrameLayout(this).apply {
             setPadding(dp(2), dp(2), dp(2), dp(2))
+            clipChildren = false
+            clipToPadding = false
         }
         val identityColumn = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        identityColumn.addView(BlackHoleLogoView(this), LinearLayout.LayoutParams(dp(29), dp(29)))
+        identityColumn.addView(BlackHoleLogoView(this), LinearLayout.LayoutParams(dp(25), dp(25)))
         val brandText = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(3), 0, dp(1), 0)
+            setPadding(dp(3), 0, 0, 0)
         }
-        brandText.addView(text("ORION", 12.5f, Color.rgb(232, 246, 255), true).apply {
+        brandText.addView(text("ORION", 12.5f, Color.rgb(238, 248, 255), true).apply {
             letterSpacing = .16f
             gravity = Gravity.START
         })
@@ -189,12 +190,18 @@ class MainActivity : Activity() {
             letterSpacing = .10f
             gravity = Gravity.START
         })
-        hudDateText = text("", 8.0f, Color.rgb(153, 236, 218), true).apply { gravity = Gravity.START }
-        hudTimeText = text("", 12.5f, Color.rgb(235, 247, 255), true).apply { gravity = Gravity.START }
+        hudDateText = text("", 8.2f, Color.rgb(153, 236, 218), true).apply {
+            gravity = Gravity.START
+            maxLines = 1
+        }
+        hudTimeText = text("", 14.5f, Color.rgb(245, 250, 255), true).apply {
+            gravity = Gravity.START
+            maxLines = 1
+        }
         brandText.addView(hudDateText)
         brandText.addView(hudTimeText)
         identityColumn.addView(brandText)
-        header.addView(identityColumn, LinearLayout.LayoutParams(0, dp(49), 0.92f))
+        header.addView(identityColumn, FrameLayout.LayoutParams(dp(112), dp(52), Gravity.START or Gravity.CENTER_VERTICAL))
 
         val statusColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -202,7 +209,7 @@ class MainActivity : Activity() {
             setPadding(dp(3), dp(3), dp(3), dp(3))
             background = hudPanel(cardColor, cyan)
         }
-        systemStatusView = text("● SYSTÈME ACTIF", 8.0f, Color.rgb(91, 242, 159), true).apply {
+        systemStatusView = text("● SYSTÈME ACTIF", 7.8f, Color.rgb(91, 242, 159), true).apply {
             gravity = Gravity.CENTER
             maxLines = 1
         }
@@ -222,26 +229,27 @@ class MainActivity : Activity() {
         networkLine.addView(networkLabel)
         statusColumn.addView(systemStatusView)
         statusColumn.addView(networkLine)
-        header.addView(statusColumn, LinearLayout.LayoutParams(0, dp(47), 1.28f).apply {
-            setMargins(dp(3), 0, dp(3), 0)
-        })
+        header.addView(statusColumn, FrameLayout.LayoutParams(dp(92), dp(47), Gravity.CENTER))
 
+        val headerActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         notificationControl = hudControlButton(
             if (prefs.getBoolean("orion_notifications_enabled", true)) "🔔" else "🔕",
-            "ALERTES", "Notifications ORION : activer ou désactiver"
+            "NOTIFICATIONS", "Notifications ORION : activer ou désactiver"
         ) { toggleOrionNotifications() }
-        notificationControl?.textSize = 7.5f
-        header.addView(notificationControl, LinearLayout.LayoutParams(dp(57), dp(47)).apply {
-            leftMargin = dp(1)
+        notificationControl?.textSize = 5.1f
+        headerActions.addView(notificationControl, LinearLayout.LayoutParams(dp(61), dp(47)).apply {
+            rightMargin = dp(2)
         })
         val settingsControl = hudControlButton("⚙", "PARAMÈTRES", "Ouvrir les paramètres et le menu ORION") {
             showSettingsMenu()
         }
-        settingsControl.textSize = 7.0f
-        header.addView(settingsControl, LinearLayout.LayoutParams(dp(61), dp(47)).apply {
-            leftMargin = dp(2)
-        })
-        content.addView(header, LinearLayout.LayoutParams(-1, dp(55)).apply { bottomMargin = dp(5) })
+        settingsControl.textSize = 5.4f
+        headerActions.addView(settingsControl, LinearLayout.LayoutParams(dp(61), dp(47)))
+        header.addView(headerActions, FrameLayout.LayoutParams(dp(124), dp(47), Gravity.END or Gravity.CENTER_VERTICAL))
+        content.addView(header, LinearLayout.LayoutParams(-1, dp(56)).apply { bottomMargin = dp(4) })
         hudHandler.removeCallbacks(hudClockTick)
         hudClockTick.run()
 
@@ -354,7 +362,7 @@ class MainActivity : Activity() {
             setPadding(dp(5), dp(5), dp(5), dp(5))
             background = panel()
         }
-        actionsPanel.addView(text("ACTIONS RAPIDES", 8.5f, cyan, true).apply {
+        actionsPanel.addView(text("ACTIONS RAPIDES", 9.2f, cyan, true).apply {
             setPadding(dp(3), 0, 0, dp(3))
         })
         val actionStrip = LinearLayout(this).apply {
@@ -605,7 +613,7 @@ class MainActivity : Activity() {
 
     private fun updateNotificationControl() {
         notificationControl?.text = if (prefs.getBoolean("orion_notifications_enabled", true))
-            hudControlText("🔔", "ALERTES") else hudControlText("🔕", "ALERTES")
+            hudControlText("🔔", "NOTIFICATIONS") else hudControlText("🔕", "NOTIFICATIONS")
         notificationControl?.setTextColor(if (prefs.getBoolean("orion_notifications_enabled", true)) Color.rgb(130, 230, 178) else Color.rgb(179, 190, 205))
     }
 
