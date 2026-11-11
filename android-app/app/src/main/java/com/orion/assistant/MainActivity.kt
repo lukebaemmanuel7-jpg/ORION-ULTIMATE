@@ -210,8 +210,9 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        networkIconView = OrionIconView(this, "wifi", Color.rgb(91, 220, 255))
-        networkLine.addView(networkIconView,
+        val initialNetworkIcon = OrionIconView(this, "wifi", Color.rgb(91, 220, 255))
+        networkIconView = initialNetworkIcon
+        networkLine.addView(initialNetworkIcon,
             LinearLayout.LayoutParams(dp(19), dp(19)).apply { rightMargin = dp(4) })
         val networkLabel = text("CONNECTÉ", 8.0f, Color.rgb(202, 235, 255), true).apply {
             gravity = Gravity.CENTER
