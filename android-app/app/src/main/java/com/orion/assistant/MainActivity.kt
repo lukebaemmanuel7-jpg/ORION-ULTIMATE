@@ -174,6 +174,17 @@ class MainActivity : Activity() {
             if (bold) typeface = Typeface.DEFAULT_BOLD
         }
 
+    /**
+     * Style commun à tous les champs de saisie : texte saisi et indication en blanc,
+     * avec un accent cyan cohérent avec l'interface ORION.
+     */
+    private fun styleInputField(field: EditText): EditText {
+        field.setTextColor(Color.WHITE)
+        field.setHintTextColor(Color.WHITE)
+        field.backgroundTintList = android.content.res.ColorStateList.valueOf(cyan)
+        return field
+    }
+
     private fun buildHome() {
         val landscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         // Le noyau ORION est désormais une véritable couche d'arrière-plan plein écran.
@@ -853,7 +864,7 @@ class MainActivity : Activity() {
             .setItems(arrayOf("Rechercher sur le Web", "Rechercher dans les fichiers locaux", "Importer un fichier de connaissance")) { _, which ->
                 when (which) {
                     0 -> {
-                        val query = EditText(this).apply { hint = "Que veux-tu rechercher ?" }
+                        val query = styleInputField(EditText(this).apply { hint = "Que veux-tu rechercher ?" })
                         AlertDialog.Builder(this, R.style.OrionDialogTheme).setTitle("RECHERCHE WEB").setView(query)
                             .setPositiveButton("RECHERCHER") { _, _ ->
                                 val q = query.text.toString().trim()
@@ -870,7 +881,7 @@ class MainActivity : Activity() {
     }
 
     private fun showCreateTask() {
-        val title = EditText(this).apply { hint = "Description de la tâche" }
+        val title = styleInputField(EditText(this).apply { hint = "Description de la tâche" })
         AlertDialog.Builder(this, R.style.OrionDialogTheme).setTitle("CRÉER UNE TÂCHE").setView(title)
             .setPositiveButton("ENREGISTRER") { _, _ ->
                 val value = title.text.toString().trim()
@@ -1080,11 +1091,10 @@ class MainActivity : Activity() {
         transcriptScroll.addView(messages)
         shell.addView(transcriptScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         val composer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        input = EditText(this).apply {
+        input = styleInputField(EditText(this).apply {
             hint = if (voice) "Votre message à ORION…" else "Écrire un message…"
-            setTextColor(Color.WHITE); setHintTextColor(Color.WHITE)
             textSize = 14f; maxLines = 3; imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND; background = panel(); setPadding(dp(12), dp(8), dp(12), dp(8))
-        }
+        })
         input.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) { sendMessage(); true } else false
         }
@@ -1664,15 +1674,15 @@ class MainActivity : Activity() {
         }
         box.addView(memoryToggle)
         fun field(hintText: String, value: String, secret: Boolean = false): EditText {
-            return EditText(this).apply {
+            return styleInputField(EditText(this).apply {
                 hint = hintText
                 setText(value)
                 textSize = 14f
                 setTextColor(Color.WHITE)
-                setHintTextColor(Color.LTGRAY)
+                setHintTextColor(Color.WHITE)
                 if (secret) inputType = 129
                 box.addView(this)
-            }
+            })
         }
         val endpoint = field("Adresse HTTPS API compatible OpenAI",
             prefs.getString("ai_endpoint", DEFAULT_AI_ENDPOINT).orEmpty())
