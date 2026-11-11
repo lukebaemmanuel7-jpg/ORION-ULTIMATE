@@ -81,26 +81,16 @@ class MainActivity : Activity() {
     private val thinkingAnimators = mutableListOf<android.animation.Animator>()
     private val ggufStore by lazy { GgufModelStore(this) }
     private val knowledgeBase by lazy { com.orion.assistant.core.LocalKnowledgeBase(this) }
-    // COMMAND_CENTER est le thème initial ; les autres palettes restent sélectionnables et persistantes.
-    private val selectedInterface: String get() = prefs.getString("orion_interface", "COMMAND_CENTER").orEmpty()
-    private val cyan: Int get() = when (selectedInterface) {
-        "REACTOR" -> Color.rgb(56, 232, 208)
-        "STEALTH" -> Color.rgb(255, 184, 77)
-        "MATRIX" -> Color.rgb(91, 255, 143)
+    // Une seule identité visuelle : JARVIS. Les réglages personnels contrôlent son apparence.
+    private val selectedInterface: String get() = "JARVIS"
+    private val cyan: Int get() = when (prefs.getString("orion_accent", "BLUE")) {
+        "CYAN" -> Color.rgb(74, 220, 235)
+        "VIOLET" -> Color.rgb(155, 145, 245)
+        "GREEN" -> Color.rgb(91, 205, 157)
         else -> Color.rgb(112, 190, 255)
     }
-    private val backgroundColor: Int get() = when (selectedInterface) {
-        "REACTOR" -> Color.rgb(3, 17, 22)
-        "STEALTH" -> Color.rgb(19, 13, 8)
-        "MATRIX" -> Color.rgb(3, 17, 10)
-        else -> Color.rgb(3, 8, 24)
-    }
-    private val cardColor: Int get() = when (selectedInterface) {
-        "REACTOR" -> Color.rgb(7, 31, 37)
-        "STEALTH" -> Color.rgb(39, 25, 12)
-        "MATRIX" -> Color.rgb(7, 34, 17)
-        else -> Color.rgb(10, 23, 48)
-    }
+    private val backgroundColor: Int get() = Color.rgb(3, 8, 24)
+    private val cardColor: Int get() = Color.rgb(10, 23, 48)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -280,7 +270,13 @@ class MainActivity : Activity() {
 
         // Le visuel du centre est dessiné derrière toute l'interface, à l'échelle de l'écran.
         // Il conserve sa zone interactive au centre pour ouvrir la conversation ORION.
-        val dashboard = OrionDashboardView(this, selectedInterface).apply {
+        val dashboard = OrionDashboardView(
+            this,
+            selectedInterface,
+            prefs.getFloat("orion_halo_intensity", 0.72f),
+            prefs.getFloat("orion_orbit_speed", 0.65f),
+            prefs.getBoolean("orion_constellations_enabled", true)
+        ).apply {
             contentDescription = "Noyau ORION en arrière-plan. Toucher le trou noir central pour ouvrir les messages."
             isClickable = true
             var reactorGesture = false
@@ -307,7 +303,30 @@ class MainActivity : Activity() {
             }
         }
         layeredRoot.addView(dashboard, FrameLayout.LayoutParams(-1, -1))
-        // Accueil ORION : bienvenue au centre, sous le robot, avec contour asymétrique.
+        pageScroll.setOnTouchListener { view, event ->
+            val origin = IntArray(2)
+            dashboard.getLocationOnScreen(origin)
+            val localX = event.rawX - origin[0]
+            val localY = event.rawY - origin[1]
+            when (event.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> {
+                    val hit = dashboard.isReactorTouch(localX, localY)
+                    if (hit) view.parent.requestDisallowInterceptTouchEvent(true)
+                    hit
+                }
+                android.view.MotionEvent.ACTION_MOVE -> dashboard.isReactorTouch(localX, localY)
+                android.view.MotionEvent.ACTION_UP -> {
+                    val hit = dashboard.isReactorTouch(localX, localY)
+                    if (hit) showConversationDialog(true)
+                    hit
+                }
+                android.view.MotionEvent.ACTION_CANCEL -> false
+                else -> false
+            }
+        }
+        // Espace de respiration : les cartes de bienvenue et d'état sont placées plus bas.
+        content.addView(View(this), LinearLayout.LayoutParams(-1, dp(145)))
+        // Accueil ORION : déplacé vers la partie basse du tableau de bord.
         val welcomePanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -389,8 +408,8 @@ class MainActivity : Activity() {
         // Les actions rapides reprennent exactement le langage visuel du panneau ÉTAT DU SYSTÈME.
         val actionsPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(5), dp(5), dp(5), dp(5))
-            background = panel()
+            setPadding(0, dp(2), 0, 0)
+            background = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
         }
         actionsPanel.addView(text("ACTIONS RAPIDES", 9.2f, cyan, true).apply {
             setPadding(dp(3), 0, 0, dp(3))
@@ -567,7 +586,8 @@ class MainActivity : Activity() {
         val entries = listOf(
             Triple("home", "Accueil", "Revenir au tableau de bord"),
             Triple("knowledge", "Savoirs et connaissances", "Sources, documents et bibliothèque"),
-            Triple("interface", "Thèmes de l'interface", "Couleurs et apparence ORION"),
+            Triple("interface", "Personnaliser l'interface", "Régler les couleurs, halos et constellations"),
+            Triple("voice", "Voix IA", "Choisir et régler la voix d'ORION"),
             Triple("local", "IA locale et modèles GGUF", "Importer et gérer un modèle local"),
             Triple("engine", "Moteur IA et connexion", "Réglages du moteur et du service IA"),
             Triple("wifi", "Wi-Fi et réseau", "État et réglages de connexion"),
@@ -607,12 +627,13 @@ class MainActivity : Activity() {
                     0 -> setContentViewAndReturnHome()
                     1 -> showKnowledgeSettings()
                     2 -> showInterfaceSettings()
-                    3 -> showLocalModelSettings()
-                    4 -> showAiSettings()
-                    5 -> startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
-                    6 -> showTasks()
-                    7 -> toggleOrionNotifications()
-                    8 -> showAbout()
+                    3 -> showVoiceSettings()
+                    4 -> showLocalModelSettings()
+                    5 -> showAiSettings()
+                    6 -> startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
+                    7 -> showTasks()
+                    8 -> toggleOrionNotifications()
+                    9 -> showAbout()
                 }
             }
         }
@@ -1463,22 +1484,59 @@ class MainActivity : Activity() {
     }
 
     private fun showInterfaceSettings() {
-        val modes = arrayOf("COMMAND_CENTER", "REACTOR", "STEALTH", "MATRIX")
-        val choices = arrayOf(
-            "JARVIS COMMAND CENTER — bleu holographique (par défaut)",
-            "RÉACTEUR HOLOGRAPHIQUE — cyan énergétique",
-            "STEALTH TACTICAL HUD — ambre tactique",
-            "MATRIX NEURAL DISPLAY — vert numérique"
-        )
-        val selected = modes.indexOf(selectedInterface).coerceAtLeast(0)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(4), dp(18), dp(4))
+        }
+        box.addView(text("PERSONNALISE TON UNIQUE INTERFACE JARVIS", 10f, cyan, true))
+        val accentPicker = Spinner(this).apply {
+            adapter = android.widget.ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                listOf("Bleu holographique", "Cyan", "Violet", "Vert doux")
+            )
+            setSelection(when (prefs.getString("orion_accent", "BLUE")) {
+                "CYAN" -> 1; "VIOLET" -> 2; "GREEN" -> 3; else -> 0
+            })
+        }
+        box.addView(text("COULEUR PRINCIPALE", 9f, Color.WHITE, true))
+        box.addView(accentPicker)
+        fun slider(label: String, key: String, minValue: Int, maxValue: Int, default: Int): SeekBar {
+            box.addView(text(label, 9f, Color.WHITE, true).apply { setPadding(0, dp(8), 0, 0) })
+            val seek = SeekBar(this).apply {
+                max = maxValue - minValue
+                progress = (prefs.getInt(key, default) - minValue).coerceIn(0, max)
+            }
+            box.addView(seek)
+            return seek
+        }
+        val glow = slider("INTENSITÉ DES HALOS", "orion_halo_percent", 20, 100, 72)
+        val speed = slider("VITESSE DES ORBITES", "orion_orbit_percent", 20, 120, 65)
+        val constellations = CheckBox(this).apply {
+            text = "Afficher les constellations célestes"
+            setTextColor(Color.WHITE)
+            isChecked = prefs.getBoolean("orion_constellations_enabled", true)
+        }
+        box.addView(constellations)
         AlertDialog.Builder(this)
-            .setTitle("CHOISIR L'INTERFACE ORION")
-            .setSingleChoiceItems(choices, selected) { dialog, which ->
-                prefs.edit().putString("orion_interface", modes[which]).apply()
-                dialog.dismiss()
+            .setTitle("PERSONNALISATION JARVIS")
+            .setMessage("Aucun autre modèle d'interface : tous les réglages s'appliquent au tableau de bord Jarvis.")
+            .setView(box)
+            .setPositiveButton("APPLIQUER") { _, _ ->
+                val accent = when (accentPicker.selectedItemPosition) {
+                    1 -> "CYAN"; 2 -> "VIOLET"; 3 -> "GREEN"; else -> "BLUE"
+                }
+                prefs.edit()
+                    .putString("orion_accent", accent)
+                    .putInt("orion_halo_percent", glow.progress + 20)
+                    .putFloat("orion_halo_intensity", (glow.progress + 20) / 100f)
+                    .putInt("orion_orbit_percent", speed.progress + 20)
+                    .putFloat("orion_orbit_speed", (speed.progress + 20) / 100f)
+                    .putBoolean("orion_constellations_enabled", constellations.isChecked)
+                    .apply()
                 recreate()
             }
-            .setNegativeButton("FERMER", null)
+            .setNegativeButton("ANNULER", null)
             .show()
     }
 
