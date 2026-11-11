@@ -340,7 +340,9 @@ class MainActivity : Activity() {
         }
         val model = ggufStore.activeFile()
         val localMode = prefs.getString("ai_mode", "ONLINE") == "LOCAL"
-        val engineReady = if (localMode) model != null && LlamaCppBridge.available && LlamaCppBridge.shared.isLoaded(model.absolutePath)
+        // Le tableau de bord reste indépendant du chargement JNI, même si le mode local
+        // était déjà sélectionné avant la fermeture de l'application.
+        val engineReady = if (localMode) model != null
             else SecretStore.get(this).isNotBlank() && !prefs.getString("ai_endpoint", DEFAULT_AI_ENDPOINT).isNullOrBlank()
         val engineHeading = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         engineHeading.addView(OrionIconView(this, "engine", cyan), LinearLayout.LayoutParams(dp(26), dp(26)).apply { rightMargin = dp(7) })
@@ -1542,18 +1544,18 @@ class MainActivity : Activity() {
         val model = ggufStore.activeFile()
         // Ne charge pas le moteur JNI pendant le démarrage de l'écran principal.
         // La bibliothèque native est initialisée uniquement si le mode local est demandé.
-        val nativeReady = localMode && LlamaCppBridge.available
-        val loaded = localMode && model != null && nativeReady &&
+        // Ne jamais charger le binaire natif pendant le rafraîchissement de l'accueil.
+        // Le diagnostic JNI est déclenché seulement dans Paramètres > IA locale ou à la demande.
+        val loaded = localMode && model != null &&
             runCatching { LlamaCppBridge.shared.isLoaded(model.absolutePath) }.getOrDefault(false)
         status.text = when {
-            localMode && !nativeReady -> "●  BIBLIOTHÈQUE GGUF INDISPONIBLE"
-            localMode && model == null -> "●  MODÈLE GGUF REQUIS"
+            localMode && model == null -> "●  MODE LOCAL — MODÈLE GGUF REQUIS"
             localMode && loaded -> "●  MOTEUR GGUF ACTIF — MODÈLE CHARGÉ"
-            localMode -> "●  MODÈLE GGUF IMPORTÉ — EN ATTENTE DE CHARGEMENT"
+            localMode -> "●  MODE LOCAL — INITIALISATION À LA DEMANDE"
             configured -> "●  MOTEUR IA CONFIGURÉ — PRÊT À COMMUNIQUER"
             else -> "●  CŒUR ORION — CONFIGURATION REQUISE"
         }
-        status.setTextColor(if ((localMode && nativeReady && model != null) || (!localMode && configured)) Color.rgb(80, 240, 170) else Color.rgb(255, 195, 90))
+        status.setTextColor(if ((localMode && model != null) || (!localMode && configured)) Color.rgb(80, 240, 170) else Color.rgb(255, 195, 90))
     }
 
     private fun loadHistory() {
