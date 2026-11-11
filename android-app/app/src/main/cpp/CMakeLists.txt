@@ -17,4 +17,7 @@ FetchContent_MakeAvailable(llama_cpp)
 add_library(orion_llama SHARED native-lib.cpp)
 target_compile_features(orion_llama PRIVATE cxx_std_17)
 target_compile_options(orion_llama PRIVATE -O2 -fvisibility=hidden)
+# Compatibilité Android 15+ avec les appareils à pages mémoire de 16 Kio.
+# Le runtime llama.cpp est statiquement lié dans cette bibliothèque partagée.
+target_link_options(orion_llama PRIVATE "-Wl,-z,max-page-size=16384")
 target_link_libraries(orion_llama PRIVATE llama log android)
