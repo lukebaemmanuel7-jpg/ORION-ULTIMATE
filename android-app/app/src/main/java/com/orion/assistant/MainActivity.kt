@@ -24,6 +24,8 @@ import android.os.Bundle
 import android.os.Build
 import android.provider.Settings
 import android.speech.RecognizerIntent
+import android.speech.RecognitionListener
+import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import com.orion.assistant.core.GgufModelStore
 import com.orion.assistant.core.LlamaCppBridge
@@ -75,6 +77,13 @@ class MainActivity : Activity() {
     }
     private var speech: TextToSpeech? = null
     @Volatile private var speechReady = false
+    private var continuousSpeechRecognizer: SpeechRecognizer? = null
+    private val continuousMicHandler = Handler(Looper.getMainLooper())
+    @Volatile private var continuousMicEnabled = false
+    private var activityResumed = false
+    private var continuousListeningActive = false
+    private var continuousStopCommandHandled = false
+    private var stopSpeechButton: Button? = null
     private val pendingSpeechQueue = java.util.ArrayDeque<String>()
     private var speechUtteranceSequence = 0L
     private var requestInProgress = false
@@ -1030,6 +1039,12 @@ class MainActivity : Activity() {
         val titleRow = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         val title = text(if (voice) "ORION • CONVERSATION VOCALE" else "ORION • MESSAGES", 15f, cyan, true)
         titleRow.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
+        stopSpeechButton = Button(this).apply {
+            text = "■ STOP"; isAllCaps = false; setTextColor(Color.WHITE); background = panel(Color.rgb(115, 35, 45), Color.rgb(255, 115, 125))
+            contentDescription = "Interrompre immédiatement la voix d'ORION"
+            setOnClickListener { stopOrionSpeech() }
+        }
+        titleRow.addView(stopSpeechButton, LinearLayout.LayoutParams(dp(76), dp(42)).apply { rightMargin = dp(5) })
         val close = Button(this).apply {
             text = "✕"; isAllCaps = false; setTextColor(Color.WHITE); background = panel()
             setOnClickListener { dialog.dismiss() }
@@ -1607,6 +1622,13 @@ class MainActivity : Activity() {
             isChecked = prefs.getBoolean("voice_read_aloud", true)
         }
         box.addView(voiceToggle)
+        val continuousMicToggle = CheckBox(this).apply {
+            text = "Garder le microphone actif pendant qu'ORION est ouvert (activation manuelle)"
+            setTextColor(Color.WHITE)
+            isChecked = prefs.getBoolean("orion_continuous_mic_enabled", false)
+        }
+        box.addView(continuousMicToggle)
+        box.addView(text("Le micro continu est désactivé par défaut. Il fonctionne uniquement lorsque l'application est au premier plan. Tu peux dire « stop », « tais-toi » ou « silence » pour interrompre la voix. Le bouton STOP reste toujours disponible pendant une conversation.", 10f, Color.LTGRAY))
         val voiceSettingsButton = Button(this).apply {
             text = "PERSONNALISER LA VOIX D’ORION"
             setOnClickListener { showVoiceSettings() }
@@ -1650,7 +1672,11 @@ class MainActivity : Activity() {
                     .putString("ai_model", model.text.toString().trim())
                     .remove("ai_key").apply()
                 memoryPolicy.setEnabled(memoryToggle.isChecked)
-                prefs.edit().putBoolean("voice_read_aloud", voiceToggle.isChecked).apply()
+                prefs.edit()
+                    .putBoolean("voice_read_aloud", voiceToggle.isChecked)
+                    .putBoolean("orion_continuous_mic_enabled", continuousMicToggle.isChecked)
+                    .apply()
+                setContinuousMicEnabled(continuousMicToggle.isChecked)
                 refreshStatus()
                 Toast.makeText(this, "Configuration enregistrée", Toast.LENGTH_SHORT).show()
             }
@@ -1863,6 +1889,118 @@ class MainActivity : Activity() {
         speakOrion(message)
     }
 
+    /** Coupe la synthèse vocale et vide aussi les segments qui attendaient le moteur TTS. */
+    private fun stopOrionSpeech() {
+        pendingSpeechQueue.clear()
+        runCatching { speech?.stop() }
+        Toast.makeText(this, "Voix d'ORION interrompue.", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun setContinuousMicEnabled(enabled: Boolean) {
+        continuousMicEnabled = enabled
+        if (!enabled) {
+            continuousMicHandler.removeCallbacksAndMessages(null)
+            continuousListeningActive = false
+            runCatching { continuousSpeechRecognizer?.cancel() }
+            runCatching { continuousSpeechRecognizer?.destroy() }
+            continuousSpeechRecognizer = null
+            continuousStopCommandHandled = false
+            Toast.makeText(this, "Micro continu désactivé.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQUEST_RECORD_AUDIO_PERMISSION)
+            return
+        }
+        if (activityResumed) startContinuousMicListening()
+        Toast.makeText(this, "Micro continu activé tant qu'ORION reste au premier plan.", Toast.LENGTH_LONG).show()
+    }
+
+    private fun startContinuousMicListening() {
+        if (!continuousMicEnabled || !activityResumed || isFinishing || isDestroyed || continuousListeningActive) return
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), REQUEST_RECORD_AUDIO_PERMISSION)
+            return
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            continuousMicEnabled = false
+            prefs.edit().putBoolean("orion_continuous_mic_enabled", false).apply()
+            Toast.makeText(this, "Aucun service de reconnaissance vocale n'est disponible.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val recognizer = continuousSpeechRecognizer ?: SpeechRecognizer.createSpeechRecognizer(this).also {
+            continuousSpeechRecognizer = it
+            it.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) { }
+                override fun onBeginningOfSpeech() { }
+                override fun onRmsChanged(rmsdB: Float) { }
+                override fun onBufferReceived(buffer: ByteArray?) { }
+                override fun onEndOfSpeech() { }
+                override fun onError(error: Int) {
+                    continuousListeningActive = false
+                    scheduleContinuousMicRestart()
+                }
+                override fun onResults(results: Bundle?) {
+                    continuousListeningActive = false
+                    val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                    if (spoken.isNotBlank() && !continuousStopCommandHandled) handleContinuousVoiceCommand(spoken)
+                    continuousStopCommandHandled = false
+                    scheduleContinuousMicRestart()
+                }
+                override fun onPartialResults(partialResults: Bundle?) {
+                    val partial = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                    if (partial.isNotBlank() && isVoiceStopCommand(partial)) {
+                        continuousStopCommandHandled = true
+                        stopOrionSpeech()
+                    }
+                }
+                override fun onEvent(eventType: Int, params: Bundle?) { }
+            })
+        }
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
+        try {
+            continuousListeningActive = true
+            recognizer.startListening(intent)
+        } catch (_: Exception) {
+            continuousListeningActive = false
+            scheduleContinuousMicRestart()
+        }
+    }
+
+    private fun scheduleContinuousMicRestart() {
+        continuousMicHandler.removeCallbacksAndMessages(null)
+        if (!continuousMicEnabled) return
+        continuousMicHandler.postDelayed({
+            if (continuousMicEnabled && activityResumed) startContinuousMicListening()
+        }, 650L)
+    }
+
+    private fun isVoiceStopCommand(value: String): Boolean {
+        val normalized = normalizeMemoryCommand(value)
+        return normalized in setOf("stop", "arrete", "tais toi", "silence", "interromps", "coupe la voix", "arrete de parler") ||
+            normalized.startsWith("orion stop") || normalized.startsWith("orion tais toi")
+    }
+
+    private fun handleContinuousVoiceCommand(value: String) {
+        if (isVoiceStopCommand(value)) {
+            stopOrionSpeech()
+            return
+        }
+        dispatchUi {
+            if (conversationDialog == null) showConversationDialog(false)
+            if (::input.isInitialized) {
+                input.setText(value)
+                input.setSelection(input.text.length)
+                sendMessage()
+            }
+        }
+    }
+
     private fun showVoiceSettings() {
         val engine = speech
         if (!speechReady || engine == null) {
@@ -1937,9 +2075,11 @@ class MainActivity : Activity() {
         when (requestCode) {
             REQUEST_RECORD_AUDIO_PERMISSION -> {
                 if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-                    startVoiceInput()
+                    if (continuousMicEnabled) startContinuousMicListening() else startVoiceInput()
                 } else {
-                    Toast.makeText(this, "Autorise le microphone pour dicter un message à ORION.", Toast.LENGTH_LONG).show()
+                    continuousMicEnabled = false
+                    prefs.edit().putBoolean("orion_continuous_mic_enabled", false).apply()
+                    Toast.makeText(this, "Autorisation du microphone refusée. Le mode micro continu reste désactivé.", Toast.LENGTH_LONG).show()
                 }
             }
             REQUEST_POST_NOTIFICATIONS -> {
@@ -1978,8 +2118,26 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        activityResumed = true
+        if (continuousMicEnabled) startContinuousMicListening()
+    }
+
+    override fun onPause() {
+        activityResumed = false
+        continuousMicHandler.removeCallbacksAndMessages(null)
+        continuousListeningActive = false
+        runCatching { continuousSpeechRecognizer?.cancel() }
+        super.onPause()
+    }
+
     override fun onDestroy() {
         hudHandler.removeCallbacks(hudClockTick)
+        continuousMicEnabled = false
+        continuousMicHandler.removeCallbacksAndMessages(null)
+        runCatching { continuousSpeechRecognizer?.destroy() }
+        continuousSpeechRecognizer = null
         worker.shutdownNow()
         speechReady = false
         pendingSpeechQueue.clear()
