@@ -1385,6 +1385,9 @@ class MainActivity : Activity() {
                     addBubbleProgressively("ORION • DIAGNOSTIC", "Traitement interrompu : $error")
                     status.text = "●  ÉCHEC DU MOTEUR — VOIR LE DIAGNOSTIC"
                     status.setTextColor(Color.rgb(255, 120, 100))
+                    engineStatusView?.text = "Dernière tentative échouée. Ouvre DIAGNOSTIC pour consulter le rapport."
+                    engineStatusView?.setTextColor(Color.rgb(255, 145, 120))
+                    updateConnectionStatus()
                 }
             } finally {
                 dispatchUi { requestInProgress = false }
@@ -1577,6 +1580,9 @@ class MainActivity : Activity() {
             } catch (e: Exception) {
                 dispatchUi {
                     status.text = "●  MOTEUR LOCAL INDISPONIBLE"
+                    engineStatusView?.text = "Échec du chargement local. Ouvre DIAGNOSTIC pour voir le détail."
+                    engineStatusView?.setTextColor(Color.rgb(255, 145, 120))
+                    updateConnectionStatus()
                     Toast.makeText(this, e.message ?: "Erreur de chargement.", Toast.LENGTH_LONG).show()
                 }
             }
