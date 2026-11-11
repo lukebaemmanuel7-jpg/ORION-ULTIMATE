@@ -3,6 +3,11 @@ package com.orion.assistant
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.ActivityManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.pm.PackageManager
 import android.app.Dialog
 import android.content.Context
 import android.content.Intent
@@ -103,6 +108,7 @@ class MainActivity : Activity() {
         if (prefs.getString("ai_model", null) == "gpt-5.6-terra") {
             prefs.edit().putString("ai_model", DEFAULT_AI_MODEL).apply()
         }
+        ensureNotificationChannel()
         loadHistory()
         speech = TextToSpeech(this) { result ->
             if (result == TextToSpeech.SUCCESS) {
@@ -619,10 +625,58 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun ensureNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                ORION_NOTIFICATION_CHANNEL,
+                "Notifications ORION",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Alertes locales liées au moteur et aux tâches ORION."
+            }
+            (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+                .createNotificationChannel(channel)
+        }
+    }
+
+    private fun hasNotificationPermission(): Boolean =
+        Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    private fun postOrionNotification(title: String, message: String) {
+        if (!prefs.getBoolean("orion_notifications_enabled", true) || !hasNotificationPermission()) return
+        val openApp = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val pending = PendingIntent.getActivity(
+            this, ORION_NOTIFICATION_ID, openApp,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = Notification.Builder(this, ORION_NOTIFICATION_CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(title)
+            .setContentText(message)
+            .setContentIntent(pending)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .build()
+        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+            .notify(ORION_NOTIFICATION_ID, notification)
+    }
+
     private fun toggleOrionNotifications() {
+        // Android 13+ exige un accord runtime avant le premier envoi.
+        if (!hasNotificationPermission()) {
+            requestPermissions(
+                arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),
+                REQUEST_POST_NOTIFICATIONS
+            )
+            return
+        }
         val enabled = !prefs.getBoolean("orion_notifications_enabled", true)
         prefs.edit().putBoolean("orion_notifications_enabled", enabled).apply()
         updateNotificationControl()
+        if (enabled) postOrionNotification("Notifications ORION activées", "Les alertes locales sont maintenant autorisées.")
         Toast.makeText(this, if (enabled) "Notifications ORION activées." else "Notifications ORION désactivées.", Toast.LENGTH_SHORT).show()
     }
 
@@ -1335,6 +1389,7 @@ class MainActivity : Activity() {
                         .setNegativeButton("PLUS TARD", null)
                         .show()
                     status.text = "●  MODÈLE GGUF IMPORTÉ"
+                    postOrionNotification("Modèle GGUF importé", "${file.name} est prêt à être activé.")
                 }
             } catch (e: Exception) {
                 dispatchUi {
@@ -1366,6 +1421,7 @@ class MainActivity : Activity() {
                 ensureLocalModelLoaded(modelFile)
                 dispatchUi {
                     status.text = "●  MOTEUR GGUF LOCAL ACTIF"
+                    postOrionNotification("Moteur local ORION prêt", "Le modèle GGUF est chargé et peut répondre hors ligne.")
                     Toast.makeText(this, "Moteur local prêt.", Toast.LENGTH_LONG).show()
                 }
             } catch (e: Exception) {
@@ -1402,7 +1458,7 @@ class MainActivity : Activity() {
         val voiceToggle = CheckBox(this).apply {
             text = "Lire les réponses à voix haute"
             setTextColor(Color.WHITE)
-            isChecked = prefs.getBoolean("voice_read_aloud", false)
+            isChecked = prefs.getBoolean("voice_read_aloud", true)
         }
         box.addView(voiceToggle)
         val memoryToggle = CheckBox(this).apply {
@@ -1569,6 +1625,13 @@ class MainActivity : Activity() {
     }
 
     private fun startVoiceInput() {
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(
+                arrayOf(android.Manifest.permission.RECORD_AUDIO),
+                REQUEST_RECORD_AUDIO_PERMISSION
+            )
+            return
+        }
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
@@ -1582,7 +1645,7 @@ class MainActivity : Activity() {
     }
 
     private fun speakIfEnabled(message: String) {
-        if (!prefs.getBoolean("voice_read_aloud", false)) return
+        if (!prefs.getBoolean("voice_read_aloud", true)) return
         val spoken = message.take(3500)
         if (!speechReady || speech == null) {
             pendingSpeech = spoken
@@ -1591,6 +1654,33 @@ class MainActivity : Activity() {
         val result = speech?.speak(spoken, TextToSpeech.QUEUE_FLUSH, null, "orion-response")
         if (result == TextToSpeech.ERROR) {
             Toast.makeText(this, "Lecture vocale indisponible. Vérifie le moteur vocal français d'Android.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        when (requestCode) {
+            REQUEST_RECORD_AUDIO_PERMISSION -> {
+                if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                    startVoiceInput()
+                } else {
+                    Toast.makeText(this, "Autorise le microphone pour dicter un message à ORION.", Toast.LENGTH_LONG).show()
+                }
+            }
+            REQUEST_POST_NOTIFICATIONS -> {
+                val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+                prefs.edit().putBoolean("orion_notifications_enabled", granted).apply()
+                updateNotificationControl()
+                if (granted) {
+                    postOrionNotification("Notifications ORION activées", "Les alertes locales sont maintenant autorisées.")
+                } else {
+                    Toast.makeText(this, "Autorisation de notification refusée par Android.", Toast.LENGTH_LONG).show()
+                }
+            }
         }
     }
 
@@ -1639,5 +1729,9 @@ class MainActivity : Activity() {
         private const val REQUEST_VOICE_INPUT = 4107
         private const val REQUEST_GGUF_IMPORT = 4108
         private const val REQUEST_KNOWLEDGE_IMPORT = 4109
+        private const val REQUEST_RECORD_AUDIO_PERMISSION = 4110
+        private const val REQUEST_POST_NOTIFICATIONS = 4111
+        private const val ORION_NOTIFICATION_CHANNEL = "orion_alerts"
+        private const val ORION_NOTIFICATION_ID = 8101
     }
 }
