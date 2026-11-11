@@ -92,16 +92,35 @@ class MainActivity : Activity() {
     private val thinkingAnimators = mutableListOf<android.animation.Animator>()
     private val ggufStore by lazy { GgufModelStore(this) }
     private val knowledgeBase by lazy { com.orion.assistant.core.LocalKnowledgeBase(this) }
-    // Une seule identité visuelle : JARVIS. Les réglages personnels contrôlent son apparence.
-    private val selectedInterface: String get() = "JARVIS"
-    private val cyan: Int get() = when (prefs.getString("orion_accent", "BLUE")) {
-        "CYAN" -> Color.rgb(74, 220, 235)
-        "VIOLET" -> Color.rgb(155, 145, 245)
-        "GREEN" -> Color.rgb(91, 205, 157)
-        else -> Color.rgb(112, 190, 255)
+    // JARVIS reste le profil par défaut ; les autres profils sont persistants.
+    private val selectedInterface: String get() = prefs.getString("orion_interface_mode", "JARVIS") ?: "JARVIS"
+    private val cyan: Int get() {
+        val accent = prefs.getString("orion_accent", "BLUE")
+        if (accent != "BLUE") return when (accent) {
+            "CYAN" -> Color.rgb(74, 220, 235)
+            "VIOLET" -> Color.rgb(155, 145, 245)
+            "GREEN" -> Color.rgb(91, 205, 157)
+            else -> Color.rgb(112, 190, 255)
+        }
+        return when (selectedInterface) {
+            "NEO_DARK" -> Color.rgb(91, 224, 164)
+            "SATELLITE" -> Color.rgb(255, 190, 92)
+            "LIGHT_STARK" -> Color.rgb(42, 105, 190)
+            else -> Color.rgb(112, 190, 255)
+        }
     }
-    private val backgroundColor: Int get() = Color.rgb(3, 8, 24)
-    private val cardColor: Int get() = Color.rgb(10, 23, 48)
+    private val backgroundColor: Int get() = when (selectedInterface) {
+        "NEO_DARK" -> Color.rgb(7, 10, 15)
+        "SATELLITE" -> Color.rgb(13, 17, 29)
+        "LIGHT_STARK" -> Color.rgb(231, 238, 247)
+        else -> Color.rgb(3, 8, 24)
+    }
+    private val cardColor: Int get() = when (selectedInterface) {
+        "NEO_DARK" -> Color.rgb(17, 25, 29)
+        "SATELLITE" -> Color.rgb(29, 30, 36)
+        "LIGHT_STARK" -> Color.rgb(250, 252, 255)
+        else -> Color.rgb(10, 23, 48)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -161,7 +180,7 @@ class MainActivity : Activity() {
         buildHome()
         OrionApplication.setStage(this, "Accueil affiché")
         // Accueil vocal de session : indépendant de la disponibilité du moteur IA.
-        speakOrion("Bienvenue Emmanuel, la session est entièrement ouverte. Je suis prêt. On débute par où ?")
+        speakOrion(sessionGreeting())
     }
 
     /** Ignore worker callbacks queued after the Activity has been destroyed. */
@@ -169,6 +188,22 @@ class MainActivity : Activity() {
         runOnUiThread {
             if (!isFinishing && !isDestroyed) action()
         }
+    }
+
+    private fun sessionGreeting(): String {
+        val greetings = listOf(
+            "Bonjour, Emmanu. ORION est opérationnel et prêt à vous assister. Que souhaitez-vous accomplir aujourd'hui ?",
+            "Bonjour, chef. Initialisation terminée. Tous les systèmes conversationnels sont disponibles. Je vous écoute.",
+            "Bienvenue, monsieur. ORION est à votre disposition. Quelle mission souhaitez-vous me confier ?",
+            "Ah, Emmanu, vous voilà enfin. Je commençais presque à croire que vous aviez trouvé un moyen de vous débrouiller sans moi. Que puis-je faire pour vous ?",
+            "Chef, une nouvelle journée apporte de nouvelles possibilités. J'ai quelques pistes à vous proposer. Par quoi souhaitez-vous commencer ?",
+            "Interface activée. Protocoles conversationnels initialisés. Intelligence ORION en ligne. En attente de vos instructions, Emmanu.",
+            "Emmanu, j'ai besoin de votre attention. Une situation nécessite une analyse immédiate. Voici les informations disponibles.",
+            "Alors, chef, que prépare-t-on aujourd'hui ? J'espère que cette fois, votre ambition a prévu un budget pour les imprévus.",
+            "Excellent travail, Emmanu. Le résultat est à la hauteur de vos efforts. Je recommande de poursuivre dans cette direction.",
+            "Très bien, chef. Je reste disponible lorsque vous souhaiterez reprendre nos activités. À bientôt, Emmanu."
+        )
+        return greetings[prefs.getInt("orion_greeting_index", 0).coerceIn(greetings.indices)]
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
@@ -551,7 +586,12 @@ class MainActivity : Activity() {
                 paint.style = android.graphics.Paint.Style.FILL
                 paint.shader = android.graphics.RadialGradient(
                     b.width() * .48f, b.height() * .38f, maxOf(b.width(), b.height()) * .88f,
-                    intArrayOf(Color.rgb(9, 27, 61), Color.rgb(4, 12, 32), Color.rgb(1, 4, 15)),
+                    when (selectedInterface) {
+                        "NEO_DARK" -> intArrayOf(Color.rgb(20, 38, 34), Color.rgb(7, 13, 16), Color.rgb(2, 5, 8))
+                        "SATELLITE" -> intArrayOf(Color.rgb(58, 43, 23), Color.rgb(18, 22, 32), Color.rgb(5, 8, 16))
+                        "LIGHT_STARK" -> intArrayOf(Color.rgb(232, 241, 252), Color.rgb(205, 220, 239), Color.rgb(170, 192, 220))
+                        else -> intArrayOf(Color.rgb(9, 27, 61), Color.rgb(4, 12, 32), Color.rgb(1, 4, 15))
+                    },
                     null, android.graphics.Shader.TileMode.CLAMP
                 )
                 canvas.drawRect(b, paint)
@@ -1586,7 +1626,23 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(4), dp(18), dp(4))
         }
-        box.addView(text("PERSONNALISE TON UNIQUE INTERFACE JARVIS", 10f, cyan, true))
+        box.addView(text("PROFIL D'INTERFACE", 10f, cyan, true))
+        val modePicker = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("HUD TACTIQUE / JARVIS", "NEO DARK", "CONSOLE SATELLITE", "LIGHT STARK"))
+            setSelection(when (selectedInterface) {
+                "NEO_DARK" -> 1; "SATELLITE" -> 2; "LIGHT_STARK" -> 3; else -> 0
+            })
+        }
+        box.addView(modePicker)
+        box.addView(text("MESSAGE D'ACCUEIL", 9f, Color.WHITE, true).apply { setPadding(0, dp(8), 0, 0) })
+        val greetingPicker = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("Classique", "Réveil", "Professionnel", "Humoristique", "Stratégique",
+                    "Futuriste", "Urgence", "Détendu", "Félicitations", "Prise de congé"))
+            setSelection(prefs.getInt("orion_greeting_index", 0).coerceIn(0, 9))
+        }
+        box.addView(greetingPicker)
         val accentPicker = Spinner(this).apply {
             adapter = android.widget.ArrayAdapter(
                 this@MainActivity,
@@ -1638,6 +1694,9 @@ class MainActivity : Activity() {
             .setMessage("Personnalise le tableau de bord Jarvis et la planète centrale : palette de la planète, taille, atmosphère, halos et vitesse des orbites.")
             .setView(box)
             .setPositiveButton("APPLIQUER") { _, _ ->
+                val interfaceMode = when (modePicker.selectedItemPosition) {
+                    1 -> "NEO_DARK"; 2 -> "SATELLITE"; 3 -> "LIGHT_STARK"; else -> "JARVIS"
+                }
                 val accent = when (accentPicker.selectedItemPosition) {
                     1 -> "CYAN"; 2 -> "VIOLET"; 3 -> "GREEN"; else -> "BLUE"
                 }
@@ -1645,6 +1704,8 @@ class MainActivity : Activity() {
                     1 -> "CYAN"; 2 -> "VIOLET"; 3 -> "EMERALD"; else -> "OCEAN"
                 }
                 prefs.edit()
+                    .putString("orion_interface_mode", interfaceMode)
+                    .putInt("orion_greeting_index", greetingPicker.selectedItemPosition)
                     .putString("orion_accent", accent)
                     .putString("orion_planet_style", planetStyle)
                     .putInt("orion_planet_scale_percent", planetScale.progress + 80)

@@ -38,8 +38,16 @@ class OrionDashboardView(
     private val blue = palette[1]
     private val violet = 0xFF8580C8.toInt()
     private val green = 0xFF55A88F.toInt()
-    private val aurora = intArrayOf(palette[1], palette[0], 0xFF7778C2.toInt(),
-        0xFF8580C8.toInt(), 0xFF55A88F.toInt(), 0xFF367E83.toInt())
+    private val aurora = when (interfaceMode) {
+        "NEO_DARK" -> intArrayOf(0xFF55D69B.toInt(), 0xFF9DE8C4.toInt(), 0xFF4B8F79.toInt(),
+            0xFF9A7AE0.toInt(), 0xFF58C7B1.toInt(), 0xFF246B59.toInt())
+        "SATELLITE" -> intArrayOf(0xFFFFC66E.toInt(), 0xFFFFE0A3.toInt(), 0xFF8BAFCB.toInt(),
+            0xFFD18B45.toInt(), 0xFF67C9D8.toInt(), 0xFF6F819D.toInt())
+        "LIGHT_STARK" -> intArrayOf(0xFF2A69BE.toInt(), 0xFF70A7E8.toInt(), 0xFFB7D4F4.toInt(),
+            0xFF426DA6.toInt(), 0xFF8AB8E8.toInt(), 0xFF315A91.toInt())
+        else -> intArrayOf(palette[1], palette[0], 0xFF7778C2.toInt(),
+            0xFF8580C8.toInt(), 0xFF55A88F.toInt(), 0xFF367E83.toInt())
+    }
     private val startNanos = System.nanoTime()
 
     /** La surface de la planète centrale déclenche la conversation vocale. */
