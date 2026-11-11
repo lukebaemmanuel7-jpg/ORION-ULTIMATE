@@ -22,20 +22,20 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         "REACTOR" -> 0xFF38E8D0.toInt()
         "STEALTH" -> 0xFFFFB84D.toInt()
         "MATRIX" -> 0xFF5BFF8F.toInt()
-        else -> 0xFF55DFFF.toInt()
+        else -> 0xFF79BFFF.toInt()
     }
     private val blue = when (interfaceMode) {
         "REACTOR" -> 0xFF168F9B.toInt()
         "STEALTH" -> 0xFF9B5B22.toInt()
         "MATRIX" -> 0xFF168A43.toInt()
-        else -> 0xFF2878D8.toInt()
+        else -> 0xFF245FAF.toInt()
     }
     private val white = 0xFFEAFBFF.toInt()
     private val panel = when (interfaceMode) {
         "STEALTH" -> 0xFF21170D.toInt()
         "MATRIX" -> 0xFF071C10.toInt()
         "REACTOR" -> 0xFF071F25.toInt()
-        else -> 0xFF07182B.toInt()
+        else -> 0xFF09172D.toInt()
     }
     private val bounds = RectF()
 
@@ -50,7 +50,7 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
 
         // Fond épuré : aucune grille ni petits carreaux autour du robot.
         p.shader = RadialGradient(w * .5f, h * .48f, min(w, h) * .62f,
-            intArrayOf(0x242A8FCB, 0x100A4778, 0x00000000), null, Shader.TileMode.CLAMP)
+            intArrayOf(0x302A8FCB, 0x181A5E9A, 0x101B2548, 0x00000000), null, Shader.TileMode.CLAMP)
         canvas.drawRect(0f, 0f, w, h, p)
         p.shader = null
 
@@ -68,7 +68,7 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         // Armure Iron Man uniquement : silhouette plus grande, sans étiquettes
         // ni petits noms autour du personnage.
         p.shader = RadialGradient(cx, cy + radius * .12f, radius * 2.05f,
-            intArrayOf(0x5532BFFF, 0x24208DDF, 0x00000000), null, Shader.TileMode.CLAMP)
+            intArrayOf(0x5532BFFF, 0x302B76C8, 0x201B4A86, 0x00000000), null, Shader.TileMode.CLAMP)
         p.style = Paint.Style.FILL
         canvas.drawCircle(cx, cy, radius * 2.05f, p)
         p.shader = null
@@ -109,10 +109,12 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         val shadow = 0xFF031023.toInt()
         val deepBlue = 0xFF092B56.toInt()
         val armor = 0xFF176FCB.toInt()
-        val armorLight = 0xFF59B5FF.toInt()
-        val silver = 0xFFBFEAFF.toInt()
-        val highlight = 0xFFF3FCFF.toInt()
-        val cyanGlow = 0xFF13C4FF.toInt()
+        val armorLight = 0xFF83C9FF.toInt()
+        val silver = 0xFFD5D9FF.toInt()
+        val highlight = 0xFFF3F8FF.toInt()
+        val cyanGlow = 0xFF42C7F4.toInt()
+        val paleViolet = 0xFFB9B9F4.toInt()
+        val softGreen = 0xFF5DD5AD.toInt()
 
         // Épaules et bras : grandes coques lisses, avec arêtes lumineuses.
         shape(floatArrayOf(-1.18f,.38f,-1.08f,.05f,-.82f,-.04f,-.56f,.12f,-.48f,.48f,-.68f,1.18f,-1.04f,1.10f), shadow, true, 4f)
@@ -123,6 +125,8 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         shape(floatArrayOf(1.01f,.20f,.82f,.08f,.66f,.22f,.72f,.47f,.90f,.60f), armorLight)
         line(-.96f,.18f,-.76f,.24f,highlight,3f)
         line(.96f,.18f,.76f,.24f,highlight,3f)
+        line(-.78f,.31f,-.68f,.42f,paleViolet,1.4f)
+        line(.78f,.31f,.68f,.42f,paleViolet,1.4f)
         line(-.77f,.58f,-.67f,.84f,deepBlue,5f)
         line(.77f,.58f,.67f,.84f,deepBlue,5f)
 
@@ -203,7 +207,11 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         for (i in 0 until 4) {
             val angleDeg = tick + i*90f
             val angle = Math.toRadians(angleDeg.toDouble())
-            p.color = 0xEE62DFFF.toInt()
+            p.color = when (i) {
+                1 -> paleViolet
+                3 -> softGreen
+                else -> 0xEE62DFFF.toInt()
+            }
             canvas.drawArc(orbitBounds, angleDeg-13f, 26f, false, p)
             p.style = Paint.Style.FILL
             p.color = highlight
