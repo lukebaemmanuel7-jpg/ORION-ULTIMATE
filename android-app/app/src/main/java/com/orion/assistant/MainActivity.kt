@@ -222,77 +222,17 @@ class MainActivity : Activity() {
         hudHandler.removeCallbacks(hudClockTick)
         hudClockTick.run()
 
-        // Composition centrale : navigation à gauche, armure ORION agrandie au centre,
-        // actions rapides empilées à droite.
+        // Zone centrale : le robot occupe toute la largeur disponible.
         val commandRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-
-        val navPanel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            setPadding(dp(3), dp(5), dp(3), dp(5))
-            background = panel(cardColor, Color.argb(205, Color.red(cyan), Color.green(cyan), Color.blue(cyan)), 16f)
-        }
-        navPanel.addView(text("MENU", 8f, cyan, true).apply {
             gravity = Gravity.CENTER
-            setPadding(0, dp(2), 0, dp(4))
-        })
-        val navScroll = ScrollView(this).apply {
-            isVerticalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
         }
-        val nav = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        quickButton(nav, "ACCUEIL") { pageScroll.smoothScrollTo(0, 0) }
-        quickButton(nav, "MESSAGES") { showConversationDialog(false) }
-        quickButton(nav, "MÉMOIRE") { showMemory() }
-        quickButton(nav, "SAVOIRS") { showKnowledgeSettings() }
-        quickButton(nav, "THÈMES") { showInterfaceSettings() }
-        quickButton(nav, "RÉGLAGES") { showAiSettings() }
-        quickButton(nav, "APPEL") { runCatching { startActivity(Intent(Intent.ACTION_DIAL)) } }
-        quickButton(nav, "TÂCHES") { showTasks() }
-        quickButton(nav, "CONTEXTE") { showMemory() }
-        quickButton(nav, "PARAM.") { showAiSettings() }
-        quickButton(nav, "INFO") { showAbout() }
-        quickButton(nav, "QUITTER") { finish() }
-        navScroll.addView(nav)
-        navPanel.addView(navScroll, LinearLayout.LayoutParams(-1, dp(if (landscape) 265 else 318)))
-        commandRow.addView(navPanel, LinearLayout.LayoutParams(dp(82), -2).apply {
-            rightMargin = dp(3)
-        })
-
         val dashboard = OrionDashboardView(this, selectedInterface).apply {
-            contentDescription = "Armure ORION inspirée d'Iron Man — appuyer pour ouvrir la conversation vocale"
+            contentDescription = "Armure ORION inspirée de l'esthétique Iron Man — appuyer pour ouvrir la conversation vocale"
             isClickable = true
             setOnClickListener { showConversationDialog(true) }
         }
-        commandRow.addView(dashboard, LinearLayout.LayoutParams(0, dp(if (landscape) 300 else 326), 1f).apply {
-            leftMargin = dp(1)
-            rightMargin = dp(3)
-        })
-
-        val actionsPanel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            setPadding(dp(3), dp(5), dp(3), dp(5))
-            background = panel(cardColor, Color.argb(205, Color.red(cyan), Color.green(cyan), Color.blue(cyan)), 16f)
-        }
-        actionsPanel.addView(text("ACTIONS", 7f, cyan, true).apply {
-            gravity = Gravity.CENTER
-            setPadding(0, dp(2), 0, dp(4))
-        })
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        actionCard(actions, "MESSAGES", "Conversations", "messages") { showConversationDialog(false) }
-        actionCard(actions, "IA LOCALE", "Modèle GGUF", "local") { showLocalModelSettings() }
-        actionCard(actions, "MÉMOIRE", "Souvenirs", "memory") { showMemory() }
-        actionCard(actions, "RÉSEAU", "Wi-Fi", "connections") { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
-        actionCard(actions, "RECHERCHE", "Web / fichiers", "knowledge") { showSearchChoices() }
-        actionCard(actions, "TÂCHE", "Nouvelle", "tasks") { showCreateTask() }
-        actionsPanel.addView(actions)
-        commandRow.addView(actionsPanel, LinearLayout.LayoutParams(dp(94), -2).apply {
-            leftMargin = dp(1)
-        })
+        commandRow.addView(dashboard, LinearLayout.LayoutParams(-1, dp(if (landscape) 390 else 410)))
         content.addView(commandRow)
 
         // Accueil ORION : bienvenue au centre, sous le robot, avec contour asymétrique.
@@ -360,6 +300,48 @@ class MainActivity : Activity() {
         content.addView(engineCard)
 
         root.addView(pageScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        // Dock inférieur fixe : navigation et actions rapides, séparées en deux rubans.
+        val bottomDock = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(5), dp(4), dp(5), dp(3))
+            background = hudPanel(cardColor, cyan)
+        }
+        val menuTitle = text("MENU", 7f, cyan, true)
+        bottomDock.addView(menuTitle)
+        val navStrip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        quickButton(navStrip, "ACCUEIL") { pageScroll.smoothScrollTo(0, 0) }
+        quickButton(navStrip, "MESSAGES") { showConversationDialog(false) }
+        quickButton(navStrip, "MÉMOIRE") { showMemory() }
+        quickButton(navStrip, "SAVOIRS") { showKnowledgeSettings() }
+        quickButton(navStrip, "THÈMES") { showInterfaceSettings() }
+        quickButton(navStrip, "RÉGLAGES") { showAiSettings() }
+        quickButton(navStrip, "APPEL") { runCatching { startActivity(Intent(Intent.ACTION_DIAL)) } }
+        quickButton(navStrip, "TÂCHES") { showTasks() }
+        quickButton(navStrip, "INFO") { showAbout() }
+        val navDockScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(navStrip)
+        }
+        bottomDock.addView(navDockScroll, LinearLayout.LayoutParams(-1, dp(34)))
+        bottomDock.addView(text("ACTIONS RAPIDES", 7f, cyan, true).apply {
+            setPadding(0, dp(3), 0, 0)
+        })
+        val actionStrip = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        actionCard(actionStrip, "MESSAGES", "Conversations", "messages") { showConversationDialog(false) }
+        actionCard(actionStrip, "IA LOCALE", "Modèle GGUF", "local") { showLocalModelSettings() }
+        actionCard(actionStrip, "MÉMOIRE", "Souvenirs", "memory") { showMemory() }
+        actionCard(actionStrip, "RÉSEAU", "Wi-Fi", "connections") { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
+        actionCard(actionStrip, "RECHERCHE", "Web / fichiers", "knowledge") { showSearchChoices() }
+        actionCard(actionStrip, "TÂCHE", "Nouvelle", "tasks") { showCreateTask() }
+        val actionDockScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(actionStrip)
+        }
+        bottomDock.addView(actionDockScroll, LinearLayout.LayoutParams(-1, dp(43)))
+        root.addView(bottomDock, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         setContentView(root)
         refreshStatus()
     }
@@ -472,7 +454,8 @@ class MainActivity : Activity() {
         labels.addView(text(title, 6.5f, Color.WHITE, true).apply { maxLines = 1 })
         labels.addView(text(subtitle, 5.5f, Color.rgb(173, 218, 245)).apply { maxLines = 1 })
         card.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
-        parent.addView(card, LinearLayout.LayoutParams(-1, dp(39)).apply {
+        parent.addView(card, LinearLayout.LayoutParams(if (parent.orientation == LinearLayout.HORIZONTAL) dp(122) else -1,
+            if (parent.orientation == LinearLayout.HORIZONTAL) dp(39) else dp(39)).apply {
             setMargins(dp(1), dp(2), dp(1), dp(2))
         })
     }
