@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   build:
-    name: Compile and verify ORION 0.9.3 APK
+    name: Compile and verify ORION 0.9.4 APK
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -62,7 +62,7 @@ jobs:
           grep -q 'installBundledDocuments' android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q 'gemini-' android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           grep -q 'versionCode = 38' android-app/app/build.gradle.kts
-          grep -q 'versionName = "0.9.3"' android-app/app/build.gradle.kts
+          grep -q 'versionName = "0.9.4"' android-app/app/build.gradle.kts
           grep -q 'generateContent' android-app/app/src/main/java/com/orion/assistant/OrionAiClient.kt
           grep -q 'maxOutputTokens' android-app/app/src/main/java/com/orion/assistant/OrionAiClient.kt
           grep -q 'maxTokens.coerceIn(16, 128)' android-app/app/src/main/java/com/orion/assistant/core/LlamaCppBridge.kt
@@ -95,7 +95,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-ULTIMATE-0.9.3-ANSWER-GENERATION-APK
+          name: ORION-ULTIMATE-0.9.4-ANSWER-GENERATION-APK
           path: android-app/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
@@ -104,7 +104,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-0.9.3-BUILD-REPORTS
+          name: ORION-0.9.4-BUILD-REPORTS
           path: |
             **/build/reports/**
             **/build/outputs/logs/**
