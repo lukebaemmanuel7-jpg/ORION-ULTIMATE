@@ -1237,7 +1237,15 @@ class MainActivity : Activity() {
                     }
                     return@execute
                 }
-                if (prefs.getString("ai_mode", "ONLINE") == "LOCAL") {
+                val localModeRequested = prefs.getString("ai_mode", "ONLINE") == "LOCAL"
+                val hasOnlineKey = SecretStore.get(this).isNotBlank()
+                val canUseLocalFallback = !localModeRequested && !hasOnlineKey && ggufStore.activeFile() != null
+                if (canUseLocalFallback) {
+                    dispatchUi { status.text = "●  CLÉ API ABSENTE — BASCULE VERS LE MODÈLE LOCAL" }
+                }
+                if (localModeRequested || canUseLocalFallback) {
+                    // Si le service connecté n'est pas configuré mais qu'un GGUF est importé,
+                    // ne pas bloquer les messages : utiliser le modèle local déjà choisi.
                     // Les commandes système explicites ne doivent pas attendre le chargement du LLM.
                     val localAction = localSettingsAction(message)
                     if (localAction != null) {
