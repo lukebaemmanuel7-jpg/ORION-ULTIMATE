@@ -213,7 +213,7 @@ class MainActivity : Activity() {
         }
 
         val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val pageScroll = ScrollView(this).apply { isFillViewport = false; clipToPadding = false }
+        val pageScroll = ScrollView(this).apply { isFillViewport = true; clipToPadding = false }
         pageScroll.addView(content)
 
         // Barre supérieure en trois zones : identité à gauche, états centrés exactement,
@@ -341,8 +341,9 @@ class MainActivity : Activity() {
         }
         reactorTouchTarget = dashboard
         layeredRoot.addView(dashboard, FrameLayout.LayoutParams(-1, -1))
-        // Espace de respiration : les cartes de bienvenue et d'état sont placées plus bas.
-        content.addView(View(this), LinearLayout.LayoutParams(-1, dp(145)))
+        // Espace flexible : ancre le bloc de bienvenue et les deux panneaux d'état
+        // au bas de la zone défilante, juste au-dessus des actions rapides.
+        content.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
         // Accueil ORION : déplacé vers la partie basse du tableau de bord.
         val welcomePanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
