@@ -1,9 +1,14 @@
-name: ORION ULTIMATE 0.9.0 APK
+name: ORION ULTIMATE — Android APK 0.9.0
 
 on:
   push:
     branches:
       - integration/orion-0.8.9-local-generation-keyboard-theme
+    paths:
+      - "android-app/**"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - ".github/workflows/orion-0.8.9.yml"
   workflow_dispatch:
 
 permissions:
@@ -11,7 +16,7 @@ permissions:
 
 concurrency:
   group: orion-0-9-0-build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -19,63 +24,46 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
-      - name: Checkout
+      - name: Checkout source
         uses: actions/checkout@v4
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
-
-      - name: Locate preinstalled Android SDK
-        id: android-sdk
-        shell: bash
-        run: |
-          set -euo pipefail
-          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          test -d "$SDK_ROOT"
-          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1)"
-          if [ -z "$SDKMANAGER" ]; then
-            echo "sdkmanager introuvable dans $SDK_ROOT/cmdline-tools" >&2
-            exit 1
-          fi
-          echo "sdk_root=$SDK_ROOT" >> "$GITHUB_OUTPUT"
-          echo "sdkmanager=$SDKMANAGER" >> "$GITHUB_OUTPUT"
-          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
-          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
-
-      - name: Accept Android SDK licenses
-        shell: bash
-        run: |
-          set -euo pipefail
-          SDKMANAGER="${{ steps.android-sdk.outputs.sdkmanager }}"
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null || true
+          java-version: "17"
 
       - name: Install Android SDK, NDK and CMake
-        shell: bash
-        run: |
-          set -euo pipefail
-          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install \
-            "platforms;android-35" \
-            "build-tools;35.0.0" \
-            "ndk;27.0.12077973" \
-            "cmake;3.22.1" \
-            "platform-tools"
+        uses: android-actions/setup-android@v4
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.0.12077973 cmake;3.22.1"
+          accept-android-sdk-licenses: "true"
+          log-accepted-android-sdk-licenses: "false"
 
       - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: "8.9"
 
-      - name: Validate project files
+      - name: Validate project version and source
         shell: bash
         run: |
           set -euo pipefail
           test -f settings.gradle.kts
           test -f android-app/app/build.gradle.kts
+          test -f android-app/app/src/main/AndroidManifest.xml
+          test -f android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
+          test -f android-app/app/src/main/java/com/orion/assistant/OrionAiClient.kt
+          test -f android-app/app/src/main/java/com/orion/assistant/OrionIconView.kt
           test -f android-app/app/src/main/cpp/CMakeLists.txt
+          grep -q 'versionCode = 34' android-app/app/build.gradle.kts
+          grep -q 'versionName = "0.9.0"' android-app/app/build.gradle.kts
+          grep -q 'generateContent' android-app/app/src/main/java/com/orion/assistant/OrionAiClient.kt
+          grep -q '"GEMINI"' android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
+          grep -q '"GEMINI", "Moteur IA", "gemini"' android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
+
+      - name: Run Android unit tests
+        run: gradle --no-daemon --stacktrace :android-app:app:testDebugUnitTest
 
       - name: Compile debug APK
         run: gradle --no-daemon --stacktrace :android-app:app:assembleDebug
@@ -87,12 +75,24 @@ jobs:
           APK="android-app/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           file "$APK"
+          ls -lh "$APK"
           sha256sum "$APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-ULTIMATE-0.9.0-VOICE-CONTROLS-APK
+          name: ORION-ULTIMATE-0.9.0-GEMINI-VOICE-APK
           path: android-app/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload build reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ORION-0.9.0-BUILD-REPORTS
+          path: |
+            **/build/reports/**
+            **/build/outputs/logs/**
+          if-no-files-found: ignore
+          retention-days: 7
