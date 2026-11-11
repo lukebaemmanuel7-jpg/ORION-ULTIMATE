@@ -325,16 +325,16 @@ class MainActivity : Activity() {
             if (prefs.getBoolean("orion_notifications_enabled", true)) "🔔" else "🔕",
             "NOTIFICATIONS", "Notifications ORION : activer ou désactiver"
         ) { toggleOrionNotifications() }
-        notificationControl?.textSize = 6.0f
-        headerActions.addView(notificationControl, LinearLayout.LayoutParams(dp(61), dp(47)).apply {
+        notificationControl?.textSize = 7.1f
+        headerActions.addView(notificationControl, LinearLayout.LayoutParams(dp(65), dp(49)).apply {
             rightMargin = dp(2)
         })
         val settingsControl = hudControlButton("⚙", "PARAMÈTRES", "Ouvrir les paramètres et le menu ORION") {
             showSettingsMenu()
         }
-        settingsControl.textSize = 6.0f
-        headerActions.addView(settingsControl, LinearLayout.LayoutParams(dp(61), dp(47)))
-        header.addView(headerActions, FrameLayout.LayoutParams(dp(124), dp(47), Gravity.END or Gravity.CENTER_VERTICAL))
+        settingsControl.textSize = 7.1f
+        headerActions.addView(settingsControl, LinearLayout.LayoutParams(dp(65), dp(49)))
+        header.addView(headerActions, FrameLayout.LayoutParams(dp(132), dp(49), Gravity.END or Gravity.CENTER_VERTICAL))
         content.addView(header, LinearLayout.LayoutParams(-1, dp(56)).apply { bottomMargin = dp(4) })
         hudHandler.removeCallbacks(hudClockTick)
         hudClockTick.run()
@@ -606,8 +606,8 @@ class MainActivity : Activity() {
     private fun hudControlButton(glyph: String, label: String, description: String, action: () -> Unit): TextView =
         TextView(this).apply {
             text = hudControlText(glyph, label)
-            textSize = 6.4f
-            setTextColor(Color.rgb(211, 233, 255))
+            textSize = 7.3f
+            setTextColor(Color.rgb(230, 243, 255))
             gravity = Gravity.CENTER
             typeface = Typeface.DEFAULT_BOLD
             maxLines = 2
@@ -650,13 +650,13 @@ class MainActivity : Activity() {
                 1 -> Color.rgb(185, 181, 255)
                 2 -> Color.rgb(91, 235, 183)
                 else -> Color.rgb(120, 160, 255)
-            }), LinearLayout.LayoutParams(dp(27), dp(27)).apply { rightMargin = dp(10) })
+            }), LinearLayout.LayoutParams(dp(30), dp(30)).apply { rightMargin = dp(11) })
             val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             labels.addView(text(entry.second, 11.0f, Color.WHITE, true))
             labels.addView(text(entry.third, 8.3f, Color.rgb(190, 221, 246)))
             row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
-            list.addView(row, LinearLayout.LayoutParams(-1, dp(54)).apply {
-                bottomMargin = dp(3)
+            list.addView(row, LinearLayout.LayoutParams(-1, dp(58)).apply {
+                bottomMargin = dp(5)
             })
             row.setOnClickListener {
                 settingsDialog?.dismiss()
@@ -676,21 +676,30 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this).apply { addView(list) }
         val dialogContent = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(6), dp(8), dp(2))
+            setPadding(dp(10), dp(9), dp(10), dp(8))
             background = spaceBackgroundDrawable()
-            addView(text("ORION • CENTRE DE CONTRÔLE", 9f, cyan, true).apply {
+            addView(text("PARAMÈTRES ORION", 15f, Color.WHITE, true).apply {
                 gravity = Gravity.CENTER
-                setPadding(0, dp(3), 0, dp(8))
+                letterSpacing = .08f
+                setPadding(0, dp(3), 0, dp(2))
             })
-            addView(scroll, LinearLayout.LayoutParams(-1, -2))
+            addView(text("CENTRE DE CONTRÔLE • MODULES ET CONFIGURATION", 7.5f, cyan, true).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, 0, 0, dp(9))
+            })
+            addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         }
         settingsDialog = AlertDialog.Builder(this)
-            .setTitle("PARAMÈTRES ORION")
             .setView(dialogContent)
             .setNegativeButton("FERMER", null)
             .create()
         settingsDialog?.show()
-        settingsDialog?.window?.setBackgroundDrawable(hudPanel(cardColor, cyan))
+        settingsDialog?.window?.apply {
+            setBackgroundDrawable(hudPanel(cardColor, cyan))
+            setLayout((resources.displayMetrics.widthPixels - dp(24)).coerceAtMost(dp(460)),
+                (resources.displayMetrics.heightPixels * .82f).toInt())
+        }
+        settingsDialog?.getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(cyan)
     }
 
     private fun setContentViewAndReturnHome() {
@@ -747,8 +756,11 @@ class MainActivity : Activity() {
             }
             networkIconState = iconState
         }
-        systemStatusView?.text = "● SYSTÈME ACTIF"
-        systemStatusView?.setTextColor(Color.rgb(91, 242, 159))
+        val processState = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(processState)
+        val appInForeground = processState.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+        systemStatusView?.text = if (appInForeground) "● ORION ACTIF" else "● EN ARRIÈRE-PLAN"
+        systemStatusView?.setTextColor(if (appInForeground) Color.rgb(91, 242, 159) else Color.rgb(255, 195, 90))
         networkStatusView?.text = if (connected) "CONNECTÉ" else "DÉCONNECTÉ"
         networkStatusView?.setTextColor(if (connected) Color.rgb(110, 238, 255) else Color.rgb(255, 166, 135))
     }
