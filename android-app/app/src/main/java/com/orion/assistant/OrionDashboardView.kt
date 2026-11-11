@@ -59,22 +59,20 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         val cx = w * .5f
         val cy = h * .49f
         // Silhouette agrandie : davantage de place est accordée à l'armure.
-        val radius = min(w * .31f, h * .355f)
+        val radius = min(w * .40f, h * .31f)
         val tick = (System.currentTimeMillis() % 12000L) / 12000f * 360f
 
         // Aucun cercle ni anneau ne doit entourer le robot.
         // Les effets orbitaux sont réservés au réacteur du plastron.
 
-        // Silhouette d'Ultron : crâne allongé, casque facetté, épaules,
-        // plastron segmenté et réacteur ORION. Illustration vectorielle légère.
+        // Armure Iron Man uniquement : silhouette plus grande, sans étiquettes
+        // ni petits noms autour du personnage.
+        p.shader = RadialGradient(cx, cy + radius * .12f, radius * 2.05f,
+            intArrayOf(0x5532BFFF, 0x24208DDF, 0x00000000), null, Shader.TileMode.CLAMP)
+        p.style = Paint.Style.FILL
+        canvas.drawCircle(cx, cy, radius * 2.05f, p)
+        p.shader = null
         drawArmoredCore(canvas, cx, cy, radius, tick)
-
-        drawLabel(canvas, "ORION CORE", cx, 22f * resources.displayMetrics.density, 15f, cyan, true)
-        drawLabel(canvas, if (reactorMode) "REACTEUR HOLOGRAPHIQUE" else "CENTRE DE COMMANDE", cx, h - 34f * resources.displayMetrics.density, 10f, white, true)
-        drawLabel(canvas, "ORION  •  CORE", 22f * resources.displayMetrics.density, 45f * resources.displayMetrics.density, 9f, cyan, true, true)
-        drawLabel(canvas, "LOCAL / CLOUD", w - 22f * resources.displayMetrics.density, 45f * resources.displayMetrics.density, 9f, cyan, true, false, true)
-        drawLabel(canvas, "ANALYSE", 22f * resources.displayMetrics.density, h - 55f * resources.displayMetrics.density, 9f, white, true, true)
-        drawLabel(canvas, "SYSTÈME", w - 22f * resources.displayMetrics.density, h - 55f * resources.displayMetrics.density, 9f, white, true, false, true)
     }
 
     /**
@@ -108,13 +106,13 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
             canvas.drawLine(cx + x1*r, cy + y1*r, cx + x2*r, cy + y2*r, p)
         }
 
-        val shadow = 0xFF061426.toInt()
-        val deepBlue = 0xFF10345D.toInt()
-        val armor = 0xFF246CB4.toInt()
-        val armorLight = 0xFF65B5F2.toInt()
-        val silver = 0xFFB8E4FF.toInt()
-        val highlight = 0xFFE8F8FF.toInt()
-        val cyanGlow = 0xFF20C8FF.toInt()
+        val shadow = 0xFF031023.toInt()
+        val deepBlue = 0xFF092B56.toInt()
+        val armor = 0xFF176FCB.toInt()
+        val armorLight = 0xFF59B5FF.toInt()
+        val silver = 0xFFBFEAFF.toInt()
+        val highlight = 0xFFF3FCFF.toInt()
+        val cyanGlow = 0xFF13C4FF.toInt()
 
         // Épaules et bras : grandes coques lisses, avec arêtes lumineuses.
         shape(floatArrayOf(-1.18f,.38f,-1.08f,.05f,-.82f,-.04f,-.56f,.12f,-.48f,.48f,-.68f,1.18f,-1.04f,1.10f), shadow, true, 4f)
