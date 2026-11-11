@@ -75,12 +75,12 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         // Angles continus : le modulo n'est appliqué qu'aux coordonnées trigonométriques,
         // ce qui évite tout saut ou redémarrage perceptible de la séquence.
         drawAccretionDisk(canvas, cx, cy, radius, t)
-        postInvalidateDelayed(28L)
+        postInvalidateDelayed(32L)
     }
 
     private fun drawSpaceStars(canvas: Canvas, w: Float, h: Float, t: Float) {
         p.style = Paint.Style.FILL
-        for (i in 0 until 128) {
+        for (i in 0 until 176) {
             val x = ((i * 73 + 19) % 997) / 997f * w
             val y = ((i * 137 + 43) % 991) / 991f * h
             val phase = t * (0.42f + (i % 7) * .11f) + i * 1.73f
@@ -272,7 +272,7 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         val horizon = Path().apply { addCircle(cx, cy, r * .875f, Path.Direction.CW) }
         canvas.save()
         canvas.clipPath(horizon)
-        for (i in 0 until 42) {
+        for (i in 0 until 58) {
             val a = i * 2.399f + t * (.035f + (i % 5) * .008f)
             val orbit = r * (.12f + (i % 9) * .075f) * (0.94f + .06f * sin((t * .31f + i).toDouble()).toFloat())
             val sx = cx + cos(a.toDouble()).toFloat() * orbit * 1.12f
