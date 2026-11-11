@@ -117,6 +117,16 @@ class OrionIconView(
                 canvas.drawOval(RectF(3f,12f,29f,20f),paint)
                 canvas.drawOval(RectF(12f,3f,20f,29f),paint)
             }
+            "gemini" -> {
+                val sparkle = Path().apply {
+                    moveTo(16f,3f); lineTo(19f,12f); lineTo(28f,16f)
+                    lineTo(19f,19f); lineTo(16f,29f); lineTo(13f,19f)
+                    lineTo(4f,16f); lineTo(13f,12f); close()
+                }
+                canvas.drawPath(sparkle, paint)
+                canvas.drawCircle(26f,6f,1.5f,paint)
+                canvas.drawCircle(6f,26f,1.5f,paint)
+            }
             "phone" -> {
                 val handset = Path().apply {
                     moveTo(9f,5f); cubicTo(6f,5f,5f,8f,6f,11f)
