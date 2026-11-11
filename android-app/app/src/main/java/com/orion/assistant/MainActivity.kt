@@ -156,7 +156,7 @@ class MainActivity : Activity() {
         TextView(this).apply {
             text = value
             textSize = size
-            setTextColor(color)
+            setTextColor(Color.WHITE)
             if (bold) typeface = Typeface.DEFAULT_BOLD
         }
 
@@ -1052,7 +1052,7 @@ class MainActivity : Activity() {
         val composer = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         input = EditText(this).apply {
             hint = if (voice) "Votre message à ORION…" else "Écrire un message…"
-            setTextColor(Color.WHITE); setHintTextColor(Color.LTGRAY)
+            setTextColor(Color.WHITE); setHintTextColor(Color.WHITE)
             textSize = 14f; maxLines = 3; imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND; background = panel(); setPadding(dp(12), dp(8), dp(12), dp(8))
         }
         input.setOnEditorActionListener { _, actionId, _ ->
@@ -1077,9 +1077,11 @@ class MainActivity : Activity() {
             addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             setDimAmount(0.48f)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setBackgroundBlurRadius(dp(24))
+            // Hauteur adaptable : Android réduit la fenêtre quand le clavier apparaît.
+            // Le transcript (poids 1) se rétracte, tandis que le compositeur reste visible au-dessus du clavier.
             setLayout(
                 (resources.displayMetrics.widthPixels - dp(20)).coerceAtLeast(dp(280)),
-                (resources.displayMetrics.heightPixels - dp(48)).coerceAtLeast(dp(360))
+                android.view.WindowManager.LayoutParams.MATCH_PARENT
             )
         }
         dialog.setOnDismissListener {
@@ -1088,9 +1090,11 @@ class MainActivity : Activity() {
         }
         dialog.show()
         dialog.window?.apply {
+            // Hauteur adaptable : Android réduit la fenêtre quand le clavier apparaît.
+            // Le transcript (poids 1) se rétracte, tandis que le compositeur reste visible au-dessus du clavier.
             setLayout(
                 (resources.displayMetrics.widthPixels - dp(20)).coerceAtLeast(dp(280)),
-                (resources.displayMetrics.heightPixels - dp(48)).coerceAtLeast(dp(360))
+                android.view.WindowManager.LayoutParams.MATCH_PARENT
             )
             setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE or
                 android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
