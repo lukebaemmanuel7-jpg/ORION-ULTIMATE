@@ -1,4 +1,4 @@
-name: ORION ULTIMATE — Android APK 0.9.3
+name: ORION ULTIMATE — Android APK 0.9.4
 
 on:
   push:
@@ -56,7 +56,12 @@ jobs:
           test -f android-app/app/src/main/java/com/orion/assistant/OrionAiClient.kt
           test -f android-app/app/src/main/java/com/orion/assistant/OrionIconView.kt
           test -f android-app/app/src/main/cpp/CMakeLists.txt
-          grep -q 'versionCode = 37' android-app/app/build.gradle.kts
+          test -f android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
+          test -f android-app/app/src/main/java/com/orion/assistant/core/LocalChatTemplate.kt
+          test -f android-app/app/src/main/assets/knowledge/orion_fondamentaux_fr.md
+          grep -q 'installBundledDocuments' android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
+          grep -q 'gemini-' android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
+          grep -q 'versionCode = 38' android-app/app/build.gradle.kts
           grep -q 'versionName = "0.9.3"' android-app/app/build.gradle.kts
           grep -q 'generateContent' android-app/app/src/main/java/com/orion/assistant/OrionAiClient.kt
           grep -q 'maxOutputTokens' android-app/app/src/main/java/com/orion/assistant/OrionAiClient.kt
