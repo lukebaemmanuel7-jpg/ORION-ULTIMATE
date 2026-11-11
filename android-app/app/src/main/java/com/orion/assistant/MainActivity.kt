@@ -427,8 +427,11 @@ class MainActivity : Activity() {
         }
         val model = ggufStore.activeFile()
         val localMode = prefs.getString("ai_mode", "ONLINE") == "LOCAL"
+        val selectedProvider = prefs.getString("ai_provider", "GEMINI").orEmpty()
+        val remoteEndpointReady = selectedProvider.equals("GEMINI", true) ||
+            !prefs.getString("ai_endpoint", DEFAULT_AI_ENDPOINT).isNullOrBlank()
         val engineReady = if (localMode) model != null && LlamaCppBridge.available && LlamaCppBridge.shared.isLoaded(model.absolutePath)
-            else SecretStore.get(this).isNotBlank() && !prefs.getString("ai_endpoint", DEFAULT_AI_ENDPOINT).isNullOrBlank()
+            else SecretStore.get(this).isNotBlank() && remoteEndpointReady
         val engineHeading = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         engineHeading.addView(OrionIconView(this, "engine", cyan), LinearLayout.LayoutParams(dp(26), dp(26)).apply { rightMargin = dp(7) })
         engineHeading.addView(text(if (engineReady) "CONFIGURATION DISPONIBLE" else "CONFIGURATION À TERMINER", 11f,
@@ -458,6 +461,7 @@ class MainActivity : Activity() {
         }
         actionCard(actionStrip, "RECHERCHE", "Web / fichiers", "knowledge") { showSearchChoices() }
         actionCard(actionStrip, "TÂCHE", "Liste / nouvelle", "tasks") { showQuickTaskMenu() }
+        actionCard(actionStrip, "GEMINI", "Moteur IA", "gemini") { showAiSettings() }
         actionsPanel.addView(actionStrip, LinearLayout.LayoutParams(-1, dp(58)))
         root.addView(actionsPanel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
         layeredRoot.addView(root, FrameLayout.LayoutParams(-1, -1))
@@ -1341,7 +1345,7 @@ class MainActivity : Activity() {
                     val fallbackFile = ggufStore.activeFile() ?: throw onlineError
                     dispatchUi { status.text = "●  SERVICE DISTANT INDISPONIBLE — SECOURS LOCAL" }
                     ensureLocalModelLoaded(fallbackFile, LlamaCppBridge.shared)
-                    val fallbackAnswer = LlamaCppBridge.shared.generate(buildLocalPrompt(), 64)
+                    val fallbackAnswer = LlamaCppBridge.shared.generate(buildLocalPrompt(), 384)
                     appendHistory(OrionAiClient.Turn("assistant", fallbackAnswer))
                     saveHistory()
                     dispatchUi {
