@@ -583,7 +583,7 @@ class MainActivity : Activity() {
             networkIconView?.let { icon ->
                 val parent = icon.parent as? LinearLayout
                 val index = parent?.indexOfChild(icon) ?: -1
-                if (index >= 0) {
+                if (parent != null && index >= 0) {
                     parent.removeViewAt(index)
                     val replacement = OrionIconView(this, transportIcon,
                         if (connected) Color.rgb(91, 220, 255) else Color.rgb(255, 166, 135))
