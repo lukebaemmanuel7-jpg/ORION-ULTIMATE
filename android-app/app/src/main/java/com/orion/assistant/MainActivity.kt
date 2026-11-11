@@ -160,10 +160,17 @@ class MainActivity : Activity() {
 
     private fun buildHome() {
         val landscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        // Le noyau ORION est désormais une véritable couche d'arrière-plan plein écran.
+        // Les panneaux et commandes restent au premier plan, sans supprimer le visuel central.
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(8), dp(8), dp(8))
-            background = spaceBackgroundDrawable()
+            background = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
+        }
+        val layeredRoot = FrameLayout(this).apply {
+            setBackground(spaceBackgroundDrawable())
+            clipChildren = false
+            clipToPadding = false
         }
         root.setOnApplyWindowInsetsListener { view, insets ->
             val bars = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) insets.getInsets(WindowInsets.Type.systemBars()) else null
@@ -267,13 +274,10 @@ class MainActivity : Activity() {
         hudHandler.removeCallbacks(hudClockTick)
         hudClockTick.run()
 
-        // Zone centrale : une singularité ORION agrandie, sans personnage ni armure.
-        val commandRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
+        // Le visuel du centre est dessiné derrière toute l'interface, à l'échelle de l'écran.
+        // Il conserve sa zone interactive au centre pour ouvrir la conversation ORION.
         val dashboard = OrionDashboardView(this, selectedInterface).apply {
-            contentDescription = "Trou noir ORION. La conversation vocale s'ouvre uniquement en touchant la surface noire centrale."
+            contentDescription = "Noyau ORION en arrière-plan. Toucher le trou noir central pour ouvrir les messages."
             isClickable = true
             var reactorGesture = false
             setOnTouchListener { view, event ->
@@ -298,9 +302,7 @@ class MainActivity : Activity() {
                 }
             }
         }
-        commandRow.addView(dashboard, LinearLayout.LayoutParams(-1, dp(if (landscape) 390 else 410)))
-        content.addView(commandRow)
-
+        layeredRoot.addView(dashboard, FrameLayout.LayoutParams(-1, -1))
         // Accueil ORION : bienvenue au centre, sous le robot, avec contour asymétrique.
         val welcomePanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -397,7 +399,8 @@ class MainActivity : Activity() {
         actionCard(actionStrip, "TÂCHE", "Liste / nouvelle", "tasks") { showQuickTaskMenu() }
         actionsPanel.addView(actionStrip, LinearLayout.LayoutParams(-1, dp(58)))
         root.addView(actionsPanel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
-        setContentView(root)
+        layeredRoot.addView(root, FrameLayout.LayoutParams(-1, -1))
+        setContentView(layeredRoot)
         refreshStatus()
     }
 
