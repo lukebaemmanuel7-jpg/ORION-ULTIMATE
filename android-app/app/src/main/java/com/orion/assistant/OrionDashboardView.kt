@@ -137,7 +137,7 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
     }
 
     private fun drawAccretionDisk(canvas: Canvas, cx: Float, cy: Float, r: Float, t: Float) {
-        // Halo volumétrique multicolore et ondulation de type aurore boréale.
+        // Halo volumétrique très discret, limité aux bleus, verts et violets.
         p.style = Paint.Style.FILL
         p.shader = RadialGradient(cx, cy, r * 3.0f,
             intArrayOf(
@@ -153,7 +153,7 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         canvas.drawCircle(cx, cy, r * 3.0f, p)
         p.shader = null
 
-        // Plusieurs nappes aurorales tournent à des vitesses distinctes.
+        // Une ceinture principale tourne lentement ; toutes les nappes restent solidaires.
         canvas.save()
         val beltAngle = -12f + t * 3.8f + sin((t * .075f).toDouble()).toFloat() * 1.1f
         canvas.rotate(beltAngle, cx, cy)
@@ -168,19 +168,19 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         p.shader = null
         p.strokeWidth = r * .085f
         p.color = 0x553F91C8
-        canvas.drawArc(outer, t * 3.8f, 106f, false, p)
+        canvas.drawArc(outer, 0f, 106f, false, p)
         p.strokeWidth = r * .052f
         p.color = cyan
         p.alpha = 92
-        canvas.drawArc(outer, 160f - t * 3.8f, 84f, false, p)
+        canvas.drawArc(outer, 160f, 84f, false, p)
         p.strokeWidth = r * .038f
         p.color = violet
         p.alpha = 76
-        canvas.drawArc(outer, 278f + t * 3.8f, 62f, false, p)
+        canvas.drawArc(outer, 278f, 62f, false, p)
         p.strokeWidth = r * .028f
         p.color = green
         p.alpha = 82
-        canvas.drawArc(outer, 34f - t * 3.8f, 48f, false, p)
+        canvas.drawArc(outer, 34f, 48f, false, p)
         p.alpha = 255
 
         // Rubans de plasma auroral : plusieurs courants elliptiques se croisent
@@ -198,13 +198,13 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
             p.strokeWidth = r * (.045f - ribbon * .003f)
             p.shader = android.graphics.SweepGradient(cx, cy, aurora, null)
             p.alpha = (18f + pulse * 34f).toInt()
-            canvas.drawArc(oval, t * (3.8f + ribbon * .12f) + ribbon * 61f,
+            canvas.drawArc(oval, ribbon * 61f,
                 66f + pulse * 24f, false, p)
             p.shader = null
             p.strokeWidth = r * .010f
             p.color = aurora[(ribbon + 1) % aurora.size]
             p.alpha = (38f + pulse * 48f).toInt()
-            canvas.drawArc(oval, -t * (8f + ribbon * 1.8f) + ribbon * 83f,
+            canvas.drawArc(oval, ribbon * 83f,
                 42f + pulse * 28f, false, p)
         }
 
@@ -215,13 +215,12 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
             p.color = ( (24 + pulse * 36).toInt() shl 24) or (aurora[ring % aurora.size] and 0x00FFFFFF)
             val oval = RectF(cx - r * (1.72f + ring * .13f), cy - r * (.54f + ring * .055f),
                 cx + r * (1.72f + ring * .13f), cy + r * (.54f + ring * .055f))
-            canvas.drawArc(oval, t * (9f + ring * 2f) + ring * 73f, 205f, false, p)
+            canvas.drawArc(oval, ring * 73f, 205f, false, p)
         }
 
-        // Courants de plasma : points orbitaux et traînées lumineuses.
+        // Particules orbitaires synchronisées avec la ceinture et le noyau.
         for (i in 0 until 112) {
-            val speed = .12f + (i % 9) * .018f
-            val angle = t * speed + i * .91f
+            val angle = t * 0.0663f + i * .91f
             val orbit = r * (1.05f + (i % 8) * .145f)
             val px = cx + cos(angle.toDouble()).toFloat() * orbit * 1.62f
             val py = cy + sin(angle.toDouble()).toFloat() * orbit * .42f
