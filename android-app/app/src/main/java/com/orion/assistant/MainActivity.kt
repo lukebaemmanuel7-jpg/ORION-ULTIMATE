@@ -53,8 +53,7 @@ class MainActivity : Activity() {
     private var networkStatusView: TextView? = null
     private var networkIconView: OrionIconView? = null
     private var networkIconState: String = ""
-    private var notificationIconView: OrionIconView? = null
-    private var notificationLabelView: TextView? = null
+    private var notificationControl: TextView? = null
     private val hudClockTick = object : Runnable {
         override fun run() {
             val now = System.currentTimeMillis()
@@ -293,12 +292,14 @@ class MainActivity : Activity() {
         val statusColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(dp(3), dp(3), dp(3), dp(3))
+            setPadding(dp(3), dp(4), dp(3), dp(4))
             background = hudPanel(cardColor, cyan)
+            contentDescription = "État du système ORION et connexion réseau"
         }
-        systemStatusView = text("● SYSTÈME ACTIF", 7.8f, Color.rgb(91, 242, 159), true).apply {
+        systemStatusView = text("● SYSTÈME ACTIF", 8.0f, Color.rgb(91, 242, 159), true).apply {
             gravity = Gravity.CENTER
             maxLines = 1
+            includeFontPadding = false
         }
         val networkLine = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -307,10 +308,11 @@ class MainActivity : Activity() {
         val initialNetworkIcon = OrionIconView(this, "wifi", Color.rgb(91, 220, 255))
         networkIconView = initialNetworkIcon
         networkLine.addView(initialNetworkIcon,
-            LinearLayout.LayoutParams(dp(19), dp(19)).apply { rightMargin = dp(4) })
-        val networkLabel = text("CONNECTÉ", 8.0f, Color.rgb(202, 235, 255), true).apply {
+            LinearLayout.LayoutParams(dp(20), dp(20)).apply { rightMargin = dp(4) })
+        val networkLabel = text("CONNECTÉ", 8.2f, Color.rgb(202, 235, 255), true).apply {
             gravity = Gravity.CENTER
             maxLines = 1
+            includeFontPadding = false
         }
         networkStatusView = networkLabel
         networkLine.addView(networkLabel)
@@ -322,54 +324,21 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val notificationsEnabled = prefs.getBoolean("orion_notifications_enabled", true)
-        val notificationControl = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(2), dp(2), dp(2), dp(2))
-            background = hudPanel(cardColor, cyan)
-            contentDescription = "Notifications ORION : activer ou désactiver"
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { toggleOrionNotifications() }
-        }
-        notificationIconView = OrionIconView(
-            this, "notifications",
-            if (notificationsEnabled) Color.rgb(91, 235, 183) else Color.rgb(150, 165, 184)
-        )
-        notificationLabelView = text("NOTIFICATIONS", 7.6f,
-            if (notificationsEnabled) Color.rgb(224, 246, 255) else Color.rgb(165, 179, 197), true).apply {
-            gravity = Gravity.CENTER
-            maxLines = 1
-            includeFontPadding = false
-            letterSpacing = 0f
-        }
-        notificationControl.addView(notificationIconView, LinearLayout.LayoutParams(dp(23), dp(23)))
-        notificationControl.addView(notificationLabelView, LinearLayout.LayoutParams(-1, dp(14)))
-        headerActions.addView(notificationControl, LinearLayout.LayoutParams(dp(65), dp(52)).apply {
+        notificationControl = hudControlButton(
+            if (prefs.getBoolean("orion_notifications_enabled", true)) "🔔" else "🔕",
+            "NOTIFICATIONS", "Notifications ORION : activer ou désactiver"
+        ) { toggleOrionNotifications() }
+        notificationControl?.textSize = 7.1f
+        headerActions.addView(notificationControl, LinearLayout.LayoutParams(dp(65), dp(49)).apply {
             rightMargin = dp(2)
         })
-
-        val settingsControl = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(2), dp(2), dp(2), dp(2))
-            background = hudPanel(cardColor, cyan)
-            contentDescription = "Ouvrir les paramètres et le menu ORION"
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { showSettingsMenu() }
+        val settingsControl = hudControlButton("⚙", "PARAMÈTRES", "Ouvrir les paramètres et le menu ORION") {
+            showSettingsMenu()
         }
-        settingsControl.addView(OrionIconView(this, "settings", Color.rgb(112, 190, 255)),
-            LinearLayout.LayoutParams(dp(23), dp(23)))
-        settingsControl.addView(text("PARAMÈTRES", 7.6f, Color.rgb(224, 240, 255), true).apply {
-            gravity = Gravity.CENTER
-            maxLines = 1
-            includeFontPadding = false
-        }, LinearLayout.LayoutParams(-1, dp(14)))
-        headerActions.addView(settingsControl, LinearLayout.LayoutParams(dp(65), dp(52)))
-        header.addView(headerActions, FrameLayout.LayoutParams(dp(132), dp(52), Gravity.END or Gravity.CENTER_VERTICAL))
-        content.addView(header, LinearLayout.LayoutParams(-1, dp(58)).apply { bottomMargin = dp(4) })
+        settingsControl.textSize = 7.1f
+        headerActions.addView(settingsControl, LinearLayout.LayoutParams(dp(65), dp(49)))
+        header.addView(headerActions, FrameLayout.LayoutParams(dp(132), dp(49), Gravity.END or Gravity.CENTER_VERTICAL))
+        content.addView(header, LinearLayout.LayoutParams(-1, dp(56)).apply { bottomMargin = dp(4) })
         hudHandler.removeCallbacks(hudClockTick)
         hudClockTick.run()
 
@@ -758,25 +727,27 @@ class MainActivity : Activity() {
     }
 
     private fun updateNotificationControl() {
-        val enabled = prefs.getBoolean("orion_notifications_enabled", true)
-        notificationIconView?.updateTint(
-            if (enabled) Color.rgb(91, 235, 183) else Color.rgb(150, 165, 184)
-        )
-        notificationLabelView?.setTextColor(
-            if (enabled) Color.rgb(224, 246, 255) else Color.rgb(165, 179, 197)
-        )
+        notificationControl?.text = if (prefs.getBoolean("orion_notifications_enabled", true))
+            hudControlText("🔔", "NOTIFICATIONS") else hudControlText("🔕", "NOTIFICATIONS")
+        notificationControl?.setTextColor(if (prefs.getBoolean("orion_notifications_enabled", true)) Color.rgb(130, 230, 178) else Color.rgb(179, 190, 205))
     }
 
     private fun updateConnectionStatus() {
         val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val network = manager.activeNetwork
         val capabilities = network?.let { manager.getNetworkCapabilities(it) }
-        val connected = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+        val hasWifi = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        val hasCellular = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true
+        val hasEthernet = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true
+        val hasVpnInternet = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true &&
+            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
             capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+
+        // CONNECTÉ reflète un transport réseau réel, même si le Wi-Fi n'a pas Internet.
+        val connected = hasWifi || hasCellular || hasEthernet || hasVpnInternet
         val transportIcon = when {
-            capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> "wifi"
-            capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) == true -> "connections"
-            capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true -> "connections"
+            hasWifi -> "wifi"
+            hasCellular || hasEthernet -> "connections"
             else -> "wifi"
         }
         val iconState = "$transportIcon:$connected"
@@ -786,10 +757,21 @@ class MainActivity : Activity() {
                 val index = parent?.indexOfChild(icon) ?: -1
                 if (parent != null && index >= 0) {
                     parent.removeViewAt(index)
-                    val replacement = OrionIconView(this, transportIcon,
-                        if (connected) Color.rgb(91, 220, 255) else Color.rgb(255, 166, 135))
+                    val iconTint = when {
+                        !connected -> Color.rgb(255, 166, 135)
+                        hasWifi -> Color.rgb(91, 220, 255)
+                        else -> Color.rgb(91, 242, 159)
+                    }
+                    val replacement = OrionIconView(this, transportIcon, iconTint).apply {
+                        contentDescription = when {
+                            hasWifi -> "Wi-Fi connecté"
+                            hasCellular -> "Réseau mobile connecté"
+                            hasEthernet -> "Réseau Ethernet connecté"
+                            else -> "Aucun réseau connecté"
+                        }
+                    }
                     networkIconView = replacement
-                    parent.addView(replacement, index, LinearLayout.LayoutParams(dp(19), dp(19)).apply { rightMargin = dp(4) })
+                    parent.addView(replacement, index, LinearLayout.LayoutParams(dp(20), dp(20)).apply { rightMargin = dp(4) })
                 }
             }
             networkIconState = iconState
@@ -797,10 +779,12 @@ class MainActivity : Activity() {
         val processState = ActivityManager.RunningAppProcessInfo()
         ActivityManager.getMyMemoryState(processState)
         val appInForeground = processState.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
-        systemStatusView?.text = if (appInForeground) "● ORION ACTIF" else "● EN ARRIÈRE-PLAN"
-        systemStatusView?.setTextColor(if (appInForeground) Color.rgb(91, 242, 159) else Color.rgb(255, 195, 90))
+        systemStatusView?.text = if (appInForeground) "● SYSTÈME ACTIF" else "● SYSTÈME INACTIF"
+        systemStatusView?.setTextColor(if (appInForeground) Color.rgb(91, 242, 159) else Color.rgb(255, 166, 135))
+        systemStatusView?.contentDescription = if (appInForeground) "Système ORION actif" else "Système ORION inactif"
         networkStatusView?.text = if (connected) "CONNECTÉ" else "DÉCONNECTÉ"
         networkStatusView?.setTextColor(if (connected) Color.rgb(110, 238, 255) else Color.rgb(255, 166, 135))
+        networkStatusView?.contentDescription = if (connected) "Connexion réseau active" else "Aucune connexion réseau"
     }
 
     private fun iconButton(icon: String, description: String, action: () -> Unit): View =
