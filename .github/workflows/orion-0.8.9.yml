@@ -1,4 +1,4 @@
-name: ORION ULTIMATE — Android APK 0.9.4
+name: ORION ULTIMATE — Android APK 0.9.5
 
 on:
   push:
@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   build:
-    name: Compile and verify ORION 0.9.4 APK
+    name: Compile and verify ORION 0.9.5 APK
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -59,15 +59,24 @@ jobs:
           test -f android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           test -f android-app/app/src/main/java/com/orion/assistant/core/LocalChatTemplate.kt
           test -f android-app/app/src/main/assets/knowledge/orion_fondamentaux_fr.md
+          test -f android-app/app/src/main/assets/knowledge/mathematiques-sciences-fr.md
+          test -f android-app/app/src/main/assets/knowledge/informatique-programmation-reseaux-fr.md
+          test -f android-app/app/src/main/assets/knowledge/electronique-pratique-fr.md
+          test -f android-app/app/src/main/assets/knowledge/telecommunications-fr.md
+          test -f android-app/app/src/main/assets/knowledge/histoire-geographie-culture-fr.md
           grep -q 'installBundledDocuments' android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q 'gemini-' android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
-          grep -q 'versionCode = 38' android-app/app/build.gradle.kts
-          grep -q 'versionName = "0.9.4"' android-app/app/build.gradle.kts
+          grep -q 'versionCode = 39' android-app/app/build.gradle.kts
+          grep -q 'versionName = "0.9.5"' android-app/app/build.gradle.kts
           grep -q 'generateContent' android-app/app/src/main/java/com/orion/assistant/OrionAiClient.kt
           grep -q 'maxOutputTokens' android-app/app/src/main/java/com/orion/assistant/OrionAiClient.kt
           grep -q 'maxTokens.coerceIn(16, 128)' android-app/app/src/main/java/com/orion/assistant/core/LlamaCppBridge.kt
           grep -q 'std::clamp((int)maxTokens,1,128)' android-app/app/src/main/cpp/native-lib.cpp
           grep -q 'recordEngineDiagnostic("Génération de réponse", e)' android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
+          grep -q 'if (localModeRequested)' android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
+          ! grep -q 'canUseLocalFallback' android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
+          grep -q 'Moteur réellement sélectionné' android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
+          grep -q 'retrievedContext.take(360)' android-app/app/src/main/java/com/orion/assistant/core/LocalChatTemplate.kt
           grep -q '"ARRÊT VOCAL"' android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           grep -q '"DIAGNOSTIC"' android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           grep -q 'PERSONNALISATION DE LA PLANÈTE BLEUE' android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
@@ -95,7 +104,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-ULTIMATE-0.9.4-ANSWER-GENERATION-APK
+          name: ORION-ULTIMATE-0.9.5-ANSWER-GENERATION-APK
           path: android-app/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
@@ -104,7 +113,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-0.9.4-BUILD-REPORTS
+          name: ORION-0.9.5-BUILD-REPORTS
           path: |
             **/build/reports/**
             **/build/outputs/logs/**
