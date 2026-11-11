@@ -239,14 +239,14 @@ class MainActivity : Activity() {
             if (prefs.getBoolean("orion_notifications_enabled", true)) "🔔" else "🔕",
             "NOTIFICATIONS", "Notifications ORION : activer ou désactiver"
         ) { toggleOrionNotifications() }
-        notificationControl?.textSize = 5.1f
+        notificationControl?.textSize = 6.0f
         headerActions.addView(notificationControl, LinearLayout.LayoutParams(dp(61), dp(47)).apply {
             rightMargin = dp(2)
         })
         val settingsControl = hudControlButton("⚙", "PARAMÈTRES", "Ouvrir les paramètres et le menu ORION") {
             showSettingsMenu()
         }
-        settingsControl.textSize = 5.4f
+        settingsControl.textSize = 6.0f
         headerActions.addView(settingsControl, LinearLayout.LayoutParams(dp(61), dp(47)))
         header.addView(headerActions, FrameLayout.LayoutParams(dp(124), dp(47), Gravity.END or Gravity.CENTER_VERTICAL))
         content.addView(header, LinearLayout.LayoutParams(-1, dp(56)).apply { bottomMargin = dp(4) })
