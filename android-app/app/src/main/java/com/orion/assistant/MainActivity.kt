@@ -189,60 +189,61 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        identityColumn.addView(BlackHoleLogoView(this), LinearLayout.LayoutParams(dp(25), dp(25)))
+        // Identité ORION agrandie : logo, nom complet, date et horloge restent alignés à gauche.
+        identityColumn.addView(BlackHoleLogoView(this), LinearLayout.LayoutParams(dp(36), dp(36)))
         val brandText = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(3), 0, 0, 0)
+            setPadding(dp(5), 0, 0, 0)
         }
-        brandText.addView(text("ORION", 12.5f, Color.rgb(238, 248, 255), true).apply {
+        brandText.addView(text("ORION", 14.5f, Color.rgb(238, 248, 255), true).apply {
             letterSpacing = .16f
             gravity = Gravity.START
         })
-        brandText.addView(text("ASSISTANT", 5.8f, Color.rgb(159, 207, 242), true).apply {
-            letterSpacing = .10f
+        brandText.addView(text("ASSISTANT INTELLIGENT", 6.6f, Color.rgb(159, 207, 242), true).apply {
+            letterSpacing = .045f
             gravity = Gravity.START
+            maxLines = 1
         })
-        hudDateText = text("", 8.2f, Color.rgb(153, 236, 218), true).apply {
+        hudDateText = text("", 9.4f, Color.rgb(153, 236, 218), true).apply {
             gravity = Gravity.START
             maxLines = 1
         }
-        hudTimeText = text("", 14.5f, Color.rgb(245, 250, 255), true).apply {
+        hudTimeText = text("", 17.5f, Color.rgb(245, 250, 255), true).apply {
             gravity = Gravity.START
             maxLines = 1
         }
         brandText.addView(hudDateText)
         brandText.addView(hudTimeText)
         identityColumn.addView(brandText)
-        header.addView(identityColumn, FrameLayout.LayoutParams(dp(112), dp(52), Gravity.START or Gravity.CENTER_VERTICAL))
+        header.addView(identityColumn, FrameLayout.LayoutParams(dp(138), dp(64), Gravity.START or Gravity.CENTER_VERTICAL))
 
+        // Une seule ligne centrale : statut système, icône réseau conservée et état de connexion.
         val statusColumn = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(dp(3), dp(3), dp(3), dp(3))
+            setPadding(dp(5), dp(7), dp(5), dp(7))
             background = hudPanel(cardColor, cyan)
         }
-        systemStatusView = text("● SYSTÈME ACTIF", 7.8f, Color.rgb(91, 242, 159), true).apply {
+        systemStatusView = text("● ACTIF", 7.3f, Color.rgb(91, 242, 159), true).apply {
             gravity = Gravity.CENTER
             maxLines = 1
         }
-        val networkLine = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
         val initialNetworkIcon = OrionIconView(this, "wifi", Color.rgb(91, 220, 255))
         networkIconView = initialNetworkIcon
-        networkLine.addView(initialNetworkIcon,
-            LinearLayout.LayoutParams(dp(19), dp(19)).apply { rightMargin = dp(4) })
-        val networkLabel = text("CONNECTÉ", 8.0f, Color.rgb(202, 235, 255), true).apply {
+        statusColumn.addView(systemStatusView)
+        statusColumn.addView(initialNetworkIcon,
+            LinearLayout.LayoutParams(dp(17), dp(17)).apply {
+                leftMargin = dp(5)
+                rightMargin = dp(3)
+            })
+        val networkLabel = text("CONNECTÉ", 7.3f, Color.rgb(202, 235, 255), true).apply {
             gravity = Gravity.CENTER
             maxLines = 1
         }
         networkStatusView = networkLabel
-        networkLine.addView(networkLabel)
-        statusColumn.addView(systemStatusView)
-        statusColumn.addView(networkLine)
-        header.addView(statusColumn, FrameLayout.LayoutParams(dp(92), dp(47), Gravity.CENTER))
+        statusColumn.addView(networkLabel)
+        header.addView(statusColumn, FrameLayout.LayoutParams(dp(132), dp(42), Gravity.CENTER))
 
         val headerActions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -262,7 +263,7 @@ class MainActivity : Activity() {
         settingsControl.textSize = 7.2f
         headerActions.addView(settingsControl, LinearLayout.LayoutParams(dp(61), dp(47)))
         header.addView(headerActions, FrameLayout.LayoutParams(dp(124), dp(47), Gravity.END or Gravity.CENTER_VERTICAL))
-        content.addView(header, LinearLayout.LayoutParams(-1, dp(56)).apply { bottomMargin = dp(4) })
+        content.addView(header, LinearLayout.LayoutParams(-1, dp(68)).apply { bottomMargin = dp(4) })
         hudHandler.removeCallbacks(hudClockTick)
         hudClockTick.run()
 
