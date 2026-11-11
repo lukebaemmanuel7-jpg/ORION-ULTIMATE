@@ -163,64 +163,80 @@ class MainActivity : Activity() {
         val pageScroll = ScrollView(this).apply { isFillViewport = false; clipToPadding = false }
         pageScroll.addView(content)
 
-        // Barre supérieure sur une seule ligne : identité, état de connexion, notifications et paramètres.
+        // Barre supérieure : identité/date à gauche, états réellement centrés, commandes nommées à droite.
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(3), dp(2), dp(3), dp(2))
+            setPadding(dp(2), dp(2), dp(2), dp(2))
         }
         val identityColumn = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        identityColumn.addView(BlackHoleLogoView(this), LinearLayout.LayoutParams(dp(34), dp(34)))
+        identityColumn.addView(BlackHoleLogoView(this), LinearLayout.LayoutParams(dp(29), dp(29)))
         val brandText = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), 0, dp(2), 0)
+            setPadding(dp(3), 0, dp(1), 0)
         }
-        brandText.addView(text("ORION", 14f, Color.rgb(224, 241, 255), true).apply {
-            letterSpacing = .22f
+        brandText.addView(text("ORION", 12.5f, Color.rgb(232, 246, 255), true).apply {
+            letterSpacing = .16f
             gravity = Gravity.START
         })
-        brandText.addView(text("ASSISTANT", 5.5f, Color.rgb(159, 207, 242), true).apply {
-            letterSpacing = .12f
+        brandText.addView(text("ASSISTANT", 5.8f, Color.rgb(159, 207, 242), true).apply {
+            letterSpacing = .10f
             gravity = Gravity.START
         })
-        hudDateText = text("", 5.4f, Color.rgb(157, 224, 218), true).apply { gravity = Gravity.START }
-        hudTimeText = text("", 7.2f, Color.rgb(220, 241, 255), true).apply { gravity = Gravity.START }
+        hudDateText = text("", 7.0f, Color.rgb(153, 236, 218), true).apply { gravity = Gravity.START }
+        hudTimeText = text("", 10.5f, Color.rgb(235, 247, 255), true).apply { gravity = Gravity.START }
         brandText.addView(hudDateText)
         brandText.addView(hudTimeText)
         identityColumn.addView(brandText)
-        header.addView(identityColumn, LinearLayout.LayoutParams(0, dp(43), 1f))
+        header.addView(identityColumn, LinearLayout.LayoutParams(0, dp(49), 1.02f))
 
-        systemStatusView = text("● SYSTÈME ACTIF  •  CONNECTÉ", 6.2f,
-            Color.rgb(202, 235, 255), true).apply {
+        val statusColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            maxLines = 1
-            letterSpacing = .005f
-            setPadding(dp(5), dp(6), dp(5), dp(6))
+            setPadding(dp(3), dp(3), dp(3), dp(3))
             background = hudPanel(cardColor, cyan)
         }
-        networkStatusView = null
-        header.addView(systemStatusView, LinearLayout.LayoutParams(0, dp(34), 1.25f).apply {
+        systemStatusView = text("● SYSTÈME ACTIF", 7.0f, Color.rgb(91, 242, 159), true).apply {
+            gravity = Gravity.CENTER
+            maxLines = 1
+        }
+        val networkLine = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        networkLine.addView(OrionIconView(this, "wifi", Color.rgb(91, 220, 255)),
+            LinearLayout.LayoutParams(dp(15), dp(15)).apply { rightMargin = dp(3) })
+        networkStatusView = text("CONNECTÉ", 7.0f, Color.rgb(202, 235, 255), true).apply {
+            gravity = Gravity.CENTER
+            maxLines = 1
+        }
+        networkLine.addView(networkStatusView)
+        statusColumn.addView(systemStatusView)
+        statusColumn.addView(networkLine)
+        header.addView(statusColumn, LinearLayout.LayoutParams(0, dp(43), 1.18f).apply {
             setMargins(dp(3), 0, dp(3), 0)
         })
 
         notificationControl = hudControlButton(
             if (prefs.getBoolean("orion_notifications_enabled", true)) "🔔" else "🔕",
-            "", "Activer ou désactiver les notifications ORION"
+            "ALERTES", "Notifications ORION : activer ou désactiver"
         ) { toggleOrionNotifications() }
-        header.addView(notificationControl, LinearLayout.LayoutParams(dp(34), dp(34)).apply {
-            leftMargin = dp(2)
+        notificationControl?.textSize = 6.0f
+        header.addView(notificationControl, LinearLayout.LayoutParams(dp(48), dp(43)).apply {
+            leftMargin = dp(1)
         })
-        val settingsControl = hudControlButton("⚙", "", "Ouvrir les paramètres et le menu ORION") {
+        val settingsControl = hudControlButton("⚙", "PARAMÈTRES", "Ouvrir les paramètres et le menu ORION") {
             showSettingsMenu()
         }
-        header.addView(settingsControl, LinearLayout.LayoutParams(dp(34), dp(34)).apply {
-            leftMargin = dp(3)
+        settingsControl.textSize = 5.5f
+        header.addView(settingsControl, LinearLayout.LayoutParams(dp(53), dp(43)).apply {
+            leftMargin = dp(2)
         })
-        content.addView(header, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(5) })
+        content.addView(header, LinearLayout.LayoutParams(-1, dp(53)).apply { bottomMargin = dp(5) })
         hudHandler.removeCallbacks(hudClockTick)
         hudClockTick.run()
 
@@ -230,14 +246,27 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }
         val dashboard = OrionDashboardView(this, selectedInterface).apply {
-            contentDescription = "Trou noir ORION agrandi. Toucher la singularité au centre pour ouvrir la conversation vocale."
+            contentDescription = "Trou noir ORION. La conversation vocale s'ouvre uniquement en touchant la surface noire centrale."
             isClickable = true
-            setOnClickListener { showConversationDialog(true) }
-            setOnTouchListener { _, event ->
+            var reactorGesture = false
+            setOnTouchListener { view, event ->
                 when (event.actionMasked) {
-                    android.view.MotionEvent.ACTION_DOWN,
-                    android.view.MotionEvent.ACTION_MOVE,
-                    android.view.MotionEvent.ACTION_UP -> isReactorTouch(event.x, event.y)
+                    android.view.MotionEvent.ACTION_DOWN -> {
+                        reactorGesture = isReactorTouch(event.x, event.y)
+                        if (reactorGesture) view.parent.requestDisallowInterceptTouchEvent(true)
+                        reactorGesture
+                    }
+                    android.view.MotionEvent.ACTION_MOVE -> reactorGesture && isReactorTouch(event.x, event.y)
+                    android.view.MotionEvent.ACTION_UP -> {
+                        val activate = reactorGesture && isReactorTouch(event.x, event.y)
+                        reactorGesture = false
+                        if (activate) showConversationDialog(true)
+                        activate
+                    }
+                    android.view.MotionEvent.ACTION_CANCEL -> {
+                        reactorGesture = false
+                        false
+                    }
                     else -> false
                 }
             }
@@ -324,10 +353,9 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        actionCard(actionStrip, "IA LOCALE", "Modèle GGUF", "local") { showLocalModelSettings() }
         actionCard(actionStrip, "RECHERCHE", "Web / fichiers", "knowledge") { showSearchChoices() }
         actionCard(actionStrip, "TÂCHE", "Liste / nouvelle", "tasks") { showQuickTaskMenu() }
-        actionsPanel.addView(actionStrip, LinearLayout.LayoutParams(-1, dp(48)))
+        actionsPanel.addView(actionStrip, LinearLayout.LayoutParams(-1, dp(62)))
         root.addView(actionsPanel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
         setContentView(root)
         refreshStatus()
@@ -386,30 +414,73 @@ class MainActivity : Activity() {
         }
 
     private fun showSettingsMenu() {
-        val entries = arrayOf(
-            "Accueil",
-            "Savoirs et connaissances",
-            "Thèmes de l'interface",
-            "Réglages du moteur IA",
-            "Wi-Fi et réseau",
-            "Tâches et rappels",
-            "À propos d'ORION"
+        val entries = listOf(
+            Triple("home", "Accueil", "Revenir au tableau de bord"),
+            Triple("knowledge", "Savoirs et connaissances", "Sources, documents et bibliothèque"),
+            Triple("interface", "Thèmes de l'interface", "Couleurs et apparence ORION"),
+            Triple("engine", "IA locale et moteur IA", "Modèle GGUF, moteur et connexion"),
+            Triple("wifi", "Wi-Fi et réseau", "État et réglages de connexion"),
+            Triple("tasks", "Tâches et rappels", "Consulter et organiser les tâches"),
+            Triple("messages", "Notifications", "Activer ou désactiver les alertes ORION"),
+            Triple("info", "À propos d'ORION", "Version et informations de l'application")
         )
-        AlertDialog.Builder(this)
-            .setTitle("PARAMÈTRES ET MENU ORION")
-            .setItems(entries) { _, which ->
-                when (which) {
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(4), dp(5), dp(4), dp(5))
+        }
+        entries.forEachIndexed { index, entry ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(10), dp(8), dp(8), dp(8))
+                background = hudPanel(cardColor, cyan)
+                isClickable = true
+                isFocusable = true
+            }
+            row.addView(OrionIconView(this, entry.first, when (index % 4) {
+                0 -> Color.rgb(85, 220, 255)
+                1 -> Color.rgb(185, 181, 255)
+                2 -> Color.rgb(91, 235, 183)
+                else -> Color.rgb(120, 160, 255)
+            }), LinearLayout.LayoutParams(dp(27), dp(27)).apply { rightMargin = dp(10) })
+            val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            labels.addView(text(entry.second, 10f, Color.WHITE, true))
+            labels.addView(text(entry.third, 7.5f, Color.rgb(176, 211, 239)))
+            row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
+            list.addView(row, LinearLayout.LayoutParams(-1, dp(54)).apply {
+                bottomMargin = dp(5)
+            })
+            row.setOnClickListener {
+                settingsDialog.dismiss()
+                when (index) {
                     0 -> setContentViewAndReturnHome()
                     1 -> showKnowledgeSettings()
                     2 -> showInterfaceSettings()
-                    3 -> showAiSettings()
+                    3 -> showLocalModelSettings()
                     4 -> startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
                     5 -> showTasks()
-                    6 -> showAbout()
+                    6 -> toggleOrionNotifications()
+                    7 -> showAbout()
                 }
             }
+        }
+        val scroll = ScrollView(this).apply { addView(list) }
+        val dialogContent = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(6), dp(8), dp(2))
+            setBackgroundColor(backgroundColor)
+            addView(text("ORION • CENTRE DE CONTRÔLE", 9f, cyan, true).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(3), 0, dp(8))
+            })
+            addView(scroll, LinearLayout.LayoutParams(-1, -2))
+        }
+        val settingsDialog = AlertDialog.Builder(this)
+            .setTitle("PARAMÈTRES ORION")
+            .setView(dialogContent)
             .setNegativeButton("FERMER", null)
-            .show()
+            .create()
+        settingsDialog.show()
     }
 
     private fun setContentViewAndReturnHome() {
@@ -434,7 +505,7 @@ class MainActivity : Activity() {
     }
 
     private fun updateNotificationControl() {
-        notificationControl?.text = if (prefs.getBoolean("orion_notifications_enabled", true)) "🔔" else "🔕"
+        notificationControl?.text = if (prefs.getBoolean("orion_notifications_enabled", true)) "🔔\nALERTES" else "🔕\nALERTES"
         notificationControl?.setTextColor(if (prefs.getBoolean("orion_notifications_enabled", true)) Color.rgb(130, 230, 178) else Color.rgb(179, 190, 205))
     }
 
@@ -444,11 +515,10 @@ class MainActivity : Activity() {
         val capabilities = network?.let { manager.getNetworkCapabilities(it) }
         val connected = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
             capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-        systemStatusView?.text = if (connected)
-            "● SYSTÈME ACTIF  •  CONNECTÉ"
-        else
-            "● SYSTÈME ACTIF  •  HORS LIGNE"
-        systemStatusView?.setTextColor(Color.rgb(202, 235, 255))
+        systemStatusView?.text = "● SYSTÈME ACTIF"
+        systemStatusView?.setTextColor(Color.rgb(91, 242, 159))
+        networkStatusView?.text = if (connected) "CONNECTÉ" else "DÉCONNECTÉ"
+        networkStatusView?.setTextColor(if (connected) Color.rgb(110, 238, 255) else Color.rgb(255, 166, 135))
     }
 
     private fun iconButton(icon: String, description: String, action: () -> Unit): View =
@@ -464,23 +534,27 @@ class MainActivity : Activity() {
 
     private fun actionCard(parent: LinearLayout, title: String, subtitle: String, icon: String, action: () -> Unit) {
         val card = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), dp(4), dp(3), dp(4))
-            background = panel(cardColor, Color.argb(165, Color.red(cyan), Color.green(cyan), Color.blue(cyan)))
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+            background = panel(cardColor, Color.argb(190, Color.red(cyan), Color.green(cyan), Color.blue(cyan)), 13f)
             isClickable = true
             isFocusable = true
             contentDescription = "$title — $subtitle"
             setOnClickListener { action() }
         }
         card.addView(OrionIconView(this@MainActivity, icon, cyan),
-            LinearLayout.LayoutParams(dp(17), dp(17)).apply { rightMargin = dp(3) })
-        val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        labels.addView(text(title, 6.5f, Color.WHITE, true).apply { maxLines = 1 })
-        labels.addView(text(subtitle, 5.5f, Color.rgb(173, 218, 245)).apply { maxLines = 1 })
-        card.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
-        parent.addView(card, LinearLayout.LayoutParams(0, dp(42), 1f).apply {
-            setMargins(dp(3), dp(1), dp(3), dp(1))
+            LinearLayout.LayoutParams(dp(23), dp(23)).apply { bottomMargin = dp(2) })
+        card.addView(text(title, 7.2f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            maxLines = 1
+        })
+        card.addView(text(subtitle, 6.2f, Color.rgb(190, 222, 246)).apply {
+            gravity = Gravity.CENTER
+            maxLines = 1
+        })
+        parent.addView(card, LinearLayout.LayoutParams(0, dp(58), 1f).apply {
+            setMargins(dp(2), dp(1), dp(2), dp(1))
         })
     }
 
