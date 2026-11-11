@@ -243,55 +243,98 @@ class OrionDashboardView(context: Context, private val interfaceMode: String) : 
         line(-.34f,-.78f,-.27f,-.67f,highlight,2f)
         line(.34f,-.78f,.27f,-.67f,highlight,2f)
 
-        // Réacteur ORION : trou noir véritablement sombre, disque d'accrétion
-        // bleu électrique et filaments cyan/violet/vert en rotation continue.
+        // Réacteur ORION : une singularité noire entourée d'un disque
+        // d'accrétion aplati. La matière tourne autour de l'horizon, accélère
+        // visuellement près du centre et se courbe par effet de lentille gravitationnelle.
         val coreY = cy + .78f*r
         val coreRadius = .27f*r
-        p.shader = RadialGradient(cx, coreY, coreRadius*2.15f,
-            intArrayOf(0x00000000, 0x663A9CFF, 0x5534D8FF, 0x00168DFF),
-            null, Shader.TileMode.CLAMP)
+        val phase = tick * (Math.PI.toFloat() / 180f)
+
+        // Halo volumétrique diffus, plus intense sur le plan du disque.
+        p.shader = RadialGradient(cx, coreY, coreRadius*2.55f,
+            intArrayOf(0x00000000, 0x223A9CFF, 0x6640CFFF, 0x2236E8FF, 0x00000000),
+            floatArrayOf(0f, .42f, .68f, .84f, 1f), Shader.TileMode.CLAMP)
         p.style = Paint.Style.FILL
-        canvas.drawCircle(cx, coreY, coreRadius*2.15f, p)
+        canvas.drawCircle(cx, coreY, coreRadius*2.55f, p)
         p.shader = null
 
+        // Anneau d'accrétion incliné : plusieurs rubans elliptiques décalés
+        // donnent une impression de profondeur plutôt qu'un simple cercle lumineux.
         canvas.save()
-        canvas.rotate(tick, cx, coreY)
-        val disk = RectF(cx-coreRadius*1.72f, coreY-coreRadius*.62f,
-            cx+coreRadius*1.72f, coreY+coreRadius*.62f)
+        canvas.rotate(-11f, cx, coreY)
+        val diskOuter = RectF(cx-coreRadius*2.05f, coreY-coreRadius*.70f,
+            cx+coreRadius*2.05f, coreY+coreRadius*.70f)
         p.style = Paint.Style.STROKE
         p.strokeCap = Paint.Cap.ROUND
+        p.strokeWidth = 8f
+        p.color = 0x553A7DFF
+        canvas.drawOval(diskOuter, p)
         p.strokeWidth = 5.5f
         p.color = cyanGlow
-        canvas.drawArc(disk, 198f, 145f, false, p)
-        p.strokeWidth = 3.4f
+        canvas.drawArc(diskOuter, tick*1.55f, 118f, false, p)
+        p.strokeWidth = 4f
         p.color = paleViolet
-        canvas.drawArc(disk, 18f, 125f, false, p)
-        p.strokeWidth = 2.4f
+        canvas.drawArc(diskOuter, 175f-tick*1.10f, 82f, false, p)
+        p.strokeWidth = 2.8f
         p.color = softGreen
-        canvas.drawArc(disk, 150f, 65f, false, p)
-        val innerDisk = RectF(cx-coreRadius*1.28f, coreY-coreRadius*.37f,
-            cx+coreRadius*1.28f, coreY+coreRadius*.37f)
-        p.strokeWidth = 2.1f
-        p.color = highlight
-        canvas.drawArc(innerDisk, 205f, 112f, false, p)
+        canvas.drawArc(diskOuter, 285f+tick*.72f, 48f, false, p)
+
+        val diskInner = RectF(cx-coreRadius*1.48f, coreY-coreRadius*.43f,
+            cx+coreRadius*1.48f, coreY+coreRadius*.43f)
+        p.strokeWidth = 3.8f
+        p.color = 0xFF8BEAFF.toInt()
+        canvas.drawArc(diskInner, 195f-tick*1.9f, 105f, false, p)
+        p.strokeWidth = 2.4f
+        p.color = 0xFF438BFF.toInt()
+        canvas.drawArc(diskInner, 15f+tick*1.35f, 92f, false, p)
+
+        // Filets de plasma en mouvement : petits fragments lumineux qui
+        // parcourent des orbites à des vitesses et rayons différents.
+        for (i in 0 until 18) {
+            val a = phase * (1.15f + (i % 4) * .19f) + i * .91f
+            val orbit = coreRadius * (1.12f + (i % 5) * .17f)
+            val px = cx + kotlin.math.cos(a.toDouble()).toFloat() * orbit * 1.55f
+            val py = coreY + kotlin.math.sin(a.toDouble()).toFloat() * orbit * .43f
+            p.style = Paint.Style.FILL
+            p.color = when (i % 5) {
+                0 -> highlight
+                1, 2 -> cyanGlow
+                3 -> paleViolet
+                else -> softGreen
+            }
+            canvas.drawCircle(px, py, if (i % 3 == 0) 2.8f else 1.7f, p)
+        }
         canvas.restore()
 
-        // Horizon des événements : cœur noir profond, sans point lumineux central.
-        p.shader = RadialGradient(cx-coreRadius*.12f, coreY-coreRadius*.14f, coreRadius*1.10f,
-            intArrayOf(0xFF000000.toInt(), 0xFF01040D.toInt(), 0xFF06142C.toInt()),
-            null, Shader.TileMode.CLAMP)
-        p.style = Paint.Style.FILL
-        canvas.drawCircle(cx, coreY, coreRadius*.88f, p)
-        p.shader = null
+        // Lentille gravitationnelle : arcs de lumière courbés au-dessus et
+        // au-dessous de l'horizon, comme si la lumière contournait la masse.
         p.style = Paint.Style.STROKE
-        p.strokeWidth = 3.2f
-        p.color = 0xFF9FEAFF.toInt()
-        canvas.drawCircle(cx, coreY, coreRadius*.91f, p)
-        p.strokeWidth = 1.7f
-        p.color = cyanGlow
-        canvas.drawCircle(cx, coreY, coreRadius*1.06f, p)
+        p.strokeCap = Paint.Cap.ROUND
+        p.strokeWidth = 3.8f
+        p.color = 0xCC8EDFFF.toInt()
+        val lensTop = RectF(cx-coreRadius*1.10f, coreY-coreRadius*.98f,
+            cx+coreRadius*1.10f, coreY+coreRadius*.98f)
+        canvas.drawArc(lensTop, 205f, 130f, false, p)
+        p.strokeWidth = 2.2f
+        p.color = 0x887C8CFF.toInt()
+        canvas.drawArc(lensTop, 25f, 130f, false, p)
+
+        // Horizon des événements : disque parfaitement sombre, sans noyau
+        // lumineux. Son bord absorbe visuellement la lumière environnante.
+        p.shader = RadialGradient(cx-coreRadius*.10f, coreY-coreRadius*.12f, coreRadius*1.02f,
+            intArrayOf(0xFF000000.toInt(), 0xFF000000.toInt(), 0xFF01030A.toInt()),
+            floatArrayOf(0f, .78f, 1f), Shader.TileMode.CLAMP)
         p.style = Paint.Style.FILL
-    }
+        canvas.drawCircle(cx, coreY, coreRadius*.86f, p)
+        p.shader = null
+
+        // Fin liseré de l'horizon : presque noir, pour détacher la singularité
+        // du plasma sans transformer le trou noir en réacteur lumineux classique.
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 2.1f
+        p.color = 0xFF172B48.toInt()
+        canvas.drawCircle(cx, coreY, coreRadius*.88f, p)
+        p.style = Paint.Style.FILL
 
     private fun drawLabel(canvas: Canvas, value: String, x: Float, y: Float, size: Float, color: Int, bold: Boolean, left: Boolean = false, alignRight: Boolean = false) {
         p.shader = null
