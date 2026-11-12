@@ -13,29 +13,41 @@ class LlamaCppBridge private constructor() {
     private external fun nativeGenerate(prompt: String, maxTokens: Int): String
     private external fun nativeUnload()
     private external fun nativeLastError(): String
-    private var loadedPath: String? = null
+    @Volatile private var loadedPath: String? = null
+    @Volatile private var generationInProgress: Boolean = false
     fun load(path: String, contextSize: Int = 512): Boolean = synchronized(runtimeLock) {
         if (!available) return@synchronized false
         val file = File(path).canonicalFile
         require(file.isFile && file.length() >= 8L) { "Fichier GGUF introuvable ou incomplet." }
         if (loadedPath == file.path) return@synchronized true
+        loadedPath = null
         nativeUnload()
         val ok = nativeLoad(file.path, contextSize.coerceIn(384, 512))
         loadedPath = if (ok) file.path else null
         if (!ok) throw IllegalStateException(nativeLastError().ifBlank { "Le chargement GGUF a échoué sans diagnostic natif." })
         true
     }
-    fun isLoaded(path: String? = null): Boolean = synchronized(runtimeLock) {
-        val current = loadedPath ?: return@synchronized false
-        path == null || current == File(path).canonicalPath
+    /** Non-bloquant : l'interface ne doit jamais attendre le verrou JNI de generate(). */
+    fun isLoaded(path: String? = null): Boolean {
+        val current = loadedPath ?: return false
+        return path == null || current == runCatching { File(path).canonicalPath }.getOrDefault(path)
     }
+
+    fun isGenerating(): Boolean = generationInProgress
     fun generate(prompt: String, maxTokens: Int = 128): String = synchronized(runtimeLock) {
         check(available) { "Bibliothèque native ORION indisponible." }
         check(loadedPath != null) { "Aucun modèle GGUF n'est chargé." }
-        val result = nativeGenerate(prompt.take(1800), maxTokens.coerceIn(16, 128))
-        if (result.startsWith("ERREUR ORION:")) throw IllegalStateException(result.removePrefix("ERREUR ORION:").trim())
-        if (result.isBlank()) throw IllegalStateException("Le moteur local n'a produit aucun texte. Vérifie le modèle GGUF et réessaie.")
-        result
+        generationInProgress = true
+        try {
+            val startedAt = android.os.SystemClock.elapsedRealtime()
+            val result = nativeGenerate(prompt.take(1800), maxTokens.coerceIn(16, 64))
+            android.util.Log.i("ORION_ENGINE", "Génération locale terminée en ${android.os.SystemClock.elapsedRealtime() - startedAt} ms")
+            if (result.startsWith("ERREUR ORION:")) throw IllegalStateException(result.removePrefix("ERREUR ORION:").trim())
+            if (result.isBlank()) throw IllegalStateException("Le moteur local n'a produit aucun texte. Vérifie le modèle GGUF et réessaie.")
+            result
+        } finally {
+            generationInProgress = false
+        }
     }
     fun unload() = synchronized(runtimeLock) { if (available) nativeUnload(); loadedPath = null }
 }
