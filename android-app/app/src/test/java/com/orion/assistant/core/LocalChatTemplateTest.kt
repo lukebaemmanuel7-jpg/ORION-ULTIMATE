@@ -38,6 +38,21 @@ class LocalChatTemplateTest {
         assertTrue(prompt.contains("page 3"))
     }
 
+    @Test
+    fun currentQuestionAndChatMarkersSurviveAnOversizedContext() {
+        val question = "Q".repeat(500)
+        val prompt = LocalChatTemplate.build(
+            listOf(OrionAiClient.Turn("user", question)),
+            memories = listOf("M".repeat(500)),
+            retrievedContext = "D".repeat(500),
+            selfContext = "S".repeat(2_000)
+        )
+        assertTrue(prompt.length <= 1_000)
+        assertTrue(prompt.contains(question.take(220)))
+        assertTrue(prompt.contains(question.takeLast(97)))
+        assertTrue(prompt.endsWith("<|im_start|>assistant\\n"))
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun blankQuestionIsRejected() {
         LocalChatTemplate.build(listOf(OrionAiClient.Turn("assistant", "Bonjour")))
