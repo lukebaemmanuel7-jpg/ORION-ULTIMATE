@@ -1,5 +1,5 @@
 name: ORION ULTIMATE — Android APK
-# 0.9.29: budget de prompt sans perte de la question courante
+# 0.9.30: correction du test prompt et atelier LoRA
 
 on:
   workflow_dispatch:
@@ -119,8 +119,12 @@ jobs:
           grep -q "CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_passages USING fts4" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q "indexReady" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q "orion_documents" android-app/app/src/main/java/com/orion/assistant/core/LocalChatTemplate.kt
-          grep -q "versionCode = 63" android-app/app/build.gradle.kts
-          grep -q 'versionName = "0.9.29-prompt-budget-safety"' android-app/app/build.gradle.kts
+          test -f training/train_lora.py
+          test -f training/merge_adapter.py
+          test -f training/requirements.txt
+          grep -q "prepare_model_for_kbit_training" training/train_lora.py
+          grep -q "versionCode = 64" android-app/app/build.gradle.kts
+          grep -q 'versionName = "0.9.30-orion-training-pipeline"' android-app/app/build.gradle.kts
 
       - name: Compile debug APK
         run: gradle --no-daemon --stacktrace :android-app:app:testDebugUnitTest :android-app:app:assembleDebug

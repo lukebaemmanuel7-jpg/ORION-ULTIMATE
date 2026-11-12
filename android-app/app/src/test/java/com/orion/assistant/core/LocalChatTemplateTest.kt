@@ -50,7 +50,7 @@ class LocalChatTemplateTest {
         assertTrue(prompt.length <= 1_000)
         assertTrue(prompt.contains(question.take(220)))
         assertTrue(prompt.contains(question.takeLast(97)))
-        assertTrue(prompt.endsWith("<|im_start|>assistant\\n"))
+        assertTrue(prompt.endsWith("<|im_start|>assistant\n"))
     }
 
     @Test(expected = IllegalArgumentException::class)

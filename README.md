@@ -4,7 +4,7 @@ Assistant Android natif — branche de développement `build/orion-1.0-apk`.
 
 ## État technique suivi
 
-Version Android en cours : **0.9.26-wake-phrase-themes**.
+Version Android en cours : **0.9.30-orion-training-pipeline**.
 
 - **ORION Neural Engine** : façade d'orchestration qui isole l'application des détails du backend d'inférence. Le contrat `OrionInferenceBackend` permettra de remplacer progressivement le backend actuel.
 - **Backend actuel** : llama.cpp via JNI. ORION n'est donc pas encore un runtime neuronal autonome ; cette abstraction est la première étape.
@@ -32,3 +32,8 @@ Version Android en cours : **0.9.26-wake-phrase-themes**.
 - **Validation 0.9.25** : la CI doit confirmer la compilation native et l'APK avant toute diffusion de cette révision.
 
 - **Version 0.9.26** : phrase d'activation vocale configurable (« ORION, réveille-toi »), fenêtre d'écoute de 12 secondes pour la commande suivante, tests unitaires dédiés, et deux nouveaux thèmes de tableau de bord (AURORA et CRIMSON). Le micro continu reste limité au premier plan et n'est activé qu'après autorisation explicite.
+
+
+## Atelier de spécialisation
+
+Le dossier `training/` fournit un pipeline QLoRA pour spécialiser Qwen2.5 0.5B Instruct sur un poste Linux/GPU CUDA, fusionner l'adaptateur et préparer une conversion GGUF. Aucun poids n'a encore été entraîné : le corpus doit être constitué et validé séparément. Le téléphone sert à l'inférence, pas à l'entraînement. Voir `training/README.md`.
