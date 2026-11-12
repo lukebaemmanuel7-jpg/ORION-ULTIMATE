@@ -827,8 +827,8 @@ class MainActivity : Activity() {
             Triple("tasks", "Tâches et rappels", "Consulter et organiser les tâches"),
             Triple("messages", "Notifications", "Activer ou désactiver les alertes ORION"),
             Triple("modules", "Centres ORION", "Missions, projets, recherche, sécurité et export"),
-            Triple("info", "À propos d'ORION", "Version et informations de l'application")
-            Triple("info", "Autocritique et évolution", "Auditer les blocages, risques et pistes d’amélioration"),
+            Triple("info", "À propos d'ORION", "Version et informations de l'application"),
+            Triple("evolution", "Autocritique et évolution", "Auditer les blocages, risques et pistes d’amélioration"),
         )
         val list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
