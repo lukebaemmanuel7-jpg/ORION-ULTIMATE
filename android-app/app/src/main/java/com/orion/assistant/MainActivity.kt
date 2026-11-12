@@ -44,6 +44,7 @@ class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("orion_settings", MODE_PRIVATE) }
     private val memoryPolicy by lazy { PersonalMemoryPolicy(this) }
     private val personalMemory by lazy { PersonalMemoryStore(this) }
+    private val userProfile by lazy { OrionUserProfileStore(this) }
     private lateinit var messages: LinearLayout
     private lateinit var scroll: ScrollView
     private lateinit var input: EditText
@@ -742,7 +743,7 @@ class MainActivity : Activity() {
     private val workspaceStore by lazy { OrionWorkspaceStore(this) }
 
     private fun showModuleCenter() {
-        val items = arrayOf("Missions", "Projets", "Laboratoire technique", "Recherche documentaire", "Stratégie", "Mémoire", "Modèles IA", "Plugins", "Exporter les espaces", "Sécurité", "Diagnostic", "Voix", "Personnalisation")
+        val items = arrayOf("Missions", "Projets", "Laboratoire technique", "Recherche documentaire", "Stratégie", "Mémoire", "Profil utilisateur", "Modèles IA", "Plugins", "Exporter les espaces", "Sécurité", "Diagnostic", "Voix", "Personnalisation")
         AlertDialog.Builder(this, R.style.OrionDialogTheme).setTitle("CENTRES ORION").setItems(items) { _, i ->
             when (i) {
                 0 -> showWorkspace("MISSIONS", "MISSIONS")
@@ -751,13 +752,14 @@ class MainActivity : Activity() {
                 3 -> showKnowledgeSettings()
                 4 -> showWorkspace("STRATEGIE", "STRATEGIE")
                 5 -> showMemory()
-                6 -> showLocalModelSettings()
-                7 -> showPluginCenter()
-                8 -> exportWorkspace()
-                9 -> showSecurityCenter()
-                10 -> showEngineDiagnostic()
-                11 -> showAiSettings()
-                12 -> showInterfaceSettings()
+                6 -> showUserProfile()
+                7 -> showLocalModelSettings()
+                8 -> showPluginCenter()
+                9 -> exportWorkspace()
+                10 -> showSecurityCenter()
+                11 -> showEngineDiagnostic()
+                12 -> showAiSettings()
+                13 -> showInterfaceSettings()
             }
         }.setNegativeButton("FERMER", null).show()
     }
@@ -1494,7 +1496,7 @@ class MainActivity : Activity() {
                     dispatchUi { status.text = "●  CHARGEMENT DU MODÈLE GGUF…" }
                     ensureLocalModelLoaded(modelFile, bridge)
                     dispatchUi { status.text = "●  GÉNÉRATION DE LA RÉPONSE…" }
-                    val localPrompt = buildLocalPrompt() + "\n\n" + OrionSelfModel.snapshot(this) + "\n\n" + OrionGovernanceCore.snapshot(this)
+                    val localPrompt = buildLocalPrompt() + "\n\nPROFIL UTILISATEUR :\n" + userProfile.contextForAssistant() + "\n\n" + OrionSelfModel.snapshot(this) + "\n\n" + OrionGovernanceCore.snapshot(this)
                     val generatedAnswer = bridge.generate(localPrompt, 128)
                     val actionMessage = OrionActionExecutor(this)
                         .executeIfRequested(localSettingsAction(message), message)
@@ -1533,7 +1535,7 @@ class MainActivity : Activity() {
                 requestTurns += historySnapshot().takeLast(16)
                 // Le mode ONLINE reste strictement en ligne : une erreur API
                 // est affichée telle quelle et ne déclenche jamais silencieusement le GGUF.
-                val result = OrionAiClient.respond(endpoint, model, key, requestTurns, provider, OrionSelfModel.snapshot(this) + "\n\n" + OrionGovernanceCore.snapshot(this))
+                val result = OrionAiClient.respond(endpoint, model, key, requestTurns, provider, "PROFIL UTILISATEUR :\n" + userProfile.contextForAssistant() + "\n\n" + OrionSelfModel.snapshot(this) + "\n\n" + OrionGovernanceCore.snapshot(this))
                 val actionMessage = OrionActionExecutor(this).executeIfRequested(result.action, message)
                 val answer = if (actionMessage != null) "${result.answer}\n\n$actionMessage" else result.answer
                 appendHistory(OrionAiClient.Turn("assistant", answer))
@@ -2002,6 +2004,49 @@ class MainActivity : Activity() {
             .replace(Regex("\\p{Mn}+"), "")
             .replace(Regex("[^a-z0-9 ]"), " ")
             .replace(Regex("\\s+"), " ").trim()
+
+
+    private fun showUserProfile() {
+        val entries = userProfile.all()
+        val summary = if (entries.isEmpty()) "Aucune information enregistrée. Ajoute uniquement les informations que tu souhaites partager avec ORION. Elles seront chiffrées localement." else
+            entries.joinToString("\n\n") { "${it.category} — ${it.label}\n${it.value}" }
+        AlertDialog.Builder(this, R.style.OrionDialogTheme)
+            .setTitle("PROFIL UTILISATEUR • ${entries.size} information(s)")
+            .setMessage(summary)
+            .setPositiveButton("AJOUTER") { _, _ -> editUserProfile() }
+            .setNeutralButton("SUPPRIMER") { _, _ -> deleteUserProfileEntry() }
+            .setNegativeButton("FERMER", null).show()
+    }
+
+    private fun editUserProfile() {
+        val categories = arrayOf("Identité et présentation", "Préférences", "Connaissances et compétences", "Besoins et objectifs", "Parcours scolaire et professionnel", "Emploi du temps", "Calendrier et événements", "Autres informations")
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(4), dp(16), dp(4)) }
+        val category = Spinner(this).apply { adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, categories) }
+        val title = styleInputField(EditText(this).apply { hint = "Intitulé (ex. Langue préférée)" })
+        val value = styleInputField(EditText(this).apply { hint = "Information à enregistrer"; minLines = 3; maxLines = 6 })
+        box.addView(text("CATÉGORIE", 11f, cyan, true)); box.addView(category); box.addView(title); box.addView(value)
+        AlertDialog.Builder(this, R.style.OrionDialogTheme).setTitle("PROFIL • AJOUTER UNE INFORMATION").setView(box)
+            .setMessage("Enregistrement après validation uniquement. Évite les mots de passe, codes et coordonnées bancaires.")
+            .setPositiveButton("ENREGISTRER") { _, _ ->
+                val label = title.text.toString().trim(); val content = value.text.toString().trim()
+                if (label.isBlank() || content.isBlank()) Toast.makeText(this, "Renseigne un intitulé et une information.", Toast.LENGTH_LONG).show()
+                else if (userProfile.save(categories[category.selectedItemPosition], label, content)) {
+                    Toast.makeText(this, "Profil enregistré et chiffré sur cet appareil.", Toast.LENGTH_LONG).show(); showUserProfile()
+                } else Toast.makeText(this, "Enregistrement impossible. Vérifie le contenu.", Toast.LENGTH_LONG).show()
+            }.setNegativeButton("ANNULER", null).show()
+    }
+
+    private fun deleteUserProfileEntry() {
+        val entries = userProfile.all()
+        if (entries.isEmpty()) { Toast.makeText(this, "Le profil est vide.", Toast.LENGTH_SHORT).show(); return }
+        val labels = entries.map { "${it.category} — ${it.label}" }.toTypedArray()
+        AlertDialog.Builder(this, R.style.OrionDialogTheme).setTitle("SUPPRIMER UNE INFORMATION")
+            .setItems(labels) { _, index ->
+                AlertDialog.Builder(this, R.style.OrionDialogTheme).setTitle("Confirmer la suppression ?")
+                    .setMessage(labels[index]).setNegativeButton("ANNULER", null)
+                    .setPositiveButton("SUPPRIMER") { _, _ -> userProfile.delete(entries[index].category, entries[index].label); showUserProfile() }.show()
+            }.setNegativeButton("FERMER", null).show()
+    }
 
     private fun showMemory() {
         val entries = personalMemory.latest(30)
