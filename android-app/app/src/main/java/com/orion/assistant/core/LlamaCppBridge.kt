@@ -15,7 +15,7 @@ class LlamaCppBridge private constructor() {
     private external fun nativeLastError(): String
     @Volatile private var loadedPath: String? = null
     @Volatile private var generationInProgress: Boolean = false
-    fun load(path: String, contextSize: Int = 512): Boolean = synchronized(runtimeLock) {
+    fun load(path: String, contextSize: Int = 384): Boolean = synchronized(runtimeLock) {
         if (!available) return@synchronized false
         val file = File(path).canonicalFile
         require(file.isFile && file.length() >= 8L) { "Fichier GGUF introuvable ou incomplet." }
