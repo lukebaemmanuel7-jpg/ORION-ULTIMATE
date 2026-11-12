@@ -119,6 +119,8 @@ jobs:
           grep -q "CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_passages USING fts4" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q "indexReady" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q "orion_documents" android-app/app/src/main/java/com/orion/assistant/core/LocalChatTemplate.kt
+          grep -q "versionCode = 63" android-app/app/build.gradle.kts
+          grep -q 'versionName = "0.9.29-prompt-budget-safety"' android-app/app/build.gradle.kts
 
       - name: Compile debug APK
         run: gradle --no-daemon --stacktrace :android-app:app:testDebugUnitTest :android-app:app:assembleDebug
