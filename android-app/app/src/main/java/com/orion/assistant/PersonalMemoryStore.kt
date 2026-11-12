@@ -52,8 +52,8 @@ class PersonalMemoryStore(context: Context) : SQLiteOpenHelper(
         // Le plafond protège les performances si la base devient très volumineuse.
         val candidates = readRows(count().coerceIn(1, MAX_SEARCH_ROWS))
         return candidates.mapNotNull { item ->
-            val normalized = normalizeSearch(item)
-            val score = terms.count { term -> normalized.contains(term) }
+            val words = normalizeSearch(item).split(Regex("\\s+")).toSet()
+            val score = terms.count { term -> term in words }
             if (score > 0) item to score else null
         }.sortedByDescending { it.second }
             .take(limit.coerceIn(1, 20))
@@ -61,13 +61,14 @@ class PersonalMemoryStore(context: Context) : SQLiteOpenHelper(
     }
 
     fun forget(query: String): Int {
-        val terms = query.trim().split(Regex("\\s+")).filter { it.length >= 2 }.take(6)
+        val terms = normalizeSearch(query).split(Regex("\\s+")).filter { it.length >= 2 }.distinct().take(8)
         if (terms.isEmpty()) return 0
         val ids = mutableListOf<Long>()
         readableDatabase.rawQuery("SELECT id, content_cipher, nonce FROM memories", null).use { cursor ->
             while (cursor.moveToNext()) {
                 val value = runCatching { decrypt(cursor.getBlob(1), cursor.getBlob(2)) }.getOrDefault("")
-                if (terms.any { value.contains(it, ignoreCase = true) }) ids += cursor.getLong(0)
+                val words = normalizeSearch(value).split(Regex("\\s+")).toSet()
+                if (terms.any { it in words }) ids += cursor.getLong(0)
             }
         }
         return ids.sumOf { id -> writableDatabase.delete("memories", "id = ?", arrayOf(id.toString())) }
