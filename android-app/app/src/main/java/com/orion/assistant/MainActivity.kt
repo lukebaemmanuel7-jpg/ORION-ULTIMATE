@@ -183,6 +183,31 @@ class MainActivity : Activity() {
         // Accueil vocal de session : indépendant de la disponibilité du moteur IA.
         speakOrion(sessionGreeting())
         if (intent?.action == Intent.ACTION_SEND) handleIncomingWebShare(intent)
+        scheduleLocalModelWarmup()
+    }
+
+    private fun scheduleLocalModelWarmup() {
+        if (prefs.getString("ai_mode", "LOCAL") != "LOCAL") return
+        val modelFile = ggufStore.activeFile() ?: return
+        status.text = "●  MODÈLE INSTALLÉ — CHARGEMENT EN ARRIÈRE-PLAN…"
+        worker.execute {
+            try {
+                ensureLocalModelLoaded(modelFile)
+                dispatchUi {
+                    status.text = "●  MODÈLE CHARGÉ — TEST DE GÉNÉRATION NON EFFECTUÉ"
+                    engineStatusView?.text = "Modèle chargé en mémoire. La capacité à répondre sera confirmée au premier message."
+                    engineStatusView?.setTextColor(Color.rgb(130, 210, 255))
+                    updateConnectionStatus()
+                }
+            } catch (e: Exception) {
+                dispatchUi {
+                    status.text = "●  MODÈLE INSTALLÉ — CHARGEMENT EN ATTENTE"
+                    engineStatusView?.text = "Chargement différé : ${e.message ?: e.javaClass.simpleName}"
+                    engineStatusView?.setTextColor(Color.rgb(255, 195, 90))
+                    updateConnectionStatus()
+                }
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -1002,8 +1027,9 @@ class MainActivity : Activity() {
             }
             networkIconState = iconState
         }
-        val engineOk = isAiEngineConfiguredOrLoaded() &&
-            (prefs.getString("ai_mode", "LOCAL") == "LOCAL" || connected)
+        val localMode = prefs.getString("ai_mode", "LOCAL") == "LOCAL"
+        val generationVerified = prefs.getBoolean("orion_local_generation_verified", false)
+        val engineOk = (if (localMode) isAiEngineConfiguredOrLoaded() && generationVerified else isAiEngineConfiguredOrLoaded() && connected)
         systemStatusView?.text = if (engineOk) "● IA OK" else "● IA À VÉRIFIER"
         systemStatusView?.setTextColor(if (engineOk) Color.rgb(91, 242, 159) else Color.rgb(255, 166, 135))
         networkStatusView?.text = if (connected) "CONNECTÉ" else "DÉCONNECTÉ"
@@ -1508,6 +1534,7 @@ class MainActivity : Activity() {
                     val answer = if (actionMessage != null) "$generatedAnswer\n\n$actionMessage" else generatedAnswer
                     appendHistory(OrionAiClient.Turn("assistant", answer))
                     saveHistory()
+                    prefs.edit().putBoolean("orion_local_generation_verified", true).apply()
                     dispatchUi {
                         hideThinkingIndicator()
                         addBubbleProgressively("ORION • IA LOCALE", answer)
@@ -1545,6 +1572,8 @@ class MainActivity : Activity() {
                     status.text = "●  IA CONNECTÉE"
                 }
             } catch (e: Exception) {
+                if (prefs.getString("ai_mode", "LOCAL") == "LOCAL")
+                    prefs.edit().putBoolean("orion_local_generation_verified", false).apply()
                 recordEngineDiagnostic("Génération de réponse", e)
                 val error = e.message ?: e.javaClass.simpleName.ifBlank { "Erreur inconnue" }
                 appendHistory(OrionAiClient.Turn("assistant", "Diagnostic : $error"))
@@ -1614,7 +1643,8 @@ class MainActivity : Activity() {
         val engineState = when {
             !LlamaCppBridge.available -> "BIBLIOTHÈQUE NATIVE INDISPONIBLE"
             model == null -> "MODÈLE GGUF ABSENT"
-            loaded -> "MODÈLE CHARGÉ EN MÉMOIRE — PRÊT"
+            loaded && prefs.getBoolean("orion_local_generation_verified", false) -> "GÉNÉRATION LOCALE TESTÉE AVEC SUCCÈS"
+            loaded -> "MODÈLE CHARGÉ — TEST DE GÉNÉRATION NON EFFECTUÉ"
             else -> "MODÈLE IMPORTÉ — PAS ENCORE CHARGÉ"
         }
         val downloadButton = Button(this).apply {
@@ -2120,7 +2150,8 @@ class MainActivity : Activity() {
         status.text = when {
             localMode && !nativeReady -> "●  BIBLIOTHÈQUE GGUF INDISPONIBLE"
             localMode && model == null -> "●  MODÈLE GGUF REQUIS"
-            localMode && loaded -> "●  MOTEUR GGUF ACTIF — MODÈLE CHARGÉ"
+            localMode && loaded && prefs.getBoolean("orion_local_generation_verified", false) -> "●  MOTEUR GGUF ACTIF — GÉNÉRATION TESTÉE"
+            localMode && loaded -> "●  MODÈLE CHARGÉ — TEST DE GÉNÉRATION NON EFFECTUÉ"
             localMode -> "●  MODÈLE GGUF IMPORTÉ — EN ATTENTE DE CHARGEMENT"
             configured -> "●  MOTEUR IA CONFIGURÉ — PRÊT À COMMUNIQUER"
             else -> "●  CŒUR ORION — CONFIGURATION REQUISE"
@@ -2129,7 +2160,8 @@ class MainActivity : Activity() {
         engineStatusView?.text = when {
             localMode && !nativeReady -> "Bibliothèque native GGUF indisponible."
             localMode && model == null -> "Aucun modèle local importé."
-            localMode && loaded -> "Modèle local chargé : ${model?.name}. Mode hors ligne actif."
+            localMode && loaded && prefs.getBoolean("orion_local_generation_verified", false) -> "Modèle local chargé et génération récemment validée : ${model?.name}."
+            localMode && loaded -> "Modèle chargé en mémoire : ${model?.name}. La génération n'a pas encore été validée dans cette session."
             localMode -> "Modèle importé, mais pas encore chargé. Vérifie la mémoire disponible."
             !configured -> "Fournisseur, modèle ou clé API à configurer."
             else -> "Fournisseur configuré. Connexion Internet : " + if (isInternetValidated()) "disponible." else "indisponible."
