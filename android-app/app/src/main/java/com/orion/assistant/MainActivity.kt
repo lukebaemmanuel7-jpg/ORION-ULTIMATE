@@ -2015,7 +2015,7 @@ class MainActivity : Activity() {
         val normalized = normalizeMemoryCommand(raw)
 
         val rememberPattern = Regex(
-            "^(souviens[- ]toi que|retiens que|mémorise que|memorise que|n['’]oublie pas que)\\s*",
+            "^(souviens[- ]toi que|souviens toi que|retiens( bien)? que|mémorise que|memorise que|enregistre( dans ma mémoire)? que|garde en mémoire que|n['’]oublie pas que)\\s*",
             RegexOption.IGNORE_CASE
         )
         val rememberMatch = rememberPattern.find(raw)
