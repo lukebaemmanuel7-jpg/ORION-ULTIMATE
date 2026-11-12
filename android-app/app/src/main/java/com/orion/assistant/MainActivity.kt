@@ -499,7 +499,7 @@ class MainActivity : Activity() {
             background = panel()
         }
         val model = ggufStore.activeFile()
-        val localMode = prefs.getString("ai_mode", "ONLINE") == "LOCAL"
+        val localMode = prefs.getString("ai_mode", "LOCAL") == "LOCAL"
         val selectedProvider = prefs.getString("ai_provider", "GEMINI").orEmpty()
         val remoteEndpointReady = selectedProvider.equals("GEMINI", true) ||
             !prefs.getString("ai_endpoint", DEFAULT_AI_ENDPOINT).isNullOrBlank()
@@ -1003,7 +1003,7 @@ class MainActivity : Activity() {
             networkIconState = iconState
         }
         val engineOk = isAiEngineConfiguredOrLoaded() &&
-            (prefs.getString("ai_mode", "ONLINE") == "LOCAL" || connected)
+            (prefs.getString("ai_mode", "LOCAL") == "LOCAL" || connected)
         systemStatusView?.text = if (engineOk) "● IA OK" else "● IA À VÉRIFIER"
         systemStatusView?.setTextColor(if (engineOk) Color.rgb(91, 242, 159) else Color.rgb(255, 166, 135))
         networkStatusView?.text = if (connected) "CONNECTÉ" else "DÉCONNECTÉ"
@@ -1472,7 +1472,7 @@ class MainActivity : Activity() {
                     }
                     return@execute
                 }
-                val localModeRequested = prefs.getString("ai_mode", "ONLINE") == "LOCAL"
+                val localModeRequested = prefs.getString("ai_mode", "LOCAL") == "LOCAL"
                 // Le mode choisi est strict : ONLINE ne bascule jamais silencieusement vers GGUF.
                 // Une clé absente doit produire un diagnostic API clair, pas appeler le moteur local.
                 if (localModeRequested) {
@@ -1491,12 +1491,17 @@ class MainActivity : Activity() {
                             return@execute
                         }
                     }
-                    val modelFile = ggufStore.activeFile() ?: throw IllegalStateException("Importe d'abord un modèle GGUF dans le module GGUF.")
+                    val modelFile = ggufStore.activeFile() ?: throw IllegalStateException("Aucun modèle local n'est installé. Ouvre PARAMÈTRES > MOTEUR IA LOCAL et choisis « Télécharger le modèle recommandé » (environ 491 Mo).")
                     val bridge = LlamaCppBridge.shared
                     dispatchUi { status.text = "●  CHARGEMENT DU MODÈLE GGUF…" }
                     ensureLocalModelLoaded(modelFile, bridge)
                     dispatchUi { status.text = "●  GÉNÉRATION DE LA RÉPONSE…" }
-                    val localPrompt = buildLocalPrompt() + "\n\nPROFIL UTILISATEUR :\n" + userProfile.contextForAssistant() + "\n\n" + OrionSelfModel.snapshot(this) + "\n\n" + OrionGovernanceCore.snapshot(this)
+                    val localContext = buildString {
+                        append("Profil : ").append(userProfile.contextForAssistant().take(180))
+                        append(" | État : ").append(OrionSelfModel.snapshot(this@MainActivity).take(80))
+                        append(" | Gouvernance : ").append(OrionGovernanceCore.snapshot(this@MainActivity).take(80))
+                    }
+                    val localPrompt = buildLocalPrompt(localContext)
                     val generatedAnswer = bridge.generate(localPrompt, 128)
                     val actionMessage = OrionActionExecutor(this)
                         .executeIfRequested(localSettingsAction(message), message)
@@ -1588,14 +1593,14 @@ class MainActivity : Activity() {
      * La question actuelle est ajoutée en dernier et n'est jamais sacrifiée au profit
      * d'anciens échanges ou de souvenirs.
      */
-    private fun buildLocalPrompt(): String {
+    private fun buildLocalPrompt(selfContext: String): String {
         val turns = historySnapshot()
         val memories = if (memoryPolicy.isEnabled()) personalMemory.latest(2) else emptyList()
         val question = turns.lastOrNull { it.role == "user" }?.content.orEmpty()
         val references = knowledgeBase.retrieve(question, 3).joinToString("\n\n") {
             "[Source : " + it.source + "]\n" + it.text
         }
-        return LocalChatTemplate.build(turns, memories, references)
+        return LocalChatTemplate.build(turns, memories, references, selfContext)
     }
 
     private fun showLocalModelSettings() {
@@ -1603,7 +1608,7 @@ class MainActivity : Activity() {
         val localToggle = CheckBox(this).apply {
             text = "Utiliser le moteur local (sans API)"
             setTextColor(Color.WHITE)
-            isChecked = prefs.getString("ai_mode", "ONLINE") == "LOCAL"
+            isChecked = prefs.getString("ai_mode", "LOCAL") == "LOCAL"
         }
         val nativeState = if (LlamaCppBridge.available) "disponible" else "INDISPONIBLE"
         val bridge = LlamaCppBridge.shared
@@ -1619,12 +1624,16 @@ class MainActivity : Activity() {
             loaded -> "MODÈLE CHARGÉ EN MÉMOIRE — PRÊT"
             else -> "MODÈLE IMPORTÉ — PAS ENCORE CHARGÉ"
         }
+        val downloadButton = Button(this).apply {
+            text = "TÉLÉCHARGER LE MODÈLE RECOMMANDÉ (≈491 Mo)"
+        }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 8, 24, 8)
             addView(text("$modelInfo\nBibliothèque native : $nativeState\nÉtat réel : $engineState\nRAM disponible : ${ramMb} Mo", 13f, Color.LTGRAY))
             addView(localToggle)
-            addView(text("Le modèle est chargé à la première demande ou avec le bouton ACTIVER après import. Si une demande reste bloquée, le statut de traitement permettra de distinguer chargement et génération.", 12f, Color.LTGRAY))
+            addView(downloadButton)
+            addView(text("Modèle officiel Qwen 0.5B Instruct au format GGUF Q4_K_M. Le téléchargement est facultatif, démarre uniquement après confirmation et nécessite environ 491 Mo d'Internet et d'espace de stockage.", 12f, Color.LTGRAY))
         }
         val dialog = AlertDialog.Builder(this, R.style.OrionDialogTheme)
             .setTitle("MOTEUR IA LOCAL — GGUF")
@@ -1633,6 +1642,39 @@ class MainActivity : Activity() {
             .setNeutralButton("IMPORTER UN GGUF", null)
             .setNegativeButton("FERMER", null)
             .create()
+        downloadButton.setOnClickListener {
+            AlertDialog.Builder(this, R.style.OrionDialogTheme)
+                .setTitle("Télécharger le modèle local ?")
+                .setMessage("Le modèle Qwen 0.5B Instruct fait environ 491 Mo. Il sera téléchargé depuis le dépôt officiel Qwen sur Hugging Face, vérifié comme fichier GGUF, puis conservé dans le stockage privé d'ORION. Le téléchargement utilise Internet et ne transmet aucune donnée personnelle.")
+                .setPositiveButton("TÉLÉCHARGER") { _, _ ->
+                    downloadButton.isEnabled = false
+                    status.text = "● TÉLÉCHARGEMENT DU MODÈLE…"
+                    worker.execute {
+                        try {
+                            val downloaded = ggufStore.downloadRecommended { received, total ->
+                                val percent = if (total > 0L) (received * 100L / total).toInt() else 0
+                                dispatchUi { status.text = "● TÉLÉCHARGEMENT DU MODÈLE : $percent %" }
+                            }
+                            ensureLocalModelLoaded(downloaded)
+                            prefs.edit().putString("ai_mode", "LOCAL").apply()
+                            dispatchUi {
+                                downloadButton.isEnabled = true
+                                refreshStatus()
+                                Toast.makeText(this, "Modèle local installé et chargé. ORION peut répondre hors connexion.", Toast.LENGTH_LONG).show()
+                                dialog.dismiss()
+                            }
+                        } catch (e: Exception) {
+                            dispatchUi {
+                                downloadButton.isEnabled = true
+                                status.text = "● ÉCHEC DU TÉLÉCHARGEMENT DU MODÈLE"
+                                Toast.makeText(this, e.message ?: "Téléchargement impossible.", Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }
+                }
+                .setNegativeButton("ANNULER", null)
+                .show()
+        }
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 if (localToggle.isChecked && ggufStore.activeFile() == null) {
@@ -2077,7 +2119,7 @@ class MainActivity : Activity() {
         val configured = (provider.equals("GEMINI", true) ||
             !prefs.getString("ai_endpoint", DEFAULT_AI_ENDPOINT).isNullOrBlank()) &&
             !prefs.getString("ai_model", DEFAULT_AI_MODEL).isNullOrBlank() && SecretStore.get(this).isNotBlank()
-        val localMode = prefs.getString("ai_mode", "ONLINE") == "LOCAL"
+        val localMode = prefs.getString("ai_mode", "LOCAL") == "LOCAL"
         val model = ggufStore.activeFile()
         val nativeReady = LlamaCppBridge.available
         val loaded = model != null && nativeReady && LlamaCppBridge.shared.isLoaded(model.absolutePath)
@@ -2103,7 +2145,7 @@ class MainActivity : Activity() {
     }
 
     private fun isAiEngineConfiguredOrLoaded(): Boolean {
-        val localMode = prefs.getString("ai_mode", "ONLINE") == "LOCAL"
+        val localMode = prefs.getString("ai_mode", "LOCAL") == "LOCAL"
         if (localMode) {
             val model = ggufStore.activeFile() ?: return false
             return LlamaCppBridge.available && LlamaCppBridge.shared.isLoaded(model.absolutePath)
@@ -2124,10 +2166,10 @@ class MainActivity : Activity() {
         val memory = ActivityManager.MemoryInfo()
         (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memory)
         val details = "Date : ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.FRANCE).format(java.util.Date())}\n" +
-            "Étape : $stage\nMode : ${prefs.getString("ai_mode", "ONLINE")}\n" +
+            "Étape : $stage\nMode : ${prefs.getString("ai_mode", "LOCAL")}\n" +
             "Fournisseur : ${prefs.getString("ai_provider", "GEMINI")}\n" +
             "Fournisseur : ${prefs.getString("ai_provider", "GEMINI")}\n" +
-            "Moteur réellement sélectionné : ${if (prefs.getString("ai_mode", "ONLINE") == "LOCAL") "GGUF LOCAL" else "API ${prefs.getString("ai_provider", "GEMINI")}"}\n" +
+            "Moteur réellement sélectionné : ${if (prefs.getString("ai_mode", "LOCAL") == "LOCAL") "GGUF LOCAL" else "API ${prefs.getString("ai_provider", "GEMINI")}"}\n" +
             "Modèle : ${prefs.getString("ai_model", DEFAULT_AI_MODEL)}\n" +
             "Internet validé : ${isInternetValidated()}\nRAM libre : ${memory.availMem / (1024 * 1024)} Mo\n\n" + error.stackTraceToString().take(9000)
         prefs.edit().putString("orion_last_engine_diagnostic", details).apply()
@@ -2135,7 +2177,7 @@ class MainActivity : Activity() {
 
     private fun showEngineDiagnostic() {
         val stored = prefs.getString("orion_last_engine_diagnostic", null)
-        val mode = prefs.getString("ai_mode", "ONLINE")
+        val mode = prefs.getString("ai_mode", "LOCAL")
         val network = if (isInternetValidated()) "Internet validé" else "Internet non validé"
         val configured = isAiEngineConfiguredOrLoaded()
         val current = "ÉTAT ACTUEL\nMoteur : ${if (configured) "configuration présente / modèle chargé" else "non prêt ou non chargé"}\nMode : $mode\nRéseau : $network\nModèle : ${prefs.getString("ai_model", DEFAULT_AI_MODEL)}\n\n"
