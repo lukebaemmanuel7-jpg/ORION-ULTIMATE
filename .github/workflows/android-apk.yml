@@ -94,8 +94,8 @@ jobs:
           test -f android-app/app/src/main/java/com/orion/assistant/core/WebPageDownloader.kt
           grep -q "saveWebPage" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q "handleIncomingWebShare" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
-          grep -q "versionCode = 46" android-app/app/build.gradle.kts
-          grep -q 'versionName = "0.9.12-self-critique-governance"' android-app/app/build.gradle.kts
+          grep -q "versionCode = 47" android-app/app/build.gradle.kts
+          grep -q 'versionName = "0.9.13-governed-evolution"' android-app/app/build.gradle.kts
 
       # Unit tests are deferred in this APK-only lane: GitHub Actions cannot currently resolve junit:junit:4.13.2.
       # The earlier run compiled the complete main Kotlin source successfully before failing at test dependency resolution.
@@ -115,7 +115,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-ULTIMATE-0.9.12-SELF-CRITIQUE-GOVERNANCE-APK
+          name: ORION-ULTIMATE-0.9.13-GOVERNED-EVOLUTION-APK
           path: android-app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
