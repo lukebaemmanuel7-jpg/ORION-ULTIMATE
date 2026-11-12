@@ -8,11 +8,11 @@ import com.orion.assistant.OrionAiClient
  * La question courante reste toujours le dernier message utilisateur.
  */
 object LocalChatTemplate {
-    private const val MAX_PROMPT_CHARS = 1_300
+    private const val MAX_PROMPT_CHARS = 1_000
     private const val MAX_CURRENT_TURN_CHARS = 320
     private const val MAX_PREVIOUS_TURN_CHARS = 80
     private const val MAX_MEMORY_CHARS = 80
-    private const val MAX_DOCUMENT_CHARS = 420
+    private const val MAX_DOCUMENT_CHARS = 300
     private const val MAX_SELF_CONTEXT_CHARS = 240
 
     fun build(
