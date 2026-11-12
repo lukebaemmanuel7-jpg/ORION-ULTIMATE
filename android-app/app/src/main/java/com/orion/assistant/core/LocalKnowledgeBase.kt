@@ -380,18 +380,21 @@ class LocalKnowledgeBase(private val context: Context) {
         }
     }
 
+    private fun ftsPhrase(term: String): String = "\"" + term.replace("\"", "\"\"") + "\""
+
     fun retrieve(query: String, limit: Int = 3): List<Passage> {
         ensureIndexReady()
         val terms = tokenize(query).distinct().take(10)
         if (terms.isEmpty()) return emptyList()
         val db = indexDb
-        val matchQuery = terms.joinToString(" OR ")
+        // Quote each term so words such as « OR » are not parsed as FTS operators.
+        val matchQuery = terms.joinToString(" OR ") { ftsPhrase(it) }
         val total = db.rawQuery("SELECT count(*) FROM knowledge_passages", null).use {
             if (it.moveToFirst()) it.getInt(0).toDouble() else 0.0
         }
         if (total <= 0.0) return emptyList()
         val documentFrequency = terms.associateWith { term ->
-            db.rawQuery("SELECT count(*) FROM knowledge_passages WHERE body MATCH ?", arrayOf(term)).use {
+            db.rawQuery("SELECT count(*) FROM knowledge_passages WHERE body MATCH ?", arrayOf(ftsPhrase(term))).use {
                 if (it.moveToFirst()) it.getInt(0).toDouble() else 0.0
             }
         }
