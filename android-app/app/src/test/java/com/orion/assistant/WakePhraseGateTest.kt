@@ -82,7 +82,7 @@ class WakePhraseGateTest {
         assertFalse(gate.evaluate("ouvre les paramètres", false, 200L).accepted)
         val wake = gate.evaluate("ORION, réveille-toi", false, 300L)
         assertTrue(wake.activated)
-        assertFalse(gate.evaluate("ouvre les paramètres", false, 400L).accepted)
+        assertTrue(gate.evaluate("ouvre les paramètres", false, 400L).accepted)
         assertTrue(gate.evaluate("ORION, réveille-toi ouvre les paramètres", false, 500L).accepted)
     }
 

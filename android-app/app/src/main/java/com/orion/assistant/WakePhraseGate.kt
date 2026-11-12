@@ -96,7 +96,8 @@ internal class WakePhraseGate {
             "demarre",
             "ouverture de la session",
             "ouverture",
-            "mise en marche"
+            "mise en marche",
+            "activation"
         ))
 
         // Commandes explicites de mise en veille ; les mots ambigus comme « silence »
