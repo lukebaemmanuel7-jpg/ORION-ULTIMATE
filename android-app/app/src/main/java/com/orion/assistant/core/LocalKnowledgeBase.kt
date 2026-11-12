@@ -60,9 +60,21 @@ class LocalKnowledgeBase(private val context: Context) {
         val target = File(directory, safeName)
         val temp = File(directory, safeName + ".importing")
         val backup = File(directory, safeName + ".previous")
-        val input = context.contentResolver.openInputStream(uri) ?: error("Document illisible.")
         temp.delete()
         backup.delete()
+
+        // Limites cumulées : un grand nombre de petits imports ne doit pas remplir
+        // le stockage privé ni dépasser le quota global de la bibliothèque.
+        val currentBytes = directory.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
+        val replacedBytes = if (target.isFile) target.length() else 0L
+        val libraryCapacity = (MAX_LIBRARY_BYTES - currentBytes + replacedBytes).coerceAtLeast(0L)
+        val diskCapacity = (context.filesDir.usableSpace - MIN_FREE_SPACE_BYTES).coerceAtLeast(0L)
+        val maxAllowed = minOf(MAX_DOCUMENT_BYTES, libraryCapacity, diskCapacity)
+        require(maxAllowed > 0L) {
+            "Bibliothèque pleine ou espace libre insuffisant. La limite totale est de 500 Mo et ORION conserve 100 Mo libres."
+        }
+
+        val input = context.contentResolver.openInputStream(uri) ?: error("Document illisible.")
         try {
             var total = 0L
             input.use { src ->
@@ -73,7 +85,9 @@ class LocalKnowledgeBase(private val context: Context) {
                         if (count < 0) break
                         if (count == 0) continue
                         total += count
-                        require(total <= MAX_DOCUMENT_BYTES) { "Le document dépasse la limite de 20 Mo." }
+                        require(total <= maxAllowed) {
+                            "Import interrompu : limite de 20 Mo par document, quota global de 500 Mo ou réserve de 100 Mo atteinte."
+                        }
                         dst.write(buffer, 0, count)
                     }
                 }
