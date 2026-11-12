@@ -1,5 +1,5 @@
 name: ORION ULTIMATE — Android APK
-# 0.9.24: échantillonnage local, métriques natives et tests de prompts
+# 0.9.25: capacité du batch logique alignée sur le contexte local
 
 on:
   workflow_dispatch:
@@ -76,6 +76,7 @@ jobs:
           test -f android-app/app/src/test/java/com/orion/assistant/core/LocalChatTemplateTest.kt
           grep -q "nativeLastGenerationDiagnostic" android-app/app/src/main/cpp/native-lib.cpp
           grep -q "llama_sampler_init_top_p" android-app/app/src/main/cpp/native-lib.cpp
+          grep -q "cp.n_batch=384; cp.n_ubatch=32;" android-app/app/src/main/cpp/native-lib.cpp
           grep -q "OrionNeuralEngine.shared" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           test -f android-app/app/src/main/java/com/orion/assistant/core/GgufModelStore.kt
           test -f android-app/app/src/main/cpp/CMakeLists.txt
@@ -111,8 +112,8 @@ jobs:
           grep -q "knowledge_meta" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q "CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_passages USING fts4" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q "indexReady" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
-          grep -q "versionCode = 58" android-app/app/build.gradle.kts
-          grep -q 'versionName = "0.9.24-neural-sampling-diagnostics"' android-app/app/build.gradle.kts
+          grep -q "versionCode = 59" android-app/app/build.gradle.kts
+          grep -q 'versionName = "0.9.25-batch-capacity-fix"' android-app/app/build.gradle.kts
 
       # Unit tests are deferred in this APK-only lane: GitHub Actions cannot currently resolve junit:junit:4.13.2.
       # The earlier run compiled the complete main Kotlin source successfully before failing at test dependency resolution.
@@ -132,7 +133,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-ULTIMATE-0.9.24-NEURAL-SAMPLING-DIAGNOSTICS-APK
+          name: ORION-ULTIMATE-0.9.25-BATCH-CAPACITY-FIX-APK
           path: android-app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14

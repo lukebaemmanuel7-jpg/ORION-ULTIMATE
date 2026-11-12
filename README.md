@@ -4,14 +4,15 @@ Assistant Android natif — branche de développement `build/orion-1.0-apk`.
 
 ## État technique suivi
 
-Version Android en cours : **0.9.24-neural-sampling-diagnostics**.
+Version Android en cours : **0.9.25-batch-capacity-fix**.
 
 - **ORION Neural Engine** : façade d'orchestration qui isole l'application des détails du backend d'inférence. Le contrat `OrionInferenceBackend` permettra de remplacer progressivement le backend actuel.
 - **Backend actuel** : llama.cpp via JNI. ORION n'est donc pas encore un runtime neuronal autonome ; cette abstraction est la première étape.
 - **Modèles** : chargement local GGUF. Le modèle compact Qwen2.5 0.5B Instruct Q4_K_M est proposé en option, avec vérification SHA-256.
 - **Génération locale** : échantillonnage top-k/top-p/température et pénalité de répétition au lieu du décodage glouton.
 - **Diagnostic natif** : phase, nombre de tokens du prompt/de la réponse, durée de préremplissage et durée de génération, sans enregistrer le texte des prompts.
-- **Réglages mobiles actuels** : contexte 384 tokens, batch 128, micro-batch 32, deux threads CPU. Ces valeurs restent à mesurer sur les appareils cibles.
+- **Réglages mobiles actuels** : contexte 384 tokens, batch logique 384, micro-batch 32, deux threads CPU. Le batch logique couvre maintenant tout le contexte autorisé, tandis que le micro-batch borne la mémoire de calcul. Ces valeurs restent à mesurer sur les appareils cibles.
+- **Correctif 0.9.25** : évite qu'un prompt valide de plus de 128 tokens soit refusé par une capacité de batch inférieure au contexte. Le contexte reste plafonné à 384 tokens sur le profil mobile.
 - **Tests de non-régression** : validation du dernier tour utilisateur, de l'inclusion de la mémoire et des références documentaires, et du rejet des questions vides.
 - **Mémoire personnelle** : souvenirs explicites chiffrés AES-GCM via Android Keystore.
 - **Profil utilisateur** : stockage local chiffré.
