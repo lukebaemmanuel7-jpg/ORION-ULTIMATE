@@ -1588,8 +1588,8 @@ class MainActivity : Activity() {
      */
     private fun buildLocalPrompt(selfContext: String): String {
         val turns = historySnapshot()
-        val memories = if (memoryPolicy.isEnabled()) personalMemory.search(question, 4) else emptyList()
         val question = turns.lastOrNull { it.role == "user" }?.content.orEmpty()
+        val memories = if (memoryPolicy.isEnabled()) personalMemory.search(question, 4) else emptyList()
         val references = knowledgeBase.retrieve(question, 3).joinToString("\n\n") {
             "[Source : " + it.source + "]\n" + it.text
         }
