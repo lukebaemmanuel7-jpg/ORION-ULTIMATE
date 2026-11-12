@@ -85,6 +85,7 @@ class MainActivity : Activity() {
     private var activityResumed = false
     private var continuousListeningActive = false
     private var continuousStopCommandHandled = false
+    private val wakePhraseGate = WakePhraseGate()
     private var stopSpeechButton: Button? = null
     private val pendingSpeechQueue = java.util.ArrayDeque<String>()
     private var speechUtteranceSequence = 0L
@@ -2446,10 +2447,20 @@ class MainActivity : Activity() {
             stopOrionSpeech()
             return
         }
+        val wakeEnabled = prefs.getBoolean("orion_wake_phrase_enabled", true)
+        val decision = wakePhraseGate.evaluate(value, wakeEnabled, android.os.SystemClock.elapsedRealtime())
+        if (!decision.accepted) {
+            if (decision.activated) {
+                dispatchUi { Toast.makeText(this, "ORION réveillé. Donne ta commande dans les 12 secondes.", Toast.LENGTH_LONG).show() }
+            }
+            return
+        }
+        val command = decision.command.trim()
+        if (command.isBlank()) return
         dispatchUi {
             if (conversationDialog == null) showConversationDialog(false)
             if (::input.isInitialized) {
-                input.setText(value)
+                input.setText(command)
                 input.setSelection(input.text.length)
                 sendMessage()
             }
@@ -2473,6 +2484,12 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(18), dp(4), dp(18), dp(4))
         }
+        val wakePhraseToggle = CheckBox(this).apply {
+            text = "Exiger « ORION, réveille-toi » avant chaque commande vocale"
+            setTextColor(Color.WHITE)
+            isChecked = prefs.getBoolean("orion_wake_phrase_enabled", true)
+        }
+        box.addView(wakePhraseToggle)
         box.addView(text("CHOISIR UNE VOIX FRANÇAISE", 13f, Color.WHITE, true))
         val voicePicker = Spinner(this)
         voicePicker.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, voiceLabels)
@@ -2510,6 +2527,7 @@ class MainActivity : Activity() {
                 val index = voicePicker.selectedItemPosition - 1
                 val selected = frenchVoices.getOrNull(index)
                 val editor = prefs.edit()
+                    .putBoolean("orion_wake_phrase_enabled", wakePhraseToggle.isChecked)
                     .putFloat("orion_voice_pitch", 0.5f + pitchBar.progress / 100f)
                     .putFloat("orion_voice_rate", 0.5f + rateBar.progress / 100f)
                 if (selected == null) editor.remove("orion_voice_name") else editor.putString("orion_voice_name", selected.name)
