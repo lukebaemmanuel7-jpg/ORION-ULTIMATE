@@ -1,5 +1,5 @@
 name: ORION ULTIMATE — Android APK
-# 0.9.23: ORION Neural Engine façade, local inference tuning and diagnostics
+# 0.9.24: échantillonnage local, métriques natives et tests de prompts
 
 on:
   workflow_dispatch:
@@ -73,6 +73,9 @@ jobs:
           test -f android-app/app/src/main/java/com/orion/assistant/PersonalMemoryStore.kt
           test -f android-app/app/src/main/java/com/orion/assistant/core/LlamaCppBridge.kt
           test -f android-app/app/src/main/java/com/orion/assistant/core/OrionNeuralEngine.kt
+          test -f android-app/app/src/test/java/com/orion/assistant/core/LocalChatTemplateTest.kt
+          grep -q "nativeLastGenerationDiagnostic" android-app/app/src/main/cpp/native-lib.cpp
+          grep -q "llama_sampler_init_top_p" android-app/app/src/main/cpp/native-lib.cpp
           grep -q "OrionNeuralEngine.shared" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           test -f android-app/app/src/main/java/com/orion/assistant/core/GgufModelStore.kt
           test -f android-app/app/src/main/cpp/CMakeLists.txt
@@ -115,7 +118,7 @@ jobs:
       # The earlier run compiled the complete main Kotlin source successfully before failing at test dependency resolution.
 
       - name: Compile debug APK
-        run: gradle --no-daemon --stacktrace :android-app:app:assembleDebug
+        run: gradle --no-daemon --stacktrace :android-app:app:testDebugUnitTest :android-app:app:assembleDebug
 
       - name: Verify APK
         shell: bash
