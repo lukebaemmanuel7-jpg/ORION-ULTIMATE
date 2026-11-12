@@ -28,3 +28,5 @@ Version Android en cours : **0.9.25-batch-capacity-fix**.
 5. Renforcer les tests automatisés, la reprise après erreur, la voix, l'interface et les fonctions système.
 
 **Important :** aucun modèle fondamental ORION n'a encore été entraîné depuis zéro. La qualité des réponses dépend encore principalement des poids du modèle GGUF chargé.
+
+- **Validation 0.9.25** : la CI doit confirmer la compilation native et l'APK avant toute diffusion de cette révision.
