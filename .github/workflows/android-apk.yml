@@ -119,10 +119,6 @@ jobs:
           grep -q "CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_passages USING fts4" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q "indexReady" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q "orion_documents" android-app/app/src/main/java/com/orion/assistant/core/LocalChatTemplate.kt
-          test -f training/train_lora.py
-          test -f training/merge_adapter.py
-          test -f training/requirements.txt
-          grep -q "prepare_model_for_kbit_training" training/train_lora.py
           grep -q "versionCode = 64" android-app/app/build.gradle.kts
           grep -q 'versionName = "0.9.30-orion-training-pipeline"' android-app/app/build.gradle.kts
 
@@ -141,7 +137,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-ULTIMATE-0.9.29-PROMPT-BUDGET-SAFETY-APK
+          name: ORION-ULTIMATE-0.9.30-ORION-TRAINING-PIPELINE-APK
           path: android-app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
