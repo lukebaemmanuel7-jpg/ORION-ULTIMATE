@@ -53,7 +53,15 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_orion_assistant_core_LlamaCppBrid
   if(!model){last_error="llama.cpp n'a pas pu ouvrir le GGUF. Vérifie le fichier, son format et la mémoire disponible.";return JNI_FALSE;}
   auto cp=llama_context_default_params(); cp.n_ctx=(uint32_t)std::clamp((int)contextSize,384,512); cp.n_batch=128; cp.n_ubatch=32; cp.n_threads=2; cp.n_threads_batch=2; cp.abort_callback=generation_abort_callback; cp.abort_callback_data=nullptr;
   ctx=llama_init_from_model(model,cp); if(!ctx){last_error="La création du contexte local (384 à 512 tokens) a échoué ; mémoire insuffisante possible.";release_model();return JNI_FALSE;}
-  sampler=llama_sampler_init_greedy(); if(!sampler){last_error="Impossible d'initialiser le générateur de tokens.";release_model();return JNI_FALSE;}
+  auto samplerParams=llama_sampler_chain_default_params();
+sampler=llama_sampler_chain_init(samplerParams);
+if(!sampler){last_error="Impossible d'initialiser la chaîne de génération ORION.";release_model();return JNI_FALSE;}
+// Échantillonnage modéré et pénalité de répétition pour les petits modèles.
+llama_sampler_chain_add(sampler,llama_sampler_init_penalties(64,1.10f,0.0f,0.0f));
+llama_sampler_chain_add(sampler,llama_sampler_init_top_k(40));
+llama_sampler_chain_add(sampler,llama_sampler_init_top_p(0.90f,1));
+llama_sampler_chain_add(sampler,llama_sampler_init_temp(0.72f));
+llama_sampler_chain_add(sampler,llama_sampler_init_dist((uint32_t)monotonic_now_ns()));
   return JNI_TRUE;
  } catch(...) { if(path)env->ReleaseStringUTFChars(jpath,path); last_error="Erreur native inattendue pendant le chargement GGUF."; release_model(); LOGE("GGUF load failed"); return JNI_FALSE; }
 }
