@@ -4,8 +4,8 @@ import java.text.Normalizer
 import java.util.Locale
 
 /**
- * Garde vocale locale : le mode micro continu attend la phrase d'activation
- * avant d'envoyer une commande à ORION. L'armement est temporaire (12 s).
+ * Garde vocale locale : plusieurs formulations explicites peuvent activer ORION.
+ * L'activation ouvre une fenêtre de 12 secondes pour une commande complémentaire.
  */
 internal class WakePhraseGate {
     data class Decision(
@@ -18,26 +18,41 @@ internal class WakePhraseGate {
 
     fun evaluate(raw: String, enabled: Boolean, nowMs: Long): Decision {
         if (!enabled) return Decision(accepted = raw.isNotBlank(), command = raw)
+        if (raw.isBlank()) return Decision(accepted = false)
+
         val normalized = normalize(raw)
-        val wakePhrase = "orion reveille toi"
-        if (normalized.startsWith(wakePhrase)) {
+        val activation = ACTIVATION_PHRASES.firstOrNull { phrase ->
+            normalized == phrase || normalized.startsWith("$phrase ")
+        }
+
+        if (activation != null) {
+            val remainder = raw.substring(rawPrefixEnd(raw, activation))
+                .trimStart()
+                .trimStart(',', ':', ';', '.', '!', '?', '-', '—')
+                .trim()
             armedUntilMs = nowMs + ARM_WINDOW_MS
-            val command = raw.replaceFirst(
-                Regex("(?i)^\\s*orion\\s+r[eé]veille[- ]toi\\b[\\s,:;.!?-]*"),
-                ""
-            ).trim()
-            return if (command.isBlank()) {
+            return if (remainder.isBlank()) {
                 Decision(accepted = false, activated = true)
             } else {
                 armedUntilMs = 0L
-                Decision(accepted = true, command = command, activated = true)
+                Decision(accepted = true, command = remainder, activated = true)
             }
         }
+
         if (armedUntilMs > 0L && nowMs <= armedUntilMs) {
             armedUntilMs = 0L
-            return Decision(accepted = raw.isNotBlank(), command = raw)
+            return Decision(accepted = true, command = raw)
         }
+        armedUntilMs = 0L
         return Decision(accepted = false)
+    }
+
+    /** Finds the exact raw-text boundary corresponding to a normalized activation phrase. */
+    private fun rawPrefixEnd(raw: String, phrase: String): Int {
+        for (end in 1..raw.length) {
+            if (normalize(raw.substring(0, end)) == phrase) return end
+        }
+        return raw.length
     }
 
     private fun normalize(value: String): String =
@@ -48,5 +63,24 @@ internal class WakePhraseGate {
 
     companion object {
         const val ARM_WINDOW_MS = 12_000L
+
+        // Longest phrases first, to avoid matching a shorter prefix prematurely.
+        private val ACTIVATION_PHRASES = listOf(
+            "orion reveille toi",
+            "orion reveil toi",
+            "orion active la session",
+            "active la session orion",
+            "ouverture de la session",
+            "demarre la session",
+            "demarre orion",
+            "mise en marche orion",
+            "mise en marche",
+            "active la session",
+            "active toi",
+            "reveille toi",
+            "reveil toi",
+            "ouverture",
+            "activation"
+        ).sortedByDescending { it.length }
     }
 }
