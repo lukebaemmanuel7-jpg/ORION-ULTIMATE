@@ -9,6 +9,7 @@ import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import java.io.File
+import java.security.MessageDigest
 import java.text.Normalizer
 import kotlin.math.ln
 
@@ -29,9 +30,11 @@ class LocalKnowledgeBase(private val context: Context) {
     private val indexDb: SQLiteDatabase by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         context.openOrCreateDatabase("orion_knowledge_index.db", Context.MODE_PRIVATE, null).apply {
             execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_passages USING fts4(source, body, tokenize=unicode61)")
+            execSQL("CREATE TABLE IF NOT EXISTS knowledge_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
         }
     }
     @Volatile private var indexReady = false
+    @Volatile private var indexedFingerprint: String? = null
 
     init {
         installBundledDocuments()
@@ -269,35 +272,54 @@ class LocalKnowledgeBase(private val context: Context) {
      * Index persistant FTS4 sur disque : le corpus complet n'est plus conservé
      * en mémoire vive. Les documents originaux restent dans le dossier privé.
      */
+    private fun sourceFingerprint(): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val sources = directory.listFiles()?.filter { file ->
+            file.isFile && (file.name.endsWith(".pdf.txt", true) ||
+                file.extension.lowercase() in setOf("txt", "md", "jsonl"))
+        }?.sortedBy { it.name }.orEmpty()
+        sources.forEach { file ->
+            val entry = file.name + ":" + file.length() + ":" + file.lastModified() + "\n"
+            digest.update(entry.toByteArray(Charsets.UTF_8))
+        }
+        return digest.digest().joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+    }
+
     @Synchronized
     fun rebuild() {
         val db = indexDb
+        val fingerprint = sourceFingerprint()
         db.beginTransaction()
         try {
             db.delete("knowledge_passages", null, null)
             val insert = db.compileStatement("INSERT INTO knowledge_passages(source, body) VALUES (?, ?)")
-            directory.listFiles()?.filter { it.isFile }?.sortedBy { it.name }?.forEach { file ->
-                when {
-                    file.name.endsWith(".pdf.txt", true) ->
-                        indexPdfText(insert, file.name.removeSuffix(".txt"), file.readText(Charsets.UTF_8))
-                    file.extension.lowercase() in setOf("txt", "md") ->
-                        indexText(insert, file.name, file.readText(Charsets.UTF_8))
-                    file.extension.equals("jsonl", true) -> file.forEachLine(Charsets.UTF_8) { line ->
-                        val value = runCatching {
-                            val obj = JSONObject(line)
-                            listOf("text", "content", "body", "passage")
-                                .firstNotNullOfOrNull { key -> obj.optString(key).takeIf(String::isNotBlank) }
-                        }.getOrNull() ?: line.takeIf { it.isNotBlank() }
-                        if (!value.isNullOrBlank()) indexText(insert, file.name, value)
+            try {
+                directory.listFiles()?.filter { it.isFile }?.sortedBy { it.name }?.forEach { file ->
+                    when {
+                        file.name.endsWith(".pdf.txt", true) ->
+                            indexPdfText(insert, file.name.removeSuffix(".txt"), file.readText(Charsets.UTF_8))
+                        file.extension.lowercase() in setOf("txt", "md") ->
+                            indexText(insert, file.name, file.readText(Charsets.UTF_8))
+                        file.extension.equals("jsonl", true) -> file.forEachLine(Charsets.UTF_8) { line ->
+                            val value = runCatching {
+                                val obj = JSONObject(line)
+                                listOf("text", "content", "body", "passage")
+                                    .firstNotNullOfOrNull { key -> obj.optString(key).takeIf(String::isNotBlank) }
+                            }.getOrNull() ?: line.takeIf { it.isNotBlank() }
+                            if (!value.isNullOrBlank()) indexText(insert, file.name, value)
+                        }
                     }
                 }
+            } finally {
+                insert.close()
             }
-            insert.close()
+            db.execSQL("INSERT OR REPLACE INTO knowledge_meta(key, value) VALUES('source_fingerprint', ?)", arrayOf(fingerprint))
             db.setTransactionSuccessful()
-            indexReady = true
         } finally {
             db.endTransaction()
         }
+        indexedFingerprint = fingerprint
+        indexReady = true
     }
 
     private fun indexPdfText(insert: android.database.sqlite.SQLiteStatement, source: String, raw: String) {
@@ -342,13 +364,19 @@ class LocalKnowledgeBase(private val context: Context) {
     }
 
     private fun ensureIndexReady() {
-        if (indexReady) return
+        val fingerprint = sourceFingerprint()
+        if (indexReady && indexedFingerprint == fingerprint) return
         synchronized(this) {
-            if (indexReady) return
-            val existing = indexDb.rawQuery("SELECT count(*) FROM knowledge_passages", null).use {
-                if (it.moveToFirst()) it.getInt(0) else 0
+            if (indexReady && indexedFingerprint == fingerprint) return
+            val savedFingerprint = indexDb.rawQuery(
+                "SELECT value FROM knowledge_meta WHERE key = 'source_fingerprint'", null
+            ).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+            if (savedFingerprint == fingerprint) {
+                indexedFingerprint = fingerprint
+                indexReady = true
+            } else {
+                rebuild()
             }
-            if (existing > 0) indexReady = true else rebuild()
         }
     }
 
@@ -399,38 +427,6 @@ class LocalKnowledgeBase(private val context: Context) {
             .sortedByDescending { it.second }
             .take(limit.coerceIn(1, 5))
             .map { it.first }
-    }
-
-    private fun splitPdfPassages(source: String, raw: String): List<Passage> {
-        val marker = Regex("(?m)^\\[\\[ORION_PAGE:(\\d+)]]\\s*$")
-        val matches = marker.findAll(raw).toList()
-        if (matches.isEmpty()) return splitIntoPassages(source, raw)
-        val out = ArrayList<Passage>()
-        matches.forEachIndexed { index, match ->
-            val start = match.range.last + 1
-            val end = matches.getOrNull(index + 1)?.range?.first ?: raw.length
-            val pageText = raw.substring(start, end).trim()
-            if (pageText.isNotBlank()) {
-                out += splitIntoPassages("$source — page ${match.groupValues[1]}", pageText)
-            }
-        }
-        return out
-    }
-
-    private fun splitIntoPassages(source: String, raw: String): List<Passage> {
-        val out = ArrayList<Passage>()
-        raw.split(Regex("\\n\\s*\\n")).map(String::trim).filter { it.length >= 30 }.forEach { paragraph ->
-            var start = 0
-            while (start < paragraph.length) {
-                val end = (start + 700).coerceAtMost(paragraph.length)
-                val piece = paragraph.substring(start, end).trim()
-                val terms = tokenize(piece)
-                if (terms.isNotEmpty()) out += Passage(source, piece, terms)
-                if (end == paragraph.length) break
-                start = (end - 70).coerceAtLeast(start + 1)
-            }
-        }
-        return out
     }
 
     private fun tokenize(value: String): List<String> {
