@@ -4,12 +4,15 @@ Assistant Android natif — branche de développement `build/orion-1.0-apk`.
 
 ## État technique suivi
 
-Version Android en cours : **0.9.23-local-engine-tuning**.
+Version Android en cours : **0.9.24-neural-sampling-diagnostics**.
 
 - **ORION Neural Engine** : façade d'orchestration qui isole l'application des détails du backend d'inférence. Le contrat `OrionInferenceBackend` permettra de remplacer progressivement le backend actuel.
 - **Backend actuel** : llama.cpp via JNI. ORION n'est donc pas encore un runtime neuronal autonome ; cette abstraction est la première étape.
 - **Modèles** : chargement local GGUF. Le modèle compact Qwen2.5 0.5B Instruct Q4_K_M est proposé en option, avec vérification SHA-256.
+- **Génération locale** : échantillonnage top-k/top-p/température et pénalité de répétition au lieu du décodage glouton.
+- **Diagnostic natif** : phase, nombre de tokens du prompt/de la réponse, durée de préremplissage et durée de génération, sans enregistrer le texte des prompts.
 - **Réglages mobiles actuels** : contexte 384 tokens, batch 128, micro-batch 32, deux threads CPU. Ces valeurs restent à mesurer sur les appareils cibles.
+- **Tests de non-régression** : validation du dernier tour utilisateur, de l'inclusion de la mémoire et des références documentaires, et du rejet des questions vides.
 - **Mémoire personnelle** : souvenirs explicites chiffrés AES-GCM via Android Keystore.
 - **Profil utilisateur** : stockage local chiffré.
 - **Connaissances** : bibliothèque documentaire locale, index FTS, extraction PDF textuelle et références de pages.
