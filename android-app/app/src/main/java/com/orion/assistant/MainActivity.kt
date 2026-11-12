@@ -181,6 +181,47 @@ class MainActivity : Activity() {
         OrionApplication.setStage(this, "Accueil affiché")
         // Accueil vocal de session : indépendant de la disponibilité du moteur IA.
         speakOrion(sessionGreeting())
+        if (intent?.action == Intent.ACTION_SEND) handleIncomingWebShare(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == Intent.ACTION_SEND) handleIncomingWebShare(intent)
+    }
+
+    /** Reçoit une URL partagée depuis Chrome ou un navigateur, puis demande confirmation avant téléchargement. */
+    private fun handleIncomingWebShare(source: Intent) {
+        if (source.type != "text/plain") return
+        val sharedText = source.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
+        val sharedUrl = Regex("https?://[^\\s<>]+").find(sharedText)?.value?.trimEnd('.', ',', ';', ')', ']', '}')
+        if (sharedUrl.isNullOrBlank()) {
+            Toast.makeText(this, "Aucun lien web reconnu dans le partage.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val sharedTitle = source.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty()
+        AlertDialog.Builder(this, R.style.OrionDialogTheme)
+            .setTitle("ENREGISTRER DANS LA MÉMOIRE LOCALE")
+            .setMessage("Télécharger cette page et l'indexer pour la consulter hors connexion ?\\n\\n$sharedUrl\\n\\nLe contenu restera dans le stockage privé d'ORION.")
+            .setPositiveButton("TÉLÉCHARGER") { _, _ ->
+                worker.execute {
+                    try {
+                        val page = com.orion.assistant.core.WebPageDownloader().download(sharedUrl)
+                        val saved = knowledgeBase.saveWebPage(page.url, page.title.ifBlank { sharedTitle }, page.text)
+                        dispatchUi {
+                            Toast.makeText(this, "Page enregistrée hors ligne : ${saved.name}", Toast.LENGTH_LONG).show()
+                            showKnowledgeSettings()
+                        }
+                    } catch (e: Exception) {
+                        dispatchUi {
+                            AlertDialog.Builder(this, R.style.OrionDialogTheme).setTitle("TÉLÉCHARGEMENT IMPOSSIBLE")
+                                .setMessage(e.message ?: "La page n'a pas pu être enregistrée.")
+                                .setPositiveButton("OK", null).show()
+                        }
+                    }
+                }
+            }.setNegativeButton("ANNULER", null).show()
+        setIntent(Intent(this, MainActivity::class.java))
     }
 
     /** Ignore worker callbacks queued after the Activity has been destroyed. */
@@ -996,7 +1037,10 @@ class MainActivity : Activity() {
                         AlertDialog.Builder(this, R.style.OrionDialogTheme).setTitle("RECHERCHE WEB").setView(query)
                             .setPositiveButton("RECHERCHER") { _, _ ->
                                 val q = query.text.toString().trim()
-                                if (q.isNotBlank()) startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(q))))
+                                if (q.isNotBlank()) {
+                                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(q))))
+                                    Toast.makeText(this, "Dans Chrome : ouvre une page, puis Partager → ORION pour l'enregistrer hors ligne.", Toast.LENGTH_LONG).show()
+                                }
                             }.setNegativeButton("ANNULER", null).show()
                     }
                     1 -> showKnowledgeSettings()

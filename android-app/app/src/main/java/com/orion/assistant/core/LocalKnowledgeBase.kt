@@ -90,6 +90,19 @@ class LocalKnowledgeBase(private val context: Context) {
         return target
     }
 
+    /** Enregistre une page web capturée pour la recherche hors connexion. */
+    fun saveWebPage(url: String, title: String, content: String): File {
+        val cleanTitle = title.replace(Regex("[\\r\\n]+"), " ").trim().take(180).ifBlank { "Page web" }
+        val cleanContent = content.trim().take(100_000)
+        require(cleanContent.length >= 80) { "La page ne contient pas assez de texte exploitable." }
+        val markdown = "# $cleanTitle\\n\\nSource : $url\\n\\n$cleanContent"
+        require(markdown.toByteArray(Charsets.UTF_8).size <= MAX_DOCUMENT_BYTES) { "La page dépasse la limite de stockage autorisée." }
+        val target = File(directory, "web_${System.currentTimeMillis()}.md")
+        target.writeText(markdown, Charsets.UTF_8)
+        rebuild()
+        return target
+    }
+
     fun countSources(): Int = directory.listFiles()?.count { it.isFile && it.extension.lowercase() in setOf("txt", "md", "jsonl") } ?: 0
 
     fun rebuild() {

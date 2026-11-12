@@ -86,8 +86,11 @@ jobs:
           grep -q "android:name=\".OrionApplication\"" android-app/app/src/main/AndroidManifest.xml
           test -f android-app/app/src/main/java/com/orion/assistant/OrionApplication.kt
           grep -q "showPreviousCrash" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
-          grep -q "versionCode = 42" android-app/app/build.gradle.kts
-          grep -q 'versionName = "0.9.8-network-fix"' android-app/app/build.gradle.kts
+          test -f android-app/app/src/main/java/com/orion/assistant/core/WebPageDownloader.kt
+          grep -q "saveWebPage" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
+          grep -q "handleIncomingWebShare" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
+          grep -q "versionCode = 43" android-app/app/build.gradle.kts
+          grep -q 'versionName = "0.9.9-offline-web-library"' android-app/app/build.gradle.kts
 
       # Unit tests are deferred in this APK-only lane: GitHub Actions cannot currently resolve junit:junit:4.13.2.
       # The earlier run compiled the complete main Kotlin source successfully before failing at test dependency resolution.
@@ -107,7 +110,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-ULTIMATE-0.9.8-NETWORK-FIX-APK
+          name: ORION-ULTIMATE-0.9.9-OFFLINE-WEB-LIBRARY-APK
           path: android-app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
