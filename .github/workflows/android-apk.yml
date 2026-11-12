@@ -1,4 +1,5 @@
 name: ORION ULTIMATE — Android APK
+# 0.9.17: privacy-first online context and complete local memory retrieval
 
 on:
   workflow_dispatch:
