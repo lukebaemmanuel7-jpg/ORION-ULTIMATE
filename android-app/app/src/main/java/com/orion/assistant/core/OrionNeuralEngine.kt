@@ -9,6 +9,15 @@ import java.io.File
  * ce backend est isolé derrière cette façade et pourra être remplacé après
  * validation d'un autre runtime. Les fichiers de poids restent compatibles GGUF.
  */
+internal interface OrionInferenceBackend {
+    val id: String
+    fun isAvailable(): Boolean
+    fun isLoaded(path: String? = null): Boolean
+    fun load(file: File, contextSize: Int): Boolean
+    fun generate(prompt: String, maxTokens: Int): String
+    fun unload()
+}
+
 class OrionNeuralEngine private constructor() {
     companion object {
         val shared: OrionNeuralEngine by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
@@ -17,7 +26,7 @@ class OrionNeuralEngine private constructor() {
     }
 
     private val lock = Any()
-    private val backend = LlamaCppBackend()
+    private val backend: OrionInferenceBackend = LlamaCppBackend()
     @Volatile private var state = "INITIALISATION"
     @Volatile private var activeModel = ""
     @Volatile private var lastOperation = "Aucune"
@@ -39,7 +48,7 @@ class OrionNeuralEngine private constructor() {
             activeModel = if (result) file.name else ""
             state = if (result) "PRÊT" else "ÉCHEC CHARGEMENT"
             result
-        } catch (error: Throwable) {
+        } catch (error: Exception) {
             activeModel = ""
             state = "ERREUR"
             lastError = error.message ?: error.javaClass.simpleName
@@ -51,6 +60,7 @@ class OrionNeuralEngine private constructor() {
 
     fun generate(model: File, prompt: String, maxTokens: Int = 96): String = synchronized(lock) {
         if (!backend.isLoaded(model.absolutePath)) load(model, 384)
+        activeModel = model.name
         check(backend.isLoaded(model.absolutePath)) { "Le modèle demandé n'est pas chargé dans le moteur ORION." }
         state = "GÉNÉRATION"
         lastOperation = "Génération locale"
@@ -60,7 +70,7 @@ class OrionNeuralEngine private constructor() {
             val answer = backend.generate(prompt, maxTokens)
             state = "PRÊT"
             answer
-        } catch (error: Throwable) {
+        } catch (error: Exception) {
             state = "ERREUR GÉNÉRATION"
             lastError = error.message ?: error.javaClass.simpleName
             throw error
@@ -82,14 +92,14 @@ class OrionNeuralEngine private constructor() {
             if (error.isNotBlank()) ", erreur=$error" else ""
     }
 
-    private class LlamaCppBackend {
-        val id: String = "llama.cpp (backend actuel)"
-        fun isAvailable(): Boolean = LlamaCppBridge.available
-        fun isLoaded(path: String? = null): Boolean = LlamaCppBridge.shared.isLoaded(path)
-        fun load(file: File, contextSize: Int): Boolean =
+    private class LlamaCppBackend : OrionInferenceBackend {
+        override val id: String = "llama.cpp (backend actuel)"
+        override fun isAvailable(): Boolean = LlamaCppBridge.available
+        override fun isLoaded(path: String?): Boolean = LlamaCppBridge.shared.isLoaded(path)
+        override fun load(file: File, contextSize: Int): Boolean =
             LlamaCppBridge.shared.load(file.absolutePath, contextSize)
-        fun generate(prompt: String, maxTokens: Int): String =
+        override fun generate(prompt: String, maxTokens: Int): String =
             LlamaCppBridge.shared.generate(prompt, maxTokens)
-        fun unload() = LlamaCppBridge.shared.unload()
+        override fun unload() = LlamaCppBridge.shared.unload()
     }
 }

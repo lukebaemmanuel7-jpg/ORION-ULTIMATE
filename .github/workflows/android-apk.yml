@@ -1,5 +1,5 @@
 name: ORION ULTIMATE — Android APK
-# 0.9.19: non-blocking engine status reads, mobile CPU tuning and profile self-query
+# 0.9.23: ORION Neural Engine façade, local inference tuning and diagnostics
 
 on:
   workflow_dispatch:
@@ -72,6 +72,8 @@ jobs:
           test -f android-app/app/src/main/java/com/orion/assistant/PersonalMemoryPolicy.kt
           test -f android-app/app/src/main/java/com/orion/assistant/PersonalMemoryStore.kt
           test -f android-app/app/src/main/java/com/orion/assistant/core/LlamaCppBridge.kt
+          test -f android-app/app/src/main/java/com/orion/assistant/core/OrionNeuralEngine.kt
+          grep -q "OrionNeuralEngine.shared" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           test -f android-app/app/src/main/java/com/orion/assistant/core/GgufModelStore.kt
           test -f android-app/app/src/main/cpp/CMakeLists.txt
           test -f android-app/app/src/main/cpp/native-lib.cpp

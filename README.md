@@ -1,13 +1,26 @@
-# ORION-ULTIMATE
-Personal AI Assistant — Android Native
+# ORION ULTIMATE
 
+Assistant Android natif — branche de développement `build/orion-1.0-apk`.
 
-## État du développement — ORION 0.7.2
+## État technique suivi
 
-- Quatre thèmes d'interface sont disponibles sur la branche de développement : JARVIS Command Center (par défaut), Réacteur holographique, Stealth Tactical HUD et Matrix Neural Display.
-- Les thèmes possèdent des palettes de couleurs et des tableaux de bord distincts.
-- Le moteur local GGUF conserve les diagnostics natifs et le format de prompt Qwen.
-- Les commandes explicites d'ouverture des réglages Android pris en charge peuvent être traitées hors ligne, sans attendre le chargement du modèle.
-- Les changements sont en cours de validation par compilation Android avant toute livraison d'APK.
+Version Android en cours : **0.9.23-local-engine-tuning**.
 
-Branche de travail : `rebuild/orion-ai-assistant-v1`.
+- **ORION Neural Engine** : façade d'orchestration qui isole l'application des détails du backend d'inférence. Le contrat `OrionInferenceBackend` permettra de remplacer progressivement le backend actuel.
+- **Backend actuel** : llama.cpp via JNI. ORION n'est donc pas encore un runtime neuronal autonome ; cette abstraction est la première étape.
+- **Modèles** : chargement local GGUF. Le modèle compact Qwen2.5 0.5B Instruct Q4_K_M est proposé en option, avec vérification SHA-256.
+- **Réglages mobiles actuels** : contexte 384 tokens, batch 128, micro-batch 32, deux threads CPU. Ces valeurs restent à mesurer sur les appareils cibles.
+- **Mémoire personnelle** : souvenirs explicites chiffrés AES-GCM via Android Keystore.
+- **Profil utilisateur** : stockage local chiffré.
+- **Connaissances** : bibliothèque documentaire locale, index FTS, extraction PDF textuelle et références de pages.
+- **Mode local strict** : aucune bascule automatique vers une API distante lorsque le mode local est sélectionné.
+
+## Chantiers restant à valider ou développer
+
+1. Mesurer la génération réelle sur le téléphone cible (latence de préremplissage, tokens/s, mémoire et stabilité).
+2. Corriger les limites de contexte et améliorer le rappel de mémoire/profil dans les réponses.
+3. Développer le runtime ORION par étapes, puis comparer un second backend avant toute suppression de llama.cpp.
+4. Construire un corpus de qualité et étudier une spécialisation du modèle (fine-tuning/LoRA ou distillation sur matériel adapté).
+5. Renforcer les tests automatisés, la reprise après erreur, la voix, l'interface et les fonctions système.
+
+**Important :** aucun modèle fondamental ORION n'a encore été entraîné depuis zéro. La qualité des réponses dépend encore principalement des poids du modèle GGUF chargé.

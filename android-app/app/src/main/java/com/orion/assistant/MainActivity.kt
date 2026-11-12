@@ -28,7 +28,6 @@ import android.speech.RecognitionListener
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import com.orion.assistant.core.GgufModelStore
-import com.orion.assistant.core.LlamaCppBridge
 import com.orion.assistant.core.OrionNeuralEngine
 import com.orion.assistant.core.LocalChatTemplate
 import android.view.Gravity
@@ -529,7 +528,7 @@ class MainActivity : Activity() {
         val selectedProvider = prefs.getString("ai_provider", "GEMINI").orEmpty()
         val remoteEndpointReady = selectedProvider.equals("GEMINI", true) ||
             !prefs.getString("ai_endpoint", DEFAULT_AI_ENDPOINT).isNullOrBlank()
-        val engineReady = if (localMode) model != null && LlamaCppBridge.available && LlamaCppBridge.shared.isLoaded(model.absolutePath)
+        val engineReady = if (localMode) model != null && OrionNeuralEngine.shared.isAvailable() && OrionNeuralEngine.shared.isLoaded(model.absolutePath)
             else SecretStore.get(this).isNotBlank() && remoteEndpointReady
         val engineHeading = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         engineHeading.addView(OrionIconView(this, "engine", cyan), LinearLayout.LayoutParams(dp(26), dp(26)).apply { rightMargin = dp(7) })
@@ -1633,16 +1632,16 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
             isChecked = prefs.getString("ai_mode", "LOCAL") == "LOCAL"
         }
-        val nativeState = if (LlamaCppBridge.available) "disponible" else "INDISPONIBLE"
-        val bridge = LlamaCppBridge.shared
-        val loaded = model != null && bridge.isLoaded(model.absolutePath)
+        val nativeState = if (OrionNeuralEngine.shared.isAvailable()) "disponible" else "INDISPONIBLE"
+        val engine = OrionNeuralEngine.shared
+        val loaded = model != null && engine.isLoaded(model.absolutePath)
         val memoryInfo = ActivityManager.MemoryInfo()
         (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memoryInfo)
         val ramMb = memoryInfo.availMem / (1024 * 1024)
         val modelInfo = if (model == null) "Aucun modèle importé." else
             "Modèle : ${model.name}\nTaille : ${model.length() / (1024 * 1024)} Mo\nFichier : ${model.absolutePath}"
         val engineState = when {
-            !LlamaCppBridge.available -> "BIBLIOTHÈQUE NATIVE INDISPONIBLE"
+            !OrionNeuralEngine.shared.isAvailable() -> "BIBLIOTHÈQUE NATIVE INDISPONIBLE"
             model == null -> "MODÈLE GGUF ABSENT"
             loaded && prefs.getBoolean("orion_local_generation_verified", false) -> "GÉNÉRATION LOCALE TESTÉE AVEC SUCCÈS"
             loaded -> "MODÈLE CHARGÉ — TEST DE GÉNÉRATION NON EFFECTUÉ"
@@ -1766,7 +1765,7 @@ class MainActivity : Activity() {
         worker.execute {
             try {
                 // Évite de conserver en mémoire l'ancien modèle pendant le remplacement du fichier actif.
-                LlamaCppBridge.shared.unload()
+                OrionNeuralEngine.shared.unload()
                 val file = ggufStore.import(uri)
                 dispatchUi {
                     AlertDialog.Builder(this, R.style.OrionDialogTheme)
@@ -2163,8 +2162,8 @@ class MainActivity : Activity() {
             !prefs.getString("ai_model", DEFAULT_AI_MODEL).isNullOrBlank() && SecretStore.get(this).isNotBlank()
         val localMode = prefs.getString("ai_mode", "LOCAL") == "LOCAL"
         val model = ggufStore.activeFile()
-        val nativeReady = LlamaCppBridge.available
-        val loaded = model != null && nativeReady && LlamaCppBridge.shared.isLoaded(model.absolutePath)
+        val nativeReady = OrionNeuralEngine.shared.isAvailable()
+        val loaded = model != null && nativeReady && OrionNeuralEngine.shared.isLoaded(model.absolutePath)
         val ready = (localMode && loaded) || (!localMode && configured)
         status.text = when {
             localMode && !nativeReady -> "●  BIBLIOTHÈQUE GGUF INDISPONIBLE"
@@ -2192,7 +2191,7 @@ class MainActivity : Activity() {
         val localMode = prefs.getString("ai_mode", "LOCAL") == "LOCAL"
         if (localMode) {
             val model = ggufStore.activeFile() ?: return false
-            return LlamaCppBridge.available && LlamaCppBridge.shared.isLoaded(model.absolutePath)
+            return OrionNeuralEngine.shared.isAvailable() && OrionNeuralEngine.shared.isLoaded(model.absolutePath)
         }
         val provider = prefs.getString("ai_provider", "GEMINI").orEmpty()
         val endpointReady = provider.equals("GEMINI", true) || !prefs.getString("ai_endpoint", DEFAULT_AI_ENDPOINT).isNullOrBlank()
