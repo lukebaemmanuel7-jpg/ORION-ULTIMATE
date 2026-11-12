@@ -1469,7 +1469,7 @@ class MainActivity : Activity() {
                         )
                     }
                 }
-                requestTurns += historySnapshot().takeLast(24)
+                requestTurns += historySnapshot().takeLast(16)
                 // Le mode ONLINE reste strictement en ligne : une erreur API
                 // est affichée telle quelle et ne déclenche jamais silencieusement le GGUF.
                 val result = OrionAiClient.respond(endpoint, model, key, requestTurns, provider)
