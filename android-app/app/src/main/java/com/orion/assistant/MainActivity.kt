@@ -2210,7 +2210,7 @@ class MainActivity : Activity() {
             "Fournisseur : ${prefs.getString("ai_provider", "GEMINI")}\n" +
             "Fournisseur : ${prefs.getString("ai_provider", "GEMINI")}\n" +
             "Moteur réellement sélectionné : ${if (prefs.getString("ai_mode", "LOCAL") == "LOCAL") "GGUF LOCAL" else "API ${prefs.getString("ai_provider", "GEMINI")}"}\n" +
-            "Modèle : ${prefs.getString("ai_model", DEFAULT_AI_MODEL)}\n" +
+            "Modèle : ${if (prefs.getString("ai_mode", "LOCAL") == "LOCAL") ggufStore.activeFile()?.name ?: "Aucun GGUF actif" else prefs.getString("ai_model", DEFAULT_AI_MODEL)}\n" +
             "Internet validé : ${isInternetValidated()}\nRAM libre : ${memory.availMem / (1024 * 1024)} Mo\n\n" + error.stackTraceToString().take(9000)
         prefs.edit().putString("orion_last_engine_diagnostic", details).apply()
     }
