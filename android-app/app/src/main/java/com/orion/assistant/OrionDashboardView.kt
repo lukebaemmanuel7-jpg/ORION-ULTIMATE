@@ -45,6 +45,10 @@ class OrionDashboardView(
             0xFFD18B45.toInt(), 0xFF67C9D8.toInt(), 0xFF6F819D.toInt())
         "LIGHT_STARK" -> intArrayOf(0xFF2A69BE.toInt(), 0xFF70A7E8.toInt(), 0xFFB7D4F4.toInt(),
             0xFF426DA6.toInt(), 0xFF8AB8E8.toInt(), 0xFF315A91.toInt())
+        "AURORA" -> intArrayOf(0xFF7AF0D8.toInt(), 0xFF38B8A8.toInt(), 0xFF146C82.toInt(),
+            0xFF83A9E8.toInt(), 0xFF51C7C0.toInt(), 0xFF17475F.toInt())
+        "CRIMSON" -> intArrayOf(0xFFFFB6CB.toInt(), 0xFFE05A83.toInt(), 0xFF8C254D.toInt(),
+            0xFFFF8C9F.toInt(), 0xFFC34D75.toInt(), 0xFF501D3A.toInt())
         else -> intArrayOf(palette[1], palette[0], 0xFF7778C2.toInt(),
             0xFF8580C8.toInt(), 0xFF55A88F.toInt(), 0xFF367E83.toInt())
     }
