@@ -95,7 +95,7 @@ class LocalKnowledgeBase(private val context: Context) {
         val cleanTitle = title.replace(Regex("[\\r\\n]+"), " ").trim().take(180).ifBlank { "Page web" }
         val cleanContent = content.trim().take(100_000)
         require(cleanContent.length >= 80) { "La page ne contient pas assez de texte exploitable." }
-        val markdown = "# $cleanTitle\\n\\nSource : $url\\n\\n$cleanContent"
+        val markdown = "# $cleanTitle\n\nSource : $url\n\n$cleanContent"
         require(markdown.toByteArray(Charsets.UTF_8).size <= MAX_DOCUMENT_BYTES) { "La page dépasse la limite de stockage autorisée." }
         val target = File(directory, "web_${System.currentTimeMillis()}.md")
         target.writeText(markdown, Charsets.UTF_8)

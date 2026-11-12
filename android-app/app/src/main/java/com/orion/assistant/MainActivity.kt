@@ -202,7 +202,7 @@ class MainActivity : Activity() {
         val sharedTitle = source.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty()
         AlertDialog.Builder(this, R.style.OrionDialogTheme)
             .setTitle("ENREGISTRER DANS LA MÉMOIRE LOCALE")
-            .setMessage("Télécharger cette page et l'indexer pour la consulter hors connexion ?\\n\\n$sharedUrl\\n\\nLe contenu restera dans le stockage privé d'ORION.")
+            .setMessage("Télécharger cette page et l'indexer pour la consulter hors connexion ?\n\n$sharedUrl\n\nLe contenu restera dans le stockage privé d'ORION.")
             .setPositiveButton("TÉLÉCHARGER") { _, _ ->
                 worker.execute {
                     try {

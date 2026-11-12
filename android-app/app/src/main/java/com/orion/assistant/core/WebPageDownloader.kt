@@ -88,7 +88,7 @@ class WebPageDownloader {
             ?: Regex("(?is)<article[^>]*>(.*?)</article>").find(clean)?.groupValues?.get(1)
             ?: Regex("(?is)<body[^>]*>(.*?)</body>").find(clean)?.groupValues?.get(1) ?: clean
         return htmlToText(main).replace(Regex("[ \\t]+"), " ")
-            .replace(Regex(" *\\n *"), "\\n").replace(Regex("\\n{3,}"), "\\n\\n").trim()
+            .replace(Regex("\\n{3,}"), "\n\n").trim()
     }
 
     private fun htmlToText(value: String): String = Html.fromHtml(value, Html.FROM_HTML_MODE_LEGACY).toString()
