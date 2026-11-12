@@ -101,6 +101,8 @@ jobs:
           grep -q "RECOMMENDED_MODEL_URL" android-app/app/src/main/java/com/orion/assistant/core/GgufModelStore.kt
           grep -q "PDFTextStripper" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q "splitPdfPassages" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
+          grep -q "CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_passages USING fts4" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
+          grep -q "indexReady" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q "versionCode = 54" android-app/app/build.gradle.kts
           grep -q 'versionName = "0.9.20-local-knowledge-pdf"' android-app/app/build.gradle.kts
 
