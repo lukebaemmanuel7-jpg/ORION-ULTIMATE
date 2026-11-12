@@ -1700,6 +1700,7 @@ class MainActivity : Activity() {
                     }
                 } catch (error: Exception) {
                     prefs.edit().putBoolean("orion_local_generation_verified", false).apply()
+                    recordEngineDiagnostic("TEST GÉNÉRATION LOCALE", error)
                     dispatchUi {
                         engineTestButton.isEnabled = true
                         status.text = "● ÉCHEC DU TEST DU MOTEUR LOCAL"
