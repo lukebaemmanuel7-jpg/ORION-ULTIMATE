@@ -1,5 +1,5 @@
 name: ORION ULTIMATE — Android APK
-# 0.9.27: commandes vocales d'activation et de mise en veille
+# 0.9.28: test réel du moteur local, prompt protégé et samplers validés
 
 on:
   workflow_dispatch:
@@ -82,6 +82,8 @@ jobs:
           grep -q "llama_sampler_init_top_p" android-app/app/src/main/cpp/native-lib.cpp
           grep -q "cp.n_batch=384; cp.n_ubatch=32;" android-app/app/src/main/cpp/native-lib.cpp
           grep -q "OrionNeuralEngine.shared" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
+          grep -q "selfTest(activeModel)" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
+          grep -q "fun selfTest(model: File)" android-app/app/src/main/java/com/orion/assistant/core/OrionNeuralEngine.kt
           test -f android-app/app/src/main/java/com/orion/assistant/core/GgufModelStore.kt
           test -f android-app/app/src/main/cpp/CMakeLists.txt
           test -f android-app/app/src/main/cpp/native-lib.cpp
@@ -116,11 +118,9 @@ jobs:
           grep -q "knowledge_meta" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q "CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_passages USING fts4" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q "indexReady" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
-          grep -q "versionCode = 61" android-app/app/build.gradle.kts
-          grep -q 'versionName = "0.9.27-voice-session-control"' android-app/app/build.gradle.kts
-
-      # Unit tests are deferred in this APK-only lane: GitHub Actions cannot currently resolve junit:junit:4.13.2.
-      # The earlier run compiled the complete main Kotlin source successfully before failing at test dependency resolution.
+          grep -q "orion_documents" android-app/app/src/main/java/com/orion/assistant/core/LocalChatTemplate.kt
+          grep -q "versionCode = 62" android-app/app/build.gradle.kts
+          grep -q 'versionName = "0.9.28-orion-engine-selftest"' android-app/app/build.gradle.kts
 
       - name: Compile debug APK
         run: gradle --no-daemon --stacktrace :android-app:app:testDebugUnitTest :android-app:app:assembleDebug
@@ -137,7 +137,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-ULTIMATE-0.9.26-WAKE-PHRASE-THEMES-APK
+          name: ORION-ULTIMATE-0.9.28-ORION-ENGINE-SELFTEST-APK
           path: android-app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14

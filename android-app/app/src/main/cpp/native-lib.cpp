@@ -58,11 +58,20 @@ extern "C" JNIEXPORT jboolean JNICALL Java_com_orion_assistant_core_LlamaCppBrid
 sampler=llama_sampler_chain_init(samplerParams);
 if(!sampler){last_error="Impossible d'initialiser la chaîne de génération ORION.";release_model();return JNI_FALSE;}
 // Échantillonnage modéré et pénalité de répétition pour les petits modèles.
-llama_sampler_chain_add(sampler,llama_sampler_init_penalties(64,1.10f,0.0f,0.0f));
-llama_sampler_chain_add(sampler,llama_sampler_init_top_k(40));
-llama_sampler_chain_add(sampler,llama_sampler_init_top_p(0.90f,1));
-llama_sampler_chain_add(sampler,llama_sampler_init_temp(0.72f));
-llama_sampler_chain_add(sampler,llama_sampler_init_dist((uint32_t)monotonic_now_ns()));
+auto addSampler=[&](llama_sampler *stage)->bool {
+ if(!stage)return false;
+ llama_sampler_chain_add(sampler,stage);
+ return true;
+};
+if(!addSampler(llama_sampler_init_penalties(64,1.10f,0.0f,0.0f)) ||
+   !addSampler(llama_sampler_init_top_k(40)) ||
+   !addSampler(llama_sampler_init_top_p(0.90f,1)) ||
+   !addSampler(llama_sampler_init_temp(0.72f)) ||
+   !addSampler(llama_sampler_init_dist((uint32_t)monotonic_now_ns()))) {
+ last_error="Impossible d'initialiser toutes les étapes d'échantillonnage du moteur ORION.";
+ release_model();
+ return JNI_FALSE;
+}
   return JNI_TRUE;
  } catch(...) { if(path)env->ReleaseStringUTFChars(jpath,path); last_error="Erreur native inattendue pendant le chargement GGUF."; release_model(); LOGE("GGUF load failed"); return JNI_FALSE; }
 }

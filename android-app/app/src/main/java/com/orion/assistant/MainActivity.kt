@@ -1657,13 +1657,18 @@ class MainActivity : Activity() {
         val downloadButton = Button(this).apply {
             text = "TÉLÉCHARGER LE MODÈLE RECOMMANDÉ (≈491 Mo)"
         }
+        val engineTestButton = Button(this).apply {
+            text = "TESTER LA GÉNÉRATION LOCALE"
+            isEnabled = model != null && OrionNeuralEngine.shared.isAvailable()
+        }
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 8, 24, 8)
             addView(text("$modelInfo\nBibliothèque native : $nativeState\nÉtat réel : $engineState\nRAM disponible : ${ramMb} Mo", 13f, Color.LTGRAY))
             addView(localToggle)
             addView(downloadButton)
-            addView(text("Modèle officiel Qwen 0.5B Instruct au format GGUF Q4_K_M. Le téléchargement est facultatif, démarre uniquement après confirmation et nécessite environ 491 Mo d'Internet et d'espace de stockage.", 12f, Color.LTGRAY))
+            addView(engineTestButton)
+            addView(text("Modèle Qwen 0.5B Instruct GGUF Q4_K_M. Le test lance une vraie génération locale courte, sans API et sans envoyer de données. Le téléchargement reste facultatif et nécessite environ 491 Mo.", 12f, Color.LTGRAY))
         }
         val dialog = AlertDialog.Builder(this, R.style.OrionDialogTheme)
             .setTitle("MOTEUR IA LOCAL — GGUF")
@@ -1672,6 +1677,40 @@ class MainActivity : Activity() {
             .setNeutralButton("IMPORTER UN GGUF", null)
             .setNegativeButton("FERMER", null)
             .create()
+        engineTestButton.setOnClickListener {
+            val activeModel = ggufStore.activeFile()
+            if (activeModel == null) {
+                Toast.makeText(this, "Installe ou importe d'abord un modèle GGUF.", Toast.LENGTH_LONG).show()
+                return@setOnClickListener
+            }
+            engineTestButton.isEnabled = false
+            status.text = "● TEST RÉEL DU MOTEUR IA LOCAL…"
+            worker.execute {
+                try {
+                    ensureLocalModelLoaded(activeModel)
+                    val answer = OrionNeuralEngine.shared.selfTest(activeModel)
+                    prefs.edit().putBoolean("orion_local_generation_verified", true).apply()
+                    dispatchUi {
+                        engineTestButton.isEnabled = true
+                        status.text = "● MOTEUR IA LOCAL VALIDÉ"
+                        engineStatusView?.text = "Test réel réussi. Réponse du modèle : ${answer.take(80)}"
+                        engineStatusView?.setTextColor(Color.rgb(130, 220, 170))
+                        Toast.makeText(this, "Test local réussi : ${answer.take(60)}", Toast.LENGTH_LONG).show()
+                        updateConnectionStatus()
+                    }
+                } catch (error: Exception) {
+                    prefs.edit().putBoolean("orion_local_generation_verified", false).apply()
+                    dispatchUi {
+                        engineTestButton.isEnabled = true
+                        status.text = "● ÉCHEC DU TEST DU MOTEUR LOCAL"
+                        engineStatusView?.text = "Test local échoué : ${error.message ?: error.javaClass.simpleName}"
+                        engineStatusView?.setTextColor(Color.rgb(255, 145, 120))
+                        Toast.makeText(this, error.message ?: "Test du moteur impossible.", Toast.LENGTH_LONG).show()
+                        updateConnectionStatus()
+                    }
+                }
+            }
+        }
         downloadButton.setOnClickListener {
             AlertDialog.Builder(this, R.style.OrionDialogTheme)
                 .setTitle("Télécharger le modèle local ?")
