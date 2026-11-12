@@ -1,5 +1,5 @@
 name: ORION ULTIMATE — Android APK
-# 0.9.25: capacité du batch logique alignée sur le contexte local
+# 0.9.27: commandes vocales d'activation et de mise en veille
 
 on:
   workflow_dispatch:
@@ -116,8 +116,8 @@ jobs:
           grep -q "knowledge_meta" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q "CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_passages USING fts4" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q "indexReady" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
-          grep -q "versionCode = 60" android-app/app/build.gradle.kts
-          grep -q 'versionName = "0.9.26-wake-phrase-themes"' android-app/app/build.gradle.kts
+          grep -q "versionCode = 61" android-app/app/build.gradle.kts
+          grep -q 'versionName = "0.9.27-voice-session-control"' android-app/app/build.gradle.kts
 
       # Unit tests are deferred in this APK-only lane: GitHub Actions cannot currently resolve junit:junit:4.13.2.
       # The earlier run compiled the complete main Kotlin source successfully before failing at test dependency resolution.

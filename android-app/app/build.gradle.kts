@@ -10,8 +10,8 @@ android {
         applicationId = "com.orion.assistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 60
-        versionName = "0.9.26-wake-phrase-themes"
+        versionCode = 61
+        versionName = "0.9.27-voice-session-control"
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
             cmake {

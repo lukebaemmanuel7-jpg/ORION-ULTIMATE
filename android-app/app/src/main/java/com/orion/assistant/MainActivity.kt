@@ -2455,6 +2455,10 @@ class MainActivity : Activity() {
         }
         val wakeEnabled = prefs.getBoolean("orion_wake_phrase_enabled", true)
         val decision = wakePhraseGate.evaluate(value, wakeEnabled, android.os.SystemClock.elapsedRealtime())
+        if (decision.suspended) {
+            dispatchUi { Toast.makeText(this, "ORION est en veille. Dis une phrase d’activation pour reprendre.", Toast.LENGTH_LONG).show() }
+            return
+        }
         if (!decision.accepted) {
             if (decision.activated) {
                 dispatchUi { Toast.makeText(this, "ORION réveillé. Donne ta commande dans les 12 secondes.", Toast.LENGTH_LONG).show() }
