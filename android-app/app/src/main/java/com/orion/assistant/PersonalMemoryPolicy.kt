@@ -8,7 +8,7 @@ import java.util.Locale
 class PersonalMemoryPolicy(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("orion_privacy", Context.MODE_PRIVATE)
 
-    fun isEnabled(): Boolean = prefs.getBoolean("personal_memory_enabled", false)
+    fun isEnabled(): Boolean = prefs.getBoolean("personal_memory_enabled", true)
     fun setEnabled(enabled: Boolean) { prefs.edit().putBoolean("personal_memory_enabled", enabled).apply() }
 
     fun validate(raw: String): String? {
