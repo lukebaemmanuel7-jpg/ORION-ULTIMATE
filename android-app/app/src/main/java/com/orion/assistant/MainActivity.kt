@@ -108,6 +108,8 @@ class MainActivity : Activity() {
             "NEO_DARK" -> Color.rgb(91, 224, 164)
             "SATELLITE" -> Color.rgb(255, 190, 92)
             "LIGHT_STARK" -> Color.rgb(42, 105, 190)
+            "AURORA" -> Color.rgb(83, 226, 206)
+            "CRIMSON" -> Color.rgb(255, 116, 157)
             else -> Color.rgb(112, 190, 255)
         }
     }
@@ -115,12 +117,16 @@ class MainActivity : Activity() {
         "NEO_DARK" -> Color.rgb(7, 10, 15)
         "SATELLITE" -> Color.rgb(13, 17, 29)
         "LIGHT_STARK" -> Color.rgb(231, 238, 247)
+        "AURORA" -> Color.rgb(5, 13, 28)
+        "CRIMSON" -> Color.rgb(18, 5, 14)
         else -> Color.rgb(3, 8, 24)
     }
     private val cardColor: Int get() = when (selectedInterface) {
         "NEO_DARK" -> Color.rgb(17, 25, 29)
         "SATELLITE" -> Color.rgb(29, 30, 36)
         "LIGHT_STARK" -> Color.rgb(250, 252, 255)
+        "AURORA" -> Color.rgb(13, 30, 49)
+        "CRIMSON" -> Color.rgb(37, 13, 28)
         else -> Color.rgb(10, 23, 48)
     }
 
@@ -1837,9 +1843,9 @@ class MainActivity : Activity() {
         box.addView(text("PROFIL D'INTERFACE", 10f, cyan, true))
         val modePicker = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("HUD TACTIQUE / JARVIS", "NEO DARK", "CONSOLE SATELLITE", "LIGHT STARK"))
+                listOf("HUD TACTIQUE / JARVIS", "NEO DARK", "CONSOLE SATELLITE", "LIGHT STARK", "AURORA", "CRIMSON"))
             setSelection(when (selectedInterface) {
-                "NEO_DARK" -> 1; "SATELLITE" -> 2; "LIGHT_STARK" -> 3; else -> 0
+                "NEO_DARK" -> 1; "SATELLITE" -> 2; "LIGHT_STARK" -> 3; "AURORA" -> 4; "CRIMSON" -> 5; else -> 0
             })
         }
         box.addView(modePicker)
@@ -1903,7 +1909,7 @@ class MainActivity : Activity() {
             .setView(box)
             .setPositiveButton("APPLIQUER") { _, _ ->
                 val interfaceMode = when (modePicker.selectedItemPosition) {
-                    1 -> "NEO_DARK"; 2 -> "SATELLITE"; 3 -> "LIGHT_STARK"; else -> "JARVIS"
+                    1 -> "NEO_DARK"; 2 -> "SATELLITE"; 3 -> "LIGHT_STARK"; 4 -> "AURORA"; 5 -> "CRIMSON"; else -> "JARVIS"
                 }
                 val accent = when (accentPicker.selectedItemPosition) {
                     1 -> "CYAN"; 2 -> "VIOLET"; 3 -> "GREEN"; else -> "BLUE"
