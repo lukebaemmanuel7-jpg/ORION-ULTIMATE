@@ -99,6 +99,8 @@ jobs:
           grep -q "buildLocalPrompt(localContext)" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           grep -q "downloadRecommended" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           grep -q "RECOMMENDED_MODEL_URL" android-app/app/src/main/java/com/orion/assistant/core/GgufModelStore.kt
+          grep -q "RECOMMENDED_MODEL_SHA256" android-app/app/src/main/java/com/orion/assistant/core/GgufModelStore.kt
+          grep -q "MessageDigest.getInstance(\"SHA-256\")" android-app/app/src/main/java/com/orion/assistant/core/GgufModelStore.kt
           grep -q "PDFTextStripper" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q "splitPdfPassages" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q "CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_passages USING fts4" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
