@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.security.MessageDigest
 
 /** Stockage privé : le modèle est choisi explicitement par l'utilisateur. */
 class GgufModelStore(private val context: Context) {
@@ -144,6 +145,7 @@ class GgufModelStore(private val context: Context) {
             require(total <= maxAllowed) {
                 "Espace insuffisant. Libère de l'espace avant de télécharger le modèle (environ 491 Mo)."
             }
+            val digest = MessageDigest.getInstance("SHA-256")
             connection.inputStream.use { src ->
                 FileOutputStream(temp).use { dst ->
                     val buffer = ByteArray(COPY_BUFFER_SIZE)
@@ -156,6 +158,7 @@ class GgufModelStore(private val context: Context) {
                         require(copied <= total && copied <= maxAllowed) {
                             "Le fichier téléchargé dépasse la taille annoncée."
                         }
+                        digest.update(buffer, 0, count)
                         dst.write(buffer, 0, count)
                         onProgress(copied, total)
                     }
@@ -164,6 +167,10 @@ class GgufModelStore(private val context: Context) {
                         "Téléchargement incomplet : $copied octets reçus sur $total."
                     }
                 }
+            }
+            val actualSha256 = digest.digest().joinToString("") { byte -> "%02x".format(byte) }
+            require(actualSha256.equals(RECOMMENDED_MODEL_SHA256, ignoreCase = true)) {
+                "Vérification SHA-256 échouée : le modèle téléchargé ne correspond pas à l'empreinte officielle."
             }
             validateHeader(temp)
             require(temp.length() >= MIN_RECOMMENDED_BYTES) {
@@ -208,6 +215,7 @@ class GgufModelStore(private val context: Context) {
         const val COPY_BUFFER_SIZE = 1024 * 1024
         const val MIN_RECOMMENDED_BYTES = 300L * 1024 * 1024
         const val MAX_RECOMMENDED_BYTES = 1024L * 1024 * 1024
-        const val RECOMMENDED_MODEL_URL = "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf"
+        const val RECOMMENDED_MODEL_URL = "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/6dd44a1/qwen2.5-0.5b-instruct-q4_k_m.gguf"
+        const val RECOMMENDED_MODEL_SHA256 = "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db"
     }
 }
