@@ -1,6 +1,7 @@
 package com.orion.assistant.core
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import android.provider.OpenableColumns
 import org.json.JSONObject
@@ -25,9 +26,12 @@ class LocalKnowledgeBase(private val context: Context) {
     data class Passage(val source: String, val text: String, val tokens: List<String>)
 
     private val directory = File(context.filesDir, "knowledge").apply { mkdirs() }
-    private var passages: List<Passage> = emptyList()
-    private var documentFrequency: Map<String, Int> = emptyMap()
-    private var averageLength = 1.0
+    private val indexDb: SQLiteDatabase by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        context.openOrCreateDatabase("orion_knowledge_index.db", Context.MODE_PRIVATE, null).apply {
+            execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_passages USING fts4(source, body, tokenize=unicode61)")
+        }
+    }
+    @Volatile private var indexReady = false
 
     init {
         installBundledDocuments()
@@ -261,46 +265,120 @@ class LocalKnowledgeBase(private val context: Context) {
             file.extension.lowercase() in setOf("txt", "md", "jsonl", "pdf")
     } ?: 0
 
+    /**
+     * Index persistant FTS4 sur disque : le corpus complet n'est plus conservé
+     * en mémoire vive. Les documents originaux restent dans le dossier privé.
+     */
+    @Synchronized
     fun rebuild() {
-        val loaded = ArrayList<Passage>()
-        directory.listFiles()?.filter { it.isFile }?.sortedBy { it.name }?.forEach { file ->
-            when {
-                file.name.endsWith(".pdf.txt", true) ->
-                    file.readText(Charsets.UTF_8).let { loaded += splitPdfPassages(file.name.removeSuffix(".txt"), it) }
-                file.extension.lowercase() in setOf("txt", "md") ->
-                    file.readText(Charsets.UTF_8).let { loaded += splitIntoPassages(file.name, it) }
-                file.extension.equals("jsonl", true) -> file.forEachLine(Charsets.UTF_8) { line ->
-                    val value = runCatching {
-                        val obj = JSONObject(line)
-                        listOf("text", "content", "body", "passage")
-                            .firstNotNullOfOrNull { key -> obj.optString(key).takeIf(String::isNotBlank) }
-                    }.getOrNull() ?: line.takeIf { it.isNotBlank() }
-                    if (!value.isNullOrBlank()) loaded += splitIntoPassages(file.name, value)
+        val db = indexDb
+        db.beginTransaction()
+        try {
+            db.delete("knowledge_passages", null, null)
+            val insert = db.compileStatement("INSERT INTO knowledge_passages(source, body) VALUES (?, ?)")
+            directory.listFiles()?.filter { it.isFile }?.sortedBy { it.name }?.forEach { file ->
+                when {
+                    file.name.endsWith(".pdf.txt", true) ->
+                        indexPdfText(insert, file.name.removeSuffix(".txt"), file.readText(Charsets.UTF_8))
+                    file.extension.lowercase() in setOf("txt", "md") ->
+                        indexText(insert, file.name, file.readText(Charsets.UTF_8))
+                    file.extension.equals("jsonl", true) -> file.forEachLine(Charsets.UTF_8) { line ->
+                        val value = runCatching {
+                            val obj = JSONObject(line)
+                            listOf("text", "content", "body", "passage")
+                                .firstNotNullOfOrNull { key -> obj.optString(key).takeIf(String::isNotBlank) }
+                        }.getOrNull() ?: line.takeIf { it.isNotBlank() }
+                        if (!value.isNullOrBlank()) indexText(insert, file.name, value)
+                    }
                 }
             }
+            insert.close()
+            db.setTransactionSuccessful()
+            indexReady = true
+        } finally {
+            db.endTransaction()
         }
-        passages = loaded
-        val df = HashMap<String, Int>()
-        passages.forEach { passage -> passage.tokens.toSet().forEach { term -> df[term] = (df[term] ?: 0) + 1 } }
-        documentFrequency = df
-        averageLength = passages.map { it.tokens.size }.average().takeIf { it.isFinite() && it > 0 } ?: 1.0
+    }
+
+    private fun indexPdfText(insert: android.database.sqlite.SQLiteStatement, source: String, raw: String) {
+        val marker = Regex("(?m)^\\[\\[ORION_PAGE:(\\d+)]]\\s*$")
+        val matches = marker.findAll(raw).toList()
+        if (matches.isEmpty()) {
+            indexText(insert, source, raw)
+            return
+        }
+        matches.forEachIndexed { index, match ->
+            val start = match.range.last + 1
+            val end = matches.getOrNull(index + 1)?.range?.first ?: raw.length
+            indexText(insert, "$source — page ${match.groupValues[1]}", raw.substring(start, end))
+        }
+    }
+
+    private fun indexText(insert: android.database.sqlite.SQLiteStatement, source: String, raw: String) {
+        val separator = Regex("\\n\\s*\\n")
+        var start = 0
+        fun addParagraph(endExclusive: Int) {
+            val paragraph = raw.substring(start, endExclusive).trim()
+            if (paragraph.length < 30) return
+            var offset = 0
+            while (offset < paragraph.length) {
+                val end = (offset + 700).coerceAtMost(paragraph.length)
+                val piece = paragraph.substring(offset, end).trim()
+                if (tokenize(piece).isNotEmpty()) {
+                    insert.clearBindings()
+                    insert.bindString(1, source)
+                    insert.bindString(2, piece)
+                    insert.executeInsert()
+                }
+                if (end == paragraph.length) break
+                offset = (end - 70).coerceAtLeast(offset + 1)
+            }
+        }
+        separator.findAll(raw).forEach { match ->
+            addParagraph(match.range.first)
+            start = match.range.last + 1
+        }
+        addParagraph(raw.length)
     }
 
     fun retrieve(query: String, limit: Int = 3): List<Passage> {
-        if (passages.isEmpty()) rebuild()
-        val terms = tokenize(query).distinct()
+        if (!indexReady) rebuild()
+        val terms = tokenize(query).distinct().take(10)
         if (terms.isEmpty()) return emptyList()
-        val n = passages.size.toDouble()
+        val db = indexDb
+        val matchQuery = terms.joinToString(" OR ")
+        val total = db.rawQuery("SELECT count(*) FROM knowledge_passages", null).use {
+            if (it.moveToFirst()) it.getInt(0).toDouble() else 0.0
+        }
+        if (total <= 0.0) return emptyList()
+        val documentFrequency = terms.associateWith { term ->
+            db.rawQuery("SELECT count(*) FROM knowledge_passages WHERE body MATCH ?", arrayOf(term)).use {
+                if (it.moveToFirst()) it.getInt(0).toDouble() else 0.0
+            }
+        }
+        val candidates = ArrayList<Passage>()
+        db.rawQuery(
+            "SELECT source, body FROM knowledge_passages WHERE body MATCH ? LIMIT 400",
+            arrayOf(matchQuery)
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val source = cursor.getString(0) ?: continue
+                val body = cursor.getString(1) ?: continue
+                candidates += Passage(source, body, tokenize(body))
+            }
+        }
+        if (candidates.isEmpty()) return emptyList()
+        val averageLength = candidates.map { it.tokens.size }.average().coerceAtLeast(1.0)
         val k1 = 1.5
         val b = 0.75
-        return passages.map { passage ->
+        return candidates.map { passage ->
             val tf = passage.tokens.groupingBy { it }.eachCount()
             var score = 0.0
             terms.forEach { term ->
                 val frequency = tf[term] ?: 0
                 if (frequency > 0) {
-                    val df = (documentFrequency[term] ?: 0).toDouble()
-                    val idf = ln(1.0 + (n - df + 0.5) / (df + 0.5))
+                    val df = documentFrequency[term] ?: 0.0
+                    val idf = ln(1.0 + (total - df + 0.5) / (df + 0.5))
                     val denominator = frequency + k1 * (1.0 - b + b * passage.tokens.size / averageLength)
                     score += idf * frequency * (k1 + 1.0) / denominator
                 }
@@ -311,7 +389,6 @@ class LocalKnowledgeBase(private val context: Context) {
             .take(limit.coerceIn(1, 5))
             .map { it.first }
     }
-
 
     private fun splitPdfPassages(source: String, raw: String): List<Passage> {
         val marker = Regex("(?m)^\\[\\[ORION_PAGE:(\\d+)]]\\s*$")
