@@ -11,6 +11,10 @@ object OrionAiClient {
     data class Result(val answer: String, val action: JSONObject?)
 
     private const val MAX_RESPONSE_BYTES = 1_048_576
+    private const val CONNECT_TIMEOUT_MS = 30_000
+    private const val READ_TIMEOUT_MS = 180_000
+    private const val MAX_HISTORY_TURNS = 16
+    private const val MAX_TURN_CHARS = 5_000
 
     fun respond(
         endpoint: String,
@@ -45,8 +49,8 @@ object OrionAiClient {
         val connection = openHttps(endpoint)
         connection.apply {
             requestMethod = "POST"
-            connectTimeout = 20000
-            readTimeout = 90000
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
             doOutput = true
             useCaches = false
             instanceFollowRedirects = false
@@ -57,9 +61,9 @@ object OrionAiClient {
         try {
             val messages = JSONArray()
             messages.put(JSONObject().put("role", "system").put("content", SYSTEM_PROMPT))
-            turns.takeLast(60).forEach {
+            turns.takeLast(MAX_HISTORY_TURNS).forEach {
                 if (it.role == "user" || it.role == "assistant") {
-                    messages.put(JSONObject().put("role", it.role).put("content", it.content.take(8000)))
+                    messages.put(JSONObject().put("role", it.role).put("content", it.content.take(MAX_TURN_CHARS)))
                 }
             }
             val body = JSONObject().put("model", model).put("messages", messages)
@@ -85,8 +89,8 @@ object OrionAiClient {
         )
         connection.apply {
             requestMethod = "POST"
-            connectTimeout = 20000
-            readTimeout = 90000
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
             doOutput = true
             useCaches = false
             instanceFollowRedirects = false
@@ -96,7 +100,7 @@ object OrionAiClient {
         }
         try {
             val contents = JSONArray()
-            turns.takeLast(60).forEach { turn ->
+            turns.takeLast(MAX_HISTORY_TURNS).forEach { turn ->
                 val role = when (turn.role) {
                     "assistant" -> "model"
                     "user" -> "user"
@@ -104,7 +108,7 @@ object OrionAiClient {
                 }
                 if (role != null && turn.content.isNotBlank()) {
                     contents.put(JSONObject().put("role", role).put(
-                        "parts", JSONArray().put(JSONObject().put("text", turn.content.take(8000)))
+                        "parts", JSONArray().put(JSONObject().put("text", turn.content.take(MAX_TURN_CHARS)))
                     ))
                 }
             }
@@ -144,11 +148,25 @@ object OrionAiClient {
         body: ByteArray,
         parseResponse: (String) -> T
     ): T {
-        connection.setFixedLengthStreamingMode(body.size)
-        connection.outputStream.use { it.write(body) }
-        val code = connection.responseCode
-        val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-        val raw = stream?.use { readLimited(it) }.orEmpty()
+        val code: Int
+        val raw: String
+        try {
+            connection.setFixedLengthStreamingMode(body.size)
+            connection.outputStream.use { it.write(body) }
+            code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            raw = stream?.use { readLimited(it) }.orEmpty()
+        } catch (e: java.net.SocketTimeoutException) {
+            throw IllegalStateException(
+                "Le fournisseur IA n'a pas répondu dans le délai de 180 secondes. Vérifie la qualité du réseau, puis appuie sur Réessayer. Aucun basculement automatique vers un autre moteur n'a été effectué.",
+                e
+            )
+        } catch (e: java.net.SocketException) {
+            throw IllegalStateException(
+                "La connexion avec le fournisseur IA a été interrompue. Vérifie le réseau et réessaie.",
+                e
+            )
+        }
         if (code !in 200..299) {
             val detail = try {
                 val json = JSONObject(raw)
