@@ -21,14 +21,15 @@ object OrionAiClient {
         model: String,
         apiKey: String,
         turns: List<Turn>,
-        provider: String = "OPENAI"
+        provider: String = "OPENAI",
+        selfContext: String = ""
     ): Result {
         require(model.isNotBlank() && model.length <= 160) { "Nom de modèle invalide." }
         require(apiKey.isNotBlank() && apiKey.length <= 4096) { "Clé API absente ou trop longue." }
         return if (provider.equals("GEMINI", ignoreCase = true)) {
-            respondGemini(model, apiKey, turns)
+            respondGemini(model, apiKey, turns, selfContext)
         } else {
-            respondOpenAiCompatible(endpoint, model, apiKey, turns)
+            respondOpenAiCompatible(endpoint, model, apiKey, turns, selfContext)
         }
     }
 
@@ -45,7 +46,7 @@ object OrionAiClient {
             ?: throw IllegalArgumentException("Le moteur IA doit utiliser une connexion HTTPS.")
     }
 
-    private fun respondOpenAiCompatible(endpoint: String, model: String, apiKey: String, turns: List<Turn>): Result {
+    private fun respondOpenAiCompatible(endpoint: String, model: String, apiKey: String, turns: List<Turn>, selfContext: String): Result {
         val connection = openHttps(endpoint)
         connection.apply {
             requestMethod = "POST"
@@ -60,7 +61,7 @@ object OrionAiClient {
         }
         try {
             val messages = JSONArray()
-            messages.put(JSONObject().put("role", "system").put("content", SYSTEM_PROMPT))
+            messages.put(JSONObject().put("role", "system").put("content", SYSTEM_PROMPT + if (selfContext.isBlank()) "" else "\n\nÉTAT TECHNIQUE ACTUEL D’ORION :\n" + selfContext))
             turns.takeLast(MAX_HISTORY_TURNS).forEach {
                 if (it.role == "user" || it.role == "assistant") {
                     messages.put(JSONObject().put("role", it.role).put("content", it.content.take(MAX_TURN_CHARS)))
@@ -82,7 +83,7 @@ object OrionAiClient {
         }
     }
 
-    private fun respondGemini(model: String, apiKey: String, turns: List<Turn>): Result {
+    private fun respondGemini(model: String, apiKey: String, turns: List<Turn>, selfContext: String): Result {
         require(model.matches(Regex("[A-Za-z0-9._-]{1,120}"))) { "Identifiant de modèle Gemini invalide." }
         val connection = openHttps(
             "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
@@ -115,7 +116,7 @@ object OrionAiClient {
             if (contents.length() == 0) throw IllegalStateException("Aucun message à envoyer au moteur Gemini.")
             val body = JSONObject()
                 .put("systemInstruction", JSONObject().put(
-                    "parts", JSONArray().put(JSONObject().put("text", SYSTEM_PROMPT))
+                    "parts", JSONArray().put(JSONObject().put("text", SYSTEM_PROMPT + if (selfContext.isBlank()) "" else "\n\nÉTAT TECHNIQUE ACTUEL D’ORION :\n" + selfContext))
                 ))
                 .put("contents", contents)
                 .put("generationConfig", JSONObject().put("responseMimeType", "application/json")

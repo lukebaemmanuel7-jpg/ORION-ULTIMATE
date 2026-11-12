@@ -1477,7 +1477,7 @@ class MainActivity : Activity() {
                     dispatchUi { status.text = "●  CHARGEMENT DU MODÈLE GGUF…" }
                     ensureLocalModelLoaded(modelFile, bridge)
                     dispatchUi { status.text = "●  GÉNÉRATION DE LA RÉPONSE…" }
-                    val localPrompt = buildLocalPrompt()
+                    val localPrompt = buildLocalPrompt() + "\n\n" + OrionSelfModel.snapshot(this)
                     val generatedAnswer = bridge.generate(localPrompt, 128)
                     val actionMessage = OrionActionExecutor(this)
                         .executeIfRequested(localSettingsAction(message), message)
@@ -1516,7 +1516,7 @@ class MainActivity : Activity() {
                 requestTurns += historySnapshot().takeLast(16)
                 // Le mode ONLINE reste strictement en ligne : une erreur API
                 // est affichée telle quelle et ne déclenche jamais silencieusement le GGUF.
-                val result = OrionAiClient.respond(endpoint, model, key, requestTurns, provider)
+                val result = OrionAiClient.respond(endpoint, model, key, requestTurns, provider, OrionSelfModel.snapshot(this))
                 val actionMessage = OrionActionExecutor(this).executeIfRequested(result.action, message)
                 val answer = if (actionMessage != null) "${result.answer}\n\n$actionMessage" else result.answer
                 appendHistory(OrionAiClient.Turn("assistant", answer))
