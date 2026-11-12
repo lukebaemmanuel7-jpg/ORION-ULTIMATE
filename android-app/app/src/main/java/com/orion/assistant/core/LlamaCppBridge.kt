@@ -49,7 +49,10 @@ class LlamaCppBridge private constructor() {
             val result = nativeGenerate(prompt, maxTokens.coerceIn(16, 96))
             lastGenerationDetails = runCatching { nativeLastGenerationDiagnostic() }.getOrDefault("Diagnostic natif indisponible.")
             android.util.Log.i("ORION_ENGINE", "Génération locale terminée en ${android.os.SystemClock.elapsedRealtime() - startedAt} ms : $lastGenerationDetails")
-            if (result.startsWith("ERREUR ORION:")) throw IllegalStateException(result.removePrefix("ERREUR ORION:").trim())
+            if (result.startsWith("ERREUR ORION:")) {
+                android.util.Log.e("ORION_ENGINE", "Échec d'inférence : $lastGenerationDetails")
+                throw IllegalStateException(result.removePrefix("ERREUR ORION:").trim() + " [$lastGenerationDetails]")
+            }
             if (result.isBlank()) throw IllegalStateException("Le moteur local n'a produit aucun texte. Vérifie le modèle GGUF et réessaie.")
             result
         } finally {

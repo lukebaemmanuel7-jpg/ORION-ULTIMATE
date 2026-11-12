@@ -2265,7 +2265,12 @@ class MainActivity : Activity() {
             "$providerLine\nMoteur réellement sélectionné : ${if (localMode) "ORION NEURAL ENGINE → GGUF LOCAL" else "API ${prefs.getString("ai_provider", "GEMINI")}"}\n" +
             "Modèle : $modelName\n" +
             "État moteur : ${OrionNeuralEngine.shared.diagnosticSummary()}\n" +
-            "Internet validé : ${isInternetValidated()}\nRAM libre : ${memory.availMem / (1024 * 1024)} Mo\n\n" + error.stackTraceToString().take(9000)
+            "Internet validé : ${isInternetValidated()}\n" +
+            "RAM disponible : ${memory.availMem / (1024 * 1024)} Mo / ${memory.totalMem / (1024 * 1024)} Mo\n" +
+            "Seuil mémoire basse : ${memory.threshold / (1024 * 1024)} Mo ; lowMemory=${memory.lowMemory}\n" +
+            "PSS processus ORION : ${android.os.Debug.getPss()} Ko\n" +
+            "Diagnostic inférence : ${OrionNeuralEngine.shared.diagnosticSummary()}\n\n" +
+            error.stackTraceToString().take(9000)
         prefs.edit().putString("orion_last_engine_diagnostic", details).apply()
     }
 

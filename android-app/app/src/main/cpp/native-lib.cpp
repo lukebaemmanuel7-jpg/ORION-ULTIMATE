@@ -94,22 +94,30 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_orion_assistant_core_LlamaCppBridg
  const auto started=std::chrono::steady_clock::now();
  std::string phase="initialisation";
  int prompt_tokens=0, output_tokens=0;
- long long prefill_ms=0;
+ long long tokenization_ms=0, prefill_ms=0, generation_ms=0;
+ auto phase_started=started;
  auto fail=[&](const std::string &message)->jstring {
-  const auto elapsed=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-started).count();
-  last_generation_diagnostic="phase="+phase+", prompt_tokens="+std::to_string(prompt_tokens)+", output_tokens="+std::to_string(output_tokens)+", prefill_ms="+std::to_string(prefill_ms)+", total_ms="+std::to_string(elapsed)+", résultat=échec";
+  const auto now=std::chrono::steady_clock::now();
+  const auto elapsed=std::chrono::duration_cast<std::chrono::milliseconds>(now-started).count();
+  const auto phase_ms=std::chrono::duration_cast<std::chrono::milliseconds>(now-phase_started).count();
+  last_generation_diagnostic="phase="+phase+", phase_ms="+std::to_string(phase_ms)+
+   ", prompt_tokens="+std::to_string(prompt_tokens)+", output_tokens="+std::to_string(output_tokens)+
+   ", tokenization_ms="+std::to_string(tokenization_ms)+", prefill_ms="+std::to_string(prefill_ms)+
+   ", generation_ms="+std::to_string(generation_ms)+", total_ms="+std::to_string(elapsed)+", résultat=échec";
   return env->NewStringUTF(message.c_str());
  };
  try {
   if(!model||!ctx||!sampler)return fail("ERREUR ORION: aucun modèle chargé.");
   if(prompt.empty()||prompt.size()>=20000)return fail("ERREUR ORION: prompt trop long ou invalide.");
   phase="tokenisation";
+  phase_started=std::chrono::steady_clock::now();
   const auto *vocab=llama_model_get_vocab(model);
   int needed=-llama_tokenize(vocab,prompt.c_str(),(int)prompt.size(),nullptr,0,true,true);
   if(needed<=0||needed>4096)return fail("ERREUR ORION: prompt trop long ou invalide.");
   std::vector<llama_token> tokens((size_t)needed);
   int count=llama_tokenize(vocab,prompt.c_str(),(int)prompt.size(),tokens.data(),needed,true,true);
   if(count<=0||count>needed)return fail("ERREUR ORION: erreur de tokenisation.");
+  tokenization_ms=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-phase_started).count();
   prompt_tokens=count;
   tokens.resize((size_t)count);
   const int contextLimit=(int)llama_n_ctx(ctx);
@@ -126,6 +134,7 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_orion_assistant_core_LlamaCppBridg
   // absolues écrasait les tokens précédents dans le cache KV et pouvait empêcher
   // Qwen de produire une réponse cohérente.
   phase="préremplissage";
+  phase_started=std::chrono::steady_clock::now();
   auto promptBatch=llama_batch_get_one(tokens.data(),(int)tokens.size());
   const auto prefill_started=std::chrono::steady_clock::now();
   const int prefill_result=llama_decode(ctx,promptBatch);
@@ -135,7 +144,8 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_orion_assistant_core_LlamaCppBridg
    return fail("ERREUR ORION: llama.cpp a échoué pendant le traitement du prompt.");
   }
   phase="génération";
-  const auto generation_started=std::chrono::steady_clock::now();
+  phase_started=std::chrono::steady_clock::now();
+  const auto generation_started=phase_started;
   std::string answer;
   for(int i=0;i<outputLimit;++i){
    llama_token token=llama_sampler_sample(sampler,ctx,-1);
@@ -152,9 +162,9 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_orion_assistant_core_LlamaCppBridg
     }
    }
   }
-  const auto generation_ms=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-generation_started).count();
+  generation_ms=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-generation_started).count();
   const auto total_ms=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-started).count();
-  last_generation_diagnostic="phase=terminée, prompt_tokens="+std::to_string(prompt_tokens)+", output_tokens="+std::to_string(output_tokens)+", prefill_ms="+std::to_string(prefill_ms)+", generation_ms="+std::to_string(generation_ms)+", total_ms="+std::to_string(total_ms)+", résultat=succès";
+  last_generation_diagnostic="phase=terminée, prompt_tokens="+std::to_string(prompt_tokens)+", output_tokens="+std::to_string(output_tokens)+", tokenization_ms="+std::to_string(tokenization_ms)+", prefill_ms="+std::to_string(prefill_ms)+", generation_ms="+std::to_string(generation_ms)+", total_ms="+std::to_string(total_ms)+", résultat=succès";
   return env->NewStringUTF(answer.c_str());
  } catch(...) { LOGE("GGUF generation failed"); return fail("ERREUR ORION: erreur native pendant la génération."); }
 }

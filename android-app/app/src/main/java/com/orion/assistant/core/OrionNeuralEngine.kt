@@ -31,6 +31,7 @@ class OrionNeuralEngine private constructor() {
     @Volatile private var activeModel = ""
     @Volatile private var lastOperation = "Aucune"
     @Volatile private var lastDurationMs = 0L
+    @Volatile private var lastLoadDurationMs = 0L
     @Volatile private var lastError = ""
 
     fun isAvailable(): Boolean = backend.isAvailable()
@@ -54,7 +55,8 @@ class OrionNeuralEngine private constructor() {
             lastError = error.message ?: error.javaClass.simpleName
             throw error
         } finally {
-            lastDurationMs = android.os.SystemClock.elapsedRealtime() - started
+            lastLoadDurationMs = android.os.SystemClock.elapsedRealtime() - started
+            lastDurationMs = lastLoadDurationMs
         }
     }
 
@@ -98,7 +100,7 @@ class OrionNeuralEngine private constructor() {
         val error = lastError.take(180)
         return "architecture=ORION-ENGINE-v1, backend=${backend.id}, état=$state, modèle=${activeModel.ifBlank { "aucun" }}, " +
             "opération=$lastOperation, durée=${lastDurationMs}ms" +
-            ", inférence=${LlamaCppBridge.shared.generationDiagnosticSummary()}" +
+            ", chargement=${lastLoadDurationMs}ms, inférence=${LlamaCppBridge.shared.generationDiagnosticSummary()}" +
             if (error.isNotBlank()) ", erreur=$error" else ""
     }
 
