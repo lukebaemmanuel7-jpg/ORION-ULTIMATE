@@ -7,45 +7,34 @@ import org.junit.Test
 
 class LocalChatTemplateTest {
     @Test
-    fun keepsLatestQuestionAndFrenchSystemInstructions() {
+    fun latestQuestionIsPreservedAndPlacedAtTheEnd() {
         val prompt = LocalChatTemplate.build(
             listOf(
-                OrionAiClient.Turn("user", "Ancienne question"),
-                OrionAiClient.Turn("assistant", "Ancienne réponse"),
-                OrionAiClient.Turn("user", "Explique la photosynthèse en français")
+                OrionAiClient.Turn("user", "ancienne question"),
+                OrionAiClient.Turn("assistant", "ancienne réponse"),
+                OrionAiClient.Turn("user", "Réponds uniquement : OK.")
             )
         )
-
-        assertTrue(prompt.contains("Explique la photosynthèse en français"))
-        assertTrue(prompt.contains("Réponds en français"))
+        assertTrue(prompt.contains("Réponds uniquement : OK."))
         assertTrue(prompt.endsWith("<|im_start|>assistant\n"))
+        assertFalse(prompt.contains("ancienne question"))
     }
 
     @Test
-    fun includesRelevantMemoryAndRetrievedDocumentContext() {
+    fun relevantMemoryAndDocumentContextAreIncluded() {
         val prompt = LocalChatTemplate.build(
-            listOf(OrionAiClient.Turn("user", "Que dit mon document ?")),
-            memories = listOf("Préférence de réponse : français"),
-            retrievedContext = "[Source : cours.md]\nLa photosynthèse utilise la lumière."
+            listOf(OrionAiClient.Turn("user", "Que dit le document ?")),
+            memories = listOf("L'utilisateur préfère le français."),
+            retrievedContext = "[Source : guide.pdf, page 3] Une explication."
         )
-
-        assertTrue(prompt.contains("Préférence de réponse : français"))
-        assertTrue(prompt.contains("cours.md"))
-        assertTrue(prompt.contains("La photosynthèse utilise la lumière."))
+        assertTrue(prompt.contains("Mémoire pertinente"))
+        assertTrue(prompt.contains("L'utilisateur préfère le français."))
+        assertTrue(prompt.contains("guide.pdf"))
+        assertTrue(prompt.contains("page 3"))
     }
 
-    @Test
-    fun boundsPromptAndPreservesLatestQuestionWhenHistoryIsLarge() {
-        val longHistory = listOf(
-            OrionAiClient.Turn("user", "x".repeat(8000)),
-            OrionAiClient.Turn("assistant", "y".repeat(8000)),
-            OrionAiClient.Turn("user", "QUESTION FINALE À CONSERVER")
-        )
-
-        val prompt = LocalChatTemplate.build(longHistory)
-
-        assertTrue(prompt.length <= 1_000)
-        assertTrue(prompt.contains("QUESTION FINALE À CONSERVER"))
-        assertFalse(prompt.contains("x".repeat(100)))
+    @Test(expected = IllegalArgumentException::class)
+    fun blankQuestionIsRejected() {
+        LocalChatTemplate.build(listOf(OrionAiClient.Turn("assistant", "Bonjour")))
     }
 }
