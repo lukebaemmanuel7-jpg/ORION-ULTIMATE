@@ -16,6 +16,7 @@ static llama_context *ctx=nullptr;
 static llama_sampler *sampler=nullptr;
 static bool backend_ready=false;
 static std::string last_error;
+static std::string last_generation_diagnostic = "Aucune génération locale effectuée.";
 static std::atomic<int64_t> generation_deadline_ns{0};
 
 static int64_t monotonic_now_ns() {
@@ -65,6 +66,10 @@ llama_sampler_chain_add(sampler,llama_sampler_init_dist((uint32_t)monotonic_now_
   return JNI_TRUE;
  } catch(...) { if(path)env->ReleaseStringUTFChars(jpath,path); last_error="Erreur native inattendue pendant le chargement GGUF."; release_model(); LOGE("GGUF load failed"); return JNI_FALSE; }
 }
+extern "C" JNIEXPORT jstring JNICALL Java_com_orion_assistant_core_LlamaCppBridge_nativeLastGenerationDiagnostic(JNIEnv *env,jobject){
+ std::lock_guard<std::mutex> guard(lock_runtime);
+ return env->NewStringUTF(last_generation_diagnostic.c_str());
+}
 extern "C" JNIEXPORT jstring JNICALL Java_com_orion_assistant_core_LlamaCppBridge_nativeLastError(JNIEnv *env,jobject){
  std::lock_guard<std::mutex> guard(lock_runtime);
  return env->NewStringUTF(last_error.c_str());
@@ -77,21 +82,32 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_orion_assistant_core_LlamaCppBridg
  catch(...) { env->ReleaseStringUTFChars(jprompt,raw); return env->NewStringUTF("Mémoire insuffisante pour préparer le prompt."); }
  env->ReleaseStringUTFChars(jprompt,raw);
  std::lock_guard<std::mutex> guard(lock_runtime);
+ const auto started=std::chrono::steady_clock::now();
+ std::string phase="initialisation";
+ int prompt_tokens=0, output_tokens=0;
+ long long prefill_ms=0;
+ auto fail=[&](const std::string &message)->jstring {
+  const auto elapsed=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-started).count();
+  last_generation_diagnostic="phase="+phase+", prompt_tokens="+std::to_string(prompt_tokens)+", output_tokens="+std::to_string(output_tokens)+", prefill_ms="+std::to_string(prefill_ms)+", total_ms="+std::to_string(elapsed)+", résultat=échec";
+  return env->NewStringUTF(message.c_str());
+ };
  try {
-  if(!model||!ctx||!sampler)return env->NewStringUTF("ERREUR ORION: aucun modèle chargé.");
-  if(prompt.empty()||prompt.size()>=20000)return env->NewStringUTF("ERREUR ORION: prompt trop long ou invalide.");
+  if(!model||!ctx||!sampler)return fail("ERREUR ORION: aucun modèle chargé.");
+  if(prompt.empty()||prompt.size()>=20000)return fail("ERREUR ORION: prompt trop long ou invalide.");
+  phase="tokenisation";
   const auto *vocab=llama_model_get_vocab(model);
   int needed=-llama_tokenize(vocab,prompt.c_str(),(int)prompt.size(),nullptr,0,true,true);
-  if(needed<=0||needed>4096)return env->NewStringUTF("ERREUR ORION: prompt trop long ou invalide.");
+  if(needed<=0||needed>4096)return fail("ERREUR ORION: prompt trop long ou invalide.");
   std::vector<llama_token> tokens((size_t)needed);
   int count=llama_tokenize(vocab,prompt.c_str(),(int)prompt.size(),tokens.data(),needed,true,true);
-  if(count<=0||count>needed)return env->NewStringUTF("ERREUR ORION: erreur de tokenisation.");
+  if(count<=0||count>needed)return fail("ERREUR ORION: erreur de tokenisation.");
+  prompt_tokens=count;
   tokens.resize((size_t)count);
   const int contextLimit=(int)llama_n_ctx(ctx);
   const int outputLimit=std::clamp((int)maxTokens,1,128);
   // Réserver de la place pour la réponse : le contexte est petit sur les téléphones.
   if((int)tokens.size()>contextLimit-outputLimit-1)
-   return env->NewStringUTF("ERREUR ORION: prompt trop long. Réduis l'historique ou la question.");
+   return fail("ERREUR ORION: prompt trop long. Réduis l'historique ou la question.");
   llama_memory_clear(llama_get_memory(ctx));
   llama_sampler_reset(sampler);
   // Le callback CPU de llama.cpp peut interrompre un graphe de calcul trop long.
@@ -100,15 +116,21 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_orion_assistant_core_LlamaCppBridg
   // position 0 à chaque appel. Le découpage en plusieurs batches sans positions
   // absolues écrasait les tokens précédents dans le cache KV et pouvait empêcher
   // Qwen de produire une réponse cohérente.
+  phase="préremplissage";
   auto promptBatch=llama_batch_get_one(tokens.data(),(int)tokens.size());
-  if(llama_decode(ctx,promptBatch)!=0) {
-   if(generation_timed_out())
-    return env->NewStringUTF("ERREUR ORION: délai maximal de 90 secondes dépassé pendant le traitement du prompt. Réessaie avec une question plus courte ou un modèle plus léger.");
-   return env->NewStringUTF("ERREUR ORION: llama.cpp a échoué pendant le traitement du prompt.");
+  const auto prefill_started=std::chrono::steady_clock::now();
+  const int prefill_result=llama_decode(ctx,promptBatch);
+  prefill_ms=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-prefill_started).count();
+  if(prefill_result!=0) {
+   if(generation_timed_out()) return fail("ERREUR ORION: délai maximal de 90 secondes dépassé pendant le traitement du prompt. Réessaie avec une question plus courte ou un modèle plus léger.");
+   return fail("ERREUR ORION: llama.cpp a échoué pendant le traitement du prompt.");
   }
+  phase="génération";
+  const auto generation_started=std::chrono::steady_clock::now();
   std::string answer;
   for(int i=0;i<outputLimit;++i){
    llama_token token=llama_sampler_sample(sampler,ctx,-1);
+   output_tokens++;
    if(llama_vocab_is_eog(vocab,token))break;
    char piece[2048];
    int n=llama_token_to_piece(vocab,token,piece,sizeof(piece),0,true);
@@ -116,13 +138,15 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_orion_assistant_core_LlamaCppBridg
    if(i+1<std::clamp((int)maxTokens,1,128)) {
     auto next=llama_batch_get_one(&token,1);
     if(llama_decode(ctx,next)!=0) {
-     if(generation_timed_out())
-      return env->NewStringUTF("ERREUR ORION: délai maximal de 90 secondes dépassé pendant la génération. Le calcul a été interrompu. Réessaie avec une demande plus courte.");
-     return env->NewStringUTF("ERREUR ORION: échec du décodage pendant la génération.");
+     if(generation_timed_out()) return fail("ERREUR ORION: délai maximal de 90 secondes dépassé pendant la génération. Le calcul a été interrompu. Réessaie avec une demande plus courte.");
+     return fail("ERREUR ORION: échec du décodage pendant la génération.");
     }
    }
   }
+  const auto generation_ms=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-generation_started).count();
+  const auto total_ms=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-started).count();
+  last_generation_diagnostic="phase=terminée, prompt_tokens="+std::to_string(prompt_tokens)+", output_tokens="+std::to_string(output_tokens)+", prefill_ms="+std::to_string(prefill_ms)+", generation_ms="+std::to_string(generation_ms)+", total_ms="+std::to_string(total_ms)+", résultat=succès";
   return env->NewStringUTF(answer.c_str());
- } catch(...) { LOGE("GGUF generation failed"); return env->NewStringUTF("ERREUR ORION: erreur native pendant la génération."); }
+ } catch(...) { LOGE("GGUF generation failed"); return fail("ERREUR ORION: erreur native pendant la génération."); }
 }
 extern "C" JNIEXPORT void JNICALL Java_com_orion_assistant_core_LlamaCppBridge_nativeUnload(JNIEnv *,jobject){std::lock_guard<std::mutex> guard(lock_runtime);release_model();}
