@@ -11,7 +11,7 @@ import java.nio.charset.Charset
 class WebPageDownloader {
     data class Page(val url: String, val title: String, val text: String)
     companion object {
-        private const val MAX_BYTES = 2 * 1024 * 1024
+        private const val MAX_BYTES = 10 * 1024 * 1024
         private const val CONNECT_TIMEOUT_MS = 15_000
         private const val READ_TIMEOUT_MS = 20_000
     }
@@ -41,7 +41,7 @@ class WebPageDownloader {
                 require(contentType.contains("text/html") || contentType.contains("application/xhtml+xml") || contentType.contains("text/plain")) {
                     "Ce type de fichier n'est pas une page web lisible. Importe plutôt un document texte."
                 }
-                require(connection.contentLengthLong <= MAX_BYTES) { "La page dépasse la limite de téléchargement de 2 Mo." }
+                require(connection.contentLengthLong <= MAX_BYTES) { "La page dépasse la limite de téléchargement de 10 Mo." }
                 val bytes = connection.inputStream.use { input ->
                     val output = ByteArrayOutputStream()
                     val buffer = ByteArray(16 * 1024)
@@ -50,7 +50,7 @@ class WebPageDownloader {
                         val read = input.read(buffer)
                         if (read < 0) break
                         total += read
-                        require(total <= MAX_BYTES) { "La page dépasse la limite de téléchargement de 2 Mo." }
+                        require(total <= MAX_BYTES) { "La page dépasse la limite de téléchargement de 10 Mo." }
                         output.write(buffer, 0, read)
                     }
                     output.toByteArray()
@@ -63,7 +63,7 @@ class WebPageDownloader {
                     ?.let(::htmlToText).orEmpty().trim().take(180).ifBlank { current.host.orEmpty() }
                 val body = if (contentType.contains("text/plain")) raw else extractReadableText(raw)
                 require(body.length >= 80) { "Le site n'a fourni presque aucun texte. La page est peut-être dynamique, protégée ou nécessite une connexion." }
-                return Page(current.toString(), title, body.take(100_000))
+                return Page(current.toString(), title, body.take(500_000))
             } finally {
                 connection.disconnect()
             }

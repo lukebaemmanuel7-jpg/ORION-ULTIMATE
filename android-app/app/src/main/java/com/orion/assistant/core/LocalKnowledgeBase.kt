@@ -13,7 +13,11 @@ import kotlin.math.ln
  * Supports user-selected TXT, Markdown and JSONL files in private app storage.
  */
 class LocalKnowledgeBase(private val context: Context) {
-    private companion object { const val MAX_DOCUMENT_BYTES = 20L * 1024 * 1024 }
+    private companion object {
+        const val MAX_DOCUMENT_BYTES = 20L * 1024 * 1024
+        const val MAX_LIBRARY_BYTES = 500L * 1024 * 1024
+        const val MIN_FREE_SPACE_BYTES = 100L * 1024 * 1024
+    }
     data class Passage(val source: String, val text: String, val tokens: List<String>)
 
     private val directory = File(context.filesDir, "knowledge").apply { mkdirs() }
@@ -93,12 +97,27 @@ class LocalKnowledgeBase(private val context: Context) {
     /** Enregistre une page web capturée pour la recherche hors connexion. */
     fun saveWebPage(url: String, title: String, content: String): File {
         val cleanTitle = title.replace(Regex("[\\r\\n]+"), " ").trim().take(180).ifBlank { "Page web" }
-        val cleanContent = content.trim().take(100_000)
+        val cleanContent = content.trim().take(500_000)
         require(cleanContent.length >= 80) { "La page ne contient pas assez de texte exploitable." }
         val markdown = "# $cleanTitle\n\nSource : $url\n\n$cleanContent"
-        require(markdown.toByteArray(Charsets.UTF_8).size <= MAX_DOCUMENT_BYTES) { "La page dépasse la limite de stockage autorisée." }
+        val bytes = markdown.toByteArray(Charsets.UTF_8)
+        require(bytes.size <= MAX_DOCUMENT_BYTES) { "La page dépasse la limite de 20 Mo par document." }
+        val currentBytes = directory.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
+        require(currentBytes + bytes.size <= MAX_LIBRARY_BYTES) {
+            "La bibliothèque ORION a atteint sa limite de 500 Mo. Supprime des documents inutiles avant d'enregistrer cette page."
+        }
+        require(context.filesDir.usableSpace >= bytes.size + MIN_FREE_SPACE_BYTES) {
+            "Espace libre insuffisant : ORION conserve une réserve de 100 Mo pour le fonctionnement du téléphone."
+        }
         val target = File(directory, "web_${System.currentTimeMillis()}.md")
-        target.writeText(markdown, Charsets.UTF_8)
+        val temp = File(directory, target.name + ".importing")
+        try {
+            temp.writeBytes(bytes)
+            require(temp.renameTo(target)) { "Impossible de finaliser l'enregistrement de la page." }
+        } catch (e: Exception) {
+            temp.delete()
+            throw e
+        }
         rebuild()
         return target
     }
