@@ -29,6 +29,7 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import com.orion.assistant.core.GgufModelStore
 import com.orion.assistant.core.LlamaCppBridge
+import com.orion.assistant.core.OrionNeuralEngine
 import com.orion.assistant.core.LocalChatTemplate
 import android.view.Gravity
 import android.view.View
@@ -1518,9 +1519,9 @@ class MainActivity : Activity() {
                         }
                     }
                     val modelFile = ggufStore.activeFile() ?: throw IllegalStateException("Aucun modèle local n'est installé. Ouvre PARAMÈTRES > MOTEUR IA LOCAL et choisis « Télécharger le modèle recommandé » (environ 491 Mo).")
-                    val bridge = LlamaCppBridge.shared
-                    dispatchUi { status.text = "●  CHARGEMENT DU MODÈLE GGUF…" }
-                    ensureLocalModelLoaded(modelFile, bridge)
+                    val engine = OrionNeuralEngine.shared
+                    dispatchUi { status.text = "●  CHARGEMENT DU MODÈLE ORION…" }
+                    ensureLocalModelLoaded(modelFile, engine)
                     dispatchUi { status.text = "●  GÉNÉRATION DE LA RÉPONSE…" }
                     val localContext = buildString {
                         append("Profil : ").append(userProfile.contextForAssistant().take(180))
@@ -1528,7 +1529,7 @@ class MainActivity : Activity() {
                         append(" | Gouvernance : ").append(OrionGovernanceCore.snapshot(this@MainActivity).take(80))
                     }
                     val localPrompt = buildLocalPrompt(localContext)
-                    val generatedAnswer = bridge.generate(localPrompt, 96)
+                    val generatedAnswer = engine.generate(modelFile, localPrompt, 96)
                     val actionMessage = OrionActionExecutor(this)
                         .executeIfRequested(localSettingsAction(message), message)
                     val answer = if (actionMessage != null) "$generatedAnswer\n\n$actionMessage" else generatedAnswer
@@ -1789,16 +1790,19 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun ensureLocalModelLoaded(modelFile: java.io.File, bridge: LlamaCppBridge = LlamaCppBridge.shared) {
-        if (bridge.isLoaded(modelFile.absolutePath)) return
+    private fun ensureLocalModelLoaded(
+        modelFile: java.io.File,
+        engine: OrionNeuralEngine = OrionNeuralEngine.shared
+    ) {
+        if (engine.isLoaded(modelFile.absolutePath)) return
         val memoryInfo = ActivityManager.MemoryInfo()
         (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memoryInfo)
         val required = modelFile.length() + 450L * 1024 * 1024
         check(memoryInfo.availMem > required) {
             "Mémoire vive disponible insuffisante pour ce modèle. Ferme les applications inutilisées ou choisis un GGUF plus petit."
         }
-        check(bridge.load(modelFile.absolutePath, 512)) {
-            "Le modèle n'a pas pu être chargé par llama.cpp. Vérifie sa compatibilité et la mémoire disponible."
+        check(engine.load(modelFile, 384)) {
+            "Le moteur neuronal ORION n'a pas pu charger ce modèle GGUF. Vérifie sa compatibilité et la mémoire disponible."
         }
     }
 
@@ -2205,12 +2209,16 @@ class MainActivity : Activity() {
     private fun recordEngineDiagnostic(stage: String, error: Throwable) {
         val memory = ActivityManager.MemoryInfo()
         (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memory)
+        val localMode = prefs.getString("ai_mode", "LOCAL") == "LOCAL"
+        val modelName = if (localMode) ggufStore.activeFile()?.name ?: "Aucun GGUF actif"
+            else prefs.getString("ai_model", DEFAULT_AI_MODEL)
+        val providerLine = if (localMode) "Fournisseur API : NON UTILISÉ (mode local)"
+            else "Fournisseur API : ${prefs.getString("ai_provider", "GEMINI")}"
         val details = "Date : ${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.FRANCE).format(java.util.Date())}\n" +
-            "Étape : $stage\nMode : ${prefs.getString("ai_mode", "LOCAL")}\n" +
-            "Fournisseur : ${prefs.getString("ai_provider", "GEMINI")}\n" +
-            "Fournisseur : ${prefs.getString("ai_provider", "GEMINI")}\n" +
-            "Moteur réellement sélectionné : ${if (prefs.getString("ai_mode", "LOCAL") == "LOCAL") "GGUF LOCAL" else "API ${prefs.getString("ai_provider", "GEMINI")}"}\n" +
-            "Modèle : ${if (prefs.getString("ai_mode", "LOCAL") == "LOCAL") ggufStore.activeFile()?.name ?: "Aucun GGUF actif" else prefs.getString("ai_model", DEFAULT_AI_MODEL)}\n" +
+            "Étape : $stage\nMode : ${if (localMode) "LOCAL" else "ONLINE"}\n" +
+            "$providerLine\nMoteur réellement sélectionné : ${if (localMode) "ORION NEURAL ENGINE → GGUF LOCAL" else "API ${prefs.getString("ai_provider", "GEMINI")}"}\n" +
+            "Modèle : $modelName\n" +
+            "État moteur : ${OrionNeuralEngine.shared.diagnosticSummary()}\n" +
             "Internet validé : ${isInternetValidated()}\nRAM libre : ${memory.availMem / (1024 * 1024)} Mo\n\n" + error.stackTraceToString().take(9000)
         prefs.edit().putString("orion_last_engine_diagnostic", details).apply()
     }
@@ -2220,7 +2228,11 @@ class MainActivity : Activity() {
         val mode = prefs.getString("ai_mode", "LOCAL")
         val network = if (isInternetValidated()) "Internet validé" else "Internet non validé"
         val configured = isAiEngineConfiguredOrLoaded()
-        val current = "ÉTAT ACTUEL\nMoteur : ${if (configured) "configuration présente / modèle chargé" else "non prêt ou non chargé"}\nMode : $mode\nRéseau : $network\nModèle : ${prefs.getString("ai_model", DEFAULT_AI_MODEL)}\n\n"
+        val localMode = mode == "LOCAL"
+        val currentModel = if (localMode) ggufStore.activeFile()?.name ?: "Aucun GGUF actif"
+            else prefs.getString("ai_model", DEFAULT_AI_MODEL)
+        val provider = if (localMode) "API : non utilisée" else "Fournisseur API : ${prefs.getString("ai_provider", "GEMINI")}"
+        val current = "ÉTAT ACTUEL\nMoteur : ${if (configured) "configuration présente / modèle chargé" else "non prêt ou non chargé"}\nMode : $mode\nRéseau : $network\n$provider\nModèle : $currentModel\nMoteur local : ${OrionNeuralEngine.shared.diagnosticSummary()}\n\n"
         val report = current + (stored ?: "Aucun échec de chargement ou de requête enregistré.")
         AlertDialog.Builder(this, R.style.OrionDialogTheme).setTitle("DIAGNOSTIC DU MOTEUR IA")
             .setMessage(report.take(12000))
