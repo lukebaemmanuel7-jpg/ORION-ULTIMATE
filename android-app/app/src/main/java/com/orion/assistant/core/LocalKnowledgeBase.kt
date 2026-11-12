@@ -152,7 +152,16 @@ class LocalKnowledgeBase(private val context: Context) {
                 }
             }
             require(copied >= 8L) { "PDF vide ou incomplet." }
-            val signature = temp.inputStream().use { it.readNBytes(5) }
+            val signature = ByteArray(5)
+            temp.inputStream().use { input ->
+                var offset = 0
+                while (offset < signature.size) {
+                    val count = input.read(signature, offset, signature.size - offset)
+                    if (count < 0) break
+                    offset += count
+                }
+                require(offset == signature.size) { "En-tête PDF incomplet." }
+            }
             require(String(signature, Charsets.US_ASCII) == "%PDF-") { "Signature PDF invalide." }
 
             PDFBoxResourceLoader.init(context.applicationContext)
