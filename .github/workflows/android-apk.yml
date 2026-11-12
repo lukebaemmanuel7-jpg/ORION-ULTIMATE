@@ -99,8 +99,10 @@ jobs:
           grep -q "buildLocalPrompt(localContext)" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           grep -q "downloadRecommended" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           grep -q "RECOMMENDED_MODEL_URL" android-app/app/src/main/java/com/orion/assistant/core/GgufModelStore.kt
-          grep -q "versionCode = 53" android-app/app/build.gradle.kts
-          grep -q 'versionName = "0.9.19-ui-unfreeze-diagnostics"' android-app/app/build.gradle.kts
+          grep -q "PDFTextStripper" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
+          grep -q "splitPdfPassages" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
+          grep -q "versionCode = 54" android-app/app/build.gradle.kts
+          grep -q 'versionName = "0.9.20-local-knowledge-pdf"' android-app/app/build.gradle.kts
 
       # Unit tests are deferred in this APK-only lane: GitHub Actions cannot currently resolve junit:junit:4.13.2.
       # The earlier run compiled the complete main Kotlin source successfully before failing at test dependency resolution.
@@ -120,7 +122,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-ULTIMATE-0.9.19-UI-UNFREEZE-DIAGNOSTICS-APK
+          name: ORION-ULTIMATE-0.9.20-LOCAL-KNOWLEDGE-PDF-APK
           path: android-app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
