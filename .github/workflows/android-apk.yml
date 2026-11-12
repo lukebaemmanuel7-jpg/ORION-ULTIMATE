@@ -99,7 +99,7 @@ jobs:
           grep -q "downloadRecommended" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           grep -q "RECOMMENDED_MODEL_URL" android-app/app/src/main/java/com/orion/assistant/core/GgufModelStore.kt
           grep -q "versionCode = 50" android-app/app/build.gradle.kts
-          grep -q 'versionName = "0.9.16-local-prompt-budget"' android-app/app/build.gradle.kts
+          grep -q 'versionName = "0.9.16-local-reliability"' android-app/app/build.gradle.kts
 
       # Unit tests are deferred in this APK-only lane: GitHub Actions cannot currently resolve junit:junit:4.13.2.
       # The earlier run compiled the complete main Kotlin source successfully before failing at test dependency resolution.
