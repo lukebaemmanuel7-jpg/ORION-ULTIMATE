@@ -341,8 +341,19 @@ class LocalKnowledgeBase(private val context: Context) {
         addParagraph(raw.length)
     }
 
+    private fun ensureIndexReady() {
+        if (indexReady) return
+        synchronized(this) {
+            if (indexReady) return
+            val existing = indexDb.rawQuery("SELECT count(*) FROM knowledge_passages", null).use {
+                if (it.moveToFirst()) it.getInt(0) else 0
+            }
+            if (existing > 0) indexReady = true else rebuild()
+        }
+    }
+
     fun retrieve(query: String, limit: Int = 3): List<Passage> {
-        if (!indexReady) rebuild()
+        ensureIndexReady()
         val terms = tokenize(query).distinct().take(10)
         if (terms.isEmpty()) return emptyList()
         val db = indexDb
