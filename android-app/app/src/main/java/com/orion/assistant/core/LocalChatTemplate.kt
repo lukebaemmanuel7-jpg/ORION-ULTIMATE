@@ -8,12 +8,12 @@ import com.orion.assistant.OrionAiClient
  * La question courante reste toujours le dernier message utilisateur.
  */
 object LocalChatTemplate {
-    private const val MAX_PROMPT_CHARS = 1_700
-    private const val MAX_CURRENT_TURN_CHARS = 500
-    private const val MAX_PREVIOUS_TURN_CHARS = 100
-    private const val MAX_MEMORY_CHARS = 100
-    private const val MAX_DOCUMENT_CHARS = 300
-    private const val MAX_SELF_CONTEXT_CHARS = 240
+    private const val MAX_PROMPT_CHARS = 1_000
+    private const val MAX_CURRENT_TURN_CHARS = 320
+    private const val MAX_PREVIOUS_TURN_CHARS = 80
+    private const val MAX_MEMORY_CHARS = 80
+    private const val MAX_DOCUMENT_CHARS = 140
+    private const val MAX_SELF_CONTEXT_CHARS = 120
 
     fun build(
         history: List<OrionAiClient.Turn>,
@@ -23,7 +23,10 @@ object LocalChatTemplate {
     ): String {
         val currentIndex = history.indexOfLast { it.role == "user" }
         val current = history.getOrNull(currentIndex)?.content.orEmpty()
-            .takeLast(MAX_CURRENT_TURN_CHARS)
+            .let { value ->
+                if (value.length <= MAX_CURRENT_TURN_CHARS) value
+                else value.take(220) + " … " + value.takeLast(97)
+            }
         require(current.isNotBlank()) { "Aucune question utilisateur à transmettre au modèle local." }
 
         val previous = if (currentIndex > 0) {
@@ -38,7 +41,7 @@ object LocalChatTemplate {
         fun make(includePrevious: Boolean, includeDocs: Boolean): String = buildString {
             append("<|im_start|>system\n")
             append("Tu es ORION, assistant francophone local sur Android. ")
-            append("Réponds utilement en français, directement à la question. ")
+            append("Réponds en français, utilement et directement à la question. ")
             append("N'invente ni faits ni actions. Si tu ignores, dis-le. ")
             if (memory.isNotBlank()) append("\nMémoire pertinente : ").append(memory)
             if (self.isNotBlank()) append("\nContexte ORION : ").append(self)
