@@ -74,6 +74,10 @@ jobs:
           test -f android-app/app/src/main/java/com/orion/assistant/core/LlamaCppBridge.kt
           test -f android-app/app/src/main/java/com/orion/assistant/core/OrionNeuralEngine.kt
           test -f android-app/app/src/test/java/com/orion/assistant/core/LocalChatTemplateTest.kt
+          test -f android-app/app/src/main/java/com/orion/assistant/WakePhraseGate.kt
+          test -f android-app/app/src/test/java/com/orion/assistant/WakePhraseGateTest.kt
+          grep -q "orion_wake_phrase_enabled" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
+          grep -q "AURORA" android-app/app/src/main/java/com/orion/assistant/OrionDashboardView.kt
           grep -q "nativeLastGenerationDiagnostic" android-app/app/src/main/cpp/native-lib.cpp
           grep -q "llama_sampler_init_top_p" android-app/app/src/main/cpp/native-lib.cpp
           grep -q "cp.n_batch=384; cp.n_ubatch=32;" android-app/app/src/main/cpp/native-lib.cpp
