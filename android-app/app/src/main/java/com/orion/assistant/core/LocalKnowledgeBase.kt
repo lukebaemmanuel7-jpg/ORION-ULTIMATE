@@ -4,6 +4,9 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import org.json.JSONObject
+import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.text.PDFTextStripper
 import java.io.File
 import java.text.Normalizer
 import kotlin.math.ln
@@ -17,6 +20,7 @@ class LocalKnowledgeBase(private val context: Context) {
         const val MAX_DOCUMENT_BYTES = 20L * 1024 * 1024
         const val MAX_LIBRARY_BYTES = 500L * 1024 * 1024
         const val MIN_FREE_SPACE_BYTES = 100L * 1024 * 1024
+        const val MAX_EXTRACTED_CHARS = 4_000_000
     }
     data class Passage(val source: String, val text: String, val tokens: List<String>)
 
@@ -56,7 +60,8 @@ class LocalKnowledgeBase(private val context: Context) {
         val safeName = displayName.substringAfterLast('/').substringAfterLast('\\')
             .replace(Regex("[^\\p{L}\\p{N}._-]"), "_").take(80)
         val extension = safeName.substringAfterLast('.', "").lowercase()
-        require(extension in setOf("txt", "md", "jsonl")) { "Formats acceptés : TXT, MD et JSONL." }
+        require(extension in setOf("txt", "md", "jsonl", "pdf")) { "Formats acceptés : PDF textuels, TXT, MD et JSONL." }
+        if (extension == "pdf") return importPdf(uri, safeName)
         val target = File(directory, safeName)
         val temp = File(directory, safeName + ".importing")
         val backup = File(directory, safeName + ".previous")
@@ -108,6 +113,112 @@ class LocalKnowledgeBase(private val context: Context) {
         return target
     }
 
+
+    /**
+     * Conserve le PDF original et crée un index texte local avec les numéros de page.
+     * Les PDF image/scannés nécessitent un OCR, non inclus dans cette version.
+     */
+    private fun importPdf(uri: Uri, safeName: String): File {
+        val target = File(directory, safeName)
+        val extracted = File(directory, "$safeName.txt")
+        val temp = File(directory, "$safeName.importing")
+        val textTemp = File(directory, "$safeName.text.importing")
+        val pdfBackup = File(directory, "$safeName.previous")
+        val textBackup = File(directory, "$safeName.txt.previous")
+        temp.delete(); textTemp.delete(); pdfBackup.delete(); textBackup.delete()
+
+        val currentBytes = directory.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
+        val replacedBytes = (if (target.isFile) target.length() else 0L) +
+            (if (extracted.isFile) extracted.length() else 0L)
+        val libraryCapacity = (MAX_LIBRARY_BYTES - currentBytes + replacedBytes).coerceAtLeast(0L)
+        val diskCapacity = (context.filesDir.usableSpace - MIN_FREE_SPACE_BYTES).coerceAtLeast(0L)
+        val maxPdfBytes = minOf(MAX_DOCUMENT_BYTES, libraryCapacity, diskCapacity)
+        require(maxPdfBytes > 0L) { "Bibliothèque pleine ou espace libre insuffisant." }
+
+        try {
+            val input = context.contentResolver.openInputStream(uri) ?: error("PDF illisible.")
+            var copied = 0L
+            input.use { src ->
+                temp.outputStream().buffered().use { dst ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = src.read(buffer)
+                        if (count < 0) break
+                        if (count == 0) continue
+                        copied += count
+                        require(copied <= maxPdfBytes) { "PDF trop volumineux : limite de 20 Mo ou réserve de stockage atteinte." }
+                        dst.write(buffer, 0, count)
+                    }
+                }
+            }
+            require(copied >= 8L) { "PDF vide ou incomplet." }
+            val signature = temp.inputStream().use { it.readNBytes(5) }
+            require(String(signature, Charsets.US_ASCII) == "%PDF-") { "Signature PDF invalide." }
+
+            PDFBoxResourceLoader.init(context.applicationContext)
+            val extractedText = StringBuilder()
+            PDDocument.load(temp).use { document ->
+                val pages = document.numberOfPages
+                require(pages in 1..500) { "PDF trop long : limite de 500 pages par import." }
+                val stripper = PDFTextStripper().apply { sortByPosition = true }
+                for (page in 1..pages) {
+                    stripper.startPage = page
+                    stripper.endPage = page
+                    val pageText = stripper.getText(document).trim()
+                    if (pageText.isNotBlank()) {
+                        extractedText.append("[[ORION_PAGE:").append(page).append("]]\n")
+                            .append(pageText).append("\n\n")
+                    }
+                    require(extractedText.length <= MAX_EXTRACTED_CHARS) {
+                        "Texte extrait trop volumineux : limite de 4 millions de caractères."
+                    }
+                }
+            }
+            require(extractedText.length >= 80) {
+                "Aucun texte exploitable trouvé. Ce PDF semble scanné ou composé d'images ; l'OCR n'est pas encore disponible."
+            }
+            val textBytes = extractedText.toString().toByteArray(Charsets.UTF_8)
+            require(currentBytes - replacedBytes + copied + textBytes.size <= MAX_LIBRARY_BYTES) {
+                "La bibliothèque dépasserait sa limite de 500 Mo après extraction du PDF."
+            }
+            require(context.filesDir.usableSpace >= copied + textBytes.size + MIN_FREE_SPACE_BYTES) {
+                "Espace libre insuffisant pour conserver le PDF et son index texte."
+            }
+            textTemp.writeBytes(textBytes)
+
+            val hadPdf = target.exists()
+            val hadText = extracted.exists()
+            if (hadPdf) require(target.renameTo(pdfBackup)) { "Impossible de protéger l'ancien PDF." }
+            if (hadText) require(extracted.renameTo(textBackup)) {
+                if (hadPdf) pdfBackup.renameTo(target)
+                error("Impossible de protéger l'ancien index texte.")
+            }
+            try {
+                require(temp.renameTo(target)) { "Impossible d'installer le PDF." }
+                require(textTemp.renameTo(extracted)) { "Impossible d'installer le texte extrait." }
+                pdfBackup.delete()
+                textBackup.delete()
+            } catch (e: Exception) {
+                target.delete()
+                extracted.delete()
+                if (hadPdf && pdfBackup.exists()) pdfBackup.renameTo(target)
+                if (hadText && textBackup.exists()) textBackup.renameTo(extracted)
+                throw e
+            }
+            rebuild()
+            return target
+        } catch (e: Exception) {
+            temp.delete()
+            textTemp.delete()
+            if (pdfBackup.exists() && !target.exists()) pdfBackup.renameTo(target)
+            if (textBackup.exists() && !extracted.exists()) textBackup.renameTo(extracted)
+            throw e
+        } finally {
+            temp.delete()
+            textTemp.delete()
+        }
+    }
+
     /** Enregistre une page web capturée pour la recherche hors connexion. */
     fun saveWebPage(url: String, title: String, content: String): File {
         val cleanTitle = title.replace(Regex("[\\r\\n]+"), " ").trim().take(180).ifBlank { "Page web" }
@@ -136,14 +247,20 @@ class LocalKnowledgeBase(private val context: Context) {
         return target
     }
 
-    fun countSources(): Int = directory.listFiles()?.count { it.isFile && it.extension.lowercase() in setOf("txt", "md", "jsonl") } ?: 0
+    fun countSources(): Int = directory.listFiles()?.count { file ->
+        file.isFile && !file.name.endsWith(".pdf.txt", true) &&
+            file.extension.lowercase() in setOf("txt", "md", "jsonl", "pdf")
+    } ?: 0
 
     fun rebuild() {
         val loaded = ArrayList<Passage>()
         directory.listFiles()?.filter { it.isFile }?.sortedBy { it.name }?.forEach { file ->
-            when (file.extension.lowercase()) {
-                "txt", "md" -> file.readText(Charsets.UTF_8).let { loaded += splitIntoPassages(file.name, it) }
-                "jsonl" -> file.forEachLine(Charsets.UTF_8) { line ->
+            when {
+                file.name.endsWith(".pdf.txt", true) ->
+                    file.readText(Charsets.UTF_8).let { loaded += splitPdfPassages(file.name.removeSuffix(".txt"), it) }
+                file.extension.lowercase() in setOf("txt", "md") ->
+                    file.readText(Charsets.UTF_8).let { loaded += splitIntoPassages(file.name, it) }
+                file.extension.equals("jsonl", true) -> file.forEachLine(Charsets.UTF_8) { line ->
                     val value = runCatching {
                         val obj = JSONObject(line)
                         listOf("text", "content", "body", "passage")
@@ -184,6 +301,23 @@ class LocalKnowledgeBase(private val context: Context) {
             .sortedByDescending { it.second }
             .take(limit.coerceIn(1, 5))
             .map { it.first }
+    }
+
+
+    private fun splitPdfPassages(source: String, raw: String): List<Passage> {
+        val marker = Regex("(?m)^\\[\\[ORION_PAGE:(\\d+)]]\\s*$")
+        val matches = marker.findAll(raw).toList()
+        if (matches.isEmpty()) return splitIntoPassages(source, raw)
+        val out = ArrayList<Passage>()
+        matches.forEachIndexed { index, match ->
+            val start = match.range.last + 1
+            val end = matches.getOrNull(index + 1)?.range?.first ?: raw.length
+            val pageText = raw.substring(start, end).trim()
+            if (pageText.isNotBlank()) {
+                out += splitIntoPassages("$source — page ${match.groupValues[1]}", pageText)
+            }
+        }
+        return out
     }
 
     private fun splitIntoPassages(source: String, raw: String): List<Passage> {
