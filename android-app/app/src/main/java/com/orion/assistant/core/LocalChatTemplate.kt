@@ -12,7 +12,7 @@ object LocalChatTemplate {
     private const val MAX_CURRENT_TURN_CHARS = 320
     private const val MAX_PREVIOUS_TURN_CHARS = 80
     private const val MAX_MEMORY_CHARS = 80
-    private const val MAX_DOCUMENT_CHARS = 140
+    private const val MAX_DOCUMENT_CHARS = 420
     private const val MAX_SELF_CONTEXT_CHARS = 240
 
     fun build(
@@ -43,6 +43,7 @@ object LocalChatTemplate {
             append("Tu es ORION, assistant francophone local sur Android. ")
             append("Réponds en français, utilement et directement à la question. ")
             append("N'invente ni faits ni actions. Si tu ignores, dis-le. ")
+            append("Si des extraits documentaires sont fournis, cite leur source et leur page quand elles existent, et ne prétends pas qu'ils disent autre chose. ")
             if (memory.isNotBlank()) append("\nMémoire pertinente : ").append(memory)
             if (self.isNotBlank()) append("\nContexte ORION : ").append(self)
             if (includeDocs && docs.isNotBlank()) append("\nDocuments locaux : ").append(docs)
