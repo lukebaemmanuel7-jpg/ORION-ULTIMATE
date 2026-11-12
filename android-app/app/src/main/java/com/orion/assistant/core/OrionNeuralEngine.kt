@@ -87,7 +87,7 @@ class OrionNeuralEngine private constructor() {
 
     fun diagnosticSummary(): String {
         val error = lastError.take(180)
-        return "backend=${backend.id}, état=$state, modèle=${activeModel.ifBlank { "aucun" }}, " +
+        return "architecture=ORION-ENGINE-v1, backend=${backend.id}, état=$state, modèle=${activeModel.ifBlank { "aucun" }}, " +
             "opération=$lastOperation, durée=${lastDurationMs}ms" +
             ", inférence=${LlamaCppBridge.shared.generationDiagnosticSummary()}" +
             if (error.isNotBlank()) ", erreur=$error" else ""
