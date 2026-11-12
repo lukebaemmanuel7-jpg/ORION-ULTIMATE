@@ -1,5 +1,5 @@
 name: ORION ULTIMATE — Android APK
-# 0.9.18: local GGUF micro-batching, startup reload and truthful runtime status
+# 0.9.19: non-blocking engine status reads, mobile CPU tuning and profile self-query
 
 on:
   workflow_dispatch:
@@ -99,8 +99,8 @@ jobs:
           grep -q "buildLocalPrompt(localContext)" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           grep -q "downloadRecommended" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           grep -q "RECOMMENDED_MODEL_URL" android-app/app/src/main/java/com/orion/assistant/core/GgufModelStore.kt
-          grep -q "versionCode = 52" android-app/app/build.gradle.kts
-          grep -q 'versionName = "0.9.18-local-engine-stability"' android-app/app/build.gradle.kts
+          grep -q "versionCode = 53" android-app/app/build.gradle.kts
+          grep -q 'versionName = "0.9.19-ui-unfreeze-diagnostics"' android-app/app/build.gradle.kts
 
       # Unit tests are deferred in this APK-only lane: GitHub Actions cannot currently resolve junit:junit:4.13.2.
       # The earlier run compiled the complete main Kotlin source successfully before failing at test dependency resolution.
@@ -120,7 +120,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-ULTIMATE-0.9.18-LOCAL-ENGINE-STABILITY-APK
+          name: ORION-ULTIMATE-0.9.19-UI-UNFREEZE-DIAGNOSTICS-APK
           path: android-app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
