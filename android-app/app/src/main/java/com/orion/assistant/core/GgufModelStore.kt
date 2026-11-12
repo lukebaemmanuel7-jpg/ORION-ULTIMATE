@@ -112,6 +112,87 @@ class GgufModelStore(private val context: Context) {
         }
     }
 
+
+    /**
+     * Télécharge, vérifie et installe le modèle Qwen compact publié par son éditeur
+     * sur Hugging Face. Le téléchargement n'est lancé qu'après action explicite
+     * de l'utilisateur depuis les réglages du moteur local.
+     */
+    fun downloadRecommended(onProgress: (Long, Long) -> Unit = { _, _ -> }): File {
+        val url = java.net.URL(RECOMMENDED_MODEL_URL)
+        val connection = (url.openConnection() as? javax.net.ssl.HttpsURLConnection)
+            ?: error("Le téléchargement du modèle doit utiliser HTTPS.")
+        connection.connectTimeout = 25_000
+        connection.readTimeout = 60_000
+        connection.instanceFollowRedirects = true
+        connection.setRequestProperty("User-Agent", "ORION-ULTIMATE-Android")
+        val temp = File(dir, "recommended-model.importing")
+        val target = File(dir, "active-model.gguf")
+        val backup = File(dir, "active-model.previous")
+        temp.delete()
+        backup.delete()
+        try {
+            val code = connection.responseCode
+            require(code == 200 && connection.url.protocol.equals("https", true)) {
+                "Le serveur du modèle a refusé le téléchargement (HTTP $code)."
+            }
+            val total = connection.contentLengthLong
+            require(total in MIN_RECOMMENDED_BYTES..MAX_RECOMMENDED_BYTES) {
+                "Taille du modèle inattendue. Le téléchargement a été interrompu par sécurité."
+            }
+            val maxAllowed = minOf(MAX_MODEL_BYTES, dir.usableSpace - MIN_FREE_AFTER_IMPORT)
+            require(total <= maxAllowed) {
+                "Espace insuffisant. Libère de l'espace avant de télécharger le modèle (environ 491 Mo)."
+            }
+            connection.inputStream.use { src ->
+                FileOutputStream(temp).use { dst ->
+                    val buffer = ByteArray(COPY_BUFFER_SIZE)
+                    var copied = 0L
+                    while (true) {
+                        val count = src.read(buffer)
+                        if (count < 0) break
+                        if (count == 0) continue
+                        copied += count
+                        require(copied <= total && copied <= maxAllowed) {
+                            "Le fichier téléchargé dépasse la taille annoncée."
+                        }
+                        dst.write(buffer, 0, count)
+                        onProgress(copied, total)
+                    }
+                    dst.fd.sync()
+                    require(copied == total) {
+                        "Téléchargement incomplet : $copied octets reçus sur $total."
+                    }
+                }
+            }
+            validateHeader(temp)
+            require(temp.length() >= MIN_RECOMMENDED_BYTES) {
+                "Le fichier reçu ne ressemble pas au modèle GGUF attendu."
+            }
+            val hadPrevious = target.exists()
+            if (hadPrevious) require(target.renameTo(backup)) {
+                "Impossible de protéger le modèle précédent."
+            }
+            if (!temp.renameTo(target)) {
+                if (hadPrevious) backup.renameTo(target)
+                error("Impossible d'installer le modèle téléchargé.")
+            }
+            if (!prefs.edit().putString("active_path", target.absolutePath).commit()) {
+                target.delete()
+                if (hadPrevious) backup.renameTo(target)
+                error("Impossible d'enregistrer le modèle actif.")
+            }
+            backup.delete()
+            return target
+        } catch (e: Exception) {
+            temp.delete()
+            if (backup.exists() && !target.exists()) backup.renameTo(target)
+            throw e
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     fun activeFile(): File? = prefs.getString("active_path", null)
         ?.let(::File)
         ?.takeIf { it.isFile && it.length() >= HEADER_SIZE && runCatching { validateHeader(it) }.isSuccess }
@@ -125,5 +206,8 @@ class GgufModelStore(private val context: Context) {
         const val MIN_FREE_AFTER_IMPORT = 384L * 1024 * 1024
         const val MAX_MODEL_BYTES = 2L * 1024 * 1024 * 1024
         const val COPY_BUFFER_SIZE = 1024 * 1024
+        const val MIN_RECOMMENDED_BYTES = 300L * 1024 * 1024
+        const val MAX_RECOMMENDED_BYTES = 1024L * 1024 * 1024
+        const val RECOMMENDED_MODEL_URL = "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf"
     }
 }
