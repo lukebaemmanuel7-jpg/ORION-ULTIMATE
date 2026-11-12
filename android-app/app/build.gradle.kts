@@ -10,8 +10,8 @@ android {
         applicationId = "com.orion.assistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 56
-        versionName = "0.9.22-fts-query-safe"
+        versionCode = 57
+        versionName = "0.9.23-local-engine-tuning"
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
             cmake {
