@@ -799,6 +799,21 @@ class MainActivity : Activity() {
             .setPositiveButton("DIAGNOSTIC") { _, _ -> showEngineDiagnostic() }.setNegativeButton("FERMER", null).show()
     }
 
+    private fun showSelfCritique() {
+        val report = OrionGovernanceCore.runSelfCritique(this)
+        AlertDialog.Builder(this, R.style.OrionDialogTheme)
+            .setTitle("ORION • AUTOCRITIQUE")
+            .setMessage(report)
+            .setPositiveButton("RELANCER L’AUDIT") { _, _ -> showSelfCritique() }
+            .setNeutralButton("HISTORIQUE") { _, _ ->
+                AlertDialog.Builder(this, R.style.OrionDialogTheme)
+                    .setTitle("JOURNAL D’ÉVOLUTION")
+                    .setMessage(OrionGovernanceCore.history(this).ifBlank { "Aucun audit enregistré." })
+                    .setPositiveButton("FERMER", null).show()
+            }
+            .setNegativeButton("FERMER", null).show()
+    }
+
     private fun showSettingsMenu() {
         var settingsDialog: AlertDialog? = null
         val entries = listOf(
@@ -813,6 +828,7 @@ class MainActivity : Activity() {
             Triple("messages", "Notifications", "Activer ou désactiver les alertes ORION"),
             Triple("modules", "Centres ORION", "Missions, projets, recherche, sécurité et export"),
             Triple("info", "À propos d'ORION", "Version et informations de l'application")
+            Triple("info", "Autocritique et évolution", "Auditer les blocages, risques et pistes d’amélioration"),
         )
         val list = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -854,6 +870,7 @@ class MainActivity : Activity() {
                     8 -> toggleOrionNotifications()
                     9 -> showModuleCenter()
                     10 -> showAbout()
+                    11 -> showSelfCritique()
                 }
             }
         }
@@ -1477,7 +1494,7 @@ class MainActivity : Activity() {
                     dispatchUi { status.text = "●  CHARGEMENT DU MODÈLE GGUF…" }
                     ensureLocalModelLoaded(modelFile, bridge)
                     dispatchUi { status.text = "●  GÉNÉRATION DE LA RÉPONSE…" }
-                    val localPrompt = buildLocalPrompt() + "\n\n" + OrionSelfModel.snapshot(this)
+                    val localPrompt = buildLocalPrompt() + "\n\n" + OrionSelfModel.snapshot(this) + "\n\n" + OrionGovernanceCore.snapshot(this)
                     val generatedAnswer = bridge.generate(localPrompt, 128)
                     val actionMessage = OrionActionExecutor(this)
                         .executeIfRequested(localSettingsAction(message), message)
@@ -1516,7 +1533,7 @@ class MainActivity : Activity() {
                 requestTurns += historySnapshot().takeLast(16)
                 // Le mode ONLINE reste strictement en ligne : une erreur API
                 // est affichée telle quelle et ne déclenche jamais silencieusement le GGUF.
-                val result = OrionAiClient.respond(endpoint, model, key, requestTurns, provider, OrionSelfModel.snapshot(this))
+                val result = OrionAiClient.respond(endpoint, model, key, requestTurns, provider, OrionSelfModel.snapshot(this) + "\n\n" + OrionGovernanceCore.snapshot(this))
                 val actionMessage = OrionActionExecutor(this).executeIfRequested(result.action, message)
                 val answer = if (actionMessage != null) "${result.answer}\n\n$actionMessage" else result.answer
                 appendHistory(OrionAiClient.Turn("assistant", answer))
