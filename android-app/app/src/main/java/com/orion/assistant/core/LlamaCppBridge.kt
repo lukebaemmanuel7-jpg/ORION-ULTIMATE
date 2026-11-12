@@ -13,8 +13,11 @@ class LlamaCppBridge private constructor() {
     private external fun nativeGenerate(prompt: String, maxTokens: Int): String
     private external fun nativeUnload()
     private external fun nativeLastError(): String
+    private external fun nativeLastGenerationDiagnostic(): String
     @Volatile private var loadedPath: String? = null
     @Volatile private var generationInProgress: Boolean = false
+    @Volatile private var lastGenerationDetails: String = "Aucune génération locale effectuée."
+    fun generationDiagnosticSummary(): String = lastGenerationDetails
     fun load(path: String, contextSize: Int = 384): Boolean = synchronized(runtimeLock) {
         if (!available) return@synchronized false
         val file = File(path).canonicalFile
@@ -41,7 +44,8 @@ class LlamaCppBridge private constructor() {
         try {
             val startedAt = android.os.SystemClock.elapsedRealtime()
             val result = nativeGenerate(prompt.take(1800), maxTokens.coerceIn(16, 96))
-            android.util.Log.i("ORION_ENGINE", "Génération locale terminée en ${android.os.SystemClock.elapsedRealtime() - startedAt} ms")
+            lastGenerationDetails = runCatching { nativeLastGenerationDiagnostic() }.getOrDefault("Diagnostic natif indisponible.")
+            android.util.Log.i("ORION_ENGINE", "Génération locale terminée en ${android.os.SystemClock.elapsedRealtime() - startedAt} ms : $lastGenerationDetails")
             if (result.startsWith("ERREUR ORION:")) throw IllegalStateException(result.removePrefix("ERREUR ORION:").trim())
             if (result.isBlank()) throw IllegalStateException("Le moteur local n'a produit aucun texte. Vérifie le modèle GGUF et réessaie.")
             result
