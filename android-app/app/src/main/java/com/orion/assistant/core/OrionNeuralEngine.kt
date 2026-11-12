@@ -79,6 +79,15 @@ class OrionNeuralEngine private constructor() {
         }
     }
 
+    /** Teste réellement chargement, tokenisation, préremplissage et génération locale. */
+    fun selfTest(model: File): String {
+        val prompt = "<|im_start|>system\nTu es ORION. Réponds uniquement par OK.<|im_end|>\n" +
+            "<|im_start|>user\nRéponds uniquement : OK.<|im_end|>\n<|im_start|>assistant\n"
+        val answer = generate(model, prompt, 24).trim()
+        check(answer.isNotBlank()) { "Le test du moteur local n'a produit aucune réponse." }
+        return answer
+    }
+
     fun unload() = synchronized(lock) {
         backend.unload()
         activeModel = ""

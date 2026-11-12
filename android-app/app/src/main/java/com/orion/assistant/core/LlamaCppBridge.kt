@@ -43,7 +43,10 @@ class LlamaCppBridge private constructor() {
         generationInProgress = true
         try {
             val startedAt = android.os.SystemClock.elapsedRealtime()
-            val result = nativeGenerate(prompt.take(1800), maxTokens.coerceIn(16, 96))
+            require(prompt.isNotBlank()) { "Le prompt du moteur local est vide." }
+            require(prompt.length <= 1800) { "Prompt trop long pour le moteur local. Réduis le contexte avant la génération." }
+            // Ne pas tronquer la fin du prompt : elle contient la question actuelle.
+            val result = nativeGenerate(prompt, maxTokens.coerceIn(16, 96))
             lastGenerationDetails = runCatching { nativeLastGenerationDiagnostic() }.getOrDefault("Diagnostic natif indisponible.")
             android.util.Log.i("ORION_ENGINE", "Génération locale terminée en ${android.os.SystemClock.elapsedRealtime() - startedAt} ms : $lastGenerationDetails")
             if (result.startsWith("ERREUR ORION:")) throw IllegalStateException(result.removePrefix("ERREUR ORION:").trim())
