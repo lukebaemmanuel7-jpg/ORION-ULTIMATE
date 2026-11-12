@@ -1528,7 +1528,7 @@ class MainActivity : Activity() {
                         append(" | Gouvernance : ").append(OrionGovernanceCore.snapshot(this@MainActivity).take(80))
                     }
                     val localPrompt = buildLocalPrompt(localContext)
-                    val generatedAnswer = bridge.generate(localPrompt, 64)
+                    val generatedAnswer = bridge.generate(localPrompt, 96)
                     val actionMessage = OrionActionExecutor(this)
                         .executeIfRequested(localSettingsAction(message), message)
                     val answer = if (actionMessage != null) "$generatedAnswer\n\n$actionMessage" else generatedAnswer
@@ -1724,7 +1724,7 @@ class MainActivity : Activity() {
         val count = knowledgeBase.countSources()
         AlertDialog.Builder(this, R.style.OrionDialogTheme)
             .setTitle("CONNAISSANCES LOCALES")
-            .setMessage("$count document(s) disponible(s). Recherche hors ligne dans TXT, MD et JSONL.")
+            .setMessage("$count document(s) disponible(s). Bibliothèque locale : PDF textuels, TXT, MD et JSONL. Les PDF originaux sont conservés et leurs pages indexées pour la recherche hors ligne.")
             .setPositiveButton("IMPORTER UN DOCUMENT") { _, _ ->
                 val pick = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
@@ -1749,7 +1749,7 @@ class MainActivity : Activity() {
                 val file = knowledgeBase.import(uri)
                 dispatchUi {
                     status.text = "● CONNAISSANCES LOCALES PRÊTES"
-                    Toast.makeText(this, "Document ajouté : " + file.name, Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, if (file.extension.equals("pdf", true)) "PDF enregistré et texte indexé par page : " + file.name else "Document ajouté : " + file.name, Toast.LENGTH_LONG).show()
                 }
             } catch (e: Exception) {
                 dispatchUi {
