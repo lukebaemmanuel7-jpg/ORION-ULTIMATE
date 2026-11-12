@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import java.text.Normalizer
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.security.KeyStore
@@ -16,7 +17,10 @@ import javax.crypto.spec.GCMParameterSpec
 class PersonalMemoryStore(context: Context) : SQLiteOpenHelper(
     context.applicationContext, "orion_personal_memory.db", null, 1
 ) {
-    companion object { private const val KEY_ALIAS = "orion_personal_memory_aes_v1" }
+    companion object {
+        private const val KEY_ALIAS = "orion_personal_memory_aes_v1"
+        private const val MAX_SEARCH_ROWS = 5_000
+    }
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE memories (id INTEGER PRIMARY KEY AUTOINCREMENT, content_cipher BLOB NOT NULL, nonce BLOB NOT NULL, created_at INTEGER NOT NULL)")
@@ -41,10 +45,19 @@ class PersonalMemoryStore(context: Context) : SQLiteOpenHelper(
     fun latest(limit: Int = 20): List<String> = readRows(limit.coerceIn(1, 50))
 
     fun search(query: String, limit: Int = 10): List<String> {
-        val terms = query.trim().split(Regex("\\s+")).filter { it.length >= 2 }.take(6)
+        val terms = normalizeSearch(query).split(Regex("\\s+")).filter { it.length >= 2 }.distinct().take(8)
         if (terms.isEmpty()) return emptyList()
-        return readRows(200).filter { item -> terms.any { item.contains(it, ignoreCase = true) } }
+
+        // Recherche dans l'historique persistant, pas seulement les 200 derniers souvenirs.
+        // Le plafond protège les performances si la base devient très volumineuse.
+        val candidates = readRows(count().coerceIn(1, MAX_SEARCH_ROWS))
+        return candidates.mapNotNull { item ->
+            val normalized = normalizeSearch(item)
+            val score = terms.count { term -> normalized.contains(term) }
+            if (score > 0) item to score else null
+        }.sortedByDescending { it.second }
             .take(limit.coerceIn(1, 20))
+            .map { it.first }
     }
 
     fun forget(query: String): Int {
@@ -80,6 +93,12 @@ class PersonalMemoryStore(context: Context) : SQLiteOpenHelper(
         }
         return result
     }
+
+    private fun normalizeSearch(value: String): String =
+        Normalizer.normalize(value.lowercase(), Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+            .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+            .trim()
 
     private fun encrypt(value: String): Pair<ByteArray, ByteArray> {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
