@@ -1,5 +1,5 @@
 name: ORION ULTIMATE — Android APK
-# 0.9.17: privacy-first online context and complete local memory retrieval
+# 0.9.18: local GGUF micro-batching, startup reload and truthful runtime status
 
 on:
   workflow_dispatch:
@@ -99,7 +99,7 @@ jobs:
           grep -q "buildLocalPrompt(localContext)" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           grep -q "downloadRecommended" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           grep -q "RECOMMENDED_MODEL_URL" android-app/app/src/main/java/com/orion/assistant/core/GgufModelStore.kt
-          grep -q "versionCode = 51" android-app/app/build.gradle.kts
+          grep -q "versionCode = 52" android-app/app/build.gradle.kts
           grep -q 'versionName = "0.9.17-private-memory-retrieval"' android-app/app/build.gradle.kts
 
       # Unit tests are deferred in this APK-only lane: GitHub Actions cannot currently resolve junit:junit:4.13.2.
