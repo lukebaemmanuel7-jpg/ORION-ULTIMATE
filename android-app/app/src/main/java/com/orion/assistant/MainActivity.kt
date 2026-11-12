@@ -1526,21 +1526,14 @@ class MainActivity : Activity() {
                 if (key.isBlank()) {
                     throw IllegalStateException("Ajoute la clé API du fournisseur sélectionné dans ⚙ pour activer le moteur connecté.")
                 }
+                // Confidentialité par défaut : le profil et les souvenirs locaux ne sont
+                // jamais envoyés à un fournisseur externe. Seul l'historique de cette
+                // conversation est transmis pour répondre à la demande en cours.
                 val requestTurns = mutableListOf<OrionAiClient.Turn>()
-                if (memoryPolicy.isEnabled()) {
-                    val saved = personalMemory.latest(12)
-                    if (saved.isNotEmpty()) {
-                        requestTurns += OrionAiClient.Turn(
-                            "system",
-                            "SOUVENIRS PERSONNELS EXPLICITEMENT ENREGISTRÉS PAR L'UTILISATEUR (à utiliser seulement s'ils sont pertinents) :\n" +
-                                saved.joinToString("\n• ", prefix = "• ").take(3500)
-                        )
-                    }
-                }
                 requestTurns += historySnapshot().takeLast(16)
                 // Le mode ONLINE reste strictement en ligne : une erreur API
                 // est affichée telle quelle et ne déclenche jamais silencieusement le GGUF.
-                val result = OrionAiClient.respond(endpoint, model, key, requestTurns, provider, "PROFIL UTILISATEUR :\n" + userProfile.contextForAssistant() + "\n\n" + OrionSelfModel.snapshot(this) + "\n\n" + OrionGovernanceCore.snapshot(this))
+                val result = OrionAiClient.respond(endpoint, model, key, requestTurns, provider, "ORION — règles de fonctionnement :\n" + OrionSelfModel.snapshot(this) + "\n\n" + OrionGovernanceCore.snapshot(this))
                 val actionMessage = OrionActionExecutor(this).executeIfRequested(result.action, message)
                 val answer = if (actionMessage != null) "${result.answer}\n\n$actionMessage" else result.answer
                 appendHistory(OrionAiClient.Turn("assistant", answer))
@@ -1595,7 +1588,7 @@ class MainActivity : Activity() {
      */
     private fun buildLocalPrompt(selfContext: String): String {
         val turns = historySnapshot()
-        val memories = if (memoryPolicy.isEnabled()) personalMemory.latest(2) else emptyList()
+        val memories = if (memoryPolicy.isEnabled()) personalMemory.search(question, 4) else emptyList()
         val question = turns.lastOrNull { it.role == "user" }?.content.orEmpty()
         val references = knowledgeBase.retrieve(question, 3).joinToString("\n\n") {
             "[Source : " + it.source + "]\n" + it.text
