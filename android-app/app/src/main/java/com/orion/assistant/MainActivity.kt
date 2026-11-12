@@ -1528,7 +1528,7 @@ class MainActivity : Activity() {
                         append(" | Gouvernance : ").append(OrionGovernanceCore.snapshot(this@MainActivity).take(80))
                     }
                     val localPrompt = buildLocalPrompt(localContext)
-                    val generatedAnswer = bridge.generate(localPrompt, 128)
+                    val generatedAnswer = bridge.generate(localPrompt, 64)
                     val actionMessage = OrionActionExecutor(this)
                         .executeIfRequested(localSettingsAction(message), message)
                     val answer = if (actionMessage != null) "$generatedAnswer\n\n$actionMessage" else generatedAnswer
@@ -2026,6 +2026,21 @@ class MainActivity : Activity() {
             val id = personalMemory.remember(fact)
             return if (id > 0L) "Souvenir enregistré localement et chiffré. Tu peux le consulter ou le supprimer dans le module MÉMOIRE."
                 else "Je n'ai pas pu enregistrer ce souvenir sur cet appareil."
+        }
+
+        if (normalized in setOf("que sais tu de moi", "qu est ce que tu sais de moi", "que sais tu sur moi", "qu est ce que tu sais sur moi")) {
+            val profileEntries = userProfile.all()
+            val memories = personalMemory.latest(8)
+            if (profileEntries.isEmpty() && memories.isEmpty()) {
+                return "Je n'ai encore aucune information personnelle enregistrée dans mon profil ni dans ma mémoire locale. Tu peux ajouter volontairement des informations dans PROFIL ou me demander explicitement de retenir un souvenir."
+            }
+            val profileText = profileEntries.take(12).joinToString("\n") { "• ${it.label} : ${it.value}" }
+            val memoryText = memories.joinToString("\n") { "• $it" }
+            return buildString {
+                append("Voici ce que je connais à partir des données enregistrées localement :")
+                if (profileText.isNotBlank()) append("\n\nPROFIL\n").append(profileText)
+                if (memoryText.isNotBlank()) append("\n\nSOUVENIRS\n").append(memoryText)
+            }
         }
 
         if (normalized.startsWith("qu est ce que tu sais de ") || normalized.startsWith("que sais tu de ")) {
