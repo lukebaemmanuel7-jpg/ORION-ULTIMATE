@@ -34,6 +34,22 @@ class WakePhraseGateTest {
     }
 
     @Test
+    fun wakePhraseWorksWithoutAccentAndDoesNotAcceptSpeechAtTimeZero() {
+        val gate = WakePhraseGate()
+        assertFalse(gate.evaluate("commande libre", true, 0L).accepted)
+        val result = gate.evaluate("orion reveille toi lance la recherche", true, 100L)
+        assertTrue(result.accepted)
+        assertEquals("lance la recherche", result.command)
+    }
+
+    @Test
+    fun expiredWakeWindowRejectsTheNextCommand() {
+        val gate = WakePhraseGate()
+        gate.evaluate("Orion réveille-toi", true, 100L)
+        assertFalse(gate.evaluate("ouvre les paramètres", true, 12_101L).accepted)
+    }
+
+    @Test
     fun disabledGatePassesThroughSpeech() {
         val gate = WakePhraseGate()
         val result = gate.evaluate("Bonjour ORION", false, 100L)

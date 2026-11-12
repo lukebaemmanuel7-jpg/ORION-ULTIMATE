@@ -23,7 +23,7 @@ internal class WakePhraseGate {
         if (normalized.startsWith(wakePhrase)) {
             armedUntilMs = nowMs + ARM_WINDOW_MS
             val command = raw.replaceFirst(
-                Regex("(?i)^\\s*orion\\s+réveille[- ]toi\\b[\\s,:;.!?-]*"),
+                Regex("(?i)^\\s*orion\\s+r[eé]veille[- ]toi\\b[\\s,:;.!?-]*"),
                 ""
             ).trim()
             return if (command.isBlank()) {
@@ -33,7 +33,7 @@ internal class WakePhraseGate {
                 Decision(accepted = true, command = command, activated = true)
             }
         }
-        if (nowMs <= armedUntilMs) {
+        if (armedUntilMs > 0L && nowMs <= armedUntilMs) {
             armedUntilMs = 0L
             return Decision(accepted = raw.isNotBlank(), command = raw)
         }
