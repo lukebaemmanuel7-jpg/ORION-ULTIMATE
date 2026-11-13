@@ -100,6 +100,8 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_orion_assistant_core_LlamaCppBridg
   const auto now=std::chrono::steady_clock::now();
   const auto elapsed=std::chrono::duration_cast<std::chrono::milliseconds>(now-started).count();
   const auto phase_ms=std::chrono::duration_cast<std::chrono::milliseconds>(now-phase_started).count();
+  if(phase=="génération") generation_ms=phase_ms;
+  else if(phase=="préremplissage") prefill_ms=phase_ms;
   last_generation_diagnostic="phase="+phase+", phase_ms="+std::to_string(phase_ms)+
    ", prompt_tokens="+std::to_string(prompt_tokens)+", output_tokens="+std::to_string(output_tokens)+
    ", tokenization_ms="+std::to_string(tokenization_ms)+", prefill_ms="+std::to_string(prefill_ms)+
@@ -154,9 +156,24 @@ extern "C" JNIEXPORT jstring JNICALL Java_com_orion_assistant_core_LlamaCppBridg
    char piece[2048];
    int n=llama_token_to_piece(vocab,token,piece,sizeof(piece),0,true);
    if(n>0)answer.append(piece,(size_t)n);
-   if(i+1<std::clamp((int)maxTokens,1,128)) {
-    auto next=llama_batch_get_one(&token,1);
-    if(llama_decode(ctx,next)!=0) {
+   if(i+1<outputLimit) {
+    // Batch explicite : position absolue après le prompt et tous les tokens déjà générés.
+    // llama_batch_get_one() est réservé au préremplissage ; ici on renseigne la position
+    // afin d'éviter toute ambiguïté sur la progression du cache KV.
+    llama_batch next=llama_batch_init(1,0,1);
+    if(!next.token || !next.pos || !next.n_seq_id || !next.seq_id || !next.logits) {
+     llama_batch_free(next);
+     return fail("ERREUR ORION: mémoire insuffisante pour préparer le token suivant.");
+    }
+    next.n_tokens=1;
+    next.token[0]=token;
+    next.pos[0]=(llama_pos)tokens.size()+i;
+    next.n_seq_id[0]=1;
+    next.seq_id[0][0]=0;
+    next.logits[0]=1;
+    const int decode_result=llama_decode(ctx,next);
+    llama_batch_free(next);
+    if(decode_result!=0) {
      if(generation_timed_out()) return fail("ERREUR ORION: délai maximal de 90 secondes dépassé pendant la génération. Le calcul a été interrompu. Réessaie avec une demande plus courte.");
      return fail("ERREUR ORION: échec du décodage pendant la génération.");
     }
