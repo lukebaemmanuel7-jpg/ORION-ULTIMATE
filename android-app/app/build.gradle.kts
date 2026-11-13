@@ -10,8 +10,8 @@ android {
         applicationId = "com.orion.assistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 73
-        versionName = "0.9.39-biometric-owner"
+        versionCode = 74
+        versionName = "0.9.40-queued-commands"
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
             cmake {
