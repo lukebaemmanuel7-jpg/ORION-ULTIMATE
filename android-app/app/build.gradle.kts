@@ -10,8 +10,8 @@ android {
         applicationId = "com.orion.assistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 67
-        versionName = "0.9.33-orion-core-planet-rotation"
+        versionCode = 68
+        versionName = "0.9.34-reasoning-core"
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
             cmake {
