@@ -384,7 +384,9 @@ class LocalKnowledgeBase(private val context: Context) {
 
     fun retrieve(query: String, limit: Int = 3): List<Passage> {
         ensureIndexReady()
-        val terms = tokenize(query).distinct().take(10)
+        // Réutilise le planificateur français : les mots-outils ne saturent
+        // pas la recherche FTS et les questions personnelles sans sujet sont ignorées.
+        val terms = OrionReasoningCore.plan(query).terms.distinct().take(10)
         if (terms.isEmpty()) return emptyList()
         val db = indexDb
         // Quote each term so words such as « OR » are not parsed as FTS operators.
