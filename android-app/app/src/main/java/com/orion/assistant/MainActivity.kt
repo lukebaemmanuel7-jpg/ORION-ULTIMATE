@@ -203,7 +203,8 @@ class MainActivity : FragmentActivity() {
         // Accueil vocal de session : indépendant de la disponibilité du moteur IA.
         speakOrion(sessionGreeting())
         if (intent?.action == Intent.ACTION_SEND) handleIncomingWebShare(intent)
-        scheduleLocalModelWarmup()
+        // Le chargement GGUF n'est plus lancé automatiquement au démarrage :
+        // il sera effectué à la demande sur le worker, pour garder l'interface réactive.
     }
 
     private fun scheduleLocalModelWarmup() {
@@ -1484,21 +1485,24 @@ class MainActivity : FragmentActivity() {
         val stop=TextView(this).apply { text="Ⅱ ARRÊTER"; textSize=9f; setTextColor(Color.rgb(255,170,170)); gravity=Gravity.CENTER; setPadding(dp(9),dp(6),dp(9),dp(6)); background=hudPanel(cardColor,Color.rgb(210,85,100)) }
         actions.addView(stop,LinearLayout.LayoutParams(-2,-2).apply { leftMargin=dp(6) }); card.addView(actions,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(5) })
         messages.addView(card,LinearLayout.LayoutParams(-1,-2).apply { setMargins(0,dp(4),0,dp(4)) })
-        val content=body.take(12000); var index=0; var spokenUntil=0; var stopped=false; var firstSpeech=true
+        val content=body.take(12000); var index=0; var spokenUntil=0; var stopped=false; var firstSpeech=true; var frame=0
+        val readAloud = speakWhileWriting && prefs.getBoolean("voice_read_aloud",true)
+        if (readAloud && speechReady) applyVoicePreferences()
         val ticker=object:Runnable { override fun run() {
             if(stopped || !card.isAttachedToWindow) return
-            index=(index+8).coerceAtMost(content.length); output.text=content.substring(0,index)
-            if(speakWhileWriting && prefs.getBoolean("voice_read_aloud",true)) {
+            index=(index+24).coerceAtMost(content.length); frame++; output.text=content.substring(0,index)
+            if(readAloud) {
                 val visible=content.substring(spokenUntil,index)
                 val boundary=maxOf(visible.lastIndexOf('.'),visible.lastIndexOf('!'),visible.lastIndexOf('?'),visible.lastIndexOf('\n'),visible.lastIndexOf(';'))
                 if(boundary>=0) { val segment=visible.substring(0,boundary+1).trim(); spokenUntil+=boundary+1
-                    if(segment.isNotBlank()) { val engine=speech; if(speechReady && engine!=null) { applyVoicePreferences(); engine.speak(segment,if(firstSpeech) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD,null,"orion-live"); firstSpeech=false } else pendingSpeechQueue.addLast(segment) }
+                    if(segment.isNotBlank()) { val engine=speech; if(speechReady && engine!=null) { engine.speak(segment,if(firstSpeech) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD,null,"orion-live-${++speechUtteranceSequence}"); firstSpeech=false } else pendingSpeechQueue.addLast(segment) }
                 }
             }
-            scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
-            if(index<content.length) output.postDelayed(this,25L)
+            // Le défilement est regroupé : ne pas forcer un layout complet à chaque fragment.
+            if(frame % 3 == 0 || index >= content.length) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+            if(index<content.length) output.postDelayed(this,45L)
             else {
-                if(speakWhileWriting && prefs.getBoolean("voice_read_aloud",true)) { val tail=content.substring(spokenUntil).trim(); if(tail.isNotBlank()) { val engine=speech; if(speechReady && engine!=null) engine.speak(tail,if(firstSpeech) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD,null,"orion-live-tail") else pendingSpeechQueue.addLast(tail) } }
+                if(readAloud) { val tail=content.substring(spokenUntil).trim(); if(tail.isNotBlank()) { val engine=speech; if(speechReady && engine!=null) engine.speak(tail,if(firstSpeech) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD,null,"orion-live-tail-${++speechUtteranceSequence}") else pendingSpeechQueue.addLast(tail) } }
                 isWritingResponse = false
                 output.post { processNextQueuedCommand() }
             }
