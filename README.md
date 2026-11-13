@@ -4,7 +4,7 @@ Assistant Android natif — branche de développement `build/orion-1.0-apk`.
 
 ## Version en préparation
 
-**0.9.35 — Offline Knowledge**
+**0.9.44 — Conversation Intent Fix**
 
 - **Moteur local** : génération GGUF via llama.cpp/JNI, avec profil mobile conservateur et diagnostic des phases d'inférence.
 - **Recherche locale** : index SQLite FTS4/BM25 sur les documents importés et les ressources de connaissances intégrées.
@@ -26,4 +26,4 @@ Assistant Android natif — branche de développement `build/orion-1.0-apk`.
 
 ## Validation
 
-La version 0.9.35 doit réussir les tests unitaires, la compilation native Android, la vérification de l'APK et le dépôt de l'artefact GitHub Actions avant d'être considérée comme livrable.
+La version 0.9.44 doit réussir les tests unitaires, la compilation native Android, la vérification de l'APK et le dépôt de l'artefact GitHub Actions avant d'être considérée comme livrable.
