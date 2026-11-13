@@ -10,8 +10,8 @@ android {
         applicationId = "com.orion.assistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 72
-        versionName = "0.9.38-private-session"
+        versionCode = 73
+        versionName = "0.9.39-biometric-owner"
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
             cmake {
@@ -35,6 +35,7 @@ android {
 
 
 dependencies {
+    implementation("androidx.biometric:biometric:1.1.0")
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
     testImplementation("junit:junit:4.13.2")
 }
