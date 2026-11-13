@@ -18,6 +18,8 @@
         android:name=".OrionApplication"
         android:theme="@style/AppTheme"
         android:label="ORION ULTIMATE"
+        android:icon="@drawable/ic_orion_launcher"
+        android:roundIcon="@drawable/ic_orion_launcher"
         android:allowBackup="false"
         android:usesCleartextTraffic="false"
         android:supportsRtl="true">
