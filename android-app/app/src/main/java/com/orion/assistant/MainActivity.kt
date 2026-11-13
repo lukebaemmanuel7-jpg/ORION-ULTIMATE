@@ -98,6 +98,8 @@ class MainActivity : FragmentActivity() {
     private val pendingSpeechQueue = java.util.ArrayDeque<String>()
     private var speechUtteranceSequence = 0L
     private var requestInProgress = false
+    private var isWritingResponse = false
+    private val queuedCommands = java.util.ArrayDeque<String>()
     private var ownerAuthenticatedUntil = 0L
     private var pendingOwnerAction: (() -> Unit)? = null
     private var thinkingIndicator: View? = null
@@ -1463,7 +1465,15 @@ class MainActivity : FragmentActivity() {
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 
+    private fun processNextQueuedCommand() {
+        if (isWritingResponse || requestInProgress || queuedCommands.isEmpty()) return
+        val next = queuedCommands.removeFirst()
+        input.setText(next)
+        sendMessage()
+    }
+
     private fun addBubbleProgressively(who: String, body: String, speakWhileWriting: Boolean = true) {
+        isWritingResponse = true
         val card=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(13),dp(10),dp(13),dp(10)); background=panel(cardColor,cyan,18f) }
         card.addView(text(who,10f,cyan,true))
         val output=text("",14f).apply { setPadding(0,dp(5),0,0); setTextIsSelectable(true) }; card.addView(output)
@@ -1485,9 +1495,13 @@ class MainActivity : FragmentActivity() {
             }
             scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
             if(index<content.length) output.postDelayed(this,25L)
-            else if(speakWhileWriting && prefs.getBoolean("voice_read_aloud",true)) { val tail=content.substring(spokenUntil).trim(); if(tail.isNotBlank()) { val engine=speech; if(speechReady && engine!=null) engine.speak(tail,if(firstSpeech) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD,null,"orion-live-tail") else pendingSpeechQueue.addLast(tail) } }
+            else {
+                if(speakWhileWriting && prefs.getBoolean("voice_read_aloud",true)) { val tail=content.substring(spokenUntil).trim(); if(tail.isNotBlank()) { val engine=speech; if(speechReady && engine!=null) engine.speak(tail,if(firstSpeech) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD,null,"orion-live-tail") else pendingSpeechQueue.addLast(tail) } }
+                isWritingResponse = false
+                output.post { processNextQueuedCommand() }
+            }
         } }
-        stop.setOnClickListener { AlertDialog.Builder(this,R.style.OrionDialogTheme).setTitle("ARRÊTER LA RÉDACTION ?").setMessage("ORION cessera d'afficher la suite et interrompra la lecture vocale. Tu pourras envoyer une autre commande.").setNegativeButton("CONTINUER",null).setPositiveButton("ARRÊTER") { _,_ -> stopped=true; output.removeCallbacks(ticker); stopOrionSpeech(); stop.text="✓ ARRÊTÉ"; stop.isEnabled=false }.show() }
+        stop.setOnClickListener { AlertDialog.Builder(this,R.style.OrionDialogTheme).setTitle("ARRÊTER LA RÉDACTION ?").setMessage("ORION cessera d'afficher la suite et interrompra la lecture vocale. Tu pourras envoyer une autre commande.").setNegativeButton("CONTINUER",null).setPositiveButton("ARRÊTER") { _,_ -> stopped=true; output.removeCallbacks(ticker); stopOrionSpeech(); isWritingResponse=false; stop.text="✓ ARRÊTÉ"; stop.isEnabled=false; processNextQueuedCommand() }.show() }
         output.post(ticker)
     }
 
@@ -1496,6 +1510,14 @@ class MainActivity : FragmentActivity() {
         val message = input.text.toString().trim()
         if (message.isEmpty()) {
             Toast.makeText(this, "Écris un message avant de l’envoyer.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (isWritingResponse) {
+            queuedCommands.addLast(message)
+            input.setText("")
+            (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(input.windowToken, 0)
+            addBubble("VOUS • COMMANDE EN ATTENTE", message)
+            status.text = "●  COMMANDE MISE EN FILE — EXÉCUTION APRÈS LA RÉDACTION"
             return
         }
         if (requestInProgress) {
