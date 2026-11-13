@@ -18,7 +18,7 @@ internal object OrionReasoningCore {
         "eux","fait","faire","fais","faites","fois","font","here","how","i","il","ils","ici","je",
         "la","le","les","leur","leurs","lui","ma","mais","me","mes","moi","mon","ne","ni","nos",
         "notre","nous","on","ou","par","parce","pas","peu","peut","peuvent","plus","pour","pourquoi",
-        "qu","quand","que","quel","quelle","quelles","quels","qui","quoi","sa","sans","se","ses",
+        "qu","quand","que","quel","quelle","quelles","quels","qui","quoi","raconte","sais","connais","connait","connaissez","sa","sans","se","ses",
         "si","soi","son","sont","sous","sur","ta","te","tes","toi","ton","tous","tout","toute",
         "toutes","tu","un","une","vos","votre","vous","y","the","and","for","from","what","when",
         "where","which","who","why","with","your","me","my"
