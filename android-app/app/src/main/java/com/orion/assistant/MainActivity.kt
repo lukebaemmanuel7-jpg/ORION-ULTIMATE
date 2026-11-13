@@ -1552,14 +1552,46 @@ class MainActivity : Activity() {
                         return@execute
                     }
                     val engine = OrionNeuralEngine.shared
+                    val memories = if (memoryPolicy.isEnabled()) personalMemory.search(message, 6) else emptyList()
+                    val passages = knowledgeBase.retrieve(message, 5)
                     val connectivity = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
                     val activeNetwork = connectivity.activeNetwork
                     val capabilities = activeNetwork?.let { connectivity.getNetworkCapabilities(it) }
                     val internetAvailable = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
                         capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-                    // Recherche augmentée : seules les questions non personnelles peuvent être envoyées aux sources publiques.
-                    val research = OrionAnswerEngine().answer(message, emptyList(), emptyList(), internetAvailable)
-                    val researchContext = if (research.usedWeb > 0) research.text.take(900) else ""
+
+                    // Les demandes sur l'état et les capacités d'ORION sont déterministes :
+                    // elles ne doivent jamais dépendre d'une génération lente du petit GGUF.
+                    if (isOrionSelfDiagnosticRequest(message)) {
+                        val report = buildOrionSelfDiagnostic()
+                        appendHistory(OrionAiClient.Turn("assistant", report))
+                        saveHistory()
+                        dispatchUi {
+                            hideThinkingIndicator()
+                            addBubbleProgressively("ORION • AUTODIAGNOSTIC", report)
+                            status.text = "●  AUTODIAGNOSTIC LOCAL TERMINÉ"
+                            status.setTextColor(Color.rgb(112, 220, 190))
+                        }
+                        return@execute
+                    }
+
+                    // Recherche locale prioritaire : une réponse présente dans les documents
+                    // ou la mémoire est rendue directement, sans bloquer sur llama.cpp.
+                    val coreAnswer = OrionAnswerEngine().answer(message, memories, passages, internetAvailable)
+                    if (coreAnswer.usedLocal > 0) {
+                        appendHistory(OrionAiClient.Turn("assistant", coreAnswer.text))
+                        saveHistory()
+                        dispatchUi {
+                            hideThinkingIndicator()
+                            addBubbleProgressively("ORION • CONNAISSANCES LOCALES", coreAnswer.text)
+                            speakIfEnabled(coreAnswer.text)
+                            status.text = "●  ORION CORE • RÉPONSE LOCALE"
+                            status.setTextColor(Color.rgb(112, 220, 190))
+                        }
+                        return@execute
+                    }
+                    // Seules les sources publiques non personnelles servent de contexte au GGUF.
+                    val researchContext = if (coreAnswer.usedWeb > 0) coreAnswer.text.take(700) else ""
                     dispatchUi { status.text = "●  CHARGEMENT DU MODÈLE ORION…" }
                     ensureLocalModelLoaded(modelFile, engine)
                     dispatchUi { status.text = "●  GÉNÉRATION DE LA RÉPONSE…" }
@@ -1616,19 +1648,36 @@ class MainActivity : Activity() {
                     status.text = "●  IA CONNECTÉE"
                 }
             } catch (e: Exception) {
-                if (prefs.getString("ai_mode", "LOCAL") == "LOCAL")
-                    prefs.edit().putBoolean("orion_local_generation_verified", false).apply()
+                val localMode = prefs.getString("ai_mode", "LOCAL") == "LOCAL"
+                if (localMode) prefs.edit().putBoolean("orion_local_generation_verified", false).apply()
                 recordEngineDiagnostic("Génération de réponse", e)
                 val error = e.message ?: e.javaClass.simpleName.ifBlank { "Erreur inconnue" }
-                appendHistory(OrionAiClient.Turn("assistant", "Diagnostic : $error"))
+                val displayedAnswer = if (localMode) {
+                    val fallback = runCatching {
+                        val memories = if (memoryPolicy.isEnabled()) personalMemory.search(message, 6) else emptyList()
+                        val passages = knowledgeBase.retrieve(message, 5)
+                        OrionAnswerEngine().answer(message, memories, passages, false)
+                    }.getOrNull()
+                    if (fallback != null && fallback.usedLocal > 0) {
+                        fallback.text + "\n\nLe modèle neuronal local n'a pas terminé cette génération. ORION CORE a fourni les informations locales disponibles. Diagnostic : " + error.take(260)
+                    } else {
+                        "Le moteur neuronal local n'a pas terminé la génération et n'a produit aucun token. " +
+                            "Le mode local reste actif ; aucune clé API n'a été utilisée. " +
+                            "Diagnostic : " + error.take(420) +
+                            "\n\nTu peux encore utiliser les réponses de la base de connaissances locale."
+                    }
+                } else {
+                    "Traitement interrompu : $error"
+                }
+                appendHistory(OrionAiClient.Turn("assistant", displayedAnswer))
                 saveHistory()
                 dispatchUi {
                     hideThinkingIndicator()
-                    addBubbleProgressively("ORION • DIAGNOSTIC", "Traitement interrompu : $error")
-                    status.text = "●  ÉCHEC DU MOTEUR — VOIR LE DIAGNOSTIC"
-                    status.setTextColor(Color.rgb(255, 120, 100))
-                    engineStatusView?.text = "Dernière tentative échouée. Ouvre DIAGNOSTIC pour consulter le rapport."
-                    engineStatusView?.setTextColor(Color.rgb(255, 145, 120))
+                    addBubbleProgressively(if (localMode) "ORION • MODE SECOURS LOCAL" else "ORION • DIAGNOSTIC", displayedAnswer)
+                    status.text = if (localMode) "●  ORION CORE • SECOURS LOCAL" else "●  ÉCHEC DU MOTEUR — VOIR LE DIAGNOSTIC"
+                    status.setTextColor(if (localMode) Color.rgb(112, 220, 190) else Color.rgb(255, 120, 100))
+                    engineStatusView?.text = if (localMode) "Génération GGUF interrompue ; réponses locales de secours disponibles." else "Dernière tentative échouée. Ouvre DIAGNOSTIC pour consulter le rapport."
+                    engineStatusView?.setTextColor(if (localMode) Color.rgb(130, 210, 255) else Color.rgb(255, 145, 120))
                     updateConnectionStatus()
                 }
             } finally {
@@ -1659,6 +1708,56 @@ class MainActivity : Activity() {
      * La question actuelle est ajoutée en dernier et n'est jamais sacrifiée au profit
      * d'anciens échanges ou de souvenirs.
      */
+    private fun isOrionSelfDiagnosticRequest(raw: String): Boolean {
+        val normalized = java.text.Normalizer.normalize(raw, java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "").lowercase(Locale.FRENCH)
+        val asksCapabilities = normalized.contains("capacite") || normalized.contains("fonction disponible")
+        val asksStatus = normalized.contains("diagnostic") || normalized.contains("moteur ia") ||
+            normalized.contains("moteur local") || normalized.contains("etat de ton systeme")
+        val refersToOrion = normalized.contains("orion") || normalized.contains("ton systeme") ||
+            normalized.contains("tes capacites") || normalized.contains("ton moteur") ||
+            normalized.contains("prepare toi a travailler")
+        return (asksCapabilities && refersToOrion) || (asksStatus && refersToOrion) ||
+            normalized.contains("diagnostic general de ton systeme")
+    }
+
+    /** Rapport local sans inférence : l'autodiagnostic reste disponible même si le GGUF bloque. */
+    private fun buildOrionSelfDiagnostic(): String {
+        val model = ggufStore.activeFile()
+        val engine = OrionNeuralEngine.shared
+        val loaded = model != null && engine.isLoaded(model.absolutePath)
+        val nativeAvailable = engine.isAvailable()
+        val memoryInfo = ActivityManager.MemoryInfo()
+        (getSystemService(ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(memoryInfo)
+        val ramAvailableMb = memoryInfo.availMem / (1024L * 1024L)
+        val connectivity = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val network = connectivity.activeNetwork
+        val caps = network?.let { connectivity.getNetworkCapabilities(it) }
+        val internet = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        val diagnostic = engine.diagnosticSummary()
+        val generationState = when {
+            diagnostic.contains("état=ERREUR GÉNÉRATION") -> "NON OPÉRATIONNELLE : la dernière génération a échoué."
+            diagnostic.contains("résultat=succès") -> "TESTÉE : une génération locale a déjà abouti."
+            loaded -> "NON CONFIRMÉE : le modèle est chargé, mais une génération réussie reste à valider."
+            else -> "NON TESTÉE : le modèle n'est pas actuellement chargé."
+        }
+        return buildString {
+            append("Bonjour. Voici mon autodiagnostic réel.\n\n")
+            append("• Mode : LOCAL ; aucune API n'est utilisée.\n")
+            append("• Bibliothèque llama.cpp : ").append(if (nativeAvailable) "disponible" else "indisponible").append(".\n")
+            append("• Modèle GGUF : ").append(model?.name ?: "aucun modèle actif").append(".\n")
+            append("• Chargement : ").append(if (loaded) "modèle chargé en mémoire" else "modèle non chargé").append(".\n")
+            append("• Génération neuronale : ").append(generationState).append("\n")
+            append("• Base documentaire locale : ").append(knowledgeBase.countSources()).append(" source(s) indexable(s).\n")
+            append("• Internet : ").append(if (internet) "disponible, mais non requis en mode local" else "non validé").append(".\n")
+            append("• RAM disponible : environ ").append(ramAvailableMb).append(" Mo.\n\n")
+            append("Capacités hors ligne : recherche dans les documents intégrés/importés, consultation de la mémoire locale si activée, commandes locales prises en charge et génération par GGUF lorsque l'inférence fonctionne. ")
+            append("Limites : la base de connaissances n'est pas exhaustive ; les PDF image nécessitent encore un OCR ; le réveil vocal permanent en arrière-plan n'est pas garanti.\n\n")
+            append("Diagnostic détaillé : ").append(diagnostic.take(900))
+        }
+    }
+
     private fun buildLocalPrompt(selfContext: String, supplementalContext: String = ""): String {
         val turns = historySnapshot()
         val question = turns.lastOrNull { it.role == "user" }?.content.orEmpty()
