@@ -39,7 +39,7 @@ Q : Quelle est la différence entre météo et climat ? R : La météo décrit l
 
 ## Informatique et téléphone
 
-Q : Qu'est-ce qu'un système d'exploitation ? R : C'est le logiciel principal qui gère le matériel, les fichiers, les applications et les ressources d'un appareil. Android, Windows, Linux et iOS en sont des exemples.
+Q : Qu'est-ce qu'un système d'exploitation (OS) ? R : C'est le logiciel principal qui gère le matériel, les fichiers, les applications et les ressources d'un appareil. Android, Windows, Linux et iOS en sont des exemples.
 Q : Quelle est la différence entre mémoire vive et stockage ? R : La mémoire vive, ou RAM, sert temporairement aux applications en cours. Le stockage conserve les fichiers et applications même lorsque l'appareil est éteint.
 Q : Qu'est-ce qu'une application ? R : Une application est un logiciel conçu pour réaliser une ou plusieurs tâches, par exemple écrire un texte, communiquer ou consulter des informations.
 Q : Qu'est-ce qu'un fichier et un dossier ? R : Un fichier contient des données, comme une photo ou un document. Un dossier sert à organiser des fichiers et d'autres dossiers.
@@ -60,7 +60,7 @@ Q : Qu'est-ce qu'une boucle ? R : Une boucle répète un bloc d'instructions tan
 Q : Qu'est-ce qu'une fonction ? R : Une fonction est un bloc de code réutilisable qui réalise une tâche. Elle peut recevoir des paramètres et renvoyer un résultat.
 Q : Qu'est-ce qu'un bug ? R : C'est un défaut qui provoque un comportement incorrect ou inattendu. Pour le corriger, reproduire le problème, examiner les messages, isoler la cause et tester la correction.
 Q : Qu'est-ce qu'une API ? R : Une API est une interface définissant comment un logiciel peut demander des services ou échanger des données avec un autre logiciel.
-Q : Qu'est-ce qu'une intelligence artificielle générative ? R : C'est un système capable de produire du texte, des images, du son ou d'autres contenus à partir d'une consigne. Ses résultats peuvent être erronés et doivent être vérifiés.
+Q : Qu'est-ce qu'une intelligence artificielle (IA) générative ? R : C'est un système capable de produire du texte, des images, du son ou d'autres contenus à partir d'une consigne. Ses résultats peuvent être erronés et doivent être vérifiés.
 Q : Quelle est la différence entre IA locale et IA en ligne ? R : Une IA locale fonctionne sur l'appareil et peut parfois travailler sans Internet. Une IA en ligne utilise des serveurs distants et nécessite une connexion ; les données envoyées dépendent du service et de sa configuration.
 Q : Qu'est-ce que le RAG ? R : La génération augmentée par récupération consiste à rechercher des passages dans des documents, puis à les fournir au modèle pour construire une réponse mieux ancrée dans ces sources. Cela ne garantit pas que les sources soient exactes.
 Q : Pourquoi une IA peut-elle se tromper ? R : Elle peut mal interpréter la question, manquer de contexte, utiliser des informations dépassées ou produire une réponse plausible mais fausse. Elle doit signaler l'incertitude et vérifier les faits importants.
