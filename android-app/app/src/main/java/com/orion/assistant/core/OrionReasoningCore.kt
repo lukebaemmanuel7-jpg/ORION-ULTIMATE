@@ -38,7 +38,7 @@ internal object OrionReasoningCore {
             matches(q, "ne fonctionne pas", "ne marche pas", "ne demarre pas", "en panne", "depannage", "diagnostic", "erreur", "bug", "probleme", "bloque", "echec") -> Intent.TROUBLESHOOTING
             matches(q, "compare", "comparaison", "difference entre", "differences entre", "versus", "contre") -> Intent.COMPARISON
             matches(q, "calcule", "calculer", "combien fait", "combien font", "pourcentage de", "convertis", "conversion") -> Intent.CALCULATION
-            matches(q, "recommande", "recommandation", "conseille", "conseil", "meilleur", "meilleure", "quel outil", "quelle application") -> Intent.RECOMMENDATION
+            matches(q, "recommande", "recommandes", "recommander", "recommandation", "conseille", "conseilles", "conseiller", "conseil", "meilleur", "meilleure", "quel outil", "quelle application") -> Intent.RECOMMENDATION
             matches(q, "planifie", "planifier", "organise", "organiser", "planning", "programme", "calendrier") -> Intent.PLANNING
             matches(q, "etapes", "comment faire", "procedure", "methode", "marche a suivre", "comment installer", "comment construire") -> Intent.STEPS
             matches(q, "resume", "resumer", "synthese", "en bref", "points essentiels") -> Intent.SUMMARY
