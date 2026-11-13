@@ -5,7 +5,7 @@ import java.util.Locale
 
 /** Planification symbolique compacte : améliore le rappel sans fabriquer de faits. */
 internal object OrionReasoningCore {
-    enum class Intent { DEFINITION, EXPLANATION, COMPARISON, CAUSE, STEPS, SUMMARY, PERSONAL, FACTUAL }
+    enum class Intent { DEFINITION, EXPLANATION, COMPARISON, CAUSE, STEPS, SUMMARY, TROUBLESHOOTING, RECOMMENDATION, PLANNING, CALCULATION, PERSONAL, FACTUAL }
     data class QueryPlan(val intent: Intent, val terms: List<String>, val focus: String, val needsStructuredAnswer: Boolean)
 
     // Mots grammaticaux français/anglais exclus du classement : ils ne doivent pas
@@ -35,7 +35,11 @@ internal object OrionReasoningCore {
         val personal = Regex("\\b(je|j|me|moi|mon|ma|mes|nous|notre|nos|tu|toi|ton|ta|tes|souviens|souvenir)\\b")
             .containsMatchIn(q) || q.contains("memoire personnelle")
         val intent = when {
+            matches(q, "ne fonctionne pas", "ne marche pas", "ne demarre pas", "en panne", "depannage", "diagnostic", "erreur", "bug", "probleme", "bloque", "echec") -> Intent.TROUBLESHOOTING
             matches(q, "compare", "comparaison", "difference entre", "differences entre", "versus", "contre") -> Intent.COMPARISON
+            matches(q, "calcule", "calculer", "combien fait", "combien font", "pourcentage de", "convertis", "conversion") -> Intent.CALCULATION
+            matches(q, "recommande", "recommandation", "conseille", "conseil", "meilleur", "meilleure", "quel outil", "quelle application") -> Intent.RECOMMENDATION
+            matches(q, "planifie", "planifier", "organise", "organiser", "planning", "programme", "calendrier") -> Intent.PLANNING
             matches(q, "etapes", "comment faire", "procedure", "methode", "marche a suivre", "comment installer", "comment construire") -> Intent.STEPS
             matches(q, "resume", "resumer", "synthese", "en bref", "points essentiels") -> Intent.SUMMARY
             matches(q, "pourquoi", "cause", "causes", "origine", "raison") -> Intent.CAUSE
@@ -44,7 +48,10 @@ internal object OrionReasoningCore {
             personal -> Intent.PERSONAL
             else -> Intent.FACTUAL
         }
-        val structured = intent in setOf(Intent.COMPARISON, Intent.STEPS, Intent.SUMMARY, Intent.EXPLANATION)
+        val structured = intent in setOf(
+            Intent.COMPARISON, Intent.STEPS, Intent.SUMMARY, Intent.EXPLANATION,
+            Intent.TROUBLESHOOTING, Intent.RECOMMENDATION, Intent.PLANNING, Intent.CALCULATION
+        )
         return QueryPlan(intent, terms, terms.joinToString(" "), structured)
     }
 
@@ -114,6 +121,10 @@ internal object OrionReasoningCore {
         Intent.CAUSE -> "Causes et raisons"
         Intent.STEPS -> "Démarche"
         Intent.SUMMARY -> "Synthèse"
+        Intent.TROUBLESHOOTING -> "Diagnostic et dépannage"
+        Intent.RECOMMENDATION -> "Conseil et recommandation"
+        Intent.PLANNING -> "Planification"
+        Intent.CALCULATION -> "Calcul et conversion"
         Intent.PERSONAL -> "Mémoire personnelle"
         Intent.FACTUAL -> "Recherche factuelle"
     }
