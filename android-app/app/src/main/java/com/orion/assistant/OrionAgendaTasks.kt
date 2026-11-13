@@ -8,6 +8,7 @@ import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
+import android.provider.Settings
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.CalendarContract
@@ -72,6 +73,18 @@ object OrionAgendaTasks {
             setPadding(0, 8, 0, 14)
         }
         box.addView(summary)
+        box.addView(Button(activity).apply {
+            text = "RÉGLER LES ALARMES EXACTES"
+            setOnClickListener {
+                if (android.os.Build.VERSION.SDK_INT >= 31) {
+                    val alarm = activity.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                    if (!alarm.canScheduleExactAlarms()) {
+                        runCatching { activity.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + activity.packageName))) }
+                            .onFailure { Toast.makeText(activity, "Autorise les alarmes dans les paramètres Android.", Toast.LENGTH_LONG).show() }
+                    } else Toast.makeText(activity, "Les alarmes exactes sont déjà autorisées.", Toast.LENGTH_SHORT).show()
+                } else Toast.makeText(activity, "Les alarmes exactes sont disponibles sur cette version Android.", Toast.LENGTH_SHORT).show()
+            }
+        })
         if (tasks.isEmpty()) {
             box.addView(TextView(activity).apply { text = "Aucune tâche enregistrée."; textSize = 14f; setPadding(0, 8, 0, 12) })
         } else {
@@ -112,7 +125,7 @@ object OrionAgendaTasks {
                     save(activity, load(activity).map { if (it.id == task.id) updated else it })
                     schedule(activity, updated)
                 }
-                "Rappeler dans 5 minutes" -> scheduleAt(activity, task, System.currentTimeMillis() + 5 * 60_000L)
+                "Rappeler dans 5 minutes" -> postpone(activity, task.id, 5)
                 "Supprimer" -> {
                     save(activity, load(activity).filterNot { it.id == task.id })
                     cancel(activity, task.id)
