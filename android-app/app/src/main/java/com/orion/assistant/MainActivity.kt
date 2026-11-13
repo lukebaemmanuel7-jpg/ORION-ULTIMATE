@@ -1773,7 +1773,7 @@ class MainActivity : Activity() {
     private fun buildLocalPrompt(selfContext: String, supplementalContext: String = ""): String {
         val turns = historySnapshot()
         val question = turns.lastOrNull { it.role == "user" }?.content.orEmpty()
-        val memories = if (memoryPolicy.isEnabled()) personalMemory.search(question, 4) else emptyList()
+        val memories = if (memoryPolicy.isEnabled() && isOwnerAuthenticated()) personalMemory.search(question, 4) else emptyList()
         val localReferences = knowledgeBase.retrieve(question, 3).joinToString("\n\n") {
             "[Source locale : " + it.source + "]\n" + it.text
         }
@@ -2478,13 +2478,12 @@ class MainActivity : Activity() {
         val provider = if (localMode) "API : non utilisée" else "Fournisseur API : ${prefs.getString("ai_provider", "GEMINI")}"
         val current = "ÉTAT ACTUEL\nMoteur : ${if (configured) "configuration présente / modèle chargé" else "non prêt ou non chargé"}\nMode : $mode\nRéseau : $network\n$provider\nModèle : $currentModel\nMoteur local : ${OrionNeuralEngine.shared.diagnosticSummary()}\n\n"
         val report = current + (stored ?: "Aucun échec de chargement ou de requête enregistré.")
+        val reportView = text(report.take(12000), 11f, Color.WHITE).apply { setTextIsSelectable(true); setPadding(dp(12), dp(8), dp(12), dp(8)) }
+        val reportScroll = ScrollView(this).apply { addView(reportView) }
         AlertDialog.Builder(this, R.style.OrionDialogTheme).setTitle("DIAGNOSTIC DU MOTEUR IA")
-            .setMessage(report.take(12000))
-            .setPositiveButton("COPIER") { _, _ ->
-                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Diagnostic ORION", report))
-                Toast.makeText(this, "Diagnostic copié.", Toast.LENGTH_SHORT).show()
-            }.setNegativeButton("FERMER", null).show()
+            .setView(reportScroll)
+            .setPositiveButton("COPIER") { _, _ -> copyTextToClipboard("Diagnostic ORION", report) }
+            .setNegativeButton("FERMER", null).show()
     }
     private fun loadHistory() {
         synchronized(historyLock) {
