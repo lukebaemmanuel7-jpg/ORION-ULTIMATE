@@ -49,6 +49,27 @@ class OrionReasoningCoreTest {
         assertEquals(OrionReasoningCore.Intent.STEPS, OrionReasoningCore.plan("Quelles sont les étapes pour installer ORION ?").intent)
     }
 
+
+    @Test
+    fun recognizesTroubleshootingRecommendationPlanningAndCalculationIntents() {
+        assertEquals(OrionReasoningCore.Intent.TROUBLESHOOTING, OrionReasoningCore.plan("Mon téléphone ne fonctionne pas, comment le réparer ?").intent)
+        assertEquals(OrionReasoningCore.Intent.RECOMMENDATION, OrionReasoningCore.plan("Quelle application me recommandes-tu ?").intent)
+        assertEquals(OrionReasoningCore.Intent.PLANNING, OrionReasoningCore.plan("Planifie mes tâches de la semaine").intent)
+        assertEquals(OrionReasoningCore.Intent.CALCULATION, OrionReasoningCore.plan("Calcule 15 pourcentage de 240").intent)
+    }
+
+    @Test
+    fun practicalIntentsAreMarkedForStructuredAnswers() {
+        listOf(
+            "Mon ordinateur ne démarre pas",
+            "Quel outil me conseilles-tu ?",
+            "Organise mon programme",
+            "Calcule 20 pourcentage de 50"
+        ).forEach { question ->
+            assertTrue(OrionReasoningCore.plan(question).needsStructuredAnswer)
+        }
+    }
+
     @Test
     fun ranksInflectedFrenchEvidenceAndRelevantTitles() {
         val score = OrionReasoningCore.score(
