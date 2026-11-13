@@ -1459,7 +1459,7 @@ class MainActivity : Activity() {
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 
-    private fun addBubbleProgressively(who: String, body: String, speakWhileWriting: Boolean = false) {
+    private fun addBubbleProgressively(who: String, body: String, speakWhileWriting: Boolean = true) {
         val card=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(13),dp(10),dp(13),dp(10)); background=panel(cardColor,cyan,18f) }
         card.addView(text(who,10f,cyan,true))
         val output=text("",14f).apply { setPadding(0,dp(5),0,0); setTextIsSelectable(true) }; card.addView(output)
@@ -1519,7 +1519,6 @@ class MainActivity : Activity() {
                     dispatchUi {
                         hideThinkingIndicator()
                         addBubbleProgressively("ORION", memoryAnswer)
-                        speakIfEnabled(memoryAnswer)
                         status.text = "●  MÉMOIRE LOCALE"
                     }
                     return@execute
@@ -1562,7 +1561,6 @@ class MainActivity : Activity() {
                         dispatchUi {
                             hideThinkingIndicator()
                             addBubbleProgressively("ORION • MODE SECOURS", fallbackText)
-                            speakIfEnabled(fallbackText)
                             status.text = "●  ORION CORE • SECOURS SANS MODÈLE"
                             status.setTextColor(Color.rgb(112, 220, 190))
                         }
@@ -1601,7 +1599,6 @@ class MainActivity : Activity() {
                         dispatchUi {
                             hideThinkingIndicator()
                             addBubbleProgressively("ORION • CONNAISSANCES LOCALES", coreAnswer.text)
-                            speakIfEnabled(coreAnswer.text)
                             status.text = "●  ORION CORE • RÉPONSE LOCALE"
                             status.setTextColor(Color.rgb(112, 220, 190))
                         }
@@ -1616,7 +1613,7 @@ class MainActivity : Activity() {
                     val localContext = buildString {
                         append("Type de demande : ").append(OrionReasoningCore.intentLabel(queryPlan.intent))
                         if (queryPlan.focus.isNotBlank()) append(" | Sujet : ").append(queryPlan.focus.take(80))
-                        append(" | Profil : ").append(userProfile.contextForAssistant().take(180))
+                        append(" | Profil : ").append(if (isOwnerAuthenticated()) userProfile.contextForAssistant().take(180) else "profil verrouillé")
                         append(" | État : ").append(OrionSelfModel.snapshot(this@MainActivity).take(80))
                         append(" | Gouvernance : ").append(OrionGovernanceCore.snapshot(this@MainActivity).take(80))
                     }
@@ -1631,7 +1628,6 @@ class MainActivity : Activity() {
                     dispatchUi {
                         hideThinkingIndicator()
                         addBubbleProgressively("ORION • IA LOCALE", answer)
-                        speakIfEnabled(answer)
                         status.text = "●  MOTEUR GGUF LOCAL ACTIF"
                     }
                     return@execute
@@ -1661,7 +1657,6 @@ class MainActivity : Activity() {
                 dispatchUi {
                     hideThinkingIndicator()
                     addBubbleProgressively("ORION", answer)
-                    speakIfEnabled(answer)
                     status.text = "●  IA CONNECTÉE"
                 }
             } catch (e: Exception) {
@@ -2227,6 +2222,8 @@ class MainActivity : Activity() {
 
     private fun processMemoryCommand(raw: String): String? {
         val normalized = normalizeMemoryCommand(raw)
+        val asksPersonalData = normalized.contains("que sais tu de moi") || normalized.contains("qu est ce que tu sais de moi") || normalized in setOf("ma memoire", "mes souvenirs", "qu est ce que tu te rappelles")
+        if (asksPersonalData && !isOwnerAuthenticated()) return "Pour protéger tes informations personnelles, ouvre PARAMÈTRES > IDENTITÉ ET PROTECTION et confirme ton identité avec le verrouillage Android."
 
         val rememberPattern = Regex(
             "^(souviens[- ]toi que|souviens toi que|retiens( bien)? que|mémorise que|memorise que|enregistre( dans ma mémoire)? que|garde en mémoire que|n['’]oublie pas que)\\s*",
