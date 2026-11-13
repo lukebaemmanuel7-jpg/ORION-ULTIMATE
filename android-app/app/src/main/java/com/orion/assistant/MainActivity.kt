@@ -1547,7 +1547,7 @@ class MainActivity : Activity() {
                         if (!prefs.getBoolean("orion_autonomous_engine_enabled", true)) {
                             throw IllegalStateException("Aucun modèle local n'est installé. Ouvre PARAMÈTRES > MOTEUR IA LOCAL et choisis « Télécharger le modèle recommandé » (environ 491 Mo).")
                         }
-                        val memories = if (memoryPolicy.isEnabled()) personalMemory.search(message, 6) else emptyList()
+                        val memories = if (memoryPolicy.isEnabled() && isOwnerAuthenticated()) personalMemory.search(message, 6) else emptyList()
                         val passages = knowledgeBase.retrieve(message, 5)
                         val connectivity = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
                         val activeNetwork = connectivity.activeNetwork
@@ -1567,7 +1567,7 @@ class MainActivity : Activity() {
                         return@execute
                     }
                     val engine = OrionNeuralEngine.shared
-                    val memories = if (memoryPolicy.isEnabled()) personalMemory.search(message, 6) else emptyList()
+                    val memories = if (memoryPolicy.isEnabled() && isOwnerAuthenticated()) personalMemory.search(message, 6) else emptyList()
                     val passages = knowledgeBase.retrieve(message, 5)
                     val connectivity = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
                     val activeNetwork = connectivity.activeNetwork
@@ -1666,7 +1666,7 @@ class MainActivity : Activity() {
                 val error = e.message ?: e.javaClass.simpleName.ifBlank { "Erreur inconnue" }
                 val displayedAnswer = if (localMode) {
                     val fallback = runCatching {
-                        val memories = if (memoryPolicy.isEnabled()) personalMemory.search(message, 6) else emptyList()
+                        val memories = if (memoryPolicy.isEnabled() && isOwnerAuthenticated()) personalMemory.search(message, 6) else emptyList()
                         val passages = knowledgeBase.retrieve(message, 5)
                         OrionAnswerEngine().answer(message, memories, passages, false)
                     }.getOrNull()
@@ -2260,6 +2260,7 @@ class MainActivity : Activity() {
                 ""
             ).trim()
             if (query.isBlank()) return "Précise le sujet que tu veux retrouver dans ta mémoire."
+            if (!isOwnerAuthenticated()) return "Déverrouille ton profil dans PARAMÈTRES > IDENTITÉ ET PROTECTION avant de consulter tes souvenirs."
             val found = personalMemory.search(query)
             return if (found.isEmpty()) "Je n'ai trouvé aucun souvenir correspondant à « $query »."
                 else "Voici les souvenirs correspondants :\n• " + found.joinToString("\n• ")
