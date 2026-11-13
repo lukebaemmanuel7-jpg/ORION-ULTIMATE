@@ -77,6 +77,26 @@ class OrionReasoningCoreTest {
         }
     }
 
+
+    @Test
+    fun treatsPastedBehaviorChartersAsInstructionsNotDiagnostics() {
+        assertEquals(
+            OrionReasoningCore.Intent.FACTUAL,
+            OrionReasoningCore.plan(
+                "À partir de maintenant, ne transforme pas mes messages en diagnostics. " +
+                    "Ne produis aucun diagnostic sauf lorsque je te le demande explicitement. " +
+                    "Réponds naturellement et comprends d'abord mon intention."
+            ).intent
+        )
+        assertEquals(
+            OrionReasoningCore.Intent.FACTUAL,
+            OrionReasoningCore.plan(
+                "Les diagnostics ne doivent être présentés que lorsque je les demande. " +
+                    "Ne me présente pas systématiquement des rapports sur les erreurs et problèmes."
+            ).intent
+        )
+    }
+
     @Test
     fun ranksInflectedFrenchEvidenceAndRelevantTitles() {
         val score = OrionReasoningCore.score(
