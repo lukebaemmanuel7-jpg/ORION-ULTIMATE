@@ -27,10 +27,8 @@
                 <action android:name="com.orion.assistant.ESCALATE" />
                 <action android:name="com.orion.assistant.ACK" />
                 <action android:name="com.orion.assistant.SNOOZE" />
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
-        </receiver>
-        <receiver android:name=".OrionReminderReceiver" android:enabled="true" android:exported="false">
-            <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
         </receiver>
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop">
             <intent-filter>
