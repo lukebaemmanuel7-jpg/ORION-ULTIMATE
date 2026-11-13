@@ -9,6 +9,8 @@
         <item name="android:statusBarColor">#101827</item>
         <item name="android:navigationBarColor">#101827</item>
         <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowBackground">#030818</item>
+        <item name="android:windowActionModeOverlay">true</item>
     </style>
 
     <!-- Thème commun des onglets, menus de détails et fenêtres de réglages ORION. -->
