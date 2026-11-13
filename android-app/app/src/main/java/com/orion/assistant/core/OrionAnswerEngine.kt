@@ -27,10 +27,14 @@ class OrionAnswerEngine {
         val plan = OrionReasoningCore.plan(q)
         val terms = plan.terms
         val personal = plan.intent == OrionReasoningCore.Intent.PERSONAL || isPersonalQuestion(normalized)
-        val localMemory = memories.mapNotNull { value ->
-            val score = overlapScore(terms, value)
-            if (score > 0 && (personal || score >= 2)) value to score else null
-        }.sortedByDescending { it.second }.take(4)
+        // Une question générale sur soi (« que sais-tu de moi ? ») ne contient
+        // souvent aucun mot-clé thématique : dans ce cas, proposer les souvenirs
+        // les plus récents sans jamais basculer vers une recherche publique.
+        val localMemory = memories.mapIndexedNotNull { index, value ->
+            val score = if (personal && terms.isEmpty()) 1 else overlapScore(terms, value)
+            if (score > 0 && (personal || score >= 2)) Triple(value, score, index) else null
+        }.sortedWith(compareByDescending<Triple<String, Int, Int>> { it.second }.thenBy { it.third })
+            .take(4).map { it.first to it.second }
         val localDocs = passages.mapNotNull { passage ->
             val score = overlapScore(terms, passage.text + " " + passage.source)
             if (score > 0) passage to score else null
