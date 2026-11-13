@@ -24,7 +24,8 @@ class OrionAnswerEngine {
             return Answer("Je suis ORION, ton assistant local. Je recherche d'abord dans la mémoire et les documents de cet appareil, puis dans des sources web publiques si nécessaire. Je classe les extraits et indique leurs sources.", 0, 0)
         }
 
-        val terms = keywords(q)
+        val plan = OrionReasoningCore.plan(q)
+        val terms = plan.terms
         val personal = isPersonalQuestion(normalized)
         val localMemory = memories.mapNotNull { value ->
             val score = overlapScore(terms, value)
@@ -48,13 +49,13 @@ class OrionAnswerEngine {
         if (localDocs.isNotEmpty()) {
             sections += "BIBLIOTHÈQUE LOCALE\n" +
                 localDocs.joinToString("\n\n") { (passage, _) ->
-                    "• ${passage.text.take(720)}\nSource locale : ${passage.source}"
+                    "• ${OrionReasoningCore.selectEvidence(passage.text, terms, maxChars = 720)}\nSource locale : ${passage.source}"
                 }
         }
         if (web.isNotEmpty()) {
             sections += "SOURCES PUBLIQUES EN LIGNE\n" +
                 web.joinToString("\n\n") {
-                    "• ${it.title}\n${it.excerpt.take(900)}\nSource : ${it.url}"
+                    "• ${it.title}\n${OrionReasoningCore.selectEvidence(it.excerpt, terms, maxChars = 900)}\nSource : ${it.url}"
                 }
         }
         if (sections.isEmpty()) {
@@ -153,11 +154,7 @@ class OrionAnswerEngine {
         }
     }
 
-    private fun overlapScore(terms: List<String>, text: String): Int {
-        if (terms.isEmpty()) return 0
-        val body = normalize(text)
-        return terms.count { body.contains(it) }
-    }
+    private fun overlapScore(terms: List<String>, text: String): Int = OrionReasoningCore.score(terms, text)
 
     private fun keywords(value: String): List<String> {
         val stop = setOf("alors","avec","avez","avoir","bonjour","comment","dans","depuis","des","elle","elles","est","faire","fait","fais","fois","ici","leur","leurs","mais","mes","moi","mon","nous","notre","pour","pourquoi","quand","que","quel","quelle","quelles","quels","qui","quoi","sais","sans","son","sont","sous","sur","tes","toi","ton","tous","tout","toute","toutes","une","vous","votre","vos","etre","cette","cela","ceci","peux","peut","peuvent","explique","expliquez","donne","donner","dis","dit","parle","parler","presente")
