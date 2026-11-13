@@ -1,5 +1,5 @@
 name: ORION ULTIMATE — Android APK
-# 0.9.40: commandes en attente exécutées après la rédaction progressive
+# 0.9.42: lecture relançable, interface sans bords blancs, icône et conversation adaptative
 
 on:
   workflow_dispatch:
@@ -136,8 +136,12 @@ jobs:
           test -f android-app/app/src/main/java/com/orion/assistant/OrionReminderReceiver.kt
           grep -q "READ_CALENDAR" android-app/app/src/main/AndroidManifest.xml
           grep -q "OrionAgendaTasks.open" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
-          grep -q "versionCode = 75" android-app/app/build.gradle.kts
-          grep -q 'versionName = "0.9.41-agenda-reminders"' android-app/app/build.gradle.kts
+          test -f android-app/app/src/main/res/drawable/ic_orion_launcher.xml
+          grep -q "android:icon=\"@drawable/ic_orion_launcher\"" android-app/app/src/main/AndroidManifest.xml
+          grep -q "toggleSpeechPlayback" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
+          grep -q "conversationStyleContext" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
+          grep -q "versionCode = 76" android-app/app/build.gradle.kts
+          grep -q 'versionName = "0.9.42-conversation-ui"' android-app/app/build.gradle.kts
 
       - name: Compile debug APK
         run: gradle --no-daemon --stacktrace :android-app:app:testDebugUnitTest :android-app:app:assembleDebug
@@ -154,7 +158,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-ULTIMATE-0.9.41-AGENDA-REMINDERS-APK
+          name: ORION-ULTIMATE-0.9.42-CONVERSATION-UI-APK
           path: android-app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
