@@ -53,7 +53,7 @@ class OrionAnswerEngine {
         if (localDocs.isNotEmpty()) {
             sections += "BIBLIOTHÈQUE LOCALE\n" +
                 localDocs.joinToString("\n\n") { (passage, _) ->
-                    "• ${OrionReasoningCore.selectEvidence(passage.text, terms, maxChars = 720)}\nSource locale : ${passage.source}"
+                    "• ${renderLocalPassage(passage.text, terms)}\nSource locale : ${passage.source}"
                 }
         }
         if (web.isNotEmpty()) {
@@ -80,6 +80,22 @@ class OrionAnswerEngine {
         val caution = if (web.isNotEmpty()) "\n\nCes extraits sont des informations récupérées et classées, pas une vérification indépendante de chaque affirmation. Consulte les sources pour contrôler le contexte." else ""
         val reasoningNote = "Analyse de la demande : ${OrionReasoningCore.intentLabel(plan.intent)}."
         return Answer(reasoningNote + "\n" + intro + "\n\n" + sections.joinToString("\n\n") + caution, localMemory.size + localDocs.size, web.size)
+    }
+
+    /**
+     * Les entrées FAQ sont stockées sous la forme Q/R. N'affiche que la réponse
+     * lorsqu'une entrée structurée a été retrouvée, sans perdre sa source.
+     */
+    private fun renderLocalPassage(text: String, terms: List<String>): String {
+        val faq = Regex("(?is)^Q\\s*:\\s*(.*?)\\s+R\\s*:\\s*(.*)$")
+            .matchEntire(text.trim())
+        if (faq != null) {
+            val answer = faq.groupValues[2].trim()
+            if (answer.isNotBlank()) {
+                return OrionReasoningCore.selectEvidence(answer, terms, maxChars = 720)
+            }
+        }
+        return OrionReasoningCore.selectEvidence(text, terms, maxChars = 720)
     }
 
     private fun searchPublicSources(query: String, terms: List<String>): List<WebSource> {
