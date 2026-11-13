@@ -44,6 +44,13 @@ class OrionReasoningCoreTest {
     }
 
     @Test
+    fun matchesFrenchInflectionsWithoutBroadPrefixCollisions() {
+        assertTrue(OrionReasoningCore.score(listOf("planete"), "Les planètes sont étudiées.") >= 2)
+        assertTrue(OrionReasoningCore.score(listOf("orbite"), "Les orbites sont elliptiques.") >= 2)
+        assertEquals(0, OrionReasoningCore.score(listOf("organisation"), "Le système organique est complexe."))
+    }
+
+    @Test
     fun extractsRelevantSentencesFromLongPassage() {
         val text = "Les océans couvrent une grande partie de la surface terrestre et influencent le climat mondial. " +
             "Une planète peut suivre une orbite elliptique autour de son étoile selon les lois de la gravitation. " +
