@@ -1,5 +1,5 @@
 name: ORION ULTIMATE — Android APK
-# 0.9.35: FAQ hors ligne, indexation par entrée et recherche améliorée
+# 0.9.36: préremplissage optimisé, recherche locale prioritaire et autodiagnostic sans LLM
 
 on:
   workflow_dispatch:
@@ -80,10 +80,12 @@ jobs:
           grep -q "AURORA" android-app/app/src/main/java/com/orion/assistant/OrionDashboardView.kt
           grep -q "nativeLastGenerationDiagnostic" android-app/app/src/main/cpp/native-lib.cpp
           grep -q "llama_sampler_init_top_p" android-app/app/src/main/cpp/native-lib.cpp
-          grep -q "cp.n_batch=384; cp.n_ubatch=32;" android-app/app/src/main/cpp/native-lib.cpp
-          grep -q "cp.n_threads=3; cp.n_threads_batch=3;" android-app/app/src/main/cpp/native-lib.cpp
+          grep -q "cp.n_batch=256; cp.n_ubatch=128;" android-app/app/src/main/cpp/native-lib.cpp
+          grep -q "cp.n_threads=3; cp.n_threads_batch=4;" android-app/app/src/main/cpp/native-lib.cpp
           grep -q "OrionNeuralEngine.shared" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           grep -q "selfTest(activeModel)" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
+          grep -q "isOrionSelfDiagnosticRequest" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
+          grep -q "coreAnswer.usedLocal > 0" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           grep -q "fun selfTest(model: File)" android-app/app/src/main/java/com/orion/assistant/core/OrionNeuralEngine.kt
           test -f android-app/app/src/main/java/com/orion/assistant/core/GgufModelStore.kt
           test -f android-app/app/src/main/cpp/CMakeLists.txt
@@ -130,8 +132,8 @@ jobs:
           grep -q "CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_passages USING fts4" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q "indexReady" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q "orion_documents" android-app/app/src/main/java/com/orion/assistant/core/LocalChatTemplate.kt
-          grep -q "versionCode = 69" android-app/app/build.gradle.kts
-          grep -q 'versionName = "0.9.35-offline-knowledge"' android-app/app/build.gradle.kts
+          grep -q "versionCode = 70" android-app/app/build.gradle.kts
+          grep -q 'versionName = "0.9.36-local-engine-recovery"' android-app/app/build.gradle.kts
 
       - name: Compile debug APK
         run: gradle --no-daemon --stacktrace :android-app:app:testDebugUnitTest :android-app:app:assembleDebug
@@ -148,7 +150,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-ULTIMATE-0.9.35-OFFLINE-KNOWLEDGE-APK
+          name: ORION-ULTIMATE-0.9.36-LOCAL-ENGINE-RECOVERY-APK
           path: android-app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
