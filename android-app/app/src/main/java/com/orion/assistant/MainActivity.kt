@@ -99,6 +99,7 @@ class MainActivity : FragmentActivity() {
     private var speechUtteranceSequence = 0L
     private var requestInProgress = false
     private var isWritingResponse = false
+    private var queuedBubbleAlreadyShown = false
     private val queuedCommands = java.util.ArrayDeque<String>()
     private var ownerAuthenticatedUntil = 0L
     private var pendingOwnerAction: (() -> Unit)? = null
@@ -1469,6 +1470,7 @@ class MainActivity : FragmentActivity() {
         if (isWritingResponse || requestInProgress || queuedCommands.isEmpty()) return
         val next = queuedCommands.removeFirst()
         input.setText(next)
+        queuedBubbleAlreadyShown = true
         sendMessage()
     }
 
@@ -1530,7 +1532,7 @@ class MainActivity : FragmentActivity() {
             .hideSoftInputFromWindow(input.windowToken, 0)
         if (conversationDialog == null) showConversationDialog(false)
         hideThinkingIndicator()
-        addBubble("VOUS", message)
+        if (queuedBubbleAlreadyShown) queuedBubbleAlreadyShown = false else addBubble("VOUS", message)
         showThinkingIndicator()
         appendHistory(OrionAiClient.Turn("user", message))
         saveHistory()
