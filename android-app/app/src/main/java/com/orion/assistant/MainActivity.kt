@@ -2489,11 +2489,14 @@ class MainActivity : Activity() {
     private fun loadHistory() {
         synchronized(historyLock) {
             history.clear()
+            if (!isOwnerAuthenticated()) return
             history.addAll(ConversationStore.load(this))
         }
     }
 
     private fun saveHistory() {
+        // Une session non authentifiée reste générique et ne peut ni lire ni écraser l'historique privé.
+        if (!isOwnerAuthenticated()) return
         if (!ConversationStore.save(this, historySnapshot())) {
             dispatchUi {
                 Toast.makeText(this, "Impossible de sécuriser l'historique sur cet appareil.", Toast.LENGTH_LONG).show()
@@ -2827,7 +2830,7 @@ class MainActivity : Activity() {
             data?.data?.let { importKnowledge(it) }
             return
         }
-        if(requestCode==REQUEST_OWNER_AUTH) { if(resultCode==RESULT_OK) { ownerAuthenticatedUntil=System.currentTimeMillis()+300000L; val action=pendingOwnerAction; pendingOwnerAction=null; action?.invoke() } else { pendingOwnerAction=null; Toast.makeText(this,"Accès propriétaire refusé. Informations verrouillées.",Toast.LENGTH_LONG).show() }; return }
+        if(requestCode==REQUEST_OWNER_AUTH) { if(resultCode==RESULT_OK) { ownerAuthenticatedUntil=System.currentTimeMillis()+300000L; loadHistory(); val action=pendingOwnerAction; pendingOwnerAction=null; action?.invoke() } else { pendingOwnerAction=null; Toast.makeText(this,"Accès propriétaire refusé. Informations verrouillées.",Toast.LENGTH_LONG).show() }; return }
         if(requestCode==REQUEST_OWNER_PORTRAIT) { if(resultCode==RESULT_OK) { val bitmap=data?.extras?.get("data") as? android.graphics.Bitmap; if(bitmap!=null) saveOwnerPortrait(bitmap) else Toast.makeText(this,"Aucun portrait exploitable reçu.",Toast.LENGTH_LONG).show() }; return }
         if (requestCode == REQUEST_VOICE_INPUT && resultCode == RESULT_OK) {
             val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
