@@ -31,6 +31,7 @@ import com.orion.assistant.core.GgufModelStore
 import com.orion.assistant.core.OrionNeuralEngine
 import com.orion.assistant.core.LocalChatTemplate
 import com.orion.assistant.core.OrionAnswerEngine
+import com.orion.assistant.core.OrionReasoningCore
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
@@ -1562,8 +1563,11 @@ class MainActivity : Activity() {
                     dispatchUi { status.text = "●  CHARGEMENT DU MODÈLE ORION…" }
                     ensureLocalModelLoaded(modelFile, engine)
                     dispatchUi { status.text = "●  GÉNÉRATION DE LA RÉPONSE…" }
+                    val queryPlan = OrionReasoningCore.plan(message)
                     val localContext = buildString {
-                        append("Profil : ").append(userProfile.contextForAssistant().take(180))
+                        append("Type de demande : ").append(OrionReasoningCore.intentLabel(queryPlan.intent))
+                        if (queryPlan.focus.isNotBlank()) append(" | Sujet : ").append(queryPlan.focus.take(80))
+                        append(" | Profil : ").append(userProfile.contextForAssistant().take(180))
                         append(" | État : ").append(OrionSelfModel.snapshot(this@MainActivity).take(80))
                         append(" | Gouvernance : ").append(OrionGovernanceCore.snapshot(this@MainActivity).take(80))
                     }
