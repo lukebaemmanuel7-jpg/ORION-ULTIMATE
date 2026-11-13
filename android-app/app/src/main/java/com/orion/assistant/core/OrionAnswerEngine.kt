@@ -81,8 +81,12 @@ class OrionAnswerEngine {
     private fun searchPublicSources(query: String, terms: List<String>): List<WebSource> {
         val found = mutableListOf<WebSource>()
         runCatching { searchWikipedia(query, "fr") }.getOrDefault(emptyList()).forEach { found += it }
-        if (found.isEmpty()) runCatching { searchWikipedia(query, "en") }.getOrDefault(emptyList()).forEach { found += it }
-        runCatching { searchDuckDuckGo(query) }.getOrDefault(emptyList()).forEach { found += it }
+        if (found.isEmpty()) {
+            runCatching { searchWikipedia(query, "en") }.getOrDefault(emptyList()).forEach { found += it }
+        }
+        if (found.isEmpty()) {
+            runCatching { searchDuckDuckGo(query) }.getOrDefault(emptyList()).forEach { found += it }
+        }
         return found.distinctBy { it.url }
             .map { it.copy(score = overlapScore(terms, it.title + " " + it.excerpt)) }
             .filter { it.score > 0 }
@@ -99,7 +103,7 @@ class OrionAnswerEngine {
             val title = item.optString("title").trim()
             if (title.isBlank()) continue
             val snippet = stripHtml(item.optString("snippet"))
-            val full = if (i < 2) runCatching { fetchWikipediaExtract(language, title) }.getOrDefault("") else ""
+            val full = if (i == 0) runCatching { fetchWikipediaExtract(language, title) }.getOrDefault("") else ""
             results += WebSource(title, full.ifBlank { snippet }, "https://${language}.wikipedia.org/wiki/${encode(title.replace(' ', '_'))}", 0)
         }
         return results
@@ -138,8 +142,8 @@ class OrionAnswerEngine {
     private fun getJson(url: URL): JSONObject {
         val connection = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 4_500
-            readTimeout = 5_000
+            connectTimeout = 3_500
+            readTimeout = 4_000
             setRequestProperty("Accept", "application/json")
             setRequestProperty("User-Agent", "ORION-Ultimate-Android/0.9.34")
             instanceFollowRedirects = true
