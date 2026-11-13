@@ -149,7 +149,7 @@ class OrionAnswerEngine {
             connectTimeout = 3_500
             readTimeout = 4_000
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "ORION-Ultimate-Android/0.9.34")
+            setRequestProperty("User-Agent", "ORION-Ultimate-Android/0.9.35")
             instanceFollowRedirects = true
         }
         try {
