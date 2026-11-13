@@ -1506,28 +1506,6 @@ class MainActivity : Activity() {
                     }
                     return@execute
                 }
-                // ORION CORE autonome : mémoire locale, documents, puis sources web publiques.
-                if (prefs.getBoolean("orion_autonomous_engine_enabled", true)) {
-                    val memories = if (memoryPolicy.isEnabled()) personalMemory.search(message, 6) else emptyList()
-                    val passages = knowledgeBase.retrieve(message, 5)
-                    val connectivity = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-                    val activeNetwork = connectivity.activeNetwork
-                    val capabilities = activeNetwork?.let { connectivity.getNetworkCapabilities(it) }
-                    val internetAvailable = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
-                        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-                    dispatchUi { status.text = "●  ORION CORE • MÉMOIRE / DOCUMENTS / RECHERCHE" }
-                    val result = OrionAnswerEngine().answer(message, memories, passages, internetAvailable)
-                    appendHistory(OrionAiClient.Turn("assistant", result.text))
-                    saveHistory()
-                    dispatchUi {
-                        hideThinkingIndicator()
-                        addBubbleProgressively("ORION • CORE AUTONOME", result.text)
-                        speakIfEnabled(result.text)
-                        status.text = "●  ORION CORE ACTIF • ${result.usedLocal} LOCAL / ${result.usedWeb} WEB"
-                        status.setTextColor(Color.rgb(112, 220, 190))
-                    }
-                    return@execute
-                }
                 val localModeRequested = prefs.getString("ai_mode", "LOCAL") == "LOCAL"
                 // Le mode choisi est strict : ONLINE ne bascule jamais silencieusement vers GGUF.
                 // Une clé absente doit produire un diagnostic API clair, pas appeler le moteur local.
@@ -1547,8 +1525,40 @@ class MainActivity : Activity() {
                             return@execute
                         }
                     }
-                    val modelFile = ggufStore.activeFile() ?: throw IllegalStateException("Aucun modèle local n'est installé. Ouvre PARAMÈTRES > MOTEUR IA LOCAL et choisis « Télécharger le modèle recommandé » (environ 491 Mo).")
+                    val modelFile = ggufStore.activeFile()
+                    if (modelFile == null) {
+                        if (!prefs.getBoolean("orion_autonomous_engine_enabled", true)) {
+                            throw IllegalStateException("Aucun modèle local n'est installé. Ouvre PARAMÈTRES > MOTEUR IA LOCAL et choisis « Télécharger le modèle recommandé » (environ 491 Mo).")
+                        }
+                        val memories = if (memoryPolicy.isEnabled()) personalMemory.search(message, 6) else emptyList()
+                        val passages = knowledgeBase.retrieve(message, 5)
+                        val connectivity = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                        val activeNetwork = connectivity.activeNetwork
+                        val capabilities = activeNetwork?.let { connectivity.getNetworkCapabilities(it) }
+                        val internetAvailable = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+                            capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                        val fallback = OrionAnswerEngine().answer(message, memories, passages, internetAvailable)
+                        val fallbackText = fallback.text + "\n\nLe modèle neuronal local n'est pas installé : ORION utilise son moteur de recherche et de mémoire en secours."
+                        appendHistory(OrionAiClient.Turn("assistant", fallbackText))
+                        saveHistory()
+                        dispatchUi {
+                            hideThinkingIndicator()
+                            addBubbleProgressively("ORION • MODE SECOURS", fallbackText)
+                            speakIfEnabled(fallbackText)
+                            status.text = "●  ORION CORE • SECOURS SANS MODÈLE"
+                            status.setTextColor(Color.rgb(112, 220, 190))
+                        }
+                        return@execute
+                    }
                     val engine = OrionNeuralEngine.shared
+                    val connectivity = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                    val activeNetwork = connectivity.activeNetwork
+                    val capabilities = activeNetwork?.let { connectivity.getNetworkCapabilities(it) }
+                    val internetAvailable = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+                        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                    // Recherche augmentée : seules les questions non personnelles peuvent être envoyées aux sources publiques.
+                    val research = OrionAnswerEngine().answer(message, emptyList(), emptyList(), internetAvailable)
+                    val researchContext = if (research.usedWeb > 0) research.text.take(900) else ""
                     dispatchUi { status.text = "●  CHARGEMENT DU MODÈLE ORION…" }
                     ensureLocalModelLoaded(modelFile, engine)
                     dispatchUi { status.text = "●  GÉNÉRATION DE LA RÉPONSE…" }
@@ -1557,7 +1567,7 @@ class MainActivity : Activity() {
                         append(" | État : ").append(OrionSelfModel.snapshot(this@MainActivity).take(80))
                         append(" | Gouvernance : ").append(OrionGovernanceCore.snapshot(this@MainActivity).take(80))
                     }
-                    val localPrompt = buildLocalPrompt(localContext)
+                    val localPrompt = buildLocalPrompt(localContext, researchContext)
                     val generatedAnswer = engine.generate(modelFile, localPrompt, 96)
                     val actionMessage = OrionActionExecutor(this)
                         .executeIfRequested(localSettingsAction(message), message)
@@ -1645,13 +1655,16 @@ class MainActivity : Activity() {
      * La question actuelle est ajoutée en dernier et n'est jamais sacrifiée au profit
      * d'anciens échanges ou de souvenirs.
      */
-    private fun buildLocalPrompt(selfContext: String): String {
+    private fun buildLocalPrompt(selfContext: String, supplementalContext: String = ""): String {
         val turns = historySnapshot()
         val question = turns.lastOrNull { it.role == "user" }?.content.orEmpty()
         val memories = if (memoryPolicy.isEnabled()) personalMemory.search(question, 4) else emptyList()
-        val references = knowledgeBase.retrieve(question, 3).joinToString("\n\n") {
-            "[Source : " + it.source + "]\n" + it.text
+        val localReferences = knowledgeBase.retrieve(question, 3).joinToString("\n\n") {
+            "[Source locale : " + it.source + "]\n" + it.text
         }
+        val references = listOf(localReferences, supplementalContext.trim())
+            .filter { it.isNotBlank() }
+            .joinToString("\n\n")
         return LocalChatTemplate.build(turns, memories, references, selfContext)
     }
 
@@ -2012,12 +2025,12 @@ class MainActivity : Activity() {
         box.addView(provider)
         box.addView(text("Gemini utilise directement son API officielle HTTPS. Pour Gemini, le champ adresse n'est pas utilisé. L'API compatible OpenAI conserve son adresse personnalisée.", 10f, Color.LTGRAY))
         val autonomousToggle = CheckBox(this).apply {
-            text = "Moteur autonome ORION (sans Gemini ni GGUF)"
+            text = "Moteur de secours ORION (sans modèle neuronal)"
             setTextColor(Color.WHITE)
             isChecked = prefs.getBoolean("orion_autonomous_engine_enabled", true)
         }
         box.addView(autonomousToggle)
-        box.addView(text("ORION CORE consulte d'abord la mémoire et les documents locaux, puis Wikipédia et DuckDuckGo si nécessaire. Les questions personnelles restent sur l'appareil. Ce moteur extrait et classe les sources ; il ne remplace pas encore un modèle génératif pour le raisonnement libre.", 10f, Color.LTGRAY))
+        box.addView(text("ORION utilise d'abord le modèle neuronal sélectionné. Si aucun modèle local n'est installé, ce moteur de secours consulte la mémoire et les documents locaux, puis des sources publiques. Les questions personnelles restent sur l'appareil. Il extrait et classe les sources, sans remplacer un modèle génératif.", 10f, Color.LTGRAY))
         val voiceToggle = CheckBox(this).apply {
             text = "Lire les réponses à voix haute"
             setTextColor(Color.WHITE)
