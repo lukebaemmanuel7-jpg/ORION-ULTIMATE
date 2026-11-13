@@ -1137,26 +1137,7 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun showTasks() {
-        val tasks = prefs.getStringSet("orion_tasks", emptySet()).orEmpty().toList().sorted()
-        if (tasks.isEmpty()) {
-            AlertDialog.Builder(this, R.style.OrionDialogTheme).setTitle("TÂCHES ET RAPPELS")
-                .setMessage("Aucune tâche enregistrée pour le moment.")
-                .setPositiveButton("CRÉER") { _, _ -> showCreateTask() }
-                .setNegativeButton("FERMER", null).show()
-            return
-        }
-        val labels = tasks.map { it.substringAfter("|", it) }.toTypedArray()
-        AlertDialog.Builder(this, R.style.OrionDialogTheme).setTitle("TÂCHES ET RAPPELS")
-            .setItems(labels) { _, which ->
-                val selected = tasks[which]
-                AlertDialog.Builder(this, R.style.OrionDialogTheme).setTitle("TÂCHE")
-                    .setMessage(selected.substringAfter("|", selected))
-                    .setPositiveButton("SUPPRIMER") { _, _ ->
-                        prefs.edit().putStringSet("orion_tasks", tasks.filterNot { it == selected }.toSet()).apply()
-                        showTasks()
-                    }.setNegativeButton("FERMER", null).show()
-            }.setNeutralButton("NOUVELLE TÂCHE") { _, _ -> showCreateTask() }
-            .setNegativeButton("FERMER", null).show()
+        OrionAgendaTasks.open(this)
     }
 
     private fun showAbout() {
@@ -2875,6 +2856,9 @@ class MainActivity : FragmentActivity() {
                     prefs.edit().putBoolean("orion_continuous_mic_enabled", false).apply()
                     Toast.makeText(this, "Autorisation du microphone refusée. Le mode micro continu reste désactivé.", Toast.LENGTH_LONG).show()
                 }
+            }
+            OrionAgendaTasks.REQUEST_CALENDAR -> {
+                OrionAgendaTasks.onPermissionResult(this, grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
             }
             REQUEST_POST_NOTIFICATIONS -> {
                 val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
