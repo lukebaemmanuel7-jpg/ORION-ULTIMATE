@@ -259,7 +259,7 @@ object OrionAgendaTasks {
         for (stage in 0..1) {
             val intent = Intent(context, OrionReminderReceiver::class.java).apply {
                 action = if (stage == 0) OrionReminderReceiver.ACTION_REMIND else OrionReminderReceiver.ACTION_ESCALATE
-                data = Uri.parse("orion://task/${Uri.encode(id)}?stage=$stage")
+                data = if (stage == 0) Uri.parse("orion://task/${Uri.encode(id)}") else Uri.parse("orion://task/${Uri.encode(id)}?stage=1")
             }
             val pending = android.app.PendingIntent.getBroadcast(
                 context, id.hashCode() + stage, intent,
