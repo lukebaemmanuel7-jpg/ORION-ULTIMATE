@@ -356,5 +356,50 @@ class OrionDashboardView(
         canvas.drawCircle(cx, cy, r * .89f, p)
         p.shader = null
         p.style = Paint.Style.FILL
+        drawCosmicCore(canvas, cx, cy, r, t)
+    }
+
+    /** Réacteur central ORION : cœur lumineux, couronnes et satellites animés. */
+    private fun drawCosmicCore(canvas: Canvas, cx: Float, cy: Float, r: Float, t: Float) {
+        val pulse = .88f + .12f * sin((t * 1.35f).toDouble()).toFloat()
+        val coreR = r * .145f * pulse
+        p.style = Paint.Style.FILL
+        p.shader = RadialGradient(cx, cy, r * .34f,
+            intArrayOf(0xA8DDFBFF.toInt(), 0x6653C9FF, 0x283E9DFF, 0x00000000),
+            floatArrayOf(0f, .24f, .62f, 1f), Shader.TileMode.CLAMP)
+        canvas.drawCircle(cx, cy, r * .34f, p)
+        p.shader = null
+        for (i in 0..2) {
+            canvas.save()
+            canvas.rotate((t * (if (i % 2 == 0) 17f else -13f) + i * 58f) % 360f, cx, cy)
+            val oval = RectF(cx - r * (.205f + i * .035f), cy - r * (.085f + i * .012f),
+                cx + r * (.205f + i * .035f), cy + r * (.085f + i * .012f))
+            p.style = Paint.Style.STROKE
+            p.strokeCap = Paint.Cap.ROUND
+            p.strokeWidth = r * (.010f + i * .002f)
+            p.color = when (i) { 0 -> 0xCCBDF6FF.toInt(); 1 -> 0xAA54D9FF.toInt(); else -> 0x887C9BFF.toInt() }
+            p.alpha = 170 - i * 28
+            canvas.drawArc(oval, 18f + i * 71f, 248f - i * 22f, false, p)
+            canvas.restore()
+        }
+        p.style = Paint.Style.FILL
+        p.shader = RadialGradient(cx - coreR * .32f, cy - coreR * .38f, coreR * 1.45f,
+            intArrayOf(0xFFFFFFFF.toInt(), 0xFFDDF8FF.toInt(), 0xFF62D5FF.toInt(), 0xFF176DAF.toInt()),
+            null, Shader.TileMode.CLAMP)
+        canvas.drawCircle(cx, cy, coreR, p)
+        p.shader = null
+        for (i in 0 until 4) {
+            val a = t * (.72f + i * .09f) + i * (Math.PI / 2.0)
+            val orbit = r * (.245f + (i % 2) * .035f)
+            val sx = cx + cos(a).toFloat() * orbit
+            val sy = cy + sin(a).toFloat() * orbit * .43f
+            p.color = if (i % 2 == 0) 0xFFE5FAFF.toInt() else 0xFF68D9FF.toInt()
+            p.alpha = (190 + 55 * sin((t * 1.7f + i).toDouble()).toFloat()).toInt().coerceIn(120, 255)
+            canvas.drawCircle(sx, sy, r * .012f, p)
+            p.alpha = 75
+            canvas.drawCircle(sx, sy, r * .035f, p)
+        }
+        p.alpha = 255
+        p.style = Paint.Style.FILL
     }
 }
