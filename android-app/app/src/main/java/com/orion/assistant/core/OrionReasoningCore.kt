@@ -27,7 +27,7 @@ internal object OrionReasoningCore {
             hasAny(q, "pourquoi", "cause", "origine", "raison") -> Intent.CAUSE
             hasAny(q, "explique", "expliquer", "fonctionne", "fonctionnement", "developpe") -> Intent.EXPLANATION
             hasAny(q, "definition", "definis", "signifie", "c est quoi", "qu est ce que") -> Intent.DEFINITION
-            hasAny(q, "mon ", "ma ", "mes ", "moi ", "je ", "j ", "souviens", "memoire personnelle") -> Intent.PERSONAL
+            Regex("\\b(mon|ma|mes|moi|je|nous|notre|nos|souviens)\\b").containsMatchIn(q) || q.contains("memoire personnelle") -> Intent.PERSONAL
             else -> Intent.FACTUAL
         }
         return QueryPlan(intent, terms, terms.joinToString(" "), intent in setOf(Intent.COMPARISON, Intent.STEPS, Intent.SUMMARY, Intent.EXPLANATION))
