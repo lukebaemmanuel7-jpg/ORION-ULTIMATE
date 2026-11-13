@@ -337,7 +337,7 @@ class LocalKnowledgeBase(private val context: Context) {
     }
 
     private fun indexText(insert: android.database.sqlite.SQLiteStatement, source: String, raw: String) {
-        val separator = Regex("\\n\\s*\\n")
+        // Les entrées FAQ « Q : ... R : ... » sont chacune indexées séparément, même si le fichier ne contient pas de ligne vide entre elles.\n        val separator = Regex("(?m)\\n\\s*\\n|(?=^Q\\s*:)")
         var start = 0
         fun addParagraph(endExclusive: Int) {
             val paragraph = raw.substring(start, endExclusive).trim()
