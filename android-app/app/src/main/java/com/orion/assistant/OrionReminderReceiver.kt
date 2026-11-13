@@ -74,7 +74,7 @@ class OrionReminderReceiver : BroadcastReceiver() {
             .setStyle(Notification.BigTextStyle().bigText(if (escalation) "Tu n'as pas encore confirmé : $title" else "C'est le moment prévu pour : $title"))
             .setContentIntent(open)
             .setAutoCancel(false)
-            .setOngoing(!escalation)
+            .setOngoing(true)
             .addAction(Notification.Action.Builder(null, "J'AI VU", ack).build())
             .addAction(Notification.Action.Builder(null, "RAPPEL +5 MIN", snooze).build())
             .setCategory(Notification.CATEGORY_ALARM)
