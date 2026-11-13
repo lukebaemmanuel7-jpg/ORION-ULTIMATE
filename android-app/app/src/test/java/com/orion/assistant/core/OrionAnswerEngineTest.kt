@@ -36,7 +36,6 @@ class OrionAnswerEngineTest {
         assertEquals(0, answer.usedWeb)
         assertTrue(answer.text.contains("mémoire locale"))
     }
-}
 
     @Test
     fun basicFaqAnswersApiDefinitionFromLocalKnowledge() {
