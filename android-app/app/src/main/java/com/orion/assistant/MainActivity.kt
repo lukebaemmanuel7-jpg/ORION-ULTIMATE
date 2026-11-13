@@ -1538,10 +1538,10 @@ class MainActivity : FragmentActivity() {
         val readAloud = speakWhileWriting && prefs.getBoolean("voice_read_aloud",true)
         speechPausedByUser = false
         speechManualReplay = false
-        if (readAloud && speechReady) {
-            applyVoicePreferences()
+        if (readAloud) {
             speechPlaybackActive = true
             updateSpeechPlaybackButton()
+            if (speechReady) applyVoicePreferences()
         }
         val ticker=object:Runnable { override fun run() {
             if(stopped || !card.isAttachedToWindow) return
@@ -2747,12 +2747,14 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun updateSpeechPlaybackButton() {
+        val active = speechPlaybackActive || speech?.isSpeaking == true ||
+            (isWritingResponse && prefs.getBoolean("voice_read_aloud", true) && !speechPausedByUser && !speechManualReplay)
         stopSpeechButton?.apply {
-            text = if (speechPlaybackActive || speech?.isSpeaking == true) "■ STOP" else "▶ LIRE"
-            background = if (speechPlaybackActive || speech?.isSpeaking == true)
+            text = if (active) "■ STOP" else "▶ LIRE"
+            background = if (active)
                 panel(Color.rgb(115, 35, 45), Color.rgb(255, 115, 125))
             else panel(Color.rgb(8, 72, 93), cyan)
-            contentDescription = if (speechPlaybackActive || speech?.isSpeaking == true)
+            contentDescription = if (active)
                 "Arrêter la lecture vocale" else "Relancer la lecture du dernier message ORION"
         }
     }
