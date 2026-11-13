@@ -1633,6 +1633,20 @@ class MainActivity : FragmentActivity() {
                 // Le mode choisi est strict : ONLINE ne bascule jamais silencieusement vers GGUF.
                 // Une clé absente doit produire un diagnostic API clair, pas appeler le moteur local.
                 if (localModeRequested) {
+                    // Les salutations simples sont traitées immédiatement : un petit GGUF lent
+                    // ne doit jamais bloquer une conversation ordinaire sur un simple bonjour.
+                    if (isSimpleGreeting(message)) {
+                        val greeting = "Bonjour ! ORION est à ton écoute. Que souhaites-tu faire aujourd'hui ?"
+                        appendHistory(OrionAiClient.Turn("assistant", greeting))
+                        saveHistory()
+                        dispatchUi {
+                            hideThinkingIndicator()
+                            addBubbleProgressively("ORION", greeting)
+                            status.text = "●  ORION • CONVERSATION LOCALE"
+                            status.setTextColor(Color.rgb(112, 220, 190))
+                        }
+                        return@execute
+                    }
                     // Les commandes système explicites ne doivent pas attendre le chargement du LLM.
                     val localAction = localSettingsAction(message)
                     if (localAction != null) {
@@ -1812,6 +1826,15 @@ class MainActivity : FragmentActivity() {
      * Actions hors-ligne volontairement limitées aux réglages Android non sensibles.
      * Une formulation impérative explicite est exigée avant d'ouvrir un écran système.
      */
+    private fun isSimpleGreeting(raw: String): Boolean {
+        val normalized = java.text.Normalizer.normalize(raw.trim().lowercase(Locale.FRENCH), java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+            .replace(Regex("[^a-z0-9 ]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        return normalized.matches(Regex("(?:(?:bonjour|bonsoir|salut|coucou|hello|hey)(?: orion)?|orion (?:bonjour|bonsoir|salut|coucou|hello|hey))"))
+    }
+
     private fun localSettingsAction(raw: String): org.json.JSONObject? {
         val command = normalizeMemoryCommand(raw)
         if (!Regex("^(ouvre|ouvrir|lance|lancer|demarre|demarrer)\\b").containsMatchIn(command)) return null
