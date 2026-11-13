@@ -1523,7 +1523,7 @@ class MainActivity : Activity() {
                         hideThinkingIndicator()
                         addBubbleProgressively("ORION • CORE AUTONOME", result.text)
                         speakIfEnabled(result.text)
-                        status.text = "●  ORION CORE ACTIF • §{result.usedLocal} LOCAL / §{result.usedWeb} WEB"
+                        status.text = "●  ORION CORE ACTIF • ${result.usedLocal} LOCAL / ${result.usedWeb} WEB"
                         status.setTextColor(Color.rgb(112, 220, 190))
                     }
                     return@execute

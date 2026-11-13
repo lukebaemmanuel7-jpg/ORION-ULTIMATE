@@ -28,7 +28,7 @@ class OrionAnswerEngine {
         val personal = isPersonalQuestion(normalized)
         val localMemory = memories.mapNotNull { value ->
             val score = overlapScore(terms, value)
-            if (score > 0) value to score else null
+            if (score > 0 && (personal || score >= 2)) value to score else null
         }.sortedByDescending { it.second }.take(4)
         val localDocs = passages.mapNotNull { passage ->
             val score = overlapScore(terms, passage.text + " " + passage.source)
@@ -43,18 +43,18 @@ class OrionAnswerEngine {
         val sections = mutableListOf<String>()
         if (localMemory.isNotEmpty()) {
             sections += "MÉMOIRE PERSONNELLE LOCALE\n" +
-                localMemory.joinToString("\n") { "• §{it.first.take(420)}" }
+                localMemory.joinToString("\n") { "• ${it.first.take(420)}" }
         }
         if (localDocs.isNotEmpty()) {
             sections += "BIBLIOTHÈQUE LOCALE\n" +
                 localDocs.joinToString("\n\n") { (passage, _) ->
-                    "• §{passage.text.take(720)}\nSource locale : §{passage.source}"
+                    "• ${passage.text.take(720)}\nSource locale : ${passage.source}"
                 }
         }
         if (web.isNotEmpty()) {
             sections += "SOURCES PUBLIQUES EN LIGNE\n" +
                 web.joinToString("\n\n") {
-                    "• §{it.title}\n§{it.excerpt.take(900)}\nSource : §{it.url}"
+                    "• ${it.title}\n${it.excerpt.take(900)}\nSource : ${it.url}"
                 }
         }
         if (sections.isEmpty()) {
@@ -89,22 +89,22 @@ class OrionAnswerEngine {
     }
 
     private fun searchWikipedia(query: String, language: String): List<WebSource> {
-        val searchUrl = URL("https://§{language}.wikipedia.org/w/api.php?action=query&list=search&srsearch=§{encode(query.take(180))}&srlimit=5&format=json&utf8=1")
+        val searchUrl = URL("https://${language}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encode(query.take(180))}&srlimit=3&format=json&utf8=1")
         val items = getJson(searchUrl).optJSONObject("query")?.optJSONArray("search") ?: JSONArray()
         val results = mutableListOf<WebSource>()
-        for (i in 0 until minOf(items.length(), 5)) {
+        for (i in 0 until minOf(items.length(), 3)) {
             val item = items.optJSONObject(i) ?: continue
             val title = item.optString("title").trim()
             if (title.isBlank()) continue
             val snippet = stripHtml(item.optString("snippet"))
-            val full = runCatching { fetchWikipediaExtract(language, title) }.getOrDefault("")
-            results += WebSource(title, full.ifBlank { snippet }, "https://§{language}.wikipedia.org/wiki/§{encode(title.replace(' ', '_'))}", 0)
+            val full = if (i < 2) runCatching { fetchWikipediaExtract(language, title) }.getOrDefault("") else ""
+            results += WebSource(title, full.ifBlank { snippet }, "https://${language}.wikipedia.org/wiki/${encode(title.replace(' ', '_'))}", 0)
         }
         return results
     }
 
     private fun fetchWikipediaExtract(language: String, title: String): String {
-        val url = URL("https://§{language}.wikipedia.org/w/api.php?action=query&prop=extracts&exintro=1&explaintext=1&titles=§{encode(title)}&format=json&redirects=1")
+        val url = URL("https://${language}.wikipedia.org/w/api.php?action=query&prop=extracts&exintro=1&explaintext=1&titles=${encode(title)}&format=json&redirects=1")
         val pages = getJson(url).optJSONObject("query")?.optJSONObject("pages") ?: return ""
         val keys = pages.keys()
         if (!keys.hasNext()) return ""
@@ -112,7 +112,7 @@ class OrionAnswerEngine {
     }
 
     private fun searchDuckDuckGo(query: String): List<WebSource> {
-        val url = URL("https://api.duckduckgo.com/?q=§{encode(query.take(180))}&format=json&no_html=1&skip_disambig=1")
+        val url = URL("https://api.duckduckgo.com/?q=${encode(query.take(180))}&format=json&no_html=1&skip_disambig=1")
         val root = getJson(url)
         val results = mutableListOf<WebSource>()
         val abstract = root.optString("AbstractText").trim()
@@ -136,15 +136,15 @@ class OrionAnswerEngine {
     private fun getJson(url: URL): JSONObject {
         val connection = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 7_000
-            readTimeout = 9_000
+            connectTimeout = 4_500
+            readTimeout = 5_000
             setRequestProperty("Accept", "application/json")
             setRequestProperty("User-Agent", "ORION-Ultimate-Android/0.9.33")
             instanceFollowRedirects = true
         }
         try {
             val code = connection.responseCode
-            if (code !in 200..299) throw IllegalStateException("Source web HTTP §{code}")
+            if (code !in 200..299) throw IllegalStateException("Source web HTTP ${code}")
             val bytes = connection.inputStream.use { it.readBytes() }
             require(bytes.size <= 1_500_000) { "Réponse web trop volumineuse." }
             return JSONObject(String(bytes, Charsets.UTF_8))
@@ -165,7 +165,7 @@ class OrionAnswerEngine {
     }
 
     private fun isPersonalQuestion(value: String): Boolean =
-        Regex("\\b(moi|mon|ma|mes|me|souviens|souvenir|memoire personnelle|qu ai je|qu est ce que tu sais de moi|chez moi)\\b").containsMatchIn(value)
+        Regex("\\b(je|j|moi|mon|ma|mes|me|nous|notre|nos|souviens|souvenir|memoire personnelle|qu ai je|qu est ce que tu sais de moi|chez moi)\\b").containsMatchIn(value)
 
     private fun stripHtml(value: String): String = value.replace(Regex("<[^>]*>"), " ")
         .replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&")
