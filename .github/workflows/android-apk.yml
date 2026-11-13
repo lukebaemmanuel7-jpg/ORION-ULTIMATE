@@ -1,5 +1,5 @@
 name: ORION ULTIMATE — Android APK
-# 0.9.37: copie universelle, lecture vocale progressive et protection du profil propriétaire
+# 0.9.38: session propriétaire, historique privé et commandes vocales sécurisées
 
 on:
   workflow_dispatch:
@@ -132,8 +132,8 @@ jobs:
           grep -q "CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_passages USING fts4" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q "indexReady" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q "orion_documents" android-app/app/src/main/java/com/orion/assistant/core/LocalChatTemplate.kt
-          grep -q "versionCode = 71" android-app/app/build.gradle.kts
-          grep -q 'versionName = "0.9.37-live-voice-identity"' android-app/app/build.gradle.kts
+          grep -q "versionCode = 72" android-app/app/build.gradle.kts
+          grep -q 'versionName = "0.9.38-private-session"' android-app/app/build.gradle.kts
 
       - name: Compile debug APK
         run: gradle --no-daemon --stacktrace :android-app:app:testDebugUnitTest :android-app:app:assembleDebug
@@ -150,7 +150,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-ULTIMATE-0.9.37-LIVE-VOICE-IDENTITY-APK
+          name: ORION-ULTIMATE-0.9.38-PRIVATE-SESSION-APK
           path: android-app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
