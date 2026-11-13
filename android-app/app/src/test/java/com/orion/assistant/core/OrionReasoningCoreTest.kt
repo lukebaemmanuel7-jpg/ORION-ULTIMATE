@@ -19,6 +19,13 @@ class OrionReasoningCoreTest {
     }
 
     @Test
+    fun broadPersonalRecallDoesNotKeepConversationalVerbsAsTopics() {
+        val plan = OrionReasoningCore.plan("Que sais-tu de moi ?")
+        assertEquals(OrionReasoningCore.Intent.PERSONAL, plan.intent)
+        assertTrue(plan.terms.isEmpty())
+    }
+
+    @Test
     fun removesFrenchGrammarWordsFromSearchTerms() {
         val terms = OrionReasoningCore.plan("Comment fonctionne le moteur dans la voiture ?").terms
         assertTrue(terms.contains("moteur"))
