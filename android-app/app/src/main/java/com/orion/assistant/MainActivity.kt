@@ -1441,44 +1441,61 @@ class MainActivity : FragmentActivity() {
     /** Trois points animés, alignés à gauche sous le dernier message utilisateur. */
     private fun showThinkingIndicator() {
         if (!::messages.isInitialized || thinkingIndicator?.parent === messages) return
+
+        // Indicateur explicite et bien visible pendant toute l'inférence.
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            setPadding(dp(13), dp(7), dp(13), dp(7))
-            background = panel(cardColor, Color.rgb(24, 100, 160), 16f)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(9), dp(14), dp(9))
+            background = panel(cardColor, cyan, 18f)
+            contentDescription = "ORION réfléchit"
+            elevation = dp(3).toFloat()
         }
+        val label = text("ORION RÉFLÉCHIT", 10f, cyan, true).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            includeFontPadding = false
+            letterSpacing = .08f
+        }
+        row.addView(label, LinearLayout.LayoutParams(-2, dp(22)).apply {
+            setMargins(0, 0, dp(9), 0)
+        })
+
         repeat(3) { index ->
-            val dot = text("●", 11f, cyan, true).apply {
+            val dot = text("●", 10f, Color.WHITE, true).apply {
                 gravity = Gravity.CENTER
                 includeFontPadding = false
+                setShadowLayer(dp(5).toFloat(), 0f, 0f, cyan)
             }
-            row.addView(dot, LinearLayout.LayoutParams(dp(13), dp(20)).apply {
+            row.addView(dot, LinearLayout.LayoutParams(dp(16), dp(24)).apply {
                 setMargins(dp(1), 0, dp(1), 0)
             })
             val bounce = android.animation.ObjectAnimator.ofFloat(
-                dot, View.TRANSLATION_Y, 0f, -dp(5).toFloat(), 0f
+                dot, View.TRANSLATION_Y, 0f, -dp(6).toFloat(), 0f
             ).apply {
-                duration = 560L
-                startDelay = index * 135L
+                duration = 620L
+                startDelay = index * 150L
                 repeatCount = android.animation.ValueAnimator.INFINITE
                 repeatMode = android.animation.ValueAnimator.RESTART
             }
-            val pulse = android.animation.ObjectAnimator.ofFloat(dot, View.ALPHA, .45f, 1f, .45f).apply {
-                duration = 560L
-                startDelay = index * 135L
+            val pulse = android.animation.ObjectAnimator.ofFloat(
+                dot, View.ALPHA, .25f, 1f, .25f
+            ).apply {
+                duration = 620L
+                startDelay = index * 150L
                 repeatCount = android.animation.ValueAnimator.INFINITE
                 repeatMode = android.animation.ValueAnimator.RESTART
             }
             thinkingAnimators += bounce
             thinkingAnimators += pulse
-            bounce.start()
-            pulse.start()
         }
+
         thinkingIndicator = row
         messages.addView(row, LinearLayout.LayoutParams(-2, -2).apply {
             gravity = Gravity.START
-            setMargins(dp(3), dp(1), dp(2), dp(7))
+            setMargins(dp(3), dp(4), dp(2), dp(9))
         })
+        row.bringToFront()
+        thinkingAnimators.forEach { it.start() }
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 
