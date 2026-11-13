@@ -37,3 +37,43 @@ class OrionAnswerEngineTest {
         assertTrue(answer.text.contains("mémoire locale"))
     }
 }
+
+    @Test
+    fun basicFaqAnswersApiDefinitionFromLocalKnowledge() {
+        val faq = LocalKnowledgeBase.Passage(
+            source = "orion_questions_reponses_base_fr.md",
+            text = "Q : Qu'est-ce qu'une API ? R : Une API est une interface définissant comment un logiciel peut demander des services ou échanger des données avec un autre logiciel.",
+            tokens = emptyList()
+        )
+        val answer = OrionAnswerEngine().answer(
+            question = "C'est quoi une API ?",
+            memories = emptyList(),
+            passages = listOf(faq),
+            internetAvailable = false
+        )
+
+        assertEquals(1, answer.usedLocal)
+        assertEquals(0, answer.usedWeb)
+        assertTrue(answer.text.contains("interface définissant"))
+        assertTrue(answer.text.contains("orion_questions_reponses_base_fr.md"))
+    }
+
+    @Test
+    fun basicFaqAnswersEverydayPercentageQuestionFromLocalKnowledge() {
+        val faq = LocalKnowledgeBase.Passage(
+            source = "orion_questions_reponses_base_fr.md",
+            text = "Q : Comment calculer un pourcentage d'une quantité ? R : Multiplier la quantité par le pourcentage, puis diviser par 100. Exemple : 20 % de 50 = 10.",
+            tokens = emptyList()
+        )
+        val answer = OrionAnswerEngine().answer(
+            question = "Comment calculer un pourcentage ?",
+            memories = emptyList(),
+            passages = listOf(faq),
+            internetAvailable = false
+        )
+
+        assertEquals(1, answer.usedLocal)
+        assertEquals(0, answer.usedWeb)
+        assertTrue(answer.text.contains("diviser par 100"))
+    }
+
