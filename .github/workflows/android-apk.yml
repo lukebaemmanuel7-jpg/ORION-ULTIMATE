@@ -1,5 +1,5 @@
 name: ORION ULTIMATE — Android APK
-# 0.9.34: planification de requêtes et classement des preuves
+# 0.9.35: FAQ hors ligne, indexation par entrée et recherche améliorée
 
 on:
   workflow_dispatch:
@@ -128,8 +128,8 @@ jobs:
           grep -q "CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_passages USING fts4" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q "indexReady" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q "orion_documents" android-app/app/src/main/java/com/orion/assistant/core/LocalChatTemplate.kt
-          grep -q "versionCode = 68" android-app/app/build.gradle.kts
-          grep -q 'versionName = "0.9.34-reasoning-core"' android-app/app/build.gradle.kts
+          grep -q "versionCode = 69" android-app/app/build.gradle.kts
+          grep -q 'versionName = "0.9.35-offline-knowledge"' android-app/app/build.gradle.kts
 
       - name: Compile debug APK
         run: gradle --no-daemon --stacktrace :android-app:app:testDebugUnitTest :android-app:app:assembleDebug
@@ -146,7 +146,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-ULTIMATE-0.9.34-REASONING-CORE-APK
+          name: ORION-ULTIMATE-0.9.35-OFFLINE-KNOWLEDGE-APK
           path: android-app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
