@@ -74,7 +74,8 @@ class OrionAnswerEngine {
             else -> "Voici les informations retrouvées dans les sources publiques consultées."
         }
         val caution = if (web.isNotEmpty()) "\n\nCes extraits sont des informations récupérées et classées, pas une vérification indépendante de chaque affirmation. Consulte les sources pour contrôler le contexte." else ""
-        val reasoningNote = "Analyse de la demande : ${OrionReasoningCore.intentLabel(plan.intent)}."\n        return Answer(reasoningNote + "\n" + intro + "\n\n" + sections.joinToString("\n\n") + caution, localMemory.size + localDocs.size, web.size)
+        val reasoningNote = "Analyse de la demande : ${OrionReasoningCore.intentLabel(plan.intent)}."
+        return Answer(reasoningNote + "\n" + intro + "\n\n" + sections.joinToString("\n\n") + caution, localMemory.size + localDocs.size, web.size)
     }
 
     private fun searchPublicSources(query: String, terms: List<String>): List<WebSource> {
@@ -140,7 +141,7 @@ class OrionAnswerEngine {
             connectTimeout = 4_500
             readTimeout = 5_000
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "ORION-Ultimate-Android/0.9.33")
+            setRequestProperty("User-Agent", "ORION-Ultimate-Android/0.9.34")
             instanceFollowRedirects = true
         }
         try {
@@ -155,11 +156,6 @@ class OrionAnswerEngine {
     }
 
     private fun overlapScore(terms: List<String>, text: String): Int = OrionReasoningCore.score(terms, text)
-
-    private fun keywords(value: String): List<String> {
-        val stop = setOf("alors","avec","avez","avoir","bonjour","comment","dans","depuis","des","elle","elles","est","faire","fait","fais","fois","ici","leur","leurs","mais","mes","moi","mon","nous","notre","pour","pourquoi","quand","que","quel","quelle","quelles","quels","qui","quoi","sais","sans","son","sont","sous","sur","tes","toi","ton","tous","tout","toute","toutes","une","vous","votre","vos","etre","cette","cela","ceci","peux","peut","peuvent","explique","expliquez","donne","donner","dis","dit","parle","parler","presente")
-        return normalize(value).split(Regex("\\s+")).filter { it.length >= 3 && it !in stop }.distinct().take(12)
-    }
 
     private fun isPersonalQuestion(value: String): Boolean =
         Regex("\\b(je|j|moi|mon|ma|mes|me|nous|notre|nos|souviens|souvenir|memoire personnelle|qu ai je|qu est ce que tu sais de moi|chez moi)\\b").containsMatchIn(value)
