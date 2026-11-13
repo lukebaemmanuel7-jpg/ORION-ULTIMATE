@@ -1,38 +1,46 @@
 package com.orion.assistant.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OrionReasoningCoreTest {
     @Test
     fun recognizesComparisonAndExplanationIntents() {
-        assertEquals(
-            OrionReasoningCore.Intent.COMPARISON,
-            OrionReasoningCore.plan("Compare les planètes telluriques et gazeuses").intent
-        )
-        assertEquals(
-            OrionReasoningCore.Intent.EXPLANATION,
-            OrionReasoningCore.plan("Explique le fonctionnement du moteur").intent
-        )
+        assertEquals(OrionReasoningCore.Intent.COMPARISON, OrionReasoningCore.plan("Compare les planètes telluriques et gazeuses").intent)
+        assertEquals(OrionReasoningCore.Intent.EXPLANATION, OrionReasoningCore.plan("Explique le fonctionnement du moteur").intent)
     }
 
     @Test
     fun detectsPersonalQuestionsForLocalOnlyHandling() {
-        assertEquals(
-            OrionReasoningCore.Intent.PERSONAL,
-            OrionReasoningCore.plan("Que sais-tu de moi ?").intent
-        )
+        assertEquals(OrionReasoningCore.Intent.PERSONAL, OrionReasoningCore.plan("Que sais-tu de moi ?").intent)
+        assertEquals(OrionReasoningCore.Intent.PERSONAL, OrionReasoningCore.plan("Parle-moi de mes souvenirs").intent)
     }
 
     @Test
-    fun ranksEvidenceByCoverageAndTitleRelevance() {
+    fun removesFrenchGrammarWordsFromSearchTerms() {
+        val terms = OrionReasoningCore.plan("Comment fonctionne le moteur dans la voiture ?").terms
+        assertTrue(terms.contains("moteur"))
+        assertTrue(terms.contains("voiture"))
+        assertFalse(terms.contains("dans"))
+        assertFalse(terms.contains("comment"))
+        assertFalse(terms.contains("la"))
+    }
+
+    @Test
+    fun recognizesStepByStepRequestsWithNaturalFrenchWording() {
+        assertEquals(OrionReasoningCore.Intent.STEPS, OrionReasoningCore.plan("Quelles sont les étapes pour installer ORION ?").intent)
+    }
+
+    @Test
+    fun ranksInflectedFrenchEvidenceAndRelevantTitles() {
         val score = OrionReasoningCore.score(
             listOf("planete", "orbite"),
-            "Une planète suit une orbite elliptique autour de son étoile.",
+            "Les planètes suivent des orbites elliptiques autour de leur étoile.",
             "Mécanique céleste"
         )
-        assertTrue(score >= 8)
+        assertTrue(score >= 6)
     }
 
     @Test
