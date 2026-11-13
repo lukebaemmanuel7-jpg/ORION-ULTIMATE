@@ -1,5 +1,5 @@
 name: ORION ULTIMATE — Android APK
-# 0.9.32: chronométrage détaillé des phases et mémoire appareil
+# 0.9.33: moteur autonome ORION CORE et rotation planétaire
 
 on:
   workflow_dispatch:
@@ -106,6 +106,10 @@ jobs:
           test -f android-app/app/src/main/java/com/orion/assistant/OrionApplication.kt
           grep -q "showPreviousCrash" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           test -f android-app/app/src/main/java/com/orion/assistant/core/WebPageDownloader.kt
+          test -f android-app/app/src/main/java/com/orion/assistant/core/OrionAnswerEngine.kt
+          grep -q "orion_autonomous_engine_enabled" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
+          grep -q "searchWikipedia" android-app/app/src/main/java/com/orion/assistant/core/OrionAnswerEngine.kt
+          grep -q "rotationOffset" android-app/app/src/main/java/com/orion/assistant/OrionDashboardView.kt
           grep -q "saveWebPage" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q "handleIncomingWebShare" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           test -f android-app/app/src/main/java/com/orion/assistant/core/LocalChatTemplate.kt
@@ -120,8 +124,8 @@ jobs:
           grep -q "CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_passages USING fts4" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q "indexReady" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q "orion_documents" android-app/app/src/main/java/com/orion/assistant/core/LocalChatTemplate.kt
-          grep -q "versionCode = 66" android-app/app/build.gradle.kts
-          grep -q 'versionName = "0.9.32-inference-diagnostics"' android-app/app/build.gradle.kts
+          grep -q "versionCode = 67" android-app/app/build.gradle.kts
+          grep -q 'versionName = "0.9.33-orion-core-planet-rotation"' android-app/app/build.gradle.kts
 
       - name: Compile debug APK
         run: gradle --no-daemon --stacktrace :android-app:app:testDebugUnitTest :android-app:app:assembleDebug
@@ -138,7 +142,7 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-ULTIMATE-0.9.32-INFERENCE-DIAGNOSTICS-APK
+          name: ORION-ULTIMATE-0.9.33-ORION-CORE-PLANET-ROTATION-APK
           path: android-app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14

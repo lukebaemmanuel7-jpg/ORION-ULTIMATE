@@ -30,6 +30,7 @@ import android.speech.tts.TextToSpeech
 import com.orion.assistant.core.GgufModelStore
 import com.orion.assistant.core.OrionNeuralEngine
 import com.orion.assistant.core.LocalChatTemplate
+import com.orion.assistant.core.OrionAnswerEngine
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
@@ -1505,6 +1506,28 @@ class MainActivity : Activity() {
                     }
                     return@execute
                 }
+                // ORION CORE autonome : mémoire locale, documents, puis sources web publiques.
+                if (prefs.getBoolean("orion_autonomous_engine_enabled", true)) {
+                    val memories = if (memoryPolicy.isEnabled()) personalMemory.search(message, 6) else emptyList()
+                    val passages = knowledgeBase.retrieve(message, 5)
+                    val connectivity = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                    val activeNetwork = connectivity.activeNetwork
+                    val capabilities = activeNetwork?.let { connectivity.getNetworkCapabilities(it) }
+                    val internetAvailable = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+                        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                    dispatchUi { status.text = "●  ORION CORE • MÉMOIRE / DOCUMENTS / RECHERCHE" }
+                    val result = OrionAnswerEngine().answer(message, memories, passages, internetAvailable)
+                    appendHistory(OrionAiClient.Turn("assistant", result.text))
+                    saveHistory()
+                    dispatchUi {
+                        hideThinkingIndicator()
+                        addBubbleProgressively("ORION • CORE AUTONOME", result.text)
+                        speakIfEnabled(result.text)
+                        status.text = "●  ORION CORE ACTIF • §{result.usedLocal} LOCAL / §{result.usedWeb} WEB"
+                        status.setTextColor(Color.rgb(112, 220, 190))
+                    }
+                    return@execute
+                }
                 val localModeRequested = prefs.getString("ai_mode", "LOCAL") == "LOCAL"
                 // Le mode choisi est strict : ONLINE ne bascule jamais silencieusement vers GGUF.
                 // Une clé absente doit produire un diagnostic API clair, pas appeler le moteur local.
@@ -1988,6 +2011,13 @@ class MainActivity : Activity() {
         }
         box.addView(provider)
         box.addView(text("Gemini utilise directement son API officielle HTTPS. Pour Gemini, le champ adresse n'est pas utilisé. L'API compatible OpenAI conserve son adresse personnalisée.", 10f, Color.LTGRAY))
+        val autonomousToggle = CheckBox(this).apply {
+            text = "Moteur autonome ORION (sans Gemini ni GGUF)"
+            setTextColor(Color.WHITE)
+            isChecked = prefs.getBoolean("orion_autonomous_engine_enabled", true)
+        }
+        box.addView(autonomousToggle)
+        box.addView(text("ORION CORE consulte d'abord la mémoire et les documents locaux, puis Wikipédia et DuckDuckGo si nécessaire. Les questions personnelles restent sur l'appareil. Ce moteur extrait et classe les sources ; il ne remplace pas encore un modèle génératif pour le raisonnement libre.", 10f, Color.LTGRAY))
         val voiceToggle = CheckBox(this).apply {
             text = "Lire les réponses à voix haute"
             setTextColor(Color.WHITE)
@@ -2049,6 +2079,7 @@ class MainActivity : Activity() {
                     .putString("ai_model", selectedModel)
                     .putString("ai_mode", "ONLINE")
                     .remove("ai_key")
+                    .putBoolean("orion_autonomous_engine_enabled", autonomousToggle.isChecked)
                     .putBoolean("voice_read_aloud", voiceToggle.isChecked)
                     .putBoolean("orion_continuous_mic_enabled", continuousMicToggle.isChecked)
                     .apply()

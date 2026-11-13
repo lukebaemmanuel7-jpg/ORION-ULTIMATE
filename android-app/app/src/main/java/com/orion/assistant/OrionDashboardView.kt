@@ -309,13 +309,20 @@ class OrionDashboardView(
             cubicTo(cx+r*.04f,cy-r*.10f,cx-r*.02f,cy+r*.04f,cx-r*.24f,cy+r*.10f)
             cubicTo(cx-r*.36f,cy+r*.31f,cx-r*.60f,cy+r*.22f,cx-r*.70f,cy-r*.15f); close()
         }
-        canvas.drawPath(continentOne,p)
         val continentTwo = Path().apply {
             moveTo(cx+r*.12f,cy-r*.52f); cubicTo(cx+r*.40f,cy-r*.55f,cx+r*.68f,cy-r*.30f,cx+r*.60f,cy-r*.08f)
             cubicTo(cx+r*.46f,cy+r*.04f,cx+r*.56f,cy+r*.27f,cx+r*.30f,cy+r*.44f)
             cubicTo(cx+r*.08f,cy+r*.30f,cx+r*.04f,cy+r*.02f,cx+r*.12f,cy-r*.52f); close()
         }
-        canvas.drawPath(continentTwo,p)
+        // Rotation longitudinale continue : les continents défilent et se raccordent sur la face opposée.
+        val rotationOffset = ((t * .12f * orbitSpeed * r) % (r * 3f)) - r * 1.5f
+        for (offset in listOf(rotationOffset - r * 3f, rotationOffset, rotationOffset + r * 3f)) {
+            canvas.save()
+            canvas.translate(offset, 0f)
+            canvas.drawPath(continentOne, p)
+            canvas.drawPath(continentTwo, p)
+            canvas.restore()
+        }
         p.style = Paint.Style.STROKE
         p.strokeWidth = r * .025f
         p.color = 0x6658D7FF
