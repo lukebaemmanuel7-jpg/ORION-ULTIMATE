@@ -335,7 +335,18 @@ class MainActivity : FragmentActivity() {
             "Excellent travail, Emmanu. Le résultat est à la hauteur de vos efforts. Je recommande de poursuivre dans cette direction.",
             "Très bien, chef. Je reste disponible lorsque vous souhaiterez reprendre nos activités. À bientôt, Emmanu."
         )
-        return greetings[prefs.getInt("orion_greeting_index", 0).coerceIn(greetings.indices)]
+        val chosen = prefs.getInt("orion_greeting_index", -1)
+        if (chosen in greetings.indices) return greetings[chosen]
+        val recentUserText = historySnapshot().lastOrNull { it.role == "user" }?.content.orEmpty()
+            .lowercase(Locale.FRENCH)
+        if (recentUserText.contains("ennui") || recentUserText.contains("ennuie")) {
+            return "Alors, Emmanu, on reprend notre discussion ? J'ai quelques idées pour chasser l'ennui, mais je peux aussi simplement discuter avec toi."
+        }
+        return when (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)) {
+            in 5..11 -> "Bonjour Emmanu. La journée démarre. Tu as quelque chose en tête ou on commence tranquillement par discuter ?"
+            in 12..17 -> "Salut Emmanu. Comment se déroule ta journée ? Je suis prêt pour une mission, une étude ou une conversation tranquille."
+            else -> "Bonsoir Emmanu. On fait le point sur la journée, on avance sur un projet, ou on discute un peu ?"
+        }
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
