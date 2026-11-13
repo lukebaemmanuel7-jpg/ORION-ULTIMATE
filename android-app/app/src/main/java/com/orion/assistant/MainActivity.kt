@@ -304,7 +304,9 @@ class MainActivity : FragmentActivity() {
             text = value
             textSize = size
             setTextColor(color)
-            setTextIsSelectable(true)
+            // Les libellés et contrôles restent tactiles ; la sélection est activée
+            // explicitement uniquement dans les zones de contenu autorisées.
+            setTextIsSelectable(false)
             if (bold) typeface = Typeface.DEFAULT_BOLD
         }
 
@@ -1847,7 +1849,7 @@ class MainActivity : FragmentActivity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 8, 24, 8)
-            addView(text("$modelInfo\nBibliothèque native : $nativeState\nÉtat réel : $engineState\nRAM disponible : ${ramMb} Mo", 13f, Color.LTGRAY))
+            addView(text("$modelInfo\nBibliothèque native : $nativeState\nÉtat réel : $engineState\nRAM disponible : ${ramMb} Mo", 13f, Color.LTGRAY).apply { setTextIsSelectable(true) })
             addView(localToggle)
             addView(downloadButton)
             addView(engineTestButton)
