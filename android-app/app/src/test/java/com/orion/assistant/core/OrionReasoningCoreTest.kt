@@ -59,6 +59,13 @@ class OrionReasoningCoreTest {
     }
 
     @Test
+    fun recognizesNaturalRepairAndPlanningPhrases() {
+        assertEquals(OrionReasoningCore.Intent.TROUBLESHOOTING, OrionReasoningCore.plan("Comment réparer mon téléphone ?").intent)
+        assertEquals(OrionReasoningCore.Intent.TROUBLESHOOTING, OrionReasoningCore.plan("Aide-moi à résoudre ce problème").intent)
+        assertEquals(OrionReasoningCore.Intent.PLANNING, OrionReasoningCore.plan("Fais un programme pour mes révisions").intent)
+    }
+
+    @Test
     fun practicalIntentsAreMarkedForStructuredAnswers() {
         listOf(
             "Mon ordinateur ne démarre pas",
