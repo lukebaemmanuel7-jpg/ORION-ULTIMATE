@@ -36,6 +36,15 @@ class OrionReasoningCoreTest {
     }
 
     @Test
+    fun recognizesShortTechnicalTermsInFrenchQuestions() {
+        assertTrue(OrionReasoningCore.plan("Qu'est-ce que l'IA ?").terms.contains("ia"))
+        assertTrue(OrionReasoningCore.plan("Comment fonctionne une adresse IP ?").terms.contains("ip"))
+        val wifiTerms = OrionReasoningCore.plan("Pourquoi le Wi-Fi ne fonctionne pas ?").terms
+        assertTrue(wifiTerms.contains("wi"))
+        assertTrue(wifiTerms.contains("fi"))
+    }
+
+    @Test
     fun recognizesStepByStepRequestsWithNaturalFrenchWording() {
         assertEquals(OrionReasoningCore.Intent.STEPS, OrionReasoningCore.plan("Quelles sont les étapes pour installer ORION ?").intent)
     }
