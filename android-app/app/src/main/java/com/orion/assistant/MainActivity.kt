@@ -89,6 +89,7 @@ class MainActivity : FragmentActivity() {
     @Volatile private var speechReady = false
     @Volatile private var speechPlaybackActive = false
     @Volatile private var speechPausedByUser = false
+    @Volatile private var speechManualReplay = false
     private var lastSpeechText = ""
     private var continuousSpeechRecognizer: SpeechRecognizer? = null
     private val continuousMicHandler = Handler(Looper.getMainLooper())
@@ -1404,6 +1405,7 @@ class MainActivity : FragmentActivity() {
             voiceConversationMode = false
         }
         dialog.show()
+        updateSpeechPlaybackButton()
         dialog.window?.apply {
             // Hauteur adaptable : Android réduit la fenêtre quand le clavier apparaît.
             // Le transcript (poids 1) se rétracte, tandis que le compositeur reste visible au-dessus du clavier.
@@ -1523,11 +1525,17 @@ class MainActivity : FragmentActivity() {
         messages.addView(card,LinearLayout.LayoutParams(-1,-2).apply { setMargins(0,dp(4),0,dp(4)) })
         val content=body.take(12000); var index=0; var spokenUntil=0; var stopped=false; var firstSpeech=true; var frame=0
         val readAloud = speakWhileWriting && prefs.getBoolean("voice_read_aloud",true)
-        if (readAloud && speechReady) applyVoicePreferences()
+        speechPausedByUser = false
+        speechManualReplay = false
+        if (readAloud && speechReady) {
+            applyVoicePreferences()
+            speechPlaybackActive = true
+            updateSpeechPlaybackButton()
+        }
         val ticker=object:Runnable { override fun run() {
             if(stopped || !card.isAttachedToWindow) return
             index=(index+24).coerceAtMost(content.length); frame++; output.text=content.substring(0,index)
-            if(readAloud) {
+            if(readAloud && !speechPausedByUser && !speechManualReplay) {
                 val visible=content.substring(spokenUntil,index)
                 val boundary=maxOf(visible.lastIndexOf('.'),visible.lastIndexOf('!'),visible.lastIndexOf('?'),visible.lastIndexOf('\n'),visible.lastIndexOf(';'))
                 if(boundary>=0) { val segment=visible.substring(0,boundary+1).trim(); spokenUntil+=boundary+1
@@ -1538,7 +1546,8 @@ class MainActivity : FragmentActivity() {
             if(frame % 3 == 0 || index >= content.length) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
             if(index<content.length) output.postDelayed(this,45L)
             else {
-                if(readAloud) { val tail=content.substring(spokenUntil).trim(); if(tail.isNotBlank()) { val engine=speech; if(speechReady && engine!=null) engine.speak(tail,if(firstSpeech) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD,null,"orion-live-tail-${++speechUtteranceSequence}") else pendingSpeechQueue.addLast(tail) } }
+                if(readAloud && !speechPausedByUser && !speechManualReplay) { val tail=content.substring(spokenUntil).trim(); if(tail.isNotBlank()) { val engine=speech; if(speechReady && engine!=null) engine.speak(tail,if(firstSpeech) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD,null,"orion-live-tail-${++speechUtteranceSequence}") else pendingSpeechQueue.addLast(tail) } }
+                speechManualReplay = false
                 isWritingResponse = false
                 output.post { processNextQueuedCommand() }
             }
@@ -2710,6 +2719,7 @@ class MainActivity : FragmentActivity() {
         runCatching { speech?.stop() }
         speechPlaybackActive = false
         speechPausedByUser = true
+        speechManualReplay = false
         updateSpeechPlaybackButton()
     }
 
@@ -2718,6 +2728,7 @@ class MainActivity : FragmentActivity() {
             stopOrionSpeech()
             Toast.makeText(this, "Lecture arrêtée. Appuie sur ▶ LIRE pour la relancer.", Toast.LENGTH_SHORT).show()
         } else if (lastSpeechText.isNotBlank()) {
+            speechManualReplay = true
             speakOrion(lastSpeechText)
         } else {
             Toast.makeText(this, "Aucun message ORION à lire pour le moment.", Toast.LENGTH_SHORT).show()
