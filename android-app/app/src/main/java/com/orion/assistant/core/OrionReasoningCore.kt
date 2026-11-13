@@ -102,7 +102,7 @@ internal object OrionReasoningCore {
     }
 
     private fun matches(value: String, vararg options: String) =
-        options.any { option -> Regex("(^|\\\\s)" + Regex.escape(option) + "($|\\\\s)").containsMatchIn(value) }
+        options.any { option -> Regex("(^| )" + Regex.escape(option) + "($| )").containsMatchIn(value) }
 
     private fun normalize(value: String): String =
         Normalizer.normalize(value.lowercase(Locale.FRENCH), Normalizer.Form.NFD)
