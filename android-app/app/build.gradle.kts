@@ -10,8 +10,8 @@ android {
         applicationId = "com.orion.assistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 76
-        versionName = "0.9.42-conversation-ui"
+        versionCode = 77
+        versionName = "0.9.43-cosmic-core"
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
             cmake {
