@@ -56,6 +56,7 @@ class OrionAnswerEngineTest {
         assertEquals(0, answer.usedWeb)
         assertTrue(answer.text.contains("interface définissant"))
         assertTrue(answer.text.contains("orion_questions_reponses_base_fr.md"))
+        assertTrue(!answer.text.contains("Q : Qu'est-ce qu'une API"))
     }
 
     @Test
