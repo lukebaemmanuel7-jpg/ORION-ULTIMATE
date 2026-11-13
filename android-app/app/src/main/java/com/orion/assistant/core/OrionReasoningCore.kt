@@ -56,8 +56,10 @@ internal object OrionReasoningCore {
         terms.forEach { raw ->
             val term = normalize(raw)
             val exact = term in words
-            val stemMatch = !exact && term.length >= 5 && words.any { token ->
-                token.length >= 5 && (token.startsWith(term.take(5)) || term.startsWith(token.take(5)))
+            val root = stem(term)
+            val stemMatch = !exact && root.length >= 4 && words.any { token ->
+                val tokenRoot = stem(token)
+                tokenRoot.length >= 4 && tokenRoot == root
             }
             if (exact) { points += 4; covered++ }
             else if (stemMatch) { points += 2; covered++ }
@@ -88,6 +90,18 @@ internal object OrionReasoningCore {
             }
         }
         return output.toString().ifBlank { clean.take(maxChars) }
+    }
+
+    /** Réduction morphologique prudente : suffixes français fréquents uniquement. */
+    private fun stem(value: String): String {
+        val word = normalize(value)
+        val suffixes = listOf(
+            "issements", "issement", "atrices", "ateurs", "ations", "ements",
+            "ement", "atrice", "ateur", "ation", "iques", "ique", "istes",
+            "iste", "ances", "ence", "ées", "es", "s", "ée", "és", "e"
+        )
+        val suffix = suffixes.firstOrNull { word.length - it.length >= 4 && word.endsWith(it) }
+        return if (suffix == null) word else word.dropLast(suffix.length)
     }
 
     fun intentLabel(intent: Intent): String = when (intent) {
