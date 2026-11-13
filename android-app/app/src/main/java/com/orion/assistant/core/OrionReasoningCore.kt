@@ -35,6 +35,9 @@ internal object OrionReasoningCore {
         val personal = Regex("\\b(je|j|me|moi|mon|ma|mes|nous|notre|nos|tu|toi|ton|ta|tes|souviens|souvenir)\\b")
             .containsMatchIn(q) || q.contains("memoire personnelle")
         val intent = when {
+            // Une charte qui interdit ou encadre les diagnostics est une instruction,
+            // pas une demande de dépannage. Évite les faux positifs sur les textes collés.
+            isBehaviorInstruction(q) -> Intent.FACTUAL
             matches(q, "ne fonctionne pas", "ne marche pas", "ne demarre pas", "ne repond pas", "comment reparer", "reparer", "reparation", "resoudre", "corriger", "en panne", "depannage", "diagnostic", "erreur", "bug", "probleme", "bloque", "echec") -> Intent.TROUBLESHOOTING
             matches(q, "compare", "comparaison", "difference entre", "differences entre", "versus", "contre") -> Intent.COMPARISON
             matches(q, "calcule", "calculer", "combien fait", "combien font", "pourcentage de", "convertis", "conversion") -> Intent.CALCULATION
@@ -127,6 +130,25 @@ internal object OrionReasoningCore {
         Intent.CALCULATION -> "Calcul et conversion"
         Intent.PERSONAL -> "Mémoire personnelle"
         Intent.FACTUAL -> "Recherche factuelle"
+    }
+
+    private fun isBehaviorInstruction(value: String): Boolean {
+        val directive = matches(
+            value,
+            "a partir de maintenant", "instructions fondamentales", "charte de fonctionnement",
+            "corrige ton comportement", "correction de ton comportement",
+            "ne transforme pas", "ne produis aucun diagnostic", "ne presente pas",
+            "ne me presente pas", "ta priorite est", "comprends d abord mon intention",
+            "reponds naturellement", "confirme simplement que tu as compris"
+        )
+        val diagnosticProhibition =
+            Regex("\\b(?:ne|n)\\b.{0,70}\\b(?:pas|aucun|aucune|jamais)\\b.{0,40}\\bdiagnostic\\b")
+                .containsMatchIn(value) ||
+            Regex("\\b(?:pas de|sans|aucun|aucune)\\s+diagnostic\\b")
+                .containsMatchIn(value) ||
+            Regex("\\bdiagnostic\\b.{0,90}\\b(?:uniquement|seulement)\\b.{0,70}\\b(?:demande|demander|sollicite)\\b")
+                .containsMatchIn(value)
+        return directive || diagnosticProhibition
     }
 
     private fun matches(value: String, vararg options: String) =
