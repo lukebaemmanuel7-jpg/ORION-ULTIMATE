@@ -224,6 +224,13 @@ object OrionAgendaTasks {
     fun acknowledge(context: Context, id: String) {
         save(context, load(context).map { if (it.id == id) it.copy(done = true) else it })
         cancel(context, id)
+        (context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager).cancel(id.hashCode())
+    }
+
+    fun postpone(context: Context, id: String, minutes: Int) {
+        val updated = load(context).firstOrNull { it.id == id }?.copy(dueAt = System.currentTimeMillis() + minutes * 60_000L) ?: return
+        save(context, load(context).map { if (it.id == id) updated else it })
+        schedule(context, updated)
     }
 
     fun schedule(context: Context, task: Task) = scheduleAt(context, task, task.dueAt)
