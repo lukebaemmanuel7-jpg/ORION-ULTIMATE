@@ -1,6 +1,10 @@
 package com.orion.assistant
 
 import android.app.Activity
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import android.app.AlertDialog
 import android.app.ActivityManager
 import android.app.Notification
@@ -43,7 +47,7 @@ import org.json.JSONArray
 import java.util.Locale
 import java.util.concurrent.Executors
 
-class MainActivity : Activity() {
+class MainActivity : FragmentActivity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val prefs by lazy { getSharedPreferences("orion_settings", MODE_PRIVATE) }
     private val memoryPolicy by lazy { PersonalMemoryPolicy(this) }
@@ -2315,10 +2319,46 @@ class MainActivity : Activity() {
     private fun requireOwnerAuthentication(action: () -> Unit) {
         if(isOwnerAuthenticated()) { action(); return }
         val kg=getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
-        if(!kg.isDeviceSecure) { AlertDialog.Builder(this,R.style.OrionDialogTheme).setTitle("PROTECTION REQUISE").setMessage("Configure un verrouillage d'écran Android (code, schéma ou biométrie) pour protéger tes informations.").setPositiveButton("PARAMÈTRES") { _,_ -> startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }.setNegativeButton("ANNULER",null).show(); return }
-        val intent=kg.createConfirmDeviceCredentialIntent("Vérification du propriétaire","Confirme ton identité pour accéder aux informations personnelles d'ORION.")
-        if(intent==null) { Toast.makeText(this,"Vérification indisponible.",Toast.LENGTH_LONG).show(); return }
-        pendingOwnerAction=action; startActivityForResult(intent,REQUEST_OWNER_AUTH)
+        if(!kg.isDeviceSecure) {
+            AlertDialog.Builder(this,R.style.OrionDialogTheme).setTitle("PROTECTION REQUISE")
+                .setMessage("Configure d'abord un verrouillage Android (code, schéma ou mot de passe), puis enregistre ton empreinte dans les paramètres du téléphone.")
+                .setPositiveButton("PARAMÈTRES") { _,_ -> startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
+                .setNegativeButton("ANNULER",null).show(); return
+        }
+        pendingOwnerAction=action
+        val authenticators=BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        val availability=BiometricManager.from(this).canAuthenticate(authenticators)
+        if(availability!=BiometricManager.BIOMETRIC_SUCCESS) {
+            val intent=kg.createConfirmDeviceCredentialIntent("Vérification du propriétaire","Confirme ton identité pour accéder aux informations personnelles d'ORION.")
+            if(intent!=null) { startActivityForResult(intent,REQUEST_OWNER_AUTH); return }
+            pendingOwnerAction=null
+            Toast.makeText(this,"Aucune empreinte biométrique compatible ni verrouillage utilisable. Configure la sécurité Android.",Toast.LENGTH_LONG).show()
+            return
+        }
+        val promptInfo=BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Vérification du propriétaire")
+            .setSubtitle("Utilise ton empreinte digitale ou la méthode de déverrouillage Android.")
+            .setAllowedAuthenticators(authenticators)
+            .build()
+        val prompt=BiometricPrompt(this,ContextCompat.getMainExecutor(this),object:BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                super.onAuthenticationSucceeded(result)
+                ownerAuthenticatedUntil=System.currentTimeMillis()+300000L
+                loadHistory()
+                val next=pendingOwnerAction; pendingOwnerAction=null
+                next?.invoke()
+            }
+            override fun onAuthenticationError(errorCode:Int, errString:CharSequence) {
+                super.onAuthenticationError(errorCode,errString)
+                pendingOwnerAction=null
+                Toast.makeText(this@MainActivity,"Authentification non effectuée : $errString",Toast.LENGTH_LONG).show()
+            }
+            override fun onAuthenticationFailed() {
+                super.onAuthenticationFailed()
+                Toast.makeText(this@MainActivity,"Empreinte non reconnue. Réessaie ou utilise le code Android.",Toast.LENGTH_SHORT).show()
+            }
+        })
+        prompt.authenticate(promptInfo)
     }
     private fun showIdentitySecurity() {
         requireOwnerAuthentication {
