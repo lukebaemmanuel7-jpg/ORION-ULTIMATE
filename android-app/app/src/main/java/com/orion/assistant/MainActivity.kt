@@ -23,6 +23,8 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Build
 import android.provider.Settings
+import android.provider.MediaStore
+import android.app.KeyguardManager
 import android.speech.RecognizerIntent
 import android.speech.RecognitionListener
 import android.speech.SpeechRecognizer
@@ -92,6 +94,8 @@ class MainActivity : Activity() {
     private val pendingSpeechQueue = java.util.ArrayDeque<String>()
     private var speechUtteranceSequence = 0L
     private var requestInProgress = false
+    private var ownerAuthenticatedUntil = 0L
+    private var pendingOwnerAction: (() -> Unit)? = null
     private var thinkingIndicator: View? = null
     private val thinkingAnimators = mutableListOf<android.animation.Animator>()
     private val ggufStore by lazy { GgufModelStore(this) }
@@ -291,8 +295,8 @@ class MainActivity : Activity() {
         TextView(this).apply {
             text = value
             textSize = size
-            setTextColor(if (selectedInterface == "LIGHT_STARK" && color == Color.WHITE)
-                Color.rgb(29, 45, 66) else color)
+            setTextColor(color)
+            setTextIsSelectable(true)
             if (bold) typeface = Typeface.DEFAULT_BOLD
         }
 
@@ -857,6 +861,7 @@ class MainActivity : Activity() {
             Triple("knowledge", "Savoirs et connaissances", "Sources, documents et bibliothèque"),
             Triple("interface", "Personnaliser l'interface", "Régler les couleurs, halos et constellations"),
             Triple("voice", "Voix IA", "Choisir et régler la voix d'ORION"),
+            Triple("identity", "Identité et protection", "Profil personnel, portrait et accès protégé"),
             Triple("local", "IA locale et modèles GGUF", "Importer et gérer un modèle local"),
             Triple("engine", "Moteur IA et connexion", "Réglages du moteur et du service IA"),
             Triple("wifi", "Wi-Fi et réseau", "État et réglages de connexion"),
@@ -899,14 +904,15 @@ class MainActivity : Activity() {
                     1 -> showKnowledgeSettings()
                     2 -> showInterfaceSettings()
                     3 -> showVoiceSettings()
-                    4 -> showLocalModelSettings()
-                    5 -> showAiSettings()
-                    6 -> startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
-                    7 -> showTasks()
-                    8 -> toggleOrionNotifications()
-                    9 -> showModuleCenter()
-                    10 -> showAbout()
-                    11 -> showSelfCritique()
+                    4 -> showIdentitySecurity()
+                    5 -> showLocalModelSettings()
+                    6 -> showAiSettings()
+                    7 -> startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
+                    8 -> showTasks()
+                    9 -> toggleOrionNotifications()
+                    10 -> showModuleCenter()
+                    11 -> showAbout()
+                    12 -> showSelfCritique()
                 }
             }
         }
@@ -1428,6 +1434,13 @@ class MainActivity : Activity() {
         thinkingIndicator = null
     }
 
+    private fun copyTextToClipboard(label: String, value: String) {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText(label, value))
+        Toast.makeText(this, "Texte copié.", Toast.LENGTH_SHORT).show()
+    }
+    private fun copyActionButton(): TextView = TextView(this).apply { text="▣ COPIER"; textSize=9f; setTextColor(cyan); gravity=Gravity.CENTER; setPadding(dp(9),dp(6),dp(9),dp(6)); background=hudPanel(cardColor,cyan) }
+
     private fun addBubble(who: String, body: String) {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1436,7 +1449,8 @@ class MainActivity : Activity() {
                 if (who == "VOUS") Color.rgb(29, 131, 201) else Color.rgb(24, 100, 160), 18f)
         }
         card.addView(text(who, 10f, cyan, true))
-        card.addView(text(body, 14f).apply { setPadding(0, dp(5), 0, 0) })
+        card.addView(text(body, 14f).apply { setPadding(0, dp(5), 0, 0); setTextIsSelectable(true) })
+        card.addView(copyActionButton().apply { setOnClickListener { copyTextToClipboard("Message ORION", body) } }, LinearLayout.LayoutParams(-2,-2).apply { gravity=Gravity.END; topMargin=dp(5) })
         val bubbleWidth = (resources.displayMetrics.widthPixels * .84f).toInt()
         messages.addView(card, LinearLayout.LayoutParams(bubbleWidth, -2).apply {
             gravity = if (who == "VOUS") Gravity.END else Gravity.START
@@ -1445,28 +1459,31 @@ class MainActivity : Activity() {
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 
-    private fun addBubbleProgressively(who: String, body: String) {
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(13), dp(10), dp(13), dp(10))
-            background = panel(cardColor, cyan, 18f)
-        }
-        card.addView(text(who, 10f, cyan, true))
-        val output = text("", 14f).apply { setPadding(0, dp(5), 0, 0) }
-        card.addView(output)
-        messages.addView(card, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(4), 0, dp(4)) })
-        val content = body.take(12000)
-        var index = 0
-        val step = 3
-        val ticker = object : Runnable {
-            override fun run() {
-                if (!card.isAttachedToWindow) return
-                index = (index + step).coerceAtMost(content.length)
-                output.text = content.substring(0, index)
-                scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
-                if (index < content.length) output.postDelayed(this, 18L)
+    private fun addBubbleProgressively(who: String, body: String, speakWhileWriting: Boolean = false) {
+        val card=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(13),dp(10),dp(13),dp(10)); background=panel(cardColor,cyan,18f) }
+        card.addView(text(who,10f,cyan,true))
+        val output=text("",14f).apply { setPadding(0,dp(5),0,0); setTextIsSelectable(true) }; card.addView(output)
+        val actions=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.END }
+        actions.addView(copyActionButton().apply { setOnClickListener { copyTextToClipboard("Réponse ORION",body) } })
+        val stop=TextView(this).apply { text="Ⅱ ARRÊTER"; textSize=9f; setTextColor(Color.rgb(255,170,170)); gravity=Gravity.CENTER; setPadding(dp(9),dp(6),dp(9),dp(6)); background=hudPanel(cardColor,Color.rgb(210,85,100)) }
+        actions.addView(stop,LinearLayout.LayoutParams(-2,-2).apply { leftMargin=dp(6) }); card.addView(actions,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(5) })
+        messages.addView(card,LinearLayout.LayoutParams(-1,-2).apply { setMargins(0,dp(4),0,dp(4)) })
+        val content=body.take(12000); var index=0; var spokenUntil=0; var stopped=false; var firstSpeech=true
+        val ticker=object:Runnable { override fun run() {
+            if(stopped || !card.isAttachedToWindow) return
+            index=(index+8).coerceAtMost(content.length); output.text=content.substring(0,index)
+            if(speakWhileWriting && prefs.getBoolean("voice_read_aloud",true)) {
+                val visible=content.substring(spokenUntil,index)
+                val boundary=maxOf(visible.lastIndexOf('.'),visible.lastIndexOf('!'),visible.lastIndexOf('?'),visible.lastIndexOf('\n'),visible.lastIndexOf(';'))
+                if(boundary>=0) { val segment=visible.substring(0,boundary+1).trim(); spokenUntil+=boundary+1
+                    if(segment.isNotBlank()) { val engine=speech; if(speechReady && engine!=null) { applyVoicePreferences(); engine.speak(segment,if(firstSpeech) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD,null,"orion-live"); firstSpeech=false } else pendingSpeechQueue.addLast(segment) }
+                }
             }
-        }
+            scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+            if(index<content.length) output.postDelayed(this,25L)
+            else if(speakWhileWriting && prefs.getBoolean("voice_read_aloud",true)) { val tail=content.substring(spokenUntil).trim(); if(tail.isNotBlank()) { val engine=speech; if(speechReady && engine!=null) engine.speak(tail,if(firstSpeech) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD,null,"orion-live-tail") else pendingSpeechQueue.addLast(tail) } }
+        } }
+        stop.setOnClickListener { AlertDialog.Builder(this,R.style.OrionDialogTheme).setTitle("ARRÊTER LA RÉDACTION ?").setMessage("ORION cessera d'afficher la suite et interrompra la lecture vocale. Tu pourras envoyer une autre commande.").setNegativeButton("CONTINUER",null).setPositiveButton("ARRÊTER") { _,_ -> stopped=true; output.removeCallbacks(ticker); stopOrionSpeech(); stop.text="✓ ARRÊTÉ"; stop.isEnabled=false }.show() }
         output.post(ticker)
     }
 
@@ -2283,7 +2300,8 @@ class MainActivity : Activity() {
             .replace(Regex("\\s+"), " ").trim()
 
 
-    private fun showUserProfile() {
+    private fun showUserProfile() { requireOwnerAuthentication { showUserProfileUnlocked() } }
+    private fun showUserProfileUnlocked() {
         val entries = userProfile.all()
         val summary = if (entries.isEmpty()) "Aucune information enregistrée. Ajoute uniquement les informations que tu souhaites partager avec ORION. Elles seront chiffrées localement." else
             entries.joinToString("\n\n") { "${it.category} — ${it.label}\n${it.value}" }
@@ -2293,6 +2311,37 @@ class MainActivity : Activity() {
             .setPositiveButton("AJOUTER") { _, _ -> editUserProfile() }
             .setNeutralButton("SUPPRIMER") { _, _ -> deleteUserProfileEntry() }
             .setNegativeButton("FERMER", null).show()
+    }
+
+    private fun isOwnerAuthenticated(): Boolean = System.currentTimeMillis() < ownerAuthenticatedUntil
+    private fun requireOwnerAuthentication(action: () -> Unit) {
+        if(isOwnerAuthenticated()) { action(); return }
+        val kg=getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+        if(!kg.isDeviceSecure) { AlertDialog.Builder(this,R.style.OrionDialogTheme).setTitle("PROTECTION REQUISE").setMessage("Configure un verrouillage d'écran Android (code, schéma ou biométrie) pour protéger tes informations.").setPositiveButton("PARAMÈTRES") { _,_ -> startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }.setNegativeButton("ANNULER",null).show(); return }
+        val intent=kg.createConfirmDeviceCredentialIntent("Vérification du propriétaire","Confirme ton identité pour accéder aux informations personnelles d'ORION.")
+        if(intent==null) { Toast.makeText(this,"Vérification indisponible.",Toast.LENGTH_LONG).show(); return }
+        pendingOwnerAction=action; startActivityForResult(intent,REQUEST_OWNER_AUTH)
+    }
+    private fun showIdentitySecurity() {
+        requireOwnerAuthentication {
+            val photo=java.io.File(filesDir,"orion_owner_portrait.jpg")
+            val state=if(photo.exists()) "Portrait de référence enregistré localement." else "Aucun portrait enregistré."
+            AlertDialog.Builder(this,R.style.OrionDialogTheme).setTitle("IDENTITÉ ET PROTECTION")
+                .setMessage("Accès propriétaire vérifié par le verrouillage Android.\n\n"+state+"\n\nLe portrait est une référence visuelle locale, pas une reconnaissance faciale automatique. La reconnaissance du locuteur exige encore un modèle vocal biométrique dédié.")
+                .setPositiveButton("PROFIL PERSONNEL") { _,_ -> showUserProfileUnlocked() }
+                .setNeutralButton("ENREGISTRER MON PORTRAIT") { _,_ -> captureOwnerPortrait() }
+                .setNegativeButton("FERMER",null).show()
+        }
+    }
+    private fun captureOwnerPortrait() {
+        val camera=Intent(MediaStore.ACTION_IMAGE_CAPTURE)
+        if(camera.resolveActivity(packageManager)==null) { Toast.makeText(this,"Aucune caméra disponible.",Toast.LENGTH_LONG).show(); return }
+        startActivityForResult(camera,REQUEST_OWNER_PORTRAIT)
+    }
+    private fun saveOwnerPortrait(bitmap: android.graphics.Bitmap) {
+        runCatching { openFileOutput("orion_owner_portrait.jpg",Context.MODE_PRIVATE).use { bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG,92,it) } }
+            .onSuccess { Toast.makeText(this,"Portrait de référence enregistré localement.",Toast.LENGTH_LONG).show(); showIdentitySecurity() }
+            .onFailure { Toast.makeText(this,"Enregistrement du portrait impossible.",Toast.LENGTH_LONG).show() }
     }
 
     private fun editUserProfile() {
@@ -2781,6 +2830,8 @@ class MainActivity : Activity() {
             data?.data?.let { importKnowledge(it) }
             return
         }
+        if(requestCode==REQUEST_OWNER_AUTH) { if(resultCode==RESULT_OK) { ownerAuthenticatedUntil=System.currentTimeMillis()+300000L; val action=pendingOwnerAction; pendingOwnerAction=null; action?.invoke() } else { pendingOwnerAction=null; Toast.makeText(this,"Accès propriétaire refusé. Informations verrouillées.",Toast.LENGTH_LONG).show() }; return }
+        if(requestCode==REQUEST_OWNER_PORTRAIT) { if(resultCode==RESULT_OK) { val bitmap=data?.extras?.get("data") as? android.graphics.Bitmap; if(bitmap!=null) saveOwnerPortrait(bitmap) else Toast.makeText(this,"Aucun portrait exploitable reçu.",Toast.LENGTH_LONG).show() }; return }
         if (requestCode == REQUEST_VOICE_INPUT && resultCode == RESULT_OK) {
             val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
             if (spoken.isNotBlank()) {
@@ -2835,6 +2886,8 @@ class MainActivity : Activity() {
         private const val REQUEST_KNOWLEDGE_IMPORT = 4109
         private const val REQUEST_RECORD_AUDIO_PERMISSION = 4110
         private const val REQUEST_POST_NOTIFICATIONS = 4111
+        private const val REQUEST_OWNER_AUTH = 4112
+        private const val REQUEST_OWNER_PORTRAIT = 4113
         private const val ORION_NOTIFICATION_CHANNEL = "orion_alerts"
         private const val ORION_NOTIFICATION_ID = 8101
     }
