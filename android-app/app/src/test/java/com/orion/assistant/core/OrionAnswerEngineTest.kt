@@ -76,4 +76,4 @@ class OrionAnswerEngineTest {
         assertEquals(0, answer.usedWeb)
         assertTrue(answer.text.contains("diviser par 100"))
     }
-
+}
