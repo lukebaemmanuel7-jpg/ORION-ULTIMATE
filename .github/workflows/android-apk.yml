@@ -117,7 +117,7 @@ jobs:
           grep -q "saveWebPage" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q "handleIncomingWebShare" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           test -f android-app/app/src/main/java/com/orion/assistant/core/LocalChatTemplate.kt
-          grep -q "buildLocalPrompt(localContext)" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
+          grep -q 'private fun buildLocalPrompt(selfContext: String, supplementalContext: String = "")' android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           grep -q "downloadRecommended" android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
           grep -q "RECOMMENDED_MODEL_URL" android-app/app/src/main/java/com/orion/assistant/core/GgufModelStore.kt
           grep -q "RECOMMENDED_MODEL_SHA256" android-app/app/src/main/java/com/orion/assistant/core/GgufModelStore.kt
