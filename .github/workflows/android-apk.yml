@@ -125,6 +125,8 @@ jobs:
           grep -q "PDFTextStripper" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q "sourceFingerprint" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q "knowledge_meta" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
+          test -s android-app/app/src/main/assets/knowledge/orion_questions_reponses_base_fr.md
+          grep -q "orion_questions_reponses_base_fr.md" android-app/app/src/test/java/com/orion/assistant/core/OrionAnswerEngineTest.kt
           grep -q "CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_passages USING fts4" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q "indexReady" android-app/app/src/main/java/com/orion/assistant/core/LocalKnowledgeBase.kt
           grep -q "orion_documents" android-app/app/src/main/java/com/orion/assistant/core/LocalChatTemplate.kt
