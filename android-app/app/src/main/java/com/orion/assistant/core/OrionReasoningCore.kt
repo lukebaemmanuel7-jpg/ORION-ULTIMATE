@@ -10,6 +10,9 @@ internal object OrionReasoningCore {
 
     // Mots grammaticaux français/anglais exclus du classement : ils ne doivent pas
     // prendre la place des notions réellement recherchées.
+    // Sigles techniques courts utiles à la recherche (IA, IP, Wi-Fi, OS, PC…).
+    private val shortTechnicalTerms = setOf("ia", "ip", "wi", "fi", "os", "pc", "tv", "ui", "ux")
+
     private val stopWords = setOf(
         "a","ai","aie","aient","ainsi","alors","au","aucun","aucune","aux","avec","avez","avoir",
         "bonjour","bonsoir","ce","ceci","cela","celle","celles","celui","ces","cet","cette","ceux",
@@ -27,7 +30,7 @@ internal object OrionReasoningCore {
     fun plan(question: String): QueryPlan {
         val q = normalize(question)
         val terms = q.split(Regex("\\s+"))
-            .filter { it.length >= 3 && it !in stopWords }
+            .filter { (it.length >= 3 && it !in stopWords) || it in shortTechnicalTerms }
             .distinct().take(14)
         val personal = Regex("\\b(je|j|me|moi|mon|ma|mes|nous|notre|nos|tu|toi|ton|ta|tes|souviens|souvenir)\\b")
             .containsMatchIn(q) || q.contains("memoire personnelle")
