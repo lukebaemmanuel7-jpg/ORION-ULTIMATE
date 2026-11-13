@@ -87,6 +87,9 @@ class MainActivity : FragmentActivity() {
     }
     private var speech: TextToSpeech? = null
     @Volatile private var speechReady = false
+    @Volatile private var speechPlaybackActive = false
+    @Volatile private var speechPausedByUser = false
+    private var lastSpeechText = ""
     private var continuousSpeechRecognizer: SpeechRecognizer? = null
     private val continuousMicHandler = Handler(Looper.getMainLooper())
     @Volatile private var continuousMicEnabled = false
@@ -179,6 +182,25 @@ class MainActivity : FragmentActivity() {
                     languageResult != TextToSpeech.LANG_NOT_SUPPORTED
                 if (speechReady) {
                     applyVoicePreferences()
+                    engine?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                        override fun onStart(utteranceId: String?) {
+                            speechPlaybackActive = true
+                            dispatchUi { updateSpeechPlaybackButton() }
+                        }
+                        override fun onDone(utteranceId: String?) {
+                            hudHandler.postDelayed({
+                                if (speech?.isSpeaking != true) {
+                                    speechPlaybackActive = false
+                                    dispatchUi { updateSpeechPlaybackButton() }
+                                }
+                            }, 300L)
+                        }
+                        @Deprecated("Deprecated by Android")
+                        override fun onError(utteranceId: String?) {
+                            speechPlaybackActive = false
+                            dispatchUi { updateSpeechPlaybackButton() }
+                        }
+                    })
 
                     // Rejoue dans l'ordre tous les segments reçus avant la disponibilité du moteur.
                     var first = true
@@ -278,6 +300,27 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    /** Analyse le ton du message pour adapter le style, sans prétendre diagnostiquer la personnalité. */
+    private fun conversationStyleContext(message: String): String {
+        val q = java.text.Normalizer.normalize(message.lowercase(Locale.FRENCH), java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+        val mode = when {
+            listOf("ennuie", "ennui", "triste", "fatigue", "seul", "stress", "deprime").any { q.contains(it) } ->
+                "conversation détendue et attentive : accueille le ressenti sans dramatiser, propose un échange naturel ou une idée simple"
+            listOf("mdr", "lol", "blague", "rigole", "drole", "haha").any { q.contains(it) } ->
+                "humour léger et complice, répartie originale, jamais humiliant ni agressif"
+            listOf("devoir", "cours", "etud", "exercice", "examen", "apprendre").any { q.contains(it) } ->
+                "mode étude : pédagogue, patient, structuré, encourageant et précis"
+            listOf("code", "bug", "android", "apk", "programme", "technique", "compiler").any { q.contains(it) } ->
+                "mode technique : direct, rigoureux, concret, étapes vérifiables et vocabulaire adapté"
+            listOf("science", "physique", "chimie", "recherche", "hypothese", "univers").any { q.contains(it) } ->
+                "mode scientifique : curieux, méthodique, distingue faits, hypothèses et incertitudes"
+            listOf("urgent", "important", "serieux", "problème", "probleme", "decision").any { q.contains(it) } ->
+                "mode sérieux : calme, respectueux, clair et sans plaisanterie déplacée"
+            else -> "conversation naturelle : chaleureuse, fluide, attentive, concise et capable de relancer avec une question pertinente"
+        }
+        return "STYLE DE CONVERSATION À ADAPTER : $mode. Observe uniquement les indices du message et du contexte récent; ne prétends pas connaître ou diagnostiquer le tempérament profond. Varie naturellement l'adresse : Emmanu en échange amical, chef pour mission ou technique, collègue pour étude/science, sans répéter le nom à chaque phrase. Tu peux engager une petite relance pertinente quand le contexte s'y prête, sans insister."
+    }
     private fun sessionGreeting(): String {
         val greetings = listOf(
             "Bonjour, Emmanu. ORION est opérationnel et prêt à vous assister. Que souhaitez-vous accomplir aujourd'hui ?",
@@ -325,10 +368,19 @@ class MainActivity : FragmentActivity() {
         val landscape = resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
         // Le noyau ORION est désormais une véritable couche d'arrière-plan plein écran.
         // Les panneaux et commandes restent au premier plan, sans supprimer le visuel central.
+        window?.apply {
+            setBackgroundDrawable(android.graphics.drawable.ColorDrawable(backgroundColor))
+            statusBarColor = backgroundColor
+            navigationBarColor = backgroundColor
+            if (Build.VERSION.SDK_INT >= 29) {
+                isStatusBarContrastEnforced = false
+                isNavigationBarContrastEnforced = false
+            }
+        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(8), dp(8), dp(8))
-            background = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
+            setPadding(0, 0, 0, 0)
+            setBackgroundColor(backgroundColor)
         }
         var reactorTouchTarget: OrionDashboardView? = null
         val layeredRoot = object : FrameLayout(this) {
@@ -366,10 +418,10 @@ class MainActivity : FragmentActivity() {
         }
         root.setOnApplyWindowInsetsListener { view, insets ->
             val bars = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) insets.getInsets(WindowInsets.Type.systemBars()) else null
-            view.setPadding(dp(8) + (bars?.left ?: insets.systemWindowInsetLeft),
-                dp(8) + (bars?.top ?: insets.systemWindowInsetTop),
-                dp(8) + (bars?.right ?: insets.systemWindowInsetRight),
-                dp(8) + (bars?.bottom ?: insets.systemWindowInsetBottom))
+            view.setPadding(bars?.left ?: insets.systemWindowInsetLeft,
+                bars?.top ?: insets.systemWindowInsetTop,
+                bars?.right ?: insets.systemWindowInsetRight,
+                bars?.bottom ?: insets.systemWindowInsetBottom)
             insets
         }
 
@@ -1290,10 +1342,10 @@ class MainActivity : FragmentActivity() {
         titleRow.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
         stopSpeechButton = Button(this).apply {
             text = "■ STOP"; isAllCaps = false; setTextColor(Color.WHITE); background = panel(Color.rgb(115, 35, 45), Color.rgb(255, 115, 125))
-            contentDescription = "Interrompre immédiatement la voix d'ORION"
-            setOnClickListener { stopOrionSpeech() }
+            contentDescription = "Arrêter ou relancer la lecture vocale d'ORION"
+            setOnClickListener { toggleSpeechPlayback() }
         }
-        titleRow.addView(stopSpeechButton, LinearLayout.LayoutParams(dp(76), dp(42)).apply { rightMargin = dp(5) })
+        titleRow.addView(stopSpeechButton, LinearLayout.LayoutParams(dp(86), dp(42)).apply { rightMargin = dp(5) })
         val close = Button(this).apply {
             text = "✕"; isAllCaps = false; setTextColor(Color.WHITE); background = panel()
             setOnClickListener { dialog.dismiss() }
@@ -1460,6 +1512,7 @@ class MainActivity : FragmentActivity() {
 
     private fun addBubbleProgressively(who: String, body: String, speakWhileWriting: Boolean = true) {
         isWritingResponse = true
+        lastSpeechText = body
         val card=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(13),dp(10),dp(13),dp(10)); background=panel(cardColor,cyan,18f) }
         card.addView(text(who,10f,cyan,true))
         val output=text("",14f).apply { setPadding(0,dp(5),0,0); setTextIsSelectable(true) }; card.addView(output)
@@ -1626,7 +1679,8 @@ class MainActivity : FragmentActivity() {
                     dispatchUi { status.text = "●  GÉNÉRATION DE LA RÉPONSE…" }
                     val queryPlan = OrionReasoningCore.plan(message)
                     val localContext = buildString {
-                        append("Type de demande : ").append(OrionReasoningCore.intentLabel(queryPlan.intent))
+                        append(conversationStyleContext(message))
+                        append(" | Type de demande : ").append(OrionReasoningCore.intentLabel(queryPlan.intent))
                         if (queryPlan.focus.isNotBlank()) append(" | Sujet : ").append(queryPlan.focus.take(80))
                         append(" | Profil : ").append(if (isOwnerAuthenticated()) userProfile.contextForAssistant().take(180) else "profil verrouillé")
                         append(" | État : ").append(OrionSelfModel.snapshot(this@MainActivity).take(80))
@@ -1664,7 +1718,10 @@ class MainActivity : FragmentActivity() {
                 requestTurns += historySnapshot().takeLast(16)
                 // Le mode ONLINE reste strictement en ligne : une erreur API
                 // est affichée telle quelle et ne déclenche jamais silencieusement le GGUF.
-                val result = OrionAiClient.respond(endpoint, model, key, requestTurns, provider, "ORION — règles de fonctionnement :\n" + OrionSelfModel.snapshot(this) + "\n\n" + OrionGovernanceCore.snapshot(this))
+                val result = OrionAiClient.respond(endpoint, model, key, requestTurns, provider,
+                    "ORION — règles de fonctionnement :\n" + OrionSelfModel.snapshot(this) +
+                    "\n\n" + OrionGovernanceCore.snapshot(this) +
+                    "\n\n" + conversationStyleContext(message))
                 val actionMessage = OrionActionExecutor(this).executeIfRequested(result.action, message)
                 val answer = if (actionMessage != null) "${result.answer}\n\n$actionMessage" else result.answer
                 appendHistory(OrionAiClient.Turn("assistant", answer))
@@ -2612,6 +2669,10 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun speakOrion(message: String) {
+        lastSpeechText = message
+        speechPausedByUser = false
+        speechPlaybackActive = true
+        updateSpeechPlaybackButton()
         val segments = splitForSpeech(message)
         if (segments.isEmpty()) return
         val engine = speech
@@ -2643,11 +2704,35 @@ class MainActivity : FragmentActivity() {
         speakOrion(message)
     }
 
-    /** Coupe la synthèse vocale et vide aussi les segments qui attendaient le moteur TTS. */
+    /** Arrête la voix sans perdre le dernier texte : le même bouton peut relancer sa lecture. */
     private fun stopOrionSpeech() {
         pendingSpeechQueue.clear()
         runCatching { speech?.stop() }
-        Toast.makeText(this, "Voix d'ORION interrompue.", Toast.LENGTH_SHORT).show()
+        speechPlaybackActive = false
+        speechPausedByUser = true
+        updateSpeechPlaybackButton()
+    }
+
+    private fun toggleSpeechPlayback() {
+        if (speechPlaybackActive || speech?.isSpeaking == true) {
+            stopOrionSpeech()
+            Toast.makeText(this, "Lecture arrêtée. Appuie sur ▶ LIRE pour la relancer.", Toast.LENGTH_SHORT).show()
+        } else if (lastSpeechText.isNotBlank()) {
+            speakOrion(lastSpeechText)
+        } else {
+            Toast.makeText(this, "Aucun message ORION à lire pour le moment.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun updateSpeechPlaybackButton() {
+        stopSpeechButton?.apply {
+            text = if (speechPlaybackActive || speech?.isSpeaking == true) "■ STOP" else "▶ LIRE"
+            background = if (speechPlaybackActive || speech?.isSpeaking == true)
+                panel(Color.rgb(115, 35, 45), Color.rgb(255, 115, 125))
+            else panel(Color.rgb(8, 72, 93), cyan)
+            contentDescription = if (speechPlaybackActive || speech?.isSpeaking == true)
+                "Arrêter la lecture vocale" else "Relancer la lecture du dernier message ORION"
+        }
     }
 
     private fun setContinuousMicEnabled(enabled: Boolean) {
