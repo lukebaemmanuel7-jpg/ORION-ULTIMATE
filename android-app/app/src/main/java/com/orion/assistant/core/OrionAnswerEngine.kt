@@ -26,7 +26,7 @@ class OrionAnswerEngine {
 
         val plan = OrionReasoningCore.plan(q)
         val terms = plan.terms
-        val personal = isPersonalQuestion(normalized)
+        val personal = plan.intent == OrionReasoningCore.Intent.PERSONAL || isPersonalQuestion(normalized)
         val localMemory = memories.mapNotNull { value ->
             val score = overlapScore(terms, value)
             if (score > 0 && (personal || score >= 2)) value to score else null
@@ -74,7 +74,7 @@ class OrionAnswerEngine {
             else -> "Voici les informations retrouvées dans les sources publiques consultées."
         }
         val caution = if (web.isNotEmpty()) "\n\nCes extraits sont des informations récupérées et classées, pas une vérification indépendante de chaque affirmation. Consulte les sources pour contrôler le contexte." else ""
-        return Answer(intro + "\n\n" + sections.joinToString("\n\n") + caution, localMemory.size + localDocs.size, web.size)
+        val reasoningNote = "Analyse de la demande : ${OrionReasoningCore.intentLabel(plan.intent)}."\n        return Answer(reasoningNote + "\n" + intro + "\n\n" + sections.joinToString("\n\n") + caution, localMemory.size + localDocs.size, web.size)
     }
 
     private fun searchPublicSources(query: String, terms: List<String>): List<WebSource> {
