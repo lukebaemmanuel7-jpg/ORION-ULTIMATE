@@ -13,7 +13,7 @@ object LocalChatTemplate {
     private const val MAX_PREVIOUS_TURN_CHARS = 64
     private const val MAX_MEMORY_CHARS = 60
     private const val MAX_DOCUMENT_CHARS = 160
-    private const val MAX_SELF_CONTEXT_CHARS = 100
+    private const val MAX_SELF_CONTEXT_CHARS = 300
 
     fun build(
         history: List<OrionAiClient.Turn>,
