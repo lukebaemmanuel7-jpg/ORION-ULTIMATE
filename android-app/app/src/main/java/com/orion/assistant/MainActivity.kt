@@ -392,7 +392,8 @@ class MainActivity : FragmentActivity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, 0, 0, 0)
-            setBackgroundColor(backgroundColor)
+            // Keep the foreground transparent so the planet dashboard remains visible.
+            setBackgroundColor(Color.TRANSPARENT)
         }
         var reactorTouchTarget: OrionDashboardView? = null
         val layeredRoot = object : FrameLayout(this) {
