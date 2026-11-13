@@ -1731,12 +1731,12 @@ class MainActivity : FragmentActivity() {
                     dispatchUi { status.text = "●  GÉNÉRATION DE LA RÉPONSE…" }
                     val queryPlan = OrionReasoningCore.plan(message)
                     val localContext = buildString {
-                        append(conversationStyleContext(message))
-                        append(" | Type de demande : ").append(OrionReasoningCore.intentLabel(queryPlan.intent))
-                        if (queryPlan.focus.isNotBlank()) append(" | Sujet : ").append(queryPlan.focus.take(80))
-                        append(" | Profil : ").append(if (isOwnerAuthenticated()) userProfile.contextForAssistant().take(180) else "profil verrouillé")
-                        append(" | État : ").append(OrionSelfModel.snapshot(this@MainActivity).take(80))
-                        append(" | Gouvernance : ").append(OrionGovernanceCore.snapshot(this@MainActivity).take(80))
+                        // Le plan de tâche et le sujet passent en premier pour ne pas être
+                        // coupés par la limite compacte du prompt sur les téléphones modestes.
+                        append("Type de demande : ").append(OrionReasoningCore.intentLabel(queryPlan.intent))
+                        if (queryPlan.focus.isNotBlank()) append(" | Sujet : ").append(queryPlan.focus.take(60))
+                        append(" | Style : ").append(conversationStyleContext(message).take(55))
+                        append(" | Profil : ").append(if (isOwnerAuthenticated()) "autorisé" else "verrouillé")
                     }
                     val localPrompt = buildLocalPrompt(localContext, researchContext)
                     val generatedAnswer = engine.generate(modelFile, localPrompt, 96)
