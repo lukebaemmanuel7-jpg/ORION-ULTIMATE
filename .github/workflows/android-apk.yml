@@ -3,7 +3,7 @@ name: Construire ORION APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, orion-2.4-2.6-final]
+    branches: [main, orion-2.4-2.6-final, orion-3.1-cosmic-core]
     paths:
       - 'android-app/**'
       - 'build.gradle.kts'
@@ -78,7 +78,7 @@ jobs:
       - name: Publier APK
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-ULTIMATE-3.0-APK-FR-EN
+          name: ORION-ULTIMATE-3.1-COSMIC-CORE-APK
           path: android-app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
