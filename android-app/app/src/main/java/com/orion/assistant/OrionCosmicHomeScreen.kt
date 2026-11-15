@@ -52,7 +52,7 @@ class OrionCosmicHomeScreen(
             gravity = Gravity.CENTER_HORIZONTAL
         }
         scroll.addView(page, ScrollView.LayoutParams(-1, -2))
-        addView(scroll, LayoutParams(-1, -1))
+        addView(scroll, FrameLayout.LayoutParams(-1, -1))
 
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -126,12 +126,12 @@ class OrionCosmicHomeScreen(
                 }
             }
         }
-        planetFrame.addView(planet, LayoutParams(-1, -1))
+        planetFrame.addView(planet, FrameLayout.LayoutParams(-1, -1))
         val tapHint = label("TOUCHER LE NOYAU POUR PARLER À ORION", 8f, cyan, true).apply {
             gravity = Gravity.CENTER
             letterSpacing = 0.12f
         }
-        planetFrame.addView(tapHint, LayoutParams(-1, dp(24), Gravity.BOTTOM))
+        planetFrame.addView(tapHint, FrameLayout.LayoutParams(-1, dp(24), Gravity.BOTTOM))
         page.addView(planetFrame, LinearLayout.LayoutParams(-1, dp(300)).apply {
             topMargin = dp(1)
             bottomMargin = dp(3)
