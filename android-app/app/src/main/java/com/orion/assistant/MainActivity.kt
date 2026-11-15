@@ -986,7 +986,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         addCard(
             "INFORMATIONS",
-            "ORION ULTIMATE — Version 0.4"
+            "ORION ULTIMATE — Version 3.0.0"
         ) {}
     }
 
