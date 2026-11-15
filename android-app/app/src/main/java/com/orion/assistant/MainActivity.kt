@@ -41,6 +41,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var securePrefs: android.content.SharedPreferences
     private val io = Executors.newSingleThreadExecutor()
     private var accessToken = ""
+    private var pendingMessage: String? = null
     private var voiceLanguage = "fr"
     private var wakeMode = false
     private var awake = true
@@ -513,6 +514,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         runOnUiThread {
                             Toast.makeText(this, "Serveur ORION authentifié.", Toast.LENGTH_SHORT).show()
                             dialog.dismiss()
+                            pendingMessage?.let { queued ->
+                                pendingMessage = null
+                                sendToOrion(queued)
+                            }
                         }
                     } catch (error: Exception) {
                         runOnUiThread {
@@ -542,6 +547,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setPositiveButton("Enregistrer") { _, _ ->
                 val value = field.text.toString().trim().trimEnd('/')
                 if (value.startsWith("http://") || value.startsWith("https://")) {
+                    val previous = prefs.getString("api_base", "http://127.0.0.1:8001")
+                    if (previous != value) {
+                        accessToken = ""
+                        securePrefs.edit().remove("access_token").apply()
+                    }
                     prefs.edit().putString("api_base", value).apply()
                     if (accessToken.isBlank()) showServerLogin()
                 } else {
@@ -554,6 +564,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun sendToOrion(message: String) {
         if (accessToken.isBlank()) {
+            pendingMessage = message
             showServerLogin()
             return
         }
