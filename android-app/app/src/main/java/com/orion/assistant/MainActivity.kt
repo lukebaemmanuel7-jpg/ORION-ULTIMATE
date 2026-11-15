@@ -721,6 +721,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         voiceLanguage = if (voiceLanguage == "fr") "en" else "fr"
         prefs.edit().putString("voice_language", voiceLanguage).apply()
+        tts?.language = if (voiceLanguage == "fr") Locale.FRANCE else Locale.US
         if (::voiceStatus.isInitialized) {
             voiceStatus.text = if (voiceLanguage == "fr") "ÉTAT : modèle français prêt" else "STATUS: English model ready"
         }
@@ -743,7 +744,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onInit(status: Int) {
 
         if (status == TextToSpeech.SUCCESS) {
-            tts?.language = Locale.FRANCE
+            tts?.language = if (voiceLanguage == "fr") Locale.FRANCE else Locale.US
         }
     }
 
@@ -760,7 +761,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         addCard(
             "🧠 INTELLIGENCE ARTIFICIELLE",
-            "Moteur IA local : intégration à réaliser.",
+            "Moteur IA ORION raccordé au serveur Termux par API authentifiée.",
         ) {
             showIntelligence()
         }
@@ -781,16 +782,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         addCard(
             "🌐 RECHERCHE",
-            "Module de recherche Internet : à connecter.",
+            "Recherche unifiée : connaissances, documents et Internet si le réseau est disponible.",
         ) {
             showModuleInfo("Recherche", "Le connecteur Internet reste à intégrer.")
         }
 
         addCard(
             "📁 FICHIERS",
-            "Accès aux documents : à intégrer.",
+            "Documents locaux consultés par le moteur de recherche unifié du serveur.",
         ) {
-            showModuleInfo("Fichiers", "Le gestionnaire de documents reste à intégrer.")
+            showModuleInfo("Fichiers", "Le serveur Termux doit être démarré pour accéder aux documents.")
+        }
+
+        addCard(
+            "🧠 APPRENTISSAGE CONTRÔLÉ",
+            "Les nouvelles connaissances attendent une validation explicite avant d'être mémorisées.",
+        ) {
+            showModuleInfo("Apprentissage contrôlé", "ORION crée une proposition. Tu peux l'approuver ou la rejeter depuis le serveur.")
         }
 
         addCard(
@@ -823,12 +831,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         addCard(
             "MOTEUR IA",
-            "Non connecté pour le moment.",
-        ) {}
+            "Moteur conversationnel fourni par le serveur ORION Termux. Authentification requise.",
+        ) {
+            configureServer()
+        }
 
         addCard(
             "TRAITEMENT LOCAL",
-            "Architecture préparée pour une intégration locale.",
+            "Reconnaissance vocale Vosk hors ligne sur le téléphone ; raisonnement et mémoire côté serveur.",
         ) {}
 
         addCard(
