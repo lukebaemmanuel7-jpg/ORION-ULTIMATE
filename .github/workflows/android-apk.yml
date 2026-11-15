@@ -68,7 +68,12 @@ jobs:
           APK="android-app/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           ls -lh "$APK"
-          echo "APK ORION generee avec les modèles Vosk FR/EN."
+          unzip -l "$APK" > "$RUNNER_TEMP/orion-apk-contents.txt"
+          grep -q 'assets/model-fr/conf/model.conf' "$RUNNER_TEMP/orion-apk-contents.txt"
+          grep -q 'assets/model-en/conf/model.conf' "$RUNNER_TEMP/orion-apk-contents.txt"
+          grep -q 'lib/arm64-v8a/libvosk.so' "$RUNNER_TEMP/orion-apk-contents.txt"
+          echo "APK valide : modèles Vosk FR/EN et bibliothèque native Vosk présents."
+          echo "Le moteur conversationnel reste côté serveur Termux ; aucun libllama n'est attendu dans cette APK cliente."
 
       - name: Publier APK
         uses: actions/upload-artifact@v4
