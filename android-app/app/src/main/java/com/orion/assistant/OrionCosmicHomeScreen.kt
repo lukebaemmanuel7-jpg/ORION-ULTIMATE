@@ -51,7 +51,7 @@ class OrionCosmicHomeScreen(
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
         }
-        scroll.addView(page, ScrollView.LayoutParams(-1, -2))
+        scroll.addView(page, FrameLayout.LayoutParams(-1, -2))
         addView(scroll, FrameLayout.LayoutParams(-1, -1))
 
         val header = LinearLayout(context).apply {
