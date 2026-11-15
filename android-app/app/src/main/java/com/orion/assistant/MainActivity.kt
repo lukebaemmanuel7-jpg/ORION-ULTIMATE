@@ -282,75 +282,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // ------------------------------------------------
 
     private fun showHome() {
-
         page = "ACCUEIL"
-        createBase("CENTRE DE COMMANDE")
-
-        val orb = TextView(this).apply {
-            text = "◉\nORION"
-            gravity = Gravity.CENTER
-            textSize = 29f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(accent)
-            setPadding(20, 35, 20, 35)
-            background = rounded(panel, 100)
-            elevation = 10f
-        }
-
-        orb.setOnClickListener {
-            speak("ORION est opérationnel. En attente de vos instructions.")
-        }
-
-        content.addView(
-            orb,
-            LinearLayout.LayoutParams(-1, 230).apply {
-                setMargins(0, 10, 0, 20)
-            }
+        window.statusBarColor = Color.rgb(2, 7, 19)
+        window.navigationBarColor = Color.rgb(2, 7, 19)
+        setContentView(
+            OrionCosmicHomeScreen(
+                context = this,
+                connected = accessToken.isNotBlank(),
+                onChat = { showChat() },
+                onVoice = { showVoice() },
+                onIntelligence = { showIntelligence() },
+                onMemory = { showMemory() },
+                onModules = { showModules() },
+                onSettings = { showSettings() },
+                onStopVoice = { stopOfflineVoice() }
+            )
         )
-
-        addTitle("CENTRE DE COMMANDE")
-
-        addCard(
-            "💬 MESSAGERIE",
-            "Communiquer avec ORION",
-        ) {
-            showChat()
-        }
-
-        addCard(
-            "🎙 ASSISTANT VOCAL",
-            "Reconnaissance et synthèse vocale",
-        ) {
-            showVoice()
-        }
-
-        addCard(
-            "🧠 INTELLIGENCE",
-            "État du moteur IA et informations",
-        ) {
-            showIntelligence()
-        }
-
-        addCard(
-            "📚 MÉMOIRE",
-            "Historique local des conversations",
-        ) {
-            showMemory()
-        }
-
-        addCard(
-            "🧩 MODULES",
-            "Accéder aux différents modules",
-        ) {
-            showModules()
-        }
-
-        addCard(
-            "⚙ PARAMÈTRES",
-            "Personnalisation et configuration",
-        ) {
-            showSettings()
-        }
     }
 
     // ------------------------------------------------
