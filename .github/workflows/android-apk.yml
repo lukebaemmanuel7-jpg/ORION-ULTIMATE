@@ -3,7 +3,7 @@ name: Construire ORION APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, orion-2.4-2.6-final]
     paths:
       - 'android-app/**'
       - 'build.gradle.kts'
@@ -20,9 +20,9 @@ concurrency:
 
 jobs:
   build:
-    name: Compiler ORION Android
+    name: Compiler ORION Android avec voix hors ligne FR/EN
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
 
     steps:
       - name: Recuperer le projet
@@ -54,7 +54,9 @@ jobs:
           test -f android-app/app/build.gradle.kts
           test -f android-app/app/src/main/AndroidManifest.xml
           test -f android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
-          echo "Structure Android verifiee."
+          test -f android-app/app/src/main/java/com/orion/assistant/VoiceRecognitionService.kt
+          test -f android-app/app/src/main/java/com/orion/assistant/OrionApiClient.kt
+          echo "Structure Android et moteur vocal verifies."
 
       - name: Compiler ORION APK
         run: gradle --no-daemon --stacktrace :android-app:app:assembleDebug
@@ -66,12 +68,12 @@ jobs:
           APK="android-app/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           ls -lh "$APK"
-          echo "APK ORION generee."
+          echo "APK ORION generee avec les modèles Vosk FR/EN."
 
       - name: Publier APK
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-ULTIMATE-APK
+          name: ORION-ULTIMATE-3.0-APK-FR-EN
           path: android-app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14

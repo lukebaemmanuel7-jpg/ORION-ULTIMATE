@@ -1,967 +1,365 @@
 package com.orion.assistant
 
 import android.Manifest
-import android.app.Activity
-import android.app.AlertDialog
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.ServiceConnection
 import android.content.pm.PackageManager
-import android.graphics.Color
-import android.graphics.Typeface
 import android.os.Bundle
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
-import android.speech.RecognitionListener
+import android.os.IBinder
 import android.speech.tts.TextToSpeech
+import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.widget.*
-import android.graphics.drawable.GradientDrawable
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import androidx.security.crypto.EncryptedSharedPreferences
+import androidx.security.crypto.MasterKey
 import java.util.Locale
+import java.util.concurrent.Executors
 
-class MainActivity : Activity(), TextToSpeech.OnInitListener {
-
-    private lateinit var root: LinearLayout
-    private lateinit var content: LinearLayout
-    private lateinit var prefs: android.content.SharedPreferences
-
-    private var theme = "JARVIS"
-    private var page = "ACCUEIL"
-
-    private var accent = Color.rgb(0, 190, 255)
-    private var background = Color.rgb(5, 12, 25)
-    private var panel = Color.rgb(12, 27, 48)
-
-    private var speechRecognizer: SpeechRecognizer? = null
+class MainActivity : AppCompatActivity(), TextToSpeech.OnInitListener {
+    private val io = Executors.newSingleThreadExecutor()
+    private lateinit var securePrefs: android.content.SharedPreferences
+    private lateinit var normalPrefs: android.content.SharedPreferences
+    private lateinit var apiField: EditText
+    private lateinit var status: TextView
+    private lateinit var transcript: TextView
+    private lateinit var input: EditText
+    private lateinit var micButton: Button
+    private lateinit var languageButton: Button
+    private lateinit var loginButton: Button
+    private var token = ""
+    private var language = "fr"
+    private var wakeMode = false
+    private var awake = true
+    private var voiceBound = false
+    private var voiceService: VoiceRecognitionService? = null
     private var tts: TextToSpeech? = null
 
-    private lateinit var conversation: LinearLayout
-    private lateinit var scroll: ScrollView
-    private lateinit var input: EditText
-    private lateinit var voiceStatus: TextView
-
-    private val history = mutableListOf<String>()
+    private val serviceConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            voiceService = (binder as? VoiceRecognitionService.LocalBinder)?.service()
+            voiceService?.onStatus = { message -> runOnUiThread { status.text = message } }
+            voiceService?.onTranscript = { text, isFinal ->
+                runOnUiThread {
+                    if (isFinal) handleRecognizedSpeech(text) else status.text = "$text …"
+                }
+            }
+        }
+        override fun onServiceDisconnected(name: ComponentName?) {
+            voiceService = null
+            voiceBound = false
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        prefs = getSharedPreferences("orion_settings", MODE_PRIVATE)
-
-        theme = prefs.getString("interface", "JARVIS") ?: "JARVIS"
-
-        history.addAll(
-            prefs.getStringSet("history", emptySet())?.toList() ?: emptyList()
+        normalPrefs = getSharedPreferences("orion_config", Context.MODE_PRIVATE)
+        val masterKey = MasterKey.Builder(this).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
+        securePrefs = EncryptedSharedPreferences.create(
+            this, "orion_secure", masterKey,
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
         )
-
-        applyTheme()
-
+        token = securePrefs.getString("access_token", "").orEmpty()
+        language = normalPrefs.getString("voice_language", "fr") ?: "fr"
         tts = TextToSpeech(this, this)
-
-        showHome()
+        buildInterface()
+        updateLoginLabel()
     }
 
-    // ------------------------------------------------
-    // THEMES
-    // ------------------------------------------------
-
-    private fun applyTheme() {
-
-        when (theme) {
-
-            "JARVIS" -> {
-                accent = Color.rgb(0, 190, 255)
-                background = Color.rgb(5, 12, 25)
-                panel = Color.rgb(12, 27, 48)
-            }
-
-            "FUTURISTE" -> {
-                accent = Color.rgb(180, 90, 255)
-                background = Color.rgb(17, 12, 30)
-                panel = Color.rgb(37, 23, 57)
-            }
-
-            "MINIMALISTE" -> {
-                accent = Color.rgb(40, 180, 120)
-                background = Color.rgb(245, 247, 250)
-                panel = Color.WHITE
-            }
-
-            "PERSONNALISE" -> {
-                accent = Color.rgb(255, 150, 40)
-                background = Color.rgb(25, 20, 25)
-                panel = Color.rgb(48, 35, 42)
-            }
-        }
-    }
-
-    private fun textColor(): Int {
-        return if (theme == "MINIMALISTE") {
-            Color.rgb(25, 30, 40)
-        } else {
-            Color.WHITE
-        }
-    }
-
-    private fun saveTheme() {
-        prefs.edit().putString("interface", theme).apply()
-        applyTheme()
-        showHome()
-    }
-
-    // ------------------------------------------------
-    // BASE UI
-    // ------------------------------------------------
-
-    private fun createBase(title: String) {
-
-        root = LinearLayout(this).apply {
+    private fun buildInterface() {
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(this@MainActivity.background)
+            setPadding(22, 26, 22, 18)
+            setBackgroundColor(0xFF050B14.toInt())
         }
-
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(18, 18, 18, 18)
-        }
-
-        val titleView = TextView(this).apply {
-            text = "ORION  /  $title"
-            textSize = 19f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(accent)
-        }
-
-        header.addView(
-            titleView,
-            LinearLayout.LayoutParams(0, -2, 1f)
-        )
-
-        val settings = makeButton("⚙")
-        settings.setOnClickListener {
-            showSettings()
-        }
-
-        header.addView(settings)
-
-        root.addView(header)
-
-        val divider = View(this).apply {
-            setBackgroundColor(accent)
-        }
-
-        root.addView(
-            divider,
-            LinearLayout.LayoutParams(-1, 1)
-        )
-
-        content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(16, 16, 16, 16)
-        }
-
-        root.addView(
-            content,
-            LinearLayout.LayoutParams(-1, 0, 1f)
-        )
-
-        setContentView(root)
-    }
-
-    private fun makeButton(label: String): Button {
-
-        return Button(this).apply {
-            text = label
-            textSize = 14f
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            background = rounded(accent, 18)
-        }
-    }
-
-    private fun rounded(color: Int, radius: Int): GradientDrawable {
-
-        return GradientDrawable().apply {
-            setColor(color)
-            cornerRadius = radius.toFloat()
-        }
-    }
-
-    private fun addTitle(label: String) {
-
-        val view = TextView(this).apply {
-            text = label
-            textSize = 21f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(textColor())
-            setPadding(0, 15, 0, 15)
-        }
-
-        content.addView(view)
-    }
-
-    private fun addCard(
-        title: String,
-        description: String,
-        action: () -> Unit
-    ) {
-
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(18, 15, 18, 15)
-            background = rounded(panel, 22)
-            elevation = 5f
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { action() }
-        }
-
-        val heading = TextView(this).apply {
-            text = title
-            textSize = 17f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(accent)
-        }
-
-        val detail = TextView(this).apply {
-            text = description
-            textSize = 13f
-            setTextColor(textColor())
-            setPadding(0, 6, 0, 0)
-        }
-
-        card.addView(heading)
-        card.addView(detail)
-
-        val params = LinearLayout.LayoutParams(-1, -2)
-        params.setMargins(0, 7, 0, 7)
-
-        content.addView(card, params)
-    }
-
-    // ------------------------------------------------
-    // HOME
-    // ------------------------------------------------
-
-    private fun showHome() {
-
-        page = "ACCUEIL"
-        createBase("CENTRE DE COMMANDE")
-
-        val orb = TextView(this).apply {
-            text = "◉\nORION"
+        val title = TextView(this).apply {
+            text = "ORION  ULTIMATE  ·  3.0"
+            textSize = 22f
+            setTextColor(0xFF65D9FF.toInt())
             gravity = Gravity.CENTER
-            textSize = 29f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(accent)
-            setPadding(20, 35, 20, 35)
-            background = rounded(panel, 100)
-            elevation = 10f
         }
-
-        orb.setOnClickListener {
-            speak("ORION est opérationnel. En attente de vos instructions.")
+        root.addView(title, LinearLayout.LayoutParams(-1, 58))
+        status = TextView(this).apply {
+            text = "Application prête. Serveur local : 127.0.0.1:8001"
+            textSize = 13f
+            setTextColor(0xFF9BB5C9.toInt())
+            gravity = Gravity.CENTER
         }
-
-        content.addView(
-            orb,
-            LinearLayout.LayoutParams(-1, 230).apply {
-                setMargins(0, 10, 0, 20)
+        root.addView(status, LinearLayout.LayoutParams(-1, 42))
+        loginButton = Button(this).apply {
+            text = "Connexion au serveur ORION"
+            setOnClickListener { if (token.isBlank()) showLoginDialog() else logout() }
+        }
+        root.addView(loginButton, LinearLayout.LayoutParams(-1, 50))
+        apiField = EditText(this).apply {
+            setSingleLine(true)
+            textSize = 14f
+            setTextColor(0xFFFFFFFF.toInt())
+            setHintTextColor(0xFF8194A7.toInt())
+            hint = "Adresse du serveur ORION"
+            setText(normalPrefs.getString("api_base", "http://127.0.0.1:8001"))
+        }
+        root.addView(apiField, LinearLayout.LayoutParams(-1, 50))
+        val saveHost = Button(this).apply {
+            text = "Enregistrer l'adresse serveur"
+            setOnClickListener {
+                val value = apiField.text.toString().trim().trimEnd('/')
+                if (!value.startsWith("http://") && !value.startsWith("https://")) {
+                    status.text = "Adresse invalide : utilise http:// ou https://"
+                } else {
+                    normalPrefs.edit().putString("api_base", value).apply()
+                    status.text = "Adresse serveur enregistrée."
+                }
             }
-        )
-
-        addTitle("CENTRE DE COMMANDE")
-
-        addCard(
-            "💬 MESSAGERIE",
-            "Communiquer avec ORION",
-        ) {
-            showChat()
         }
+        root.addView(saveHost, LinearLayout.LayoutParams(-1, 46))
 
-        addCard(
-            "🎙 ASSISTANT VOCAL",
-            "Reconnaissance et synthèse vocale",
-        ) {
-            showVoice()
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
         }
-
-        addCard(
-            "🧠 INTELLIGENCE",
-            "État du moteur IA et informations",
-        ) {
-            showIntelligence()
+        languageButton = Button(this).apply {
+            text = if (language == "fr") "Langue : FR" else "Language: EN"
+            setOnClickListener { switchLanguage() }
         }
-
-        addCard(
-            "📚 MÉMOIRE",
-            "Historique local des conversations",
-        ) {
-            showMemory()
+        micButton = Button(this).apply {
+            text = "🎙 Démarrer la voix hors ligne"
+            setOnClickListener { if (voiceBound) stopVoice() else requestMicAndStart() }
         }
-
-        addCard(
-            "🧩 MODULES",
-            "Accéder aux différents modules",
-        ) {
-            showModules()
+        controls.addView(languageButton, LinearLayout.LayoutParams(0, 54, 1f))
+        controls.addView(micButton, LinearLayout.LayoutParams(0, 54, 1.4f))
+        root.addView(controls, LinearLayout.LayoutParams(-1, 62))
+        val wake = Button(this).apply {
+            text = "Mode réveil : désactivé"
+            setOnClickListener {
+                wakeMode = !wakeMode
+                awake = !wakeMode
+                text = if (wakeMode) "Mode réveil : ORION, réveille-toi / ORION, wake up" else "Mode réveil : désactivé"
+            }
         }
+        root.addView(wake, LinearLayout.LayoutParams(-1, 48))
 
-        addCard(
-            "⚙ PARAMÈTRES",
-            "Personnalisation et configuration",
-        ) {
-            showSettings()
+        val historyScroll = ScrollView(this)
+        transcript = TextView(this).apply {
+            text = "ORION est prêt. La reconnaissance vocale fonctionne localement sur le téléphone. Les textes finaux sont envoyés au serveur authentifié.\n\n"
+            textSize = 16f
+            setTextColor(0xFFE6F2FF.toInt())
+            setPadding(8, 12, 8, 12)
         }
-    }
-
-    // ------------------------------------------------
-    // CHAT
-    // ------------------------------------------------
-
-    private fun showChat() {
-
-        page = "MESSAGERIE"
-        createBase("MESSAGERIE")
-
-        scroll = ScrollView(this)
-
-        conversation = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-
-        scroll.addView(conversation)
-
-        content.addView(
-            scroll,
-            LinearLayout.LayoutParams(-1, 0, 1f)
-        )
-
-        history.forEach {
-            addMessageView(it)
-        }
+        historyScroll.addView(transcript)
+        root.addView(historyScroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val composer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-
         input = EditText(this).apply {
-            hint = "Écrire à ORION..."
-            setTextColor(textColor())
-            setHintTextColor(Color.GRAY)
-            textSize = 15f
-            setSingleLine(true)
+            hint = "Écris à ORION…"
+            setTextColor(0xFFFFFFFF.toInt())
+            setHintTextColor(0xFF8194A7.toInt())
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
         }
-
-        composer.addView(
-            input,
-            LinearLayout.LayoutParams(0, -2, 1f)
-        )
-
-        val mic = makeButton("🎙")
-
-        mic.setOnClickListener {
-            startListening()
-        }
-
-        composer.addView(mic)
-
-        val send = makeButton("➤")
-
-        send.setOnClickListener {
-            val message = input.text.toString().trim()
-
-            if (message.isNotEmpty()) {
-                input.text.clear()
-                processMessage(message)
-            }
-        }
-
-        composer.addView(send)
-
-        content.addView(composer)
-    }
-
-    private fun addMessageView(message: String) {
-
-        val user = message.startsWith("MOI:")
-
-        val bubble = TextView(this).apply {
-            text = message
-            textSize = 15f
-            setTextColor(if (user) Color.WHITE else textColor())
-            setPadding(15, 12, 15, 12)
-            background = rounded(
-                if (user) accent else panel,
-                20
-            )
-        }
-
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = if (user) Gravity.END else Gravity.START
-        }
-
-        row.addView(
-            bubble,
-            LinearLayout.LayoutParams(-2, -2).apply {
-                setMargins(5, 6, 5, 6)
-                width = (resources.displayMetrics.widthPixels * 0.78f).toInt()
-            }
-        )
-
-        conversation.addView(row)
-
-        scroll.post {
-            scroll.fullScroll(View.FOCUS_DOWN)
-        }
-    }
-
-    private fun processMessage(message: String) {
-
-        val userMessage = "MOI: $message"
-
-        history.add(userMessage)
-        addMessageView(userMessage)
-
-        val answer = when {
-
-            message.contains("paramètre", true) -> {
-                "Ouverture des paramètres."
-            }
-
-            message.contains("interface", true) -> {
-                "Vous pouvez changer d'interface dans les paramètres."
-            }
-
-            message.contains("module", true) -> {
-                "Ouverture des modules."
-            }
-
-            message.contains("mémoire", true) -> {
-                "Ouverture de la mémoire locale."
-            }
-
-            message.contains("bonjour", true) -> {
-                "Bonjour. Je suis ORION. Mon moteur d'intelligence artificielle doit encore être intégré."
-            }
-
-            else -> {
-                "J'ai bien reçu votre message. Le moteur IA complet n'est pas encore connecté."
-            }
-        }
-
-        val response = "ORION: $answer"
-
-        history.add(response)
-        addMessageView(response)
-
-        prefs.edit()
-            .putStringSet("history", history.toSet())
-            .apply()
-
-        if (message.contains("paramètre", true)) {
-            showSettings()
-        }
-
-        if (message.contains("module", true)) {
-            showModules()
-        }
-
-        if (message.contains("mémoire", true)) {
-            showMemory()
-        }
-    }
-
-    // ------------------------------------------------
-    // VOICE
-    // ------------------------------------------------
-
-    private fun showVoice() {
-
-        page = "VOIX"
-        createBase("ASSISTANT VOCAL")
-
-        addTitle("SYSTÈME VOCAL")
-
-        voiceStatus = TextView(this).apply {
-            text = "ÉTAT : EN ATTENTE"
-            textSize = 18f
-            gravity = Gravity.CENTER
-            setTextColor(accent)
-            setPadding(15, 35, 15, 35)
-        }
-
-        content.addView(voiceStatus)
-
-        val listen = makeButton("🎙 PARLER À ORION")
-
-        listen.setOnClickListener {
-            startListening()
-        }
-
-        content.addView(listen)
-
-        val stop = makeButton("■ ARRÊTER LA VOIX")
-
-        stop.setOnClickListener {
-            speechRecognizer?.cancel()
-            tts?.stop()
-            voiceStatus.text = "ÉTAT : ARRÊTÉ"
-        }
-
-        content.addView(stop)
-
-        addCard(
-            "INFORMATIONS",
-            "Reconnaissance française et synthèse vocale Android.",
-        ) {
-            speak("Le système vocal est prêt.")
-        }
-    }
-
-    private fun startListening() {
-
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            Toast.makeText(
-                this,
-                "Reconnaissance vocale indisponible",
-                Toast.LENGTH_LONG
-            ).show()
-            return
-        }
-
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissions(
-                arrayOf(Manifest.permission.RECORD_AUDIO),
-                101
-            )
-            return
-        }
-
-        if (speechRecognizer == null) {
-
-            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
-
-            speechRecognizer?.setRecognitionListener(
-                object : RecognitionListener {
-
-                    override fun onReadyForSpeech(params: Bundle?) {
-                        updateVoiceStatus("ÉCOUTE EN COURS")
-                    }
-
-                    override fun onBeginningOfSpeech() {}
-
-                    override fun onRmsChanged(rmsdB: Float) {}
-
-                    override fun onBufferReceived(buffer: ByteArray?) {}
-
-                    override fun onEndOfSpeech() {
-                        updateVoiceStatus("ANALYSE")
-                    }
-
-                    override fun onError(error: Int) {
-                        updateVoiceStatus("EN ATTENTE")
-                    }
-
-                    override fun onResults(results: Bundle?) {
-
-                        val words = results?.getStringArrayList(
-                            SpeechRecognizer.RESULTS_RECOGNITION
-                        )
-
-                        val message = words?.firstOrNull()
-
-                        if (!message.isNullOrBlank()) {
-
-                            if (page == "MESSAGERIE") {
-                                input.setText(message)
-                                processMessage(message)
-                                input.text.clear()
-                            } else {
-                                executeVoiceCommand(message)
-                            }
-                        }
-
-                        updateVoiceStatus("EN ATTENTE")
-                    }
-
-                    override fun onPartialResults(partialResults: Bundle?) {}
-
-                    override fun onEvent(eventType: Int, params: Bundle?) {}
+        composer.addView(input, LinearLayout.LayoutParams(0, 56, 1f))
+        val send = Button(this).apply {
+            text = "Envoyer"
+            setOnClickListener {
+                val message = input.text.toString().trim()
+                if (message.isNotEmpty()) {
+                    input.setText("")
+                    sendToOrion(message)
                 }
-            )
-        }
-
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(
-                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-            )
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-        }
-
-        speechRecognizer?.startListening(intent)
-    }
-
-    private fun executeVoiceCommand(command: String) {
-
-        when {
-
-            command.contains("paramètre", true) -> {
-                showSettings()
-            }
-
-            command.contains("module", true) -> {
-                showModules()
-            }
-
-            command.contains("message", true) -> {
-                showChat()
-            }
-
-            command.contains("mémoire", true) -> {
-                showMemory()
-            }
-
-            command.contains("arrête", true) -> {
-                tts?.stop()
-            }
-
-            else -> {
-                speak("Commande reçue. Le moteur IA complet n'est pas encore connecté.")
             }
         }
+        composer.addView(send, LinearLayout.LayoutParams(-2, 56))
+        root.addView(composer, LinearLayout.LayoutParams(-1, 60))
+        setContentView(root)
     }
 
-    private fun updateVoiceStatus(status: String) {
+    private fun api() = OrionApiClient(apiField.text.toString().trim().ifBlank { "http://127.0.0.1:8001" })
 
-        runOnUiThread {
-            if (::voiceStatus.isInitialized) {
-                voiceStatus.text = "ÉTAT : $status"
-            }
+    private fun showLoginDialog() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 0) }
+        val username = EditText(this).apply { hint = "Nom d'utilisateur"; setSingleLine(true) }
+        val password = EditText(this).apply {
+            hint = "Mot de passe"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
-    }
-
-    private fun speak(message: String) {
-
-        if (tts?.isSpeaking == true) {
-            tts?.stop()
-        }
-
-        tts?.speak(
-            message,
-            TextToSpeech.QUEUE_FLUSH,
-            null,
-            "ORION_SPEECH"
-        )
-    }
-
-    override fun onInit(status: Int) {
-
-        if (status == TextToSpeech.SUCCESS) {
-            tts?.language = Locale.FRANCE
-        }
-    }
-
-    // ------------------------------------------------
-    // MODULES
-    // ------------------------------------------------
-
-    private fun showModules() {
-
-        page = "MODULES"
-        createBase("MODULES")
-
-        addTitle("ARCHITECTURE ORION")
-
-        addCard(
-            "🧠 INTELLIGENCE ARTIFICIELLE",
-            "Moteur IA local : intégration à réaliser.",
-        ) {
-            showIntelligence()
-        }
-
-        addCard(
-            "🎙 VOIX",
-            "Reconnaissance et synthèse vocale.",
-        ) {
-            showVoice()
-        }
-
-        addCard(
-            "📚 MÉMOIRE",
-            "Conservation locale des conversations.",
-        ) {
-            showMemory()
-        }
-
-        addCard(
-            "🌐 RECHERCHE",
-            "Module de recherche Internet : à connecter.",
-        ) {
-            showModuleInfo("Recherche", "Le connecteur Internet reste à intégrer.")
-        }
-
-        addCard(
-            "📁 FICHIERS",
-            "Accès aux documents : à intégrer.",
-        ) {
-            showModuleInfo("Fichiers", "Le gestionnaire de documents reste à intégrer.")
-        }
-
-        addCard(
-            "⚙ SYSTÈME",
-            "Commandes Android avec autorisations.",
-        ) {
-            showModuleInfo("Système", "Les actions Android seront ajoutées progressivement.")
-        }
-    }
-
-    private fun showModuleInfo(title: String, description: String) {
-
-        AlertDialog.Builder(this)
-            .setTitle(title)
-            .setMessage(description)
-            .setPositiveButton("Compris", null)
-            .show()
-    }
-
-    // ------------------------------------------------
-    // INTELLIGENCE
-    // ------------------------------------------------
-
-    private fun showIntelligence() {
-
-        page = "INTELLIGENCE"
-        createBase("INTELLIGENCE")
-
-        addTitle("ÉTAT DU MOTEUR")
-
-        addCard(
-            "MOTEUR IA",
-            "Non connecté pour le moment.",
-        ) {}
-
-        addCard(
-            "TRAITEMENT LOCAL",
-            "Architecture préparée pour une intégration locale.",
-        ) {}
-
-        addCard(
-            "MÉMOIRE",
-            "Historique conversationnel enregistré localement.",
-        ) {
-            showMemory()
-        }
-
-        addCard(
-            "PROCHAINE ÉTAPE",
-            "Intégration d'un modèle compatible avec les ressources du téléphone.",
-        ) {}
-    }
-
-    // ------------------------------------------------
-    // MEMORY
-    // ------------------------------------------------
-
-    private fun showMemory() {
-
-        page = "MÉMOIRE"
-        createBase("MÉMOIRE")
-
-        addTitle("HISTORIQUE LOCAL")
-
-        if (history.isEmpty()) {
-
-                        addCard(
-                "AUCUN MESSAGE",
-                "Les conversations apparaîtront ici."
-            ) {}
-
-        } else {
-
-            history.forEach { message ->
-
-                addCard(
-                    message,
-                    "Conversation enregistrée sur cet appareil."
-                ) {}
-            }
-        }
-
-        val clear = makeButton("EFFACER L'HISTORIQUE")
-
-        clear.setOnClickListener {
-
-            AlertDialog.Builder(this)
-                .setTitle("Effacer l'historique ?")
-                .setMessage(
-                    "Cette opération supprimera les conversations enregistrées."
-                )
-                .setNegativeButton("Annuler", null)
-                .setPositiveButton("Effacer") { _, _ ->
-
-                    history.clear()
-
-                    prefs.edit()
-                        .remove("history")
-                        .apply()
-
-                    showMemory()
-                }
-                .show()
-        }
-
-        content.addView(clear)
-    }
-
-    // ------------------------------------------------
-    // PARAMÈTRES
-    // ------------------------------------------------
-
-    private fun showSettings() {
-
-        page = "PARAMÈTRES"
-        createBase("PARAMÈTRES")
-
-        addTitle("APPARENCE")
-
-        addCard(
-            "CHOISIR UNE INTERFACE",
-            "JARVIS, FUTURISTE, MINIMALISTE ou PERSONNALISÉE."
-        ) {
-            chooseTheme()
-        }
-
-        addCard(
-            "INTERFACE ACTUELLE",
-            theme
-        ) {
-            chooseTheme()
-        }
-
-        addTitle("SYSTÈME")
-
-        addCard(
-            "SYSTÈME VOCAL",
-            "Configurer et tester la voix."
-        ) {
-            showVoice()
-        }
-
-        addCard(
-            "MESSAGERIE",
-            "Ouvrir les conversations."
-        ) {
-            showChat()
-        }
-
-        addCard(
-            "MÉMOIRE",
-            "Consulter l'historique local."
-        ) {
-            showMemory()
-        }
-
-        addCard(
-            "INFORMATIONS",
-            "ORION ULTIMATE — Version 0.4"
-        ) {}
-    }
-
-    private fun chooseTheme() {
-
-        val themes = arrayOf(
-            "JARVIS",
-            "FUTURISTE",
-            "MINIMALISTE",
-            "PERSONNALISE"
-        )
-
-        val selected = themes.indexOf(theme).coerceAtLeast(0)
-
-        AlertDialog.Builder(this)
-            .setTitle("Choisir une interface")
-            .setSingleChoiceItems(themes, selected) { dialog, which ->
-
-                theme = themes[which]
-
-                prefs.edit()
-                    .putString("interface", theme)
-                    .apply()
-
-                dialog.dismiss()
-
-                saveTheme()
-            }
+        box.addView(username)
+        box.addView(password)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Connexion au serveur ORION")
+            .setView(box)
+            .setPositiveButton("Se connecter", null)
             .setNegativeButton("Annuler", null)
-            .show()
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val user = username.text.toString().trim()
+                val pass = password.text.toString()
+                if (user.isBlank() || pass.isBlank()) {
+                    status.text = "Renseigne les deux champs."
+                    return@setOnClickListener
+                }
+                status.text = "Connexion au serveur…"
+                io.execute {
+                    try {
+                        val newToken = api().login(user, pass)
+                        securePrefs.edit().putString("access_token", newToken).apply()
+                        token = newToken
+                        runOnUiThread {
+                            updateLoginLabel()
+                            status.text = "Serveur ORION connecté et authentifié."
+                            dialog.dismiss()
+                        }
+                    } catch (error: Exception) {
+                        runOnUiThread { status.text = "Connexion impossible : ${error.message}" }
+                    }
+                }
+            }
+        }
+        dialog.show()
     }
 
-    // ------------------------------------------------
-    // AUTORISATIONS
-    // ------------------------------------------------
+    private fun updateLoginLabel() {
+        loginButton.text = if (token.isBlank()) "Connexion au serveur ORION" else "Déconnexion du serveur ORION"
+    }
 
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
-    ) {
+    private fun logout() {
+        val old = token
+        token = ""
+        securePrefs.edit().remove("access_token").apply()
+        updateLoginLabel()
+        io.execute { runCatching { api().logout(old) } }
+        status.text = "Session locale fermée."
+    }
 
-        super.onRequestPermissionsResult(
-            requestCode,
-            permissions,
-            grantResults
-        )
+    private fun switchLanguage() {
+        if (voiceBound) {
+            status.text = "Arrête l'écoute avant de changer de langue."
+            return
+        }
+        language = if (language == "fr") "en" else "fr"
+        normalPrefs.edit().putString("voice_language", language).apply()
+        languageButton.text = if (language == "fr") "Langue : FR" else "Language: EN"
+        tts?.language = if (language == "fr") Locale.FRANCE else Locale.US
+        status.text = if (language == "fr") "Modèle français sélectionné." else "English offline model selected."
+    }
 
-        if (requestCode == 101 &&
-            grantResults.isNotEmpty() &&
-            grantResults[0] == PackageManager.PERMISSION_GRANTED
-        ) {
-            startListening()
+    private fun requestMicAndStart() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MIC)
+            return
+        }
+        startVoice()
+    }
 
-        } else if (requestCode == 101) {
+    private fun startVoice() {
+        val intent = Intent(this, VoiceRecognitionService::class.java).apply {
+            action = VoiceRecognitionService.ACTION_START
+            putExtra(VoiceRecognitionService.EXTRA_LANGUAGE, language)
+        }
+        ContextCompat.startForegroundService(this, intent)
+        voiceBound = bindService(Intent(this, VoiceRecognitionService::class.java), serviceConnection, Context.BIND_AUTO_CREATE)
+        micButton.text = "■ Arrêter la voix"
+        status.text = "Initialisation du modèle vocal hors ligne…"
+    }
 
-            Toast.makeText(
-                this,
-                "Autorisation microphone nécessaire.",
-                Toast.LENGTH_LONG
-            ).show()
+    private fun stopVoice() {
+        startService(Intent(this, VoiceRecognitionService::class.java).setAction(VoiceRecognitionService.ACTION_STOP))
+        if (voiceBound) runCatching { unbindService(serviceConnection) }
+        voiceBound = false
+        voiceService = null
+        micButton.text = "🎙 Démarrer la voix hors ligne"
+        status.text = "Microphone désactivé."
+    }
+
+    private fun handleRecognizedSpeech(raw: String) {
+        val normalized = VoiceCommandParser.normalize(raw)
+        if (normalized.isBlank()) return
+        if (VoiceCommandParser.isSleepCommand(raw, language)) {
+            awake = false
+            status.text = if (language == "fr") "ORION en veille vocale. Prononce la phrase de réveil." else "ORION is in voice standby. Say the wake phrase."
+            return
+        }
+        val trigger = VoiceCommandParser.wakePhrases(language).firstOrNull { normalized.startsWith(it) }
+        if (wakeMode && !awake) {
+            if (trigger == null) {
+                status.text = if (language == "fr") "En attente du mot de réveil…" else "Waiting for the wake phrase…"
+                return
+            }
+            awake = true
+            val rest = VoiceCommandParser.removeWakePhrase(raw, trigger)
+            status.text = if (language == "fr") "ORION réveillé. Je t'écoute." else "ORION awake. Listening."
+            if (rest.isNotBlank()) sendToOrion(rest)
+            return
+        }
+        val command = if (trigger != null) VoiceCommandParser.removeWakePhrase(raw, trigger) else raw
+        if (command.isNotBlank()) sendToOrion(command)
+    }
+
+    private fun sendToOrion(message: String) {
+        if (token.isBlank()) {
+            status.text = "Connecte-toi d'abord au serveur ORION."
+            showLoginDialog()
+            return
+        }
+        append("MOI", message)
+        status.text = "ORION réfléchit sur le serveur…"
+        io.execute {
+            try {
+                val reply = api().chat(token, message).text
+                runOnUiThread {
+                    append("ORION", reply)
+                    speak(reply)
+                    status.text = "Réponse reçue directement du serveur ORION."
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    status.text = "Serveur inaccessible : ${error.message}"
+                    if (error.message?.contains("401") == true || error.message?.contains("Authentification", true) == true) {
+                        token = ""
+                        securePrefs.edit().remove("access_token").apply()
+                        updateLoginLabel()
+                    }
+                }
+            }
         }
     }
 
-    // ------------------------------------------------
-    // NAVIGATION
-    // ------------------------------------------------
-
-    @Deprecated("Deprecated in Android")
-    override fun onBackPressed() {
-
-        when (page) {
-
-            "ACCUEIL" -> super.onBackPressed()
-
-            else -> showHome()
-        }
+    private fun append(who: String, text: String) {
+        transcript.append("\n$who\n$text\n")
     }
 
-    // ------------------------------------------------
-    // FERMETURE PROPRE
-    // ------------------------------------------------
+    private fun speak(text: String) {
+        val engine = tts ?: return
+        engine.language = if (language == "fr") Locale.FRANCE else Locale.US
+        engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "orion-${System.currentTimeMillis()}")
+    }
+
+    override fun onInit(statusCode: Int) {
+        if (statusCode == TextToSpeech.SUCCESS) tts?.language = if (language == "fr") Locale.FRANCE else Locale.US
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_MIC && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startVoice()
+        else status.text = "Autorisation du microphone refusée."
+    }
 
     override fun onDestroy() {
-
-        speechRecognizer?.destroy()
-        speechRecognizer = null
-
+        if (voiceBound) stopVoice()
         tts?.stop()
         tts?.shutdown()
-        tts = null
-
+        io.shutdown()
         super.onDestroy()
     }
+
+    companion object { private const val REQUEST_MIC = 3001 }
 }
