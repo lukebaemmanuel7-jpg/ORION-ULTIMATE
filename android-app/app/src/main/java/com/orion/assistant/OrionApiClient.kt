@@ -59,6 +59,12 @@ class OrionApiClient(baseUrl: String) {
         val request = Request.Builder().url("$base/auth/logout")
             .header("Authorization", "Bearer $token")
             .post("{}".toRequestBody(jsonType)).build()
-        http.newCall(request).execute().close()
+        http.newCall(request).execute().use { response ->
+            // Lire le corps avant de fermer la socket évite le BrokenPipe côté serveur.
+            response.body?.string()
+            if (!response.isSuccessful && response.code != 401) {
+                throw IOException("Déconnexion incomplète (${response.code}).")
+            }
+        }
     }
 }
