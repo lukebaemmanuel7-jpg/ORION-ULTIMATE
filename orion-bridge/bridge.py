@@ -85,10 +85,17 @@ def directory_info(root: Path, relative: str) -> dict:
                 "error": type(exc).__name__}
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def health_check(url: str) -> dict:
     request = urllib.request.Request(url, headers={"User-Agent": "ORION-BRIDGE/0.1"})
+    # Refuse les redirections : les sondes restent strictement sur loopback.
+    opener = urllib.request.build_opener(NoRedirect)
     try:
-        with urllib.request.urlopen(request, timeout=2.5) as response:
+        with opener.open(request, timeout=2.5) as response:
             body = response.read(4096)
             try:
                 payload = json.loads(body.decode("utf-8"))
