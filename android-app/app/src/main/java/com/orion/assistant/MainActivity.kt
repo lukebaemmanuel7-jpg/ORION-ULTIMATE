@@ -511,7 +511,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         AlertDialog.Builder(this)
             .setTitle("Adresse du serveur Termux")
-            .setMessage("Sur le même téléphone, conserve 127.0.0.1:8001.")
+            .setMessage("Sur le même téléphone, conserve 127.0.0.1:8002.")
             .setView(field)
             .setPositiveButton("Enregistrer") { _, _ ->
                 val value = field.text.toString().trim().trimEnd('/')
