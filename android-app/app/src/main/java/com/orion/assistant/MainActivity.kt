@@ -440,7 +440,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         box.addView(username)
         box.addView(password)
-        val dialog = AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this, R.style.CosmicDialogTheme)
             .setTitle("Connexion au serveur ORION")
             .setView(box)
             .setPositiveButton("Se connecter", null)
@@ -489,7 +489,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 connectButton.text = "Se connecter"
                                 cancelButton.isEnabled = true
                                 val detail = "${error.javaClass.simpleName}: ${error.message ?: "Erreur réseau"}"
-                                AlertDialog.Builder(this)
+                                AlertDialog.Builder(this, R.style.CosmicDialogTheme)
                                     .setTitle("Connexion impossible")
                                     .setMessage(detail)
                                     .setPositiveButton("OK", null)
@@ -509,7 +509,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             hint = "http://127.0.0.1:8002"
             setText(prefs.getString("api_base", "http://127.0.0.1:8002"))
         }
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, R.style.CosmicDialogTheme)
             .setTitle("Adresse du serveur Termux")
             .setMessage("Sur le même téléphone, conserve 127.0.0.1:8002.")
             .setView(field)
@@ -555,7 +555,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         accessToken = ""
                         securePrefs.edit().remove("access_token").apply()
                     }
-                    AlertDialog.Builder(this)
+                    AlertDialog.Builder(this, R.style.CosmicDialogTheme)
                         .setTitle("Serveur ORION indisponible")
                         .setMessage(error.message ?: "Vérifie le serveur Termux et la connexion.")
                         .setPositiveButton("OK", null)
@@ -791,7 +791,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun showModuleInfo(title: String, description: String) {
 
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, R.style.CosmicDialogTheme)
             .setTitle(title)
             .setMessage(description)
             .setPositiveButton("Compris", null)
@@ -867,7 +867,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         clear.setOnClickListener {
 
-            AlertDialog.Builder(this)
+            AlertDialog.Builder(this, R.style.CosmicDialogTheme)
                 .setTitle("Effacer l'historique ?")
                 .setMessage(
                     "Cette opération supprimera les conversations enregistrées."
@@ -955,7 +955,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         addCard(
             "INFORMATIONS",
-            "ORION ULTIMATE — Version 3.0.0"
+            "ORION ULTIMATE — Version 3.1.0"
         ) {}
     }
 
@@ -970,7 +970,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         val selected = themes.indexOf(theme).coerceAtLeast(0)
 
-        AlertDialog.Builder(this)
+        AlertDialog.Builder(this, R.style.CosmicDialogTheme)
             .setTitle("Choisir une interface")
             .setSingleChoiceItems(themes, selected) { dialog, which ->
 
