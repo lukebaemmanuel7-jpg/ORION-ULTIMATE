@@ -20,6 +20,5 @@
         <item name="android:windowBackground">@drawable/orion_dialog_background</item>
         <item name="android:windowMinWidthMajor">88%</item>
         <item name="android:windowMinWidthMinor">88%</item>
-        <item name="android:windowDimAmount">0.78</item>
     </style>
 </resources>
