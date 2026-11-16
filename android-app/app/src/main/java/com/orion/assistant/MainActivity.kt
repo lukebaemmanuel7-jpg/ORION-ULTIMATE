@@ -41,6 +41,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var securePrefs: android.content.SharedPreferences
     private val io = Executors.newSingleThreadExecutor()
     private var accessToken = ""
+    @Volatile private var loginInProgress = false
     private var pendingMessage: String? = null
     private var voiceLanguage = "fr"
     private var wakeMode = false
@@ -424,7 +425,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun apiClient() = OrionApiClient(
-        prefs.getString("api_base", "http://127.0.0.1:8001") ?: "http://127.0.0.1:8001"
+        prefs.getString("api_base", "http://127.0.0.1:8002") ?: "http://127.0.0.1:8002"
     )
 
     private fun showServerLogin() {
@@ -446,33 +447,54 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setNegativeButton("Annuler", null)
             .create()
         dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val connectButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            val cancelButton = dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
+            connectButton.setOnClickListener {
+                if (loginInProgress) return@setOnClickListener
                 val user = username.text.toString().trim()
                 val pass = password.text.toString()
                 if (user.isBlank() || pass.isBlank()) {
                     Toast.makeText(this, "Renseigne les deux champs.", Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
+
+                // Une seule authentification à la fois : évite les POST en double
+                // et les sockets fermées pendant que le serveur renvoie le jeton.
+                loginInProgress = true
+                connectButton.isEnabled = false
+                connectButton.text = "Connexion…"
+                cancelButton.isEnabled = false
+
                 io.execute {
                     try {
                         val newToken = apiClient().login(user, pass)
                         securePrefs.edit().putString("access_token", newToken).apply()
                         accessToken = newToken
                         runOnUiThread {
-                            Toast.makeText(this, "Serveur ORION authentifié.", Toast.LENGTH_SHORT).show()
-                            dialog.dismiss()
-                            pendingMessage?.let { queued ->
-                                pendingMessage = null
-                                sendToOrion(queued)
+                            loginInProgress = false
+                            if (!isFinishing && !isDestroyed) {
+                                Toast.makeText(this, "Serveur ORION authentifié.", Toast.LENGTH_SHORT).show()
+                                dialog.dismiss()
+                                pendingMessage?.let { queued ->
+                                    pendingMessage = null
+                                    sendToOrion(queued)
+                                }
                             }
                         }
                     } catch (error: Exception) {
                         runOnUiThread {
-                            AlertDialog.Builder(this)
-                                .setTitle("Connexion impossible")
-                                .setMessage(error.message ?: "Erreur réseau")
-                                .setPositiveButton("OK", null)
-                                .show()
+                            loginInProgress = false
+                            if (!isFinishing && !isDestroyed) {
+                                connectButton.isEnabled = true
+                                connectButton.text = "Se connecter"
+                                cancelButton.isEnabled = true
+                                val detail = "${error.javaClass.simpleName}: ${error.message ?: "Erreur réseau"}"
+                                AlertDialog.Builder(this)
+                                    .setTitle("Connexion impossible")
+                                    .setMessage(detail)
+                                    .setPositiveButton("OK", null)
+                                    .show()
+                            }
                         }
                     }
                 }
@@ -484,8 +506,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun configureServer() {
         val field = EditText(this).apply {
             setSingleLine(true)
-            hint = "http://127.0.0.1:8001"
-            setText(prefs.getString("api_base", "http://127.0.0.1:8001"))
+            hint = "http://127.0.0.1:8002"
+            setText(prefs.getString("api_base", "http://127.0.0.1:8002"))
         }
         AlertDialog.Builder(this)
             .setTitle("Adresse du serveur Termux")
@@ -494,7 +516,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setPositiveButton("Enregistrer") { _, _ ->
                 val value = field.text.toString().trim().trimEnd('/')
                 if (value.startsWith("http://") || value.startsWith("https://")) {
-                    val previous = prefs.getString("api_base", "http://127.0.0.1:8001")
+                    val previous = prefs.getString("api_base", "http://127.0.0.1:8002")
                     if (previous != value) {
                         accessToken = ""
                         securePrefs.edit().remove("access_token").apply()
@@ -895,7 +917,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addTitle("SERVEUR ET CONNEXION")
         addCard(
             "SERVEUR TERMUX",
-            prefs.getString("api_base", "http://127.0.0.1:8001") ?: "http://127.0.0.1:8001"
+            prefs.getString("api_base", "http://127.0.0.1:8002") ?: "http://127.0.0.1:8002"
         ) { configureServer() }
         addCard(
             "SESSION",
