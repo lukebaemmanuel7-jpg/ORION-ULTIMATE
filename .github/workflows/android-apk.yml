@@ -1,5 +1,5 @@
 name: Construire ORION APK
-# Relance de compilation demandee pour ORION 0.8.2-dev
+# Build ORION 0.8.2-dev — compilation après correctifs Kotlin/Room
 
 on:
   workflow_dispatch:
