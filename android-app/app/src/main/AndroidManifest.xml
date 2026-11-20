@@ -19,7 +19,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
-    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
@@ -38,11 +37,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
-        <activity
-            android:name="com.openjarvis.ui.SettingsActivity"
-            android:exported="false"
-            android:theme="@style/Theme.OpenJarvis" />
 
         <service
             android:name="com.orion.assistant.VoiceService"
@@ -84,9 +78,5 @@
                 android:value="optional_assistant_overlay" />
         </service>
 
-        <service
-            android:name="com.openjarvis.local.DownloadService"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
     </application>
 </manifest>

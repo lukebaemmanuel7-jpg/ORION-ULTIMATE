@@ -10,6 +10,10 @@ android {
     namespace = "com.orion.assistant"
     compileSdk = 35
 
+    // Les modules OpenJarvis expérimentaux sont isolés du build stable ORION.
+    // Ils seront réintégrés après correction et tests individuels.
+    sourceSets.getByName("main").java.exclude("com/openjarvis/**")
+
     defaultConfig {
         applicationId = "com.orion.assistant"
         minSdk = 26
