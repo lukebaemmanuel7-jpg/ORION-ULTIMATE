@@ -67,8 +67,21 @@ jobs:
       - name: Compiler ORION
         run: gradle --no-daemon --stacktrace :android-app:app:assembleDebug
 
-      - name: Vérifier et publier l'APK
+      - name: Vérifier que l'APK a bien été généré
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK_COUNT=$(find android-app/app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' | wc -l)
+          if [[ "$APK_COUNT" -lt 1 ]]; then
+            echo "ERREUR : Gradle n'a produit aucun APK."
+            exit 1
+          fi
+          ls -lh android-app/app/build/outputs/apk/debug/*.apk
+          echo "APK généré et vérifié sur le runner."
+
+      - name: Archiver l'APK (si le quota GitHub le permet)
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: ORION-ULTIMATE-0.8.2-DEV-APK
           path: android-app/app/build/outputs/apk/debug/*.apk
