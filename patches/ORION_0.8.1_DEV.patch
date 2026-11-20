@@ -1,0 +1,370 @@
+--- a/README.md
++++ b/README.md
+@@ -1,4 +1,4 @@
+-# ORION ULTIMATE 0.7.0 — Fusion Android
++# ORION ULTIMATE 0.8.1-dev — Fusion Android
+ 
+ Cette version fusionne les composants Android de Open Jarvis et le moteur ORION 0.6.2.
+ 
+@@ -16,3 +16,12 @@
+ La mémoire personnelle conserve les faits explicitement confiés à ORION (« Souviens-toi que… »), dans le stockage local chiffré. La mémorisation personnelle est désactivée par défaut et doit être activée dans l’écran Mémoire. Les mots de passe, codes de validation, clés privées, phrases de récupération, données de paiement/médicales et identifiants personnels sensibles sont refusés. La mémorisation peut être désactivée dans l'écran Mémoire.
+ 
+ Le pilotage d'applications utilise le service Accessibilité Android activé manuellement. Les champs de mot de passe et les zones de rédaction des applications de messagerie/e-mail/navigateur/paiement ne sont pas remplis automatiquement; les boutons d'envoi, publication, suppression, achat, transfert et soumission sont bloqués dans cette version. Les connexions à des comptes tiers devront être ajoutées individuellement via des mécanismes officiels avec consentement et révocation.
++
++
++## Révision 0.8.1-dev — intégration de la recherche Web
++
++- La recherche Web HTTPS est désormais accessible depuis le tableau de bord principal Compose, et non uniquement depuis l'ancienne activité de compatibilité.
++- La requête n'est envoyée qu'après action explicite sur « RECHERCHER »; les résultats sont affichés dans ORION et seuls les liens HTTPS validés peuvent être ouverts.
++- Version source portée à `0.8.1-dev` (`versionCode=15`).
++- Les tests Python de référence et de cohérence source passent : 44 tests et 4 sous-tests.
++- La compilation Android/NDK et le test sur Infinix restent des portes de validation obligatoires.
+--- a/android-app/app/build.gradle.kts
++++ b/android-app/app/build.gradle.kts
+@@ -14,8 +14,8 @@
+         applicationId = "com.orion.assistant"
+         minSdk = 26
+         targetSdk = 35
+-        versionCode = 14
+-        versionName = "0.8.0-memory-control"
++        versionCode = 15
++        versionName = "0.8.1-dev"
+         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+         ndk { abiFilters += listOf("arm64-v8a") }
+         externalNativeBuild { cmake { cppFlags += listOf("-std=c++17", "-O2") } }
+--- a/android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
++++ b/android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
+@@ -43,6 +43,7 @@
+ import androidx.core.content.ContextCompat
+ import com.orion.assistant.core.OrionCore
+ import com.orion.assistant.core.ReminderScheduler
++import com.orion.assistant.core.WebSearchClient
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.launch
+ import kotlinx.coroutines.withContext
+@@ -62,7 +63,7 @@
+ )
+ private enum class Page(val label: String) {
+     HOME("ACCUEIL"), CHAT("CONVERSATION"), INTELLIGENCE("INTELLIGENCE"),
+-    DOCUMENTS("DOCUMENTS"), MEMORY("MÉMOIRE"), TASKS("RAPPELS"),
++    DOCUMENTS("DOCUMENTS"), WEB("RECHERCHE WEB"), MEMORY("MÉMOIRE"), TASKS("RAPPELS"),
+     COMMUNICATIONS("COMMUNICATIONS"), EDITOR("ÉDITEUR"), SETTINGS("RÉGLAGES")
+ }
+ 
+@@ -88,6 +89,10 @@
+     var modelLoaded by remember { mutableStateOf(core.isModelLoaded()) }
+     var documentCount by remember { mutableIntStateOf(0) }
+     var memoryText by remember { mutableStateOf("") }
++    var webResults by remember { mutableStateOf<List<WebSearchClient.Result>>(emptyList()) }
++    var webQuery by remember { mutableStateOf("") }
++    var webError by remember { mutableStateOf("") }
++    val webSearchClient = remember { WebSearchClient() }
+     var reminders by remember { mutableStateOf(ReminderScheduler(context).pending()) }
+     var visibleModules by remember {
+         mutableStateOf(prefs.getStringSet("visible_modules", Page.entries.map { it.name }.toSet())?.toSet() ?: emptySet())
+@@ -176,6 +181,28 @@
+                             notice = "Modèle déchargé."
+                         })
+                     Page.DOCUMENTS -> DocumentsScreen(theme, busy, { documentPicker.launch(arrayOf("*/*")) }, { page = Page.CHAT })
++                    Page.WEB -> WebSearchScreen(theme, webQuery, { webQuery = it }, webResults, webError, busy, {
++                        val query = webQuery.trim()
++                        if (query.length < 2) { webError = "Saisis au moins deux caractères." }
++                        else {
++                            busy = true
++                            webError = ""
++                            webResults = emptyList()
++                            scope.launch {
++                                val result = withContext(Dispatchers.IO) { runCatching { webSearchClient.search(query) } }
++                                result.onSuccess {
++                                    webResults = it
++                                    if (it.isEmpty()) webError = "Aucun résultat exploitable."
++                                }.onFailure {
++                                    webError = "Recherche impossible : ${it.message ?: "erreur réseau"}"
++                                }
++                                busy = false
++                            }
++                        }
++                    }, { url ->
++                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
++                            .onFailure { webError = "Impossible d'ouvrir ce lien." }
++                    })
+                     Page.MEMORY -> MemoryScreen(core, theme, memoryText, {
+                         scope.launch { memoryText = withContext(Dispatchers.IO) { core.memory.memorySummary() } }
+                     }, {
+@@ -332,6 +359,7 @@
+         Page.CHAT -> Icons.Default.Chat
+         Page.INTELLIGENCE -> Icons.Default.Memory
+         Page.DOCUMENTS -> Icons.Default.Folder
++        Page.WEB -> Icons.Default.Search
+         Page.MEMORY -> Icons.Default.Psychology
+         Page.TASKS -> Icons.Default.Alarm
+         Page.COMMUNICATIONS -> Icons.Default.Message
+@@ -390,6 +418,43 @@
+         Button(onClick=load, enabled=!busy && core.models.activeFile()!=null && !loaded, modifier=Modifier.fillMaxWidth()) { Text("CHARGER LE MODÈLE") }
+         OutlinedButton(onClick=unload, enabled=loaded, modifier=Modifier.fillMaxWidth()) { Text("DÉCHARGER LE MODÈLE") }
+         Text("Un GGUF volumineux peut dépasser la mémoire disponible de ce téléphone. Commence avec un modèle quantifié léger et ferme les autres applications.", color=Color.LightGray, fontSize=11.sp)
++    }
++}
++
++@Composable
++private fun WebSearchScreen(
++    theme: OrionTheme,
++    query: String,
++    onQuery: (String) -> Unit,
++    results: List<WebSearchClient.Result>,
++    error: String,
++    busy: Boolean,
++    search: () -> Unit,
++    open: (String) -> Unit
++) {
++    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
++        Text("RECHERCHE INTERNET", color = theme.accent, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
++        Text("La requête est envoyée à un moteur Web lorsque tu appuies sur Rechercher. ORION n'effectue aucune recherche en arrière-plan.", color = Color.LightGray, fontSize = 11.sp)
++        OutlinedTextField(
++            value = query, onValueChange = onQuery, modifier = Modifier.fillMaxWidth(),
++            label = { Text("Que veux-tu rechercher ?") }, singleLine = true
++        )
++        Button(onClick = search, enabled = !busy && query.trim().length >= 2, modifier = Modifier.fillMaxWidth()) {
++            Icon(Icons.Default.Search, contentDescription = null)
++            Spacer(Modifier.width(8.dp))
++            Text("RECHERCHER")
++        }
++        if (error.isNotBlank()) Text(error, color = theme.accent, fontSize = 12.sp)
++        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
++            items(results) { result ->
++                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(theme.panel)
++                    .clickable { open(result.url) }.padding(13.dp)) {
++                    Text(result.title, color = theme.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
++                    if (result.snippet.isNotBlank()) Text(result.snippet, color = Color.White, fontSize = 12.sp)
++                    Text(result.url, color = Color.LightGray, fontSize = 9.sp, maxLines = 2)
++                }
++            }
++        }
+     }
+ }
+ 
+--- a/legacy/python_reference/tests/test_android_orion_060_integration.py
++++ b/legacy/python_reference/tests/test_android_orion_060_integration.py
+@@ -11,7 +11,7 @@
+     permissions = {node.attrib.get(android + "name") for node in manifest.findall("uses-permission")}
+     assert "android.permission.RECEIVE_BOOT_COMPLETED" in permissions
+     receivers = manifest.find("application").findall("receiver")
+-    boot = [r for r in receivers if r.attrib.get(android + "name") == ".ReminderBootReceiver"]
++    boot = [r for r in receivers if r.attrib.get(android + "name") == "com.orion.assistant.ReminderBootReceiver"]
+     assert boot and boot[0].attrib.get(android + "exported") == "false"
+     actions = {a.attrib.get(android + "name") for a in boot[0].find("intent-filter").findall("action")}
+     assert "android.intent.action.BOOT_COMPLETED" in actions
+@@ -27,17 +27,18 @@
+     assert "runCatching { manager.notify(id, notification) }" in receiver
+ 
+ 
+-def test_web_search_is_explicit_and_https_only():
++def test_web_search_is_reachable_from_the_current_compose_activity_and_https_only():
+     client = (APP / "src/main/java/com/orion/assistant/core/WebSearchClient.kt").read_text()
+     activity = (APP / "src/main/java/com/orion/assistant/MainActivity.kt").read_text()
+     assert '"https://html.duckduckgo.com/html/"' in client
+     assert 'uri.scheme != "https"' in client
+     assert "webSearchClient.search(query)" in activity
+-    assert "Rechercher" in activity
++    assert "Page.WEB" in activity
++    assert "RECHERCHER" in activity
+ 
+ 
+ def test_version_and_jsoup_dependency():
+     gradle = (APP / "build.gradle.kts").read_text()
+-    assert 'versionName = "0.6.1"' in gradle
+-    assert "versionCode = 10" in gradle
++    assert 'versionName = "0.8.1-dev"' in gradle
++    assert "versionCode = 15" in gradle
+     assert 'org.jsoup:jsoup:1.18.3' in gradle
+--- a/legacy/python_reference/tests/test_android_orion_core_integration.py
++++ b/legacy/python_reference/tests/test_android_orion_core_integration.py
+@@ -12,15 +12,13 @@
+         voice = ANDROID / "VoiceService.kt"
+         self.assertTrue(core.is_file())
+         self.assertIn("OrionCore.get(applicationContext)", activity.read_text(encoding="utf-8"))
+-        self.assertIn("orionCore.respond(clean)", activity.read_text(encoding="utf-8"))
++        self.assertIn("core.respond(prompt)", activity.read_text(encoding="utf-8"))
+         self.assertIn("OrionCore.get(applicationContext)", voice.read_text(encoding="utf-8"))
+         self.assertIn("orionCore.respond(message)", voice.read_text(encoding="utf-8"))
+ 
+     def test_activity_reuses_core_subsystems_instead_of_creating_parallel_instances(self):
+         source = (ANDROID / "MainActivity.kt").read_text(encoding="utf-8")
+-        self.assertIn("modelStore = orionCore.models", source)
+-        self.assertIn("localEngine = orionCore.memory", source)
+-        self.assertIn("documentStore = orionCore.documents", source)
++        self.assertIn("val core = OrionCore.get(applicationContext)", source)
+         self.assertNotIn("NativeOrionEngine(this)", source)
+         self.assertNotIn("DocumentStore(this)", source)
+         self.assertNotIn("GgufModelStore(this)", source)
+@@ -32,9 +30,8 @@
+ 
+     def test_activity_does_not_unload_engine_when_destroyed(self):
+         source = (ANDROID / "MainActivity.kt").read_text(encoding="utf-8")
+-        destroy = source.split("override fun onDestroy()", 1)[1]
+-        self.assertNotIn("llama.unload()", destroy)
+-        self.assertIn("worker.shutdown()", destroy)
++        self.assertNotIn("override fun onDestroy()", source)
++        self.assertNotIn("llama.unload()", source)
+ 
+ 
+ if __name__ == "__main__":
+--- /dev/null
++++ b/legacy/python_reference/tests/test_orion_080_security_and_manifest.py
+@@ -0,0 +1,43 @@
++from pathlib import Path
++import re
++import xml.etree.ElementTree as ET
++
++ROOT = Path(__file__).resolve().parents[3]
++APP = ROOT / "android-app" / "app"
++JAVA = APP / "src/main/java"
++
++
++def test_manifest_components_resolve_to_project_classes():
++    manifest = ET.parse(APP / "src/main/AndroidManifest.xml").getroot()
++    android = "{http://schemas.android.com/apk/res/android}"
++    application = manifest.find("application")
++    for tag in ("activity", "service", "receiver"):
++        for node in application.findall(tag):
++            name = node.attrib.get(android + "name", "")
++            if not name or name.startswith("android."):
++                continue
++            if name.startswith("."):
++                package = "com.orion.assistant"
++                name = package + name
++            path = JAVA / (name.replace(".", "/") + ".kt")
++            assert path.is_file(), f"Manifest component missing source: {name}"
++
++
++def test_http_cleartext_is_disabled_and_network_search_requires_https():
++    manifest = ET.parse(APP / "src/main/AndroidManifest.xml").getroot()
++    android = "{http://schemas.android.com/apk/res/android}"
++    app = manifest.find("application")
++    assert app.attrib.get(android + "usesCleartextTraffic") == "false"
++    client = (JAVA / "com/orion/assistant/core/WebSearchClient.kt").read_text()
++    assert 'uri.scheme != "https"' in client
++    assert "uri.userInfo != null" in client
++
++
++def test_accessibility_guards_are_applied_inside_service_methods():
++    service = (JAVA / "com/openjarvis/accessibility/JarvisAccessibilityService.kt").read_text()
++    policy = (JAVA / "com/openjarvis/accessibility/AppControlPolicy.kt").read_text()
++    assert "AppControlPolicy.mayTapLabel(text)" in service
++    assert "AppControlPolicy.mayTypeInto(focused.isPassword, text, activePackage)" in service
++    assert "transfer_money" in policy
++    assert "purchase" in policy
++    assert "send_message" in policy
+--- /dev/null
++++ b/docs/AUDIT_INTEGRATION_0.8.1_DEV.md
+@@ -0,0 +1,64 @@
++# ORION ULTIMATE — audit d'intégration 0.8.1-dev
++
++Date : 20 novembre 2026
++
++## Base retenue
++
++La base Android de travail est l'archive `ORION_ULTIMATE_0.8.0_MEMORY_CONTROL.zip` (324 entrées), versionnée ici en `0.8.1-dev`. Elle fournit une application Android native `com.orion.assistant`, `compileSdk 35`, `minSdk 26`, Java 17, Kotlin 2.0.21, AGP 8.7.3, NDK 27.0.12077973, CMake 3.22.1 et llama.cpp épinglé sur `b5600`.
++
++Cette branche vise l'exécution Android locale, sans serveur Termux à l'exécution. Le moteur GGUF est intégré via JNI; le modèle GGUF doit toutefois être importé par l'utilisateur. Le service vocal dépend du moteur de reconnaissance vocale hors ligne Android disponible sur l'appareil.
++
++## Sources retrouvées dans la bibliothèque
++
++- Série ORION-Ultime 1.0 à 1.18 : anciennes générations Python/Web.
++- ORION ULTIMATE 2.0 à 2.4 : évolution du moteur Termux/Python.
++- ORION 3.0 alpha et 3.0.1 : serveur local, mémoire, recherche, documents, Qwen/llama.cpp et planification de tâches.
++- ORION Android 0.6.1/0.7.0/0.8.0 : évolution Android native et fusion Open Jarvis.
++- APK archivés jusqu'à `0.9.22`, dont les sources correspondantes n'ont pas été retrouvées dans le même lot.
++- Archives V1.6, Open Jarvis, Jarvis Android et ORION CONTROL 1.0/2.0.
++
++Les APK 0.9.x sont des binaires de référence, pas des sources modifiables. L'archive Android 0.8.0 est la source complète la plus récente identifiée dans cet audit.
++
++## Travaux appliqués dans cette copie
++
++1. Ajout d'un écran « RECHERCHE WEB » dans l'activité Compose principale.
++2. Raccordement de cet écran à `WebSearchClient`, sur exécution explicite et avec résultats limités aux liens HTTPS validés.
++3. Ajout du module dans le catalogue des pages du tableau de bord et dans l'éditeur de modules.
++4. Version source portée à `0.8.1-dev`, `versionCode=15`.
++5. Remplacement des tests d'intégration Android 0.6.1 obsolètes par des contrôles adaptés à l'architecture Compose 0.8.x.
++6. Ajout de tests statiques pour les composants du manifeste, le transport HTTPS et les garde-fous d'accessibilité.
++7. Exclusion des bases SQLite historiques personnelles de la copie de travail. Les tests restent verts sans ces bases.
++
++## Résultats exécutés
++
++- `python -m compileall -q legacy/python_reference` : réussi.
++- `python -m pytest -q` : **44 tests réussis, 4 sous-tests réussis**.
++- `ORION-ULTIMATE-3.0.1-TERMUX-CORRECTIF.zip` : archive ZIP valide; `compileall` réussi; **6 tests réussis**.
++- `ORION_V1.6_TEST_COMPLET.zip` : archive ZIP valide; 114 sources Python compilables; 5 erreurs syntaxiques détectées uniquement dans d'anciens fichiers de sauvegarde sous `backups/`.
++- `ORION_CURRENT_SOURCE.tar.gz` : 118/123 fichiers Python compilables; les 5 erreurs sont dans des fichiers de sauvegarde historiques sous `backups/`.
++- Les archives sources vérifiées passent leur contrôle d'intégrité ZIP.
++
++## Défauts et limites encore ouverts
++
++1. Aucun Gradle, Android SDK, NDK, `sdkmanager`, `adb` ni Gradle Wrapper n'est disponible dans l'environnement d'audit. L'APK 0.8.1-dev n'a donc pas été compilé ici.
++2. Aucune compilation Kotlin complète ni compilation C++/JNI contre Android NDK n'a été effectuée.
++3. Aucun chargement/inférence d'un GGUF réel n'a été exécuté dans cet environnement.
++4. Aucun test de l'APK sur l'Infinix X6725/Android 15 n'a été effectué.
++5. Les limites RAM/thermiques sur l'appareil restent à mesurer; le profil de génération doit rester prudent.
++6. La recherche Web nécessite une connexion réseau et dépend du HTML DuckDuckGo; son fonctionnement doit être vérifié sur réseau réel.
++7. La disponibilité de la reconnaissance française hors ligne dépend du moteur de reconnaissance installé par Android.
++8. Les fonctions Open Jarvis avancées (accessibilité, overlay, MCP, vision, automatisations) restent optionnelles, certaines ne sont pas raccordées à un parcours utilisateur complet et ne doivent pas être présentées comme universellement opérationnelles.
++9. L'APK 0.9.22 est présent dans la bibliothèque mais la source exacte de cette version n'a pas été retrouvée. Ne pas supposer qu'il correspond à la source 0.8.0.
++10. Les branches Termux 3.0.1 et Android 0.8.1-dev restent des cibles distinctes : Termux est utile pour comparer et récupérer des modules, mais l'architecture de livraison cible reste Android autonome.
++
++## Sécurité et confidentialité
++
++- Le manifeste Android désactive le trafic HTTP en clair.
++- La mémoire Android utilise AES-GCM avec Android Keystore.
++- Les contrôles d'accessibilité de saisie et de clic sont appliqués dans le service Android; les opérations sensibles doivent rester manuelles ou soumises à une confirmation explicite.
++- Les bases SQLite de l'ancienne branche Python 3.0 ne sont pas réputées chiffrées; elles ont été mises à l'écart de la copie de travail.
++- Les données personnelles, bases historiques, caches et fichiers de compilation ne font pas partie du paquet de travail assaini.
++
++## Conclusion
++
++La recherche Web est maintenant raccordée à l'interface Compose principale et la suite de contrôles source est verte. La version reste **0.8.1-dev — non compilée et non validée sur appareil**. La prochaine porte technique est la compilation CI Android/NDK, puis l'installation et les tests réels sur l'Infinix.
+--- /dev/null
++++ b/docs/CHANGELOG_0.8.1_DEV_FR.md
+@@ -0,0 +1,11 @@
++# ORION ULTIMATE 0.8.1-dev — changements
++
++- Intégration de la recherche Web dans l'activité Compose principale.
++- Recherche déclenchée uniquement par l'utilisateur; affichage des titres, extraits et liens HTTPS validés.
++- Ajout de la page Recherche Web au catalogue de modules et à l'éditeur de l'interface.
++- Mise à jour des tests d'intégration obsolètes 0.6.x vers l'architecture 0.8.x.
++- Ajout de contrôles source pour les composants du manifeste, le HTTP en clair et les garde-fous Accessibilité.
++- Bases SQLite historiques retirées de l'espace de travail d'audit; tests exécutés sans elles.
++- VersionCode 15, versionName 0.8.1-dev.
++
++Cette version n'est pas encore compilée ni testée sur appareil.
+--- /dev/null
++++ b/docs/INVENTAIRE_BIBLIOTHEQUE_ORION.md
+@@ -0,0 +1,29 @@
++# Inventaire des sources ORION retrouvées — 20 novembre 2026
++
++## Branches et livrables identifiés
++
++| Famille | Éléments retrouvés | Utilisation retenue |
++|---|---|---|
++| ORION-Ultime 1.x | Archives 1.0.0 à 1.18.0, nombreuses révisions | Historique; ne pas fusionner directement sans migration |
++| ORION ULTIMATE 2.x | 2.0 à 2.4.0 et modules reasoning | Référence pour fonctions Python/Termux |
++| ORION 3.x Termux | 3.0 alpha, 3.0 mobile-ready, correctif 3.0.1 | Backend historique; copie source assainie dans `reference/termux_3.0.1` |
++| ORION Android | sources 0.6.1, fusion 0.7.x, source 0.8.0 memory-control | Base Android actuelle de travail, portée ici à 0.8.1-dev |
++| APK Android | 0.7.3, 0.8.2 à 0.9.22, APK de référence 11 novembre | Binaires de comparaison seulement; source exacte 0.9.22 absente |
++| ORION V1.6 | `ORION_V1.6_TEST_COMPLET.zip` | Référence Python historique assainie dans `reference/v1.6` |
++| Open Jarvis / Jarvis Android | source Open Jarvis, APK et archive d'artefact Jarvis | Modules explorés dans la fusion 0.7/0.8; ne pas intégrer les fonctions non validées |
++| ORION CONTROL | paquets 1.0/2.0, bridge 1.1 à 1.3, collecteur audit | Outils locaux d'administration/diagnostic, distincts du runtime Android |
++
++## Empreintes SHA-256 des principales archives auditées
++
++- `ORION_ULTIMATE_0.8.0_MEMORY_CONTROL.zip` : `e50e6d506a402c88ef228ee166232ee0b9be14d7cd8b2cce5fc74588cb0b3aa0`
++- `ORION_ULTIMATE_REFERENCE_2026-11-06.zip` : `47d9332661ad3d6e78b737eb33736d9c5666cde9da90e31324180d24a0fef08f`
++- `ORION_CURRENT_SOURCE.tar.gz` : `5d8169d3ddc8793f132753f8373cda8eca390b4d0ea23964764ac063cc7fb40e`
++- `ORION_ULTIMATE_2.0_TERMUX.tar.gz` : `5bb87102da770d59024d681626e1f00d261a845cd934ac76cd354eb14720a2cd`
++- `ORION-ULTIMATE-3.0.1-TERMUX-CORRECTIF.zip` : `90d200af514e88b8685253d63dcbe2fe3c1f83a17fe8af1599a4bd287d23ef77`
++- `ORION_ULTIMATE_3.0_MOBILE_READY.zip` : `8d5350b23cc68cc04ff1e77a0a6df09724c51c3bd79f4fda44eb3b8c7008a2c6`
++- `ORION_V1.6_TEST_COMPLET.zip` : `87805b9149bcdecfcbc0e53499455835c50fde55386f782a3dc1a6de71ee25fc`
++- `ORION-ULTIMATE-0.9.22.apk` : `242e82f657b463bf8a43c1abd4387ef52f035e01eb49155ecac9b5de0b0cc082`
++
++## Politique d'assainissement
++
++Les bases SQLite, historiques JSON, données personnelles, fichiers de jetons, caches Python, fichiers de compilation et dossiers de sauvegarde de données ont été exclus de cette copie de travail. Les sources historiques et les archives originales restent dans la bibliothèque; cette copie n'en modifie aucune.

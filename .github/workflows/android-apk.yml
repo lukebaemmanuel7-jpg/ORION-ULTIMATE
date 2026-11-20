@@ -3,75 +3,71 @@ name: Construire ORION APK
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: ["main", "master"]
     paths:
-      - 'android-app/**'
-      - 'build.gradle.kts'
-      - 'settings.gradle.kts'
-      - 'gradle.properties'
-      - '.github/workflows/android-apk.yml'
+      - "android-app/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+      - ".github/workflows/**"
 
 permissions:
   contents: read
 
-concurrency:
-  group: orion-android-build-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   build:
-    name: Compiler ORION Android
+    name: Compiler ORION Android ARM64
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-
+    timeout-minutes: 90
     steps:
-      - name: Recuperer le projet
+      - name: Récupérer le dépôt
         uses: actions/checkout@v4
+
+      - name: Vérifier le projet à la racine (sans archive ZIP)
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Répertoire courant : $GITHUB_WORKSPACE"
+          echo "Contenu de la racine :"
+          ls -la
+          for f in settings.gradle.kts build.gradle.kts android-app/app/build.gradle.kts android-app/app/src/main/AndroidManifest.xml; do
+            if [[ ! -f "$f" ]]; then
+              echo "ERREUR : fichier du projet absent : $f"
+              echo "Le contenu du ZIP doit être extrait et envoyé à la racine du dépôt GitHub."
+              exit 1
+            fi
+          done
+          echo "Projet ORION détecté directement. Aucune archive à rechercher."
 
       - name: Installer Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
 
-      - name: Installer Android SDK et accepter les licences
-        uses: android-actions/setup-android@v4
-        with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
-          accept-android-sdk-licenses: 'true'
-          log-accepted-android-sdk-licenses: 'false'
+      - name: Installer Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accepter les licences Android
+        run: yes | sdkmanager --licenses >/dev/null || true
+
+      - name: Installer SDK, NDK et CMake
+        run: |
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" \
+            "ndk;27.0.12077973" "cmake;3.22.1" "platform-tools"
 
       - name: Installer Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: "8.9"
 
-      - name: Verifier la structure Android
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -f settings.gradle.kts
-          test -f android-app/app/build.gradle.kts
-          test -f android-app/app/src/main/AndroidManifest.xml
-          test -f android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
-          echo "Structure Android verifiee."
-
-      - name: Compiler ORION APK
+      - name: Compiler ORION
         run: gradle --no-daemon --stacktrace :android-app:app:assembleDebug
 
-      - name: Verifier le fichier APK
-        shell: bash
-        run: |
-          set -euo pipefail
-          APK="android-app/app/build/outputs/apk/debug/app-debug.apk"
-          test -s "$APK"
-          ls -lh "$APK"
-          echo "APK ORION generee."
-
-      - name: Publier APK
+      - name: Vérifier et publier l'APK
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-ULTIMATE-APK
+          name: ORION-ULTIMATE-0.8.2-DEV-APK
           path: android-app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14

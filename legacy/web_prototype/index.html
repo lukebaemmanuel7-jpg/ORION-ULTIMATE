@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07111f">
+  <title>ORION — Assistant personnel</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand-mark">O</div>
+      <div>
+        <div class="brand">ORION</div>
+        <div class="tagline">ASSISTANT PERSONNEL INTELLIGENT</div>
+      </div>
+      <div class="status"><span class="pulse"></span> SYSTÈME LOCAL</div>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="orb-wrap"><div class="orb"><div class="orb-core"></div></div></div>
+        <p class="eyebrow">SYSTÈME ORION · VERSION 2.4</p>
+        <h1>Bonjour. Je suis <span>ORION</span>.</h1>
+        <p class="intro">Assistant personnel local : ORION CORE, personnalisation STUDIO, registre CONNECT, mémoire et connaissances hors ligne. La disponibilité de chaque module dépend de sa configuration.</p>
+      </section>
+
+      <section class="workspace">
+        <div class="panel chat-panel">
+          <div class="panel-heading">
+            <div><span class="live-dot"></span> CONVERSATION</div>
+            <button id="clearBtn" class="text-button" type="button">Effacer</button>
+          </div>
+          <div id="messages" class="messages" aria-live="polite">
+            <div class="message orion-message">
+              <div class="avatar">O</div>
+              <div class="bubble"><strong>ORION</strong><p>Bonjour. Je suis ORION. Mon serveur local et mon catalogue de connaissances sont disponibles. Pour une génération libre hors ligne, configure un modèle local compatible.</p></div>
+            </div>
+          </div>
+          <form id="chatForm" class="composer">
+            <input id="prompt" type="text" autocomplete="off" placeholder="Écris un message à ORION…" aria-label="Ton message">
+            <button id="micBtn" class="icon-button" type="button" title="Dicter un message" aria-label="Dicter un message">🎙</button>
+            <button class="send-button" type="submit">Envoyer <span>➤</span></button>
+          </form>
+          <div id="voiceStatus" class="voice-status">Microphone non activé.</div>
+        </div>
+
+        <aside class="panel side-panel">
+          <div class="panel-heading">MODULES DU PROJET</div>
+          <div class="module"><span class="module-icon">✦</span><div><b>Conversation</b><small>Cerveau Python connecté</small></div><span class="badge demo">DÉMO</span></div>
+          <div class="module"><span class="module-icon">◖</span><div><b>Voix</b><small>Selon les capacités du navigateur</small></div><span class="badge ready">PRÊT</span></div>
+          <div class="module"><span class="module-icon">⌁</span><div><b>Mémoire</b><small>SQLite locale</small></div><span class="badge soon">À VENIR</span></div>
+          <div class="module"><span class="module-icon">⌘</span><div><b>Automatisation</b><small>Désactivées par défaut</small></div><span class="badge soon">À VENIR</span></div>
+          <div class="module"><span class="module-icon">⌬</span><div><b>Électronique / IoT</b><small>Connecteurs à configurer</small></div><span class="badge soon">À VENIR</span></div>
+          <div class="note"><b>Confidentialité</b><p>Le serveur est limité à localhost. Les fonctions distantes et le contrôle des appareils ne sont pas activés par défaut. Ne saisis pas de mots de passe ni de clés secrètes dans la conversation.</p></div>
+        </aside>
+      </section>
+
+      <section class="workspace" style="margin-top:24px">
+        <div class="panel chat-panel">
+          <div class="panel-heading">BIBLIOTHÈQUE D’ORION</div>
+          <p class="intro">Ajoute tes livres et documents PDF, DOCX, TXT, HTML ou CSV (20 Mo maximum). ORION indexe leur texte pour les consulter hors ligne.</p>
+          <form id="bookForm" class="composer">
+            <input id="bookFile" type="file" accept=".pdf,.docx,.txt,.html,.htm,.csv" aria-label="Choisir un livre ou document">
+            <button class="send-button" type="submit">Importer</button>
+          </form>
+          <div id="bookStatus" class="voice-status">Aucun import en cours.</div>
+          <div id="bookList" class="messages"></div>
+        </div>
+        <div class="panel side-panel">
+          <div class="panel-heading">TÂCHES ET RAPPELS</div>
+          <form id="taskForm" class="composer" style="flex-wrap:wrap">
+            <input id="taskTitle" type="text" maxlength="180" placeholder="Nouvelle tâche…" required>
+            <input id="taskDue" type="datetime-local" aria-label="Échéance facultative">
+            <button class="send-button" type="submit">Ajouter</button>
+          </form>
+          <div id="taskStatus" class="voice-status">Les rappels fonctionnent tant que le serveur ORION reste actif.</div>
+          <div id="taskList" class="messages"></div>
+          <div class="note"><b>Contrôle du téléphone</b><p>Les fonctions Android passent par Termux:API et les permissions Android. ORION commence par consulter certaines informations et envoyer des notifications. Les commandes sensibles exigent une confirmation et ne sont pas exécutées librement.</p></div>
+        </div>
+      </section>
+
+      <section class="workspace extra-workspace" style="margin-top:24px">
+        <div class="panel side-panel">
+          <div class="panel-heading">ORION STUDIO · PERSONNALISATION</div>
+          <div class="settings-grid">
+            <label>Style de l'interface
+              <select id="themeSelect"><option value="jarvis">JARVIS holographique</option><option value="minimal">Minimaliste</option><option value="cyberpunk">Cyberpunk</option><option value="clair">Clair</option><option value="terminal">Terminal technique</option></select>
+            </label>
+            <label>Couleur principale
+              <select id="accentSelect"><option value="cyan">Cyan</option><option value="bleu">Bleu</option><option value="violet">Violet</option><option value="vert">Vert</option><option value="ambre">Ambre</option></select>
+            </label>
+            <label class="check-label"><input id="animationsToggle" type="checkbox" checked> Animations de l'interface</label>
+            <button id="saveStudio" class="send-button" type="button">Enregistrer l'apparence</button>
+          </div>
+          <div id="studioStatus" class="voice-status">Préférences locales.</div>
+        </div>
+        <div class="panel side-panel">
+          <div class="panel-heading">ORION CONNECT · APPAREILS</div>
+          <p class="intro">Enregistre les appareils que tu souhaites connecter plus tard. Cette version ne commande aucun appareil distant.</p>
+          <form id="deviceForm" class="composer device-form">
+            <input id="deviceName" type="text" maxlength="60" placeholder="Nom de l'appareil" required>
+            <select id="deviceType"><option value="android">Android</option><option value="windows">Windows</option><option value="linux">Linux</option><option value="raspberry_pi">Raspberry Pi</option><option value="arduino">Arduino</option><option value="esp32">ESP32</option></select>
+            <button class="send-button" type="submit">Enregistrer</button>
+          </form>
+          <div id="deviceStatus" class="voice-status">Aucun accès distant n'est accordé.</div>
+          <div id="deviceList" class="messages"></div>
+        </div>
+      </section>
+      <section class="panel core-panel" style="margin-top:18px">
+        <div class="panel-heading">ORION CORE · DIAGNOSTIC LOCAL <button id="refreshCore" class="text-button" type="button">Actualiser</button></div>
+        <div id="coreReport" class="core-report">Chargement du diagnostic…</div>
+      </section>
+    </main>
+    <footer>ORION · Assistant local évolutif · Version 2.4.0</footer>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

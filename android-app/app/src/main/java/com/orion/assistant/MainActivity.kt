@@ -1,967 +1,590 @@
 package com.orion.assistant
 
-import android.Manifest
-import android.app.Activity
-import android.app.AlertDialog
+import android.app.ActivityManager
+import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.graphics.Color
-import android.graphics.Typeface
+import android.net.Uri
+import android.os.BatteryManager
+import android.os.StatFs
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Bundle
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
-import android.speech.RecognitionListener
-import android.speech.tts.TextToSpeech
-import android.view.Gravity
-import android.view.View
-import android.widget.*
-import android.graphics.drawable.GradientDrawable
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import com.orion.assistant.core.OrionCore
+import com.orion.assistant.core.ReminderScheduler
+import com.orion.assistant.core.WebSearchClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
-class MainActivity : Activity(), TextToSpeech.OnInitListener {
+private data class OrionTheme(val name: String, val accent: Color, val bg: Color, val panel: Color)
+private val themes = listOf(
+    OrionTheme("JARVIS", Color(0xFF16C8FF), Color(0xFF06111F), Color(0xFF10243A)),
+    OrionTheme("NEBULA", Color(0xFFB58CFF), Color(0xFF100B20), Color(0xFF25183D)),
+    OrionTheme("CYBER", Color(0xFFFF4E9B), Color(0xFF160914), Color(0xFF301323)),
+    OrionTheme("MATRIX", Color(0xFF5CFF8A), Color(0xFF04140C), Color(0xFF102A1A)),
+    OrionTheme("GHOST", Color(0xFFE5ECF5), Color(0xFF10151D), Color(0xFF202A36)),
+    OrionTheme("AURORA", Color(0xFF55E6C1), Color(0xFF071A22), Color(0xFF12333A)),
+    OrionTheme("PERSONNALISÉ", Color(0xFFFFB454), Color(0xFF17130F), Color(0xFF30261A))
+)
+private enum class Page(val label: String) {
+    HOME("ACCUEIL"), CHAT("CONVERSATION"), INTELLIGENCE("INTELLIGENCE"),
+    DOCUMENTS("DOCUMENTS"), WEB("RECHERCHE WEB"), MEMORY("MÉMOIRE"), TASKS("RAPPELS"),
+    COMMUNICATIONS("COMMUNICATIONS"), EDITOR("ÉDITEUR"), SETTINGS("RÉGLAGES")
+}
 
-    private lateinit var root: LinearLayout
-    private lateinit var content: LinearLayout
-    private lateinit var prefs: android.content.SharedPreferences
-
-    private var theme = "JARVIS"
-    private var page = "ACCUEIL"
-
-    private var accent = Color.rgb(0, 190, 255)
-    private var background = Color.rgb(5, 12, 25)
-    private var panel = Color.rgb(12, 27, 48)
-
-    private var speechRecognizer: SpeechRecognizer? = null
-    private var tts: TextToSpeech? = null
-
-    private lateinit var conversation: LinearLayout
-    private lateinit var scroll: ScrollView
-    private lateinit var input: EditText
-    private lateinit var voiceStatus: TextView
-
-    private val history = mutableListOf<String>()
-
+class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        prefs = getSharedPreferences("orion_settings", MODE_PRIVATE)
-
-        theme = prefs.getString("interface", "JARVIS") ?: "JARVIS"
-
-        history.addAll(
-            prefs.getStringSet("history", emptySet())?.toList() ?: emptyList()
-        )
-
-        applyTheme()
-
-        tts = TextToSpeech(this, this)
-
-        showHome()
+        window.statusBarColor = android.graphics.Color.rgb(6, 17, 31)
+        window.navigationBarColor = android.graphics.Color.rgb(6, 17, 31)
+        val core = OrionCore.get(applicationContext)
+        setContent { OrionApp(this, core) }
     }
+}
 
-    // ------------------------------------------------
-    // THEMES
-    // ------------------------------------------------
+@Composable
+private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
+    val context = activity
+    val prefs = remember { context.getSharedPreferences("orion_hud", Context.MODE_PRIVATE) }
+    var themeName by remember { mutableStateOf(prefs.getString("theme", "JARVIS") ?: "JARVIS") }
+    val theme = themes.firstOrNull { it.name == themeName } ?: themes.first()
+    var page by remember { mutableStateOf(Page.HOME) }
+    var busy by remember { mutableStateOf(false) }
+    var notice by remember { mutableStateOf("") }
+    var modelLoaded by remember { mutableStateOf(core.isModelLoaded()) }
+    var documentCount by remember { mutableIntStateOf(0) }
+    var memoryText by remember { mutableStateOf("") }
+    var webResults by remember { mutableStateOf<List<WebSearchClient.Result>>(emptyList()) }
+    var webQuery by remember { mutableStateOf("") }
+    var webError by remember { mutableStateOf("") }
+    val webSearchClient = remember { WebSearchClient() }
+    var reminders by remember { mutableStateOf(ReminderScheduler(context).pending()) }
+    var visibleModules by remember {
+        mutableStateOf(prefs.getStringSet("visible_modules", Page.entries.map { it.name }.toSet())?.toSet() ?: emptySet())
+    }
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
 
-    private fun applyTheme() {
-
-        when (theme) {
-
-            "JARVIS" -> {
-                accent = Color.rgb(0, 190, 255)
-                background = Color.rgb(5, 12, 25)
-                panel = Color.rgb(12, 27, 48)
-            }
-
-            "FUTURISTE" -> {
-                accent = Color.rgb(180, 90, 255)
-                background = Color.rgb(17, 12, 30)
-                panel = Color.rgb(37, 23, 57)
-            }
-
-            "MINIMALISTE" -> {
-                accent = Color.rgb(40, 180, 120)
-                background = Color.rgb(245, 247, 250)
-                panel = Color.WHITE
-            }
-
-            "PERSONNALISE" -> {
-                accent = Color.rgb(255, 150, 40)
-                background = Color.rgb(25, 20, 25)
-                panel = Color.rgb(48, 35, 42)
+    val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            busy = true
+            scope.launch {
+                notice = runCatching {
+                    withContext(Dispatchers.IO) { core.models.import(uri) }
+                    "Modèle GGUF importé dans le stockage privé. Charge-le depuis Intelligence."
+                }.getOrElse { "Import impossible : ${it.message}" }
+                busy = false
             }
         }
     }
-
-    private fun textColor(): Int {
-        return if (theme == "MINIMALISTE") {
-            Color.rgb(25, 30, 40)
-        } else {
-            Color.WHITE
-        }
-    }
-
-    private fun saveTheme() {
-        prefs.edit().putString("interface", theme).apply()
-        applyTheme()
-        showHome()
-    }
-
-    // ------------------------------------------------
-    // BASE UI
-    // ------------------------------------------------
-
-    private fun createBase(title: String) {
-
-        root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(this@MainActivity.background)
-        }
-
-        val header = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(18, 18, 18, 18)
-        }
-
-        val titleView = TextView(this).apply {
-            text = "ORION  /  $title"
-            textSize = 19f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(accent)
-        }
-
-        header.addView(
-            titleView,
-            LinearLayout.LayoutParams(0, -2, 1f)
-        )
-
-        val settings = makeButton("⚙")
-        settings.setOnClickListener {
-            showSettings()
-        }
-
-        header.addView(settings)
-
-        root.addView(header)
-
-        val divider = View(this).apply {
-            setBackgroundColor(accent)
-        }
-
-        root.addView(
-            divider,
-            LinearLayout.LayoutParams(-1, 1)
-        )
-
-        content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(16, 16, 16, 16)
-        }
-
-        root.addView(
-            content,
-            LinearLayout.LayoutParams(-1, 0, 1f)
-        )
-
-        setContentView(root)
-    }
-
-    private fun makeButton(label: String): Button {
-
-        return Button(this).apply {
-            text = label
-            textSize = 14f
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            background = rounded(accent, 18)
-        }
-    }
-
-    private fun rounded(color: Int, radius: Int): GradientDrawable {
-
-        return GradientDrawable().apply {
-            setColor(color)
-            cornerRadius = radius.toFloat()
-        }
-    }
-
-    private fun addTitle(label: String) {
-
-        val view = TextView(this).apply {
-            text = label
-            textSize = 21f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(textColor())
-            setPadding(0, 15, 0, 15)
-        }
-
-        content.addView(view)
-    }
-
-    private fun addCard(
-        title: String,
-        description: String,
-        action: () -> Unit
-    ) {
-
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(18, 15, 18, 15)
-            background = rounded(panel, 22)
-            elevation = 5f
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { action() }
-        }
-
-        val heading = TextView(this).apply {
-            text = title
-            textSize = 17f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(accent)
-        }
-
-        val detail = TextView(this).apply {
-            text = description
-            textSize = 13f
-            setTextColor(textColor())
-            setPadding(0, 6, 0, 0)
-        }
-
-        card.addView(heading)
-        card.addView(detail)
-
-        val params = LinearLayout.LayoutParams(-1, -2)
-        params.setMargins(0, 7, 0, 7)
-
-        content.addView(card, params)
-    }
-
-    // ------------------------------------------------
-    // HOME
-    // ------------------------------------------------
-
-    private fun showHome() {
-
-        page = "ACCUEIL"
-        createBase("CENTRE DE COMMANDE")
-
-        val orb = TextView(this).apply {
-            text = "◉\nORION"
-            gravity = Gravity.CENTER
-            textSize = 29f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(accent)
-            setPadding(20, 35, 20, 35)
-            background = rounded(panel, 100)
-            elevation = 10f
-        }
-
-        orb.setOnClickListener {
-            speak("ORION est opérationnel. En attente de vos instructions.")
-        }
-
-        content.addView(
-            orb,
-            LinearLayout.LayoutParams(-1, 230).apply {
-                setMargins(0, 10, 0, 20)
-            }
-        )
-
-        addTitle("CENTRE DE COMMANDE")
-
-        addCard(
-            "💬 MESSAGERIE",
-            "Communiquer avec ORION",
-        ) {
-            showChat()
-        }
-
-        addCard(
-            "🎙 ASSISTANT VOCAL",
-            "Reconnaissance et synthèse vocale",
-        ) {
-            showVoice()
-        }
-
-        addCard(
-            "🧠 INTELLIGENCE",
-            "État du moteur IA et informations",
-        ) {
-            showIntelligence()
-        }
-
-        addCard(
-            "📚 MÉMOIRE",
-            "Historique local des conversations",
-        ) {
-            showMemory()
-        }
-
-        addCard(
-            "🧩 MODULES",
-            "Accéder aux différents modules",
-        ) {
-            showModules()
-        }
-
-        addCard(
-            "⚙ PARAMÈTRES",
-            "Personnalisation et configuration",
-        ) {
-            showSettings()
-        }
-    }
-
-    // ------------------------------------------------
-    // CHAT
-    // ------------------------------------------------
-
-    private fun showChat() {
-
-        page = "MESSAGERIE"
-        createBase("MESSAGERIE")
-
-        scroll = ScrollView(this)
-
-        conversation = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-
-        scroll.addView(conversation)
-
-        content.addView(
-            scroll,
-            LinearLayout.LayoutParams(-1, 0, 1f)
-        )
-
-        history.forEach {
-            addMessageView(it)
-        }
-
-        val composer = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-
-        input = EditText(this).apply {
-            hint = "Écrire à ORION..."
-            setTextColor(textColor())
-            setHintTextColor(Color.GRAY)
-            textSize = 15f
-            setSingleLine(true)
-        }
-
-        composer.addView(
-            input,
-            LinearLayout.LayoutParams(0, -2, 1f)
-        )
-
-        val mic = makeButton("🎙")
-
-        mic.setOnClickListener {
-            startListening()
-        }
-
-        composer.addView(mic)
-
-        val send = makeButton("➤")
-
-        send.setOnClickListener {
-            val message = input.text.toString().trim()
-
-            if (message.isNotEmpty()) {
-                input.text.clear()
-                processMessage(message)
+    val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            busy = true
+            scope.launch {
+                notice = runCatching {
+                    val file = withContext(Dispatchers.IO) { core.documents.importDocument(uri) }
+                    "Document importé : ${file.name}"
+                }.getOrElse { "Import impossible : ${it.message}" }
+                busy = false
             }
         }
-
-        composer.addView(send)
-
-        content.addView(composer)
     }
 
-    private fun addMessageView(message: String) {
-
-        val user = message.startsWith("MOI:")
-
-        val bubble = TextView(this).apply {
-            text = message
-            textSize = 15f
-            setTextColor(if (user) Color.WHITE else textColor())
-            setPadding(15, 12, 15, 12)
-            background = rounded(
-                if (user) accent else panel,
-                20
-            )
-        }
-
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = if (user) Gravity.END else Gravity.START
-        }
-
-        row.addView(
-            bubble,
-            LinearLayout.LayoutParams(-2, -2).apply {
-                setMargins(5, 6, 5, 6)
-                width = (resources.displayMetrics.widthPixels * 0.78f).toInt()
-            }
-        )
-
-        conversation.addView(row)
-
-        scroll.post {
-            scroll.fullScroll(View.FOCUS_DOWN)
-        }
-    }
-
-    private fun processMessage(message: String) {
-
-        val userMessage = "MOI: $message"
-
-        history.add(userMessage)
-        addMessageView(userMessage)
-
-        val answer = when {
-
-            message.contains("paramètre", true) -> {
-                "Ouverture des paramètres."
-            }
-
-            message.contains("interface", true) -> {
-                "Vous pouvez changer d'interface dans les paramètres."
-            }
-
-            message.contains("module", true) -> {
-                "Ouverture des modules."
-            }
-
-            message.contains("mémoire", true) -> {
-                "Ouverture de la mémoire locale."
-            }
-
-            message.contains("bonjour", true) -> {
-                "Bonjour. Je suis ORION. Mon moteur d'intelligence artificielle doit encore être intégré."
-            }
-
-            else -> {
-                "J'ai bien reçu votre message. Le moteur IA complet n'est pas encore connecté."
-            }
-        }
-
-        val response = "ORION: $answer"
-
-        history.add(response)
-        addMessageView(response)
-
-        prefs.edit()
-            .putStringSet("history", history.toSet())
-            .apply()
-
-        if (message.contains("paramètre", true)) {
-            showSettings()
-        }
-
-        if (message.contains("module", true)) {
-            showModules()
-        }
-
-        if (message.contains("mémoire", true)) {
-            showMemory()
-        }
-    }
-
-    // ------------------------------------------------
-    // VOICE
-    // ------------------------------------------------
-
-    private fun showVoice() {
-
-        page = "VOIX"
-        createBase("ASSISTANT VOCAL")
-
-        addTitle("SYSTÈME VOCAL")
-
-        voiceStatus = TextView(this).apply {
-            text = "ÉTAT : EN ATTENTE"
-            textSize = 18f
-            gravity = Gravity.CENTER
-            setTextColor(accent)
-            setPadding(15, 35, 15, 35)
-        }
-
-        content.addView(voiceStatus)
-
-        val listen = makeButton("🎙 PARLER À ORION")
-
-        listen.setOnClickListener {
-            startListening()
-        }
-
-        content.addView(listen)
-
-        val stop = makeButton("■ ARRÊTER LA VOIX")
-
-        stop.setOnClickListener {
-            speechRecognizer?.cancel()
-            tts?.stop()
-            voiceStatus.text = "ÉTAT : ARRÊTÉ"
-        }
-
-        content.addView(stop)
-
-        addCard(
-            "INFORMATIONS",
-            "Reconnaissance française et synthèse vocale Android.",
-        ) {
-            speak("Le système vocal est prêt.")
-        }
-    }
-
-    private fun startListening() {
-
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            Toast.makeText(
-                this,
-                "Reconnaissance vocale indisponible",
-                Toast.LENGTH_LONG
-            ).show()
-            return
-        }
-
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissions(
-                arrayOf(Manifest.permission.RECORD_AUDIO),
-                101
-            )
-            return
-        }
-
-        if (speechRecognizer == null) {
-
-            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
-
-            speechRecognizer?.setRecognitionListener(
-                object : RecognitionListener {
-
-                    override fun onReadyForSpeech(params: Bundle?) {
-                        updateVoiceStatus("ÉCOUTE EN COURS")
-                    }
-
-                    override fun onBeginningOfSpeech() {}
-
-                    override fun onRmsChanged(rmsdB: Float) {}
-
-                    override fun onBufferReceived(buffer: ByteArray?) {}
-
-                    override fun onEndOfSpeech() {
-                        updateVoiceStatus("ANALYSE")
-                    }
-
-                    override fun onError(error: Int) {
-                        updateVoiceStatus("EN ATTENTE")
-                    }
-
-                    override fun onResults(results: Bundle?) {
-
-                        val words = results?.getStringArrayList(
-                            SpeechRecognizer.RESULTS_RECOGNITION
+    MaterialTheme(colorScheme = darkColorScheme(
+        primary = theme.accent, secondary = theme.accent,
+        background = theme.bg, surface = theme.panel,
+        onPrimary = Color(0xFF001018), onBackground = Color(0xFFEAF5FF),
+        onSurface = Color(0xFFEAF5FF)
+    )) {
+        Scaffold(
+            containerColor = theme.bg,
+            snackbarHost = { SnackbarHost(snackbar) },
+            bottomBar = {
+                NavigationBar(containerColor = theme.panel, contentColor = theme.accent) {
+                    listOf(Page.HOME, Page.CHAT, Page.INTELLIGENCE, Page.SETTINGS).forEach { item ->
+                        NavigationBarItem(
+                            selected = page == item,
+                            onClick = { page = item },
+                            icon = {
+                                Icon(when(item) {
+                                    Page.HOME -> Icons.Default.Home
+                                    Page.CHAT -> Icons.Default.Chat
+                                    Page.INTELLIGENCE -> Icons.Default.Memory
+                                    else -> Icons.Default.Settings
+                                }, contentDescription = item.label)
+                            },
+                            label = { Text(item.label, fontSize = 9.sp) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = theme.accent,
+                                selectedTextColor = theme.accent,
+                                indicatorColor = theme.accent.copy(alpha = .13f),
+                                unselectedIconColor = Color.LightGray
+                            )
                         )
-
-                        val message = words?.firstOrNull()
-
-                        if (!message.isNullOrBlank()) {
-
-                            if (page == "MESSAGERIE") {
-                                input.setText(message)
-                                processMessage(message)
-                                input.text.clear()
-                            } else {
-                                executeVoiceCommand(message)
+                    }
+                }
+            }
+        ) { padding ->
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                TopBar(theme, page.label) { page = Page.HOME }
+                when (page) {
+                    Page.HOME -> HomeScreen(context, core, theme, modelLoaded, documentCount, visibleModules) { page = it }
+                    Page.CHAT -> ChatScreen(core, theme, busy, { busy = it }, { notice = it })
+                    Page.INTELLIGENCE -> IntelligenceScreen(core, theme, modelLoaded, busy,
+                        { modelPicker.launch(arrayOf("*/*")) },
+                        {
+                            busy = true
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) { core.loadActiveModel() }
+                                modelLoaded = result || core.isModelLoaded()
+                                notice = if (modelLoaded) "Moteur GGUF chargé." else "Chargement impossible. Vérifie la compilation native et le modèle."
+                                busy = false
+                            }
+                        },
+                        {
+                            core.unloadModel(); modelLoaded = false
+                            notice = "Modèle déchargé."
+                        })
+                    Page.DOCUMENTS -> DocumentsScreen(theme, busy, { documentPicker.launch(arrayOf("*/*")) }, { page = Page.CHAT })
+                    Page.WEB -> WebSearchScreen(theme, webQuery, { webQuery = it }, webResults, webError, busy, {
+                        val query = webQuery.trim()
+                        if (query.length < 2) { webError = "Saisis au moins deux caractères." }
+                        else {
+                            busy = true
+                            webError = ""
+                            webResults = emptyList()
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) { runCatching { webSearchClient.search(query) } }
+                                result.onSuccess {
+                                    webResults = it
+                                    if (it.isEmpty()) webError = "Aucun résultat exploitable."
+                                }.onFailure {
+                                    webError = "Recherche impossible : ${it.message ?: "erreur réseau"}"
+                                }
+                                busy = false
                             }
                         }
-
-                        updateVoiceStatus("EN ATTENTE")
-                    }
-
-                    override fun onPartialResults(partialResults: Bundle?) {}
-
-                    override fun onEvent(eventType: Int, params: Bundle?) {}
+                    }, { url ->
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                            .onFailure { webError = "Impossible d'ouvrir ce lien." }
+                    })
+                    Page.MEMORY -> MemoryScreen(core, theme, memoryText, {
+                        scope.launch { memoryText = withContext(Dispatchers.IO) { core.memory.memorySummary() } }
+                    }, {
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) { core.memory.clearMemoryAfterConfirmation() }
+                            memoryText = "Mémoire effacée : $result élément(s)."
+                        }
+                    })
+                    Page.TASKS -> TasksScreen(context, theme, reminders) { reminders = ReminderScheduler(context).pending() }
+                    Page.COMMUNICATIONS -> CommunicationsScreen(context, theme)
+                    Page.EDITOR -> EditorScreen(theme, themes, themeName, { name ->
+                        themeName = name; prefs.edit().putString("theme", name).apply()
+                    }, visibleModules, { next ->
+                        visibleModules = next
+                        prefs.edit().putStringSet("visible_modules", next).apply()
+                    })
+                    Page.SETTINGS -> SettingsScreenOrion(context, theme) { page = Page.EDITOR }
                 }
-            )
-        }
-
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(
-                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-            )
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-        }
-
-        speechRecognizer?.startListening(intent)
-    }
-
-    private fun executeVoiceCommand(command: String) {
-
-        when {
-
-            command.contains("paramètre", true) -> {
-                showSettings()
-            }
-
-            command.contains("module", true) -> {
-                showModules()
-            }
-
-            command.contains("message", true) -> {
-                showChat()
-            }
-
-            command.contains("mémoire", true) -> {
-                showMemory()
-            }
-
-            command.contains("arrête", true) -> {
-                tts?.stop()
-            }
-
-            else -> {
-                speak("Commande reçue. Le moteur IA complet n'est pas encore connecté.")
-            }
-        }
-    }
-
-    private fun updateVoiceStatus(status: String) {
-
-        runOnUiThread {
-            if (::voiceStatus.isInitialized) {
-                voiceStatus.text = "ÉTAT : $status"
-            }
-        }
-    }
-
-    private fun speak(message: String) {
-
-        if (tts?.isSpeaking == true) {
-            tts?.stop()
-        }
-
-        tts?.speak(
-            message,
-            TextToSpeech.QUEUE_FLUSH,
-            null,
-            "ORION_SPEECH"
-        )
-    }
-
-    override fun onInit(status: Int) {
-
-        if (status == TextToSpeech.SUCCESS) {
-            tts?.language = Locale.FRANCE
-        }
-    }
-
-    // ------------------------------------------------
-    // MODULES
-    // ------------------------------------------------
-
-    private fun showModules() {
-
-        page = "MODULES"
-        createBase("MODULES")
-
-        addTitle("ARCHITECTURE ORION")
-
-        addCard(
-            "🧠 INTELLIGENCE ARTIFICIELLE",
-            "Moteur IA local : intégration à réaliser.",
-        ) {
-            showIntelligence()
-        }
-
-        addCard(
-            "🎙 VOIX",
-            "Reconnaissance et synthèse vocale.",
-        ) {
-            showVoice()
-        }
-
-        addCard(
-            "📚 MÉMOIRE",
-            "Conservation locale des conversations.",
-        ) {
-            showMemory()
-        }
-
-        addCard(
-            "🌐 RECHERCHE",
-            "Module de recherche Internet : à connecter.",
-        ) {
-            showModuleInfo("Recherche", "Le connecteur Internet reste à intégrer.")
-        }
-
-        addCard(
-            "📁 FICHIERS",
-            "Accès aux documents : à intégrer.",
-        ) {
-            showModuleInfo("Fichiers", "Le gestionnaire de documents reste à intégrer.")
-        }
-
-        addCard(
-            "⚙ SYSTÈME",
-            "Commandes Android avec autorisations.",
-        ) {
-            showModuleInfo("Système", "Les actions Android seront ajoutées progressivement.")
-        }
-    }
-
-    private fun showModuleInfo(title: String, description: String) {
-
-        AlertDialog.Builder(this)
-            .setTitle(title)
-            .setMessage(description)
-            .setPositiveButton("Compris", null)
-            .show()
-    }
-
-    // ------------------------------------------------
-    // INTELLIGENCE
-    // ------------------------------------------------
-
-    private fun showIntelligence() {
-
-        page = "INTELLIGENCE"
-        createBase("INTELLIGENCE")
-
-        addTitle("ÉTAT DU MOTEUR")
-
-        addCard(
-            "MOTEUR IA",
-            "Non connecté pour le moment.",
-        ) {}
-
-        addCard(
-            "TRAITEMENT LOCAL",
-            "Architecture préparée pour une intégration locale.",
-        ) {}
-
-        addCard(
-            "MÉMOIRE",
-            "Historique conversationnel enregistré localement.",
-        ) {
-            showMemory()
-        }
-
-        addCard(
-            "PROCHAINE ÉTAPE",
-            "Intégration d'un modèle compatible avec les ressources du téléphone.",
-        ) {}
-    }
-
-    // ------------------------------------------------
-    // MEMORY
-    // ------------------------------------------------
-
-    private fun showMemory() {
-
-        page = "MÉMOIRE"
-        createBase("MÉMOIRE")
-
-        addTitle("HISTORIQUE LOCAL")
-
-        if (history.isEmpty()) {
-
-                        addCard(
-                "AUCUN MESSAGE",
-                "Les conversations apparaîtront ici."
-            ) {}
-
-        } else {
-
-            history.forEach { message ->
-
-                addCard(
-                    message,
-                    "Conversation enregistrée sur cet appareil."
-                ) {}
-            }
-        }
-
-        val clear = makeButton("EFFACER L'HISTORIQUE")
-
-        clear.setOnClickListener {
-
-            AlertDialog.Builder(this)
-                .setTitle("Effacer l'historique ?")
-                .setMessage(
-                    "Cette opération supprimera les conversations enregistrées."
-                )
-                .setNegativeButton("Annuler", null)
-                .setPositiveButton("Effacer") { _, _ ->
-
-                    history.clear()
-
-                    prefs.edit()
-                        .remove("history")
-                        .apply()
-
-                    showMemory()
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = theme.accent)
+                if (notice.isNotBlank()) {
+                    LaunchedEffect(notice) { snackbar.showSnackbar(notice); notice = "" }
                 }
-                .show()
-        }
-
-        content.addView(clear)
-    }
-
-    // ------------------------------------------------
-    // PARAMÈTRES
-    // ------------------------------------------------
-
-    private fun showSettings() {
-
-        page = "PARAMÈTRES"
-        createBase("PARAMÈTRES")
-
-        addTitle("APPARENCE")
-
-        addCard(
-            "CHOISIR UNE INTERFACE",
-            "JARVIS, FUTURISTE, MINIMALISTE ou PERSONNALISÉE."
-        ) {
-            chooseTheme()
-        }
-
-        addCard(
-            "INTERFACE ACTUELLE",
-            theme
-        ) {
-            chooseTheme()
-        }
-
-        addTitle("SYSTÈME")
-
-        addCard(
-            "SYSTÈME VOCAL",
-            "Configurer et tester la voix."
-        ) {
-            showVoice()
-        }
-
-        addCard(
-            "MESSAGERIE",
-            "Ouvrir les conversations."
-        ) {
-            showChat()
-        }
-
-        addCard(
-            "MÉMOIRE",
-            "Consulter l'historique local."
-        ) {
-            showMemory()
-        }
-
-        addCard(
-            "INFORMATIONS",
-            "ORION ULTIMATE — Version 0.4"
-        ) {}
-    }
-
-    private fun chooseTheme() {
-
-        val themes = arrayOf(
-            "JARVIS",
-            "FUTURISTE",
-            "MINIMALISTE",
-            "PERSONNALISE"
-        )
-
-        val selected = themes.indexOf(theme).coerceAtLeast(0)
-
-        AlertDialog.Builder(this)
-            .setTitle("Choisir une interface")
-            .setSingleChoiceItems(themes, selected) { dialog, which ->
-
-                theme = themes[which]
-
-                prefs.edit()
-                    .putString("interface", theme)
-                    .apply()
-
-                dialog.dismiss()
-
-                saveTheme()
             }
-            .setNegativeButton("Annuler", null)
-            .show()
+        }
     }
+}
 
-    // ------------------------------------------------
-    // AUTORISATIONS
-    // ------------------------------------------------
-
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
+@Composable
+private fun TopBar(theme: OrionTheme, title: String, onHome: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(theme.bg).padding(horizontal = 18.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
+        Text("◈", color = theme.accent, fontSize = 25.sp, fontWeight = FontWeight.Black)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text("ORION ULTIMATE", color = theme.accent, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+            Text(title, color = Color.LightGray, fontSize = 10.sp, letterSpacing = 2.sp)
+        }
+        TextButton(onClick = onHome) { Text("HUD", color = theme.accent) }
+    }
+    HorizontalDivider(color = theme.accent.copy(alpha = .35f))
+}
 
-        super.onRequestPermissionsResult(
-            requestCode,
-            permissions,
-            grantResults
+@Composable
+private fun HomeScreen(
+    context: Context, core: OrionCore, theme: OrionTheme, modelLoaded: Boolean,
+    documentCount: Int, visibleModules: Set<String>, open: (Page) -> Unit
+) {
+    val manager = remember { context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager }
+    val mem = ActivityManager.MemoryInfo().also { manager.getMemoryInfo(it) }
+    val battery = remember {
+        (context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager)
+            .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100)
+    }
+    val storage = remember {
+        val stat = StatFs(context.filesDir.absolutePath)
+        "${stat.availableBytes / (1024 * 1024)} Mo libres"
+    }
+    val network = remember {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val active = cm.activeNetwork
+        val caps = active?.let(cm::getNetworkCapabilities)
+        when {
+            caps == null -> "Hors ligne"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Mobile"
+            else -> "Connecté"
+        }
+    }
+    val pulse by rememberInfiniteTransition(label = "core").animateFloat(
+        initialValue = .94f, targetValue = 1.04f,
+        animationSpec = infiniteRepeatable(tween(1700), RepeatMode.Reverse), label = "pulse"
+    )
+    LazyColumn(
+        Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(bottom = 20.dp)
+    ) {
+        item {
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    Column {
+                        Text("CENTRE DE COMMANDE", color = Color.LightGray, fontSize = 10.sp, letterSpacing = 2.sp)
+                        Text("Bonjour. Je suis ORION.", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text("Interface tactique personnelle", color = theme.accent.copy(alpha = .8f), fontSize = 12.sp)
+                    }
+                }
+                StatusDot(theme.accent, modelLoaded)
+            }
+        }
+        item {
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(
+                Brush.verticalGradient(listOf(theme.panel, theme.bg))
+            ).border(1.dp, theme.accent.copy(alpha = .55f), RoundedCornerShape(28.dp)).padding(22.dp),
+                contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(Modifier.size(178.dp).scale(pulse), contentAlignment = Alignment.Center) {
+                        Canvas(Modifier.fillMaxSize()) {
+                            val c = Offset(size.width/2, size.height/2)
+                            for (i in 0..2) drawCircle(theme.accent.copy(alpha = .16f - i*.035f), radius = size.minDimension*(.46f-i*.11f), center = c, style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx()))
+                            drawCircle(Brush.radialGradient(listOf(theme.accent.copy(alpha=.45f), theme.accent.copy(alpha=.05f), Color.Transparent), center=c, radius=size.minDimension*.38f), radius=size.minDimension*.38f, center=c)
+                            drawCircle(theme.accent, radius=size.minDimension*.055f, center=c)
+                            drawCircle(theme.accent.copy(alpha=.8f), radius=size.minDimension*.22f, center=c, style = androidx.compose.ui.graphics.drawscope.Stroke(width=2.dp.toPx()))
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("ORION", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp)
+                            Text("CORE", color = theme.accent, fontSize = 9.sp, letterSpacing = 3.sp)
+                        }
+                    }
+                    Text("SYSTÈME ${if (modelLoaded) "IA CHARGÉE" else "LOCAL DISPONIBLE"}", color = theme.accent, fontSize = 11.sp, letterSpacing = 1.5.sp)
+                    Text("Le moteur génératif nécessite un modèle GGUF valide.", color = Color.LightGray, fontSize = 10.sp, textAlign = TextAlign.Center)
+                }
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatCard("RAM LIBRE", "${mem.availMem / (1024*1024)} Mo", theme, Modifier.weight(1f))
+                StatCard("BATTERIE", "$battery %", theme, Modifier.weight(1f))
+                StatCard("STOCKAGE", storage, theme, Modifier.weight(1f))
+                StatCard("RÉSEAU", network, theme, Modifier.weight(1f))
+            }
+        }
+        item { Text("MODULES ORION", color = theme.accent, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold) }
+        items(Page.entries.filter { it != Page.HOME && it.name in visibleModules }) { item ->
+            ModuleCard(item, theme) { open(item) }
+        }
+        item {
+            Text("Le contrôle d'applications et les notifications sont facultatifs : ils restent désactivés tant que tu ne les actives pas dans Android.",
+                color = Color.Gray, fontSize = 10.sp)
+        }
+    }
+}
+
+@Composable
+private fun StatusDot(accent: Color, model: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(if (model) Color(0xFF54F59B) else accent))
+        Spacer(Modifier.width(6.dp))
+        Text(if (model) "IA PRÊTE" else "EN ATTENTE", color = Color.LightGray, fontSize = 9.sp)
+    }
+}
+@Composable
+private fun StatCard(title: String, value: String, theme: OrionTheme, modifier: Modifier) {
+    Column(modifier.clip(RoundedCornerShape(14.dp)).background(theme.panel).border(1.dp, theme.accent.copy(alpha=.2f), RoundedCornerShape(14.dp)).padding(10.dp)) {
+        Text(title, color = Color.Gray, fontSize = 9.sp)
+        Text(value, color = theme.accent, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+    }
+}
+@Composable
+private fun ModuleCard(page: Page, theme: OrionTheme, onClick: () -> Unit) {
+    val icon = when(page) {
+        Page.CHAT -> Icons.Default.Chat
+        Page.INTELLIGENCE -> Icons.Default.Memory
+        Page.DOCUMENTS -> Icons.Default.Folder
+        Page.WEB -> Icons.Default.Search
+        Page.MEMORY -> Icons.Default.Psychology
+        Page.TASKS -> Icons.Default.Alarm
+        Page.COMMUNICATIONS -> Icons.Default.Message
+        Page.EDITOR -> Icons.Default.Tune
+        else -> Icons.Default.Settings
+    }
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp)).background(theme.panel).clickable(onClick=onClick).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint=theme.accent)
+        Spacer(Modifier.width(12.dp))
+        Text(page.label, Modifier.weight(1f), color=Color.White, fontWeight=FontWeight.SemiBold)
+        Icon(Icons.Default.ChevronRight, null, tint=theme.accent)
+    }
+}
+
+@Composable
+private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBusy: (Boolean)->Unit, notify:(String)->Unit) {
+    var text by remember { mutableStateOf("") }
+    var messages by remember { mutableStateOf(core.memory.conversationHistory(30)) }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Text("CONVERSATION LOCALE", color=theme.accent, fontWeight=FontWeight.Bold, letterSpacing=2.sp)
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), reverseLayout=false) {
+            items(messages) { line ->
+                Text(line, Modifier.fillMaxWidth().padding(vertical=5.dp).clip(RoundedCornerShape(10.dp)).background(theme.panel).padding(12.dp),
+                    color=if(line.startsWith("MOI:")) Color.White else theme.accent, fontSize=13.sp)
+            }
+        }
+        Row(verticalAlignment=Alignment.CenterVertically) {
+            OutlinedTextField(text, { text=it }, Modifier.weight(1f), placeholder={Text("Écris à ORION…")}, enabled=!busy,
+                colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=theme.accent, cursorColor=theme.accent))
+            IconButton(enabled=text.isNotBlank() && !busy, onClick={
+                val prompt=text.trim(); text=""
+                messages = messages + "MOI: $prompt"
+                setBusy(true)
+                scope.launch {
+                    val answer = withContext(Dispatchers.IO) { core.respond(prompt) }
+                    messages = core.memory.conversationHistory(30)
+                    notify(if(answer.isBlank()) "ORION n'a pas retourné de réponse." else "Réponse reçue.")
+                    setBusy(false)
+                }
+            }) { Icon(Icons.Default.Send, null, tint=theme.accent) }
+        }
+    }
+}
+
+@Composable
+private fun IntelligenceScreen(core: OrionCore, theme: OrionTheme, loaded:Boolean, busy:Boolean,
+    pick:()->Unit, load:()->Unit, unload:()->Unit) {
+    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement=Arrangement.spacedBy(14.dp)) {
+        Text("MOTEUR D'INTELLIGENCE", color=theme.accent, fontWeight=FontWeight.Bold, letterSpacing=2.sp)
+        InfoPanel(theme, "Moteur natif", if(core.isNativeRuntimeAvailable()) "Bibliothèque JNI détectée" else "Bibliothèque JNI non disponible dans ce build")
+        InfoPanel(theme, "Modèle GGUF", core.models.activeFile()?.let { "${it.name} • ${it.length()/(1024*1024)} Mo" } ?: "Aucun modèle importé")
+        InfoPanel(theme, "État", if(loaded) "Modèle chargé" else "Non chargé")
+        Button(onClick=pick, modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.FileOpen,null); Spacer(Modifier.width(8.dp)); Text("IMPORTER UN MODÈLE GGUF") }
+        Button(onClick=load, enabled=!busy && core.models.activeFile()!=null && !loaded, modifier=Modifier.fillMaxWidth()) { Text("CHARGER LE MODÈLE") }
+        OutlinedButton(onClick=unload, enabled=loaded, modifier=Modifier.fillMaxWidth()) { Text("DÉCHARGER LE MODÈLE") }
+        Text("Un GGUF volumineux peut dépasser la mémoire disponible de ce téléphone. Commence avec un modèle quantifié léger et ferme les autres applications.", color=Color.LightGray, fontSize=11.sp)
+    }
+}
+
+@Composable
+private fun WebSearchScreen(
+    theme: OrionTheme,
+    query: String,
+    onQuery: (String) -> Unit,
+    results: List<WebSearchClient.Result>,
+    error: String,
+    busy: Boolean,
+    search: () -> Unit,
+    open: (String) -> Unit
+) {
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("RECHERCHE INTERNET", color = theme.accent, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+        Text("La requête est envoyée à un moteur Web lorsque tu appuies sur Rechercher. ORION n'effectue aucune recherche en arrière-plan.", color = Color.LightGray, fontSize = 11.sp)
+        OutlinedTextField(
+            value = query, onValueChange = onQuery, modifier = Modifier.fillMaxWidth(),
+            label = { Text("Que veux-tu rechercher ?") }, singleLine = true
         )
-
-        if (requestCode == 101 &&
-            grantResults.isNotEmpty() &&
-            grantResults[0] == PackageManager.PERMISSION_GRANTED
-        ) {
-            startListening()
-
-        } else if (requestCode == 101) {
-
-            Toast.makeText(
-                this,
-                "Autorisation microphone nécessaire.",
-                Toast.LENGTH_LONG
-            ).show()
+        Button(onClick = search, enabled = !busy && query.trim().length >= 2, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.Search, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("RECHERCHER")
+        }
+        if (error.isNotBlank()) Text(error, color = theme.accent, fontSize = 12.sp)
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(results) { result ->
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(theme.panel)
+                    .clickable { open(result.url) }.padding(13.dp)) {
+                    Text(result.title, color = theme.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    if (result.snippet.isNotBlank()) Text(result.snippet, color = Color.White, fontSize = 12.sp)
+                    Text(result.url, color = Color.LightGray, fontSize = 9.sp, maxLines = 2)
+                }
+            }
         }
     }
+}
 
-    // ------------------------------------------------
-    // NAVIGATION
-    // ------------------------------------------------
+@Composable
+private fun DocumentsScreen(theme:OrionTheme, busy:Boolean, pick:()->Unit, chat:()->Unit) {
+    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        Text("BIBLIOTHÈQUE DOCUMENTAIRE", color=theme.accent, fontWeight=FontWeight.Bold)
+        Text("Import local TXT, MD, CSV, HTML, PDF et DOCX. Les fichiers sélectionnés sont copiés dans l'espace privé ORION.", color=Color.LightGray)
+        Button(onClick=pick, enabled=!busy, modifier=Modifier.fillMaxWidth()) { Text("IMPORTER UN DOCUMENT") }
+        OutlinedButton(onClick=chat, modifier=Modifier.fillMaxWidth()) { Text("POSER UNE QUESTION DANS LE CHAT") }
+    }
+}
 
-    @Deprecated("Deprecated in Android")
-    override fun onBackPressed() {
+@Composable
+private fun MemoryScreen(core:OrionCore, theme:OrionTheme, content:String, refresh:()->Unit, clear:()->Unit) {
+    var confirmClear by remember { mutableStateOf(false) }
+    var personalMemoryEnabled by remember { mutableStateOf(core.memory.isPersonalMemoryEnabled()) }
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text("Effacer la mémoire ORION ?") },
+            text = { Text("Cette action supprimera les souvenirs locaux enregistrés par ORION. Elle ne peut pas être annulée.") },
+            confirmButton = { TextButton(onClick = { confirmClear = false; clear() }) { Text("EFFACER") } },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("ANNULER") } }
+        )
+    }
+    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        Text("MÉMOIRE PERSONNELLE LOCALE", color=theme.accent, fontWeight=FontWeight.Bold)
+        Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Mémorisation personnelle", color=Color.White, fontSize=13.sp)
+                Text("ORION conserve les faits uniquement lorsque tu lui demandes explicitement de les retenir.", color=Color.Gray, fontSize=10.sp)
+            }
+            Switch(checked=personalMemoryEnabled, onCheckedChange={ enabled ->
+                personalMemoryEnabled = enabled
+                core.memory.setPersonalMemoryEnabled(enabled)
+            })
+        }
+        Text("Commande : « Souviens-toi que… ». Les identifiants, codes, données de paiement, données médicales et identifiants personnels sensibles sont refusés. Les souvenirs sont chiffrés localement.", color=Color.LightGray, fontSize=11.sp)
+        Button(onClick=refresh, modifier=Modifier.fillMaxWidth()) { Text("ACTUALISER LA MÉMOIRE") }
+        Text(content.ifBlank { "Appuie sur Actualiser pour consulter les souvenirs stockés localement." }, color=Color.White, fontSize=12.sp)
+        OutlinedButton(onClick={ confirmClear = true }, modifier=Modifier.fillMaxWidth()) { Text("EFFACER LA MÉMOIRE") }
+        Text("La suppression exige une confirmation explicite. Désactiver la mémorisation n'efface pas les souvenirs déjà enregistrés.", color=Color.Gray, fontSize=10.sp)
+    }
+}
 
-        when (page) {
-
-            "ACCUEIL" -> super.onBackPressed()
-
-            else -> showHome()
+@Composable
+private fun TasksScreen(context:Context, theme:OrionTheme, reminders:List<Triple<Int,String,Long>>, refresh:()->Unit) {
+    var title by remember { mutableStateOf("") }
+    var minutes by remember { mutableStateOf("30") }
+    var error by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
+        Text("RAPPELS LOCAUX", color=theme.accent, fontWeight=FontWeight.Bold)
+        OutlinedTextField(title, {title=it}, Modifier.fillMaxWidth(), label={Text("Titre du rappel")})
+        OutlinedTextField(minutes, {minutes=it.filter(Char::isDigit)}, Modifier.fillMaxWidth(), label={Text("Dans combien de minutes ?")}, keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
+        Button(onClick={
+            runCatching {
+                ReminderScheduler(context).schedule((System.currentTimeMillis()%Int.MAX_VALUE).toInt().coerceAtLeast(1), title, minutes.toLong())
+                title=""; error="Rappel programmé."; refresh()
+            }.onFailure { error=it.message ?: "Erreur" }
+        }, enabled=title.isNotBlank() && (minutes.toLongOrNull() ?: 0L)>0, modifier=Modifier.fillMaxWidth()) { Text("PROGRAMMER") }
+        Text(error, color=theme.accent, fontSize=12.sp)
+        reminders.forEach { (id,name,time) ->
+            Text("• $name — ${SimpleDateFormat("dd/MM HH:mm",Locale.FRANCE).format(Date(time))}", color=Color.White, fontSize=12.sp)
         }
     }
+}
 
-    // ------------------------------------------------
-    // FERMETURE PROPRE
-    // ------------------------------------------------
+@Composable
+private fun CommunicationsScreen(context:Context, theme:OrionTheme) {
+    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement=Arrangement.spacedBy(14.dp)) {
+        Text("ORION COMMUNICATIONS", color=theme.accent, fontWeight=FontWeight.Bold, letterSpacing=1.sp)
+        Text("Espace isolé. ORION ouvre l'application de messagerie choisie par l'utilisateur ; aucun SMS n'est lu ou envoyé sans action explicite.", color=Color.LightGray, fontSize=12.sp)
+        Button(onClick={
+            val intent=Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MESSAGING)
+            runCatching { context.startActivity(intent) }
+        }, modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.Sms,null); Spacer(Modifier.width(8.dp)); Text("OUVRIR LA MESSAGERIE ANDROID") }
+        OutlinedButton(onClick={
+            val intent=Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:"))
+            runCatching { context.startActivity(intent) }
+        }, modifier=Modifier.fillMaxWidth()) { Text("NOUVEAU MESSAGE (APPLICATION ANDROID)") }
+    }
+}
 
-    override fun onDestroy() {
+@Composable
+private fun EditorScreen(theme:OrionTheme, themes:List<OrionTheme>, selected:String, choose:(String)->Unit,
+    visible:Set<String>, update:(Set<String>)->Unit) {
+    Column(Modifier.fillMaxSize().padding(18.dp)) {
+        Text("ÉDITEUR VISUEL ORION", color=theme.accent, fontWeight=FontWeight.Bold)
+        Text("Choisis un thème puis active les modules visibles sur le tableau de bord.", color=Color.LightGray, fontSize=12.sp)
+        LazyColumn(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            item { Text("THÈMES", color=theme.accent, modifier=Modifier.padding(top=12.dp)) }
+            items(themes) { item ->
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(item.panel).clickable { choose(item.name) }.padding(14.dp),
+                    verticalAlignment=Alignment.CenterVertically) {
+                    Box(Modifier.size(12.dp).clip(CircleShape).background(item.accent))
+                    Spacer(Modifier.width(12.dp))
+                    Text(item.name, Modifier.weight(1f), color=Color.White)
+                    if(item.name==selected) Icon(Icons.Default.Check,null,tint=item.accent)
+                }
+            }
+            item { Text("MODULES DU HUD", color=theme.accent, modifier=Modifier.padding(top=12.dp)) }
+            items(Page.entries.filter { it!=Page.HOME }) { item ->
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Text(item.label, Modifier.weight(1f), color=Color.White)
+                    Switch(checked=item.name in visible, onCheckedChange={ on -> update(if(on) visible+item.name else visible-item.name) })
+                }
+            }
+        }
+    }
+}
 
-        speechRecognizer?.destroy()
-        speechRecognizer = null
+@Composable
+private fun SettingsScreenOrion(context:Context, theme:OrionTheme, editor:()->Unit) {
+    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement=Arrangement.spacedBy(12.dp)) {
+        Text("RÉGLAGES ET AUTORISATIONS", color=theme.accent, fontWeight=FontWeight.Bold)
+        InfoPanel(theme, "Confidentialité", "Les fonctions système avancées sont optionnelles.")
+        Button(onClick=editor, modifier=Modifier.fillMaxWidth()) { Text("PERSONNALISER L'INTERFACE") }
+        OutlinedButton(onClick={ context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, modifier=Modifier.fillMaxWidth()) { Text("CONFIGURER L'ACCESSIBILITÉ ANDROID") }
+        OutlinedButton(onClick={ context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }, modifier=Modifier.fillMaxWidth()) { Text("CONFIGURER L'ACCÈS AUX NOTIFICATIONS") }
+        InfoPanel(theme, "Pilotage des applications", "L'accès Accessibilité, activé manuellement dans Android, permet à ORION d'ouvrir des applications et d'interagir avec les éléments visibles compatibles. Certaines applications et certains écrans sécurisés peuvent bloquer ces actions.")
+        InfoPanel(theme, "Confidentialité numérique", "Aucune connexion universelle à tous tes comptes n'est possible. Chaque service doit être relié séparément, de préférence par son API ou son écran officiel de consentement. ORION ne doit jamais demander ni mémoriser tes mots de passe ou codes de validation.")
+        Text("N'active ces accès que si tu comprends leur portée. Ils ne sont pas nécessaires au chat local, à la mémoire ou aux documents.", color=Color.Gray, fontSize=10.sp)
+    }
+}
 
-        tts?.stop()
-        tts?.shutdown()
-        tts = null
-
-        super.onDestroy()
+@Composable
+private fun InfoPanel(theme:OrionTheme, title:String, detail:String) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(theme.panel).padding(14.dp)) {
+        Text(title, color=theme.accent, fontWeight=FontWeight.Bold, fontSize=12.sp)
+        Text(detail, color=Color.White, fontSize=12.sp)
     }
 }
