@@ -10,9 +10,6 @@ android {
     namespace = "com.orion.assistant"
     compileSdk = 35
 
-    // Les modules OpenJarvis expérimentaux sont isolés du build stable ORION.
-    // Ils seront réintégrés après correction et tests individuels.
-    sourceSets.getByName("main").java.exclude("com/openjarvis/**")
 
     defaultConfig {
         applicationId = "com.orion.assistant"
@@ -81,4 +78,11 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
+}
+
+// Exclure explicitement du compilateur Kotlin les prototypes OpenJarvis non intégrés.
+kotlin {
+    sourceSets.named("main") {
+        kotlin.exclude("**/com/openjarvis/**")
+    }
 }
