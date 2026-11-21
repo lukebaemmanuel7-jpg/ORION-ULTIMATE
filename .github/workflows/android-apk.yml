@@ -79,35 +79,22 @@ jobs:
           ls -lh android-app/app/build/outputs/apk/debug/*.apk
           echo "APK généré et vérifié sur le runner."
 
-      - name: Sauvegarder l'APK dans la branche privée de récupération
+      - name: Préparer l'APK et son empreinte SHA-256
         shell: bash
         run: |
           set -euo pipefail
           APK=$(find android-app/app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' | head -n 1)
           test -n "$APK"
-          SIZE=$(stat -c%s "$APK")
-          if [[ "$SIZE" -gt 90000000 ]]; then
-            echo "ERREUR : APK trop volumineux pour un fichier GitHub standard ($SIZE octets)."
-            exit 1
-          fi
-          mkdir -p recovered-apk
-          cp "$APK" recovered-apk/ORION-ULTIMATE-0.8.3-dev-debug.apk
-          (cd recovered-apk && sha256sum ORION-ULTIMATE-0.8.2-dev-debug.apk > SHA256SUMS.txt)
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add recovered-apk/ORION-ULTIMATE-0.8.2-dev-debug.apk recovered-apk/SHA256SUMS.txt
-          if git diff --cached --quiet; then
-            echo "APK déjà identique dans la branche."
-          else
-            git commit -m "build: sauvegarder APK ORION 0.8.3-dev"
-            git push origin "HEAD:$GITHUB_REF_NAME"
-          fi
+          mkdir -p dist
+          cp "$APK" dist/ORION-ULTIMATE-0.8.3-dev-debug.apk
+          (cd dist && sha256sum ORION-ULTIMATE-0.8.3-dev-debug.apk > SHA256SUMS.txt)
+          ls -lh dist/
 
       - name: Archiver l'APK (si le quota GitHub le permet)
         uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
           name: ORION-ULTIMATE-0.8.3-DEV-APK
-          path: android-app/app/build/outputs/apk/debug/*.apk
+          path: dist/*
           if-no-files-found: error
           retention-days: 14
