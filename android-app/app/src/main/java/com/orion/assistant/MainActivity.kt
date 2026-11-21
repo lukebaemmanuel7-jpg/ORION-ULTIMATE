@@ -387,15 +387,18 @@ private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBus
     var ttsReady by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
+    val speakerHolder = remember { arrayOfNulls<android.speech.tts.TextToSpeech>(1) }
     val speaker = remember(context) {
         android.speech.tts.TextToSpeech(context) { status ->
-            if (status == android.speech.tts.TextToSpeech.SUCCESS) {
-                val language = speakerLanguageSetup(context)
-                ttsReady = language
+            val engine = speakerHolder[0]
+            if (status == android.speech.tts.TextToSpeech.SUCCESS && engine != null) {
+                val languageStatus = engine.setLanguage(Locale.FRENCH)
+                ttsReady = languageStatus != android.speech.tts.TextToSpeech.LANG_MISSING_DATA &&
+                    languageStatus != android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED
             } else {
                 ttsReady = false
             }
-        }
+        }.also { speakerHolder[0] = it }
     }
     DisposableEffect(speaker) {
         onDispose {
@@ -508,11 +511,6 @@ private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBus
     }
 }
 
-private fun speakerLanguageSetup(context: Context): Boolean {
-    // The actual TextToSpeech instance is initialized by Android; language support is checked
-    // by the composable after initialization using the system's French voice data.
-    return true
-}
 
 @Composable
 private fun IntelligenceScreen(core: OrionCore, theme: OrionTheme, loaded:Boolean, busy:Boolean,
