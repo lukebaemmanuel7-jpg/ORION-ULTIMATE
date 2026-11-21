@@ -1,6 +1,5 @@
 name: Construire ORION APK
-# Build ORION — conversation robuste, dictée française, TTS et mode réveil vocal
-# Export APK 0.8.3 avec archivage non bloquant en cas de quota GitHub
+# Build ORION — export APK 0.8.3-dev avec récupération via branche privée
 
 on:
   workflow_dispatch:
@@ -24,22 +23,17 @@ jobs:
     steps:
       - name: Récupérer le dépôt
         uses: actions/checkout@v4
+        with:
+          persist-credentials: true
 
-      - name: Vérifier le projet à la racine (sans archive ZIP)
+      - name: Vérifier le projet à la racine
         shell: bash
         run: |
           set -euo pipefail
-          echo "Répertoire courant : $GITHUB_WORKSPACE"
-          echo "Contenu de la racine :"
-          ls -la
           for f in settings.gradle.kts build.gradle.kts android-app/app/build.gradle.kts android-app/app/src/main/AndroidManifest.xml; do
-            if [[ ! -f "$f" ]]; then
-              echo "ERREUR : fichier du projet absent : $f"
-              echo "Le contenu du ZIP doit être extrait et envoyé à la racine du dépôt GitHub."
-              exit 1
-            fi
+            test -f "$f" || { echo "Fichier absent : $f"; exit 1; }
           done
-          echo "Projet ORION détecté directement. Aucune archive à rechercher."
+          echo "Projet ORION détecté."
 
       - name: Installer Java 17
         uses: actions/setup-java@v4
@@ -68,34 +62,42 @@ jobs:
       - name: Compiler ORION
         run: gradle --no-daemon --stacktrace :android-app:app:assembleDebug
 
-      - name: Vérifier que l'APK a bien été généré
+      - name: Vérifier et préparer l'APK
         shell: bash
         run: |
           set -euo pipefail
-          APK_COUNT=$(find android-app/app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' | wc -l)
-          if [[ "$APK_COUNT" -lt 1 ]]; then
-            echo "ERREUR : Gradle n'a produit aucun APK."
-            exit 1
-          fi
-          ls -lh android-app/app/build/outputs/apk/debug/*.apk
-          echo "APK généré et vérifié sur le runner."
-
-      - name: Préparer l'APK et son empreinte SHA-256
-        shell: bash
-        run: |
-          set -euo pipefail
-          APK=$(find android-app/app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' | head -n 1)
-          test -n "$APK"
-          mkdir -p dist
+          APK="android-app/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          mkdir -p dist recovered-apk
           cp "$APK" dist/ORION-ULTIMATE-0.8.3-dev-debug.apk
           (cd dist && sha256sum ORION-ULTIMATE-0.8.3-dev-debug.apk > SHA256SUMS.txt)
           ls -lh dist/
 
-      - name: Archiver l'APK (si le quota GitHub le permet)
+      - name: Enregistrer l'APK sur la branche privée
+        shell: bash
+        env:
+          TARGET_BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p recovered-apk
+          cp dist/ORION-ULTIMATE-0.8.3-dev-debug.apk recovered-apk/
+          cp dist/SHA256SUMS.txt recovered-apk/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add recovered-apk/ORION-ULTIMATE-0.8.3-dev-debug.apk recovered-apk/SHA256SUMS.txt
+          if git diff --cached --quiet; then
+            echo "L'APK identique est déjà présent sur la branche."
+          else
+            git commit -m "Ajouter APK ORION ULTIMATE 0.8.3-dev"
+            git push origin "HEAD:${TARGET_BRANCH}"
+          fi
+          echo "APK conservé dans recovered-apk/ sur la branche privée."
+
+      - name: Archiver également l'APK (facultatif)
         uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
           name: ORION-ULTIMATE-0.8.3-DEV-APK
           path: dist/*
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 1
