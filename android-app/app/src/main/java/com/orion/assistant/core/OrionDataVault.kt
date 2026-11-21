@@ -163,8 +163,29 @@ class OrionDataVault(private val context: Context) {
     /** Lit un fichier de connaissance par son identifiant, sans dépendre d'un chemin absolu. */
     fun readKnowledge(id: String): KnowledgeEntry? {
         require(id.matches(Regex("[a-fA-F0-9-]{36}"))) { "Identifiant invalide." }
-        val matches = searchKnowledge(id, 100)
-        return matches.firstOrNull { it.id == id }
+        val root = rootOrNull() ?: return null
+        val knowledge = root.findFile("knowledge") ?: return null
+        fun locate(folder: DocumentFile, depth: Int): DocumentFile? {
+            if (depth > 3) return null
+            folder.listFiles().forEach { child ->
+                if (child.isDirectory) locate(child, depth + 1)?.let { return it }
+                else if (child.name == "$id.json") return child
+            }
+            return null
+        }
+        val file = locate(knowledge, 0) ?: return null
+        return runCatching {
+            val raw = context.contentResolver.openInputStream(file.uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                ?: return@runCatching null
+            if (raw.toByteArray(Charsets.UTF_8).size > MAX_ENTRY_BYTES) return@runCatching null
+            val obj = JSONObject(raw)
+            val content = obj.optString("content")
+            if (sha256(content.toByteArray(Charsets.UTF_8)) != obj.optString("sha256_content")) return@runCatching null
+            KnowledgeEntry(
+                obj.optString("id"), obj.optString("title"), obj.optString("category"),
+                content, obj.optString("source").takeUnless { it == "null" }, obj.optLong("created_at")
+            )
+        }.getOrNull()
     }
 
     fun detachTree() {
