@@ -20,11 +20,15 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.Jsoup
 import java.io.IOException
+import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import java.util.Locale
 import java.net.InetAddress
 import java.net.URI
 import java.net.IDN
+import java.net.UnknownHostException
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import java.util.concurrent.TimeUnit
 
 /**
@@ -39,6 +43,22 @@ class OrionKnowledgeRepository(
     private val prefs = context.getSharedPreferences("orion_knowledge_evolution", Context.MODE_PRIVATE)
     private val maxDocumentBytes = 10L * 1024 * 1024
     private val supported = setOf("pdf", "docx", "epub", "txt", "md", "csv", "html", "htm")
+    /** HTTP client: les adresses DNS sont contrôlées et épinglées au moment de la connexion. */
+    private val safeHttp = OkHttpClient.Builder()
+        .dns { hostname ->
+            val addresses = InetAddress.getAllByName(hostname).toList()
+            if (addresses.isEmpty() || addresses.any { !isPublicAddress(it) }) {
+                throw UnknownHostException("Adresse DNS non publique refusée.")
+            }
+            addresses
+        }
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
+        .callTimeout(15, TimeUnit.SECONDS)
+        .build()
+
 
     fun registerScanRoot(uri: Uri, flags: Int): Boolean {
         require(!isInsideVault(uri)) {
@@ -110,13 +130,22 @@ class OrionKnowledgeRepository(
             runCatching {
                 val parsed = URI(result.url)
                 val host = parsed.host?.let { IDN.toASCII(it.trimEnd('.')).lowercase(Locale.ROOT) }.orEmpty()
-                require(isPublicHttpsUrl(parsed, host)) { "URL source non publique ou adresse réseau privée refusée." }
+                require(isAllowedHttpsUrl(parsed, host)) { "URL source non publique ou adresse réseau privée refusée." }
                 val fetchedText = runCatching {
-                    val page = Jsoup.connect(result.url)
-                        .userAgent("ORION-ULTIMATE/1.0 (Android; knowledge indexing)")
-                        .timeout(12_000).maxBodySize(1_500_000).followRedirects(false).get()
-                    page.select("script,style,nav,footer,header,form,aside,noscript").remove()
-                    page.body()?.text().orEmpty().replace(Regex("\\s+"), " ").trim()
+                    val request = Request.Builder().url(result.url)
+                        .header("User-Agent", "ORION-ULTIMATE/1.0 (Android; knowledge indexing)")
+                        .header("Accept", "text/html,text/plain;q=0.9")
+                        .get().build()
+                    safeHttp.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful || response.code in 300..399) return@use ""
+                        val contentType = response.header("Content-Type").orEmpty().lowercase(Locale.ROOT)
+                        if (!contentType.startsWith("text/html") && !contentType.startsWith("text/plain")) return@use ""
+                        val stream = response.body?.byteStream() ?: return@use ""
+                        val html = readLimited(stream, 1_500_000).toString(Charsets.UTF_8)
+                        val page = Jsoup.parse(html, result.url)
+                        page.select("script,style,nav,footer,header,form,aside,noscript").remove()
+                        page.body()?.text().orEmpty().replace(Regex("\\s+"), " ").trim()
+                    }
                 }.getOrNull().orEmpty()
                 // Même si l'éditeur bloque l'accès à la page, conserver le titre et l'extrait
                 // du moteur de recherche comme information candidate, jamais comme fait vérifié.
@@ -379,51 +408,62 @@ class OrionKnowledgeRepository(
         else -> "application/octet-stream"
     }
 
-    /**
-     * Filtre les URL avant téléchargement : HTTPS uniquement, port standard, pas d'identifiants,
-     * et toutes les adresses DNS doivent être publiques. Les redirections restent désactivées.
-     */
-    private fun isPublicHttpsUrl(uri: URI, host: String): Boolean {
-        if (!uri.scheme.equals("https", true) || host.length !in 4..253 ||
-            uri.rawUserInfo != null || (uri.port != -1 && uri.port != 443) ||
-            host == "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
-            host.endsWith(".internal") || host.matches(Regex("[0-9.]+")) ||
-            host.contains(':') || host.startsWith("[") || host.endsWith("]")) return false
-        val addresses = runCatching { InetAddress.getAllByName(host) }.getOrNull() ?: return false
-        if (addresses.isEmpty()) return false
-        return addresses.all { address ->
-            val bytes = address.address
-            if (address.isAnyLocalAddress || address.isLoopbackAddress || address.isLinkLocalAddress ||
-                address.isSiteLocalAddress || address.isMulticastAddress) return@all false
-            if (bytes.size == 4) {
-                val a = bytes[0].toInt() and 0xff
-                val b = bytes[1].toInt() and 0xff
-                val c = bytes[2].toInt() and 0xff
-                when {
-                    a == 0 || a == 10 || a == 127 || a >= 224 -> false
-                    a == 100 && b in 64..127 -> false
-                    a == 169 && b == 254 -> false
-                    a == 172 && b in 16..31 -> false
-                    a == 192 && b == 168 -> false
-                    a == 192 && b == 0 && c == 0 -> false
-                    a == 192 && b == 0 && c == 2 -> false
-                    a == 198 && b in 18..19 -> false
-                    a == 198 && b == 51 && c == 100 -> false
-                    a == 203 && b == 0 && c == 113 -> false
-                    else -> true
-                }
-            } else {
-                // IPv6 global unicast uniquement; bloque ULA, multicast, documentation et mapped.
-                val first = bytes[0].toInt() and 0xff
-                val second = bytes[1].toInt() and 0xff
-                val isGlobalUnicast = (first and 0xE0) == 0x20
-                val isUniqueLocal = (first and 0xFE) == 0xFC
-                val isDocumentation = first == 0x20 && second == 0x01 &&
-                    (bytes[2].toInt() and 0xff) == 0x0D && (bytes[3].toInt() and 0xff) == 0xB8
-                val isIpv4Mapped = bytes.take(10).all { it.toInt() == 0 } &&
-                    bytes[10].toInt() == -1 && bytes[11].toInt() == -1
-                isGlobalUnicast && !isUniqueLocal && !isDocumentation && !isIpv4Mapped
+    /** Refuse les URL non HTTPS, les ports exotiques et les autorités ambiguës. */
+    private fun isAllowedHttpsUrl(uri: URI, host: String): Boolean =
+        uri.scheme.equals("https", true) && host.length in 4..253 &&
+            uri.rawUserInfo == null && (uri.port == -1 || uri.port == 443) &&
+            host != "localhost" && !host.endsWith(".localhost") &&
+            !host.endsWith(".local") && !host.endsWith(".internal") &&
+            !host.matches(Regex("[0-9.]+")) && !host.contains(':') &&
+            !host.startsWith("[") && !host.endsWith("]")
+
+    /** N'autorise que les adresses unicast publiques; utilisé au moment de la résolution DNS. */
+    private fun isPublicAddress(address: InetAddress): Boolean {
+        val bytes = address.address
+        if (address.isAnyLocalAddress || address.isLoopbackAddress || address.isLinkLocalAddress ||
+            address.isSiteLocalAddress || address.isMulticastAddress) return false
+        if (bytes.size == 4) {
+            val a = bytes[0].toInt() and 0xff
+            val b = bytes[1].toInt() and 0xff
+            val c = bytes[2].toInt() and 0xff
+            return when {
+                a == 0 || a == 10 || a == 127 || a >= 224 -> false
+                a == 100 && b in 64..127 -> false
+                a == 169 && b == 254 -> false
+                a == 172 && b in 16..31 -> false
+                a == 192 && b == 168 -> false
+                a == 192 && b == 0 && c in setOf(0, 2) -> false
+                a == 198 && b in 18..19 -> false
+                a == 198 && b == 51 && c == 100 -> false
+                a == 203 && b == 0 && c == 113 -> false
+                else -> true
             }
+        }
+        if (bytes.size != 16) return false
+        val first = bytes[0].toInt() and 0xff
+        val second = bytes[1].toInt() and 0xff
+        val globalUnicast = (first and 0xE0) == 0x20
+        val uniqueLocal = (first and 0xFE) == 0xFC
+        val documentation = first == 0x20 && second == 0x01 &&
+            (bytes[2].toInt() and 0xff) == 0x0D && (bytes[3].toInt() and 0xff) == 0xB8
+        val ipv4Mapped = bytes.take(10).all { it.toInt() == 0 } &&
+            bytes[10].toInt() == -1 && bytes[11].toInt() == -1
+        return globalUnicast && !uniqueLocal && !documentation && !ipv4Mapped
+    }
+
+    private fun readLimited(input: java.io.InputStream, maxBytes: Int): ByteArray {
+        input.use { source ->
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            var total = 0
+            while (true) {
+                val count = source.read(buffer)
+                if (count < 0) break
+                total += count
+                if (total > maxBytes) throw IOException("Page Web trop volumineuse.")
+                output.write(buffer, 0, count)
+            }
+            return output.toByteArray()
         }
     }
 
