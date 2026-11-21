@@ -157,6 +157,43 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                 else "Connexion du dossier impossible. Vérifie les autorisations Android."
         }
     }
+    val backupDestinationPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { destinationUri: Uri? ->
+        val sourceUri = core.dataVault.configuredTreeUri()
+        if (destinationUri != null && sourceUri != null) {
+            busy = true
+            scope.launch {
+                val result = runCatching {
+                    withContext(Dispatchers.IO) {
+                        com.orion.assistant.core.OrionDataBackup(context).exportTree(sourceUri, destinationUri)
+                    }
+                }
+                notice = result.fold(
+                    { "Sauvegarde créée : ${it.files} fichier(s), ${it.bytes / 1024} Ko." },
+                    { "Sauvegarde impossible : ${it.message}" }
+                )
+                busy = false
+            }
+        }
+    }
+    val backupArchivePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { archiveUri: Uri? ->
+        val rootUri = core.dataVault.configuredTreeUri()
+        if (archiveUri != null && rootUri != null) {
+            busy = true
+            scope.launch {
+                val result = runCatching {
+                    withContext(Dispatchers.IO) {
+                        com.orion.assistant.core.OrionDataBackup(context).importArchive(rootUri, archiveUri)
+                    }
+                }
+                notice = result.fold(
+                    { "Restauration terminée : ${it.importedFiles} fichier(s) ajoutés, ${it.renamedFiles} renommé(s) pour préserver les fichiers existants." },
+                    { "Restauration impossible : ${it.message}" }
+                )
+                busy = false
+            }
+        }
+    }
+
     val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             busy = true
@@ -252,12 +289,18 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                             .onFailure { webError = "Impossible d'ouvrir ce lien." }
                     })
-                    Page.VAULT -> VaultScreen(core, theme, core.dataVault.isConfigured(), vaultQuery, { vaultQuery = it }, vaultResults, { vaultResults = it }, { vaultTreePicker.launch(null) }, { title, category, content ->
-                        scope.launch {
-                            val result = runCatching { withContext(Dispatchers.IO) { core.dataVault.saveKnowledge(title, category, content) } }
-                            notice = result.fold({ "Connaissance enregistrée dans ORION_DATA (ID : $it)." }, { "Enregistrement impossible : ${it.message}" })
+                    Page.VAULT -> VaultScreen(
+                        core, theme, core.dataVault.isConfigured(), vaultQuery, { vaultQuery = it },
+                        vaultResults, { vaultResults = it }, { vaultTreePicker.launch(null) },
+                        { backupDestinationPicker.launch(null) },
+                        { backupArchivePicker.launch(arrayOf("application/zip", "application/octet-stream")) },
+                        { title, category, content ->
+                            scope.launch {
+                                val result = runCatching { withContext(Dispatchers.IO) { core.dataVault.saveKnowledge(title, category, content) } }
+                                notice = result.fold({ "Connaissance enregistrée dans ORION_DATA (ID : $it)." }, { "Enregistrement impossible : ${it.message}" })
+                            }
                         }
-                    })
+                    )
                     Page.MEMORY -> MemoryScreen(core, theme, memoryText, {
                         scope.launch { memoryText = withContext(Dispatchers.IO) { core.memory.memorySummary() } }
                     }, {
@@ -871,6 +914,8 @@ private fun VaultScreen(
     results: List<com.orion.assistant.core.OrionDataVault.KnowledgeEntry>,
     onResults: (List<com.orion.assistant.core.OrionDataVault.KnowledgeEntry>) -> Unit,
     chooseFolder: () -> Unit,
+    exportBackup: () -> Unit,
+    importBackup: () -> Unit,
     save: (String, String, String) -> Unit
 ) {
     var title by remember { mutableStateOf("") }
@@ -886,6 +931,15 @@ private fun VaultScreen(
             Text(if (configured) "RECONNECTER / CHANGER LE DOSSIER" else "CHOISIR LE DOSSIER ORION_DATA")
         }
         if (configured) {
+            Text("TRANSFERT ET SAUVEGARDE", color = theme.accent, fontWeight = FontWeight.Bold)
+            OutlinedButton(onClick = exportBackup, modifier = Modifier.fillMaxWidth()) {
+                Text("CRÉER UNE SAUVEGARDE ZIP")
+            }
+            OutlinedButton(onClick = importBackup, modifier = Modifier.fillMaxWidth()) {
+                Text("RESTAURER / FUSIONNER UNE SAUVEGARDE ZIP")
+            }
+            Text("La restauration vérifie l'intégrité SHA-256 et renomme les fichiers en conflit au lieu de les remplacer. L'archive n'est pas encore chiffrée : conserve-la dans un espace privé.", color = Color.LightGray, fontSize = 11.sp)
+            HorizontalDivider()
             Text("ENREGISTRER UNE CONNAISSANCE", color = theme.accent, fontWeight = FontWeight.Bold)
             OutlinedTextField(title, { title = it }, label = { Text("Titre") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             OutlinedTextField(category, { category = it }, label = { Text("Catégorie") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
