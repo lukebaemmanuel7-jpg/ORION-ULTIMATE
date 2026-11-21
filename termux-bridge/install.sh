@@ -34,7 +34,7 @@ echo "$!" > "$PID"
 sleep 1
 if kill -0 "$(cat "$PID")" 2>/dev/null; then
   echo "ORION Bridge démarré sur 127.0.0.1:8765."
-  echo "Jeton: orion-bridge-token"
+  echo "Jeton d'appairage réel: exécute orion-bridge-token pour l'afficher."
 else
   echo "Échec du démarrage. Consulte: $LOG"
   rm -f "$PID"
@@ -80,6 +80,6 @@ echo "Installation ORION Bridge terminée."
 echo "Dossier partagé: $HOME/storage/shared/ORION_DATA"
 echo "Démarrer: orion-bridge-start"
 echo "État:     orion-bridge-status"
-echo "Jeton:    orion-bridge-token"
+echo "Jeton:    orion-bridge-token (affiche le vrai jeton généré)"
 echo "Arrêter:  orion-bridge-stop"
 echo "Le serveur écoute uniquement sur 127.0.0.1; aucun accès LAN n'est ouvert."

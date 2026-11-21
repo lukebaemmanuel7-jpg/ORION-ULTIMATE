@@ -45,6 +45,11 @@ class OrionCore private constructor(context: Context) {
     }
 
     fun unloadModel() = llama.unload()
+
+    fun archiveConversationRecord(role: String, content: String) {
+        if (dataVault.isConfigured()) runCatching { dataVault.saveConversationRecord(role, content) }
+    }
+
     fun copyActiveModelToVault(): String {
         val active = models.activeFile() ?: throw IllegalStateException("Aucun modèle GGUF actif à copier.")
         return dataVault.copyModelToVault(active)
@@ -74,6 +79,7 @@ class OrionCore private constructor(context: Context) {
         if (clean.isBlank()) return@withLock "Je n'ai pas reçu de demande."
 
         memory.saveConversationEntry("MOI: $clean")
+        archiveConversationRecord("user", clean)
         rememberRelevantKnowledge(clean)
         val isClockQuery = isTimeOrDateQuestion(clean)
         val isLocalQuestion = memory.canHandleLocally(clean)
@@ -150,6 +156,7 @@ class OrionCore private constructor(context: Context) {
                 ?: "Une erreur du moteur local est survenue. Vérifie le modèle GGUF et réessaie."
         }
         memory.saveConversationEntry("ORION: $response")
+        archiveConversationRecord("assistant", response)
         response
     }
 

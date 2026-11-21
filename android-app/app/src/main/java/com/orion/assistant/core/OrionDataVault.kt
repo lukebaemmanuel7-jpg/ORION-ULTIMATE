@@ -222,6 +222,35 @@ class OrionDataVault(private val context: Context) {
         return found.sortedByDescending { it.createdAt }.take(maxResults.coerceIn(1, 50))
     }
 
+    /** Archive les échanges dans ORION_DATA pour qu'ils survivent à la réinstallation de l'APK. */
+    @Synchronized
+    @Throws(IOException::class)
+    fun saveConversationRecord(role: String, content: String): String {
+        require(role in setOf("user", "assistant", "system"))
+        val clean = content.trim().take(6000)
+        require(clean.isNotBlank())
+        val root = rootOrNull() ?: throw IOException("Dossier ORION_DATA non configuré.")
+        val conversations = childDirectory(root, "conversations") ?: throw IOException("Dossier conversations inaccessible.")
+        val history = childDirectory(conversations, "history") ?: throw IOException("Dossier conversations/history inaccessible.")
+        val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date())
+        val daily = childDirectory(history, day) ?: throw IOException("Dossier d'historique inaccessible.")
+        val id = UUID.randomUUID().toString()
+        val json = JSONObject().put("schema_version", 1).put("id", id).put("role", role)
+            .put("content", clean).put("created_at", System.currentTimeMillis())
+            .put("sha256_content", sha256(clean.toByteArray(Charsets.UTF_8)))
+        val file = daily.createFile("application/json", "$id.json")
+            ?: throw IOException("Création de l'échange impossible.")
+        try {
+            val output = context.contentResolver.openOutputStream(file.uri, "w")
+                ?: throw IOException("Écriture de l'échange impossible.")
+            output.use { it.write(json.toString().toByteArray(Charsets.UTF_8)); it.flush() }
+        } catch (error: Exception) {
+            file.delete()
+            throw IOException("Archivage de l'échange interrompu.", error)
+        }
+        return id
+    }
+
     /** Enregistre une connaissance en JSON avec identifiant stable et empreinte SHA-256. */
     @Synchronized
     @Throws(IOException::class)
@@ -289,7 +318,8 @@ class OrionDataVault(private val context: Context) {
                 throw IOException("Signature ou version GGUF invalide.")
         }
         val root = rootOrNull() ?: throw IOException("Dossier ORION_DATA non configuré.")
-        val folder = childDirectory(root, "models") ?: throw IOException("Dossier models inaccessible.")
+        val models = childDirectory(root, "models") ?: throw IOException("Dossier models inaccessible.")
+        val folder = childDirectory(models, "gguf") ?: throw IOException("Dossier models/gguf inaccessible.")
         val name = "active-model_${System.currentTimeMillis()}.gguf"
         val target = folder.createFile("application/octet-stream", name) ?: throw IOException("Création du modèle impossible.")
         var manifestFile: DocumentFile? = null

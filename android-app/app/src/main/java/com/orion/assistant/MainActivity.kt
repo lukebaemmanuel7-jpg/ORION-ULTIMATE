@@ -668,6 +668,7 @@ private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBus
     var wakeListening by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val chatWebSearch = remember { WebSearchClient() }
+    val chatKnowledgeRepository = remember { com.orion.assistant.core.OrionKnowledgeRepository(context, core.dataVault, core.documents) }
     val speaker = remember(context) {
         android.speech.tts.TextToSpeech(context) { status ->
             ttsReady = status == android.speech.tts.TextToSpeech.SUCCESS
@@ -801,7 +802,11 @@ private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBus
                         val answer = withContext(Dispatchers.IO) {
                             if (shouldUseWebForChat(prompt)) {
                                 core.memory.saveConversationEntry("MOI: $prompt")
+                                core.archiveConversationRecord("user", prompt)
                                 val found = chatWebSearch.search(prompt)
+                                val savedSources = if (found.isNotEmpty() && core.dataVault.isConfigured()) {
+                                    runCatching { chatKnowledgeRepository.ingestSearchResults(prompt, found) }.getOrDefault(0)
+                                } else 0
                                 val reply = if (found.isEmpty()) {
                                     "Je n'ai pas trouvé de résultat Web exploitable pour cette question. Vérifie ta connexion ou reformule la recherche."
                                 } else {
@@ -815,7 +820,8 @@ private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBus
                                         }
                                 }
                                 core.memory.saveConversationEntry("ORION: $reply")
-                                reply
+                                core.archiveConversationRecord("assistant", reply)
+                                if (savedSources > 0) "$reply\\n\\n[$savedSources source(s) pertinente(s) conservée(s) dans ORION_DATA.]" else reply
                             } else {
                                 core.respond(prompt)
                             }

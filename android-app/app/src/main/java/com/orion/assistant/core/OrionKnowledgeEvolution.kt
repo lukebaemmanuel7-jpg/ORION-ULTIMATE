@@ -3,11 +3,12 @@ package com.orion.assistant.core
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.documentfile.provider.DocumentFile
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -89,12 +90,20 @@ class OrionKnowledgeRepository(
         if (!vault.isConfigured()) return 0
         val candidates = results.take(8).mapNotNull { result ->
             runCatching {
+                val parsed = java.net.URI(result.url)
+                val host = parsed.host?.lowercase(Locale.ROOT).orEmpty()
+                require(parsed.scheme.equals("https", true) && host.contains(".") &&
+                    !host.endsWith(".local") && host != "localhost" &&
+                    !host.matches(Regex("\\d{1,3}(\\.\\d{1,3}){3}"))) { "URL source non publique refusée." }
                 val page = Jsoup.connect(result.url)
                     .userAgent("ORION-ULTIMATE/1.0 (Android; knowledge indexing)")
-                    .timeout(12_000).maxBodySize(1_500_000).get()
+                    .timeout(12_000).maxBodySize(1_500_000).followRedirects(false).get()
                 page.select("script,style,nav,footer,header,form,aside,noscript").remove()
                 val body = page.body()?.text().orEmpty().replace(Regex("\\s+"), " ").trim()
                 if (body.length < 500) return@runCatching null
+                val queryTerms = titleTokens(query)
+                val pageTerms = titleTokens(result.title + " " + body.take(12_000))
+                if (queryTerms.isNotEmpty() && queryTerms.intersect(pageTerms).isEmpty()) return@runCatching null
                 Candidate(result, body.take(100_000), hostOf(result.url))
             }.getOrNull()
         }
@@ -105,6 +114,18 @@ class OrionKnowledgeRepository(
         if (!vault.isConfigured()) return 0 to 0
         ensureCoreStructure()
         val docs = scanRegisteredRoots()
+        // La veille documentaire fonctionne même hors ligne; la recherche Web est facultative.
+        val connected = runCatching {
+            val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+            val network = manager.activeNetwork
+            val caps = network?.let(manager::getNetworkCapabilities)
+            caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        }.getOrDefault(false)
+        if (!connected) {
+            prefs.edit().putLong("last_weekly_phone_scan", System.currentTimeMillis()).apply()
+            return docs to 0
+        }
         val topics = listOf(
             "actualités scientifiques découvertes technologie cette semaine",
             "intelligence artificielle recherche nouvelles avancées",
@@ -123,7 +144,9 @@ class OrionKnowledgeRepository(
                 if (saved - before > 0) Thread.sleep(250)
             }
         }
-        prefs.edit().putLong("last_weekly_scan", System.currentTimeMillis()).apply()
+        prefs.edit().putLong("last_weekly_scan", System.currentTimeMillis())
+            .putLong("last_weekly_phone_scan", System.currentTimeMillis())
+            .putLong("last_weekly_internet_scan", System.currentTimeMillis()).apply()
         return docs to saved
     }
 
@@ -366,7 +389,7 @@ object OrionKnowledgeEvolutionScheduler {
     private const val UNIQUE_WORK = "orion-weekly-knowledge-evolution"
     fun schedule(context: Context) {
         val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .setRequiredNetworkType(NetworkType.NOT_REQUIRED)
             .setRequiresBatteryNotLow(true)
             .build()
         val request = PeriodicWorkRequestBuilder<OrionKnowledgeEvolutionWorker>(7, TimeUnit.DAYS)
