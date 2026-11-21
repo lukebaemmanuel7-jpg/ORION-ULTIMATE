@@ -96,14 +96,73 @@ class OrionDataBackup(private val context: Context) {
     }
 
 
+
+    private data class PrivateZip(val file: File, val files: Int, val bytes: Long)
+
+    /** Construit le ZIP temporaire dans le cache privé de l'application, jamais dans le dossier partagé. */
+    private fun createPrivateZip(rootUri: Uri): PrivateZip {
+        val root = DocumentFile.fromTreeUri(context, rootUri) ?: throw IOException("Dossier ORION_DATA inaccessible.")
+        if (!root.canRead()) throw IOException("Lecture ORION_DATA impossible.")
+        val temp = File.createTempFile("orion_backup_", ".zip", context.cacheDir)
+        var count = 0
+        var total = 0L
+        val records = JSONArray()
+        try {
+            ZipOutputStream(BufferedOutputStream(FileOutputStream(temp))).use { zip ->
+                fun visit(folder: DocumentFile, prefix: String, depth: Int) {
+                    if (depth > 16) throw IOException("Arborescence trop profonde.")
+                    folder.listFiles().sortedBy { it.name ?: "" }.forEach { child ->
+                        val name = child.name ?: return@forEach
+                        if (prefix.isEmpty() && name == "backups") return@forEach
+                        if (child.isFile && name.startsWith("ORION_DATA_backup") && name.endsWith(".zip", true)) return@forEach
+                        val path = if (prefix.isEmpty()) name else "$prefix/$name"
+                        if (child.isDirectory) {
+                            zip.putNextEntry(ZipEntry("$path/")); zip.closeEntry()
+                            visit(child, path, depth + 1)
+                        } else {
+                            if (++count > MAX_ENTRIES) throw IOException("Trop de fichiers.")
+                            val input = context.contentResolver.openInputStream(child.uri)
+                                ?: throw IOException("Lecture impossible : $path")
+                            val digest = MessageDigest.getInstance("SHA-256")
+                            var size = 0L
+                            zip.putNextEntry(ZipEntry(path))
+                            BufferedInputStream(input).use { source ->
+                                val buffer = ByteArray(32 * 1024)
+                                while (true) {
+                                    val n = source.read(buffer)
+                                    if (n < 0) break
+                                    size += n; total += n
+                                    if (size > MAX_ENTRY_BYTES || total > MAX_TOTAL_BYTES) throw IOException("Limite de taille dépassée.")
+                                    digest.update(buffer, 0, n); zip.write(buffer, 0, n)
+                                }
+                            }
+                            zip.closeEntry()
+                            records.put(JSONObject().put("path", path).put("size", size).put("sha256", digest.digest().hex()))
+                        }
+                    }
+                }
+                visit(root, "", 0)
+                val manifest = JSONObject().put("format", "ORION_DATA_BACKUP").put("version", 1)
+                    .put("created_at", System.currentTimeMillis()).put("files", records)
+                zip.putNextEntry(ZipEntry(MANIFEST))
+                zip.write(manifest.toString().toByteArray(Charsets.UTF_8)); zip.closeEntry()
+            }
+            return PrivateZip(temp, count, total)
+        } catch (e: Exception) {
+            temp.delete()
+            if (e is IOException) throw e
+            throw IOException("Création du ZIP privé impossible.", e)
+        }
+    }
+
     /** Sauvegarde AES-256-GCM avec une phrase secrète portable. */
     @Synchronized
     @Throws(IOException::class)
     fun exportEncryptedTree(rootUri: Uri, destinationFolderUri: Uri, passphrase: CharArray): BackupResult {
         validatePassphrase(passphrase)
-        val plain = exportTree(rootUri, destinationFolderUri, "ORION_DATA_backup_plain_${System.currentTimeMillis()}.zip")
+        val plain = createPrivateZip(rootUri)
         val destination = DocumentFile.fromTreeUri(context, destinationFolderUri)
-            ?: throw IOException("Destination inaccessible.")
+            ?: run { plain.file.delete(); throw IOException("Destination inaccessible.") }
         val encrypted = destination.createFile("application/octet-stream", "ORION_DATA_backup_${System.currentTimeMillis()}.orionenc")
             ?: throw IOException("Impossible de créer la sauvegarde chiffrée.")
         try {
@@ -111,7 +170,7 @@ class OrionDataBackup(private val context: Context) {
             val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, deriveKey(passphrase, salt), GCMParameterSpec(128, iv))
-            val input = context.contentResolver.openInputStream(plain.uri) ?: throw IOException("Archive temporaire illisible.")
+            val input = FileInputStream(plain.file)
             val output = context.contentResolver.openOutputStream(encrypted.uri, "w") ?: throw IOException("Destination non inscriptible.")
             input.use { source ->
                 output.use { raw ->
@@ -128,13 +187,13 @@ class OrionDataBackup(private val context: Context) {
                     }
                 }
             }
-            return BackupResult(encrypted.uri, 1, plain.length())
+            return BackupResult(encrypted.uri, plain.files, plain.bytes)
         } catch (e: Exception) {
             encrypted.delete()
             if (e is IOException) throw e
             throw IOException("Échec du chiffrement de la sauvegarde.", e)
         } finally {
-            plain.delete()
+            plain.file.delete()
             passphrase.fill('\u0000')
         }
     }
