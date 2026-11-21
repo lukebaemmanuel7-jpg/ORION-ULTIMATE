@@ -446,13 +446,15 @@ class OrionDataVault(private val context: Context) {
 
     /** Recherche dans les instantanés migrés (souvenirs, conversations et documents), sans réseau. */
     @Synchronized
-    fun searchLegacyContext(query: String, maxResults: Int = 5): List<String> {
+    fun searchLegacyContext(query: String, maxResults: Int = 5, includeDocuments: Boolean = false): List<String> {
         val root = rootOrNull() ?: return emptyList()
         val terms = query.lowercase().split(Regex("\\s+")).filter { it.length > 1 }.take(8)
         if (terms.isEmpty()) return emptyList()
         val found = mutableListOf<String>()
         var bytesRead = 0L
-        listOf("memory", "conversations", "documents", "tasks").forEach folderLoop@ { folderName ->
+        val folders = if (includeDocuments) listOf("memory", "conversations", "documents", "tasks")
+            else listOf("memory", "conversations", "tasks")
+        folders.forEach folderLoop@ { folderName ->
             val folder = root.findFile(folderName) ?: return@folderLoop
             folder.listFiles().filter { candidate ->
                 val name = candidate.name ?: return@filter false
@@ -461,7 +463,9 @@ class OrionDataVault(private val context: Context) {
                 .sortedByDescending { it.lastModified() }.forEach fileLoop@ { file ->
                     if (found.size >= maxResults.coerceIn(1, 20)) return found
                     val size = file.length()
-                    if (size <= 0 || size > 20L * 1024 * 1024 || bytesRead + size > 32L * 1024 * 1024) return@fileLoop
+                    val fileLimit = if (folderName == "documents" && includeDocuments) 40L else 20L
+                    val totalLimit = if (includeDocuments) 64L else 32L
+                    if (size <= 0 || size > fileLimit * 1024 * 1024 || bytesRead + size > totalLimit * 1024 * 1024) return@fileLoop
                     runCatching {
                         val raw = context.contentResolver.openInputStream(file.uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                             ?: return@runCatching
