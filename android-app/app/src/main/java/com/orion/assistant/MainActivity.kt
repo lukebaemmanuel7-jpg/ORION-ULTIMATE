@@ -186,13 +186,8 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                 busy = true
                 val restored = runCatching {
                     withContext(Dispatchers.IO) {
-                        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-                        val memory = ActivityManager.MemoryInfo()
-                        manager.getMemoryInfo(memory)
-                        val safeBudget = (memory.availMem * 0.80).toLong()
-                        if (activeModel.length() > safeBudget) {
-                            throw IllegalStateException("Mémoire disponible insuffisante pour charger automatiquement ce modèle.")
-                        }
+                        val blockReason = core.modelLoadBlockReason()
+                        if (blockReason != null) throw IllegalStateException(blockReason)
                         core.loadActiveModel()
                     }
                 }.getOrElse {
@@ -379,7 +374,8 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                                     .getOrElse { notice = it.message ?: "Erreur de chargement du moteur."; false }
                                 modelLoaded = result || core.isModelLoaded()
                                 if (modelLoaded) notice = "Moteur GGUF chargé."
-                                else if (notice.isBlank()) notice = "Chargement impossible. Vérifie le modèle GGUF et la mémoire disponible."
+                                else if (notice.isBlank()) notice = core.modelLoadBlockReason()
+                                    ?: "Chargement impossible. Vérifie le modèle GGUF et la mémoire disponible."
                                 busy = false
                             }
                         },
