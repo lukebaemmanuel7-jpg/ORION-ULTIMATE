@@ -172,13 +172,22 @@ class OrionDataBackup(private val context: Context) {
                             ?: throw IOException("Création de fichier impossible : $target")
                         try {
                             val sink = context.contentResolver.openOutputStream(file.uri, "w") ?: throw IOException("Écriture impossible.")
+                            val digest = MessageDigest.getInstance("SHA-256")
+                            var copied = 0L
                             sink.use { out ->
                                 val buffer = ByteArray(32 * 1024)
                                 while (true) {
                                     val n = zip.read(buffer)
                                     if (n < 0) break
+                                    copied += n
+                                    digest.update(buffer, 0, n)
                                     out.write(buffer, 0, n)
                                 }
+                            }
+                            val expectedEntry = expected[entry.name]
+                            if (expectedEntry == null || expectedEntry.first != copied ||
+                                expectedEntry.second != digest.digest().hex()) {
+                                throw IOException("Vérification du fichier restauré échouée : ${entry.name}")
                             }
                         } catch (e: Exception) {
                             file.delete()
