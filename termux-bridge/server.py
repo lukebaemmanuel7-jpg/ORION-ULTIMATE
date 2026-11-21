@@ -45,10 +45,22 @@ class Handler(BaseHTTPRequestHandler):
         return secrets.compare_digest(self.headers.get("Authorization", ""), "Bearer " + TOKEN)
 
     def read_body(self):
-        size = int(self.headers.get("Content-Length", "0"))
+        content_type = self.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+        if content_type != "application/json":
+            raise ValueError("application/json required")
+        raw_size = self.headers.get("Content-Length", "")
+        if not raw_size.isdigit():
+            raise ValueError("invalid content length")
+        size = int(raw_size)
         if size < 1 or size > 1_000_000:
             raise ValueError("invalid request size")
-        return json.loads(self.rfile.read(size).decode("utf-8"))
+        raw = self.rfile.read(size)
+        if len(raw) != size:
+            raise ValueError("incomplete request body")
+        payload = json.loads(raw.decode("utf-8"))
+        if not isinstance(payload, dict):
+            raise ValueError("JSON object required")
+        return payload
 
     def do_GET(self):
         if self.path == "/v1/health":
@@ -193,10 +205,37 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:
             return send_json(self, 400, {"error": str(exc)[:180]})
 
+class BoundedThreadingHTTPServer(ThreadingHTTPServer):
+    """Limite le nombre de requêtes simultanées pour éviter l'épuisement des threads."""
+    daemon_threads = True
+    request_queue_size = 16
+    MAX_WORKERS = 8
+
+    def __init__(self, server_address, request_handler):
+        self._worker_slots = threading.BoundedSemaphore(self.MAX_WORKERS)
+        super().__init__(server_address, request_handler)
+
+    def process_request(self, request, client_address):
+        if not self._worker_slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self._worker_slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._worker_slots.release()
+
+
 if __name__ == "__main__":
     if not DATA.is_dir():
         print("ORION_DATA introuvable. Connecte le stockage partagé et crée ORION_DATA.")
         raise SystemExit(2)
     print("ORION Bridge écoute uniquement sur 127.0.0.1:8765")
     print("Jeton d'appairage (à saisir dans ORION, ne le partage pas):", TOKEN)
-    ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
+    BoundedThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
