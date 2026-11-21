@@ -3,6 +3,8 @@ package com.orion.assistant.core
 import android.content.Context
 import java.text.Normalizer
 import java.util.Locale
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
@@ -50,7 +52,10 @@ class OrionCore private constructor(context: Context) {
 
         memory.saveConversationEntry("MOI: $clean")
         val documentMatches = runCatching { documents.search(clean) }.getOrDefault(emptyList())
-        val response = if (isMemoryCommand(clean)) {
+        val vaultMatches = runCatching { dataVault.searchKnowledge(clean, 5) }.getOrDefault(emptyList())
+        val response = if (isTimeOrDateQuestion(clean)) {
+            localTimeOrDateResponse(clean)
+        } else if (isMemoryCommand(clean)) {
             // Les commandes de mémoire restent déterministes même lorsqu'un GGUF est chargé.
             memory.respond(clean)
         } else try {
@@ -85,6 +90,29 @@ class OrionCore private constructor(context: Context) {
         }
         memory.saveConversationEntry("ORION: $response")
         response
+    }
+
+    private fun isTimeOrDateQuestion(text: String): Boolean {
+        val value = Normalizer.normalize(text.lowercase(Locale.FRENCH), Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+        val asksTime = listOf("quelle heure", "donne l'heure", "il est quelle heure", "heure actuelle")
+            .any { value.contains(it) }
+        val asksDate = listOf("quelle date", "on est quel jour", "quel jour sommes-nous", "date aujourd'hui", "nous sommes le")
+            .any { value.contains(it) }
+        return asksTime || asksDate
+    }
+
+    private fun localTimeOrDateResponse(text: String): String {
+        val value = Normalizer.normalize(text.lowercase(Locale.FRENCH), Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+        val now = Date()
+        val time = SimpleDateFormat("HH:mm", Locale.FRANCE).format(now)
+        val date = SimpleDateFormat("EEEE d MMMM yyyy", Locale.FRANCE).format(now)
+        return when {
+            listOf("quelle heure", "donne l'heure", "il est quelle heure", "heure actuelle").any { value.contains(it) } ->
+                "Il est actuellement $time."
+            else -> "Nous sommes le $date."
+        }
     }
 
     private fun isMemoryCommand(text: String): Boolean {
