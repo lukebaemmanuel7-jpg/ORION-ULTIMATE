@@ -293,7 +293,7 @@ class OrionCore private constructor(context: Context) {
             val query = if (normalized.startsWith("retrouve dans ma memoire ")) raw.substringAfterLast("mémoire", "").trim() else ""
             val rows = dataVault.searchMemoryRecords(query, 20)
             return if (rows.isEmpty()) "Aucun souvenir portable correspondant n'a été trouvé."
-                else "Voici les souvenirs conservés dans ORION_DATA :\\n" + rows.joinToString("\\n") { "• ${it.content}" }
+                else "Voici les souvenirs conservés dans ORION_DATA :\n" + rows.joinToString("\n") { "• ${it.content}" }
         }
         if (normalized.contains("combien de souvenirs") || normalized == "etat de la memoire") {
             if (!dataVault.isConfigured()) return "La mémoire portable n'est pas connectée."
