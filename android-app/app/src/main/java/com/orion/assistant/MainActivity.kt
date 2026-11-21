@@ -245,7 +245,7 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                     }
                 }
                 notice = result.fold(
-                    { "Sauvegarde chiffrée créée : ${it.bytes / 1024} Ko. Conserve ta phrase secrète." },
+                    { "Sauvegarde chiffrée créée : ${it.bytes / 1024} Ko. ${if (it.excludedPaths.isEmpty()) "Aucun dossier exclu." else "Éléments exclus : ${it.excludedPaths.joinToString()} À copier séparément pour conserver les modèles GGUF."} Conserve ta phrase secrète." },
                     { "Sauvegarde impossible : ${it.message}" }
                 )
                 pendingVaultPassphrase = ""
@@ -266,7 +266,7 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                     }
                 }
                 notice = result.fold(
-                    { "Restauration terminée : ${it.importedFiles} fichier(s) ajoutés, ${it.renamedFiles} renommé(s) pour préserver les fichiers existants." },
+                    { "Restauration terminée : ${it.importedFiles} fichier(s) ajoutés, ${it.renamedFiles} renommé(s) pour préserver les fichiers existants. ${if (it.excludedPaths.isEmpty()) "" else "Non inclus dans cette archive : ${it.excludedPaths.joinToString()}"}" },
                     { "Restauration impossible : ${it.message}" }
                 )
                 pendingVaultPassphrase = ""
