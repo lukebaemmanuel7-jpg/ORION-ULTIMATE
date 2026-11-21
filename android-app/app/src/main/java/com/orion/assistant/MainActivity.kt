@@ -985,10 +985,10 @@ private fun VaultScreen(
                 modifier = Modifier.fillMaxWidth(), singleLine = true,
                 visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
             )
-            OutlinedButton(onClick = { exportBackup(backupPassphrase) }, enabled = backupPassphrase.length >= 10, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { exportBackup(backupPassphrase); backupPassphrase = "" }, enabled = backupPassphrase.length >= 10, modifier = Modifier.fillMaxWidth()) {
                 Text("CRÉER UNE SAUVEGARDE CHIFFRÉE")
             }
-            OutlinedButton(onClick = { importBackup(backupPassphrase) }, enabled = backupPassphrase.length >= 10, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = { importBackup(backupPassphrase); backupPassphrase = "" }, enabled = backupPassphrase.length >= 10, modifier = Modifier.fillMaxWidth()) {
                 Text("RESTAURER UNE SAUVEGARDE CHIFFRÉE")
             }
             Text("Chiffrement AES-256-GCM avec phrase secrète portable. La restauration vérifie ensuite le manifeste SHA-256 et fusionne sans écraser les fichiers existants. Utilise exactement la même phrase secrète sur le nouveau téléphone : ORION ne peut pas la récupérer.", color = Color.LightGray, fontSize = 11.sp)
