@@ -292,9 +292,10 @@ class OrionKnowledgeRepository(
     fun importDictionaryPack(uri: Uri, language: String): Int {
         require(language in setOf("fr", "en", "fr-en")) { "Langue de dictionnaire invalide." }
         ensureCoreStructure()
-        val text = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+        val input = context.contentResolver.openInputStream(uri)
             ?: throw IOException("Pack de dictionnaire illisible.")
-        require(text.toByteArray(Charsets.UTF_8).size <= 12 * 1024 * 1024) { "Pack trop volumineux (12 Mo maximum)." }
+        val packBytes = readLimited(input, 12 * 1024 * 1024)
+        val text = packBytes.toString(Charsets.UTF_8)
         var count = 0
         text.lineSequence().take(20_001).forEach { line ->
             val parts = line.split('\t', limit = 2)
@@ -307,6 +308,21 @@ class OrionKnowledgeRepository(
                 }
                 count++
             }
+        }
+        // Conserve la provenance et signale explicitement l'absence de licence fournie.
+        val importDir = ensurePath("dictionaries/catalog/imports")
+            ?: throw IOException("Dossier de catalogue dictionnaire inaccessible.")
+        val digest = sha256(packBytes)
+        val manifest = JSONObject().put("schema_version", 1).put("id", digest)
+            .put("source_file", displayName(uri).take(180)).put("language", language)
+            .put("sha256_pack", digest).put("entries_imported", count)
+            .put("license_status", "not_provided_review_required")
+            .put("imported_at", System.currentTimeMillis())
+        val manifestFile = importDir.findFile("$digest.json")
+            ?: importDir.createFile("application/json", "$digest.json")
+            ?: throw IOException("Manifeste du pack dictionnaire impossible à créer.")
+        context.contentResolver.openOutputStream(manifestFile.uri, "w").use { output ->
+            requireNotNull(output).write(manifest.toString().toByteArray(Charsets.UTF_8))
         }
         return count
     }
