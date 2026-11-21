@@ -56,6 +56,23 @@ class OrionCore private constructor(context: Context) {
         if (dataVault.isConfigured()) runCatching { dataVault.saveConversationRecord(role, content) }
     }
 
+    fun recentConversationHistory(limit: Int = 60): List<String> =
+        dataVault.recentConversationRecords(limit.coerceIn(1, 50)).map {
+            (if (it.role == "user") "MOI: " else if (it.role == "assistant") "ORION: " else "SYSTÈME: ") + it.content
+        }
+
+    fun portableMemorySummary(): String {
+        if (!dataVault.isConfigured()) return "Connecte le dossier ORION_DATA pour consulter la mémoire portable."
+        val rows = dataVault.searchMemoryRecords("", 30)
+        return if (rows.isEmpty()) "La mémoire ORION_DATA est vide."
+            else rows.mapIndexed { index, row -> "${index + 1}. [${row.category}] ${row.content}" }.joinToString("\n")
+    }
+
+    fun clearPortableMemory(): Int {
+        if (!dataVault.isConfigured()) throw IllegalStateException("Connecte ORION_DATA avant d'effacer la mémoire portable.")
+        return dataVault.deleteAllMemoryRecords()
+    }
+
     fun copyActiveModelToVault(): String {
         val active = models.activeFile() ?: throw IllegalStateException("Aucun modèle GGUF actif à copier.")
         return dataVault.copyModelToVault(active)
@@ -84,7 +101,6 @@ class OrionCore private constructor(context: Context) {
         val clean = message.trim().take(1600)
         if (clean.isBlank()) return@withLock "Je n'ai pas reçu de demande."
 
-        memory.saveConversationEntry("MOI: $clean")
         archiveConversationRecord("user", clean)
         rememberRelevantKnowledge(clean)
         val isClockQuery = isTimeOrDateQuestion(clean)
@@ -136,7 +152,7 @@ class OrionCore private constructor(context: Context) {
             } else memory.respond(clean)
         } else try {
             val generated = if (loadActiveModel()) {
-                val recent = memory.conversationHistory(12).takeLast(8)
+                val recent = recentConversationHistory(12).takeLast(8)
                     .joinToString("\n").take(900)
                 val prompt = buildString {
                     append(personaPrompt).append("\n\n")
@@ -174,7 +190,6 @@ class OrionCore private constructor(context: Context) {
             KnowledgeAnswerComposer.fallback(clean, evidenceSources)
                 ?: "Une erreur du moteur local est survenue. Vérifie le modèle GGUF et réessaie."
         }
-        memory.saveConversationEntry("ORION: $response")
         archiveConversationRecord("assistant", response)
         response
     }
@@ -259,9 +274,12 @@ class OrionCore private constructor(context: Context) {
                 }
             }
         }
+        if (normalized == "efface toute ma memoire" || normalized == "supprime tous mes souvenirs") {
+            return "Pour effacer définitivement les souvenirs portables, utilise le bouton EFFACER LA MÉMOIRE dans la page Mémoire et confirme l'opération."
+        }
         if (normalized.startsWith("oublie ") || normalized.startsWith("supprime de ma memoire ") ||
             normalized.startsWith("efface de ma memoire ")) {
-            val query = raw.substringAfter(" ", "").trim()
+            val query = raw.replaceFirst(Regex("^(oublie\\s+|supprime de ma mémoire\\s+|efface de ma mémoire\\s+)", RegexOption.IGNORE_CASE), "").trim()
             if (query.isBlank()) return "Précise quel souvenir tu souhaites oublier."
             if (!dataVault.isConfigured()) return "Connecte ORION_DATA pour consulter et modifier la mémoire portable."
             val removed = dataVault.deleteMemoryRecords(query)
