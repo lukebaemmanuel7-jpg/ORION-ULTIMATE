@@ -1,6 +1,5 @@
 name: Construire ORION APK
-# Build ORION — export APK 0.8.4-dev avec récupération via branche privée
-# Build de validation ORION DATA + interface de bibliothèque sur branche dédiée.
+# Build ORION — export APK 0.8.4-dev avec récupération via branche privée et artefact Actions.
 
 on:
   workflow_dispatch:
@@ -16,7 +15,6 @@ on:
 permissions:
   contents: write
 
-# Une seule compilation par branche pour éviter les courses lors de l'enregistrement de l'APK.
 concurrency:
   group: orion-android-${{ github.ref }}
   cancel-in-progress: true
@@ -95,18 +93,16 @@ jobs:
             echo "L'APK identique est déjà présent sur la branche."
           else
             git commit -m "Ajouter APK ORION ULTIMATE 0.8.4-dev"
-            # Réconcilie les commits arrivés pendant la compilation (ex. PR/doc).
             git fetch origin "${TARGET_BRANCH}"
             git rebase "origin/${TARGET_BRANCH}"
             git push origin "HEAD:${TARGET_BRANCH}"
           fi
           echo "APK conservé dans recovered-apk/ sur la branche privée."
 
-      - name: Archiver également l'APK (facultatif)
+      - name: Publier l'APK comme artefact téléchargeable
         uses: actions/upload-artifact@v4
-        continue-on-error: true
         with:
           name: ORION-ULTIMATE-0.8.4-DEV-APK
           path: dist/*
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
