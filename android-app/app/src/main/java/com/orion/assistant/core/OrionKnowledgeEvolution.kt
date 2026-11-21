@@ -163,7 +163,6 @@ class OrionKnowledgeRepository(
                 val results = client.search(topic, 3)
                 val before = saved
                 saved += ingestSearchResults(topic, results)
-                if (saved - before > 0) Thread.sleep(250)
             }
         }
         prefs.edit().putLong("last_weekly_scan", System.currentTimeMillis())
@@ -225,13 +224,14 @@ class OrionKnowledgeRepository(
                 other.result.url != candidate.result.url && other.host != candidate.host &&
                     tokensByTitle[candidate.result.url].orEmpty().intersect(tokensByTitle[other.result.url].orEmpty()).size >= 2
             }.map { it.host }.distinct()
-            val corroborated = duplicateHosts.isNotEmpty()
+            // Plusieurs titres similaires ne prouvent pas la véracité d'un fait.
+            // Le statut reste candidat jusqu'à une validation humaine explicite.
             val trusted = isEstablishedSource(candidate.host)
-            val status = if (corroborated && trusted) "corroborated" else "candidate"
+            val status = if (duplicateHosts.isNotEmpty()) "multi_source_candidate" else "candidate"
             val urlHash = sha256(candidate.result.url.toByteArray())
             val sourceDir = ensurePath("knowledge/internet/sources") ?: continue
             if (sourceDir.findFile("$urlHash.json") != null) continue
-            val category = if (status == "corroborated") "internet_validated" else "internet_pending"
+            val category = "internet_pending"
             val title = candidate.result.title.ifBlank { query }.take(180)
             val source = candidate.result.url
             val metadata = JSONObject()
@@ -243,11 +243,17 @@ class OrionKnowledgeRepository(
             runCatching {
                 val file = sourceDir.createFile("application/json", "$urlHash.json")
                     ?: throw IOException("Création du manifeste de source impossible.")
-                context.contentResolver.openOutputStream(file.uri, "w").use { out ->
-                    requireNotNull(out).write(metadata.toString().toByteArray(Charsets.UTF_8))
+                try {
+                    vault.saveKnowledge(title, category, candidate.text, source)
+                    context.contentResolver.openOutputStream(file.uri, "w").use { out ->
+                        requireNotNull(out).write(metadata.toString().toByteArray(Charsets.UTF_8))
+                        out.flush()
+                    }
+                    saved++
+                } catch (error: Exception) {
+                    file.delete()
+                    throw error
                 }
-                vault.saveKnowledge(title, category, candidate.text, source)
-                saved++
             }
         }
         return saved
