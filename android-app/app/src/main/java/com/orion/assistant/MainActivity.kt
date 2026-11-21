@@ -97,6 +97,7 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
     var webQuery by remember { mutableStateOf("") }
     var webError by remember { mutableStateOf("") }
     var vaultQuery by remember { mutableStateOf("") }
+    var pendingVaultPassphrase by remember { mutableStateOf("") }
     var vaultResults by remember { mutableStateOf(emptyList<com.orion.assistant.core.OrionDataVault.KnowledgeEntry>()) }
     val webSearchClient = remember { WebSearchClient() }
     var reminders by remember { mutableStateOf(ReminderScheduler(context).pending()) }
@@ -164,13 +165,14 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
             scope.launch {
                 val result = runCatching {
                     withContext(Dispatchers.IO) {
-                        com.orion.assistant.core.OrionDataBackup(context).exportTree(sourceUri, destinationUri)
+                        com.orion.assistant.core.OrionDataBackup(context).exportEncryptedTree(sourceUri, destinationUri, pendingVaultPassphrase.toCharArray())
                     }
                 }
                 notice = result.fold(
-                    { "Sauvegarde créée : ${it.files} fichier(s), ${it.bytes / 1024} Ko." },
+                    { "Sauvegarde chiffrée créée : ${it.bytes / 1024} Ko. Conserve ta phrase secrète." },
                     { "Sauvegarde impossible : ${it.message}" }
                 )
+                pendingVaultPassphrase = ""
                 busy = false
             }
         }
@@ -182,7 +184,7 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
             scope.launch {
                 val result = runCatching {
                     withContext(Dispatchers.IO) {
-                        com.orion.assistant.core.OrionDataBackup(context).importArchive(rootUri, archiveUri)
+                        com.orion.assistant.core.OrionDataBackup(context).importEncryptedArchive(rootUri, archiveUri, pendingVaultPassphrase.toCharArray())
                     }
                 }
                 notice = result.fold(
@@ -292,8 +294,8 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                     Page.VAULT -> VaultScreen(
                         core, theme, core.dataVault.isConfigured(), vaultQuery, { vaultQuery = it },
                         vaultResults, { vaultResults = it }, { vaultTreePicker.launch(null) },
-                        { backupDestinationPicker.launch(null) },
-                        { backupArchivePicker.launch(arrayOf("application/zip", "application/octet-stream")) },
+                        { password -> pendingVaultPassphrase = password; backupDestinationPicker.launch(null) },
+                        { password -> pendingVaultPassphrase = password; backupArchivePicker.launch(arrayOf("application/octet-stream", "*/*")) },
                         { title, category, content ->
                             scope.launch {
                                 val result = runCatching { withContext(Dispatchers.IO) { core.dataVault.saveKnowledge(title, category, content) } }
@@ -914,13 +916,14 @@ private fun VaultScreen(
     results: List<com.orion.assistant.core.OrionDataVault.KnowledgeEntry>,
     onResults: (List<com.orion.assistant.core.OrionDataVault.KnowledgeEntry>) -> Unit,
     chooseFolder: () -> Unit,
-    exportBackup: () -> Unit,
-    importBackup: () -> Unit,
+    exportBackup: (String) -> Unit,
+    importBackup: (String) -> Unit,
     save: (String, String, String) -> Unit
 ) {
     var title by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("general") }
     var content by remember { mutableStateOf("") }
+    var backupPassphrase by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("ORION DATA — MÉMOIRE EXTERNE", color = theme.accent, fontWeight = FontWeight.Bold)
@@ -932,13 +935,19 @@ private fun VaultScreen(
         }
         if (configured) {
             Text("TRANSFERT ET SAUVEGARDE", color = theme.accent, fontWeight = FontWeight.Bold)
-            OutlinedButton(onClick = exportBackup, modifier = Modifier.fillMaxWidth()) {
-                Text("CRÉER UNE SAUVEGARDE ZIP")
+            OutlinedTextField(
+                value = backupPassphrase, onValueChange = { backupPassphrase = it },
+                label = { Text("Phrase secrète de sauvegarde (10 caractères minimum)") },
+                modifier = Modifier.fillMaxWidth(), singleLine = true,
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation()
+            )
+            OutlinedButton(onClick = { exportBackup(backupPassphrase) }, enabled = backupPassphrase.length >= 10, modifier = Modifier.fillMaxWidth()) {
+                Text("CRÉER UNE SAUVEGARDE CHIFFRÉE")
             }
-            OutlinedButton(onClick = importBackup, modifier = Modifier.fillMaxWidth()) {
-                Text("RESTAURER / FUSIONNER UNE SAUVEGARDE ZIP")
+            OutlinedButton(onClick = { importBackup(backupPassphrase) }, enabled = backupPassphrase.length >= 10, modifier = Modifier.fillMaxWidth()) {
+                Text("RESTAURER UNE SAUVEGARDE CHIFFRÉE")
             }
-            Text("La restauration vérifie l'intégrité SHA-256 et renomme les fichiers en conflit au lieu de les remplacer. L'archive n'est pas encore chiffrée : conserve-la dans un espace privé.", color = Color.LightGray, fontSize = 11.sp)
+            Text("Chiffrement AES-256-GCM avec phrase secrète portable. La restauration vérifie ensuite le manifeste SHA-256 et fusionne sans écraser les fichiers existants. Utilise exactement la même phrase secrète sur le nouveau téléphone : ORION ne peut pas la récupérer.", color = Color.LightGray, fontSize = 11.sp)
             HorizontalDivider()
             Text("ENREGISTRER UNE CONNAISSANCE", color = theme.accent, fontWeight = FontWeight.Bold)
             OutlinedTextField(title, { title = it }, label = { Text("Titre") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
