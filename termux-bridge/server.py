@@ -56,7 +56,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorized():
             return send_json(self, 401, {"error": "unauthorized"})
         if self.path == "/v1/capabilities":
-            return send_json(self, 200, {"capabilities": ["health", "search", "knowledge.append", "tasks.check_data_vault", "tasks.rebuild_knowledge_index"]})
+            return send_json(self, 200, {"capabilities": ["health", "search", "knowledge.append", "tasks.check_data_vault", "tasks.rebuild_knowledge_index", "pairing.revoke"]})
         if self.path.startswith("/v1/tasks/"):
             task_id = self.path.rsplit("/", 1)[-1]
             return send_json(self, 200, TASKS.get(task_id, {"task_id": task_id, "status": "unknown"}))
@@ -67,6 +67,17 @@ class Handler(BaseHTTPRequestHandler):
             return send_json(self, 401, {"error": "unauthorized"})
         try:
             data = self.read_body()
+            if self.path == "/v1/pairing/revoke":
+                if data.get("confirm") is not True:
+                    return send_json(self, 400, {"error": "explicit_confirmation_required"})
+                replacement = secrets.token_urlsafe(40)
+                tmp_token = TOKEN_FILE.with_suffix(".tmp")
+                tmp_token.write_text(replacement, encoding="utf-8")
+                tmp_token.chmod(0o600)
+                os.replace(tmp_token, TOKEN_FILE)
+                global TOKEN
+                TOKEN = replacement
+                return send_json(self, 200, {"revoked": True, "pairing_required": True})
             if self.path == "/v1/search":
                 query = str(data.get("query", "")).strip().lower()
                 if not query or len(query) > 240:
@@ -115,9 +126,33 @@ class Handler(BaseHTTPRequestHandler):
                     task_result["data_ready"] = DATA.is_dir()
                     task_result["top_level_items"] = len(list(DATA.iterdir())) if DATA.is_dir() else 0
                 else:
-                    # Index reconstruction is intentionally a bounded metadata pass, not command execution.
-                    files = list(safe_dir("knowledge").rglob("*.json"))[:5000]
-                    task_result["files_seen"] = len(files)
+                    # Reconstruit réellement un index portable borné dans ORION_DATA/indexes.
+                    knowledge_root = safe_dir("knowledge")
+                    index_root = safe_dir("indexes", "termux")
+                    rows = []
+                    for file in list(knowledge_root.rglob("*.json"))[:5000]:
+                        try:
+                            resolved = file.resolve(strict=True)
+                            if knowledge_root not in resolved.parents or not resolved.is_file():
+                                continue
+                            item = json.loads(resolved.read_text(encoding="utf-8"))
+                            title = str(item.get("title", ""))[:180]
+                            content = str(item.get("content", ""))[:4000]
+                            if title and content:
+                                rows.append({"id": str(item.get("id", resolved.stem))[:80],
+                                             "title": title, "content": content,
+                                             "category": str(item.get("category", "general"))[:48]})
+                        except Exception:
+                            continue
+                    payload = {"schema_version": 1, "generated_at": int(time.time() * 1000),
+                               "entries": rows}
+                    tmp_index = index_root / "knowledge-index.json.tmp"
+                    final_index = index_root / "knowledge-index.json"
+                    with LOCK:
+                        tmp_index.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+                        os.replace(tmp_index, final_index)
+                    task_result["files_seen"] = len(rows)
+                    task_result["index_file"] = "indexes/termux/knowledge-index.json"
                 TASKS[task_id] = task_result
                 return send_json(self, 200, task_result)
             if self.path == "/v1/models/inspect":
