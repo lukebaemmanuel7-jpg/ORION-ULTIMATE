@@ -16,6 +16,11 @@ on:
 permissions:
   contents: write
 
+# Une seule compilation par branche pour éviter les courses lors de l'enregistrement de l'APK.
+concurrency:
+  group: orion-android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Compiler ORION Android ARM64
