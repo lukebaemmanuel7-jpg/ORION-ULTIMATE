@@ -90,8 +90,9 @@ class OrionCore private constructor(context: Context) {
         memories.forEach { item ->
             if (runCatching { dataVault.saveMemoryRecord(item, "legacy_import") }.isSuccess) portableMemories++
         }
+        val portableConversations = dataVault.saveMigratedConversationRecords(conversations)
         val reminderSync = ReminderScheduler(appContext).syncPendingToVault()
-        return "Migration non destructive terminée : $portableMemories souvenir(s) portable(s) sur ${memories.size}, ${conversations.size} message(s) archivés, ${legacyDocuments.size} document(s), ${reminders.size} rappel(s) dans l'instantané; $reminderSync rappel(s) actif(s) synchronisé(s). Fichiers : ${files.joinToString()}."
+        return "Migration non destructive terminée : $portableMemories souvenir(s) portable(s) sur ${memories.size}, $portableConversations échange(s) migré(s) sur ${conversations.size}, ${legacyDocuments.size} document(s), ${reminders.size} rappel(s) dans l'instantané; $reminderSync rappel(s) actif(s) synchronisé(s). Fichiers : ${files.joinToString()}."
     }
 
     /** Restaure les rappels archivés uniquement après action explicite de l'utilisateur. */
