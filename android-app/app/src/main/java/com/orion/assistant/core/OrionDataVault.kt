@@ -80,6 +80,71 @@ class OrionDataVault(private val context: Context) {
         }
     }
 
+    data class DictionaryEntry(val word: String, val definition: String, val language: String, val createdAt: Long)
+
+    /** Enregistre un élément de dictionnaire portable dans ORION_DATA/dictionaries. */
+    @Synchronized
+    @Throws(IOException::class)
+    fun saveDictionaryEntry(word: String, definition: String, language: String = "fr"): String {
+        require(word.isNotBlank() && word.length <= 180) { "Le mot doit contenir entre 1 et 180 caractères." }
+        require(definition.isNotBlank()) { "La définition est vide." }
+        val bytes = definition.toByteArray(Charsets.UTF_8)
+        require(bytes.size <= MAX_ENTRY_BYTES) { "La définition dépasse 2 Mo." }
+        val root = rootOrNull() ?: throw IOException("Dossier ORION_DATA non configuré.")
+        val lang = language.lowercase().replace(Regex("[^a-z0-9_-]"), "").take(12).ifBlank { "fr" }
+        val base = childDirectory(root, "dictionaries") ?: throw IOException("Dossier dictionaries inaccessible.")
+        val folder = childDirectory(base, lang) ?: throw IOException("Langue de dictionnaire inaccessible.")
+        val id = UUID.randomUUID().toString()
+        val now = System.currentTimeMillis()
+        val json = JSONObject()
+            .put("schema_version", 1)
+            .put("id", id)
+            .put("word", word.trim())
+            .put("definition", definition.trim())
+            .put("language", lang)
+            .put("created_at", now)
+            .put("sha256_definition", sha256(bytes))
+        val file = folder.createFile("application/json", "$id.json") ?: throw IOException("Création de l'entrée impossible.")
+        try {
+            val output = context.contentResolver.openOutputStream(file.uri, "w") ?: throw IOException("Écriture impossible.")
+            output.use { it.write(json.toString().toByteArray(Charsets.UTF_8)); it.flush() }
+        } catch (e: Exception) {
+            file.delete()
+            throw IOException("Enregistrement du dictionnaire interrompu.", e)
+        }
+        return id
+    }
+
+    /** Recherche locale dans les entrées du dictionnaire exportable. */
+    @Synchronized
+    fun searchDictionary(query: String, maxResults: Int = 10): List<DictionaryEntry> {
+        val root = rootOrNull() ?: return emptyList()
+        val base = root.findFile("dictionaries") ?: return emptyList()
+        val terms = query.trim().lowercase().split(Regex("\\s+")).filter { it.length > 1 }
+        if (terms.isEmpty()) return emptyList()
+        val found = mutableListOf<DictionaryEntry>()
+        fun visit(folder: DocumentFile, depth: Int) {
+            if (depth > 2 || found.size >= maxResults.coerceIn(1, 50)) return
+            folder.listFiles().forEach { file ->
+                if (file.isDirectory) visit(file, depth + 1)
+                else if (file.name?.endsWith(".json", true) == true) runCatching {
+                    val raw = context.contentResolver.openInputStream(file.uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                        ?: return@runCatching
+                    if (raw.toByteArray(Charsets.UTF_8).size > MAX_ENTRY_BYTES) return@runCatching
+                    val obj = JSONObject(raw)
+                    val word = obj.optString("word")
+                    val definition = obj.optString("definition")
+                    val language = obj.optString("language", "fr")
+                    if (terms.any { word.contains(it, true) || definition.contains(it, true) }) {
+                        found.add(DictionaryEntry(word, definition, language, obj.optLong("created_at")))
+                    }
+                }
+            }
+        }
+        visit(base, 0)
+        return found.sortedByDescending { it.createdAt }.take(maxResults.coerceIn(1, 50))
+    }
+
     /** Enregistre une connaissance en JSON avec identifiant stable et empreinte SHA-256. */
     @Synchronized
     @Throws(IOException::class)
