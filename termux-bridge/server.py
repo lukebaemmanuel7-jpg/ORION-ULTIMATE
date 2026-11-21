@@ -37,6 +37,11 @@ def send_json(handler, status, obj):
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "ORION-Bridge/1.0"
+
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(10)
+
     def log_message(self, fmt, *args):
         # Ne jamais journaliser en-têtes ni jetons.
         print("ORION Bridge:", fmt % args)
