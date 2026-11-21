@@ -68,7 +68,7 @@ private val themes = listOf(
 private enum class Page(val label: String) {
     HOME("ACCUEIL"), CHAT("CONVERSATION"), INTELLIGENCE("INTELLIGENCE"),
     DOCUMENTS("DOCUMENTS"), WEB("RECHERCHE WEB"), MEMORY("MÉMOIRE"), VAULT("BIBLIOTHÈQUE ORION_DATA"), TASKS("RAPPELS"),
-    COMMUNICATIONS("COMMUNICATIONS"), TRANSLATOR("TRADUCTEUR EN/FR"), EDITOR("ÉDITEUR"), SETTINGS("RÉGLAGES")
+    COMMUNICATIONS("COMMUNICATIONS"), TRANSLATOR("TRADUCTEUR EN/FR"), EDITOR("ÉDITEUR"), TERMUX("CONNEXION TERMUX"), SETTINGS("RÉGLAGES")
 }
 
 class MainActivity : ComponentActivity() {
@@ -77,6 +77,7 @@ class MainActivity : ComponentActivity() {
         window.statusBarColor = android.graphics.Color.rgb(6, 17, 31)
         window.navigationBarColor = android.graphics.Color.rgb(6, 17, 31)
         val core = OrionCore.get(applicationContext)
+        com.orion.assistant.core.OrionKnowledgeEvolutionScheduler.schedule(applicationContext)
         setContent { OrionApp(this, core) }
     }
 }
@@ -100,6 +101,8 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
     var pendingVaultPassphrase by remember { mutableStateOf("") }
     var vaultResults by remember { mutableStateOf(emptyList<com.orion.assistant.core.OrionDataVault.KnowledgeEntry>()) }
     val webSearchClient = remember { WebSearchClient() }
+    val knowledgeRepository = remember { com.orion.assistant.core.OrionKnowledgeRepository(context, core.dataVault, core.documents) }
+    val termuxBridgeClient = remember { com.orion.assistant.core.TermuxBridgeClient(context) }
     var reminders by remember { mutableStateOf(ReminderScheduler(context).pending()) }
     var visibleModules by remember {
         mutableStateOf(prefs.getStringSet("visible_modules", Page.entries.map { it.name }.toSet())?.toSet() ?: emptySet())
@@ -267,6 +270,16 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
         }
     }
 
+    val scanRootPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+        if (uri != null) {
+            val added = knowledgeRepository.registerScanRoot(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+            notice = if (added) "Dossier ajouté à l'analyse hebdomadaire. ORION ne lira que ce dossier autorisé."
+                else "Impossible d'enregistrer l'autorisation de ce dossier."
+        }
+    }
     val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             busy = true
@@ -370,6 +383,12 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                                 val result = withContext(Dispatchers.IO) { runCatching { webSearchClient.search(query) } }
                                 result.onSuccess {
                                     webResults = it
+                                    if (it.isNotEmpty() && core.dataVault.isConfigured()) {
+                                        val saved = withContext(Dispatchers.IO) {
+                                            runCatching { knowledgeRepository.ingestSearchResults(query, it) }.getOrDefault(0)
+                                        }
+                                        if (saved > 0) notice = "$saved source(s) pertinente(s) ajoutée(s) à la mémoire ORION_DATA."
+                                    }
                                     if (it.isEmpty()) webError = "Aucun résultat reçu. Essaie une autre formulation ou vérifie ta connexion Internet."
                                 }.onFailure {
                                     webError = "Recherche impossible : ${it.message ?: "erreur réseau"}"
@@ -459,7 +478,11 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                         visibleModules = next
                         prefs.edit().putStringSet("visible_modules", next).apply()
                     })
-                    Page.SETTINGS -> SettingsScreenOrion(context, theme, { page = Page.EDITOR }, { page = Page.VAULT })
+                    Page.TERMUX -> TermuxBridgeScreen(theme, termuxBridgeClient, busy, { busy = it }, { notice = it })
+                    Page.SETTINGS -> SettingsScreenOrion(
+                        context, theme, { page = Page.EDITOR }, { page = Page.VAULT },
+                        { scanRootPicker.launch(null) }, { page = Page.TERMUX }
+                    )
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = theme.accent)
                 if (notice.isNotBlank()) {
@@ -1030,13 +1053,59 @@ private fun EditorScreen(theme:OrionTheme, themes:List<OrionTheme>, selected:Str
     }
 }
 
+
 @Composable
-private fun SettingsScreenOrion(context:Context, theme:OrionTheme, editor:()->Unit, vault:()->Unit) {
+private fun TermuxBridgeScreen(
+    theme: OrionTheme,
+    client: com.orion.assistant.core.TermuxBridgeClient,
+    busy: Boolean,
+    setBusy: (Boolean) -> Unit,
+    notify: (String) -> Unit
+) {
+    var token by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf(if (client.isPaired()) "Jeton enregistré. Vérifie le service Termux." else "Non appairé") }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("ORION ↔ TERMUX BRIDGE", color = theme.accent, fontWeight = FontWeight.Bold)
+        Text("Démarre server.py dans Termux, puis saisis le jeton affiché. Le pont est limité à 127.0.0.1 et à une liste d'actions autorisées.", color = Color.LightGray, fontSize = 12.sp)
+        OutlinedTextField(value = token, onValueChange = { token = it.take(160) }, modifier = Modifier.fillMaxWidth(), label = { Text("Jeton d'appairage Termux") }, singleLine = true)
+        Button(onClick = {
+            runCatching { client.savePairingToken(token.trim()) }
+                .onSuccess { token = ""; status = "Jeton enregistré. Teste la connexion."; notify(status) }
+                .onFailure { status = it.message ?: "Jeton invalide." }
+        }, enabled = token.isNotBlank() && !busy, modifier = Modifier.fillMaxWidth()) { Text("ENREGISTRER LE JETON") }
+        OutlinedButton(onClick = {
+            setBusy(true)
+            scope.launch {
+                val result = withContext(Dispatchers.IO) { runCatching {
+                    val health = client.health()
+                    val caps = if (client.isPaired()) client.capabilities().optJSONArray("capabilities")?.toString().orEmpty() else ""
+                    "Service: ${health.optString("service")} • OK. Capacités: $caps"
+                } }
+                status = result.getOrElse { "Connexion impossible : ${it.message}" }
+                setBusy(false)
+                notify(status)
+            }
+        }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("TESTER LA CONNEXION") }
+        OutlinedButton(onClick = { client.disconnect(); status = "Appairage révoqué."; notify(status) }, modifier = Modifier.fillMaxWidth()) { Text("DÉCONNECTER / RÉVOQUER") }
+        Text(status, color = theme.accent, fontSize = 12.sp)
+        Text("Termux reste facultatif. Aucune commande shell arbitraire n'est exposée par le client Android.", color = Color.Gray, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun SettingsScreenOrion(
+    context:Context, theme:OrionTheme, editor:()->Unit, vault:()->Unit,
+    scanDocuments:()->Unit, termux:()->Unit
+) {
     Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("RÉGLAGES ET AUTORISATIONS", color=theme.accent, fontWeight=FontWeight.Bold)
         InfoPanel(theme, "Confidentialité", "Les fonctions système avancées sont optionnelles.")
         Button(onClick=editor, modifier=Modifier.fillMaxWidth()) { Text("PERSONNALISER L'INTERFACE") }
         OutlinedButton(onClick=vault, modifier=Modifier.fillMaxWidth()) { Text("BIBLIOTHÈQUE ET MÉMOIRE EXTERNE ORION_DATA") }
+        OutlinedButton(onClick=scanDocuments, modifier=Modifier.fillMaxWidth()) { Text("AUTORISER UN DOSSIER POUR L'ANALYSE HEBDOMADAIRE") }
+        OutlinedButton(onClick=termux, modifier=Modifier.fillMaxWidth()) { Text("CONNECTER ORION À TERMUX") }
+        Text("L'analyse hebdomadaire respecte les dossiers explicitement autorisés et les contraintes de batterie/réseau Android.", color=Color.Gray, fontSize=10.sp)
         OutlinedButton(onClick={ context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, modifier=Modifier.fillMaxWidth()) { Text("CONFIGURER L'ACCESSIBILITÉ ANDROID") }
         OutlinedButton(onClick={ context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }, modifier=Modifier.fillMaxWidth()) { Text("CONFIGURER L'ACCÈS AUX NOTIFICATIONS") }
         InfoPanel(theme, "Pilotage des applications", "L'accès Accessibilité, activé manuellement dans Android, permet à ORION d'ouvrir des applications et d'interagir avec les éléments visibles compatibles. Certaines applications et certains écrans sécurisés peuvent bloquer ces actions.")

@@ -1,0 +1,328 @@
+package com.orion.assistant.core
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.documentfile.provider.DocumentFile
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import org.jsoup.Jsoup
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+/**
+ * Dépôt documentaire partagé. Les originaux et connaissances durables sont écrits
+ * dans ORION_DATA via SAF; les caches privés ne sont jamais la mémoire maîtresse.
+ */
+class OrionKnowledgeRepository(
+    private val context: Context,
+    private val vault: OrionDataVault,
+    private val documents: DocumentStore
+) {
+    private val prefs = context.getSharedPreferences("orion_knowledge_evolution", Context.MODE_PRIVATE)
+    private val maxDocumentBytes = 10L * 1024 * 1024
+    private val supported = setOf("pdf", "docx", "epub", "txt", "md", "csv", "html", "htm")
+
+    fun registerScanRoot(uri: Uri, flags: Int): Boolean {
+        val take = flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        return try {
+            context.contentResolver.takePersistableUriPermission(uri, take)
+            val current = JSONArray(prefs.getString("scan_roots", "[]") ?: "[]")
+            val values = (0 until current.length()).mapNotNull { current.optString(it).takeIf(String::isNotBlank) }.toMutableSet()
+            values.add(uri.toString())
+            prefs.edit().putString("scan_roots", JSONArray(values.toList()).toString()).apply()
+            true
+        } catch (_: Exception) { false }
+    }
+
+    fun removeScanRoot(uri: Uri) {
+        val current = JSONArray(prefs.getString("scan_roots", "[]") ?: "[]")
+        val values = (0 until current.length()).mapNotNull { current.optString(it).takeIf(String::isNotBlank) }
+            .filterNot { it == uri.toString() }
+        runCatching {
+            context.contentResolver.releasePersistableUriPermission(
+                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+        }
+        prefs.edit().putString("scan_roots", JSONArray(values).toString()).apply()
+    }
+
+    fun scanRootCount(): Int = runCatching {
+        JSONArray(prefs.getString("scan_roots", "[]") ?: "[]").length()
+    }.getOrDefault(0)
+
+    /** Importe un document choisi: original + texte extrait + connaissance indexable. */
+    fun importDocument(uri: Uri): String {
+        check(vault.isConfigured()) { "Connecte d'abord le dossier ORION_DATA." }
+        val name = displayName(uri)
+        val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        require(extension in supported) { "Format non pris en charge. Formats : PDF, DOCX, EPUB, TXT, MD, CSV et HTML." }
+        val original = copyOriginal(uri, name)
+        val extracted = documents.importDocument(uri)
+        val text = extracted.readText(Charsets.UTF_8).take(1_000_000)
+        require(text.isNotBlank()) { "Aucun texte exploitable n'a été extrait." }
+        val id = sha256((uri.toString() + ":" + original).toByteArray())
+        writeText("documents/extracted", "$id.txt", text)
+        val knowledgeId = vault.saveKnowledge(
+            title = name.take(180),
+            category = "documents",
+            content = text,
+            source = "ORION_DATA/DOCUMENTS/IMPORTED/$original"
+        )
+        return "Document conservé dans ORION_DATA (ID connaissance $knowledgeId)."
+    }
+
+    /** Ingestion des résultats de recherche manuelle; chaque source garde son URL et son statut. */
+    fun ingestSearchResults(query: String, results: List<WebSearchClient.Result>): Int {
+        if (!vault.isConfigured()) return 0
+        val candidates = results.take(8).mapNotNull { result ->
+            runCatching {
+                val page = Jsoup.connect(result.url)
+                    .userAgent("ORION-ULTIMATE/1.0 (Android; knowledge indexing)")
+                    .timeout(12_000).maxBodySize(1_500_000).get()
+                page.select("script,style,nav,footer,header,form,aside,noscript").remove()
+                val body = page.body()?.text().orEmpty().replace(Regex("\\s+"), " ").trim()
+                if (body.length < 500) return@runCatching null
+                Candidate(result, body.take(100_000), hostOf(result.url))
+            }.getOrNull()
+        }
+        return saveCandidates(query, candidates)
+    }
+
+    fun runWeeklyEvolution(): Pair<Int, Int> {
+        if (!vault.isConfigured()) return 0 to 0
+        val docs = scanRegisteredRoots()
+        val topics = listOf(
+            "actualités scientifiques découvertes technologie cette semaine",
+            "intelligence artificielle recherche nouvelles avancées",
+            "électronique télécommunications innovations recherche",
+            "informatique cybersécurité standards technologies",
+            "santé publique sciences données organisations internationales",
+            "mathématiques physique découvertes publications"
+        )
+        var saved = 0
+        val client = WebSearchClient()
+        topics.forEach { topic ->
+            runCatching {
+                val results = client.search(topic, 3)
+                val before = saved
+                saved += ingestSearchResults(topic, results)
+                if (saved - before > 0) Thread.sleep(250)
+            }
+        }
+        prefs.edit().putLong("last_weekly_scan", System.currentTimeMillis()).apply()
+        return docs to saved
+    }
+
+    private data class Candidate(val result: WebSearchClient.Result, val text: String, val host: String)
+
+    private fun saveCandidates(query: String, candidates: List<Candidate>): Int {
+        var saved = 0
+        val tokensByTitle = candidates.associate { it.result.url to titleTokens(it.result.title) }
+        candidates.forEach { candidate ->
+            val duplicateHosts = candidates.filter { other ->
+                other.result.url != candidate.result.url && other.host != candidate.host &&
+                    tokensByTitle[candidate.result.url].orEmpty().intersect(tokensByTitle[other.result.url].orEmpty()).size >= 2
+            }.map { it.host }.distinct()
+            val corroborated = duplicateHosts.isNotEmpty()
+            val trusted = isEstablishedSource(candidate.host)
+            val status = if (corroborated && trusted) "corroborated" else "candidate"
+            val urlHash = sha256(candidate.result.url.toByteArray())
+            val sourceDir = ensurePath("knowledge/internet/sources") ?: continue
+            if (sourceDir.findFile("$urlHash.json") != null) continue
+            val category = if (status == "corroborated") "internet_validated" else "internet_pending"
+            val title = candidate.result.title.ifBlank { query }.take(180)
+            val source = candidate.result.url
+            val metadata = JSONObject()
+                .put("schema_version", 1).put("query", query.take(240))
+                .put("title", title).put("url", source).put("host", candidate.host)
+                .put("captured_at", System.currentTimeMillis()).put("status", status)
+                .put("trusted_domain", trusted).put("corroborating_hosts", JSONArray(duplicateHosts))
+                .put("snippet", candidate.result.snippet.take(500))
+            runCatching {
+                val file = sourceDir.createFile("application/json", "$urlHash.json")
+                    ?: throw IOException("Création du manifeste de source impossible.")
+                context.contentResolver.openOutputStream(file.uri, "w").use { out ->
+                    requireNotNull(out).write(metadata.toString().toByteArray(Charsets.UTF_8))
+                }
+                vault.saveKnowledge(title, category, candidate.text, source)
+                saved++
+            }
+        }
+        return saved
+    }
+
+    /** Importe un pack UTF-8 TSV: mot<TAB>définition; langue fr, en ou fr-en. */
+    fun importDictionaryPack(uri: Uri, language: String): Int {
+        require(language in setOf("fr", "en", "fr-en")) { "Langue de dictionnaire invalide." }
+        val text = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+            ?: throw IOException("Pack de dictionnaire illisible.")
+        require(text.toByteArray(Charsets.UTF_8).size <= 12 * 1024 * 1024) { "Pack trop volumineux (12 Mo maximum)." }
+        var count = 0
+        text.lineSequence().take(20_001).forEach { line ->
+            val parts = line.split('\t', limit = 2)
+            if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
+                vault.saveDictionaryEntry(parts[0].trim(), parts[1].trim(), language)
+                count++
+            }
+        }
+        return count
+    }
+
+    private fun scanRegisteredRoots(): Int {
+        val roots = runCatching {
+            val json = JSONArray(prefs.getString("scan_roots", "[]") ?: "[]")
+            (0 until json.length()).mapNotNull { json.optString(it).takeIf(String::isNotBlank)?.let(Uri::parse) }
+        }.getOrDefault(emptyList())
+        var imported = 0
+        var inspected = 0
+        roots.forEach { uri ->
+            val root = runCatching { DocumentFile.fromTreeUri(context, uri) }.getOrNull() ?: return@forEach
+            fun visit(folder: DocumentFile, depth: Int) {
+                if (depth > 4 || inspected >= 80 || imported >= 20) return
+                folder.listFiles().forEach { file ->
+                    if (inspected >= 80 || imported >= 20) return
+                    if (file.isDirectory) { visit(file, depth + 1); return@forEach }
+                    val name = file.name ?: return@forEach
+                    val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                    if (!file.isFile || ext !in supported || file.length() !in 1..maxDocumentBytes) return@forEach
+                    inspected++
+                    val key = sha256((file.uri.toString() + ":" + file.lastModified() + ":" + file.length()).toByteArray())
+                    if (prefs.getBoolean("seen_$key", false)) return@forEach
+                    val result = runCatching { importDocument(file.uri) }
+                    if (result.isSuccess) {
+                        prefs.edit().putBoolean("seen_$key", true).apply()
+                        imported++
+                    }
+                }
+            }
+            visit(root, 0)
+        }
+        return imported
+    }
+
+    private fun copyOriginal(uri: Uri, name: String): String {
+        val extension = name.substringAfterLast('.', "bin").lowercase(Locale.ROOT).take(8)
+        val id = sha256(uri.toString().toByteArray()).take(24)
+        val safeName = "$id.$extension"
+        val folder = ensurePath("documents/imported") ?: throw IOException("Dossier documents/imported inaccessible.")
+        if (folder.findFile(safeName) != null) return safeName
+        val target = folder.createFile(mimeFor(extension), safeName) ?: throw IOException("Création du document original impossible.")
+        try {
+            val input = context.contentResolver.openInputStream(uri) ?: throw IOException("Lecture du document impossible.")
+            val output = context.contentResolver.openOutputStream(target.uri, "w") ?: throw IOException("Écriture du document impossible.")
+            input.use { src -> output.use { dst ->
+                val buffer = ByteArray(8192)
+                var total = 0L
+                while (true) {
+                    val n = src.read(buffer)
+                    if (n < 0) break
+                    total += n
+                    if (total > maxDocumentBytes) throw IOException("Document trop volumineux (10 Mo maximum).")
+                    dst.write(buffer, 0, n)
+                }
+                dst.flush()
+            } }
+            return safeName
+        } catch (e: Exception) {
+            target.delete()
+            throw e
+        }
+    }
+
+    private fun writeText(path: String, name: String, value: String) {
+        val folder = ensurePath(path) ?: throw IOException("Dossier $path inaccessible.")
+        val file = folder.findFile(name) ?: folder.createFile("text/plain", name)
+            ?: throw IOException("Création du texte extrait impossible.")
+        context.contentResolver.openOutputStream(file.uri, "w").use { out ->
+            requireNotNull(out).write(value.toByteArray(Charsets.UTF_8))
+        }
+    }
+
+    private fun ensurePath(path: String): DocumentFile? {
+        var current = vault.configuredTreeUri()?.let { DocumentFile.fromTreeUri(context, it) } ?: return null
+        path.split('/').forEach { segment ->
+            if (segment.isBlank() || segment == "." || segment == "..") return null
+            val existing = current.findFile(segment)
+            current = if (existing != null) existing.takeIf { it.isDirectory } ?: return null
+                else current.createDirectory(segment) ?: return null
+        }
+        return current
+    }
+
+    private fun displayName(uri: Uri): String {
+        context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) return it.getString(0) ?: "document"
+        }
+        return uri.lastPathSegment?.substringAfterLast('/') ?: "document"
+    }
+
+    private fun mimeFor(ext: String): String = when (ext) {
+        "pdf" -> "application/pdf"
+        "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        "epub" -> "application/epub+zip"
+        "txt", "md", "csv" -> "text/plain"
+        "html", "htm" -> "text/html"
+        else -> "application/octet-stream"
+    }
+
+    private fun hostOf(url: String): String = runCatching { Uri.parse(url).host.orEmpty().lowercase(Locale.ROOT) }.getOrDefault("")
+
+    private fun titleTokens(title: String): Set<String> = title.lowercase(Locale.ROOT)
+        .split(Regex("[^\\p{L}0-9]+")).filter { it.length >= 4 && it !in STOP_WORDS }.toSet()
+
+    private fun isEstablishedSource(host: String): Boolean {
+        val h = host.removePrefix("www.")
+        return TRUSTED_SUFFIXES.any { h == it || h.endsWith(".$it") }
+    }
+
+    private fun sha256(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    companion object {
+        private val STOP_WORDS = setOf("avec", "dans", "pour", "this", "that", "from", "with", "have", "what", "when", "where", "how")
+        private val TRUSTED_SUFFIXES = setOf(
+            "gov", "edu", "who.int", "un.org", "nasa.gov", "nature.com", "science.org",
+            "ieee.org", "acm.org", "reuters.com", "apnews.com", "bbc.com", "britannica.com"
+        )
+    }
+}
+
+class OrionKnowledgeEvolutionWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val vault = OrionDataVault(applicationContext)
+        if (!vault.isConfigured()) return@withContext Result.success()
+        runCatching {
+            val repository = OrionKnowledgeRepository(applicationContext, vault, DocumentStore(applicationContext))
+            val (documents, web) = repository.runWeeklyEvolution()
+            Result.success(androidx.work.workDataOf("documents_imported" to documents, "web_items_saved" to web))
+        }.getOrElse { Result.retry() }
+    }
+}
+
+object OrionKnowledgeEvolutionScheduler {
+    private const val UNIQUE_WORK = "orion-weekly-knowledge-evolution"
+    fun schedule(context: Context) {
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .setRequiresBatteryNotLow(true)
+            .build()
+        val request = PeriodicWorkRequestBuilder<OrionKnowledgeEvolutionWorker>(7, TimeUnit.DAYS)
+            .setConstraints(constraints)
+            .build()
+        WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
+            UNIQUE_WORK, ExistingPeriodicWorkPolicy.KEEP, request
+        )
+    }
+}

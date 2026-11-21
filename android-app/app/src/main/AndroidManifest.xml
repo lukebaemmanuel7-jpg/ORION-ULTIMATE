@@ -27,7 +27,8 @@
         android:label="ORION ULTIMATE"
         android:supportsRtl="true"
         android:theme="@style/Theme.OpenJarvis"
-        android:usesCleartextTraffic="false">
+        android:usesCleartextTraffic="false"
+        android:networkSecurityConfig="@xml/network_security_config">
 
         <activity
             android:name="com.orion.assistant.MainActivity"

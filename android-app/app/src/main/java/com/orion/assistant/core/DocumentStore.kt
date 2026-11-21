@@ -33,14 +33,15 @@ class DocumentStore(private val context: Context) {
         val nameExtension = originalName.substringAfterLast('.', "").lowercase()
         val mime = context.contentResolver.getType(uri)?.lowercase().orEmpty()
         val extension = when {
-            nameExtension in setOf("txt", "md", "csv", "html", "htm", "pdf", "docx") -> nameExtension
+            nameExtension in setOf("txt", "md", "csv", "html", "htm", "pdf", "docx", "epub") -> nameExtension
             mime == "application/pdf" -> "pdf"
             mime.contains("wordprocessingml") -> "docx"
+            mime == "application/epub+zip" -> "epub"
             mime == "text/html" -> "html"
             mime.startsWith("text/") -> "txt"
             else -> nameExtension
         }
-        require(extension in setOf("txt", "md", "csv", "html", "htm", "pdf", "docx")) {
+        require(extension in setOf("txt", "md", "csv", "html", "htm", "pdf", "docx", "epub")) {
             "Format non pris en charge. Utilise TXT, MD, CSV, HTML, PDF ou DOCX."
         }
         val bytes = context.contentResolver.openInputStream(uri).use { input ->
@@ -60,6 +61,7 @@ class DocumentStore(private val context: Context) {
         val extracted = when (extension) {
             "pdf" -> extractPdf(bytes)
             "docx" -> extractDocx(bytes)
+            "epub" -> extractEpub(bytes)
             else -> bytes.toString(Charsets.UTF_8)
         }.take(maxExtractedChars).trim()
         require(extracted.isNotBlank()) { "Aucun texte exploitable trouvé dans ce document." }
@@ -133,6 +135,46 @@ class DocumentStore(private val context: Context) {
         } finally {
             temporary.delete()
         }
+    }
+
+    private fun extractEpub(bytes: ByteArray): String {
+        val output = StringBuilder()
+        var expanded = 0L
+        ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+            var entries = 0
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                entries++
+                require(entries <= 2000) { "EPUB contenant trop d'éléments." }
+                val name = entry.name.lowercase()
+                if (!entry.isDirectory && (name.endsWith(".xhtml") || name.endsWith(".html") || name.endsWith(".htm"))) {
+                    val out = ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val count = zip.read(buffer)
+                        if (count < 0) break
+                        expanded += count
+                        require(expanded <= 20L * 1024 * 1024) { "EPUB trop volumineux après décompression." }
+                        out.write(buffer, 0, count)
+                    }
+                    val parsed = org.jsoup.Jsoup.parse(out.toString("UTF-8"))
+                    parsed.select("script,style,nav").remove()
+                    val text = parsed.body()?.text().orEmpty()
+                    if (text.isNotBlank()) output.append(text).append('\n')
+                } else {
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        val count = zip.read(buffer)
+                        if (count < 0) break
+                        expanded += count
+                        require(expanded <= 20L * 1024 * 1024) { "EPUB trop volumineux après décompression." }
+                    }
+                }
+                zip.closeEntry()
+                if (output.length >= maxExtractedChars) break
+            }
+        }
+        return output.toString().take(maxExtractedChars)
     }
 
     private fun extractDocx(bytes: ByteArray): String {
