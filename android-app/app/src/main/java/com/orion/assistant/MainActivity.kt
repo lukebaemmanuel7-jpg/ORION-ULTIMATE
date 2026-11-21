@@ -368,7 +368,15 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
             Column(Modifier.fillMaxSize().padding(padding)) {
                 TopBar(theme, page.label) { page = Page.HOME }
                 when (page) {
-                    Page.HOME -> HomeScreen(context, core, theme, modelLoaded, documentCount, visibleModules) { page = it }
+                    Page.HOME -> HomeScreen(
+                        context, core, theme, modelLoaded, documentCount, visibleModules,
+                        { page = it },
+                        {
+                            themeName = "JARVIS"
+                            prefs.edit().putString("theme", "JARVIS").apply()
+                            notice = "Interface JARVIS activée."
+                        }
+                    )
                     Page.CHAT -> ChatScreen(core, theme, busy, { busy = it }, { notice = it })
                     Page.TRANSLATOR -> TranslatorScreen(theme, busy, { busy = it }, { notice = it })
                     Page.INTELLIGENCE -> IntelligenceScreen(core, theme, modelLoaded, busy,
@@ -538,7 +546,8 @@ private fun TopBar(theme: OrionTheme, title: String, onHome: () -> Unit) {
 @Composable
 private fun HomeScreen(
     context: Context, core: OrionCore, theme: OrionTheme, modelLoaded: Boolean,
-    documentCount: Int, visibleModules: Set<String>, open: (Page) -> Unit
+    documentCount: Int, visibleModules: Set<String>, open: (Page) -> Unit,
+    selectJarvis: () -> Unit
 ) {
     val manager = remember { context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager }
     val mem = ActivityManager.MemoryInfo().also { manager.getMemoryInfo(it) }
@@ -581,6 +590,14 @@ private fun HomeScreen(
                     }
                 }
                 StatusDot(theme.accent, modelLoaded)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = selectJarvis, modifier = Modifier.weight(1f)) {
+                    Text("ACTIVER JARVIS")
+                }
+                OutlinedButton(onClick = { open(Page.EDITOR) }, modifier = Modifier.weight(1f)) {
+                    Text("AUTRES INTERFACES")
+                }
             }
         }
         item {
