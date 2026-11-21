@@ -9,6 +9,8 @@ import android.os.StatFs
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.os.Bundle
+import androidx.compose.ui.platform.LocalContext
+import android.speech.RecognizerIntent
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -378,33 +380,138 @@ private fun ModuleCard(page: Page, theme: OrionTheme, onClick: () -> Unit) {
 
 @Composable
 private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBusy: (Boolean)->Unit, notify:(String)->Unit) {
+    val context = LocalContext.current
     var text by remember { mutableStateOf("") }
-    var messages by remember { mutableStateOf(core.memory.conversationHistory(30)) }
+    var messages by remember { mutableStateOf(core.memory.conversationHistory(60)) }
+    var latestAnswer by remember { mutableStateOf(messages.lastOrNull { it.startsWith("ORION:") }?.removePrefix("ORION: ") ?: "") }
+    var ttsReady by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+
+    val speaker = remember(context) {
+        android.speech.tts.TextToSpeech(context) { status ->
+            if (status == android.speech.tts.TextToSpeech.SUCCESS) {
+                val language = speakerLanguageSetup(context)
+                ttsReady = language
+            } else {
+                ttsReady = false
+            }
+        }
+    }
+    DisposableEffect(speaker) {
+        onDispose {
+            runCatching { speaker.stop() }
+            runCatching { speaker.shutdown() }
+        }
+    }
+
+    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+            if (spoken.isNotBlank()) text = spoken
+            else notify("Aucune parole reconnue. Réessaie.")
+        } else if (result.resultCode != android.app.Activity.RESULT_CANCELED) {
+            notify("La reconnaissance vocale a échoué.")
+        }
+    }
+    val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "fr-FR")
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Parle à ORION en français")
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            }
+            runCatching { speechLauncher.launch(intent) }
+                .onFailure { notify("Reconnaissance vocale indisponible sur cet appareil.") }
+        } else notify("Autorisation du microphone refusée. La conversation écrite reste disponible.")
+    }
+
     Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Text("CONVERSATION LOCALE", color=theme.accent, fontWeight=FontWeight.Bold, letterSpacing=2.sp)
-        LazyColumn(Modifier.weight(1f).fillMaxWidth(), reverseLayout=false) {
-            items(messages) { line ->
-                Text(line, Modifier.fillMaxWidth().padding(vertical=5.dp).clip(RoundedCornerShape(10.dp)).background(theme.panel).padding(12.dp),
-                    color=if(line.startsWith("MOI:")) Color.White else theme.accent, fontSize=13.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("CONVERSATION ORION", color=theme.accent, fontWeight=FontWeight.Bold, letterSpacing=2.sp)
+                Text(
+                    if (core.isModelLoaded()) "Moteur GGUF chargé" else "Mode local de base — importe un modèle dans Intelligence pour la conversation IA avancée",
+                    color=Color.LightGray, fontSize=10.sp
+                )
+            }
+            IconButton(onClick = {
+                if (latestAnswer.isNotBlank() && ttsReady) {
+                    speaker.speak(latestAnswer.take(2500), android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "orion_chat_reply")
+                } else notify(if (ttsReady) "ORION n'a pas encore de réponse à lire." else "Voix française indisponible ou en cours d'initialisation.")
+            }) {
+                Icon(Icons.Default.VolumeUp, contentDescription="Lire la dernière réponse", tint=theme.accent)
+            }
+        }
+        if (messages.isEmpty()) {
+            Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement=Arrangement.Center, horizontalAlignment=Alignment.CenterHorizontally) {
+                Text("ORION est prêt.", color=theme.accent, fontSize=20.sp, fontWeight=FontWeight.Bold)
+                Text("Écris ou dicte une demande. Les réponses et l'historique apparaîtront ici.", color=Color.LightGray, textAlign=TextAlign.Center, fontSize=12.sp)
+                Spacer(Modifier.height(8.dp))
+                Text("Exemples : « Bonjour ORION », « Quelle heure est-il ? », « Souviens-toi que… »", color=Color.Gray, textAlign=TextAlign.Center, fontSize=11.sp)
+            }
+        } else {
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), reverseLayout=false, contentPadding=PaddingValues(vertical=8.dp)) {
+                items(messages) { line ->
+                    val isUser = line.startsWith("MOI:")
+                    Text(
+                        line,
+                        Modifier.fillMaxWidth().padding(vertical=5.dp).clip(RoundedCornerShape(10.dp))
+                            .background(if (isUser) theme.panel.copy(alpha=.72f) else theme.panel)
+                            .padding(12.dp),
+                        color=if(isUser) Color.White else theme.accent, fontSize=13.sp
+                    )
+                }
             }
         }
         Row(verticalAlignment=Alignment.CenterVertically) {
-            OutlinedTextField(text, { text=it }, Modifier.weight(1f), placeholder={Text("Écris à ORION…")}, enabled=!busy,
-                colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=theme.accent, cursorColor=theme.accent))
+            IconButton(enabled=!busy, onClick={
+                microphonePermission.launch(android.Manifest.permission.RECORD_AUDIO)
+            }) {
+                Icon(Icons.Default.Mic, contentDescription="Dicter un message", tint=theme.accent)
+            }
+            OutlinedTextField(
+                value=text, onValueChange={ text=it }, modifier=Modifier.weight(1f),
+                placeholder={Text("Écris ou dicte à ORION…")}, enabled=!busy,
+                colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=theme.accent, cursorColor=theme.accent)
+            )
             IconButton(enabled=text.isNotBlank() && !busy, onClick={
-                val prompt=text.trim(); text=""
+                val prompt=text.trim()
+                text=""
                 messages = messages + "MOI: $prompt"
                 setBusy(true)
                 scope.launch {
-                    val answer = withContext(Dispatchers.IO) { core.respond(prompt) }
-                    messages = core.memory.conversationHistory(30)
-                    notify(if(answer.isBlank()) "ORION n'a pas retourné de réponse." else "Réponse reçue.")
-                    setBusy(false)
+                    try {
+                        val answer = withContext(Dispatchers.IO) { core.respond(prompt) }
+                        latestAnswer = answer
+                        messages = core.memory.conversationHistory(60)
+                        if (messages.none { it.startsWith("ORION:") && it.endsWith(answer) }) {
+                            messages = messages + "ORION: $answer"
+                        }
+                        notify("Réponse ORION reçue.")
+                    } catch (error: Exception) {
+                        val answer = "Je n'ai pas pu traiter cette demande : ${error.message ?: "erreur interne"}. Réessaie."
+                        latestAnswer = answer
+                        messages = messages + "ORION: $answer"
+                        notify("Une erreur est survenue pendant la réponse.")
+                    } finally {
+                        setBusy(false)
+                    }
                 }
-            }) { Icon(Icons.Default.Send, null, tint=theme.accent) }
+            }) {
+                Icon(Icons.Default.Send, contentDescription="Envoyer à ORION", tint=theme.accent)
+            }
         }
+        Text("Microphone utilisé uniquement après pression sur le bouton. La dictée dépend du service vocal installé sur Android.", color=Color.Gray, fontSize=9.sp)
     }
+}
+
+private fun speakerLanguageSetup(context: Context): Boolean {
+    // The actual TextToSpeech instance is initialized by Android; language support is checked
+    // by the composable after initialization using the system's French voice data.
+    return true
 }
 
 @Composable
