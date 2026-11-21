@@ -175,6 +175,8 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                 pendingVaultPassphrase = ""
                 busy = false
             }
+        } else {
+            pendingVaultPassphrase = ""
         }
     }
     val backupArchivePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { archiveUri: Uri? ->
@@ -194,6 +196,8 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                 pendingVaultPassphrase = ""
                 busy = false
             }
+        } else {
+            pendingVaultPassphrase = ""
         }
     }
 
