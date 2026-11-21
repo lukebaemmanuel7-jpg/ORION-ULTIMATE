@@ -44,6 +44,11 @@ class OrionCore private constructor(context: Context) {
     }
 
     fun unloadModel() = llama.unload()
+    fun copyActiveModelToVault(): String {
+        val active = models.activeFile() ?: throw IllegalStateException("Aucun modèle GGUF actif à copier.")
+        return dataVault.copyModelToVault(active)
+    }
+
 
     /** Copie les données de l'ancienne mémoire vers ORION_DATA sans supprimer la base d'origine. */
     fun migrateLegacyDataToVault(): String {
