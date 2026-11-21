@@ -221,7 +221,11 @@ class OrionCore private constructor(context: Context) {
             "ma famille", "ma sante", "mon diagnostic", "mon mot de passe",
             "je prefere", "j'aime", "je n'aime", "mon anniversaire"
         )
-        if (personal.any { normalized.contains(it) }) return
+        if (personal.any { normalized.contains(it) } ||
+            normalized.startsWith("je ") || normalized.startsWith("j ") ||
+            normalized.contains(" mon ") || normalized.contains(" ma ") ||
+            normalized.contains(" mes ") || normalized.startsWith("mon ") ||
+            normalized.startsWith("ma ") || normalized.startsWith("mes ")) return
 
         val looksFactual = listOf(
             " est ", " sont ", " désigne ", " designe ", " correspond ", " comprend ",
@@ -291,11 +295,12 @@ class OrionCore private constructor(context: Context) {
             normalized.startsWith("retrouve dans ma memoire ")) {
             if (!dataVault.isConfigured()) return "La mémoire portable n'est pas connectée. Choisis ton dossier ORION_DATA dans les réglages."
             val query = when {
-                normalized.startsWith("retrouve dans ma memoire ") -> raw.substringAfterLast("mémoire", "").trim()
+                normalized.startsWith("retrouve dans ma memoire ") ->
+                    raw.replaceFirst(Regex("^retrouve dans ma m[eé]moire\\s*", RegexOption.IGNORE_CASE), "").trim()
                 normalized.startsWith("que sais tu de ") -> raw.substringAfter("de", "").trim()
                 normalized.startsWith("qu est ce que tu sais de ") -> raw.substringAfterLast("de", "").trim()
                 else -> ""
-            }
+            }.takeUnless { it.equals("moi", true) }.orEmpty()
             val rows = dataVault.searchMemoryRecords(query, 20)
             return if (rows.isEmpty()) "Aucun souvenir portable correspondant n'a été trouvé."
                 else "Voici les souvenirs conservés dans ORION_DATA :\n" + rows.joinToString("\n") { "• ${it.content}" }
