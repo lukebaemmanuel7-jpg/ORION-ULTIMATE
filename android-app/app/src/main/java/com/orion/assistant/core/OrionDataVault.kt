@@ -172,7 +172,18 @@ class OrionDataVault(private val context: Context) {
             ?: throw IOException("Dossier de mémoire durable inaccessible.")
         val id = sha256((safeCategory + "\\n" + clean).toByteArray(Charsets.UTF_8))
         val existing = folder.findFile("$id.json")
-        if (existing != null && existing.isFile) return id
+        if (existing != null && existing.isFile) {
+            val valid = runCatching {
+                val raw = context.contentResolver.openInputStream(existing.uri)
+                    ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: return@runCatching false
+                if (raw.toByteArray(Charsets.UTF_8).size > MAX_ENTRY_BYTES) return@runCatching false
+                val saved = JSONObject(raw)
+                saved.optString("id") == id && saved.optString("content") == clean &&
+                    saved.optString("sha256_content") == sha256(clean.toByteArray(Charsets.UTF_8))
+            }.getOrDefault(false)
+            if (valid) return id
+            if (!existing.delete()) throw IOException("Le souvenir existant est invalide et ne peut pas être remplacé.")
+        }
         val payload = JSONObject().put("schema_version", 1).put("id", id)
             .put("content", clean).put("category", safeCategory)
             .put("created_at", System.currentTimeMillis())
