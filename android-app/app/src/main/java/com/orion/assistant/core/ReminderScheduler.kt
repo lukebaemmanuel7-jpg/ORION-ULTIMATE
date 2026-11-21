@@ -92,6 +92,19 @@ class ReminderScheduler(private val context: Context) {
         return (local + portable).distinctBy { it.first }.sortedBy { it.third }
     }
 
+    /** Synchronise les rappels locaux existants vers ORION_DATA sans les supprimer. */
+    fun syncPendingToVault(): Int {
+        if (!vault.isConfigured()) return 0
+        var synced = 0
+        pending().forEach { (id, title, triggerAt) ->
+            if (triggerAt > System.currentTimeMillis()) {
+                vault.savePortableReminder(id, title, triggerAt)
+                synced++
+            }
+        }
+        return synced
+    }
+
     fun cancel(id: Int) {
         val intent = Intent(context, ReminderReceiver::class.java)
         val pending = PendingIntent.getBroadcast(
