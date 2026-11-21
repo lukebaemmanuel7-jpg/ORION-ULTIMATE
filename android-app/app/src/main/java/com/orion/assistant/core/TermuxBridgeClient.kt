@@ -26,9 +26,12 @@ class TermuxBridgeClient(context: Context) {
         .connectTimeout(3, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS)
         .writeTimeout(10, TimeUnit.SECONDS).callTimeout(15, TimeUnit.SECONDS).build()
 
+    @Synchronized
     fun savePairingToken(token: String) {
         require(token.matches(Regex("[A-Za-z0-9_-]{32,160}"))) { "Jeton d'appairage invalide." }
-        prefs.edit().putString(TOKEN, token).apply()
+        if (!prefs.edit().putString(TOKEN, token).commit()) {
+            throw IOException("Impossible d'enregistrer le jeton d'appairage.")
+        }
     }
     fun isPaired(): Boolean = !prefs.getString(TOKEN, null).isNullOrBlank()
     /** Ne supprime le jeton local qu'après confirmation de sa révocation côté serveur. */
