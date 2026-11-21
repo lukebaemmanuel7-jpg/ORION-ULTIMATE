@@ -16,6 +16,8 @@ class NativeOrionEngine(context: Context) {
     fun setPersonalMemoryEnabled(enabled: Boolean) = memoryPolicy.setPersonalMemoryEnabled(enabled)
 
     fun conversationHistory(limit: Int = 200): List<String> = memory.conversationHistory(limit)
+    fun portableMemories(limit: Int = 5000): List<String> = memory.portableMemories(limit)
+    fun portableConversations(limit: Int = 5000): List<String> = memory.portableConversations(limit)
     fun saveConversationEntry(entry: String) { memory.saveConversationEntry(entry) }
     fun saveConversationEntries(entries: List<String>): Boolean = memory.saveConversationEntries(entries)
     fun clearConversationHistory(): Int = memory.clearConversationHistory()
