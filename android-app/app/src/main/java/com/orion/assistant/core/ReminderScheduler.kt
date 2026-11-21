@@ -88,7 +88,7 @@ class ReminderScheduler(private val context: Context) {
                 Triple(parts[0].toInt(), parts[1], parts[2].toLong())
             }.getOrNull()
         }.filter { it.first > 0 }
-        val portable = vault.readPortableReminders()
+        val portable = vault.readActivePortableReminders()
         return (local + portable).distinctBy { it.first }.sortedBy { it.third }
     }
 
