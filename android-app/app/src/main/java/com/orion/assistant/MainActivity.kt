@@ -178,6 +178,12 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
     }
 
     // Restaure le moteur GGUF après une fermeture ou un redémarrage de l'application.
+    // Réactive les rappels portables à l'ouverture de l'application, même après une réinstallation.
+    LaunchedEffect(core) {
+        withContext(Dispatchers.IO) { ReminderScheduler(context).restorePending() }
+        reminders = ReminderScheduler(context).pending()
+    }
+
     // Le chargement se fait hors du thread UI et seulement si un modèle existe.
     LaunchedEffect(core) {
         if (!core.isModelLoaded()) {
