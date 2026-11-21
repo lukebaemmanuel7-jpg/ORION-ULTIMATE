@@ -3,6 +3,7 @@ package com.orion.assistant.core
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.documentfile.provider.DocumentFile
@@ -37,7 +38,9 @@ class OrionKnowledgeRepository(
     private val supported = setOf("pdf", "docx", "epub", "txt", "md", "csv", "html", "htm")
 
     fun registerScanRoot(uri: Uri, flags: Int): Boolean {
-        require(uri != vault.configuredTreeUri()) { "ORION_DATA est déjà sa mémoire; choisis un autre dossier à analyser." }
+        require(!isInsideVault(uri)) {
+            "ORION_DATA et ses sous-dossiers sont exclus de l'analyse pour éviter les imports circulaires."
+        }
         val take = flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         return try {
             context.contentResolver.takePersistableUriPermission(uri, take)
@@ -47,6 +50,16 @@ class OrionKnowledgeRepository(
             prefs.edit().putString("scan_roots", JSONArray(values.toList()).toString()).apply()
             true
         } catch (_: Exception) { false }
+    }
+
+    /** Refuse ORION_DATA lui-même ainsi que tous ses descendants SAF. */
+    private fun isInsideVault(candidate: Uri): Boolean {
+        val vaultUri = vault.configuredTreeUri() ?: return false
+        return runCatching {
+            val rootId = DocumentsContract.getTreeDocumentId(vaultUri)
+            val candidateId = DocumentsContract.getTreeDocumentId(candidate)
+            candidateId == rootId || candidateId.startsWith("$rootId/")
+        }.getOrDefault(candidate == vaultUri)
     }
 
     fun removeScanRoot(uri: Uri) {
