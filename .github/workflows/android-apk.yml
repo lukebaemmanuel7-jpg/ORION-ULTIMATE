@@ -91,7 +91,7 @@ jobs:
             exit 1
           fi
           mkdir -p recovered-apk
-          cp "$APK" recovered-apk/ORION-ULTIMATE-0.8.2-dev-debug.apk
+          cp "$APK" recovered-apk/ORION-ULTIMATE-0.8.3-dev-debug.apk
           (cd recovered-apk && sha256sum ORION-ULTIMATE-0.8.2-dev-debug.apk > SHA256SUMS.txt)
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -99,7 +99,7 @@ jobs:
           if git diff --cached --quiet; then
             echo "APK déjà identique dans la branche."
           else
-            git commit -m "build: sauvegarder APK ORION 0.8.2-dev"
+            git commit -m "build: sauvegarder APK ORION 0.8.3-dev"
             git push origin "HEAD:$GITHUB_REF_NAME"
           fi
 
@@ -107,7 +107,7 @@ jobs:
         uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
-          name: ORION-ULTIMATE-0.8.2-DEV-APK
+          name: ORION-ULTIMATE-0.8.3-DEV-APK
           path: android-app/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
