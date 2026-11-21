@@ -77,7 +77,9 @@ class OrionCore private constructor(context: Context) {
         val documentMatches = if (isClockQuery) emptyList() else runCatching { documents.search(clean) }.getOrDefault(emptyList())
         val vaultMatches = if (isClockQuery) emptyList() else runCatching { dataVault.searchKnowledge(clean, 5) }.getOrDefault(emptyList())
         val dictionaryMatches = if (isClockQuery) emptyList() else runCatching { dataVault.searchDictionary(clean, 5) }.getOrDefault(emptyList())
-        val migratedContext = if (isClockQuery) emptyList() else runCatching { dataVault.searchLegacyContext(clean, 5) }.getOrDefault(emptyList())
+        val migratedContext = if (isClockQuery) emptyList() else runCatching {
+            dataVault.searchLegacyContext(clean, 5, includeDocuments = isDocumentQuestion(clean))
+        }.getOrDefault(emptyList())
         val response = if (isClockQuery) {
             localTimeOrDateResponse(clean)
         } else if (isMemoryCommand(clean)) {
