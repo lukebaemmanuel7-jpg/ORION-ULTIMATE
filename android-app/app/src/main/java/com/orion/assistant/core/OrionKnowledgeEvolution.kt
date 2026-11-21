@@ -37,6 +37,7 @@ class OrionKnowledgeRepository(
     private val supported = setOf("pdf", "docx", "epub", "txt", "md", "csv", "html", "htm")
 
     fun registerScanRoot(uri: Uri, flags: Int): Boolean {
+        require(uri != vault.configuredTreeUri()) { "ORION_DATA est déjà sa mémoire; choisis un autre dossier à analyser." }
         val take = flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         return try {
             context.contentResolver.takePersistableUriPermission(uri, take)
@@ -96,16 +97,22 @@ class OrionKnowledgeRepository(
                 require(parsed.scheme.equals("https", true) && host.contains(".") &&
                     !host.endsWith(".local") && host != "localhost" &&
                     !host.matches(Regex("\\d{1,3}(\\.\\d{1,3}){3}"))) { "URL source non publique refusée." }
-                val page = Jsoup.connect(result.url)
-                    .userAgent("ORION-ULTIMATE/1.0 (Android; knowledge indexing)")
-                    .timeout(12_000).maxBodySize(1_500_000).followRedirects(false).get()
-                page.select("script,style,nav,footer,header,form,aside,noscript").remove()
-                val body = page.body()?.text().orEmpty().replace(Regex("\\s+"), " ").trim()
-                if (body.length < 500) return@runCatching null
+                val fetchedText = runCatching {
+                    val page = Jsoup.connect(result.url)
+                        .userAgent("ORION-ULTIMATE/1.0 (Android; knowledge indexing)")
+                        .timeout(12_000).maxBodySize(1_500_000).followRedirects(false).get()
+                    page.select("script,style,nav,footer,header,form,aside,noscript").remove()
+                    page.body()?.text().orEmpty().replace(Regex("\\s+"), " ").trim()
+                }.getOrNull().orEmpty()
+                // Même si l'éditeur bloque l'accès à la page, conserver le titre et l'extrait
+                // du moteur de recherche comme information candidate, jamais comme fait vérifié.
+                val body = fetchedText.takeIf { it.length >= 500 }
+                    ?: result.snippet.trim().takeIf { it.length >= 60 }.orEmpty()
+                if (body.isBlank()) return@runCatching null
                 val queryTerms = titleTokens(query)
                 val pageTerms = titleTokens(result.title + " " + body.take(12_000))
                 if (queryTerms.isNotEmpty() && queryTerms.intersect(pageTerms).isEmpty()) return@runCatching null
-                Candidate(result, body.take(100_000), hostOf(result.url))
+                Candidate(result, body.take(100_000), host)
             }.getOrNull()
         }
         return saveCandidates(query, candidates)

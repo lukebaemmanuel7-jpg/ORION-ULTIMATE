@@ -501,7 +501,7 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                     Page.TERMUX -> TermuxBridgeScreen(theme, termuxBridgeClient, busy, { busy = it }, { notice = it })
                     Page.SETTINGS -> SettingsScreenOrion(
                         context, theme, { page = Page.EDITOR }, { page = Page.VAULT },
-                        { scanRootPicker.launch(null) }, { page = Page.TERMUX }, { page = Page.DICTIONARY }
+                        { scanRootPicker.launch(null) }, { page = Page.TERMUX }, { page = Page.DICTIONARY }, knowledgeRepository.scanRootCount()
                     )
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = theme.accent)
@@ -1134,7 +1134,7 @@ private fun TermuxBridgeScreen(
 @Composable
 private fun SettingsScreenOrion(
     context:Context, theme:OrionTheme, editor:()->Unit, vault:()->Unit,
-    scanDocuments:()->Unit, termux:()->Unit, dictionary:()->Unit
+    scanDocuments:()->Unit, termux:()->Unit, dictionary:()->Unit, scanRootCount:Int
 ) {
     Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("RÉGLAGES ET AUTORISATIONS", color=theme.accent, fontWeight=FontWeight.Bold)
@@ -1142,6 +1142,7 @@ private fun SettingsScreenOrion(
         Button(onClick=editor, modifier=Modifier.fillMaxWidth()) { Text("PERSONNALISER L'INTERFACE") }
         OutlinedButton(onClick=vault, modifier=Modifier.fillMaxWidth()) { Text("BIBLIOTHÈQUE ET MÉMOIRE EXTERNE ORION_DATA") }
         OutlinedButton(onClick=scanDocuments, modifier=Modifier.fillMaxWidth()) { Text("AUTORISER UN DOSSIER POUR L'ANALYSE HEBDOMADAIRE") }
+        InfoPanel(theme, "Veille documentaire", "$scanRootCount dossier(s) autorisé(s). Analyse hebdomadaire indépendante de la connexion Internet; la veille Web est effectuée si le réseau est disponible.")
         OutlinedButton(onClick=termux, modifier=Modifier.fillMaxWidth()) { Text("CONNECTER ORION À TERMUX") }
         OutlinedButton(onClick=dictionary, modifier=Modifier.fillMaxWidth()) { Text("DICTIONNAIRES FRANÇAIS / ANGLAIS / TRADUCTION") }
         Text("L'analyse hebdomadaire respecte les dossiers explicitement autorisés et les contraintes de batterie/réseau Android.", color=Color.Gray, fontSize=10.sp)
