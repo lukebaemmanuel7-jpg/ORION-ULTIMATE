@@ -150,6 +150,7 @@ class OrionDataVault(private val context: Context) {
         val folder = childDirectory(root, "models") ?: throw IOException("Dossier models inaccessible.")
         val name = "active-model_${System.currentTimeMillis()}.gguf"
         val target = folder.createFile("application/octet-stream", name) ?: throw IOException("Création du modèle impossible.")
+        var manifestFile: DocumentFile? = null
         try {
             val digest = MessageDigest.getInstance("SHA-256")
             var copied = 0L
@@ -172,9 +173,9 @@ class OrionDataVault(private val context: Context) {
             val manifest = JSONObject().put("file", name).put("size", copied)
                 .put("sha256", digest.digest().joinToString("") { "%02x".format(it) })
                 .put("created_at", System.currentTimeMillis())
-            val manifestFile = folder.createFile("application/json", "$name.json")
+            manifestFile = folder.createFile("application/json", "$name.json")
                 ?: throw IOException("Création du manifeste modèle impossible.")
-            context.contentResolver.openOutputStream(manifestFile.uri, "w").use { out ->
+            context.contentResolver.openOutputStream(requireNotNull(manifestFile).uri, "w").use { out ->
                 requireNotNull(out) { "Écriture du manifeste impossible." }
                 out.write(manifest.toString().toByteArray(Charsets.UTF_8))
                 out.flush()
@@ -182,6 +183,7 @@ class OrionDataVault(private val context: Context) {
             return name
         } catch (e: Exception) {
             target.delete()
+            manifestFile?.delete()
             if (e is IOException) throw e
             throw IOException("Copie du modèle vers ORION_DATA impossible.", e)
         }
