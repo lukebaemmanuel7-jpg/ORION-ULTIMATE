@@ -15,6 +15,7 @@ import com.orion.assistant.core.OrionCore
 import java.text.Normalizer
 import java.util.Locale
 import kotlin.concurrent.thread
+import java.util.concurrent.atomic.AtomicBoolean
 
 class VoiceService : Service() {
     companion object {
@@ -25,11 +26,12 @@ class VoiceService : Service() {
         private const val NOTIFICATION_ID = 801
     }
     private var recognizer: SpeechRecognizer? = null
-    private var active = false
+    @Volatile private var active = false
     private var listening = false
     private var restarting = false
     private var retryCount = 0
-    private var serviceRunning = false
+    @Volatile private var serviceRunning = false
+    private val responseInProgress = AtomicBoolean(false)
     private var usingOnDeviceRecognition = false
     private var tts: android.speech.tts.TextToSpeech? = null
     private var ttsReady = false
@@ -175,11 +177,15 @@ class VoiceService : Service() {
     }
 
     private fun sendToOrion(message: String) {
-        thread {
+        if (!responseInProgress.compareAndSet(false, true)) return
+        thread(name = "orion-voice-response") {
             val reply = try {
                 orionCore.respond(message)
             } catch (_: Exception) {
                 "Une erreur du moteur ORION est survenue. Réessaie depuis l'application."
+            } finally {
+                // Le verrou est libéré même si le traitement ou la synthèse vocale échoue.
+                responseInProgress.set(false)
             }
             mainHandler.post {
                 if (!active) return@post
