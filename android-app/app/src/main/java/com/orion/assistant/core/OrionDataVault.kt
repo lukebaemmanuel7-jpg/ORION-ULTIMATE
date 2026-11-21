@@ -157,8 +157,10 @@ class OrionDataVault(private val context: Context) {
             return fileName
         }
         val memoryFile = write("memory", "legacy_memory_$stamp.json", memories)
+        var conversationFileName: String? = null
         try {
             val conversationFile = write("conversations", "legacy_conversations_$stamp.json", conversations)
+            conversationFileName = conversationFile
             val documentArray = org.json.JSONArray()
             documents.forEach { (name, text) ->
                 documentArray.put(JSONObject().put("name", name.take(180)).put("text", text))
@@ -186,6 +188,7 @@ class OrionDataVault(private val context: Context) {
             return Triple(memoryFile, conversationFile, documentsName)
         } catch (e: Exception) {
             root.findFile("memory")?.findFile(memoryFile)?.delete()
+            conversationFileName?.let { root.findFile("conversations")?.findFile(it)?.delete() }
             throw e
         }
     }
