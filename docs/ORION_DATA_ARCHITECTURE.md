@@ -107,14 +107,16 @@ La base LocalMemoryStore est actuellement chiffrée avec Android Keystore. Une s
 
 - Dossier SAF persistant et arborescence ORION_DATA : implémentés.
 - Bibliothèque de connaissances JSON avec empreinte SHA-256 et recherche locale : implémentées.
+- Dictionnaire personnel hors ligne : enregistrement et recherche des définitions avec vérification SHA-256.
 - Sauvegarde portable chiffrée AES-256-GCM : implémentée dans l'application. La clé est dérivée d'une phrase secrète avec PBKDF2-HMAC-SHA256 (310 000 itérations); la phrase secrète n'est jamais enregistrée.
 - Restauration : déchiffrement, vérification préalable du manifeste et des empreintes, puis fusion sans écrasement; les collisions sont renommées.
-- Migration non destructive : copie des souvenirs et conversations chiffrés dans la base locale, ainsi que des textes extraits des documents importés, vers des instantanés JSON ORION_DATA. La base locale d'origine n'est pas supprimée.
-- Recherche conversationnelle : ORION peut retrouver les entrées pertinentes de la bibliothèque et des archives migrées.
+- Migration non destructive : copie des souvenirs et conversations chiffrés dans la base locale, des textes extraits des documents importés et des rappels futurs vers des instantanés JSON ORION_DATA. La base locale d'origine n'est pas supprimée.
+- Préférences portables : export et restauration du thème et des modules visibles.
+- Rappels : export des rappels futurs et restauration explicite sans écraser les identifiants déjà présents; les doublons exacts sont ignorés.
+- Recherche conversationnelle : ORION peut retrouver les entrées pertinentes de la bibliothèque, du dictionnaire et des archives migrées.
 - Modèles GGUF : copie validée du modèle actif vers ORION_DATA/models. Les gros modèles sont exclus du ZIP courant; ils doivent être transférés séparément en copiant le dossier models, puis réimportés dans l'application sur le nouveau téléphone.
-- Les données exportées dans memory/, conversations/ et documents/ sont des fichiers JSON lisibles dans le dossier choisi. Le ZIP chiffré protège leur transfert, mais ne chiffre pas individuellement le dossier ORION_DATA au repos.
-- Les modèles de traduction ML Kit et les paramètres Android propres à l'appareil ne sont pas encore exportés.
-
+- Les instantanés JSON dans memory/, conversations/, documents/, tasks/ et system/ sont lisibles dans le dossier choisi. Le ZIP de transfert est chiffré, mais ne chiffre pas individuellement ORION_DATA au repos.
+- Les modèles de traduction ML Kit, les ressources vocales Android et certaines préférences système propres à l'appareil ne sont pas encore exportés.
 ## Tests encore nécessaires avant fusion
 
 - Compilation Android complète sur le commit courant.
