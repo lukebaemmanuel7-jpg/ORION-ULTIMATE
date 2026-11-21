@@ -106,7 +106,7 @@ class OrionCore private constructor(context: Context) {
         val reminderResponse = runCatching { handleReminderCommand(clean) }
             .getOrElse { "Je n'ai pas pu programmer ce rappel : ${it.message ?: "erreur interne"}." }
         val isClockQuery = isTimeOrDateQuestion(clean)
-        val isLocalQuestion = memory.canHandleLocally(clean)
+        val isLocalQuestion = memory.canHandleLocally(clean) || reminderResponse != null
         // Les demandes simples sont traitées localement : aucun chargement GGUF ni recherche coûteuse.
         val documentMatches = if (isClockQuery || isLocalQuestion) emptyList() else runCatching { documents.search(clean) }.getOrDefault(emptyList())
         val vaultMatches = if (isClockQuery || isLocalQuestion) emptyList() else runCatching { dataVault.searchKnowledge(clean, 5) }.getOrDefault(emptyList())
@@ -209,7 +209,7 @@ class OrionCore private constructor(context: Context) {
         val normalized = Normalizer.normalize(value.lowercase(Locale.FRENCH), Normalizer.Form.NFD)
             .replace(Regex("\\p{Mn}+"), "")
         val blocked = listOf(
-            "bonjour", "bonsoir", "merci", "salut", "au revoir", "quelle heure",
+            "bonjour", "bonsoir", "merci", "salut", "au revoir", "rappelle-moi", "rappelle moi", "quelle heure",
             "quelle date", "explique-moi", "explique moi", "qu'est-ce que", "qu est ce que",
             "c'est quoi", "c est quoi", "comment", "pourquoi", "retiens", "souviens-toi",
             "oublie", "mot de passe", "password", "code pin", "code puk", "otp",
