@@ -114,11 +114,16 @@ class OrionCore private constructor(context: Context) {
             migratedContext.forEachIndexed { index, value -> add(KnowledgeAnswerComposer.Source("Archive ORION_DATA ${index + 1}", value)) }
         }
         val rankedKnowledgeContext = KnowledgeAnswerComposer.buildContext(clean, evidenceSources)
+        val portableMemoryResponse = if (isMemoryCommand(clean)) handlePortableMemoryCommand(clean) else null
         val response = if (isClockQuery) {
             localTimeOrDateResponse(clean)
+        } else if (portableMemoryResponse != null) {
+            portableMemoryResponse
         } else if (isLocalQuestion || isMemoryCommand(clean)) {
-            // Les fonctions simples et commandes mémoire restent déterministes.
-            memory.respond(clean)
+            // Les commandes mémoire ne doivent pas créer une seconde mémoire maîtresse privée.
+            if (isMemoryCommand(clean) && dataVault.isConfigured()) {
+                "Cette commande mémoire n'a pas pu être traitée dans ORION_DATA. Vérifie les permissions du dossier."
+            } else memory.respond(clean)
         } else try {
             val generated = if (loadActiveModel()) {
                 val recent = memory.conversationHistory(12).takeLast(8)
@@ -167,8 +172,7 @@ class OrionCore private constructor(context: Context) {
     /**
      * Mémorisation automatique des connaissances factuelles apportées par l'utilisateur.
      * Les questions, commandes, secrets et données personnelles ne sont jamais ingérés.
-     * ORION_DATA est la destination principale; la mémoire locale chiffrée sert de secours
-     * tant que le dossier portable n'a pas encore été connecté.
+     * Les faits généraux sont conservés uniquement dans ORION_DATA; aucun repli privé n'est créé.
      */
     private fun rememberRelevantKnowledge(raw: String) {
         val value = raw.trim().replace(Regex("\\s+"), " ").take(1800)
@@ -219,10 +223,55 @@ class OrionCore private constructor(context: Context) {
                     content = value,
                     source = "conversation ORION"
                 )
-            } else if (!duplicate) {
-                memory.remember(value, "auto_knowledge")
             }
         }
+    }
+
+    /** Commandes personnelles redirigées vers la mémoire portable unique. */
+    private fun handlePortableMemoryCommand(raw: String): String? {
+        val normalized = Normalizer.normalize(raw.lowercase(Locale.FRENCH), Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+            .replace(Regex("[^a-z0-9 ]"), " ")
+            .replace(Regex("\\s+"), " ").trim()
+        val remember = Regex("^(souviens toi que|retiens que|memorise que|n oublie pas que)\\s*", RegexOption.IGNORE_CASE)
+        val match = remember.find(normalized)
+        if (match != null) {
+            val fact = raw.substring(match.range.last + 1).trim()
+            return when (val validation = memory.validateExplicitPersonalMemory(fact)) {
+                is PersonalMemoryPolicy.Validation.Rejected -> validation.reason
+                is PersonalMemoryPolicy.Validation.Accepted -> {
+                    if (!dataVault.isConfigured()) {
+                        "Connecte d'abord le dossier ORION_DATA dans les réglages. Je ne crée pas une mémoire personnelle parallèle dans le stockage privé."
+                    } else runCatching {
+                        dataVault.saveMemoryRecord(validation.value, "personal_profile")
+                        "Souvenir personnel enregistré dans ORION_DATA. Tu pourras le retrouver même après une réinstallation de l'application."
+                    }.getOrElse { "Enregistrement impossible dans ORION_DATA : ${it.message ?: "erreur d'accès"}." }
+                }
+            }
+        }
+        if (normalized.startsWith("oublie ") || normalized.startsWith("supprime de ma memoire ") ||
+            normalized.startsWith("efface de ma memoire ")) {
+            val query = raw.substringAfter(" ", "").trim()
+            if (query.isBlank()) return "Précise quel souvenir tu souhaites oublier."
+            if (!dataVault.isConfigured()) return "Connecte ORION_DATA pour consulter et modifier la mémoire portable."
+            val removed = dataVault.deleteMemoryRecords(query)
+            return if (removed > 0) "$removed souvenir(s) supprimé(s) de la mémoire portable."
+                else "Aucun souvenir correspondant n'a été trouvé dans ORION_DATA."
+        }
+        if (normalized == "ma memoire" || normalized.contains("qu est ce que tu te rappelles") ||
+            normalized.contains("que sais tu de moi") || normalized.contains("qu est ce que tu sais de moi") ||
+            normalized.startsWith("retrouve dans ma memoire ")) {
+            if (!dataVault.isConfigured()) return "La mémoire portable n'est pas connectée. Choisis ton dossier ORION_DATA dans les réglages."
+            val query = if (normalized.startsWith("retrouve dans ma memoire ")) raw.substringAfterLast("mémoire", "").trim() else ""
+            val rows = dataVault.searchMemoryRecords(query, 20)
+            return if (rows.isEmpty()) "Aucun souvenir portable correspondant n'a été trouvé."
+                else "Voici les souvenirs conservés dans ORION_DATA :\\n" + rows.joinToString("\\n") { "• ${it.content}" }
+        }
+        if (normalized.contains("combien de souvenirs") || normalized == "etat de la memoire") {
+            if (!dataVault.isConfigured()) return "La mémoire portable n'est pas connectée."
+            return "ORION_DATA contient ${dataVault.searchMemoryRecords("", 50).size} souvenir(s) indexé(s) dans cet aperçu."
+        }
+        return null
     }
 
     private fun isTimeOrDateQuestion(text: String): Boolean {
