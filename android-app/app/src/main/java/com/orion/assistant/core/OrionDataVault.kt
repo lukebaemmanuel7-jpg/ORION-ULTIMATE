@@ -768,7 +768,7 @@ class OrionDataVault(private val context: Context) {
         val deletedIds = folder.findFile("reminder_tombstones")?.listFiles().orEmpty().mapNotNull { file ->
             file.name?.removeSuffix(".json")?.toIntOrNull()
         }.toSet()
-        return (legacy + active).filterNot { it.first in deletedIds }
+        return (active + legacy).filterNot { it.first in deletedIds }
             .distinctBy { it.first }.sortedBy { it.third }.take(1000)
     }
 
