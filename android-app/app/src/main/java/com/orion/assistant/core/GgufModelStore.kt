@@ -113,6 +113,19 @@ class GgufModelStore(private val context: Context) {
         }
     }
 
+    /** Restaure un modèle portable uniquement si aucun modèle privé actif n'est référencé. */
+    @Synchronized
+    fun restoreFromVault(vault: OrionDataVault): File? {
+        activeFile()?.let { return it }
+        val target = File(dir, "active-model.gguf")
+        if (!vault.restoreLatestModelTo(target)) return null
+        if (!prefs.edit().putString("active_path", target.absolutePath).commit()) {
+            target.delete()
+            throw IllegalStateException("Impossible d'enregistrer la référence du modèle restauré.")
+        }
+        return target
+    }
+
     /** Vérifie le budget RAM disponible avant tout chargement natif afin de réduire les OOM. */
     fun modelLoadBlockReason(contextSize: Int = 640): String? {
         val model = activeFile() ?: return "Aucun modèle GGUF actif."
