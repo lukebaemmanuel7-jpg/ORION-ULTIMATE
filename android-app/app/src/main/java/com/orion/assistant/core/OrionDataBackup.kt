@@ -33,8 +33,8 @@ class OrionDataBackup(private val context: Context) {
         private const val MAX_ENTRY_BYTES = 128L * 1024 * 1024
         private const val MAX_TOTAL_BYTES = 1024L * 1024 * 1024
     }
-    data class BackupResult(val uri: Uri, val files: Int, val bytes: Long)
-    data class RestoreResult(val importedFiles: Int, val renamedFiles: Int, val bytes: Long)
+    data class BackupResult(val uri: Uri, val files: Int, val bytes: Long, val excludedPaths: List<String> = emptyList())
+    data class RestoreResult(val importedFiles: Int, val renamedFiles: Int, val bytes: Long, val excludedPaths: List<String> = emptyList())
 
     @Synchronized
     @Throws(IOException::class)
@@ -54,7 +54,10 @@ class OrionDataBackup(private val context: Context) {
                     folder.listFiles().sortedBy { it.name ?: "" }.forEach { child ->
                         val name = child.name ?: return@forEach
                         if (child.uri == archive.uri) return@forEach
-                        if (prefix.isEmpty() && name in setOf("backups", "models")) return@forEach
+                        if (prefix.isEmpty() && name in setOf("backups", "models")) {
+                            excludedPaths.add("$name/")
+                            return@forEach
+                        }
                         if (child.isFile && name.startsWith("ORION_DATA_backup") &&
                             (name.endsWith(".zip", true) || name.endsWith(".orionenc", true))) return@forEach
                         val path = if (prefix.isEmpty()) name else "$prefix/$name"
@@ -85,6 +88,7 @@ class OrionDataBackup(private val context: Context) {
                 visit(root, "", 0)
                 val manifest = JSONObject().put("format", "ORION_DATA_BACKUP").put("version", 1)
                     .put("created_at", System.currentTimeMillis()).put("files", records)
+                    .put("excluded_paths", JSONArray(excludedPaths))
                 zip.putNextEntry(ZipEntry(MANIFEST))
                 zip.write(manifest.toString().toByteArray(Charsets.UTF_8)); zip.closeEntry()
             }
@@ -98,7 +102,7 @@ class OrionDataBackup(private val context: Context) {
 
 
 
-    private data class PrivateZip(val file: File, val files: Int, val bytes: Long)
+    private data class PrivateZip(val file: File, val files: Int, val bytes: Long, val excludedPaths: List<String>)
 
     /** Construit le ZIP temporaire dans le cache privé de l'application, jamais dans le dossier partagé. */
     private fun createPrivateZip(rootUri: Uri): PrivateZip {
@@ -108,6 +112,7 @@ class OrionDataBackup(private val context: Context) {
         var count = 0
         var total = 0L
         val records = JSONArray()
+        val excludedPaths = linkedSetOf<String>()
         try {
             ZipOutputStream(BufferedOutputStream(FileOutputStream(temp))).use { zip ->
                 fun visit(folder: DocumentFile, prefix: String, depth: Int) {
@@ -149,7 +154,7 @@ class OrionDataBackup(private val context: Context) {
                 zip.putNextEntry(ZipEntry(MANIFEST))
                 zip.write(manifest.toString().toByteArray(Charsets.UTF_8)); zip.closeEntry()
             }
-            return PrivateZip(temp, count, total)
+            return PrivateZip(temp, count, total, excludedPaths.toList())
         } catch (e: Exception) {
             temp.delete()
             if (e is IOException) throw e
@@ -194,7 +199,7 @@ class OrionDataBackup(private val context: Context) {
                     }
                 }
             }
-            return BackupResult(outputFile.uri, archive.files, archive.bytes)
+            return BackupResult(outputFile.uri, archive.files, archive.bytes, archive.excludedPaths)
         } catch (e: Exception) {
             encrypted?.delete()
             if (e is IOException) throw e
@@ -399,7 +404,9 @@ class OrionDataBackup(private val context: Context) {
             if (e is IOException) throw e
             throw IOException("Restauration interrompue; les fichiers déjà restaurés sont conservés.", e)
         }
-        return RestoreResult(imported, renamed, total)
+        val excluded = manifest.optJSONArray("excluded_paths") ?: JSONArray()
+        val excludedPaths = (0 until excluded.length()).mapNotNull { excluded.optString(it).takeIf(String::isNotBlank) }
+        return RestoreResult(imported, renamed, total, excludedPaths)
     }
 
     private fun ByteArray.hex(): String = joinToString("") { "%02x".format(it) }
