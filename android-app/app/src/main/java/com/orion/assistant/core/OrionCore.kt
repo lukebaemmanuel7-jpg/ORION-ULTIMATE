@@ -416,12 +416,15 @@ class OrionCore private constructor(context: Context) {
     private fun isMemoryCommand(text: String): Boolean {
         val normalized = Normalizer.normalize(text.lowercase(Locale.FRENCH), Normalizer.Form.NFD)
             .replace(Regex("\\p{Mn}+"), "")
+            .replace(Regex("[^a-z0-9 ]"), " ")
+            .replace(Regex("\\s+"), " ").trim()
         return listOf(
-            "souviens-toi que", "souviens toi que", "retiens que", "memorise que", "n'oublie pas que",
+            "souviens toi que", "retiens que", "memorise que", "n oublie pas que",
             "oublie ", "supprime de ma memoire", "efface de ma memoire", "efface toute ma memoire",
-            "supprime tous mes souvenirs", "qu'est-ce que tu sais de", "que sais-tu de",
-            "qu est ce que tu te rappelles", "ma memoire", "combien de souvenirs"
-        ).any { normalized.contains(it) }
+            "supprime tous mes souvenirs", "qu est ce que tu sais de", "que sais tu de",
+            "qu est ce que tu te rappelles", "retrouve dans ma memoire",
+            "ma memoire", "combien de souvenirs", "etat de la memoire"
+        ).any { normalized == it || normalized.startsWith(it) }
     }
 
     private fun isDocumentQuestion(text: String): Boolean {
