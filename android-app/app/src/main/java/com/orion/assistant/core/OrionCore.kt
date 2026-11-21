@@ -351,7 +351,7 @@ class OrionCore private constructor(context: Context) {
                         "Connecte d'abord le dossier ORION_DATA dans les réglages. Je ne crée pas une mémoire personnelle parallèle dans le stockage privé."
                     } else runCatching {
                         dataVault.saveMemoryRecord(validation.value, "personal_profile")
-                        "Souvenir personnel enregistré dans ORION_DATA. Tu pourras le retrouver même après une réinstallation de l'application."
+                        "Souvenir personnel enregistré dans ORION_DATA. Après une réinstallation, reconnecte ce dossier dans les réglages pour retrouver tes données."
                     }.getOrElse { "Enregistrement impossible dans ORION_DATA : ${it.message ?: "erreur d'accès"}." }
                 }
             }
