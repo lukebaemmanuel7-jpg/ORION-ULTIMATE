@@ -127,6 +127,66 @@ class OrionDataVault(private val context: Context) {
         return id
     }
 
+    /** Copie un GGUF validé dans ORION_DATA/models sans déplacer ni remplacer le modèle actif. */
+    @Synchronized
+    @Throws(IOException::class)
+    fun copyModelToVault(source: java.io.File): String {
+        if (!source.isFile || !source.name.endsWith(".gguf", true)) throw IOException("Aucun modèle GGUF actif à copier.")
+        if (source.length() !in 8L..(2L * 1024 * 1024 * 1024)) throw IOException("Taille du modèle non prise en charge (maximum 2 Go).")
+        java.io.FileInputStream(source).use { input ->
+            val header = ByteArray(8)
+            var offset = 0
+            while (offset < header.size) {
+                val n = input.read(header, offset, header.size - offset)
+                if (n < 0) throw IOException("Modèle GGUF incomplet.")
+                offset += n
+            }
+            val version = (header[4].toInt() and 0xff) or ((header[5].toInt() and 0xff) shl 8) or
+                ((header[6].toInt() and 0xff) shl 16) or ((header[7].toInt() and 0xff) shl 24)
+            if (String(header, 0, 4, Charsets.US_ASCII) != "GGUF" || version !in 2..3)
+                throw IOException("Signature ou version GGUF invalide.")
+        }
+        val root = rootOrNull() ?: throw IOException("Dossier ORION_DATA non configuré.")
+        val folder = childDirectory(root, "models") ?: throw IOException("Dossier models inaccessible.")
+        val name = "active-model_${System.currentTimeMillis()}.gguf"
+        val target = folder.createFile("application/octet-stream", name) ?: throw IOException("Création du modèle impossible.")
+        try {
+            val digest = MessageDigest.getInstance("SHA-256")
+            var copied = 0L
+            val output = context.contentResolver.openOutputStream(target.uri, "w") ?: throw IOException("Écriture du modèle impossible.")
+            java.io.FileInputStream(source).use { input ->
+                output.use { out ->
+                    val buffer = ByteArray(1024 * 1024)
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        copied += n
+                        if (copied > 2L * 1024 * 1024 * 1024) throw IOException("Le modèle dépasse 2 Go.")
+                        digest.update(buffer, 0, n)
+                        out.write(buffer, 0, n)
+                    }
+                    out.flush()
+                }
+            }
+            if (copied != source.length()) throw IOException("Copie du modèle incomplète.")
+            val manifest = JSONObject().put("file", name).put("size", copied)
+                .put("sha256", digest.digest().joinToString("") { "%02x".format(it) })
+                .put("created_at", System.currentTimeMillis())
+            val manifestFile = folder.createFile("application/json", "$name.json")
+                ?: throw IOException("Création du manifeste modèle impossible.")
+            context.contentResolver.openOutputStream(manifestFile.uri, "w").use { out ->
+                requireNotNull(out) { "Écriture du manifeste impossible." }
+                out.write(manifest.toString().toByteArray(Charsets.UTF_8))
+                out.flush()
+            }
+            return name
+        } catch (e: Exception) {
+            target.delete()
+            if (e is IOException) throw e
+            throw IOException("Copie du modèle vers ORION_DATA impossible.", e)
+        }
+    }
+
     /** Copie les anciennes mémoires chiffrées Android Keystore vers deux archives JSON portables. */
     @Synchronized
     @Throws(IOException::class)
