@@ -107,6 +107,74 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
 
+    // Microphone global : disponible depuis l'accueil et tous les autres écrans.
+    var globalVoiceBusy by remember { mutableStateOf(false) }
+    var globalTtsReady by remember { mutableStateOf(false) }
+    val globalTts = remember(context) {
+        android.speech.tts.TextToSpeech(context) { status ->
+            globalTtsReady = status == android.speech.tts.TextToSpeech.SUCCESS
+            if (status == android.speech.tts.TextToSpeech.SUCCESS) {
+            }
+        }
+    }
+    LaunchedEffect(globalTts, globalTtsReady) {
+        if (globalTtsReady) {
+            val result = globalTts.setLanguage(Locale.FRENCH)
+            globalTtsReady = result != android.speech.tts.TextToSpeech.LANG_MISSING_DATA &&
+                result != android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED
+        }
+    }
+    DisposableEffect(globalTts) {
+        onDispose {
+            runCatching { globalTts.stop() }
+            runCatching { globalTts.shutdown() }
+        }
+    }
+    val globalSpeechLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull().orEmpty().trim()
+            if (spoken.isBlank()) {
+                notice = "Aucune parole reconnue. Rapproche-toi du microphone et réessaie."
+            } else {
+                globalVoiceBusy = true
+                notice = "ORION traite : ${spoken.take(90)}"
+                scope.launch {
+                    val answer = withContext(Dispatchers.IO) { runCatching { core.respond(spoken) } }
+                        .getOrElse { "Je n'ai pas pu traiter cette demande : ${it.message ?: "erreur interne"}." }
+                    notice = answer.take(180)
+                    if (globalTtsReady) {
+                        globalTts.speak(answer.take(1800), android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "orion_global_voice")
+                    }
+                    globalVoiceBusy = false
+                }
+            }
+        } else if (result.resultCode != android.app.Activity.RESULT_CANCELED) {
+            notice = "Le service de reconnaissance vocale Android a échoué. Vérifie qu'un service vocal français est installé."
+        }
+    }
+    val globalMicPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "fr-FR")
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                putExtra(RecognizerIntent.EXTRA_PROMPT, "Parle à ORION en français")
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            }
+            runCatching { globalSpeechLauncher.launch(request) }
+                .onFailure { notice = "Impossible d'ouvrir la reconnaissance vocale : ${it.message ?: "service absent"}." }
+        } else {
+            notice = "Autorisation du microphone refusée. Active Microphone pour ORION dans les paramètres Android."
+        }
+    }
+
     // Restaure le moteur GGUF après une fermeture ou un redémarrage de l'application.
     // Le chargement se fait hors du thread UI et seulement si un modèle existe.
     LaunchedEffect(core) {
@@ -223,6 +291,25 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
         Scaffold(
             containerColor = theme.bg,
             snackbarHost = { SnackbarHost(snackbar) },
+            floatingActionButton = {
+                ExtendedFloatingActionButton(
+                    onClick = {
+                        if (!globalVoiceBusy && !busy) {
+                            globalMicPermission.launch(android.Manifest.permission.RECORD_AUDIO)
+                        }
+                    },
+                    icon = {
+                        Icon(
+                            if (globalVoiceBusy) Icons.Default.GraphicEq else Icons.Default.Mic,
+                            contentDescription = "Microphone ORION"
+                        )
+                    },
+                    text = { Text(if (globalVoiceBusy) "ORION RÉPOND…" else "PARLER À ORION") },
+                    expanded = true,
+                    containerColor = theme.accent,
+                    contentColor = Color(0xFF001018)
+                )
+            },
             bottomBar = {
                 NavigationBar(containerColor = theme.panel, contentColor = theme.accent) {
                     listOf(Page.HOME, Page.CHAT, Page.INTELLIGENCE, Page.SETTINGS).forEach { item ->
