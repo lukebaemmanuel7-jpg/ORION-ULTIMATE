@@ -1121,7 +1121,12 @@ private fun TermuxBridgeScreen(
                 notify(status)
             }
         }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("TESTER LA CONNEXION") }
-        OutlinedButton(onClick = { client.disconnect(); status = "Appairage révoqué."; notify(status) }, modifier = Modifier.fillMaxWidth()) { Text("DÉCONNECTER / RÉVOQUER") }
+        OutlinedButton(onClick = {
+         val revoked = client.disconnect()
+         status = if (revoked) "Jeton révoqué côté serveur et supprimé localement."
+             else "Connexion locale supprimée. Le service Termux était indisponible : relance-le puis révoque le jeton depuis Termux avant un nouvel appairage."
+         notify(status)
+     }, modifier = Modifier.fillMaxWidth()) { Text("DÉCONNECTER / RÉVOQUER") }
         Text(status, color = theme.accent, fontSize = 12.sp)
         Text("Termux reste facultatif. Aucune commande shell arbitraire n'est exposée par le client Android.", color = Color.Gray, fontSize = 10.sp)
     }
