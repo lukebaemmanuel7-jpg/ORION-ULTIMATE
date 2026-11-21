@@ -5,7 +5,7 @@ name: Construire ORION APK
 on:
   workflow_dispatch:
   push:
-    branches: ["main", "master", "orion-0.8.2-dev-build-*", "orion-0.8.4-stability-review"]
+    branches: ["main", "master", "orion-0.8.2-dev-build-*", "orion-0.8.4-stability-review", "feature/orion-data-vault-foundation"]
     paths:
       - "android-app/**"
       - "build.gradle.kts"
