@@ -16,18 +16,75 @@ static llama_model *g_model = nullptr;
 static llama_context *g_ctx = nullptr;
 static llama_sampler *g_sampler = nullptr;
 
+static void append_utf8(std::string &out, uint32_t cp) {
+    if (cp <= 0x7F) out.push_back((char)cp);
+    else if (cp <= 0x7FF) {
+        out.push_back((char)(0xC0 | (cp >> 6)));
+        out.push_back((char)(0x80 | (cp & 0x3F)));
+    } else if (cp <= 0xFFFF) {
+        out.push_back((char)(0xE0 | (cp >> 12)));
+        out.push_back((char)(0x80 | ((cp >> 6) & 0x3F)));
+        out.push_back((char)(0x80 | (cp & 0x3F)));
+    } else {
+        out.push_back((char)(0xF0 | (cp >> 18)));
+        out.push_back((char)(0x80 | ((cp >> 12) & 0x3F)));
+        out.push_back((char)(0x80 | ((cp >> 6) & 0x3F)));
+        out.push_back((char)(0x80 | (cp & 0x3F)));
+    }
+}
+
 class UtfChars {
 public:
-    UtfChars(JNIEnv *env, jstring value) : env_(env), value_(value), chars_(value ? env->GetStringUTFChars(value, nullptr) : nullptr) {}
-    ~UtfChars() { if (chars_) env_->ReleaseStringUTFChars(value_, chars_); }
-    const char *get() const { return chars_; }
+    UtfChars(JNIEnv *env, jstring value) {
+        if (!value) return;
+        const jsize length = env->GetStringLength(value);
+        const jchar *chars = env->GetStringChars(value, nullptr);
+        if (!chars) return;
+        for (jsize i = 0; i < length; ++i) {
+            uint32_t cp = chars[i];
+            if (cp >= 0xD800 && cp <= 0xDBFF && i + 1 < length &&
+                chars[i + 1] >= 0xDC00 && chars[i + 1] <= 0xDFFF) {
+                cp = 0x10000 + (((cp - 0xD800) << 10) | (chars[++i] - 0xDC00));
+            } else if (cp >= 0xD800 && cp <= 0xDFFF) {
+                cp = 0xFFFD;
+            }
+            append_utf8(value_, cp);
+        }
+        env->ReleaseStringChars(value, chars);
+    }
+    const char *get() const { return value_.c_str(); }
     UtfChars(const UtfChars &) = delete;
     UtfChars &operator=(const UtfChars &) = delete;
 private:
-    JNIEnv *env_;
-    jstring value_;
-    const char *chars_;
+    std::string value_;
 };
+
+static jstring new_java_string(JNIEnv *env, const std::string &value) {
+    std::vector<jchar> utf16;
+    for (size_t i = 0; i < value.size();) {
+        const uint8_t lead = (uint8_t)value[i++];
+        uint32_t cp = 0xFFFD;
+        if (lead < 0x80) cp = lead;
+        else if ((lead & 0xE0) == 0xC0 && i < value.size()) {
+            cp = ((lead & 0x1F) << 6) | ((uint8_t)value[i++] & 0x3F);
+        } else if ((lead & 0xF0) == 0xE0 && i + 1 < value.size()) {
+            cp = ((lead & 0x0F) << 12) | (((uint8_t)value[i] & 0x3F) << 6) |
+                 ((uint8_t)value[i + 1] & 0x3F);
+            i += 2;
+        } else if ((lead & 0xF8) == 0xF0 && i + 2 < value.size()) {
+            cp = ((lead & 0x07) << 18) | (((uint8_t)value[i] & 0x3F) << 12) |
+                 (((uint8_t)value[i + 1] & 0x3F) << 6) | ((uint8_t)value[i + 2] & 0x3F);
+            i += 3;
+        }
+        if (cp <= 0xFFFF) utf16.push_back((jchar)cp);
+        else {
+            cp -= 0x10000;
+            utf16.push_back((jchar)(0xD800 + (cp >> 10)));
+            utf16.push_back((jchar)(0xDC00 + (cp & 0x3FF)));
+        }
+    }
+    return env->NewString(utf16.data(), (jsize)utf16.size());
+}
 
 static void release_locked() {
     if (g_sampler) { llama_sampler_free(g_sampler); g_sampler = nullptr; }
@@ -115,7 +172,7 @@ Java_com_orion_assistant_core_LlamaCppBridge_nativeGenerate(JNIEnv *env, jobject
             llama_batch nextBatch = llama_batch_get_one(&next, 1);
             if (llama_decode(g_ctx, nextBatch) != 0) break;
         }
-        return env->NewStringUTF(answer.c_str());
+        return new_java_string(env, answer);
     } catch (const std::exception &e) {
         LOGE("generation exception: %s", e.what());
         return env->NewStringUTF("[ORION] Erreur interne pendant la génération.");
