@@ -24,6 +24,8 @@ class OrionCore private constructor(context: Context) {
     val memory = NativeOrionEngine(appContext)
     val models = GgufModelStore(appContext)
     val documents = DocumentStore(appContext)
+    /** Dossier utilisateur indépendant de l’installation APK; configuré via le sélecteur Android. */
+    val dataVault = OrionDataVault(appContext)
     private val llama = LlamaCppBridge.shared
     private val responseLock = ReentrantLock()
     private val personaPrompt: String by lazy {
