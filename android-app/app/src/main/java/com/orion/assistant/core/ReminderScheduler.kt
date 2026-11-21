@@ -79,7 +79,7 @@ class ReminderScheduler(private val context: Context) {
         if (parts.size != 3) null else runCatching {
             Triple(parts[0].toInt(), parts[1], parts[2].toLong())
         }.getOrNull()
-    }.filter { it.first > 0 }
+    }.filter { it.first > 0 && it.third > System.currentTimeMillis() }
 
     fun pending(): List<Triple<Int, String, Long>> {
         val local = readEntries().mapNotNull { row ->
@@ -87,7 +87,7 @@ class ReminderScheduler(private val context: Context) {
             if (parts.size != 3) null else runCatching {
                 Triple(parts[0].toInt(), parts[1], parts[2].toLong())
             }.getOrNull()
-        }.filter { it.first > 0 }
+        }.filter { it.first > 0 && it.third > System.currentTimeMillis() }
         val portable = vault.readActivePortableReminders()
         return (local + portable).distinctBy { it.first }.sortedBy { it.third }
     }
