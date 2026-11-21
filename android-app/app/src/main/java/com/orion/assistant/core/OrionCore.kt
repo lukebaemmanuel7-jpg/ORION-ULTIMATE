@@ -279,7 +279,7 @@ class OrionCore private constructor(context: Context) {
     /** Recherche Web explicite utilisable aussi depuis la voix, puis conserve les sources candidates. */
     private fun handleExplicitWebSearch(raw: String): String? {
         val pattern = Regex(
-            "^(?:cherche|recherche)\\s+(?:sur\\s+)?(?:internet|le web|en ligne)(?:\\s+(?:pour|sur))?\\s*[:, -]?\\s*(.+)$",
+            "^(?:cherche|recherche)\\s+(?:sur\\s+)?(?:internet|le web|en ligne)(?:\\s+(?:pour|sur))?\\s*[:, -]?\\s*(.*)$",
             RegexOption.IGNORE_CASE
         )
         val match = pattern.find(raw.trim()) ?: return null
