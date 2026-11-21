@@ -262,7 +262,7 @@ class OrionCore private constructor(context: Context) {
             .replace(Regex("\\p{Mn}+"), "")
             .replace(Regex("[^a-z0-9 ]"), " ")
             .replace(Regex("\\s+"), " ").trim()
-        val remember = Regex("^(souviens[- ]toi que|retiens que|memorise que|n['’]oublie pas que)\\s*", RegexOption.IGNORE_CASE)
+        val remember = Regex("^(souviens[- ]toi que|retiens que|m[eé]morise que|n['’]oublie pas que)\\s*", RegexOption.IGNORE_CASE)
         val match = remember.find(raw)
         if (match != null) {
             val fact = raw.substring(match.range.last + 1).trim()
@@ -341,8 +341,8 @@ class OrionCore private constructor(context: Context) {
         return listOf(
             "souviens-toi que", "souviens toi que", "retiens que", "memorise que", "n'oublie pas que",
             "oublie ", "supprime de ma memoire", "efface de ma memoire", "efface toute ma memoire",
-            "supprime tous mes souvenirs", "qu'est-ce que tu sais de", "que sais-tu de", "ma memoire",
-            "combien de souvenirs"
+            "supprime tous mes souvenirs", "qu'est-ce que tu sais de", "que sais-tu de",
+            "qu est ce que tu te rappelles", "ma memoire", "combien de souvenirs"
         ).any { normalized.contains(it) }
     }
 
