@@ -99,7 +99,7 @@ class OrionDataBackup(private val context: Context) {
                         if (bytes.size > 4 * 1024 * 1024) throw IOException("Manifeste trop volumineux.")
                         manifestText = bytes.toString(Charsets.UTF_8)
                     } else if (!entry.isDirectory) {
-                        val path = entry.name.replace('\\\\', '/')
+                        val path = entry.name.replace('\\', '/')
                         val parts = path.split('/')
                         if (path.startsWith("/") || path.length > 512 || path.contains(":") ||
                             parts.any { it.isBlank() || it == "." || it == ".." }) throw IOException("Chemin dangereux.")
