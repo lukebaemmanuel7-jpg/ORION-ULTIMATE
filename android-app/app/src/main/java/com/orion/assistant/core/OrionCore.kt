@@ -103,6 +103,8 @@ class OrionCore private constructor(context: Context) {
 
         archiveConversationRecord("user", clean)
         rememberRelevantKnowledge(clean)
+        val reminderResponse = runCatching { handleReminderCommand(clean) }
+            .getOrElse { "Je n'ai pas pu programmer ce rappel : ${it.message ?: "erreur interne"}." }
         val isClockQuery = isTimeOrDateQuestion(clean)
         val isLocalQuestion = memory.canHandleLocally(clean)
         // Les demandes simples sont traitées localement : aucun chargement GGUF ni recherche coûteuse.
@@ -143,6 +145,8 @@ class OrionCore private constructor(context: Context) {
         val portableMemoryResponse = if (isMemoryCommand(clean)) handlePortableMemoryCommand(clean) else null
         val response = if (isClockQuery) {
             localTimeOrDateResponse(clean)
+        } else if (reminderResponse != null) {
+            reminderResponse
         } else if (portableMemoryResponse != null) {
             portableMemoryResponse
         } else if (isLocalQuestion || isMemoryCommand(clean)) {
@@ -254,6 +258,37 @@ class OrionCore private constructor(context: Context) {
                 )
             }
         }
+    }
+
+    /** Exécute uniquement les demandes explicites de rappel local, sans action externe. */
+    private fun handleReminderCommand(raw: String): String? {
+        val pattern = Regex(
+            "^(?:rappelle[- ]moi)\\s+dans\\s+(\\d{1,6})\\s+(minutes?|heures?|jours?)\\s+(?:de|d['’]|que)\\s+(.+)$",
+            RegexOption.IGNORE_CASE
+        )
+        val match = pattern.find(raw.trim()) ?: return null
+        val amount = match.groupValues[1].toLongOrNull() ?: return "Durée de rappel invalide."
+        val unit = match.groupValues[2].lowercase(Locale.FRENCH)
+        val title = match.groupValues[3].trim().take(180)
+        if (title.isBlank()) return "Précise le contenu du rappel."
+        val multiplier = when {
+            unit.startsWith("minute") -> 1L
+            unit.startsWith("heure") -> 60L
+            unit.startsWith("jour") -> 1440L
+            else -> return "Unité de temps non reconnue."
+        }
+        val delay = amount * multiplier
+        if (delay !in 1L..525_600L) return "Le rappel doit être compris entre 1 minute et 365 jours."
+        val scheduler = ReminderScheduler(appContext)
+        val used = scheduler.pending().map { it.first }.toSet()
+        var id = (System.currentTimeMillis() % Int.MAX_VALUE).toInt().coerceAtLeast(1)
+        while (id in used) id = if (id == Int.MAX_VALUE) 1 else id + 1
+        scheduler.schedule(id, title, delay)
+        val trigger = System.currentTimeMillis() + delay * 60_000L
+        val date = SimpleDateFormat("EEE d MMM, HH:mm", Locale.FRANCE).format(Date(trigger))
+        val storage = if (dataVault.isConfigured()) " Le rappel est aussi conservé dans ORION_DATA."
+            else " Il est conservé localement sur ce téléphone; connecte ORION_DATA pour le rendre portable."
+        return "Rappel programmé : « $title » — $date.$storage"
     }
 
     /** Commandes personnelles redirigées vers la mémoire portable unique. */
