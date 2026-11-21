@@ -48,18 +48,50 @@ class OrionDataVault(private val context: Context) {
     /** À appeler avec l'URI et les flags retournés par le sélecteur Android. */
     @Synchronized
     fun attachTree(uri: Uri, resultFlags: Int): Boolean {
-        val takeFlags = resultFlags and
-            (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        val requestedFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or
+            Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        val takeFlags = resultFlags and requestedFlags
+        if ((takeFlags and requestedFlags) != requestedFlags) return false
+
+        val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val previousUri = preferences.getString(KEY_TREE_URI, null)
+        val previousParsed = previousUri?.let(Uri::parse)
+        val alreadyGranted = context.contentResolver.persistedUriPermissions.any {
+            it.uri == uri && it.isReadPermission && it.isWritePermission
+        }
         return try {
             context.contentResolver.takePersistableUriPermission(uri, takeFlags)
             val root = DocumentFile.fromTreeUri(context, uri) ?: return false
-            if (!root.canRead() || !root.canWrite()) return false
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit().putString(KEY_TREE_URI, uri.toString()).commit()
-            ensureStructure()
+            if (!root.isDirectory || !root.canRead() || !root.canWrite()) return false
+
+            // Vérifie la nouvelle arborescence avant de la valider comme mémoire active.
+            if (!preferences.edit().putString(KEY_TREE_URI, uri.toString()).commit()) {
+                return false
+            }
+            if (ensureStructure()) {
+                true
+            } else {
+                // Une connexion incomplète ne doit jamais remplacer le dossier ORION_DATA valide.
+                preferences.edit().apply {
+                    if (previousUri == null) remove(KEY_TREE_URI)
+                    else putString(KEY_TREE_URI, previousUri)
+                }.commit()
+                if (!alreadyGranted && previousParsed != uri) {
+                    runCatching { context.contentResolver.releasePersistableUriPermission(uri, takeFlags) }
+                }
+                false
+            }
         } catch (_: SecurityException) {
+            preferences.edit().apply {
+                if (previousUri == null) remove(KEY_TREE_URI)
+                else putString(KEY_TREE_URI, previousUri)
+            }.commit()
             false
         } catch (_: Exception) {
+            preferences.edit().apply {
+                if (previousUri == null) remove(KEY_TREE_URI)
+                else putString(KEY_TREE_URI, previousUri)
+            }.commit()
             false
         }
     }
