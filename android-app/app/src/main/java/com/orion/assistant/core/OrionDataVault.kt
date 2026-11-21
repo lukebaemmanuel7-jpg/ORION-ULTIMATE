@@ -8,6 +8,7 @@ import org.json.JSONObject
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.UUID
+import java.text.Normalizer
 
 /**
  * Accès au dossier ORION_DATA choisi par l'utilisateur via le Storage Access Framework.
@@ -452,8 +453,14 @@ class OrionDataVault(private val context: Context) {
     fun searchDictionary(query: String, maxResults: Int = 10): List<DictionaryEntry> {
         val root = rootOrNull() ?: return emptyList()
         val base = root.findFile("dictionaries") ?: return emptyList()
-        val terms = query.trim().lowercase().split(Regex("\\s+")).filter { it.length > 1 }
+        val terms = query.trim().lowercase().split(Regex("\\s+")).filter { it.length > 1 }.take(12)
         if (terms.isEmpty()) return emptyList()
+        val wantedShards = terms.mapNotNull { term ->
+            val normalized = Normalizer.normalize(term, Normalizer.Form.NFD)
+                .replace(Regex("\\p{Mn}+"), "")
+                .replace(Regex("[^a-z0-9]"), "")
+            normalized.take(2).takeIf { it.isNotBlank() }?.padEnd(2, '_')?.plus(".jsonl")
+        }.toSet()
         val found = mutableListOf<DictionaryEntry>()
         fun visit(folder: DocumentFile, depth: Int) {
             if (depth > 2 || found.size >= maxResults.coerceIn(1, 50)) return
@@ -471,6 +478,25 @@ class OrionDataVault(private val context: Context) {
                     if (sha256(definition.toByteArray(Charsets.UTF_8)) == expectedHash &&
                         terms.any { word.contains(it, true) || definition.contains(it, true) }) {
                         found.add(DictionaryEntry(word, definition, language, obj.optLong("created_at")))
+                    }
+                }
+                else if (file.name?.endsWith(".jsonl", true) == true &&
+                    file.name in wantedShards && found.size < maxResults.coerceIn(1, 50)) runCatching {
+                    context.contentResolver.openInputStream(file.uri)?.bufferedReader(Charsets.UTF_8)?.useLines { lines ->
+                        lines.forEach { line ->
+                            if (found.size < maxResults.coerceIn(1, 50)) runCatching {
+                                val obj = JSONObject(line)
+                                val word = obj.optString("word")
+                                val definition = obj.optString("definition")
+                                val language = obj.optString("language", "fr")
+                                val expectedHash = obj.optString("sha256_definition")
+                                if (word.isNotBlank() && definition.isNotBlank() &&
+                                    sha256(definition.toByteArray(Charsets.UTF_8)) == expectedHash &&
+                                    terms.any { word.contains(it, true) }) {
+                                    found.add(DictionaryEntry(word, definition, language, obj.optLong("created_at")))
+                                }
+                            }
+                        }
                     }
                 }
             }

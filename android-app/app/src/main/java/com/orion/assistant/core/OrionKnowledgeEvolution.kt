@@ -23,6 +23,11 @@ import java.io.IOException
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import java.util.Locale
+import java.text.Normalizer
+import java.io.BufferedInputStream
+import java.io.InputStreamReader
+import java.security.DigestInputStream
+import java.util.zip.GZIPInputStream
 import java.net.InetAddress
 import java.net.URI
 import java.net.IDN
@@ -293,6 +298,11 @@ class OrionKnowledgeRepository(
     fun importDictionaryPack(uri: Uri, language: String): Int {
         require(language in setOf("fr", "en", "fr-en")) { "Langue de dictionnaire invalide." }
         ensureCoreStructure()
+        val sourceName = displayName(uri)
+        if (sourceName.endsWith(".jsonl", true) || sourceName.endsWith(".jsonl.gz", true)) {
+            require(language == "fr" || language == "en") { "Les packs Kaikki doivent être importés en français ou en anglais." }
+            return importKaikkiJsonl(uri, language, sourceName)
+        }
         val input = context.contentResolver.openInputStream(uri)
             ?: throw IOException("Pack de dictionnaire illisible.")
         val packBytes = readLimited(input, 12 * 1024 * 1024)
@@ -326,6 +336,103 @@ class OrionKnowledgeRepository(
             requireNotNull(output).write(manifest.toString().toByteArray(Charsets.UTF_8))
         }
         return count
+    }
+
+    /**
+     * Import streaming Kaikki/Wiktextract JSONL, y compris .jsonl.gz.
+     * Les entrées sont rangées en shards par préfixe de deux caractères pour
+     * éviter des millions de petits fichiers et limiter les lectures de recherche.
+     */
+    private fun importKaikkiJsonl(uri: Uri, language: String, sourceName: String): Int {
+        val folder = ensurePath("dictionaries/$language/kaikki")
+            ?: throw IOException("Dossier de dictionnaire Kaikki inaccessible.")
+        val input = context.contentResolver.openInputStream(uri)
+            ?: throw IOException("Fichier dictionnaire illisible.")
+        val rawDigest = MessageDigest.getInstance("SHA-256")
+        val digestInput = DigestInputStream(BufferedInputStream(input), rawDigest)
+        val decoded = if (sourceName.endsWith(".gz", true)) GZIPInputStream(digestInput, 64 * 1024) else digestInput
+        val buffers = linkedMapOf<String, StringBuilder>()
+        val files = hashMapOf<String, DocumentFile>()
+        var imported = 0
+        var inspected = 0
+        var expandedBytes = 0L
+        val createdAt = System.currentTimeMillis()
+
+        fun flush(bucket: String) {
+            val buffer = buffers[bucket] ?: return
+            if (buffer.isEmpty()) return
+            val file = files[bucket] ?: folder.findFile("$bucket.jsonl")
+                ?.takeIf { it.isFile }?.also { files[bucket] = it }
+                ?: folder.createFile("application/x-ndjson", "$bucket.jsonl")
+                    ?.also { files[bucket] = it }
+                ?: throw IOException("Création du shard dictionnaire impossible : $bucket")
+            val output = context.contentResolver.openOutputStream(file.uri, "wa")
+                ?: throw IOException("Le fournisseur Android ne permet pas d'ajouter au shard $bucket.")
+            output.use { it.write(buffer.toString().toByteArray(Charsets.UTF_8)); it.flush() }
+            buffer.setLength(0)
+        }
+
+        try {
+            BufferedReader(InputStreamReader(decoded, Charsets.UTF_8), 64 * 1024).use { reader ->
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    expandedBytes += line.toByteArray(Charsets.UTF_8).size + 1
+                    if (expandedBytes > 8L * 1024 * 1024 * 1024) throw IOException("Le dictionnaire dépasse la limite de sécurité de 8 Go décompressés.")
+                    if (line.length > 256 * 1024) continue
+                    inspected++
+                    val entry = runCatching { JSONObject(line) }.getOrNull() ?: continue
+                    if (entry.optString("lang_code") != language) continue
+                    val word = entry.optString("word").trim()
+                    if (word.isBlank() || word.length > 180) continue
+                    val senses = entry.optJSONArray("senses") ?: continue
+                    val glosses = linkedSetOf<String>()
+                    for (i in 0 until senses.length()) {
+                        val sense = senses.optJSONObject(i) ?: continue
+                        val values = sense.optJSONArray("glosses") ?: continue
+                        for (j in 0 until values.length()) {
+                            val gloss = values.optString(j).trim()
+                            if (gloss.isNotBlank() && gloss.length <= 2000) glosses.add(gloss)
+                            if (glosses.size >= 8) break
+                        }
+                        if (glosses.size >= 8) break
+                    }
+                    if (glosses.isEmpty()) continue
+                    val definition = glosses.joinToString(" ; ").take(8000)
+                    val normalized = Normalizer.normalize(word.lowercase(Locale.ROOT), Normalizer.Form.NFD)
+                        .replace(Regex("\\p{Mn}+"), "")
+                        .replace(Regex("[^a-z0-9]"), "")
+                    val bucket = (normalized + "__").take(2)
+                    val payload = JSONObject().put("word", word).put("definition", definition)
+                        .put("language", language).put("created_at", createdAt)
+                        .put("sha256_definition", sha256(definition.toByteArray(Charsets.UTF_8)))
+                    buffers.getOrPut(bucket) { StringBuilder() }.append(payload.toString()).append('\n')
+                    imported++
+                    if ((buffers[bucket]?.length ?: 0) >= 64 * 1024) flush(bucket)
+                }
+            }
+            buffers.keys.toList().forEach(::flush)
+        } catch (e: Exception) {
+            buffers.keys.toList().forEach { key -> runCatching { flush(key) } }
+            if (e is IOException) throw e
+            throw IOException("Import JSONL interrompu après $imported entrée(s).", e)
+        }
+
+        val digest = rawDigest.digest().joinToString("") { "%02x".format(it) }
+        val importDir = ensurePath("dictionaries/catalog/imports")
+            ?: throw IOException("Dossier de catalogue dictionnaire inaccessible.")
+        val manifest = JSONObject().put("schema_version", 1).put("id", digest)
+            .put("source_file", sourceName.take(180)).put("language", language)
+            .put("sha256_pack", digest).put("entries_imported", imported)
+            .put("lines_inspected", inspected).put("expanded_bytes", expandedBytes)
+            .put("format", "kaikki-wiktextract-jsonl").put("license", "CC-BY-SA/GFDL")
+            .put("attribution", "Wiktionary via Wiktextract/Kaikki; voir SOURCE_ATTRIBUTION.md")
+            .put("imported_at", createdAt)
+        val manifestFile = importDir.createFile("application/json", "$digest.json")
+            ?: throw IOException("Manifeste du pack dictionnaire impossible à créer.")
+        context.contentResolver.openOutputStream(manifestFile.uri, "w").use { output ->
+            requireNotNull(output).write(manifest.toString().toByteArray(Charsets.UTF_8))
+        }
+        return imported
     }
 
     private fun scanRegisteredRoots(): Int {

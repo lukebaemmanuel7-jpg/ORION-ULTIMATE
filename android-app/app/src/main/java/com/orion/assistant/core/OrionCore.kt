@@ -29,6 +29,7 @@ class OrionCore private constructor(context: Context) {
     /** Dossier utilisateur indépendant de l’installation APK; configuré via le sélecteur Android. */
     val dataVault = OrionDataVault(appContext)
     private val termuxBridge = TermuxBridgeClient(appContext)
+    private val taskEngine = OrionTaskEngine(appContext)
     private val knowledgeRepository by lazy { OrionKnowledgeRepository(appContext, dataVault, documents) }
     private val llama = LlamaCppBridge.shared
     private val responseLock = ReentrantLock()
@@ -112,10 +113,12 @@ class OrionCore private constructor(context: Context) {
         rememberRelevantKnowledge(clean)
         val reminderResponse = runCatching { handleReminderCommand(clean) }
             .getOrElse { "Je n'ai pas pu programmer ce rappel : ${it.message ?: "erreur interne"}." }
-        val webSearchResponse = if (reminderResponse == null) runCatching { handleExplicitWebSearch(clean) }
+        val taskResponse = if (reminderResponse == null) runCatching { taskEngine.execute(clean) }
+            .getOrElse { "L'action demandée n'a pas pu être exécutée : ${it.message ?: "erreur interne"}." } else null
+        val webSearchResponse = if (reminderResponse == null && taskResponse == null) runCatching { handleExplicitWebSearch(clean) }
             .getOrElse { "La recherche Internet a échoué : ${it.message ?: "erreur réseau"}." } else null
         val isClockQuery = isTimeOrDateQuestion(clean)
-        val isLocalQuestion = memory.canHandleLocally(clean) || reminderResponse != null || webSearchResponse != null
+        val isLocalQuestion = memory.canHandleLocally(clean) || reminderResponse != null || taskResponse != null || webSearchResponse != null
         // Les demandes simples sont traitées localement : aucun chargement GGUF ni recherche coûteuse.
         val documentMatches = if (isClockQuery || isLocalQuestion) emptyList() else runCatching { documents.search(clean) }.getOrDefault(emptyList())
         val vaultMatches = if (isClockQuery || isLocalQuestion) emptyList() else runCatching { dataVault.searchKnowledge(clean, 5) }.getOrDefault(emptyList())
@@ -156,6 +159,8 @@ class OrionCore private constructor(context: Context) {
             localTimeOrDateResponse(clean)
         } else if (reminderResponse != null) {
             reminderResponse
+        } else if (taskResponse != null) {
+            taskResponse
         } else if (webSearchResponse != null) {
             webSearchResponse
         } else if (portableMemoryResponse != null) {
