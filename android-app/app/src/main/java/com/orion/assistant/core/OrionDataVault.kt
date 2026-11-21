@@ -88,7 +88,8 @@ class OrionDataVault(private val context: Context) {
     fun saveDictionaryEntry(word: String, definition: String, language: String = "fr"): String {
         require(word.isNotBlank() && word.length <= 180) { "Le mot doit contenir entre 1 et 180 caractères." }
         require(definition.isNotBlank()) { "La définition est vide." }
-        val bytes = definition.toByteArray(Charsets.UTF_8)
+        val cleanDefinition = definition.trim()
+        val bytes = cleanDefinition.toByteArray(Charsets.UTF_8)
         require(bytes.size <= MAX_ENTRY_BYTES) { "La définition dépasse 2 Mo." }
         val root = rootOrNull() ?: throw IOException("Dossier ORION_DATA non configuré.")
         val lang = language.lowercase().replace(Regex("[^a-z0-9_-]"), "").take(12).ifBlank { "fr" }
@@ -100,7 +101,7 @@ class OrionDataVault(private val context: Context) {
             .put("schema_version", 1)
             .put("id", id)
             .put("word", word.trim())
-            .put("definition", definition.trim())
+            .put("definition", cleanDefinition)
             .put("language", lang)
             .put("created_at", now)
             .put("sha256_definition", sha256(bytes))
@@ -285,6 +286,7 @@ class OrionDataVault(private val context: Context) {
         }
         val memoryFile = write("memory", "legacy_memory_$stamp.json", memories)
         var conversationFileName: String? = null
+        var documentsFileName: String? = null
         var reminderFileName: String? = null
         try {
             val conversationFile = write("conversations", "legacy_conversations_$stamp.json", conversations)
@@ -305,6 +307,7 @@ class OrionDataVault(private val context: Context) {
             val documentsName = "legacy_documents_$stamp.json"
             val documentsFile = documentsDir.createFile("application/json", documentsName)
                 ?: throw IOException("Création de l'export documents impossible.")
+            documentsFileName = documentsName
             try {
                 val output = context.contentResolver.openOutputStream(documentsFile.uri, "w")
                     ?: throw IOException("Écriture de l'export documents impossible.")
@@ -341,6 +344,7 @@ class OrionDataVault(private val context: Context) {
         } catch (e: Exception) {
             root.findFile("memory")?.findFile(memoryFile)?.delete()
             conversationFileName?.let { root.findFile("conversations")?.findFile(it)?.delete() }
+            documentsFileName?.let { root.findFile("documents")?.findFile(it)?.delete() }
             reminderFileName?.let { root.findFile("tasks")?.findFile(it)?.delete() }
             throw e
         }
