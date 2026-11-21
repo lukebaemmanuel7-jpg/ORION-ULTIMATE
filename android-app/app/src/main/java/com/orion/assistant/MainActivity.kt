@@ -191,23 +191,23 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
     // Le chargement se fait hors du thread UI et seulement si un modèle existe.
     LaunchedEffect(core) {
         if (!core.isModelLoaded()) {
-            val activeModel = core.models.activeFile()
-            if (activeModel != null) {
-                busy = true
-                val restored = runCatching {
-                    withContext(Dispatchers.IO) {
-                        val blockReason = core.modelLoadBlockReason()
-                        if (blockReason != null) throw IllegalStateException(blockReason)
-                        core.loadActiveModel()
-                    }
-                }.getOrElse {
-                    notice = it.message ?: "Le moteur n'a pas pu être restauré."
-                    false
+            busy = true
+            val restored = runCatching {
+                withContext(Dispatchers.IO) {
+                    // Après réinstallation, la copie privée peut manquer : ORION_DATA reste la source durable.
+                    core.models.restoreFromVault(core.dataVault)
+                    if (core.models.activeFile() == null) return@withContext false
+                    val blockReason = core.modelLoadBlockReason()
+                    if (blockReason != null) throw IllegalStateException(blockReason)
+                    core.loadActiveModel()
                 }
-                modelLoaded = restored || core.isModelLoaded()
-                if (modelLoaded) notice = "Moteur ORION restauré automatiquement."
-                busy = false
+            }.getOrElse {
+                notice = it.message ?: "Le moteur n'a pas pu être restauré."
+                false
             }
+            modelLoaded = restored || core.isModelLoaded()
+            if (modelLoaded) notice = "Moteur ORION restauré depuis son stockage durable."
+            busy = false
         }
     }
 
@@ -217,12 +217,15 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
             scope.launch {
                 notice = runCatching {
                     withContext(Dispatchers.IO) {
+                        // Libère le modèle mappé avant de remplacer le fichier actif, même si le nouveau GGUF a la même taille.
+                        core.unloadModel()
                         core.models.import(uri)
-                        val vaultCopy = if (core.dataVault.isConfigured()) {
-                            runCatching { core.copyActiveModelToVault() }.getOrNull()
-                        } else null
-                        if (vaultCopy != null) "Modèle GGUF importé et copie portable créée dans ORION_DATA/models : $vaultCopy."
-                        else "Modèle GGUF importé pour le moteur local. Connecte ORION_DATA pour en conserver une copie portable."
+                        if (!core.dataVault.isConfigured()) {
+                            "Modèle GGUF importé pour le moteur local. Connecte ORION_DATA pour en conserver une copie portable."
+                        } else {
+                            val vaultCopy = core.copyActiveModelToVault()
+                            "Modèle GGUF importé et copie durable vérifiée dans ORION_DATA/models : $vaultCopy."
+                        }
                     }
                 }.getOrElse { "Import impossible : ${it.message}" }
                 busy = false
