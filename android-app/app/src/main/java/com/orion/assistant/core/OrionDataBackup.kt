@@ -8,6 +8,18 @@ import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.IOException
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.InputStream
+import javax.crypto.Cipher
+import javax.crypto.CipherInputStream
+import javax.crypto.CipherOutputStream
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
+import java.security.SecureRandom
 import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -83,15 +95,115 @@ class OrionDataBackup(private val context: Context) {
         }
     }
 
+
+    /** Sauvegarde AES-256-GCM avec une phrase secrète portable. */
     @Synchronized
     @Throws(IOException::class)
-    fun importArchive(rootUri: Uri, archiveUri: Uri): RestoreResult {
+    fun exportEncryptedTree(rootUri: Uri, destinationFolderUri: Uri, passphrase: CharArray): BackupResult {
+        validatePassphrase(passphrase)
+        val plain = exportTree(rootUri, destinationFolderUri, "ORION_DATA_backup_plain_${System.currentTimeMillis()}.zip")
+        val destination = DocumentFile.fromTreeUri(context, destinationFolderUri)
+            ?: throw IOException("Destination inaccessible.")
+        val encrypted = destination.createFile("application/octet-stream", "ORION_DATA_backup_${System.currentTimeMillis()}.orionenc")
+            ?: throw IOException("Impossible de créer la sauvegarde chiffrée.")
+        try {
+            val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+            val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, deriveKey(passphrase, salt), GCMParameterSpec(128, iv))
+            val input = context.contentResolver.openInputStream(plain.uri) ?: throw IOException("Archive temporaire illisible.")
+            val output = context.contentResolver.openOutputStream(encrypted.uri, "w") ?: throw IOException("Destination non inscriptible.")
+            input.use { source ->
+                output.use { raw ->
+                    raw.write("ORIONENC1".toByteArray(Charsets.US_ASCII))
+                    raw.write(salt)
+                    raw.write(iv)
+                    CipherOutputStream(BufferedOutputStream(raw), cipher).use { secure ->
+                        val buffer = ByteArray(32 * 1024)
+                        while (true) {
+                            val n = source.read(buffer)
+                            if (n < 0) break
+                            secure.write(buffer, 0, n)
+                        }
+                    }
+                }
+            }
+            return BackupResult(encrypted.uri, 1, plain.length())
+        } catch (e: Exception) {
+            encrypted.delete()
+            if (e is IOException) throw e
+            throw IOException("Échec du chiffrement de la sauvegarde.", e)
+        } finally {
+            plain.delete()
+            passphrase.fill('\u0000')
+        }
+    }
+
+    /** Déchiffre dans le cache privé puis vérifie le ZIP avant toute restauration. */
+    @Synchronized
+    @Throws(IOException::class)
+    fun importEncryptedArchive(rootUri: Uri, encryptedUri: Uri, passphrase: CharArray): RestoreResult {
+        validatePassphrase(passphrase)
+        val temp = File.createTempFile("orion_restore_", ".zip", context.cacheDir)
+        try {
+            val input = context.contentResolver.openInputStream(encryptedUri) ?: throw IOException("Archive chiffrée illisible.")
+            input.use { raw ->
+                val magic = ByteArray(9)
+                if (raw.read(magic) != magic.size || String(magic, Charsets.US_ASCII) != "ORIONENC1")
+                    throw IOException("Format de sauvegarde chiffrée non reconnu.")
+                val salt = ByteArray(16)
+                val iv = ByteArray(12)
+                if (raw.read(salt) != salt.size || raw.read(iv) != iv.size) throw IOException("En-tête incomplet.")
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.DECRYPT_MODE, deriveKey(passphrase, salt), GCMParameterSpec(128, iv))
+                CipherInputStream(raw, cipher).use { secure ->
+                    FileOutputStream(temp).use { output ->
+                        val buffer = ByteArray(32 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val n = secure.read(buffer)
+                            if (n < 0) break
+                            total += n
+                            if (total > MAX_TOTAL_BYTES + 8L * 1024 * 1024) throw IOException("Sauvegarde trop volumineuse.")
+                            output.write(buffer, 0, n)
+                        }
+                    }
+                }
+            }
+            return importArchiveFromStream(rootUri) { FileInputStream(temp) }
+        } catch (e: Exception) {
+            if (e is IOException) throw e
+            throw IOException("Déchiffrement impossible : phrase secrète incorrecte ou archive altérée.", e)
+        } finally {
+            passphrase.fill('\u0000')
+            temp.delete()
+        }
+    }
+
+    private fun validatePassphrase(passphrase: CharArray) {
+        if (passphrase.size < 10) throw IOException("Utilise une phrase secrète d'au moins 10 caractères.")
+    }
+
+    private fun deriveKey(passphrase: CharArray, salt: ByteArray): SecretKeySpec {
+        val spec = PBEKeySpec(passphrase, salt, 310_000, 256)
+        return try {
+            val bytes = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+            SecretKeySpec(bytes, "AES")
+        } finally { spec.clearPassword() }
+    }
+
+    @Synchronized
+    @Throws(IOException::class)
+    fun importArchive(rootUri: Uri, archiveUri: Uri): RestoreResult =
+        importArchiveFromStream(rootUri) { context.contentResolver.openInputStream(archiveUri) }
+
+    private fun importArchiveFromStream(rootUri: Uri, openArchive: () -> InputStream?): RestoreResult {
         val root = DocumentFile.fromTreeUri(context, rootUri) ?: throw IOException("Dossier ORION_DATA inaccessible.")
         if (!root.canWrite()) throw IOException("Dossier ORION_DATA non modifiable.")
         val actual = linkedMapOf<String, Pair<Long, String>>()
         var manifestText: String? = null
         var total = 0L
-        val first = context.contentResolver.openInputStream(archiveUri) ?: throw IOException("Archive illisible.")
+        val first = openArchive() ?: throw IOException("Archive illisible.")
         try {
             ZipInputStream(BufferedInputStream(first)).use { zip ->
                 var entry = zip.nextEntry
@@ -146,7 +258,7 @@ class OrionDataBackup(private val context: Context) {
         // Second pass: all archive contents are verified before the first destination write.
         var imported = 0
         var renamed = 0
-        val second = context.contentResolver.openInputStream(archiveUri) ?: throw IOException("Archive illisible.")
+        val second = openArchive() ?: throw IOException("Archive illisible.")
         try {
             ZipInputStream(BufferedInputStream(second)).use { zip ->
                 var entry = zip.nextEntry
