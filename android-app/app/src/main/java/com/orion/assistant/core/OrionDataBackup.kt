@@ -333,6 +333,15 @@ class OrionDataBackup(private val context: Context) {
             if (e is IOException) throw e
             throw IOException("Archive invalide.", e)
         }
+        // Refuse les conflits fichier/répertoire avant toute écriture dans ORION_DATA.
+        actual.keys.forEach { path ->
+            val parts = path.split('/')
+            var parent = ""
+            parts.dropLast(1).forEach { part ->
+                parent = if (parent.isEmpty()) part else "$parent/$part"
+                if (actual.containsKey(parent)) throw IOException("Conflit fichier/répertoire dans l'archive : $parent")
+            }
+        }
         val manifest = try { JSONObject(manifestText ?: "") } catch (e: Exception) {
             throw IOException("Manifeste absent ou invalide.", e)
         }
