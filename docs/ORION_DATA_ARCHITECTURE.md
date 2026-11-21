@@ -1,6 +1,6 @@
 # ORION DATA — Architecture de la mémoire indépendante
 
-Statut : fondation approuvée, implémentation progressive sur une branche dédiée.
+Statut : fondation implémentée progressivement sur la branche dédiée; compilation et validation sur appareil encore requises.
 
 ## Objectif
 
@@ -101,3 +101,28 @@ La sauvegarde doit être créée dans un fichier temporaire, fermée, vérifiée
 ## Point de vigilance connu
 
 La base LocalMemoryStore est actuellement chiffrée avec Android Keystore. Une simple copie du fichier SQLite ne suffit donc pas pour migrer la mémoire vers un autre appareil. La sauvegarde portable doit passer par une exportation contrôlée et un chiffrement dédié, sans réutiliser la clé Keystore comme si elle était transférable.
+
+
+## État d'implémentation — 21 novembre 2026
+
+- Dossier SAF persistant et arborescence ORION_DATA : implémentés.
+- Bibliothèque de connaissances JSON avec empreinte SHA-256 et recherche locale : implémentées.
+- Sauvegarde portable chiffrée AES-256-GCM : implémentée dans l'application. La clé est dérivée d'une phrase secrète avec PBKDF2-HMAC-SHA256 (310 000 itérations); la phrase secrète n'est jamais enregistrée.
+- Restauration : déchiffrement, vérification préalable du manifeste et des empreintes, puis fusion sans écrasement; les collisions sont renommées.
+- Migration non destructive : copie des souvenirs et conversations chiffrés dans la base locale, ainsi que des textes extraits des documents importés, vers des instantanés JSON ORION_DATA. La base locale d'origine n'est pas supprimée.
+- Recherche conversationnelle : ORION peut retrouver les entrées pertinentes de la bibliothèque et des archives migrées.
+- Modèles GGUF : copie validée du modèle actif vers ORION_DATA/models. Les gros modèles sont exclus du ZIP courant; ils doivent être transférés séparément en copiant le dossier models, puis réimportés dans l'application sur le nouveau téléphone.
+- Les données exportées dans memory/, conversations/ et documents/ sont des fichiers JSON lisibles dans le dossier choisi. Le ZIP chiffré protège leur transfert, mais ne chiffre pas individuellement le dossier ORION_DATA au repos.
+- Les modèles de traduction ML Kit et les paramètres Android propres à l'appareil ne sont pas encore exportés.
+
+## Tests encore nécessaires avant fusion
+
+- Compilation Android complète sur le commit courant.
+- Tests de sauvegarde et restauration sur deux appareils / installations.
+- Tests phrase secrète incorrecte, archive altérée, fichier ZIP dupliqué et chemin dangereux.
+- Vérification des tailles maximales et des interruptions pendant la copie d'un modèle.
+- Vérification sur téléphone que les URI SAF restent accessibles après redémarrage.
+- Vérification que la recherche des archives migrées ne ralentit pas les conversations.
+- Tests de compatibilité avec différents fournisseurs de stockage Android.
+
+Ne pas fusionner la PR ni supprimer l'ancienne base tant que ces validations ne sont pas terminées.
