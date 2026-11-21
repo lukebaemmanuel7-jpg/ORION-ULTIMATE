@@ -39,8 +39,14 @@ class OrionCore private constructor(context: Context) {
     fun isNativeRuntimeAvailable(): Boolean = LlamaCppBridge.available
     fun isModelLoaded(): Boolean = llama.isLoaded()
 
+    fun modelLoadBlockReason(contextSize: Int = 640): String? {
+        if (!LlamaCppBridge.available) return "Le moteur natif GGUF n'est pas disponible dans cette compilation."
+        return models.modelLoadBlockReason(contextSize)
+    }
+
     fun loadActiveModel(contextSize: Int = 640): Boolean {
         if (!LlamaCppBridge.available) return false
+        if (models.modelLoadBlockReason(contextSize) != null) return false
         return llama.ensureLoaded(models, contextSize.coerceIn(512, 768))
     }
 
