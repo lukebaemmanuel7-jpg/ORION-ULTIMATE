@@ -11,7 +11,6 @@ import android.net.NetworkCapabilities
 import android.os.Bundle
 import androidx.compose.ui.platform.LocalContext
 import android.speech.RecognizerIntent
-import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -1193,9 +1192,7 @@ private fun SettingsScreenOrion(
         OutlinedButton(onClick=termux, modifier=Modifier.fillMaxWidth()) { Text("CONNECTER ORION À TERMUX") }
         OutlinedButton(onClick=dictionary, modifier=Modifier.fillMaxWidth()) { Text("DICTIONNAIRES FRANÇAIS / ANGLAIS / TRADUCTION") }
         Text("L'analyse hebdomadaire respecte les dossiers explicitement autorisés et les contraintes de batterie/réseau Android.", color=Color.Gray, fontSize=10.sp)
-        OutlinedButton(onClick={ context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, modifier=Modifier.fillMaxWidth()) { Text("CONFIGURER L'ACCESSIBILITÉ ANDROID") }
-        OutlinedButton(onClick={ context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }, modifier=Modifier.fillMaxWidth()) { Text("CONFIGURER L'ACCÈS AUX NOTIFICATIONS") }
-        InfoPanel(theme, "Pilotage des applications", "L'accès Accessibilité, activé manuellement dans Android, permet à ORION d'ouvrir des applications et d'interagir avec les éléments visibles compatibles. Certaines applications et certains écrans sécurisés peuvent bloquer ces actions.")
+        InfoPanel(theme, "Automatisation des applications", "Désactivée dans cette version. Les prototypes Accessibilité et Notification ne sont pas intégrés au moteur actif; ORION ne demande donc pas ces accès et n'automatise pas les applications tierces.")
         InfoPanel(theme, "Confidentialité numérique", "Aucune connexion universelle à tous tes comptes n'est possible. Chaque service doit être relié séparément, de préférence par son API ou son écran officiel de consentement. ORION ne doit jamais demander ni mémoriser tes mots de passe ou codes de validation.")
         Text("N'active ces accès que si tu comprends leur portée. Ils ne sont pas nécessaires au chat local, à la mémoire ou aux documents.", color=Color.Gray, fontSize=10.sp)
     }
