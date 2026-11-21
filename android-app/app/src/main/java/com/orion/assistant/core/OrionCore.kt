@@ -146,9 +146,9 @@ class OrionCore private constructor(context: Context) {
         } else if (portableMemoryResponse != null) {
             portableMemoryResponse
         } else if (isLocalQuestion || isMemoryCommand(clean)) {
-            // Les commandes mémoire ne doivent pas créer une seconde mémoire maîtresse privée.
-            if (isMemoryCommand(clean) && dataVault.isConfigured()) {
-                "Cette commande mémoire n'a pas pu être traitée dans ORION_DATA. Vérifie les permissions du dossier."
+            // La mémoire privée ne sert plus de seconde source maîtresse.
+            if (isMemoryCommand(clean)) {
+                portableMemoryResponse ?: "Connecte ORION_DATA et vérifie ses permissions pour utiliser les commandes mémoire."
             } else memory.respond(clean)
         } else try {
             val generated = if (loadActiveModel()) {
@@ -287,10 +287,15 @@ class OrionCore private constructor(context: Context) {
                 else "Aucun souvenir correspondant n'a été trouvé dans ORION_DATA."
         }
         if (normalized == "ma memoire" || normalized.contains("qu est ce que tu te rappelles") ||
-            normalized.contains("que sais tu de moi") || normalized.contains("qu est ce que tu sais de moi") ||
+            normalized.startsWith("que sais tu de ") || normalized.startsWith("qu est ce que tu sais de ") ||
             normalized.startsWith("retrouve dans ma memoire ")) {
             if (!dataVault.isConfigured()) return "La mémoire portable n'est pas connectée. Choisis ton dossier ORION_DATA dans les réglages."
-            val query = if (normalized.startsWith("retrouve dans ma memoire ")) raw.substringAfterLast("mémoire", "").trim() else ""
+            val query = when {
+                normalized.startsWith("retrouve dans ma memoire ") -> raw.substringAfterLast("mémoire", "").trim()
+                normalized.startsWith("que sais tu de ") -> raw.substringAfter("de", "").trim()
+                normalized.startsWith("qu est ce que tu sais de ") -> raw.substringAfterLast("de", "").trim()
+                else -> ""
+            }
             val rows = dataVault.searchMemoryRecords(query, 20)
             return if (rows.isEmpty()) "Aucun souvenir portable correspondant n'a été trouvé."
                 else "Voici les souvenirs conservés dans ORION_DATA :\n" + rows.joinToString("\n") { "• ${it.content}" }
