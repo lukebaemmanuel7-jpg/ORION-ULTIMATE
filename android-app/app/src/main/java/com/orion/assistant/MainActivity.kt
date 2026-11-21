@@ -326,6 +326,12 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                                 busy = false
                             }
                         },
+                        { word, definition, language ->
+                            scope.launch {
+                                val result = runCatching { withContext(Dispatchers.IO) { core.dataVault.saveDictionaryEntry(word, definition, language) } }
+                                notice = result.fold({ "Entrée de dictionnaire enregistrée : $word" }, { "Enregistrement impossible : ${it.message}" })
+                            }
+                        },
                         { title, category, content ->
                             scope.launch {
                                 val result = runCatching { withContext(Dispatchers.IO) { core.dataVault.saveKnowledge(title, category, content) } }
@@ -951,6 +957,7 @@ private fun VaultScreen(
     migrateLegacy: () -> Unit,
     copyModel: () -> Unit,
     restoreReminders: () -> Unit,
+    saveDictionary: (String, String, String) -> Unit,
     save: (String, String, String) -> Unit
 ) {
     var title by remember { mutableStateOf("") }
@@ -958,6 +965,9 @@ private fun VaultScreen(
     var content by remember { mutableStateOf("") }
     var backupPassphrase by remember { mutableStateOf("") }
     var confirmMigration by remember { mutableStateOf(false) }
+    var dictionaryWord by remember { mutableStateOf("") }
+    var dictionaryDefinition by remember { mutableStateOf("") }
+    var dictionaryLanguage by remember { mutableStateOf("fr") }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("ORION DATA — MÉMOIRE EXTERNE", color = theme.accent, fontWeight = FontWeight.Bold)
@@ -1006,6 +1016,19 @@ private fun VaultScreen(
                 }
             }, enabled = title.isNotBlank() && content.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
                 Text("ENREGISTRER DANS ORION_DATA")
+            }
+            HorizontalDivider()
+            Text("DICTIONNAIRE PERSONNEL HORS LIGNE", color = theme.accent, fontWeight = FontWeight.Bold)
+            OutlinedTextField(dictionaryWord, { dictionaryWord = it }, label = { Text("Mot ou expression") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(dictionaryLanguage, { dictionaryLanguage = it }, label = { Text("Langue (ex. fr, en)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(dictionaryDefinition, { dictionaryDefinition = it }, label = { Text("Définition ou traduction") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+            OutlinedButton(onClick = {
+                if (dictionaryWord.isNotBlank() && dictionaryDefinition.isNotBlank()) {
+                    saveDictionary(dictionaryWord, dictionaryDefinition, dictionaryLanguage)
+                    dictionaryWord = ""; dictionaryDefinition = ""
+                }
+            }, enabled = dictionaryWord.isNotBlank() && dictionaryDefinition.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                Text("AJOUTER AU DICTIONNAIRE ORION_DATA")
             }
             HorizontalDivider()
             Text("RECHERCHER DANS LA BIBLIOTHÈQUE", color = theme.accent, fontWeight = FontWeight.Bold)
