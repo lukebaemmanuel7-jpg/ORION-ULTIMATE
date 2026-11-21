@@ -133,7 +133,7 @@ class LocalMemoryStore(context: Context) : SQLiteOpenHelper(context.applicationC
         val rows = mutableListOf<Pair<Long, String>>()
         readableDatabase.rawQuery(
             "SELECT id, content_cipher, nonce FROM memories WHERE category = 'conversation' ORDER BY id DESC LIMIT ?",
-            arrayOf(limit.coerceIn(1, 400).toString())
+            arrayOf(limit.coerceIn(1, 5000).toString())
         ).use { c ->
             while (c.moveToNext()) {
                 try { rows.add(c.getLong(0) to decrypt(c.getBlob(1), c.getBlob(2))) }
