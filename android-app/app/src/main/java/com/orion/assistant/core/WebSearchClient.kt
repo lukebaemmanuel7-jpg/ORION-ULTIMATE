@@ -79,15 +79,17 @@ class WebSearchClient {
     }
 
     private fun searchBingRss(query: String, limit: Int): List<Result> {
-        val doc = Jsoup.connect("https://www.bing.com/search")
+        val body = Jsoup.connect("https://www.bing.com/search")
             .data("format", "rss")
             .data("q", query)
             .userAgent(USER_AGENT)
+            .header("Accept", "application/rss+xml, application/xml, text/xml")
             .timeout(TIMEOUT_MS)
             .maxBodySize(MAX_BODY_BYTES)
             .ignoreContentType(true)
-            .get()
-        val xml = Jsoup.parse(doc.html(), "", Parser.xmlParser())
+            .execute()
+            .body()
+        val xml = Jsoup.parse(body, "", Parser.xmlParser())
         return xml.select("item").mapNotNull { item ->
             val title = item.selectFirst("title")?.text()?.trim()?.take(180).orEmpty()
             val url = normalizeResultUrl(item.selectFirst("link")?.text()?.trim().orEmpty()) ?: return@mapNotNull null
