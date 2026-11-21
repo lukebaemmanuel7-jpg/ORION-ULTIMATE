@@ -130,7 +130,7 @@ class OrionDataVault(private val context: Context) {
     /** Copie les anciennes mémoires chiffrées Android Keystore vers deux archives JSON portables. */
     @Synchronized
     @Throws(IOException::class)
-    fun saveLegacySnapshot(memories: List<String>, conversations: List<String>): Pair<String, String> {
+    fun saveLegacySnapshot(memories: List<String>, conversations: List<String>, documents: List<Pair<String, String>> = emptyList()): Triple<String, String, String> {
         val root = rootOrNull() ?: throw IOException("Dossier ORION_DATA non configuré.")
         val stamp = System.currentTimeMillis()
         fun write(folderName: String, fileName: String, rows: List<String>): String {
@@ -159,7 +159,31 @@ class OrionDataVault(private val context: Context) {
         val memoryFile = write("memory", "legacy_memory_$stamp.json", memories)
         try {
             val conversationFile = write("conversations", "legacy_conversations_$stamp.json", conversations)
-            return memoryFile to conversationFile
+            val documentArray = org.json.JSONArray()
+            documents.forEach { (name, text) ->
+                documentArray.put(JSONObject().put("name", name.take(180)).put("text", text))
+            }
+            val documentPayload = JSONObject()
+                .put("schema_version", 1)
+                .put("type", "legacy_document_snapshot")
+                .put("exported_at", stamp)
+                .put("count", documents.size)
+                .put("documents", documentArray)
+                .toString().toByteArray(Charsets.UTF_8)
+            if (documentPayload.size > 40 * 1024 * 1024) throw IOException("L'export des documents dépasse 40 Mo.")
+            val documentsDir = childDirectory(root, "documents") ?: throw IOException("Dossier documents inaccessible.")
+            val documentsName = "legacy_documents_$stamp.json"
+            val documentsFile = documentsDir.createFile("application/json", documentsName)
+                ?: throw IOException("Création de l'export documents impossible.")
+            try {
+                val output = context.contentResolver.openOutputStream(documentsFile.uri, "w")
+                    ?: throw IOException("Écriture de l'export documents impossible.")
+                output.use { it.write(documentPayload); it.flush() }
+            } catch (e: Exception) {
+                documentsFile.delete()
+                throw IOException("Export des documents interrompu.", e)
+            }
+            return Triple(memoryFile, conversationFile, documentsName)
         } catch (e: Exception) {
             root.findFile("memory")?.findFile(memoryFile)?.delete()
             throw e
