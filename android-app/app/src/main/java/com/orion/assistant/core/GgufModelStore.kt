@@ -1,6 +1,7 @@
 package com.orion.assistant.core
 
 import android.content.Context
+import android.app.ActivityManager
 import android.net.Uri
 import android.provider.OpenableColumns
 import java.io.File
@@ -110,6 +111,25 @@ class GgufModelStore(private val context: Context) {
             temp.delete()
             throw error
         }
+    }
+
+    /** Vérifie le budget RAM disponible avant tout chargement natif afin de réduire les OOM. */
+    fun modelLoadBlockReason(contextSize: Int = 640): String? {
+        val model = activeFile() ?: return "Aucun modèle GGUF actif."
+        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            ?: return "Impossible de mesurer la mémoire disponible."
+        val memoryInfo = ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(memoryInfo)
+        val reserve = if (manager.isLowRamDevice) 640L else 512L
+        val contextReserve = contextSize.coerceIn(512, 768).toLong() * 1024L * 1024L / 4L
+        val estimatedBytes = (model.length().toDouble() * 1.20).toLong() +
+            reserve * 1024L * 1024L + contextReserve
+        if (memoryInfo.lowMemory || memoryInfo.availMem < estimatedBytes) {
+            val availableMb = memoryInfo.availMem / (1024L * 1024L)
+            val requiredMb = estimatedBytes / (1024L * 1024L)
+            return "Mémoire insuffisante pour charger ce modèle en sécurité : environ $availableMb Mo disponibles, $requiredMb Mo estimés nécessaires. Ferme les applications inutilisées ou choisis un GGUF plus petit."
+        }
+        return null
     }
 
     fun activeFile(): File? = prefs.getString("active_path", null)?.let(::File)?.takeIf { it.isFile && it.length() >= 8 }
