@@ -226,9 +226,14 @@ class OrionCore private constructor(context: Context) {
             "oublie", "mot de passe", "password", "code pin", "code puk", "otp",
             "carte bancaire", "numero de carte", "cvv", "cle privee", "phrase de recuperation",
             "adresse exacte", "numero de telephone", "date de naissance", "diagnostic medical",
-            "dossier medical", "medicament", "traitement medical", "localisation exacte"
+            "dossier medical", "medicament", "traitement medical", "localisation exacte",
+            "adresse", "telephone", "numero", "courriel", "email", "e-mail", "passeport",
+            "carte d'identite", "identite", "iban", "compte bancaire", "sante", "maladie",
+            "diagnostic", "position exacte", "lieu de residence"
         )
-        if (blocked.any { normalized.contains(it) }) return
+        if (blocked.any { normalized.contains(it) } ||
+            Regex("[A-Z0-9._%+-]+@[A-Z0-9.-]+\\\\.[A-Z]{2,}", RegexOption.IGNORE_CASE).containsMatchIn(value) ||
+            Regex("\\b\\d{7,}\\b").containsMatchIn(value)) return
 
         // Les confidences/profils personnels restent soumises à la commande explicite de mémorisation.
         val personal = listOf(
