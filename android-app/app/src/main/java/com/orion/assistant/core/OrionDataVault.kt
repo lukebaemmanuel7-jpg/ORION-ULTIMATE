@@ -681,8 +681,11 @@ class OrionDataVault(private val context: Context) {
         val tasks = childDirectory(root, "tasks") ?: throw IOException("Dossier tasks inaccessible.")
         val folder = childDirectory(tasks, "reminders") ?: throw IOException("Dossier tasks/reminders inaccessible.")
         tasks.findFile("reminder_tombstones")?.findFile("$id.json")?.delete()
+        val cleanTitle = title.trim()
+        val signature = "$id|$cleanTitle|$triggerAt"
         val payload = JSONObject().put("schema_version", 1).put("id", id)
-            .put("title", title.trim()).put("trigger_at", triggerAt)
+            .put("title", cleanTitle).put("trigger_at", triggerAt)
+            .put("sha256", sha256(signature.toByteArray(Charsets.UTF_8)))
             .put("updated_at", System.currentTimeMillis())
         val file = folder.findFile("$id.json") ?: folder.createFile("application/json", "$id.json")
             ?: throw IOException("Création du rappel portable impossible.")
@@ -730,8 +733,9 @@ class OrionDataVault(private val context: Context) {
                 val id = item.optInt("id", -1)
                 val title = item.optString("title").take(180)
                 val trigger = item.optLong("trigger_at", 0L)
-                if (id > 0 && id !in deletedIds && title.isNotBlank() && trigger > now)
-                    Triple(id, title, trigger) else null
+                val expected = sha256("$id|${item.optString("title")}|$trigger".toByteArray(Charsets.UTF_8))
+                if (id > 0 && id !in deletedIds && title.isNotBlank() && trigger > now &&
+                    expected == item.optString("sha256")) Triple(id, title, trigger) else null
             }.getOrNull()
         }.distinctBy { it.first }.sortedBy { it.third }.take(1000)
     }
