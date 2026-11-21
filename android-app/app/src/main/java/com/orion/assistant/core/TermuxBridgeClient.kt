@@ -31,19 +31,19 @@ class TermuxBridgeClient(context: Context) {
         prefs.edit().putString(TOKEN, token).apply()
     }
     fun isPaired(): Boolean = !prefs.getString(TOKEN, null).isNullOrBlank()
-    /** Révoque aussi le jeton côté serveur avant de supprimer le jeton local. */
+    /** Ne supprime le jeton local qu'après confirmation de sa révocation côté serveur. */
     @Synchronized
     fun disconnect(): Boolean {
-        val token = prefs.getString(TOKEN, null) ?: return true
+        if (prefs.getString(TOKEN, null).isNullOrBlank()) return true
         val remotelyRevoked = try {
             request("POST", "/v1/pairing/revoke", JSONObject().put("confirm", true), auth = true)
-            true
+                .optBoolean("revoked", false)
         } catch (_: Exception) {
             false
         }
-        // La session locale est toujours supprimée; le booléen indique la révocation distante réelle.
-        val locallyDisconnected = prefs.edit().remove(TOKEN).commit()
-        return locallyDisconnected && remotelyRevoked
+        // En cas de panne Termux, conserver le jeton permet de réessayer la révocation.
+        if (!remotelyRevoked) return false
+        return prefs.edit().remove(TOKEN).commit()
     }
 
     fun health(): JSONObject = request("GET", "/v1/health", null, false)
