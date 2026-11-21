@@ -309,6 +309,14 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                                 busy = false
                             }
                         },
+                        {
+                            busy = true
+                            scope.launch {
+                                val result = runCatching { withContext(Dispatchers.IO) { core.copyActiveModelToVault() } }
+                                notice = result.fold({ "Modèle copié dans ORION_DATA/models : $it" }, { "Copie du modèle impossible : ${it.message}" })
+                                busy = false
+                            }
+                        },
                         { title, category, content ->
                             scope.launch {
                                 val result = runCatching { withContext(Dispatchers.IO) { core.dataVault.saveKnowledge(title, category, content) } }
@@ -932,6 +940,7 @@ private fun VaultScreen(
     exportBackup: (String) -> Unit,
     importBackup: (String) -> Unit,
     migrateLegacy: () -> Unit,
+    copyModel: () -> Unit,
     save: (String, String, String) -> Unit
 ) {
     var title by remember { mutableStateOf("") }
@@ -967,6 +976,10 @@ private fun VaultScreen(
                 Text("COPIER L'ANCIENNE MÉMOIRE VERS ORION_DATA")
             }
             Text("Cette opération copie les souvenirs et conversations locaux vers deux fichiers JSON. La base chiffrée d'origine reste intacte. Les fichiers exportés seront inclus dans les prochaines sauvegardes chiffrées.", color = Color.LightGray, fontSize = 11.sp)
+            OutlinedButton(onClick = copyModel, modifier = Modifier.fillMaxWidth()) {
+                Text("COPIER LE MODÈLE GGUF ACTIF VERS ORION_DATA")
+            }
+            Text("Les modèles GGUF volumineux sont conservés séparément et exclus du ZIP de sauvegarde. Pour changer de téléphone, copie le dossier ORION_DATA/models avec le gestionnaire de fichiers, puis importe le fichier GGUF depuis ORION.", color = Color.LightGray, fontSize = 11.sp)
             HorizontalDivider()
             Text("ENREGISTRER UNE CONNAISSANCE", color = theme.accent, fontWeight = FontWeight.Bold)
             OutlinedTextField(title, { title = it }, label = { Text("Titre") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
