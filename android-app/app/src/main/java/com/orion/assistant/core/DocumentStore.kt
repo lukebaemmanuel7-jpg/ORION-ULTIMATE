@@ -185,6 +185,20 @@ class DocumentStore(private val context: Context) {
     fun list(): List<File> = directory.listFiles()?.filter { it.isFile && it.extension == "txt" }
         ?.sortedByDescending { it.lastModified() } ?: emptyList()
 
+    /** Copie bornée des textes extraits, destinée à une migration explicitement demandée. */
+    fun exportAllTextDocuments(maxTotalBytes: Long = 30L * 1024 * 1024): List<Pair<String, String>> {
+        var total = 0L
+        return list().mapNotNull { file ->
+            runCatching {
+                val size = file.length()
+                if (size < 0 || total + size > maxTotalBytes) return@runCatching null
+                val text = file.readText(Charsets.UTF_8)
+                total += size
+                file.name to text
+            }.getOrNull()
+        }
+    }
+
     fun read(file: File): String = checkedFile(file).readText(Charsets.UTF_8).take(12000)
 
     fun search(query: String): List<Pair<File, String>> {
