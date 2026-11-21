@@ -211,8 +211,8 @@ class OrionKnowledgeRepository(
             "knowledge/internet/sources", "knowledge/internet/pending", "knowledge/internet/validated",
             "knowledge/books", "knowledge/courses", "knowledge/sciences", "knowledge/technology",
             "documents/imported", "documents/extracted", "documents/generated",
-            "dictionaries/FRENCH/entries", "dictionaries/ENGLISH/entries",
-            "dictionaries/BILINGUAL/FR_EN", "dictionaries/BILINGUAL/EN_FR",
+            "dictionaries/fr/entries", "dictionaries/en/entries",
+            "dictionaries/fr-en/entries", "dictionaries/en-fr/entries",
             "translations/dictionaries", "translations/offline-packs",
             "voice/profiles", "voice/language-resources",
             "tasks/plans", "tasks/history", "schedules/weekly-phone-scan",
@@ -226,9 +226,10 @@ class OrionKnowledgeRepository(
     fun saveDictionaryEntry(word: String, definition: String, language: String) {
         require(word.length <= 180 && definition.length <= 20_000)
         val branch = when (language) {
-            "fr" -> "dictionaries/FRENCH/entries"
-            "en" -> "dictionaries/ENGLISH/entries"
-            else -> if (language == "fr-en") "dictionaries/BILINGUAL/FR_EN" else "dictionaries/BILINGUAL/EN_FR"
+            "fr" -> "dictionaries/fr/entries"
+            "en" -> "dictionaries/en/entries"
+            "fr-en" -> "dictionaries/fr-en/entries"
+            else -> "dictionaries/en-fr/entries"
         }
         val folder = ensurePath(branch) ?: throw IOException("Dossier dictionnaire inaccessible.")
         val id = sha256((language + ":" + word.lowercase(Locale.ROOT)).toByteArray())
