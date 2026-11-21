@@ -483,10 +483,10 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                         }
                     )
                     Page.MEMORY -> MemoryScreen(core, theme, memoryText, {
-                        scope.launch { memoryText = withContext(Dispatchers.IO) { core.memory.memorySummary() } }
+                        scope.launch { memoryText = withContext(Dispatchers.IO) { core.portableMemorySummary() } }
                     }, {
                         scope.launch {
-                            val result = withContext(Dispatchers.IO) { core.memory.clearMemoryAfterConfirmation() }
+                            val result = withContext(Dispatchers.IO) { core.clearPortableMemory() }
                             memoryText = "Mémoire effacée : $result élément(s)."
                         }
                     })
@@ -662,7 +662,7 @@ private fun ModuleCard(page: Page, theme: OrionTheme, onClick: () -> Unit) {
 private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBusy: (Boolean)->Unit, notify:(String)->Unit) {
     val context = LocalContext.current
     var text by remember { mutableStateOf("") }
-    var messages by remember { mutableStateOf(core.memory.conversationHistory(60)) }
+    var messages by remember { mutableStateOf(core.recentConversationHistory(60)) }
     var latestAnswer by remember { mutableStateOf(messages.lastOrNull { it.startsWith("ORION:") }?.removePrefix("ORION: ") ?: "") }
     var ttsReady by remember { mutableStateOf(false) }
     var wakeListening by remember { mutableStateOf(false) }
@@ -801,7 +801,7 @@ private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBus
                     try {
                         val answer = withContext(Dispatchers.IO) {
                             if (shouldUseWebForChat(prompt)) {
-                                core.memory.saveConversationEntry("MOI: $prompt")
+                                
                                 core.archiveConversationRecord("user", prompt)
                                 val found = chatWebSearch.search(prompt)
                                 val savedSources = if (found.isNotEmpty() && core.dataVault.isConfigured()) {
@@ -819,7 +819,7 @@ private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBus
                                             }
                                         }
                                 }
-                                core.memory.saveConversationEntry("ORION: $reply")
+                                
                                 core.archiveConversationRecord("assistant", reply)
                                 if (savedSources > 0) "$reply\n\n[$savedSources source(s) pertinente(s) conservée(s) dans ORION_DATA.]" else reply
                             } else {
@@ -827,7 +827,7 @@ private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBus
                             }
                         }
                         latestAnswer = answer
-                        messages = core.memory.conversationHistory(60)
+                        messages = core.recentConversationHistory(60)
                         if (messages.none { it.startsWith("ORION:") && it.endsWith(answer) }) {
                             messages = messages + "ORION: $answer"
                         }
@@ -988,13 +988,13 @@ private fun MemoryScreen(core:OrionCore, theme:OrionTheme, content:String, refre
         AlertDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text("Effacer la mémoire ORION ?") },
-            text = { Text("Cette action supprimera les souvenirs locaux enregistrés par ORION. Elle ne peut pas être annulée.") },
+            text = { Text("Cette action supprimera les souvenirs enregistrés dans ORION_DATA. Les conversations et les documents ne seront pas supprimés.") },
             confirmButton = { TextButton(onClick = { confirmClear = false; clear() }) { Text("EFFACER") } },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("ANNULER") } }
         )
     }
     Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        Text("MÉMOIRE PERSONNELLE LOCALE", color=theme.accent, fontWeight=FontWeight.Bold)
+        Text("MÉMOIRE PORTABLE ORION_DATA", color=theme.accent, fontWeight=FontWeight.Bold)
         Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Mémorisation personnelle", color=Color.White, fontSize=13.sp)
@@ -1005,9 +1005,9 @@ private fun MemoryScreen(core:OrionCore, theme:OrionTheme, content:String, refre
                 core.memory.setPersonalMemoryEnabled(enabled)
             })
         }
-        Text("Commande : « Souviens-toi que… ». Les identifiants, codes, données de paiement, données médicales et identifiants personnels sensibles sont refusés. Les souvenirs sont chiffrés localement.", color=Color.LightGray, fontSize=11.sp)
+        Text("Commande : « Souviens-toi que… ». Les souvenirs personnels sont conservés dans ORION_DATA. Les identifiants, codes, données de paiement, données médicales et identifiants personnels sensibles sont refusés.", color=Color.LightGray, fontSize=11.sp)
         Button(onClick=refresh, modifier=Modifier.fillMaxWidth()) { Text("ACTUALISER LA MÉMOIRE") }
-        Text(content.ifBlank { "Appuie sur Actualiser pour consulter les souvenirs stockés localement." }, color=Color.White, fontSize=12.sp)
+        Text(content.ifBlank { "Connecte ORION_DATA pour consulter les souvenirs portables." }, color=Color.White, fontSize=12.sp)
         OutlinedButton(onClick={ confirmClear = true }, modifier=Modifier.fillMaxWidth()) { Text("EFFACER LA MÉMOIRE") }
         Text("La suppression exige une confirmation explicite. Désactiver la mémorisation n'efface pas les souvenirs déjà enregistrés.", color=Color.Gray, fontSize=10.sp)
     }
