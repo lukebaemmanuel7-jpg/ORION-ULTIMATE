@@ -677,6 +677,91 @@ class OrionDataVault(private val context: Context) {
         }
     }
 
+    /**
+     * Restaure dans le cache privé le dernier GGUF portable dont le manifeste et le SHA-256 sont valides.
+     * Le modèle original dans ORION_DATA n'est jamais modifié.
+     */
+    @Synchronized
+    @Throws(IOException::class)
+    fun restoreLatestModelTo(destination: java.io.File): Boolean {
+        val root = rootOrNull() ?: return false
+        val folder = root.findFile("models")?.findFile("gguf") ?: return false
+        val allowedParent = java.io.File(context.filesDir, "models").canonicalFile
+        val target = destination.canonicalFile
+        if (target.parentFile != allowedParent) throw IOException("Destination de restauration GGUF non autorisée.")
+        if (!allowedParent.exists() && !allowedParent.mkdirs()) throw IOException("Cache privé des modèles inaccessible.")
+
+        val manifests = folder.listFiles()
+            .filter { it.isFile && it.name?.endsWith(".gguf.json", true) == true }
+            .sortedByDescending { it.lastModified() }
+        for (manifestFile in manifests) {
+            val temp = java.io.File(allowedParent, target.name + ".restore.tmp")
+            try {
+                val raw = context.contentResolver.openInputStream(manifestFile.uri)
+                    ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: continue
+                if (raw.toByteArray(Charsets.UTF_8).size > 16 * 1024) continue
+                val manifest = JSONObject(raw)
+                val modelName = manifest.optString("file")
+                val expectedSize = manifest.optLong("size", -1L)
+                val expectedHash = manifest.optString("sha256")
+                if (!modelName.matches(Regex("active-model_[0-9]+\\.gguf")) ||
+                    expectedSize !in 8L..(2L * 1024 * 1024 * 1024) ||
+                    !expectedHash.matches(Regex("[a-f0-9]{64}"))) continue
+                val modelFile = folder.findFile(modelName)?.takeIf { it.isFile } ?: continue
+                val digest = MessageDigest.getInstance("SHA-256")
+                var copied = 0L
+                val input = context.contentResolver.openInputStream(modelFile.uri) ?: continue
+                input.use { source ->
+                    java.io.FileOutputStream(temp, false).use { output ->
+                        val buffer = ByteArray(1024 * 1024)
+                        while (true) {
+                            val count = source.read(buffer)
+                            if (count < 0) break
+                            copied += count
+                            if (copied > expectedSize || copied > 2L * 1024 * 1024 * 1024)
+                                throw IOException("Taille du GGUF portable incohérente.")
+                            digest.update(buffer, 0, count)
+                            output.write(buffer, 0, count)
+                        }
+                        output.fd.sync()
+                    }
+                }
+                if (copied != expectedSize ||
+                    !digest.digest().joinToString("") { "%02x".format(it) }.equals(expectedHash, true)) {
+                    temp.delete()
+                    continue
+                }
+                java.io.FileInputStream(temp).use { verify ->
+                    val header = ByteArray(8)
+                    var offset = 0
+                    while (offset < header.size) {
+                        val count = verify.read(header, offset, header.size - offset)
+                        if (count < 0) throw IOException("En-tête GGUF tronqué.")
+                        offset += count
+                    }
+                    val version = (header[4].toInt() and 0xff) or ((header[5].toInt() and 0xff) shl 8) or
+                        ((header[6].toInt() and 0xff) shl 16) or ((header[7].toInt() and 0xff) shl 24)
+                    if (String(header, 0, 4, Charsets.US_ASCII) != "GGUF" || version !in 2..3) {
+                        temp.delete()
+                        continue
+                    }
+                }
+                try {
+                    java.nio.file.Files.move(temp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+                } catch (_: Exception) {
+                    if (!temp.renameTo(target)) throw IOException("Publication du modèle restauré impossible.")
+                }
+                return true
+            } catch (error: Exception) {
+                temp.delete()
+                if (error is IOException && error.message?.contains("non autorisée") == true) throw error
+                // Un manifeste ou modèle invalide est ignoré; on essaie le suivant.
+            }
+        }
+        return false
+    }
+
     /** Copie les anciennes mémoires chiffrées Android Keystore vers deux archives JSON portables. */
     @Synchronized
     @Throws(IOException::class)
