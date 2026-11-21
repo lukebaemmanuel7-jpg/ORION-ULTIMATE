@@ -190,6 +190,42 @@ class OrionDataVault(private val context: Context) {
         return id
     }
 
+    data class ConversationRecord(val role: String, val content: String, val createdAt: Long)
+
+    /** Recherche les conversations portables récentes, sans charger l'historique complet. */
+    @Synchronized
+    fun searchConversationRecords(query: String, maxResults: Int = 5): List<ConversationRecord> {
+        val root = rootOrNull() ?: return emptyList()
+        val conversations = root.findFile("conversations") ?: return emptyList()
+        val history = conversations.findFile("history") ?: return emptyList()
+        val terms = query.trim().lowercase(java.util.Locale.ROOT)
+            .split(Regex("\\s+")).filter { it.length > 1 }.take(8)
+        if (terms.isEmpty()) return emptyList()
+        val found = mutableListOf<ConversationRecord>()
+        var inspected = 0
+        history.listFiles().filter { it.isDirectory }
+            .sortedByDescending { it.name.orEmpty() }.take(30).forEach { day ->
+                day.listFiles().filter { it.isFile && it.name?.endsWith(".json", true) == true }
+                    .sortedByDescending { it.lastModified() }.forEach { file ->
+                        if (inspected++ >= 1200 || found.size >= maxResults.coerceIn(1, 20)) return@forEach
+                        runCatching {
+                            val raw = context.contentResolver.openInputStream(file.uri)
+                                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: return@runCatching
+                            if (raw.toByteArray(Charsets.UTF_8).size > 16 * 1024) return@runCatching
+                            val obj = JSONObject(raw)
+                            val role = obj.optString("role")
+                            val content = obj.optString("content")
+                            if (role !in setOf("user", "assistant", "system") || content.isBlank()) return@runCatching
+                            if (sha256(content.toByteArray(Charsets.UTF_8)) != obj.optString("sha256_content")) return@runCatching
+                            if (terms.any { content.contains(it, true) }) {
+                                found.add(ConversationRecord(role, content.take(1800), obj.optLong("created_at")))
+                            }
+                        }
+                    }
+            }
+        return found.sortedByDescending { it.createdAt }.take(maxResults.coerceIn(1, 20))
+    }
+
     /** Recherche locale dans les entrées du dictionnaire exportable. */
     @Synchronized
     fun searchDictionary(query: String, maxResults: Int = 10): List<DictionaryEntry> {

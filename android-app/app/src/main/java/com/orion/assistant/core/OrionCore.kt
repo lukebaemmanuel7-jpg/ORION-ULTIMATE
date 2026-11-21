@@ -87,6 +87,9 @@ class OrionCore private constructor(context: Context) {
         val documentMatches = if (isClockQuery || isLocalQuestion) emptyList() else runCatching { documents.search(clean) }.getOrDefault(emptyList())
         val vaultMatches = if (isClockQuery || isLocalQuestion) emptyList() else runCatching { dataVault.searchKnowledge(clean, 5) }.getOrDefault(emptyList())
         val dictionaryMatches = if (isClockQuery || isLocalQuestion) emptyList() else runCatching { dataVault.searchDictionary(clean, 5) }.getOrDefault(emptyList())
+        val conversationMatches = if (isClockQuery || isLocalQuestion) emptyList() else runCatching {
+            dataVault.searchConversationRecords(clean, 5)
+        }.getOrDefault(emptyList())
         // Le pont Termux est facultatif : échec/arrêt du service ne bloque jamais le cerveau local.
         val bridgeMatches = if (isClockQuery || isLocalQuestion || !termuxBridge.isPaired()) emptyList() else runCatching {
             val rows = termuxBridge.search(clean).optJSONArray("results") ?: org.json.JSONArray()
@@ -106,6 +109,7 @@ class OrionCore private constructor(context: Context) {
             documentMatches.forEach { add(KnowledgeAnswerComposer.Source("Document : ${it.first.name}", it.second)) }
             vaultMatches.forEach { add(KnowledgeAnswerComposer.Source("ORION_DATA : ${it.title}", it.content)) }
             dictionaryMatches.forEach { add(KnowledgeAnswerComposer.Source("Dictionnaire : ${it.word}", it.definition)) }
+            conversationMatches.forEach { add(KnowledgeAnswerComposer.Source("Historique portable ORION (${it.role})", it.content)) }
             bridgeMatches.forEach { add(it) }
             migratedContext.forEachIndexed { index, value -> add(KnowledgeAnswerComposer.Source("Archive ORION_DATA ${index + 1}", value)) }
         }
