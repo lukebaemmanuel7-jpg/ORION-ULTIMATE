@@ -1,0 +1,195 @@
+package com.orion.assistant.core
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.documentfile.provider.DocumentFile
+import org.json.JSONObject
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.UUID
+
+/**
+ * Accès au dossier ORION_DATA choisi par l'utilisateur via le Storage Access Framework.
+ *
+ * Les URI SAF sont utilisées à la place de chemins absolus : Android peut fournir
+ * un fournisseur cloud, une carte SD ou le stockage partagé. Aucun fichier existant
+ * n'est déplacé ni supprimé par cette classe.
+ */
+class OrionDataVault(private val context: Context) {
+    companion object {
+        private const val PREFS = "orion_data_vault"
+        private const val KEY_TREE_URI = "tree_uri"
+        private val DIRECTORIES = listOf(
+            "system", "memory", "conversations", "knowledge", "dictionaries",
+            "documents", "models", "voice", "tasks", "indexes", "backups", "logs"
+        )
+        private const val MAX_ENTRY_BYTES = 2 * 1024 * 1024
+    }
+
+    data class KnowledgeEntry(
+        val id: String,
+        val title: String,
+        val category: String,
+        val content: String,
+        val source: String?,
+        val createdAt: Long
+    )
+
+    /** Intent à lancer depuis ActivityResultContracts.StartActivityForResult. */
+    fun createFolderPickerIntent(): Intent =
+        Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+        )
+
+    /** À appeler avec l'URI et les flags retournés par le sélecteur Android. */
+    @Synchronized
+    fun attachTree(uri: Uri, resultFlags: Int): Boolean {
+        val takeFlags = resultFlags and
+            (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        return try {
+            context.contentResolver.takePersistableUriPermission(uri, takeFlags)
+            val root = DocumentFile.fromTreeUri(context, uri) ?: return false
+            if (!root.canRead() || !root.canWrite()) return false
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putString(KEY_TREE_URI, uri.toString()).commit()
+            ensureStructure()
+        } catch (_: SecurityException) {
+            false
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    fun isConfigured(): Boolean = rootOrNull() != null
+
+    fun configuredTreeUri(): Uri? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_TREE_URI, null)?.let(Uri::parse)
+
+    /** Recrée les dossiers manquants sans toucher aux fichiers présents. */
+    @Synchronized
+    fun ensureStructure(): Boolean {
+        val root = rootOrNull() ?: return false
+        return try {
+            DIRECTORIES.all { name -> childDirectory(root, name) != null }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /** Enregistre une connaissance en JSON avec identifiant stable et empreinte SHA-256. */
+    @Synchronized
+    @Throws(IOException::class)
+    fun saveKnowledge(
+        title: String,
+        category: String,
+        content: String,
+        source: String? = null
+    ): String {
+        require(title.isNotBlank()) { "Le titre est obligatoire." }
+        require(content.isNotBlank()) { "Le contenu est vide." }
+        val bytes = content.toByteArray(Charsets.UTF_8)
+        require(bytes.size <= MAX_ENTRY_BYTES) { "La connaissance dépasse 2 Mo." }
+        val root = rootOrNull() ?: throw IOException("Dossier ORION_DATA non configuré.")
+        val safeCategory = category.trim().lowercase()
+            .replace(Regex("[^a-z0-9_-]"), "_").take(48).ifBlank { "general" }
+        val knowledge = childDirectory(root, "knowledge")
+            ?: throw IOException("Impossible d'accéder au dossier knowledge.")
+        val categoryDir = childDirectory(knowledge, safeCategory)
+            ?: throw IOException("Impossible de créer la catégorie.")
+        val id = UUID.randomUUID().toString()
+        val now = System.currentTimeMillis()
+        val digest = sha256(bytes)
+        val json = JSONObject()
+            .put("schema_version", 1)
+            .put("id", id)
+            .put("title", title.trim().take(180))
+            .put("category", safeCategory)
+            .put("content", content)
+            .put("source", source ?: JSONObject.NULL)
+            .put("created_at", now)
+            .put("sha256_content", digest)
+        val file = categoryDir.createFile("application/json", "$id.json")
+            ?: throw IOException("Impossible de créer le fichier de connaissance.")
+        try {
+            context.contentResolver.openOutputStream(file.uri, "w").use { output ->
+                requireNotNull(output) { "Impossible d'écrire la connaissance." }
+                output.write(json.toString().toByteArray(Charsets.UTF_8))
+                output.flush()
+            }
+        } catch (error: Exception) {
+            file.delete()
+            throw IOException("Enregistrement interrompu; fichier temporaire supprimé.", error)
+        }
+        return id
+    }
+
+    /** Recherche simple hors ligne; les index avancés pourront être reconstruits ensuite. */
+    @Synchronized
+    fun searchKnowledge(query: String, maxResults: Int = 20): List<KnowledgeEntry> {
+        val root = rootOrNull() ?: return emptyList()
+        val knowledge = root.findFile("knowledge") ?: return emptyList()
+        val terms = query.trim().lowercase().split(Regex("\\s+")).filter { it.length > 1 }
+        if (terms.isEmpty()) return emptyList()
+        val found = mutableListOf<KnowledgeEntry>()
+        fun visit(folder: DocumentFile, depth: Int) {
+            if (depth > 3 || found.size >= maxResults.coerceIn(1, 100)) return
+            folder.listFiles().forEach { file ->
+                if (file.isDirectory) visit(file, depth + 1)
+                else if (file.name?.endsWith(".json", true) == true) {
+                    runCatching {
+                        val raw = context.contentResolver.openInputStream(file.uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                            ?: return@runCatching
+                        if (raw.toByteArray(Charsets.UTF_8).size > MAX_ENTRY_BYTES) return@runCatching
+                        val obj = JSONObject(raw)
+                        val entry = KnowledgeEntry(
+                            obj.optString("id"), obj.optString("title"), obj.optString("category"),
+                            obj.optString("content"), obj.optString("source").takeUnless { it == "null" },
+                            obj.optLong("created_at")
+                        )
+                        val searchable = (entry.title + " " + entry.category + " " + entry.content).lowercase()
+                        if (terms.any { searchable.contains(it) }) found.add(entry)
+                    }
+                }
+            }
+        }
+        visit(knowledge, 0)
+        return found.sortedByDescending { it.createdAt }.take(maxResults.coerceIn(1, 100))
+    }
+
+    /** Lit un fichier de connaissance par son identifiant, sans dépendre d'un chemin absolu. */
+    fun readKnowledge(id: String): KnowledgeEntry? {
+        require(id.matches(Regex("[a-fA-F0-9-]{36}"))) { "Identifiant invalide." }
+        val matches = searchKnowledge(id, 100)
+        return matches.firstOrNull { it.id == id }
+    }
+
+    fun detachTree() {
+        val uri = configuredTreeUri() ?: return
+        runCatching {
+            context.contentResolver.releasePersistableUriPermission(
+                uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_TREE_URI).apply()
+    }
+
+    private fun rootOrNull(): DocumentFile? {
+        val uri = configuredTreeUri() ?: return null
+        return try {
+            DocumentFile.fromTreeUri(context, uri)?.takeIf { it.canRead() && it.canWrite() }
+        } catch (_: Exception) { null }
+    }
+
+    private fun childDirectory(parent: DocumentFile, name: String): DocumentFile? {
+        val existing = parent.findFile(name)
+        if (existing != null) return existing.takeIf { it.isDirectory }
+        return parent.createDirectory(name)
+    }
+
+    private fun sha256(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+}
