@@ -127,6 +127,45 @@ class OrionDataVault(private val context: Context) {
         return id
     }
 
+    /** Copie les anciennes mémoires chiffrées Android Keystore vers deux archives JSON portables. */
+    @Synchronized
+    @Throws(IOException::class)
+    fun saveLegacySnapshot(memories: List<String>, conversations: List<String>): Pair<String, String> {
+        val root = rootOrNull() ?: throw IOException("Dossier ORION_DATA non configuré.")
+        val stamp = System.currentTimeMillis()
+        fun write(folderName: String, fileName: String, rows: List<String>): String {
+            val folder = childDirectory(root, folderName) ?: throw IOException("Dossier $folderName inaccessible.")
+            val array = org.json.JSONArray()
+            rows.forEach { array.put(it) }
+            val payload = JSONObject()
+                .put("schema_version", 1)
+                .put("type", if (folderName == "memory") "legacy_memory_snapshot" else "legacy_conversation_snapshot")
+                .put("exported_at", stamp)
+                .put("count", rows.size)
+                .put("items", array)
+                .toString()
+                .toByteArray(Charsets.UTF_8)
+            if (payload.size > 20 * 1024 * 1024) throw IOException("L'export $folderName dépasse 20 Mo.")
+            val file = folder.createFile("application/json", fileName) ?: throw IOException("Création de $fileName impossible.")
+            try {
+                val output = context.contentResolver.openOutputStream(file.uri, "w") ?: throw IOException("Écriture impossible.")
+                output.use { it.write(payload); it.flush() }
+            } catch (e: Exception) {
+                file.delete()
+                throw IOException("Export interrompu : $fileName", e)
+            }
+            return fileName
+        }
+        val memoryFile = write("memory", "legacy_memory_$stamp.json", memories)
+        try {
+            val conversationFile = write("conversations", "legacy_conversations_$stamp.json", conversations)
+            return memoryFile to conversationFile
+        } catch (e: Exception) {
+            root.findFile("memory")?.findFile(memoryFile)?.delete()
+            throw e
+        }
+    }
+
     /** Recherche simple hors ligne; les index avancés pourront être reconstruits ensuite. */
     @Synchronized
     fun searchKnowledge(query: String, maxResults: Int = 20): List<KnowledgeEntry> {
