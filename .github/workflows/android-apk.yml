@@ -1,10 +1,9 @@
 name: Construire ORION APK
-# Build ORION — export APK 0.8.4-dev avec récupération via branche privée et artefact Actions.
 
 on:
   workflow_dispatch:
   push:
-    branches: ["main", "master", "orion-0.8.2-dev-build-*", "orion-0.8.4-stability-review", "feature/orion-data-vault-foundation"]
+    branches: ["feature/orion-data-vault-foundation"]
     paths:
       - "android-app/**"
       - "build.gradle.kts"
@@ -77,13 +76,16 @@ jobs:
           (cd dist && sha256sum ORION-ULTIMATE-0.8.4-dev-debug.apk > SHA256SUMS.txt)
           ls -lh dist/
 
-      - name: Enregistrer l'APK sur la branche privée
+      - name: Enregistrer l'APK sur la branche de travail uniquement
         shell: bash
         env:
           TARGET_BRANCH: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          mkdir -p recovered-apk
+          test "$TARGET_BRANCH" = "feature/orion-data-vault-foundation" || {
+            echo "Compilation manuelle autorisée, mais aucun APK ne sera poussé hors de la branche de travail."
+            exit 1
+          }
           cp dist/ORION-ULTIMATE-0.8.4-dev-debug.apk recovered-apk/
           cp dist/SHA256SUMS.txt recovered-apk/
           git config user.name "github-actions[bot]"
@@ -93,11 +95,10 @@ jobs:
             echo "L'APK identique est déjà présent sur la branche."
           else
             git commit -m "Ajouter APK ORION ULTIMATE 0.8.4-dev"
-            git fetch origin "${TARGET_BRANCH}"
-            git rebase "origin/${TARGET_BRANCH}"
-            git push origin "HEAD:${TARGET_BRANCH}"
+            git fetch origin "$TARGET_BRANCH"
+            git rebase "origin/$TARGET_BRANCH"
+            git push origin "HEAD:$TARGET_BRANCH"
           fi
-          echo "APK conservé dans recovered-apk/ sur la branche privée."
 
       - name: Publier l'APK comme artefact téléchargeable
         uses: actions/upload-artifact@v4
