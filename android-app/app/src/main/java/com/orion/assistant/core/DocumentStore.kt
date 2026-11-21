@@ -42,7 +42,7 @@ class DocumentStore(private val context: Context) {
             else -> nameExtension
         }
         require(extension in setOf("txt", "md", "csv", "html", "htm", "pdf", "docx", "epub")) {
-            "Format non pris en charge. Utilise TXT, MD, CSV, HTML, PDF ou DOCX."
+            "Format non pris en charge. Utilise TXT, MD, CSV, HTML, PDF, DOCX ou EPUB."
         }
         val bytes = context.contentResolver.openInputStream(uri).use { input ->
             requireNotNull(input) { "Lecture du document impossible." }

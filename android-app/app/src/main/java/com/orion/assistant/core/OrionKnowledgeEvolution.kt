@@ -65,6 +65,7 @@ class OrionKnowledgeRepository(
     /** Importe un document choisi: original + texte extrait + connaissance indexable. */
     fun importDocument(uri: Uri): String {
         check(vault.isConfigured()) { "Connecte d'abord le dossier ORION_DATA." }
+        ensureCoreStructure()
         val name = displayName(uri)
         val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
         require(extension in supported) { "Format non pris en charge. Formats : PDF, DOCX, EPUB, TXT, MD, CSV et HTML." }
@@ -102,6 +103,7 @@ class OrionKnowledgeRepository(
 
     fun runWeeklyEvolution(): Pair<Int, Int> {
         if (!vault.isConfigured()) return 0 to 0
+        ensureCoreStructure()
         val docs = scanRegisteredRoots()
         val topics = listOf(
             "actualités scientifiques découvertes technologie cette semaine",
@@ -123,6 +125,49 @@ class OrionKnowledgeRepository(
         }
         prefs.edit().putLong("last_weekly_scan", System.currentTimeMillis()).apply()
         return docs to saved
+    }
+
+    /** Crée les répertoires de référence sans effacer ni déplacer aucun fichier existant. */
+    fun ensureCoreStructure(): Boolean {
+        if (!vault.ensureStructure()) return false
+        val required = listOf(
+            "system/migrations", "ai_engine/runtime-config", "ai_engine/engine-versions",
+            "models/gguf", "models/whisper", "models/embeddings", "models/translation",
+            "memory/personal", "memory/long-term", "memory/facts", "memory/associations", "memory/indexes",
+            "conversations/history", "conversations/sessions", "conversations/summaries",
+            "knowledge/internet/sources", "knowledge/internet/pending", "knowledge/internet/validated",
+            "knowledge/books", "knowledge/courses", "knowledge/sciences", "knowledge/technology",
+            "documents/imported", "documents/extracted", "documents/generated",
+            "dictionaries/FRENCH/entries", "dictionaries/ENGLISH/entries",
+            "dictionaries/BILINGUAL/FR_EN", "dictionaries/BILINGUAL/EN_FR",
+            "translations/dictionaries", "translations/offline-packs",
+            "voice/profiles", "voice/language-resources",
+            "tasks/plans", "tasks/history", "schedules/weekly-phone-scan",
+            "schedules/weekly-internet-research", "skills/catalog", "skills/permissions",
+            "plugins/manifests", "plugins/settings", "indexes/lexical", "indexes/semantic",
+            "cache", "backups/manifests", "backups/archives", "logs/diagnostics"
+        )
+        return required.all { ensurePath(it) != null }
+    }
+
+    private fun saveDictionaryEntry(word: String, definition: String, language: String) {
+        require(word.length <= 180 && definition.length <= 20_000)
+        val branch = when (language) {
+            "fr" -> "dictionaries/FRENCH/entries"
+            "en" -> "dictionaries/ENGLISH/entries"
+            else -> "dictionaries/BILINGUAL/${if (word.contains("→")) "FR_EN" else "EN_FR"}"
+        }
+        val folder = ensurePath(branch) ?: throw IOException("Dossier dictionnaire inaccessible.")
+        val id = sha256((language + ":" + word.lowercase(Locale.ROOT)).toByteArray())
+        val payload = JSONObject().put("schema_version", 1).put("id", id)
+            .put("word", word.take(180)).put("definition", definition.take(20_000))
+            .put("language", language).put("created_at", System.currentTimeMillis())
+            .put("sha256_definition", sha256(definition.toByteArray()))
+        val file = folder.findFile("$id.json") ?: folder.createFile("application/json", "$id.json")
+            ?: throw IOException("Création de l'entrée dictionnaire impossible.")
+        context.contentResolver.openOutputStream(file.uri, "w").use { out ->
+            requireNotNull(out).write(payload.toString().toByteArray(Charsets.UTF_8))
+        }
     }
 
     private data class Candidate(val result: WebSearchClient.Result, val text: String, val host: String)
@@ -166,6 +211,7 @@ class OrionKnowledgeRepository(
     /** Importe un pack UTF-8 TSV: mot<TAB>définition; langue fr, en ou fr-en. */
     fun importDictionaryPack(uri: Uri, language: String): Int {
         require(language in setOf("fr", "en", "fr-en")) { "Langue de dictionnaire invalide." }
+        ensureCoreStructure()
         val text = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
             ?: throw IOException("Pack de dictionnaire illisible.")
         require(text.toByteArray(Charsets.UTF_8).size <= 12 * 1024 * 1024) { "Pack trop volumineux (12 Mo maximum)." }
@@ -173,7 +219,7 @@ class OrionKnowledgeRepository(
         text.lineSequence().take(20_001).forEach { line ->
             val parts = line.split('\t', limit = 2)
             if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
-                vault.saveDictionaryEntry(parts[0].trim(), parts[1].trim(), language)
+                saveDictionaryEntry(parts[0].trim(), parts[1].trim(), language)
                 count++
             }
         }
@@ -196,7 +242,7 @@ class OrionKnowledgeRepository(
                     if (file.isDirectory) { visit(file, depth + 1); return@forEach }
                     val name = file.name ?: return@forEach
                     val ext = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
-                    if (!file.isFile || ext !in supported || file.length() !in 1..maxDocumentBytes) return@forEach
+                    if (!file.isFile || ext !in supported || file.length() !in 1L..maxDocumentBytes) return@forEach
                     inspected++
                     val key = sha256((file.uri.toString() + ":" + file.lastModified() + ":" + file.length()).toByteArray())
                     if (prefs.getBoolean("seen_$key", false)) return@forEach

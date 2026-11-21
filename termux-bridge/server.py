@@ -72,7 +72,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not query or len(query) > 240:
                     return send_json(self, 400, {"error": "invalid_query"})
                 results = []
-                root = safe_dir("KNOWLEDGE")
+                root = safe_dir("knowledge")
                 for file in list(root.rglob("*.json"))[:5000]:
                     try:
                         item = json.loads(file.read_text(encoding="utf-8"))
@@ -93,7 +93,7 @@ class Handler(BaseHTTPRequestHandler):
                     return send_json(self, 400, {"error": "invalid_knowledge"})
                 if not all(c.isalnum() or c in "_-" for c in category) or len(category) > 48:
                     return send_json(self, 400, {"error": "invalid_category"})
-                folder = safe_dir("KNOWLEDGE", category)
+                folder = safe_dir("knowledge", category)
                 digest = hashlib.sha256((title + content + str(source)).encode()).hexdigest()
                 target = folder / (digest + ".json")
                 payload = {"schema_version": 1, "id": digest, "title": title, "category": category,
@@ -115,7 +115,7 @@ class Handler(BaseHTTPRequestHandler):
                     task_result["top_level_items"] = len(list(DATA.iterdir())) if DATA.is_dir() else 0
                 else:
                     # Index reconstruction is intentionally a bounded metadata pass, not command execution.
-                    files = list(safe_dir("KNOWLEDGE").rglob("*.json"))[:5000]
+                    files = list(safe_dir("knowledge").rglob("*.json"))[:5000]
                     task_result["files_seen"] = len(files)
                 TASKS[task_id] = task_result
                 return send_json(self, 200, task_result)

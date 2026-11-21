@@ -45,6 +45,7 @@ class TermuxBridgeClient(context: Context) {
             .put("title", title.take(180)).put("category", category.take(48))
             .put("content", content).put("source", source ?: JSONObject.NULL))
     }
+    fun inspectModels(): JSONObject = request("POST", "/v1/models/inspect", JSONObject())
     fun executeTask(taskId: String): JSONObject {
         require(taskId in ALLOWED_TASKS) { "Cette tâche n'est pas autorisée." }
         return request("POST", "/v1/tasks/execute", JSONObject().put("task_id", taskId))

@@ -68,7 +68,7 @@ private val themes = listOf(
 private enum class Page(val label: String) {
     HOME("ACCUEIL"), CHAT("CONVERSATION"), INTELLIGENCE("INTELLIGENCE"),
     DOCUMENTS("DOCUMENTS"), WEB("RECHERCHE WEB"), MEMORY("MÉMOIRE"), VAULT("BIBLIOTHÈQUE ORION_DATA"), TASKS("RAPPELS"),
-    COMMUNICATIONS("COMMUNICATIONS"), TRANSLATOR("TRADUCTEUR EN/FR"), EDITOR("ÉDITEUR"), TERMUX("CONNEXION TERMUX"), SETTINGS("RÉGLAGES")
+    COMMUNICATIONS("COMMUNICATIONS"), TRANSLATOR("TRADUCTEUR EN/FR"), DICTIONARY("DICTIONNAIRES"), EDITOR("ÉDITEUR"), TERMUX("CONNEXION TERMUX"), SETTINGS("RÉGLAGES")
 }
 
 class MainActivity : ComponentActivity() {
@@ -99,6 +99,7 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
     var webError by remember { mutableStateOf("") }
     var vaultQuery by remember { mutableStateOf("") }
     var pendingVaultPassphrase by remember { mutableStateOf("") }
+    var pendingDictionaryLanguage by remember { mutableStateOf("fr") }
     var vaultResults by remember { mutableStateOf(emptyList<com.orion.assistant.core.OrionDataVault.KnowledgeEntry>()) }
     val webSearchClient = remember { WebSearchClient() }
     val knowledgeRepository = remember { com.orion.assistant.core.OrionKnowledgeRepository(context, core.dataVault, core.documents) }
@@ -280,13 +281,22 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                 else "Impossible d'enregistrer l'autorisation de ce dossier."
         }
     }
+    val dictionaryPackPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            busy = true
+            scope.launch {
+                val result = withContext(Dispatchers.IO) { runCatching { knowledgeRepository.importDictionaryPack(uri, pendingDictionaryLanguage) } }
+                notice = result.fold({ "$it entrée(s) ajoutée(s) au dictionnaire ORION." }, { "Import du dictionnaire impossible : ${it.message}" })
+                busy = false
+            }
+        }
+    }
     val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             busy = true
             scope.launch {
                 notice = runCatching {
-                    val file = withContext(Dispatchers.IO) { core.documents.importDocument(uri) }
-                    "Document importé : ${file.name}"
+                    withContext(Dispatchers.IO) { knowledgeRepository.importDocument(uri) }
                 }.getOrElse { "Import impossible : ${it.message}" }
                 busy = false
             }
@@ -400,6 +410,10 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                             .onFailure { webError = "Impossible d'ouvrir ce lien." }
                     })
+                    Page.DICTIONARY -> DictionaryLibraryScreen(theme, busy) { language ->
+                        pendingDictionaryLanguage = language
+                        dictionaryPackPicker.launch(arrayOf("text/plain", "text/tab-separated-values", "text/csv", "*/*"))
+                    }
                     Page.VAULT -> VaultScreen(
                         core, theme, core.dataVault.isConfigured(), vaultQuery, { vaultQuery = it },
                         vaultResults, { vaultResults = it }, { vaultTreePicker.launch(null) },
@@ -481,7 +495,7 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                     Page.TERMUX -> TermuxBridgeScreen(theme, termuxBridgeClient, busy, { busy = it }, { notice = it })
                     Page.SETTINGS -> SettingsScreenOrion(
                         context, theme, { page = Page.EDITOR }, { page = Page.VAULT },
-                        { scanRootPicker.launch(null) }, { page = Page.TERMUX }
+                        { scanRootPicker.launch(null) }, { page = Page.TERMUX }, { page = Page.DICTIONARY }
                     )
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = theme.accent)
@@ -1055,6 +1069,18 @@ private fun EditorScreen(theme:OrionTheme, themes:List<OrionTheme>, selected:Str
 
 
 @Composable
+private fun DictionaryLibraryScreen(theme: OrionTheme, busy: Boolean, importPack: (String) -> Unit) {
+    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("BIBLIOTHÈQUE LINGUISTIQUE ORION", color = theme.accent, fontWeight = FontWeight.Bold)
+        Text("Importe des packs UTF-8 TSV au format mot<TAB>définition. Les entrées sont conservées dans ORION_DATA et deviennent consultables dans les conversations.", color = Color.LightGray, fontSize = 12.sp)
+        Button(onClick = { importPack("fr") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("IMPORTER DICTIONNAIRE FRANÇAIS") }
+        Button(onClick = { importPack("en") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("IMPORTER DICTIONNAIRE ANGLAIS") }
+        Button(onClick = { importPack("fr-en") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("IMPORTER TRADUCTION FRANÇAIS ↔ ANGLAIS") }
+        Text("Les packs doivent provenir de ressources dont la licence autorise leur utilisation. L'import ne télécharge pas automatiquement de dictionnaires propriétaires.", color = Color.Gray, fontSize = 10.sp)
+    }
+}
+
+@Composable
 private fun TermuxBridgeScreen(
     theme: OrionTheme,
     client: com.orion.assistant.core.TermuxBridgeClient,
@@ -1096,7 +1122,7 @@ private fun TermuxBridgeScreen(
 @Composable
 private fun SettingsScreenOrion(
     context:Context, theme:OrionTheme, editor:()->Unit, vault:()->Unit,
-    scanDocuments:()->Unit, termux:()->Unit
+    scanDocuments:()->Unit, termux:()->Unit, dictionary:()->Unit
 ) {
     Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("RÉGLAGES ET AUTORISATIONS", color=theme.accent, fontWeight=FontWeight.Bold)
@@ -1105,6 +1131,7 @@ private fun SettingsScreenOrion(
         OutlinedButton(onClick=vault, modifier=Modifier.fillMaxWidth()) { Text("BIBLIOTHÈQUE ET MÉMOIRE EXTERNE ORION_DATA") }
         OutlinedButton(onClick=scanDocuments, modifier=Modifier.fillMaxWidth()) { Text("AUTORISER UN DOSSIER POUR L'ANALYSE HEBDOMADAIRE") }
         OutlinedButton(onClick=termux, modifier=Modifier.fillMaxWidth()) { Text("CONNECTER ORION À TERMUX") }
+        OutlinedButton(onClick=dictionary, modifier=Modifier.fillMaxWidth()) { Text("DICTIONNAIRES FRANÇAIS / ANGLAIS / TRADUCTION") }
         Text("L'analyse hebdomadaire respecte les dossiers explicitement autorisés et les contraintes de batterie/réseau Android.", color=Color.Gray, fontSize=10.sp)
         OutlinedButton(onClick={ context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, modifier=Modifier.fillMaxWidth()) { Text("CONFIGURER L'ACCESSIBILITÉ ANDROID") }
         OutlinedButton(onClick={ context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }, modifier=Modifier.fillMaxWidth()) { Text("CONFIGURER L'ACCÈS AUX NOTIFICATIONS") }
