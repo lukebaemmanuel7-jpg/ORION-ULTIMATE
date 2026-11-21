@@ -49,14 +49,22 @@ class VoiceService : Service() {
         when (intent?.action) {
             ACTION_START -> {
                 if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                    stopSelf(); return START_NOT_STICKY
+                    stopSelf()
+                    return START_NOT_STICKY
                 }
-                if (Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
-                    stopSelf(); return START_NOT_STICKY
-                }
-                startForeground(NOTIFICATION_ID, notification("Veille — dites « ORION, réveille-toi » pour activer"))
+                startForeground(NOTIFICATION_ID, notification("Initialisation du microphone…"))
                 serviceRunning = true
                 active = false
+                if (Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+                    updateNotification("Reconnaissance française hors ligne indisponible. Installe le pack vocal français Android.")
+                    mainHandler.postDelayed({
+                        stopRecognition()
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                    }, 5000L)
+                    return START_NOT_STICKY
+                }
+                updateNotification("Veille — dites « ORION, réveille-toi » pour activer")
                 startRecognition()
             }
             ACTION_SLEEP -> { active = false; updateNotification("Veille — dites « ORION, réveille-toi » pour activer") }
