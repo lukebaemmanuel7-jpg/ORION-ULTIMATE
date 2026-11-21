@@ -306,7 +306,7 @@ class OrionCore private constructor(context: Context) {
     /** Exécute uniquement les demandes explicites de rappel local, sans action externe. */
     private fun handleReminderCommand(raw: String): String? {
         val pattern = Regex(
-            "^(?:rappelle[- ]moi)\\s+dans\\s+(\\d{1,6})\\s+(minutes?|heures?|jours?)\\s+(?:de|d['’]|que)\\s+(.+)$",
+            "^(?:rappelle[- ]moi)\\s+dans\\s+(\\d{1,6})\\s+(minutes?|heures?|jours?)\\s+(?:de\\s+|d['’]|que\\s+|pour\\s+)(.+)$",
             RegexOption.IGNORE_CASE
         )
         val match = pattern.find(raw.trim()) ?: return null
