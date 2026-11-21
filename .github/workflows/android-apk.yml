@@ -1,5 +1,6 @@
 name: Construire ORION APK
 # Build ORION — conversation robuste, dictée française, TTS et mode réveil vocal
+# Export APK 0.8.3 sans écriture Git concurrente
 
 on:
   workflow_dispatch:
