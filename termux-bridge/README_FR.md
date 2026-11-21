@@ -15,8 +15,9 @@ L'installation crée `$HOME/storage/shared/ORION_DATA` si nécessaire et demande
 - `orion-bridge-status` : vérifier son état.
 - `orion-bridge-token` : afficher le jeton d'appairage.
 - `orion-bridge-stop` : arrêter le service.
+- `orion-bridge-rotate-token` : arrêter le service, invalider l’ancien jeton et en générer un nouveau.
 - Journaux : `~/orion-bridge/bridge.log`.
 
-Le serveur écoute exclusivement sur `127.0.0.1:8765`, jamais sur `0.0.0.0`. Le jeton est conservé dans `~/.orion_bridge/token` avec permissions privées. Les routes sont limitées à health, capabilities, search, knowledge/append, tasks/execute et models/inspect. Aucune route n'exécute une commande shell arbitraire ni n'accepte un chemin de fichier fourni par le client.
+Le serveur écoute exclusivement sur `127.0.0.1:8765`, jamais sur `0.0.0.0`. Le jeton est conservé dans `~/.orion_bridge/token` avec permissions privées. Les routes sont limitées à health, capabilities, search, knowledge/append, tasks/execute, models/inspect et pairing/revoke. Aucune route n'exécute une commande shell arbitraire ni n'accepte un chemin de fichier fourni par le client.
 
-Termux est complémentaire : si le service est arrêté, ORION continue de fonctionner avec son moteur et sa mémoire locale.
+Termux est complémentaire : si le service est arrêté, ORION continue de fonctionner avec ses fonctions locales et ORION_DATA. Android et Termux partagent les données portables dans ce dossier; le service Termux ne devient jamais une mémoire maîtresse distincte.
