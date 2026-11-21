@@ -51,9 +51,10 @@ internal object KnowledgeAnswerComposer {
             splitSentences(source.content).forEach { sentence ->
                 val normalized = normalize(sentence)
                 val matched = terms.count { term -> normalized.contains(term) }
-                if (matched == 0) return@forEach
-                val score = matched * 3 + if (normalized.contains(normalize(query))) 5 else 0
-                result += Evidence(source.title, sentence.take(420), score)
+                if (matched > 0) {
+                    val score = matched * 3 + if (normalized.contains(normalize(query))) 5 else 0
+                    result += Evidence(source.title, sentence.take(420), score)
+                }
             }
         }
         return result.distinctBy { normalize(it.sentence) }
