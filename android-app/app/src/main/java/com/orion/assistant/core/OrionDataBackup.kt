@@ -41,7 +41,9 @@ class OrionDataBackup(private val context: Context) {
                     if (depth > 16) throw IOException("Arborescence trop profonde.")
                     folder.listFiles().sortedBy { it.name ?: "" }.forEach { child ->
                         val name = child.name ?: return@forEach
+                        if (child.uri == archive.uri) return@forEach
                         if (prefix.isEmpty() && name == "backups") return@forEach
+                        if (child.isFile && name.startsWith("ORION_DATA_backup") && name.endsWith(".zip", true)) return@forEach
                         val path = if (prefix.isEmpty()) name else "$prefix/$name"
                         if (child.isDirectory) {
                             zip.putNextEntry(ZipEntry("$path/")); zip.closeEntry()
