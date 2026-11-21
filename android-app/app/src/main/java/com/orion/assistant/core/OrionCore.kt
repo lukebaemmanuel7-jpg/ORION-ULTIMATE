@@ -45,6 +45,14 @@ class OrionCore private constructor(context: Context) {
 
     fun unloadModel() = llama.unload()
 
+    /** Copie les données de l'ancienne mémoire vers ORION_DATA sans supprimer la base d'origine. */
+    fun migrateLegacyDataToVault(): String {
+        val memories = memory.portableMemories(5000)
+        val conversations = memory.portableConversations(5000)
+        val files = dataVault.saveLegacySnapshot(memories, conversations)
+        return "Copie terminée sans suppression : ${memories.size} souvenir(s) et ${conversations.size} message(s). Fichiers : ${files.first}, ${files.second}."
+    }
+
     /** Traite une demande écrite ou vocale avec le même chemin d'exécution. */
     fun respond(message: String): String = responseLock.withLock {
         val clean = message.trim().take(1600)
