@@ -76,6 +76,7 @@ class OrionCore private constructor(context: Context) {
         val isClockQuery = isTimeOrDateQuestion(clean)
         val documentMatches = if (isClockQuery) emptyList() else runCatching { documents.search(clean) }.getOrDefault(emptyList())
         val vaultMatches = if (isClockQuery) emptyList() else runCatching { dataVault.searchKnowledge(clean, 5) }.getOrDefault(emptyList())
+        val dictionaryMatches = if (isClockQuery) emptyList() else runCatching { dataVault.searchDictionary(clean, 5) }.getOrDefault(emptyList())
         val migratedContext = if (isClockQuery) emptyList() else runCatching { dataVault.searchLegacyContext(clean, 5) }.getOrDefault(emptyList())
         val response = if (isClockQuery) {
             localTimeOrDateResponse(clean)
@@ -98,6 +99,8 @@ class OrionCore private constructor(context: Context) {
                     append("DOCUMENTS LOCAUX:\n").append(documentContext).append("\n")
                     append("CONNAISSANCES ORION_DATA:\n")
                     append(vaultMatches.joinToString("\n\n") { "SOUVENIR ${it.title} [${it.category}]:\n${it.content}" }.take(1800))
+                    append("\nENTRÉES DU DICTIONNAIRE:\n")
+                    append(dictionaryMatches.joinToString("\n\n") { "${it.word} [${it.language}] : ${it.definition}" }.take(1200))
                     append("\nARCHIVES MIGRÉES PERTINENTES:\n")
                     append(migratedContext.joinToString("\n\n").take(1800))
                     append("\nCONVERSATION RÉCENTE:\n").append(recent).append("\nORION:")
@@ -113,6 +116,8 @@ class OrionCore private constructor(context: Context) {
             } else if (vaultMatches.isNotEmpty()) {
                 "J'ai retrouvé ces connaissances dans ORION_DATA :\n" +
                     vaultMatches.joinToString("\n\n") { "${it.title} :\n${it.content.take(900)}" }
+            } else if (dictionaryMatches.isNotEmpty()) {
+                dictionaryMatches.joinToString("\n\n") { "${it.word} : ${it.definition}" }
             } else if (migratedContext.isNotEmpty()) {
                 "J'ai retrouvé ces éléments dans les archives ORION_DATA :\n" + migratedContext.joinToString("\n\n")
             } else {
