@@ -192,7 +192,7 @@ class OrionDataVault(private val context: Context) {
     /** Copie les anciennes mémoires chiffrées Android Keystore vers deux archives JSON portables. */
     @Synchronized
     @Throws(IOException::class)
-    fun saveLegacySnapshot(memories: List<String>, conversations: List<String>, documents: List<Pair<String, String>> = emptyList()): Triple<String, String, String> {
+    fun saveLegacySnapshot(memories: List<String>, conversations: List<String>, documents: List<Pair<String, String>> = emptyList(), reminders: List<Triple<Int, String, Long>> = emptyList()): List<String> {
         val root = rootOrNull() ?: throw IOException("Dossier ORION_DATA non configuré.")
         val stamp = System.currentTimeMillis()
         fun write(folderName: String, fileName: String, rows: List<String>): String {
@@ -220,6 +220,7 @@ class OrionDataVault(private val context: Context) {
         }
         val memoryFile = write("memory", "legacy_memory_$stamp.json", memories)
         var conversationFileName: String? = null
+        var reminderFileName: String? = null
         try {
             val conversationFile = write("conversations", "legacy_conversations_$stamp.json", conversations)
             conversationFileName = conversationFile
@@ -247,12 +248,61 @@ class OrionDataVault(private val context: Context) {
                 documentsFile.delete()
                 throw IOException("Export des documents interrompu.", e)
             }
-            return Triple(memoryFile, conversationFile, documentsName)
+            val reminderArray = org.json.JSONArray()
+            reminders.filter { it.third > System.currentTimeMillis() }.take(1000).forEach { (id, title, triggerAt) ->
+                reminderArray.put(JSONObject().put("id", id).put("title", title.take(180)).put("trigger_at", triggerAt))
+            }
+            val reminderPayload = JSONObject()
+                .put("schema_version", 1)
+                .put("type", "legacy_reminder_snapshot")
+                .put("exported_at", stamp)
+                .put("count", reminderArray.length())
+                .put("reminders", reminderArray)
+                .toString().toByteArray(Charsets.UTF_8)
+            val tasksDir = childDirectory(root, "tasks") ?: throw IOException("Dossier tasks inaccessible.")
+            val reminderName = "legacy_reminders_$stamp.json"
+            val reminderFile = tasksDir.createFile("application/json", reminderName)
+                ?: throw IOException("Création de l'export des rappels impossible.")
+            reminderFileName = reminderName
+            try {
+                val output = context.contentResolver.openOutputStream(reminderFile.uri, "w")
+                    ?: throw IOException("Écriture de l'export des rappels impossible.")
+                output.use { it.write(reminderPayload); it.flush() }
+            } catch (e: Exception) {
+                reminderFile.delete()
+                throw IOException("Export des rappels interrompu.", e)
+            }
+            return listOf(memoryFile, conversationFile, documentsName, reminderName)
         } catch (e: Exception) {
             root.findFile("memory")?.findFile(memoryFile)?.delete()
             conversationFileName?.let { root.findFile("conversations")?.findFile(it)?.delete() }
+            reminderFileName?.let { root.findFile("tasks")?.findFile(it)?.delete() }
             throw e
         }
+    }
+
+    /** Lit les rappels migrés sans les activer automatiquement. */
+    @Synchronized
+    fun readPortableReminders(): List<Triple<Int, String, Long>> {
+        val root = rootOrNull() ?: return emptyList()
+        val folder = root.findFile("tasks") ?: return emptyList()
+        val now = System.currentTimeMillis()
+        return folder.listFiles().filter { it.isFile && it.name?.startsWith("legacy_reminders_") == true && it.name.endsWith(".json", true) }
+            .flatMap { file ->
+                runCatching {
+                    val raw = context.contentResolver.openInputStream(file.uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                        ?: return@runCatching emptyList()
+                    if (raw.toByteArray(Charsets.UTF_8).size > 2 * 1024 * 1024) return@runCatching emptyList()
+                    val rows = JSONObject(raw).optJSONArray("reminders") ?: return@runCatching emptyList()
+                    (0 until rows.length()).mapNotNull { index ->
+                        val item = rows.optJSONObject(index) ?: return@mapNotNull null
+                        val id = item.optInt("id", -1)
+                        val title = item.optString("title").take(180)
+                        val trigger = item.optLong("trigger_at", 0L)
+                        if (id > 0 && title.isNotBlank() && trigger > now) Triple(id, title, trigger) else null
+                    }
+                }.getOrDefault(emptyList())
+            }.distinctBy { Triple(it.first, it.second, it.third) }.sortedBy { it.third }.take(1000)
     }
 
     /** Recherche dans les instantanés migrés (souvenirs, conversations et documents), sans réseau. */
