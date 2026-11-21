@@ -178,8 +178,17 @@ class Handler(BaseHTTPRequestHandler):
                 TASKS[task_id] = task_result
                 return send_json(self, 200, task_result)
             if self.path == "/v1/models/inspect":
-                models = list(safe_dir("models", "gguf").glob("*.gguf"))[:100]
-                return send_json(self, 200, {"models": [{"name": p.name, "size": p.stat().st_size} for p in models]})
+                model_root = safe_dir("models", "gguf")
+                models = []
+                for path in list(model_root.glob("*.gguf"))[:200]:
+                    try:
+                        resolved = path.resolve(strict=True)
+                        if path.is_symlink() or model_root not in resolved.parents or not resolved.is_file():
+                            continue
+                        models.append({"name": path.name[:180], "size": resolved.stat().st_size})
+                    except OSError:
+                        continue
+                return send_json(self, 200, {"models": models[:100]})
             return send_json(self, 404, {"error": "not_found"})
         except Exception as exc:
             return send_json(self, 400, {"error": str(exc)[:180]})
