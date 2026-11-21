@@ -136,7 +136,9 @@ class OrionDataVault(private val context: Context) {
                     val word = obj.optString("word")
                     val definition = obj.optString("definition")
                     val language = obj.optString("language", "fr")
-                    if (terms.any { word.contains(it, true) || definition.contains(it, true) }) {
+                    val expectedHash = obj.optString("sha256_definition")
+                    if (sha256(definition.toByteArray(Charsets.UTF_8)) == expectedHash &&
+                        terms.any { word.contains(it, true) || definition.contains(it, true) }) {
                         found.add(DictionaryEntry(word, definition, language, obj.optLong("created_at")))
                     }
                 }
@@ -456,8 +458,9 @@ class OrionDataVault(private val context: Context) {
                             obj.optString("content"), obj.optString("source").takeUnless { it == "null" },
                             obj.optLong("created_at")
                         )
+                        val validHash = sha256(entry.content.toByteArray(Charsets.UTF_8)) == obj.optString("sha256_content")
                         val searchable = (entry.title + " " + entry.category + " " + entry.content).lowercase()
-                        if (terms.any { searchable.contains(it) }) found.add(entry)
+                        if (validHash && terms.any { searchable.contains(it) }) found.add(entry)
                     }
                 }
             }
