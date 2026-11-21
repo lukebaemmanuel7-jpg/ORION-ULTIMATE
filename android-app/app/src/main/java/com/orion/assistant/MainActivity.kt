@@ -332,6 +332,25 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                                 notice = result.fold({ "Entrée de dictionnaire enregistrée : $word" }, { "Enregistrement impossible : ${it.message}" })
                             }
                         },
+                        {
+                            scope.launch {
+                                val result = runCatching { withContext(Dispatchers.IO) { core.dataVault.saveUiPreferences(themeName, visibleModules) } }
+                                notice = result.fold({ "Préférences sauvegardées dans ORION_DATA : $it" }, { "Sauvegarde des préférences impossible : ${it.message}" })
+                            }
+                        },
+                        {
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) { core.dataVault.readUiPreferences() }
+                                if (result == null) {
+                                    notice = "Aucune préférence ORION exportée n'a été trouvée."
+                                } else {
+                                    themeName = result.theme
+                                    visibleModules = result.visibleModules
+                                    prefs.edit().putString("theme", result.theme).putStringSet("visible_modules", result.visibleModules).apply()
+                                    notice = "Préférences ORION restaurées."
+                                }
+                            }
+                        },
                         { title, category, content ->
                             scope.launch {
                                 val result = runCatching { withContext(Dispatchers.IO) { core.dataVault.saveKnowledge(title, category, content) } }
@@ -958,6 +977,8 @@ private fun VaultScreen(
     copyModel: () -> Unit,
     restoreReminders: () -> Unit,
     saveDictionary: (String, String, String) -> Unit,
+    saveSettings: () -> Unit,
+    restoreSettings: () -> Unit,
     save: (String, String, String) -> Unit
 ) {
     var title by remember { mutableStateOf("") }
@@ -1016,6 +1037,14 @@ private fun VaultScreen(
                 }
             }, enabled = title.isNotBlank() && content.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
                 Text("ENREGISTRER DANS ORION_DATA")
+            }
+            HorizontalDivider()
+            Text("PRÉFÉRENCES PORTABLES", color = theme.accent, fontWeight = FontWeight.Bold)
+            OutlinedButton(onClick = saveSettings, modifier = Modifier.fillMaxWidth()) {
+                Text("SAUVEGARDER LE THÈME ET LES MODULES")
+            }
+            OutlinedButton(onClick = restoreSettings, modifier = Modifier.fillMaxWidth()) {
+                Text("RESTAURER LE THÈME ET LES MODULES")
             }
             HorizontalDivider()
             Text("DICTIONNAIRE PERSONNEL HORS LIGNE", color = theme.accent, fontWeight = FontWeight.Bold)
