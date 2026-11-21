@@ -27,8 +27,9 @@ class PersonalMemoryPolicy(context: Context) {
             "code a usage unique", "otp", "numero de carte", "cvv", "cryptogramme",
             "cle privee", "private key", "phrase de recuperation", "seed phrase",
             "secret api", "token d'acces", "access token", "adresse exacte", "adresse de la maison",
-            "numero de telephone", "date de naissance", "carte d'identite", "passeport",
-            "numero d'identite", "compte bancaire", "iban", "diagnostic medical", "dossier medical",
+            "numero de telephone", "adresse email", "adresse e mail", "courriel", "email",
+            "date de naissance", "carte d'identite", "passeport", "numero d'identite",
+            "compte bancaire", "iban", "diagnostic medical", "dossier medical",
             "medicament", "traitement medical", "position exacte", "localisation exacte"
         )
         if (forbidden.any { normalized.contains(it) }) {
