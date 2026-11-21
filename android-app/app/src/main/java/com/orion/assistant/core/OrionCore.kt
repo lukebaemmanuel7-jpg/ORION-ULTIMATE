@@ -49,8 +49,9 @@ class OrionCore private constructor(context: Context) {
     fun migrateLegacyDataToVault(): String {
         val memories = memory.portableMemories(5000)
         val conversations = memory.portableConversations(5000)
-        val files = dataVault.saveLegacySnapshot(memories, conversations)
-        return "Copie terminée sans suppression : ${memories.size} souvenir(s) et ${conversations.size} message(s). Fichiers : ${files.first}, ${files.second}."
+        val legacyDocuments = documents.exportAllTextDocuments()
+        val files = dataVault.saveLegacySnapshot(memories, conversations, legacyDocuments)
+        return "Copie terminée sans suppression : ${memories.size} souvenir(s), ${conversations.size} message(s) et ${legacyDocuments.size} document(s). Fichiers : ${files.first}, ${files.second}, ${files.third}."
     }
 
     /** Traite une demande écrite ou vocale avec le même chemin d'exécution. */
