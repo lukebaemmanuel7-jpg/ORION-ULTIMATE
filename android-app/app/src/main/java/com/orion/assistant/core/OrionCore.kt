@@ -29,6 +29,7 @@ class OrionCore private constructor(context: Context) {
     /** Dossier utilisateur indépendant de l’installation APK; configuré via le sélecteur Android. */
     val dataVault = OrionDataVault(appContext)
     private val termuxBridge = TermuxBridgeClient(appContext)
+    private val knowledgeRepository by lazy { OrionKnowledgeRepository(appContext, dataVault, documents) }
     private val llama = LlamaCppBridge.shared
     private val responseLock = ReentrantLock()
     private val personaPrompt: String by lazy {
@@ -111,8 +112,10 @@ class OrionCore private constructor(context: Context) {
         rememberRelevantKnowledge(clean)
         val reminderResponse = runCatching { handleReminderCommand(clean) }
             .getOrElse { "Je n'ai pas pu programmer ce rappel : ${it.message ?: "erreur interne"}." }
+        val webSearchResponse = if (reminderResponse == null) runCatching { handleExplicitWebSearch(clean) }
+            .getOrElse { "La recherche Internet a échoué : ${it.message ?: "erreur réseau"}." } else null
         val isClockQuery = isTimeOrDateQuestion(clean)
-        val isLocalQuestion = memory.canHandleLocally(clean) || reminderResponse != null
+        val isLocalQuestion = memory.canHandleLocally(clean) || reminderResponse != null || webSearchResponse != null
         // Les demandes simples sont traitées localement : aucun chargement GGUF ni recherche coûteuse.
         val documentMatches = if (isClockQuery || isLocalQuestion) emptyList() else runCatching { documents.search(clean) }.getOrDefault(emptyList())
         val vaultMatches = if (isClockQuery || isLocalQuestion) emptyList() else runCatching { dataVault.searchKnowledge(clean, 5) }.getOrDefault(emptyList())
@@ -153,6 +156,8 @@ class OrionCore private constructor(context: Context) {
             localTimeOrDateResponse(clean)
         } else if (reminderResponse != null) {
             reminderResponse
+        } else if (webSearchResponse != null) {
+            webSearchResponse
         } else if (portableMemoryResponse != null) {
             portableMemoryResponse
         } else if (isLocalQuestion || isMemoryCommand(clean)) {
@@ -264,6 +269,33 @@ class OrionCore private constructor(context: Context) {
                 )
             }
         }
+    }
+
+    /** Recherche Web explicite utilisable aussi depuis la voix, puis conserve les sources candidates. */
+    private fun handleExplicitWebSearch(raw: String): String? {
+        val pattern = Regex(
+            "^(?:cherche|recherche)\\s+(?:sur\\s+)?(?:internet|le web|en ligne)(?:\\s+(?:pour|sur))?\\s*[:, -]?\\s*(.+)$",
+            RegexOption.IGNORE_CASE
+        )
+        val match = pattern.find(raw.trim()) ?: return null
+        val query = match.groupValues[1].trim().take(240)
+        if (query.length < 2) return "Précise le sujet de ta recherche Internet."
+        val results = WebSearchClient().search(query, 4)
+        if (results.isEmpty()) return "Je n'ai pas trouvé de résultat Web exploitable. Vérifie la connexion ou reformule la recherche."
+        val saved = if (dataVault.isConfigured()) runCatching {
+            knowledgeRepository.ingestSearchResults(query, results)
+        }.getOrDefault(0) else 0
+        val details = results.take(4).joinToString("\\n\\n") { result ->
+            buildString {
+                append("• ").append(result.title.take(180))
+                if (result.snippet.isNotBlank()) append("\\n").append(result.snippet.take(500))
+                append("\\nSource : ").append(result.url)
+            }
+        }
+        val persistence = if (saved > 0) "\\n\\n$saved source(s) enregistrée(s) comme candidates dans ORION_DATA."
+            else if (dataVault.isConfigured()) "\\n\\nAucune source n'a passé les contrôles de conservation."
+            else "\\n\\nConnecte ORION_DATA pour conserver les sources pertinentes."
+        return "Résultats de recherche pour « $query » :\\n\\n$details$persistence"
     }
 
     /** Exécute uniquement les demandes explicites de rappel local, sans action externe. */
