@@ -23,6 +23,7 @@
 
     <application
         android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
         android:label="ORION ULTIMATE"
         android:supportsRtl="true"
         android:theme="@style/Theme.OpenJarvis"
