@@ -244,8 +244,22 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                 uri,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             )
-            notice = if (connected) "Dossier ORION_DATA connecté et structure vérifiée."
-                else "Connexion du dossier impossible. Vérifie les autorisations Android."
+            if (connected) {
+                busy = true
+                scope.launch {
+                    val restoredModel = withContext(Dispatchers.IO) {
+                        runCatching { core.models.restoreFromVault(core.dataVault) }.getOrNull()
+                    }
+                    notice = if (restoredModel != null) {
+                        "ORION_DATA connecté. Le modèle GGUF durable a été restauré dans le cache privé."
+                    } else {
+                        "Dossier ORION_DATA connecté et structure vérifiée."
+                    }
+                    busy = false
+                }
+            } else {
+                notice = "Connexion du dossier impossible. Vérifie les autorisations Android."
+            }
         }
     }
     val backupDestinationPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { destinationUri: Uri? ->
