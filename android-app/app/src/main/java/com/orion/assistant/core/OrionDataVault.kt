@@ -286,6 +286,34 @@ class OrionDataVault(private val context: Context) {
 
     data class ConversationRecord(val role: String, val content: String, val createdAt: Long)
 
+    /** Retourne les derniers échanges portables, triés chronologiquement. */
+    @Synchronized
+    fun recentConversationRecords(maxResults: Int = 12): List<ConversationRecord> {
+        val root = rootOrNull() ?: return emptyList()
+        val history = root.findFile("conversations")?.findFile("history") ?: return emptyList()
+        val records = mutableListOf<ConversationRecord>()
+        var inspected = 0
+        history.listFiles().filter { it.isDirectory }.sortedByDescending { it.name.orEmpty() }
+            .take(14).forEach { day ->
+                day.listFiles().filter { it.isFile && it.name?.endsWith(".json", true) == true }
+                    .sortedByDescending { it.lastModified() }.forEach { file ->
+                        if (inspected++ >= 300 || records.size >= maxResults.coerceIn(1, 50)) return@forEach
+                        runCatching {
+                            val raw = context.contentResolver.openInputStream(file.uri)
+                                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: return@runCatching
+                            if (raw.toByteArray(Charsets.UTF_8).size > 16 * 1024) return@runCatching
+                            val obj = JSONObject(raw)
+                            val role = obj.optString("role")
+                            val content = obj.optString("content")
+                            if (role !in setOf("user", "assistant", "system") || content.isBlank()) return@runCatching
+                            if (sha256(content.toByteArray(Charsets.UTF_8)) != obj.optString("sha256_content")) return@runCatching
+                            records.add(ConversationRecord(role, content.take(1800), obj.optLong("created_at")))
+                        }
+                    }
+            }
+        return records.sortedBy { it.createdAt }.takeLast(maxResults.coerceIn(1, 50))
+    }
+
     /** Recherche les conversations portables récentes, sans charger l'historique complet. */
     @Synchronized
     fun searchConversationRecords(query: String, maxResults: Int = 5): List<ConversationRecord> {
