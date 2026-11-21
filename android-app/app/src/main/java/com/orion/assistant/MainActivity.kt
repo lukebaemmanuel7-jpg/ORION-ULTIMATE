@@ -104,13 +104,42 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
 
+    // Restaure le moteur GGUF après une fermeture ou un redémarrage de l'application.
+    // Le chargement se fait hors du thread UI et seulement si un modèle existe.
+    LaunchedEffect(core) {
+        if (!core.isModelLoaded()) {
+            val activeModel = core.models.activeFile()
+            if (activeModel != null) {
+                busy = true
+                val restored = runCatching {
+                    withContext(Dispatchers.IO) {
+                        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+                        val memory = ActivityManager.MemoryInfo()
+                        manager.getMemoryInfo(memory)
+                        val safeBudget = (memory.availMem * 0.80).toLong()
+                        if (activeModel.length() > safeBudget) {
+                            throw IllegalStateException("Mémoire disponible insuffisante pour charger automatiquement ce modèle.")
+                        }
+                        core.loadActiveModel()
+                    }
+                }.getOrElse {
+                    notice = it.message ?: "Le moteur n'a pas pu être restauré."
+                    false
+                }
+                modelLoaded = restored || core.isModelLoaded()
+                if (modelLoaded) notice = "Moteur ORION restauré automatiquement."
+                busy = false
+            }
+        }
+    }
+
     val modelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             busy = true
             scope.launch {
                 notice = runCatching {
                     withContext(Dispatchers.IO) { core.models.import(uri) }
-                    "Modèle GGUF importé dans le stockage privé. Charge-le depuis Intelligence."
+                    "Modèle GGUF importé dans le stockage privé. Il sera restauré automatiquement à la prochaine ouverture."
                 }.getOrElse { "Import impossible : ${it.message}" }
                 busy = false
             }
@@ -176,15 +205,17 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                         {
                             busy = true
                             scope.launch {
-                                val result = withContext(Dispatchers.IO) { core.loadActiveModel() }
+                                val result = runCatching { withContext(Dispatchers.IO) { core.loadActiveModel() } }
+                                    .getOrElse { notice = it.message ?: "Erreur de chargement du moteur."; false }
                                 modelLoaded = result || core.isModelLoaded()
-                                notice = if (modelLoaded) "Moteur GGUF chargé." else "Chargement impossible. Vérifie la compilation native et le modèle."
+                                if (modelLoaded) notice = "Moteur GGUF chargé."
+                                else if (notice.isBlank()) notice = "Chargement impossible. Vérifie le modèle GGUF et la mémoire disponible."
                                 busy = false
                             }
                         },
                         {
                             core.unloadModel(); modelLoaded = false
-                            notice = "Modèle déchargé."
+                            notice = "Modèle déchargé. Il sera rechargé à la prochaine ouverture d'ORION."
                         })
                     Page.DOCUMENTS -> DocumentsScreen(theme, busy, { documentPicker.launch(arrayOf("*/*")) }, { page = Page.CHAT })
                     Page.WEB -> WebSearchScreen(theme, webQuery, { webQuery = it }, webResults, webError, busy, {
