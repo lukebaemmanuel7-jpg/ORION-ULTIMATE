@@ -1,5 +1,5 @@
 name: Construire ORION APK
-# Build ORION — export APK 0.8.3-dev avec récupération via branche privée
+# Build ORION — export APK 0.8.4-dev avec récupération via branche privée
 # Relance demandée le 2026-11-21 : compilation + sauvegarde APK sur cette branche.
 
 on:
@@ -70,8 +70,8 @@ jobs:
           APK="android-app/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           mkdir -p dist recovered-apk
-          cp "$APK" dist/ORION-ULTIMATE-0.8.3-dev-debug.apk
-          (cd dist && sha256sum ORION-ULTIMATE-0.8.3-dev-debug.apk > SHA256SUMS.txt)
+          cp "$APK" dist/ORION-ULTIMATE-0.8.4-dev-debug.apk
+          (cd dist && sha256sum ORION-ULTIMATE-0.8.4-dev-debug.apk > SHA256SUMS.txt)
           ls -lh dist/
 
       - name: Enregistrer l'APK sur la branche privée
@@ -81,15 +81,15 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p recovered-apk
-          cp dist/ORION-ULTIMATE-0.8.3-dev-debug.apk recovered-apk/
+          cp dist/ORION-ULTIMATE-0.8.4-dev-debug.apk recovered-apk/
           cp dist/SHA256SUMS.txt recovered-apk/
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add recovered-apk/ORION-ULTIMATE-0.8.3-dev-debug.apk recovered-apk/SHA256SUMS.txt
+          git add recovered-apk/ORION-ULTIMATE-0.8.4-dev-debug.apk recovered-apk/SHA256SUMS.txt
           if git diff --cached --quiet; then
             echo "L'APK identique est déjà présent sur la branche."
           else
-            git commit -m "Ajouter APK ORION ULTIMATE 0.8.3-dev"
+            git commit -m "Ajouter APK ORION ULTIMATE 0.8.4-dev"
             git push origin "HEAD:${TARGET_BRANCH}"
           fi
           echo "APK conservé dans recovered-apk/ sur la branche privée."
@@ -98,7 +98,7 @@ jobs:
         uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
-          name: ORION-ULTIMATE-0.8.3-DEV-APK
+          name: ORION-ULTIMATE-0.8.4-DEV-APK
           path: dist/*
           if-no-files-found: error
           retention-days: 1
