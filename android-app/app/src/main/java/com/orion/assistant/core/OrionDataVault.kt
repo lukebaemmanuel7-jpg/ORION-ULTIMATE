@@ -304,7 +304,8 @@ class OrionDataVault(private val context: Context) {
         val root = rootOrNull() ?: throw IOException("Dossier ORION_DATA non configuré.")
         val lang = language.lowercase().replace(Regex("[^a-z0-9_-]"), "").take(12).ifBlank { "fr" }
         val base = childDirectory(root, "dictionaries") ?: throw IOException("Dossier dictionaries inaccessible.")
-        val folder = childDirectory(base, lang) ?: throw IOException("Langue de dictionnaire inaccessible.")
+        val languageDir = childDirectory(base, lang) ?: throw IOException("Langue de dictionnaire inaccessible.")
+        val folder = childDirectory(languageDir, "entries") ?: throw IOException("Dossier d'entrées du dictionnaire inaccessible.")
         val id = UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
         val json = JSONObject()
