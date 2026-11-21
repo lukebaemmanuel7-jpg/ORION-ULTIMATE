@@ -51,6 +51,29 @@ class ReminderScheduler(private val context: Context) {
         }
     }
 
+    /** Fusionne des rappels portables sans remplacer les identifiants déjà utilisés. */
+    fun importPortable(entries: List<Triple<Int, String, Long>>): Pair<Int, Int> {
+        val used = pending().map { it.first }.toMutableSet()
+        var nextId = (used.maxOrNull() ?: 1000) + 1
+        var imported = 0
+        var skipped = 0
+        entries.sortedBy { it.third }.forEach { (oldId, title, triggerAt) ->
+            if (title.isBlank() || triggerAt <= System.currentTimeMillis()) {
+                skipped++
+            } else {
+                var id = oldId.takeIf { it > 0 && it !in used }
+                if (id == null) {
+                    while (nextId <= 0 || nextId in used) nextId++
+                    id = nextId++
+                }
+                runCatching { scheduleAt(id, title, triggerAt, persist = true) }
+                    .onSuccess { used.add(id); imported++ }
+                    .onFailure { skipped++ }
+            }
+        }
+        return imported to skipped
+    }
+
     fun pending(): List<Triple<Int, String, Long>> = readEntries().mapNotNull { row ->
         val parts = row.split('|', limit = 3)
         if (parts.size != 3) null else runCatching {
