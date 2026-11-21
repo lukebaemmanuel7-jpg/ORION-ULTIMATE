@@ -452,6 +452,49 @@ class OrionDataVault(private val context: Context) {
         return id
     }
 
+    /** Migration idempotente de l'ancien historique chiffré vers les conversations portables. */
+    @Synchronized
+    @Throws(IOException::class)
+    fun saveMigratedConversationRecords(entries: List<String>): Int {
+        val root = rootOrNull() ?: throw IOException("Dossier ORION_DATA non configuré.")
+        val conversations = childDirectory(root, "conversations")
+            ?: throw IOException("Dossier conversations inaccessible.")
+        val history = childDirectory(conversations, "history")
+            ?: throw IOException("Dossier conversations/history inaccessible.")
+        val legacyDay = childDirectory(history, "legacy")
+            ?: throw IOException("Dossier d'historique migré inaccessible.")
+        var saved = 0
+        entries.take(5000).forEachIndexed { index, raw ->
+            val clean = raw.trim().take(4000)
+            if (clean.isBlank()) return@forEachIndexed
+            val role = when {
+                clean.startsWith("MOI:", true) -> "user"
+                clean.startsWith("ORION:", true) -> "assistant"
+                else -> "system"
+            }
+            val content = if (role == "system") clean else clean.substringAfter(':').trim()
+            if (content.isBlank()) return@forEachIndexed
+            val id = sha256(("legacy-conversation:$index:$role:$content").toByteArray(Charsets.UTF_8))
+            if (legacyDay.findFile("$id.json") != null) return@forEachIndexed
+            val created = System.currentTimeMillis() - (entries.size - index).coerceAtLeast(0) * 1000L
+            val json = JSONObject().put("schema_version", 1).put("id", id).put("role", role)
+                .put("content", content).put("created_at", created)
+                .put("sha256_content", sha256(content.toByteArray(Charsets.UTF_8)))
+            val file = legacyDay.createFile("application/json", "$id.json")
+                ?: throw IOException("Création d'un échange migré impossible.")
+            try {
+                val output = context.contentResolver.openOutputStream(file.uri, "w")
+                    ?: throw IOException("Écriture d'un échange migré impossible.")
+                output.use { it.write(json.toString().toByteArray(Charsets.UTF_8)); it.flush() }
+                saved++
+            } catch (error: Exception) {
+                file.delete()
+                throw IOException("Migration de l'historique interrompue.", error)
+            }
+        }
+        return saved
+    }
+
     /** Enregistre une connaissance en JSON avec identifiant stable et empreinte SHA-256. */
     @Synchronized
     @Throws(IOException::class)
