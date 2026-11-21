@@ -73,7 +73,36 @@ cat > "$BIN/orion-bridge-token" <<'TOKEN'
 cat "$HOME/.orion_bridge/token"
 TOKEN
 
-chmod 700 "$BIN/orion-bridge-start" "$BIN/orion-bridge-stop" "$BIN/orion-bridge-status" "$BIN/orion-bridge-token"
+cat > "$BIN/orion-bridge-rotate-token" <<'ROTATE'
+#!/data/data/com.termux/files/usr/bin/bash
+set -euo pipefail
+DIR="$HOME/orion-bridge"
+STATE="$HOME/.orion_bridge"
+mkdir -p "$STATE"
+chmod 700 "$STATE"
+if command -v orion-bridge-stop >/dev/null 2>&1; then
+  orion-bridge-stop
+fi
+python - <<'PY'
+import os, secrets
+from pathlib import Path
+state = Path.home() / ".orion_bridge"
+state.mkdir(mode=0o700, parents=True, exist_ok=True)
+target = state / "token"
+temporary = state / "token.new"
+fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+with os.fdopen(fd, "w", encoding="utf-8") as stream:
+    stream.write(secrets.token_urlsafe(40))
+    stream.flush()
+    os.fsync(stream.fileno())
+os.replace(temporary, target)
+os.chmod(target, 0o600)
+PY
+echo "Jeton précédent invalidé. Redémarre avec orion-bridge-start."
+echo "Nouveau jeton (à saisir uniquement dans ORION): orion-bridge-token"
+ROTATE
+
+chmod 700 "$BIN/orion-bridge-start" "$BIN/orion-bridge-stop" "$BIN/orion-bridge-status" "$BIN/orion-bridge-token" "$BIN/orion-bridge-rotate-token"
 
 echo
 echo "Installation ORION Bridge terminée."
@@ -82,4 +111,5 @@ echo "Démarrer: orion-bridge-start"
 echo "État:     orion-bridge-status"
 echo "Jeton:    orion-bridge-token (affiche le vrai jeton généré)"
 echo "Arrêter:  orion-bridge-stop"
+echo "Révoquer/renouveler: orion-bridge-rotate-token"
 echo "Le serveur écoute uniquement sur 127.0.0.1; aucun accès LAN n'est ouvert."
