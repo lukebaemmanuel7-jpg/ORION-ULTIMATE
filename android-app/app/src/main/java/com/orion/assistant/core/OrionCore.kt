@@ -307,7 +307,7 @@ class OrionCore private constructor(context: Context) {
         }
         if (normalized.contains("combien de souvenirs") || normalized == "etat de la memoire") {
             if (!dataVault.isConfigured()) return "La mémoire portable n'est pas connectée."
-            return "ORION_DATA contient ${dataVault.searchMemoryRecords("", 50).size} souvenir(s) indexé(s) dans cet aperçu."
+            return "ORION_DATA contient ${dataVault.countMemoryRecords()} souvenir(s) valides."
         }
         return null
     }
