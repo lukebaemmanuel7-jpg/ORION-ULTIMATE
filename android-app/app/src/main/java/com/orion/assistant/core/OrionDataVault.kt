@@ -764,19 +764,7 @@ class OrionDataVault(private val context: Context) {
                 }
             }.getOrDefault(emptyList())
         }
-        val active = folder.findFile("reminders")?.listFiles().orEmpty().mapNotNull { file ->
-            runCatching {
-                if (!file.isFile || file.name?.endsWith(".json", true) != true) return@runCatching null
-                val raw = context.contentResolver.openInputStream(file.uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                    ?: return@runCatching null
-                if (raw.toByteArray(Charsets.UTF_8).size > 16 * 1024) return@runCatching null
-                val item = JSONObject(raw)
-                val id = item.optInt("id", -1)
-                val title = item.optString("title").take(180)
-                val trigger = item.optLong("trigger_at", 0L)
-                if (id > 0 && title.isNotBlank() && trigger > now) Triple(id, title, trigger) else null
-            }.getOrNull()
-        }
+        val active = readActivePortableReminders()
         val deletedIds = folder.findFile("reminder_tombstones")?.listFiles().orEmpty().mapNotNull { file ->
             file.name?.removeSuffix(".json")?.toIntOrNull()
         }.toSet()
