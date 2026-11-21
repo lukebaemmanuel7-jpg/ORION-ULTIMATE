@@ -22,6 +22,9 @@ import org.jsoup.Jsoup
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.Locale
+import java.net.InetAddress
+import java.net.URI
+import java.net.IDN
 import java.util.concurrent.TimeUnit
 
 /**
@@ -105,11 +108,9 @@ class OrionKnowledgeRepository(
         if (!vault.isConfigured()) return 0
         val candidates = results.take(8).mapNotNull { result ->
             runCatching {
-                val parsed = java.net.URI(result.url)
-                val host = parsed.host?.lowercase(Locale.ROOT).orEmpty()
-                require(parsed.scheme.equals("https", true) && host.contains(".") &&
-                    !host.endsWith(".local") && host != "localhost" &&
-                    !host.matches(Regex("\\d{1,3}(\\.\\d{1,3}){3}"))) { "URL source non publique refusée." }
+                val parsed = URI(result.url)
+                val host = parsed.host?.let { IDN.toASCII(it.trimEnd('.')).lowercase(Locale.ROOT) }.orEmpty()
+                require(isPublicHttpsUrl(parsed, host)) { "URL source non publique ou adresse réseau privée refusée." }
                 val fetchedText = runCatching {
                     val page = Jsoup.connect(result.url)
                         .userAgent("ORION-ULTIMATE/1.0 (Android; knowledge indexing)")
@@ -370,6 +371,54 @@ class OrionKnowledgeRepository(
         "txt", "md", "csv" -> "text/plain"
         "html", "htm" -> "text/html"
         else -> "application/octet-stream"
+    }
+
+    /**
+     * Filtre les URL avant téléchargement : HTTPS uniquement, port standard, pas d'identifiants,
+     * et toutes les adresses DNS doivent être publiques. Les redirections restent désactivées.
+     */
+    private fun isPublicHttpsUrl(uri: URI, host: String): Boolean {
+        if (!uri.scheme.equals("https", true) || host.length !in 4..253 ||
+            uri.rawUserInfo != null || (uri.port != -1 && uri.port != 443) ||
+            host == "localhost" || host.endsWith(".localhost") || host.endsWith(".local") ||
+            host.endsWith(".internal") || host.matches(Regex("[0-9.]+")) ||
+            host.contains(':') || host.startsWith("[") || host.endsWith("]")) return false
+        val addresses = runCatching { InetAddress.getAllByName(host) }.getOrNull() ?: return false
+        if (addresses.isEmpty()) return false
+        return addresses.all { address ->
+            val bytes = address.address
+            if (address.isAnyLocalAddress || address.isLoopbackAddress || address.isLinkLocalAddress ||
+                address.isSiteLocalAddress || address.isMulticastAddress) return@all false
+            if (bytes.size == 4) {
+                val a = bytes[0].toInt() and 0xff
+                val b = bytes[1].toInt() and 0xff
+                val c = bytes[2].toInt() and 0xff
+                when {
+                    a == 0 || a == 10 || a == 127 || a >= 224 -> false
+                    a == 100 && b in 64..127 -> false
+                    a == 169 && b == 254 -> false
+                    a == 172 && b in 16..31 -> false
+                    a == 192 && b == 168 -> false
+                    a == 192 && b == 0 && c == 0 -> false
+                    a == 192 && b == 0 && c == 2 -> false
+                    a == 198 && b in 18..19 -> false
+                    a == 198 && b == 51 && c == 100 -> false
+                    a == 203 && b == 0 && c == 113 -> false
+                    else -> true
+                }
+            } else {
+                // IPv6 global unicast uniquement; bloque ULA, multicast, documentation et mapped.
+                val first = bytes[0].toInt() and 0xff
+                val second = bytes[1].toInt() and 0xff
+                val isGlobalUnicast = (first and 0xE0) == 0x20
+                val isUniqueLocal = (first and 0xFE) == 0xFC
+                val isDocumentation = first == 0x20 && second == 0x01 &&
+                    (bytes[2].toInt() and 0xff) == 0x0D && (bytes[3].toInt() and 0xff) == 0xB8
+                val isIpv4Mapped = bytes.take(10).all { it.toInt() == 0 } &&
+                    bytes[10].toInt() == -1 && bytes[11].toInt() == -1
+                isGlobalUnicast && !isUniqueLocal && !isDocumentation && !isIpv4Mapped
+            }
+        }
     }
 
     private fun hostOf(url: String): String = runCatching { Uri.parse(url).host.orEmpty().lowercase(Locale.ROOT) }.getOrDefault("")
