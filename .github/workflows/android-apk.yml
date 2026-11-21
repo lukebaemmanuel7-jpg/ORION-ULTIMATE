@@ -90,6 +90,9 @@ jobs:
             echo "L'APK identique est déjà présent sur la branche."
           else
             git commit -m "Ajouter APK ORION ULTIMATE 0.8.4-dev"
+            # Réconcilie les commits arrivés pendant la compilation (ex. PR/doc).
+            git fetch origin "${TARGET_BRANCH}"
+            git rebase "origin/${TARGET_BRANCH}"
             git push origin "HEAD:${TARGET_BRANCH}"
           fi
           echo "APK conservé dans recovered-apk/ sur la branche privée."
