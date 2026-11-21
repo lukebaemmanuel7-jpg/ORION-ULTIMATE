@@ -30,6 +30,7 @@ class VoiceService : Service() {
     private var restarting = false
     private var retryCount = 0
     private var serviceRunning = false
+    private var usingOnDeviceRecognition = false
     private var tts: android.speech.tts.TextToSpeech? = null
     private var ttsReady = false
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -41,7 +42,11 @@ class VoiceService : Service() {
         orionCore = OrionCore.get(applicationContext)
         tts = android.speech.tts.TextToSpeech(this) { result ->
             ttsReady = result == android.speech.tts.TextToSpeech.SUCCESS
-            if (ttsReady) tts?.language = Locale.FRENCH
+            if (ttsReady) {
+                tts?.language = Locale.FRENCH
+                tts?.setSpeechRate(0.94f)
+                tts?.setPitch(0.92f)
+            }
         }
     }
 
@@ -55,16 +60,12 @@ class VoiceService : Service() {
                 startForeground(NOTIFICATION_ID, notification("Initialisation du microphone…"))
                 serviceRunning = true
                 active = false
-                if (Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
-                    updateNotification("Reconnaissance française hors ligne indisponible. Installe le pack vocal français Android.")
-                    mainHandler.postDelayed({
-                        stopRecognition()
-                        stopForeground(STOP_FOREGROUND_REMOVE)
-                        stopSelf()
-                    }, 5000L)
-                    return START_NOT_STICKY
-                }
-                updateNotification("Veille — dites « ORION, réveille-toi » pour activer")
+                usingOnDeviceRecognition = Build.VERSION.SDK_INT >= 31 &&
+                    SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
+                updateNotification(
+                    if (usingOnDeviceRecognition) "Veille vocale hors ligne — dites « ORION, réveille-toi »"
+                    else "Veille vocale via le service Android installé — dites « ORION, réveille-toi »"
+                )
                 startRecognition()
             }
             ACTION_SLEEP -> { active = false; updateNotification("Veille — dites « ORION, réveille-toi » pour activer") }
@@ -101,9 +102,18 @@ class VoiceService : Service() {
 
     private fun startRecognition() {
         if (listening || restarting) return
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) { updateNotification("Reconnaissance vocale indisponible"); return }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            updateNotification("Aucun service de reconnaissance vocale installé.")
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return
+        }
         try {
-            recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            recognizer = if (usingOnDeviceRecognition && Build.VERSION.SDK_INT >= 31) {
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            } else {
+                SpeechRecognizer.createSpeechRecognizer(this)
+            }
             recognizer?.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: android.os.Bundle?) { listening = true; retryCount = 0 }
                 override fun onBeginningOfSpeech() {}
@@ -114,7 +124,10 @@ class VoiceService : Service() {
                     listening = false
                     if (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
                         error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE) {
-                        updateNotification("Reconnaissance française hors ligne indisponible sur cet appareil")
+                        updateNotification(
+                            if (usingOnDeviceRecognition) "Pack français hors ligne indisponible; installe-le dans les services vocaux Android."
+                            else "Le service vocal Android ne prend pas en charge le français."
+                        )
                         stopRecognition()
                         stopForeground(STOP_FOREGROUND_REMOVE)
                         stopSelf()
