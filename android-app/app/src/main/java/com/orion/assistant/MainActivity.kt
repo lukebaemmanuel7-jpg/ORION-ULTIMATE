@@ -223,8 +223,14 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                         if (!core.dataVault.isConfigured()) {
                             "Modèle GGUF importé pour le moteur local. Connecte ORION_DATA pour en conserver une copie portable."
                         } else {
-                            val vaultCopy = core.copyActiveModelToVault()
-                            "Modèle GGUF importé et copie durable vérifiée dans ORION_DATA/models : $vaultCopy."
+                            runCatching { core.copyActiveModelToVault() }.fold(
+                                onSuccess = { vaultCopy ->
+                                    "Modèle GGUF importé et copie durable vérifiée dans ORION_DATA/models : $vaultCopy."
+                                },
+                                onFailure = { error ->
+                                    "Modèle GGUF importé localement, mais sa copie durable dans ORION_DATA a échoué : ${error.message ?: "erreur d'accès"}. Réessaie depuis Intelligence."
+                                }
+                            )
                         }
                     }
                 }.getOrElse { "Import impossible : ${it.message}" }
