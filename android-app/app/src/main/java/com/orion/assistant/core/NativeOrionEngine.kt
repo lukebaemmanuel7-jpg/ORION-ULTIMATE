@@ -29,6 +29,30 @@ class NativeOrionEngine(context: Context) {
 
     fun clearMemoryAfterConfirmation(): Int = memory.clearAll()
 
+    /** Indique si la demande relève d'une fonction conversationnelle simple, traitable sans GGUF. */
+    fun canHandleLocally(input: String): Boolean {
+        val text = normalize(input)
+        if (text.isBlank()) return true
+        val exact = setOf(
+            "bonjour", "bonjour orion", "salut", "salut orion", "bonsoir", "bonsoir orion",
+            "coucou", "coucou orion", "merci", "merci orion", "au revoir", "a bientot",
+            "ca va", "ca va orion", "comment vas tu", "comment vas tu orion",
+            "qui es tu", "presente toi", "orion", "aide", "que peux tu faire",
+            "quelle heure", "donne l heure", "il est quelle heure", "heure actuelle", "heure",
+            "quelle date", "date", "quel jour sommes nous", "etat du systeme",
+            "informations du telephone", "diagnostic", "ma memoire", "etat de la memoire",
+            "combien de souvenirs", "qu est ce que tu sais de moi",
+            "que sais tu de moi", "qu est ce que tu te rappelles"
+        )
+        if (text in exact) return true
+        return listOf(
+            "souviens toi que", "retiens que", "memorise que", "n oublie pas que",
+            "oublie ", "supprime de ma memoire", "efface de ma memoire",
+            "efface toute ma memoire", "supprime tous mes souvenirs",
+            "qu est ce que tu sais de", "que sais tu de", "retrouve dans ma memoire"
+        ).any { text.startsWith(it) }
+    }
+
     fun respond(input: String): String {
         val raw = input.trim().take(4000)
         if (raw.isBlank()) return "Je n'ai pas reçu de demande."
@@ -79,8 +103,12 @@ class NativeOrionEngine(context: Context) {
             return "Je suis ORION, ton assistant local Android. Ma mémoire locale et mes commandes de base fonctionnent dans cette application, sans Python, Termux ni serveur local externe. Le moteur génératif GGUF doit être compilé et un modèle doit être chargé pour activer la conversation avancée."
         if (text.contains("etat du systeme") || text.contains("informations du telephone") || text.contains("diagnostic"))
             return "Appareil : ${Build.MANUFACTURER} ${Build.MODEL}\nAndroid : ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})\nArchitecture : ${Build.SUPPORTED_ABIS.firstOrNull() ?: "inconnue"}\nMoteur : ORION Kotlin natif."
-        if (text in listOf("bonjour", "salut", "bonsoir", "salut orion", "bonjour orion"))
-            return "Bonjour. ORION est opérationnel en mode local de base. Que souhaites-tu faire ?"
+        if (text in listOf("bonjour", "bonjour orion", "salut", "salut orion", "bonsoir", "bonsoir orion", "coucou", "coucou orion"))
+            return "Bonjour ! ORION est opérationnel. Je suis prêt à t’aider. Que souhaites-tu faire ?"
+        if (text in listOf("merci", "merci orion")) return "Avec plaisir. Je reste disponible pour t’aider."
+        if (text in listOf("au revoir", "a bientot")) return "À bientôt. ORION reste à ta disposition."
+        if (text in listOf("ca va", "ca va orion", "comment vas tu", "comment vas tu orion"))
+            return "Je fonctionne correctement. Merci ! Que puis-je faire pour toi ?"
         if (text.contains("aide") || text.contains("que peux tu faire"))
             return "Je peux répondre aux salutations, donner l'heure et la date, diagnostiquer le téléphone, enregistrer et retrouver des souvenirs, et supprimer des souvenirs ciblés. Le modèle IA avancé, la vision et le contrôle réel des appareils restent à intégrer."
 
