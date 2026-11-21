@@ -35,7 +35,8 @@ jobs:
           gradle-version: "8.9"
       - name: Build debug APK
         run: gradle --no-daemon --stacktrace :android-app:app:assembleDebug
-      - name: Run unit tests\n        run: gradle --no-daemon --stacktrace :android-app:app:testDebugUnitTest\n      - name: Upload debug APK
+      - name: Run unit tests
+        run: gradle --no-daemon --stacktrace :android-app:app:testDebugUnitTest
         uses: actions/upload-artifact@v4
         with:
           name: ORION-ULTIMATE-data-vault-debug
