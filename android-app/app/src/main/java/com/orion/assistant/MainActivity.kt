@@ -1046,6 +1046,7 @@ private fun MemoryScreen(core:OrionCore, theme:OrionTheme, content:String, refre
             })
         }
         Text("Commande : « Souviens-toi que… ». Les souvenirs personnels sont conservés dans ORION_DATA. Les identifiants, codes, données de paiement, données médicales et identifiants personnels sensibles sont refusés.", color=Color.LightGray, fontSize=11.sp)
+        Text("Attention : ORION_DATA se trouve dans le stockage partagé. Ses fichiers JSON ne sont pas chiffrés individuellement; ne conserve aucun secret et choisis un dossier privé. Les sauvegardes exportées peuvent, elles, être chiffrées.", color=Color(0xFFFFC46B), fontSize=10.sp)
         Button(onClick=refresh, modifier=Modifier.fillMaxWidth()) { Text("ACTUALISER LA MÉMOIRE") }
         Text(content.ifBlank { "Connecte ORION_DATA pour consulter les souvenirs portables." }, color=Color.White, fontSize=12.sp)
         OutlinedButton(onClick={ confirmClear = true }, modifier=Modifier.fillMaxWidth()) { Text("EFFACER LA MÉMOIRE") }
