@@ -317,6 +317,15 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                                 busy = false
                             }
                         },
+                        {
+                            busy = true
+                            scope.launch {
+                                val result = runCatching { withContext(Dispatchers.IO) { core.restorePortableReminders() } }
+                                notice = result.getOrElse { "Restauration des rappels impossible : ${it.message}" }
+                                reminders = ReminderScheduler(context).pending()
+                                busy = false
+                            }
+                        },
                         { title, category, content ->
                             scope.launch {
                                 val result = runCatching { withContext(Dispatchers.IO) { core.dataVault.saveKnowledge(title, category, content) } }
@@ -941,6 +950,7 @@ private fun VaultScreen(
     importBackup: (String) -> Unit,
     migrateLegacy: () -> Unit,
     copyModel: () -> Unit,
+    restoreReminders: () -> Unit,
     save: (String, String, String) -> Unit
 ) {
     var title by remember { mutableStateOf("") }
@@ -980,6 +990,10 @@ private fun VaultScreen(
                 Text("COPIER LE MODÈLE GGUF ACTIF VERS ORION_DATA")
             }
             Text("Les modèles GGUF volumineux sont conservés séparément et exclus du ZIP de sauvegarde. Pour changer de téléphone, copie le dossier ORION_DATA/models avec le gestionnaire de fichiers, puis importe le fichier GGUF depuis ORION.", color = Color.LightGray, fontSize = 11.sp)
+            OutlinedButton(onClick = restoreReminders, modifier = Modifier.fillMaxWidth()) {
+                Text("RESTAURER LES RAPPELS DEPUIS ORION_DATA")
+            }
+            Text("Après avoir restauré une sauvegarde sur un nouveau téléphone, utilise ce bouton pour réactiver les rappels encore à venir. Les identifiants existants ne sont pas remplacés.", color = Color.LightGray, fontSize = 11.sp)
             HorizontalDivider()
             Text("ENREGISTRER UNE CONNAISSANCE", color = theme.accent, fontWeight = FontWeight.Bold)
             OutlinedTextField(title, { title = it }, label = { Text("Titre") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
