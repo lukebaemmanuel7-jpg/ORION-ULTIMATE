@@ -72,7 +72,9 @@ class OrionCore private constructor(context: Context) {
                     append("Utilise les souvenirs et documents uniquement s'ils sont pertinents; n'invente aucune source.\n")
                     append("SOUVENIRS LOCAUX:\n").append(memories).append("\n")
                     append("DOCUMENTS LOCAUX:\n").append(documentContext).append("\n")
-                    append("CONVERSATION RÉCENTE:\n").append(recent).append("\nORION:")
+                    append("CONNAISSANCES ORION_DATA:\n")
+                    append(vaultMatches.joinToString("\n\n") { "SOUVENIR ${it.title} [${it.category}]:\n${it.content}" }.take(1800))
+                    append("\nCONVERSATION RÉCENTE:\n").append(recent).append("\nORION:")
                 }.take(4200)
                 runCatching { llama.generate(prompt, 128) }.getOrNull()
             } else null
@@ -82,6 +84,9 @@ class OrionCore private constructor(context: Context) {
             } else if (documentMatches.isNotEmpty() && isDocumentQuestion(clean)) {
                 "Voici les passages trouvés dans tes documents locaux :\n" +
                     documentMatches.joinToString("\n\n") { "${it.first.name} :\n${it.second}" }
+            } else if (vaultMatches.isNotEmpty()) {
+                "J'ai retrouvé ces connaissances dans ORION_DATA :\n" +
+                    vaultMatches.joinToString("\n\n") { "${it.title} :\n${it.content.take(900)}" }
             } else {
                 memory.respond(clean)
             }
