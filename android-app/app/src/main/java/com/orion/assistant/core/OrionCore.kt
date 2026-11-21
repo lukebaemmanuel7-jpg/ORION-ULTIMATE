@@ -73,6 +73,7 @@ class OrionCore private constructor(context: Context) {
         if (clean.isBlank()) return@withLock "Je n'ai pas reçu de demande."
 
         memory.saveConversationEntry("MOI: $clean")
+        rememberRelevantKnowledge(clean)
         val isClockQuery = isTimeOrDateQuestion(clean)
         val isLocalQuestion = memory.canHandleLocally(clean)
         // Les demandes simples sont traitées localement : aucun chargement GGUF ni recherche coûteuse.
@@ -136,6 +137,67 @@ class OrionCore private constructor(context: Context) {
         }
         memory.saveConversationEntry("ORION: $response")
         response
+    }
+
+    /**
+     * Mémorisation automatique des connaissances factuelles apportées par l'utilisateur.
+     * Les questions, commandes, secrets et données personnelles ne sont jamais ingérés.
+     * ORION_DATA est la destination principale; la mémoire locale chiffrée sert de secours
+     * tant que le dossier portable n'a pas encore été connecté.
+     */
+    private fun rememberRelevantKnowledge(raw: String) {
+        val value = raw.trim().replace(Regex("\\s+"), " ").take(1800)
+        if (value.length < 45 || value.contains("?") || value.contains("？")) return
+        val normalized = Normalizer.normalize(value.lowercase(Locale.FRENCH), Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+        val blocked = listOf(
+            "bonjour", "bonsoir", "merci", "salut", "au revoir", "quelle heure",
+            "quelle date", "explique-moi", "explique moi", "qu'est-ce que", "qu est ce que",
+            "c'est quoi", "c est quoi", "comment", "pourquoi", "retiens", "souviens-toi",
+            "oublie", "mot de passe", "password", "code pin", "code puk", "otp",
+            "carte bancaire", "numero de carte", "cvv", "cle privee", "phrase de recuperation",
+            "adresse exacte", "numero de telephone", "date de naissance", "diagnostic medical",
+            "dossier medical", "medicament", "traitement medical", "localisation exacte"
+        )
+        if (blocked.any { normalized.contains(it) }) return
+
+        // Les confidences/profils personnels restent soumises à la commande explicite de mémorisation.
+        val personal = listOf(
+            "je suis", "je vis", "j'habite", "j habite", "mon adresse", "mon numero",
+            "ma famille", "ma sante", "mon diagnostic", "mon mot de passe",
+            "je prefere", "j'aime", "je n'aime", "mon anniversaire"
+        )
+        if (personal.any { normalized.contains(it) }) return
+
+        val looksFactual = listOf(
+            " est ", " sont ", " désigne ", " designe ", " correspond ", " comprend ",
+            " permet ", " utilise ", " fonctionne ", " se compose ", " signifie ",
+            " a pour ", " consiste ", " comporte ", " produit ", " transforme ",
+            "la ", "le ", "les ", "un ", "une "
+        ).any { normalized.contains(it) }
+        if (!looksFactual) return
+
+        val category = when {
+            listOf("telecommunication", "reseau", "antenne", "fibre", "radio", "signal").any { normalized.contains(it) } -> "telecommunications"
+            listOf("electronique", "transistor", "circuit", "tension", "courant", "resistance").any { normalized.contains(it) } -> "electronique"
+            listOf("informatique", "ordinateur", "logiciel", "algorithme", "processeur", "donnee").any { normalized.contains(it) } -> "informatique"
+            listOf("physique", "chimie", "biologie", "mathematique").any { normalized.contains(it) } -> "sciences"
+            else -> "connaissances_generales"
+        }
+        runCatching {
+            val existing = dataVault.searchKnowledge(value.take(100), 5)
+            val duplicate = existing.any { it.content.equals(value, ignoreCase = true) }
+            if (!duplicate && dataVault.isConfigured()) {
+                dataVault.saveKnowledge(
+                    title = value.take(100).let { if (it.length == value.length) it else "$it…" },
+                    category = category,
+                    content = value,
+                    source = "conversation ORION"
+                )
+            } else if (!duplicate) {
+                memory.remember(value, "auto_knowledge")
+            }
+        }
     }
 
     private fun isTimeOrDateQuestion(text: String): Boolean {
