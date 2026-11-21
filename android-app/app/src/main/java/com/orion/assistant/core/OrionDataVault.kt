@@ -76,9 +76,9 @@ class OrionDataVault(private val context: Context) {
         return try {
             if (!DIRECTORIES.all { name -> childDirectory(root, name) != null }) return false
             val system = root.findFile("system")?.takeIf { it.isDirectory } ?: return false
-            val schemaFile = system.findFile("schema.json") ?: system.createFile("application/json", "schema.json")
-                ?: return false
-            if (schemaFile.length() == 0L) {
+            val existingSchema = system.findFile("schema.json")
+            val schemaFile = existingSchema ?: system.createFile("application/json", "schema.json") ?: return false
+            if (existingSchema == null) {
                 val versionName = runCatching {
                     context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "unknown"
                 }.getOrDefault("unknown")
@@ -96,7 +96,7 @@ class OrionDataVault(private val context: Context) {
                 val raw = context.contentResolver.openInputStream(schemaFile.uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                     ?: return false
                 val version = JSONObject(raw).optInt("schema_version", -1)
-                if (version !in 1..1) return false
+                if (version != 1) return false
             }
             true
         } catch (_: Exception) {
