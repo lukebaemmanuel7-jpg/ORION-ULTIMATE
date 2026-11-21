@@ -20,6 +20,8 @@ class ReminderScheduler(private val context: Context) {
     private fun scheduleAt(id: Int, title: String, triggerAt: Long, persist: Boolean) {
         require(id > 0 && title.isNotBlank()) { "Identifiant ou titre de rappel invalide." }
         val safeTitle = title.replace("|", " ").take(180)
+        // Si le coffre est connecté, l'écriture portable doit réussir avant d'activer l'alarme.
+        if (persist && vault.isConfigured()) vault.savePortableReminder(id, safeTitle, triggerAt)
         val intent = Intent(context, ReminderReceiver::class.java).apply {
             putExtra(ReminderReceiver.EXTRA_TITLE, safeTitle)
             putExtra(ReminderReceiver.EXTRA_ID, id)
@@ -35,7 +37,6 @@ class ReminderScheduler(private val context: Context) {
             entries.removeAll { it.substringBefore('|') == id.toString() }
             entries.add("$id|$safeTitle|$triggerAt")
             prefs.edit().putStringSet(KEY_ENTRIES, entries).apply()
-            if (vault.isConfigured()) runCatching { vault.savePortableReminder(id, safeTitle, triggerAt) }
         }
     }
 
