@@ -35,13 +35,15 @@ class TermuxBridgeClient(context: Context) {
     @Synchronized
     fun disconnect(): Boolean {
         val token = prefs.getString(TOKEN, null) ?: return true
-        return try {
+        val remotelyRevoked = try {
             request("POST", "/v1/pairing/revoke", JSONObject().put("confirm", true), auth = true)
-            prefs.edit().remove(TOKEN).commit()
+            true
         } catch (_: Exception) {
-            // Ne pas prétendre à une révocation distante si le serveur est inaccessible.
             false
         }
+        // La session locale est toujours supprimée; le booléen indique la révocation distante réelle.
+        val locallyDisconnected = prefs.edit().remove(TOKEN).commit()
+        return locallyDisconnected && remotelyRevoked
     }
 
     fun health(): JSONObject = request("GET", "/v1/health", null, false)
