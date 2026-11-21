@@ -94,6 +94,12 @@ class LocalMemoryStore(context: Context) : SQLiteOpenHelper(context.applicationC
 
     fun latest(limit: Int = 10): List<String> = readAll(limit.coerceIn(1, 50), includeConversation = false)
 
+    /** Instantané en clair destiné uniquement à une exportation explicite vers ORION_DATA. */
+    fun portableMemories(limit: Int = 5000): List<String> = readAll(limit.coerceIn(1, 5000), includeConversation = false)
+
+    /** Historique déchiffré destiné à la migration non destructive vers ORION_DATA. */
+    fun portableConversations(limit: Int = 5000): List<String> = conversationHistory(limit.coerceIn(1, 5000))
+
     /** Historique de chat chiffré avec la même protection AES-GCM que les souvenirs. */
     fun saveConversationEntry(entry: String): Long = remember(entry, "conversation")
 
