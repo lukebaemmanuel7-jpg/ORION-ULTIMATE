@@ -821,7 +821,7 @@ private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBus
                                 }
                                 core.memory.saveConversationEntry("ORION: $reply")
                                 core.archiveConversationRecord("assistant", reply)
-                                if (savedSources > 0) "$reply\\n\\n[$savedSources source(s) pertinente(s) conservée(s) dans ORION_DATA.]" else reply
+                                if (savedSources > 0) "$reply\n\n[$savedSources source(s) pertinente(s) conservée(s) dans ORION_DATA.]" else reply
                             } else {
                                 core.respond(prompt)
                             }
