@@ -2,7 +2,7 @@
 """ORION Bridge: API locale allowlist, sans shell arbitraire ni accès hors ORION_DATA."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-import hashlib, json, os, secrets, threading, time
+import hashlib, json, os, secrets, threading, time, tempfile
 
 HOST = "127.0.0.1"
 PORT = 8765
@@ -86,7 +86,10 @@ class Handler(BaseHTTPRequestHandler):
                 root = safe_dir("knowledge")
                 for file in list(root.rglob("*.json"))[:5000]:
                     try:
-                        item = json.loads(file.read_text(encoding="utf-8"))
+                        resolved = file.resolve(strict=True)
+                        if root not in resolved.parents or not resolved.is_file() or file.is_symlink():
+                            continue
+                        item = json.loads(resolved.read_text(encoding="utf-8"))
                         content = str(item.get("content", ""))
                         title = str(item.get("title", ""))
                         if query in (title + " " + content).lower():
@@ -113,9 +116,19 @@ class Handler(BaseHTTPRequestHandler):
                            "origin": "termux-bridge"}
                 with LOCK:
                     if not target.exists():
-                        tmp = target.with_suffix(".tmp")
-                        tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-                        os.replace(tmp, target)
+                        # Fichier temporaire unique créé exclusivement dans le dossier autorisé.
+                        fd, tmp_name = tempfile.mkstemp(prefix=".orion-", suffix=".tmp", dir=str(folder))
+                        try:
+                            with os.fdopen(fd, "w", encoding="utf-8") as tmp:
+                                tmp.write(json.dumps(payload, ensure_ascii=False))
+                                tmp.flush()
+                                os.fsync(tmp.fileno())
+                            os.replace(tmp_name, target)
+                        finally:
+                            try:
+                                os.unlink(tmp_name)
+                            except FileNotFoundError:
+                                pass
                 return send_json(self, 200, {"saved": True, "id": digest})
             if self.path == "/v1/tasks/execute":
                 task_id = str(data.get("task_id", ""))
@@ -146,11 +159,20 @@ class Handler(BaseHTTPRequestHandler):
                             continue
                     payload = {"schema_version": 1, "generated_at": int(time.time() * 1000),
                                "entries": rows}
-                    tmp_index = index_root / "knowledge-index.json.tmp"
                     final_index = index_root / "knowledge-index.json"
-                    with LOCK:
-                        tmp_index.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-                        os.replace(tmp_index, final_index)
+                    fd, tmp_index = tempfile.mkstemp(prefix=".orion-index-", suffix=".tmp", dir=str(index_root))
+                    try:
+                        with os.fdopen(fd, "w", encoding="utf-8") as output:
+                            output.write(json.dumps(payload, ensure_ascii=False))
+                            output.flush()
+                            os.fsync(output.fileno())
+                        with LOCK:
+                            os.replace(tmp_index, final_index)
+                    finally:
+                        try:
+                            os.unlink(tmp_index)
+                        except FileNotFoundError:
+                            pass
                     task_result["files_seen"] = len(rows)
                     task_result["index_file"] = "indexes/termux/knowledge-index.json"
                 TASKS[task_id] = task_result
