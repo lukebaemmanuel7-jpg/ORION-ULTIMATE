@@ -1,81 +1,47 @@
 workflows:
-orion-android:
-name: ORION ULTIMATE APK
-max_build_duration: 120
-instance_type: mac_mini_m2
+  orion-android:
+    name: ORION ULTIMATE APK
+    max_build_duration: 120
+    instance_type: mac_mini_m2
 
-scripts:
-  - name: Vérifier le projet
-    script: |
-      set -e
-      echo "Verification du projet ORION"
-      pwd
-      ls -la
-      test -f settings.gradle.kts
-      test -f android-app/app/build.gradle.kts
-      test -f android-app/app/src/main/cpp/CMakeLists.txt
+    scripts:
+      - name: Vérifier le projet
+        script: |
+          set -euo pipefail
+          test -f settings.gradle.kts
+          test -f android-app/app/build.gradle.kts
+          test -f android-app/app/src/main/cpp/CMakeLists.txt
 
-  - name: Configurer Android SDK
-    script: |
-      set -e
+      - name: Configurer Android SDK
+        script: |
+          set -euo pipefail
+          export ANDROID_HOME="${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}"
+          export ANDROID_SDK_ROOT="$ANDROID_HOME"
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort | tail -n 1)"
+          test -x "$SDKMANAGER"
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install \
+            "platforms;android-35" "build-tools;35.0.0" \
+            "ndk;27.0.12077973" "cmake;3.22.1"
 
-      export ANDROID_HOME="/usr/local/share/android-sdk"
-      export ANDROID_SDK_ROOT="$ANDROID_HOME"
+      - name: Installer Gradle
+        script: |
+          set -euo pipefail
+          if ! command -v gradle >/dev/null 2>&1; then brew install gradle; fi
+          gradle --version
 
-      SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+      - name: Compiler ORION
+        script: |
+          set -euo pipefail
+          gradle --no-daemon --stacktrace :android-app:app:assembleDebug
 
-      if [ ! -x "$SDKMANAGER" ]; then
-        echo "ERREUR : sdkmanager introuvable"
-        find "$ANDROID_HOME/cmdline-tools" -name sdkmanager
-        exit 1
-      fi
+      - name: Vérifier APK
+        script: |
+          set -euo pipefail
+          APK="android-app/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          ls -lh "$APK"
 
-      echo "sdk.dir=$ANDROID_HOME" > local.properties
-
-      yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses
-
-      "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install \
-        "platforms;android-35" \
-        "build-tools;35.0.0" \
-        "ndk;27.0.12077973" \
-        "cmake;3.22.1"
-
-  - name: Installer Gradle
-    script: |
-      set -e
-      if ! command -v gradle >/dev/null 2>&1; then
-        brew install gradle
-      fi
-      gradle --version
-
-  - name: Télécharger llama.cpp
-    script: |
-      set -e
-
-      LLAMA_DIR="android-app/app/src/main/cpp/llama.cpp"
-
-      if [ ! -d "$LLAMA_DIR" ]; then
-        git clone --depth 1 \
-          https://github.com/ggml-org/llama.cpp.git \
-          "$LLAMA_DIR"
-      else
-        echo "llama.cpp est deja present"
-      fi
-
-      test -f "$LLAMA_DIR/CMakeLists.txt"
-
-  - name: Compiler ORION
-    script: |
-      set -e
-      gradle :android-app:app:assembleDebug
-
-  - name: Vérifier APK
-    script: |
-      set -e
-      APK="android-app/app/build/outputs/apk/debug/app-debug.apk"
-      test -f "$APK"
-      ls -lh "$APK"
-      echo "APK ORION generee avec succes"
-
-artifacts:
-  - android-app/app/build/outputs/apk/debug/*.apk
+    artifacts:
+      - android-app/app/build/outputs/apk/debug/*.apk
