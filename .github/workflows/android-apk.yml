@@ -1,5 +1,6 @@
 name: Construire ORION APK
 # Build ORION — export APK 0.8.3-dev avec récupération via branche privée
+# Relance demandée le 2026-11-21 : compilation + sauvegarde APK sur cette branche.
 
 on:
   workflow_dispatch:
