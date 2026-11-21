@@ -111,7 +111,10 @@ class OrionDataVault(private val context: Context) {
     fun readUiPreferences(): UiPreferences? {
         val root = rootOrNull() ?: return null
         val folder = root.findFile("system") ?: return null
-        val file = folder.listFiles().filter { it.isFile && it.name?.startsWith("ui_preferences_") == true && it.name.endsWith(".json", true) }
+        val file = folder.listFiles().filter { candidate ->
+            val name = candidate.name ?: return@filter false
+            candidate.isFile && name.startsWith("ui_preferences_") && name.endsWith(".json", true)
+        }
             .maxByOrNull { it.lastModified() } ?: return null
         return runCatching {
             val raw = context.contentResolver.openInputStream(file.uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
@@ -404,7 +407,10 @@ class OrionDataVault(private val context: Context) {
         val root = rootOrNull() ?: return emptyList()
         val folder = root.findFile("tasks") ?: return emptyList()
         val now = System.currentTimeMillis()
-        return folder.listFiles().filter { it.isFile && it.name?.startsWith("legacy_reminders_") == true && it.name.endsWith(".json", true) }
+        return folder.listFiles().filter { candidate ->
+            val name = candidate.name ?: return@filter false
+            candidate.isFile && name.startsWith("legacy_reminders_") && name.endsWith(".json", true)
+        }
             .flatMap { file ->
                 runCatching {
                     val raw = context.contentResolver.openInputStream(file.uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
@@ -432,7 +438,10 @@ class OrionDataVault(private val context: Context) {
         var bytesRead = 0L
         listOf("memory", "conversations", "documents", "tasks").forEach { folderName ->
             val folder = root.findFile(folderName) ?: return@forEach
-            folder.listFiles().filter { it.isFile && it.name?.startsWith("legacy_") == true && it.name.endsWith(".json", true) }
+            folder.listFiles().filter { candidate ->
+                val name = candidate.name ?: return@filter false
+                candidate.isFile && name.startsWith("legacy_") && name.endsWith(".json", true)
+            }
                 .sortedByDescending { it.lastModified() }.forEach { file ->
                     if (found.size >= maxResults.coerceIn(1, 20)) return found
                     val size = file.length()
