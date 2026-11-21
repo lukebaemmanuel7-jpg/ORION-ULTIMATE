@@ -1,4 +1,4 @@
-package com.openjarvis.accessibility
+package com.orion.assistant.core
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
