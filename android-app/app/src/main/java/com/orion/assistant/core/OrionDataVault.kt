@@ -80,6 +80,52 @@ class OrionDataVault(private val context: Context) {
         }
     }
 
+    data class UiPreferences(val theme: String, val visibleModules: Set<String>)
+
+    /** Sauvegarde les préférences d'interface exportables, sans données système sensibles. */
+    @Synchronized
+    @Throws(IOException::class)
+    fun saveUiPreferences(theme: String, visibleModules: Set<String>): String {
+        val root = rootOrNull() ?: throw IOException("Dossier ORION_DATA non configuré.")
+        val folder = childDirectory(root, "system") ?: throw IOException("Dossier system inaccessible.")
+        val safeTheme = theme.uppercase().take(40).ifBlank { "JARVIS" }
+        val modules = org.json.JSONArray()
+        visibleModules.filter { it.matches(Regex("[A-Z_]{1,40}")) }.sorted().forEach { modules.put(it) }
+        val payload = JSONObject().put("schema_version", 1).put("theme", safeTheme)
+            .put("visible_modules", modules).put("saved_at", System.currentTimeMillis())
+            .toString().toByteArray(Charsets.UTF_8)
+        val name = "ui_preferences_${System.currentTimeMillis()}.json"
+        val file = folder.createFile("application/json", name) ?: throw IOException("Création des préférences impossible.")
+        try {
+            val output = context.contentResolver.openOutputStream(file.uri, "w") ?: throw IOException("Écriture des préférences impossible.")
+            output.use { it.write(payload); it.flush() }
+        } catch (e: Exception) {
+            file.delete()
+            throw IOException("Sauvegarde des préférences interrompue.", e)
+        }
+        return name
+    }
+
+    /** Récupère le dernier jeu de préférences exporté. */
+    @Synchronized
+    fun readUiPreferences(): UiPreferences? {
+        val root = rootOrNull() ?: return null
+        val folder = root.findFile("system") ?: return null
+        val file = folder.listFiles().filter { it.isFile && it.name?.startsWith("ui_preferences_") == true && it.name.endsWith(".json", true) }
+            .maxByOrNull { it.lastModified() } ?: return null
+        return runCatching {
+            val raw = context.contentResolver.openInputStream(file.uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                ?: return@runCatching null
+            if (raw.toByteArray(Charsets.UTF_8).size > 256 * 1024) return@runCatching null
+            val obj = JSONObject(raw)
+            val modules = obj.optJSONArray("visible_modules") ?: org.json.JSONArray()
+            UiPreferences(
+                obj.optString("theme", "JARVIS").take(40),
+                (0 until modules.length()).mapNotNull { modules.optString(it).takeIf { value -> value.matches(Regex("[A-Z_]{1,40}")) } }.toSet()
+            )
+        }.getOrNull()
+    }
+
     data class DictionaryEntry(val word: String, val definition: String, val language: String, val createdAt: Long)
 
     /** Enregistre un élément de dictionnaire portable dans ORION_DATA/dictionaries. */
