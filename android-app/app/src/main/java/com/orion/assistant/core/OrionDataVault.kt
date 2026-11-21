@@ -452,16 +452,16 @@ class OrionDataVault(private val context: Context) {
         if (terms.isEmpty()) return emptyList()
         val found = mutableListOf<String>()
         var bytesRead = 0L
-        listOf("memory", "conversations", "documents", "tasks").forEach { folderName ->
-            val folder = root.findFile(folderName) ?: return@forEach
+        listOf("memory", "conversations", "documents", "tasks").forEach folderLoop@ { folderName ->
+            val folder = root.findFile(folderName) ?: return@folderLoop
             folder.listFiles().filter { candidate ->
                 val name = candidate.name ?: return@filter false
                 candidate.isFile && name.startsWith("legacy_") && name.endsWith(".json", true)
             }
-                .sortedByDescending { it.lastModified() }.forEach { file ->
+                .sortedByDescending { it.lastModified() }.forEach fileLoop@ { file ->
                     if (found.size >= maxResults.coerceIn(1, 20)) return found
                     val size = file.length()
-                    if (size <= 0 || size > 20L * 1024 * 1024 || bytesRead + size > 32L * 1024 * 1024) return@forEach
+                    if (size <= 0 || size > 20L * 1024 * 1024 || bytesRead + size > 32L * 1024 * 1024) return@fileLoop
                     runCatching {
                         val raw = context.contentResolver.openInputStream(file.uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                             ?: return@runCatching
