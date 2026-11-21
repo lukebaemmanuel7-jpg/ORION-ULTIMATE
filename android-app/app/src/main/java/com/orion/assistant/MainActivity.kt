@@ -67,7 +67,7 @@ private val themes = listOf(
 )
 private enum class Page(val label: String) {
     HOME("ACCUEIL"), CHAT("CONVERSATION"), INTELLIGENCE("INTELLIGENCE"),
-    DOCUMENTS("DOCUMENTS"), WEB("RECHERCHE WEB"), MEMORY("MÉMOIRE"), TASKS("RAPPELS"),
+    DOCUMENTS("DOCUMENTS"), WEB("RECHERCHE WEB"), MEMORY("MÉMOIRE"), VAULT("BIBLIOTHÈQUE ORION_DATA"), TASKS("RAPPELS"),
     COMMUNICATIONS("COMMUNICATIONS"), TRANSLATOR("TRADUCTEUR EN/FR"), EDITOR("ÉDITEUR"), SETTINGS("RÉGLAGES")
 }
 
@@ -96,6 +96,8 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
     var webResults by remember { mutableStateOf<List<WebSearchClient.Result>>(emptyList()) }
     var webQuery by remember { mutableStateOf("") }
     var webError by remember { mutableStateOf("") }
+    var vaultQuery by remember { mutableStateOf("") }
+    var vaultResults by remember { mutableStateOf(emptyList<com.orion.assistant.core.OrionDataVault.KnowledgeEntry>()) }
     val webSearchClient = remember { WebSearchClient() }
     var reminders by remember { mutableStateOf(ReminderScheduler(context).pending()) }
     var visibleModules by remember {
@@ -143,6 +145,16 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                 }.getOrElse { "Import impossible : ${it.message}" }
                 busy = false
             }
+        }
+    }
+    val vaultTreePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+        if (uri != null) {
+            val connected = core.dataVault.attachTree(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+            notice = if (connected) "Dossier ORION_DATA connecté et structure vérifiée."
+                else "Connexion du dossier impossible. Vérifie les autorisations Android."
         }
     }
     val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -240,6 +252,12 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                             .onFailure { webError = "Impossible d'ouvrir ce lien." }
                     })
+                    Page.VAULT -> VaultScreen(core, theme, core.dataVault.isConfigured(), vaultQuery, { vaultQuery = it }, vaultResults, { vaultResults = it }, { vaultTreePicker.launch(null) }, { title, category, content ->
+                        scope.launch {
+                            val result = runCatching { withContext(Dispatchers.IO) { core.dataVault.saveKnowledge(title, category, content) } }
+                            notice = result.fold({ "Connaissance enregistrée dans ORION_DATA (ID : $it)." }, { "Enregistrement impossible : ${it.message}" })
+                        }
+                    })
                     Page.MEMORY -> MemoryScreen(core, theme, memoryText, {
                         scope.launch { memoryText = withContext(Dispatchers.IO) { core.memory.memorySummary() } }
                     }, {
@@ -256,7 +274,7 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                         visibleModules = next
                         prefs.edit().putStringSet("visible_modules", next).apply()
                     })
-                    Page.SETTINGS -> SettingsScreenOrion(context, theme) { page = Page.EDITOR }
+                    Page.SETTINGS -> SettingsScreenOrion(context, theme, { page = Page.EDITOR }, { page = Page.VAULT })
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = theme.accent)
                 if (notice.isNotBlank()) {
@@ -828,16 +846,75 @@ private fun EditorScreen(theme:OrionTheme, themes:List<OrionTheme>, selected:Str
 }
 
 @Composable
-private fun SettingsScreenOrion(context:Context, theme:OrionTheme, editor:()->Unit) {
+private fun SettingsScreenOrion(context:Context, theme:OrionTheme, editor:()->Unit, vault:()->Unit) {
     Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("RÉGLAGES ET AUTORISATIONS", color=theme.accent, fontWeight=FontWeight.Bold)
         InfoPanel(theme, "Confidentialité", "Les fonctions système avancées sont optionnelles.")
         Button(onClick=editor, modifier=Modifier.fillMaxWidth()) { Text("PERSONNALISER L'INTERFACE") }
+        OutlinedButton(onClick=vault, modifier=Modifier.fillMaxWidth()) { Text("BIBLIOTHÈQUE ET MÉMOIRE EXTERNE ORION_DATA") }
         OutlinedButton(onClick={ context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }, modifier=Modifier.fillMaxWidth()) { Text("CONFIGURER L'ACCESSIBILITÉ ANDROID") }
         OutlinedButton(onClick={ context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }, modifier=Modifier.fillMaxWidth()) { Text("CONFIGURER L'ACCÈS AUX NOTIFICATIONS") }
         InfoPanel(theme, "Pilotage des applications", "L'accès Accessibilité, activé manuellement dans Android, permet à ORION d'ouvrir des applications et d'interagir avec les éléments visibles compatibles. Certaines applications et certains écrans sécurisés peuvent bloquer ces actions.")
         InfoPanel(theme, "Confidentialité numérique", "Aucune connexion universelle à tous tes comptes n'est possible. Chaque service doit être relié séparément, de préférence par son API ou son écran officiel de consentement. ORION ne doit jamais demander ni mémoriser tes mots de passe ou codes de validation.")
         Text("N'active ces accès que si tu comprends leur portée. Ils ne sont pas nécessaires au chat local, à la mémoire ou aux documents.", color=Color.Gray, fontSize=10.sp)
+    }
+}
+
+
+@Composable
+private fun VaultScreen(
+    core: OrionCore,
+    theme: OrionTheme,
+    configured: Boolean,
+    query: String,
+    onQuery: (String) -> Unit,
+    results: List<com.orion.assistant.core.OrionDataVault.KnowledgeEntry>,
+    onResults: (List<com.orion.assistant.core.OrionDataVault.KnowledgeEntry>) -> Unit,
+    chooseFolder: () -> Unit,
+    save: (String, String, String) -> Unit
+) {
+    var title by remember { mutableStateOf("") }
+    var category by remember { mutableStateOf("general") }
+    var content by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("ORION DATA — MÉMOIRE EXTERNE", color = theme.accent, fontWeight = FontWeight.Bold)
+        InfoPanel(theme, "Stockage indépendant", if (configured)
+            "Le dossier ORION_DATA est connecté. Les nouvelles connaissances enregistrées ici y seront conservées."
+        else "Choisis un dossier dans le stockage du téléphone. ORION y créera son arborescence sans déplacer ni supprimer les données existantes.")
+        Button(onClick = chooseFolder, modifier = Modifier.fillMaxWidth()) {
+            Text(if (configured) "RECONNECTER / CHANGER LE DOSSIER" else "CHOISIR LE DOSSIER ORION_DATA")
+        }
+        if (configured) {
+            Text("ENREGISTRER UNE CONNAISSANCE", color = theme.accent, fontWeight = FontWeight.Bold)
+            OutlinedTextField(title, { title = it }, label = { Text("Titre") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(category, { category = it }, label = { Text("Catégorie") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(content, { content = it }, label = { Text("Information à conserver") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+            Button(onClick = {
+                if (title.isNotBlank() && content.isNotBlank()) {
+                    save(title, category, content)
+                    title = ""; content = ""
+                }
+            }, enabled = title.isNotBlank() && content.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                Text("ENREGISTRER DANS ORION_DATA")
+            }
+            HorizontalDivider()
+            Text("RECHERCHER DANS LA BIBLIOTHÈQUE", color = theme.accent, fontWeight = FontWeight.Bold)
+            OutlinedTextField(query, onQuery, label = { Text("Sujet ou mots-clés") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedButton(onClick = {
+                scope.launch {
+                    val found = withContext(Dispatchers.IO) { core.dataVault.searchKnowledge(query) }
+                    onResults(found)
+                }
+            }, enabled = query.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                Text("RECHERCHER HORS LIGNE")
+            }
+            LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(results) { item ->
+                    InfoPanel(theme, item.title, "${item.category} • ${item.content.take(420)}")
+                }
+            }
+        }
     }
 }
 
