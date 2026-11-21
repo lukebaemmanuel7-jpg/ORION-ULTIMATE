@@ -385,6 +385,7 @@ private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBus
     var messages by remember { mutableStateOf(core.memory.conversationHistory(60)) }
     var latestAnswer by remember { mutableStateOf(messages.lastOrNull { it.startsWith("ORION:") }?.removePrefix("ORION: ") ?: "") }
     var ttsReady by remember { mutableStateOf(false) }
+    var wakeListening by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val speaker = remember(context) {
         android.speech.tts.TextToSpeech(context) { status ->
@@ -413,6 +414,18 @@ private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBus
         } else if (result.resultCode != android.app.Activity.RESULT_CANCELED) {
             notify("La reconnaissance vocale a échoué.")
         }
+    }
+    val wakePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            runCatching {
+                ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, VoiceService::class.java).setAction(VoiceService.ACTION_START)
+                )
+                wakeListening = true
+                notify("Écoute continue activée. Dis « ORION, réveille-toi ». L'indicateur Android reste visible.")
+            }.onFailure { notify("Impossible de démarrer l'écoute vocale : ${it.message ?: "erreur Android"}.") }
+        } else notify("Autorisation du microphone refusée. L'écoute continue reste désactivée.")
     }
     val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
@@ -445,6 +458,23 @@ private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBus
             }) {
                 Icon(Icons.Default.VolumeUp, contentDescription="Lire la dernière réponse", tint=theme.accent)
             }
+        }
+        OutlinedButton(
+            onClick = {
+                if (wakeListening) {
+                    context.stopService(Intent(context, VoiceService::class.java))
+                    wakeListening = false
+                    notify("Écoute continue arrêtée.")
+                } else {
+                    wakePermission.launch(android.Manifest.permission.RECORD_AUDIO)
+                }
+            },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(if (wakeListening) Icons.Default.MicOff else Icons.Default.Mic, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text(if (wakeListening) "ARRÊTER L'ÉCOUTE CONTINUE" else "ACTIVER « ORION RÉVEILLE-TOI »")
         }
         if (messages.isEmpty()) {
             Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement=Arrangement.Center, horizontalAlignment=Alignment.CenterHorizontally) {
