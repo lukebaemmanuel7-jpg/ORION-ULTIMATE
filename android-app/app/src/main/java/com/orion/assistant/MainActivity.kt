@@ -191,6 +191,7 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                     { "Restauration terminée : ${it.importedFiles} fichier(s) ajoutés, ${it.renamedFiles} renommé(s) pour préserver les fichiers existants." },
                     { "Restauration impossible : ${it.message}" }
                 )
+                pendingVaultPassphrase = ""
                 busy = false
             }
         }
@@ -296,6 +297,14 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                         vaultResults, { vaultResults = it }, { vaultTreePicker.launch(null) },
                         { password -> pendingVaultPassphrase = password; backupDestinationPicker.launch(null) },
                         { password -> pendingVaultPassphrase = password; backupArchivePicker.launch(arrayOf("application/octet-stream", "*/*")) },
+                        {
+                            busy = true
+                            scope.launch {
+                                val result = runCatching { withContext(Dispatchers.IO) { core.migrateLegacyDataToVault() } }
+                                notice = result.getOrElse { "Migration impossible : ${it.message}" }
+                                busy = false
+                            }
+                        },
                         { title, category, content ->
                             scope.launch {
                                 val result = runCatching { withContext(Dispatchers.IO) { core.dataVault.saveKnowledge(title, category, content) } }
@@ -918,12 +927,14 @@ private fun VaultScreen(
     chooseFolder: () -> Unit,
     exportBackup: (String) -> Unit,
     importBackup: (String) -> Unit,
+    migrateLegacy: () -> Unit,
     save: (String, String, String) -> Unit
 ) {
     var title by remember { mutableStateOf("") }
     var category by remember { mutableStateOf("general") }
     var content by remember { mutableStateOf("") }
     var backupPassphrase by remember { mutableStateOf("") }
+    var confirmMigration by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("ORION DATA — MÉMOIRE EXTERNE", color = theme.accent, fontWeight = FontWeight.Bold)
@@ -948,6 +959,10 @@ private fun VaultScreen(
                 Text("RESTAURER UNE SAUVEGARDE CHIFFRÉE")
             }
             Text("Chiffrement AES-256-GCM avec phrase secrète portable. La restauration vérifie ensuite le manifeste SHA-256 et fusionne sans écraser les fichiers existants. Utilise exactement la même phrase secrète sur le nouveau téléphone : ORION ne peut pas la récupérer.", color = Color.LightGray, fontSize = 11.sp)
+            OutlinedButton(onClick = { confirmMigration = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("COPIER L'ANCIENNE MÉMOIRE VERS ORION_DATA")
+            }
+            Text("Cette opération copie les souvenirs et conversations locaux vers deux fichiers JSON. La base chiffrée d'origine reste intacte. Les fichiers exportés seront inclus dans les prochaines sauvegardes chiffrées.", color = Color.LightGray, fontSize = 11.sp)
             HorizontalDivider()
             Text("ENREGISTRER UNE CONNAISSANCE", color = theme.accent, fontWeight = FontWeight.Bold)
             OutlinedTextField(title, { title = it }, label = { Text("Titre") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
@@ -978,6 +993,19 @@ private fun VaultScreen(
                 }
             }
         }
+    }
+    if (confirmMigration) {
+        AlertDialog(
+            onDismissRequest = { confirmMigration = false },
+            title = { Text("Copier la mémoire locale ?") },
+            text = { Text("ORION va copier les souvenirs et l'historique de conversation dans ORION_DATA. Rien ne sera supprimé de la mémoire actuelle. Les fichiers exportés seront lisibles après déchiffrement de la sauvegarde. Continuer uniquement si le dossier choisi est privé.") },
+            confirmButton = {
+                TextButton(onClick = { confirmMigration = false; migrateLegacy() }) { Text("COPIER") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmMigration = false }) { Text("ANNULER") }
+            }
+        )
     }
 }
 
