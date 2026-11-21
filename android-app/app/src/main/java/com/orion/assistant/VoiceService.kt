@@ -140,7 +140,7 @@ class VoiceService : Service() {
                 override fun onResults(results: android.os.Bundle?) {
                     listening = false
                     val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                    handleSpeech(text); restartSoon()
+                    if (!handleSpeech(text)) restartSoon()
                 }
                 override fun onPartialResults(partialResults: android.os.Bundle?) {}
                 override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
@@ -159,40 +159,58 @@ class VoiceService : Service() {
     private fun normalize(value: String): String = Normalizer.normalize(value.lowercase(Locale.FRENCH), Normalizer.Form.NFD)
         .replace(Regex("\\p{Mn}+"), "").trim()
 
-    private fun handleSpeech(raw: String) {
+    private fun handleSpeech(raw: String): Boolean {
         val text = normalize(raw)
-        if (text.isBlank()) return
+        if (text.isBlank()) return false
         if (text.contains("orion veille") || text.contains("orion endors-toi") || text.contains("orion mets-toi en veille") || text == "veille") {
-            active = false; updateNotification("Veille — dites « ORION, réveille-toi » pour activer"); return
+            active = false
+            updateNotification("Veille — dites « ORION, réveille-toi » pour activer")
+            return false
         }
         val wake = text.contains("orion reveille-toi") || text.contains("orion reveille toi")
         if (!active && wake) {
             active = true
             updateNotification("Actif — écoute de votre demande")
             val request = text.replace(Regex(".*?orion\\s+reveille[- ]?toi"), "").trim()
-            if (request.length >= 3) sendToOrion(request)
-            return
+            return if (request.length >= 3) sendToOrion(request) else false
         }
-        if (active) sendToOrion(raw)
+        return if (active) sendToOrion(raw) else false
     }
 
-    private fun sendToOrion(message: String) {
-        if (!responseInProgress.compareAndSet(false, true)) return
+    private fun sendToOrion(message: String): Boolean {
+        if (!responseInProgress.compareAndSet(false, true)) return false
         thread(name = "orion-voice-response") {
             val reply = try {
                 orionCore.respond(message)
             } catch (_: Exception) {
                 "Une erreur du moteur ORION est survenue. Réessaie depuis l'application."
             } finally {
-                // Le verrou est libéré même si le traitement ou la synthèse vocale échoue.
                 responseInProgress.set(false)
             }
             mainHandler.post {
-                if (!active) return@post
+                if (!serviceRunning) return@post
                 updateNotification("ORION : ${reply.take(100)}")
-                if (ttsReady) tts?.speak(reply.take(1200), android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "orion_reply")
+                if (ttsReady && tts != null) {
+                    tts?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                        override fun onStart(utteranceId: String?) {}
+                        override fun onDone(utteranceId: String?) {
+                            mainHandler.post { if (serviceRunning) restartSoon() }
+                        }
+                        override fun onError(utteranceId: String?) {
+                            mainHandler.post { if (serviceRunning) restartSoon() }
+                        }
+                    })
+                    val result = tts?.speak(
+                        reply.take(1200), android.speech.tts.TextToSpeech.QUEUE_FLUSH,
+                        null, "orion_reply"
+                    ) ?: android.speech.tts.TextToSpeech.ERROR
+                    if (result != android.speech.tts.TextToSpeech.SUCCESS && serviceRunning) restartSoon()
+                } else {
+                    mainHandler.postDelayed({ if (serviceRunning) restartSoon() }, 700L)
+                }
             }
         }
+        return true
     }
 
     private fun restartSoon() {
