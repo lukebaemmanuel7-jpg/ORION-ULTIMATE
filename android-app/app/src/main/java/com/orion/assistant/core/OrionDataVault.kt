@@ -59,13 +59,25 @@ class OrionDataVault(private val context: Context) {
         val alreadyGranted = context.contentResolver.persistedUriPermissions.any {
             it.uri == uri && it.isReadPermission && it.isWritePermission
         }
+        var acquiredNewGrant = false
+        fun releaseNewGrant() {
+            if (acquiredNewGrant && previousParsed != uri) {
+                runCatching { context.contentResolver.releasePersistableUriPermission(uri, takeFlags) }
+                acquiredNewGrant = false
+            }
+        }
         return try {
             context.contentResolver.takePersistableUriPermission(uri, takeFlags)
-            val root = DocumentFile.fromTreeUri(context, uri) ?: return false
-            if (!root.isDirectory || !root.canRead() || !root.canWrite()) return false
+            acquiredNewGrant = !alreadyGranted
+            val root = DocumentFile.fromTreeUri(context, uri)
+            if (root == null || !root.isDirectory || !root.canRead() || !root.canWrite()) {
+                releaseNewGrant()
+                return false
+            }
 
             // Vérifie la nouvelle arborescence avant de la valider comme mémoire active.
             if (!preferences.edit().putString(KEY_TREE_URI, uri.toString()).commit()) {
+                releaseNewGrant()
                 return false
             }
             if (ensureStructure()) {
@@ -76,9 +88,7 @@ class OrionDataVault(private val context: Context) {
                     if (previousUri == null) remove(KEY_TREE_URI)
                     else putString(KEY_TREE_URI, previousUri)
                 }.commit()
-                if (!alreadyGranted && previousParsed != uri) {
-                    runCatching { context.contentResolver.releasePersistableUriPermission(uri, takeFlags) }
-                }
+                releaseNewGrant()
                 false
             }
         } catch (_: SecurityException) {
@@ -86,12 +96,14 @@ class OrionDataVault(private val context: Context) {
                 if (previousUri == null) remove(KEY_TREE_URI)
                 else putString(KEY_TREE_URI, previousUri)
             }.commit()
+            releaseNewGrant()
             false
         } catch (_: Exception) {
             preferences.edit().apply {
                 if (previousUri == null) remove(KEY_TREE_URI)
                 else putString(KEY_TREE_URI, previousUri)
             }.commit()
+            releaseNewGrant()
             false
         }
     }
