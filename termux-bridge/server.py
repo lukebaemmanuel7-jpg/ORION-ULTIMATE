@@ -98,6 +98,7 @@ class Handler(BaseHTTPRequestHandler):
                 target = folder / (digest + ".json")
                 payload = {"schema_version": 1, "id": digest, "title": title, "category": category,
                            "content": content, "source": source, "created_at": int(time.time() * 1000),
+                           "sha256_content": hashlib.sha256(content.encode("utf-8")).hexdigest(),
                            "origin": "termux-bridge"}
                 with LOCK:
                     if not target.exists():
@@ -120,7 +121,7 @@ class Handler(BaseHTTPRequestHandler):
                 TASKS[task_id] = task_result
                 return send_json(self, 200, task_result)
             if self.path == "/v1/models/inspect":
-                models = list(safe_dir("MODELS", "GGUF").glob("*.gguf"))[:100]
+                models = list(safe_dir("models", "gguf").glob("*.gguf"))[:100]
                 return send_json(self, 200, {"models": [{"name": p.name, "size": p.stat().st_size} for p in models]})
             return send_json(self, 404, {"error": "not_found"})
         except Exception as exc:

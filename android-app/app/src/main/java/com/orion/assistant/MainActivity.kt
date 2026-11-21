@@ -446,7 +446,7 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                         },
                         { word, definition, language ->
                             scope.launch {
-                                val result = runCatching { withContext(Dispatchers.IO) { core.dataVault.saveDictionaryEntry(word, definition, language) } }
+                                val result = runCatching { withContext(Dispatchers.IO) { knowledgeRepository.saveDictionaryEntry(word, definition, language) } }
                                 notice = result.fold({ "Entrée de dictionnaire enregistrée : $word" }, { "Enregistrement impossible : ${it.message}" })
                             }
                         },

@@ -150,12 +150,12 @@ class OrionKnowledgeRepository(
         return required.all { ensurePath(it) != null }
     }
 
-    private fun saveDictionaryEntry(word: String, definition: String, language: String) {
+    fun saveDictionaryEntry(word: String, definition: String, language: String) {
         require(word.length <= 180 && definition.length <= 20_000)
         val branch = when (language) {
             "fr" -> "dictionaries/FRENCH/entries"
             "en" -> "dictionaries/ENGLISH/entries"
-            else -> "dictionaries/BILINGUAL/${if (word.contains("→")) "FR_EN" else "EN_FR"}"
+            else -> if (language == "fr-en") "dictionaries/BILINGUAL/FR_EN" else "dictionaries/BILINGUAL/EN_FR"
         }
         val folder = ensurePath(branch) ?: throw IOException("Dossier dictionnaire inaccessible.")
         val id = sha256((language + ":" + word.lowercase(Locale.ROOT)).toByteArray())
@@ -219,7 +219,12 @@ class OrionKnowledgeRepository(
         text.lineSequence().take(20_001).forEach { line ->
             val parts = line.split('\t', limit = 2)
             if (parts.size == 2 && parts[0].isNotBlank() && parts[1].isNotBlank()) {
-                saveDictionaryEntry(parts[0].trim(), parts[1].trim(), language)
+                if (language == "fr-en") {
+                    saveDictionaryEntry(parts[0].trim(), parts[1].trim(), "fr-en")
+                    saveDictionaryEntry(parts[1].trim(), parts[0].trim(), "en-fr")
+                } else {
+                    saveDictionaryEntry(parts[0].trim(), parts[1].trim(), language)
+                }
                 count++
             }
         }
