@@ -164,7 +164,7 @@ class OrionDataBackup(private val context: Context) {
         val destination = DocumentFile.fromTreeUri(context, destinationFolderUri)
             ?: run { plain.file.delete(); throw IOException("Destination inaccessible.") }
         val encrypted = destination.createFile("application/octet-stream", "ORION_DATA_backup_${System.currentTimeMillis()}.orionenc")
-            ?: run { plain.file.delete(); passphrase.fill('\\u0000'); throw IOException("Impossible de créer la sauvegarde chiffrée.") }
+            ?: run { plain.file.delete(); passphrase.fill('\u0000'); throw IOException("Impossible de créer la sauvegarde chiffrée.") }
         try {
             val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
             val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
@@ -337,7 +337,7 @@ class OrionDataBackup(private val context: Context) {
                 var entry = zip.nextEntry
                 while (entry != null) {
                     if (!entry.isDirectory && entry.name != MANIFEST) {
-                        val safePath = entry.name.replace('\\\\', '/')
+                        val safePath = entry.name.replace('\\', '/')
                         val parts = safePath.split('/')
                         val parent = parts.dropLast(1).fold(root) { folder, part ->
                             val found = folder.findFile(part)
