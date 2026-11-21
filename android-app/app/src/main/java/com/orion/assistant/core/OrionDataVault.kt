@@ -154,6 +154,100 @@ class OrionDataVault(private val context: Context) {
         }.getOrNull()
     }
 
+    data class MemoryRecord(val id: String, val content: String, val category: String, val createdAt: Long)
+
+    /** Mémoire portable persistante. L'identifiant déterministe rend les écritures idempotentes. */
+    @Synchronized
+    @Throws(IOException::class)
+    fun saveMemoryRecord(content: String, category: String = "general"): String {
+        val clean = content.trim().take(4000)
+        require(clean.isNotBlank()) { "Le souvenir est vide." }
+        val root = rootOrNull() ?: throw IOException("ORION_DATA n'est pas connecté.")
+        val memoryRoot = childDirectory(root, "memory") ?: throw IOException("Dossier mémoire inaccessible.")
+        val safeCategory = category.lowercase(java.util.Locale.ROOT)
+            .replace(Regex("[^a-z0-9_-]"), "_").take(40).ifBlank { "general" }
+        val folder = childDirectory(memoryRoot, "long-term")
+            ?.let { childDirectory(it, safeCategory) }
+            ?: throw IOException("Dossier de mémoire durable inaccessible.")
+        val id = sha256((safeCategory + "\\n" + clean).toByteArray(Charsets.UTF_8))
+        val existing = folder.findFile("$id.json")
+        if (existing != null && existing.isFile) return id
+        val payload = JSONObject().put("schema_version", 1).put("id", id)
+            .put("content", clean).put("category", safeCategory)
+            .put("created_at", System.currentTimeMillis())
+            .put("sha256_content", sha256(clean.toByteArray(Charsets.UTF_8)))
+        val file = folder.createFile("application/json", "$id.json")
+            ?: throw IOException("Création du souvenir impossible.")
+        try {
+            val output = context.contentResolver.openOutputStream(file.uri, "w")
+                ?: throw IOException("Écriture du souvenir impossible.")
+            output.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)); it.flush() }
+        } catch (error: Exception) {
+            file.delete()
+            throw IOException("Enregistrement du souvenir interrompu.", error)
+        }
+        return id
+    }
+
+    /** Recherche uniquement dans les souvenirs portables dont l'empreinte est valide. */
+    @Synchronized
+    fun searchMemoryRecords(query: String, maxResults: Int = 10): List<MemoryRecord> {
+        val root = rootOrNull() ?: return emptyList()
+        val base = root.findFile("memory") ?: return emptyList()
+        val terms = query.trim().lowercase(java.util.Locale.ROOT)
+            .split(Regex("[^\\p{L}0-9]+")).filter { it.length >= 2 }.take(8)
+        val found = mutableListOf<MemoryRecord>()
+        fun visit(folder: DocumentFile, depth: Int) {
+            if (depth > 4 || found.size >= 500) return
+            folder.listFiles().forEach { file ->
+                if (file.isDirectory) visit(file, depth + 1)
+                else if (file.name?.endsWith(".json", true) == true) runCatching {
+                    val raw = context.contentResolver.openInputStream(file.uri)
+                        ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: return@runCatching
+                    if (raw.toByteArray(Charsets.UTF_8).size > MAX_ENTRY_BYTES) return@runCatching
+                    val obj = JSONObject(raw)
+                    val content = obj.optString("content")
+                    if (content.isBlank() || sha256(content.toByteArray(Charsets.UTF_8)) != obj.optString("sha256_content")) return@runCatching
+                    if (terms.isEmpty() || terms.any { content.contains(it, true) }) {
+                        found.add(MemoryRecord(obj.optString("id"), content.take(4000),
+                            obj.optString("category", "general"), obj.optLong("created_at")))
+                    }
+                }
+            }
+        }
+        visit(base, 0)
+        return found.sortedByDescending { it.createdAt }.take(maxResults.coerceIn(1, 50))
+    }
+
+    @Synchronized
+    fun deleteMemoryRecords(query: String): Int {
+        val root = rootOrNull() ?: return 0
+        val base = root.findFile("memory") ?: return 0
+        val terms = query.trim().lowercase(java.util.Locale.ROOT)
+            .split(Regex("[^\\p{L}0-9]+")).filter { it.length >= 2 }.take(8)
+        if (terms.isEmpty()) return 0
+        var removed = 0
+        fun visit(folder: DocumentFile, depth: Int) {
+            if (depth > 4) return
+            folder.listFiles().forEach { file ->
+                if (file.isDirectory) visit(file, depth + 1)
+                else if (file.name?.endsWith(".json", true) == true) {
+                    val matches = runCatching {
+                        val raw = context.contentResolver.openInputStream(file.uri)
+                            ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: return@runCatching false
+                        val obj = JSONObject(raw)
+                        val value = obj.optString("content")
+                        value.isNotBlank() && sha256(value.toByteArray(Charsets.UTF_8)) == obj.optString("sha256_content") &&
+                            terms.any { value.contains(it, true) }
+                    }.getOrDefault(false)
+                    if (matches && file.delete()) removed++
+                }
+            }
+        }
+        visit(base, 0)
+        return removed
+    }
+
     data class DictionaryEntry(val word: String, val definition: String, val language: String, val createdAt: Long)
 
     /** Enregistre un élément de dictionnaire portable dans ORION_DATA/dictionaries. */
