@@ -180,6 +180,11 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
     // Restaure le moteur GGUF après une fermeture ou un redémarrage de l'application.
     // Réactive les rappels portables à l'ouverture de l'application, même après une réinstallation.
     LaunchedEffect(core) {
+        val portableSettings = withContext(Dispatchers.IO) { core.dataVault.readUiPreferences() }
+        portableSettings?.let { saved ->
+            themeName = saved.theme.takeIf { name -> themes.any { it.name == name } } ?: "JARVIS"
+            visibleModules = saved.visibleModules.intersect(Page.entries.map { it.name }.toSet())
+        }
         withContext(Dispatchers.IO) { ReminderScheduler(context).restorePending() }
         reminders = ReminderScheduler(context).pending()
     }
@@ -374,6 +379,9 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                         {
                             themeName = "JARVIS"
                             prefs.edit().putString("theme", "JARVIS").apply()
+                            if (core.dataVault.isConfigured()) runCatching {
+                                core.dataVault.saveUiPreferences("JARVIS", visibleModules)
+                            }
                             notice = "Interface JARVIS activée."
                         }
                     )
@@ -506,10 +514,17 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                     Page.TASKS -> TasksScreen(context, theme, reminders) { reminders = ReminderScheduler(context).pending() }
                     Page.COMMUNICATIONS -> CommunicationsScreen(context, theme)
                     Page.EDITOR -> EditorScreen(theme, themes, themeName, { name ->
-                        themeName = name; prefs.edit().putString("theme", name).apply()
+                        themeName = name
+                        prefs.edit().putString("theme", name).apply()
+                        if (core.dataVault.isConfigured()) runCatching {
+                            core.dataVault.saveUiPreferences(name, visibleModules)
+                        }
                     }, visibleModules, { next ->
                         visibleModules = next
                         prefs.edit().putStringSet("visible_modules", next).apply()
+                        if (core.dataVault.isConfigured()) runCatching {
+                            core.dataVault.saveUiPreferences(themeName, next)
+                        }
                     })
                     Page.TERMUX -> TermuxBridgeScreen(theme, termuxBridgeClient, busy, { busy = it }, { notice = it })
                     Page.SETTINGS -> SettingsScreenOrion(
