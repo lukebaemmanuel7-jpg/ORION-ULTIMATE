@@ -1018,9 +1018,10 @@ private fun TasksScreen(context:Context, theme:OrionTheme, reminders:List<Triple
     var minutes by remember { mutableStateOf("30") }
     var error by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
-        Text("RAPPELS LOCAUX", color=theme.accent, fontWeight=FontWeight.Bold)
+        Text("RAPPELS ORION_DATA + LOCAUX", color=theme.accent, fontWeight=FontWeight.Bold)
         OutlinedTextField(title, {title=it}, Modifier.fillMaxWidth(), label={Text("Titre du rappel")})
         OutlinedTextField(minutes, {minutes=it.filter(Char::isDigit)}, Modifier.fillMaxWidth(), label={Text("Dans combien de minutes ?")}, keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
+        Text("Les rappels sont synchronisés dans ORION_DATA lorsque le dossier est connecté; sinon ils restent sur ce téléphone.", color=Color.Gray, fontSize=10.sp)
         Button(onClick={
             runCatching {
                 ReminderScheduler(context).schedule((System.currentTimeMillis()%Int.MAX_VALUE).toInt().coerceAtLeast(1), title, minutes.toLong())
