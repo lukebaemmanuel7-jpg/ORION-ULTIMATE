@@ -74,19 +74,19 @@ class OrionCore private constructor(context: Context) {
 
         memory.saveConversationEntry("MOI: $clean")
         val isClockQuery = isTimeOrDateQuestion(clean)
-        val isGreeting = isSimpleGreeting(clean)
-        // Les salutations sont traitées localement : elles ne doivent jamais attendre le chargement GGUF.
-        val documentMatches = if (isClockQuery || isGreeting) emptyList() else runCatching { documents.search(clean) }.getOrDefault(emptyList())
-        val vaultMatches = if (isClockQuery || isGreeting) emptyList() else runCatching { dataVault.searchKnowledge(clean, 5) }.getOrDefault(emptyList())
+        val isLocalQuestion = memory.canHandleLocally(clean)
+        // Les demandes simples sont traitées localement : aucun chargement GGUF ni recherche coûteuse.
+        val documentMatches = if (isClockQuery || isLocalQuestion) emptyList() else runCatching { documents.search(clean) }.getOrDefault(emptyList())
+        val vaultMatches = if (isClockQuery || isLocalQuestion) emptyList() else runCatching { dataVault.searchKnowledge(clean, 5) }.getOrDefault(emptyList())
         val dictionaryMatches = if (isClockQuery || isGreeting) emptyList() else runCatching { dataVault.searchDictionary(clean, 5) }.getOrDefault(emptyList())
         val migratedContext = if (isClockQuery || isGreeting) emptyList() else runCatching {
             dataVault.searchLegacyContext(clean, 5, includeDocuments = isDocumentQuestion(clean))
         }.getOrDefault(emptyList())
         val response = if (isClockQuery) {
             localTimeOrDateResponse(clean)
-        } else if (isGreeting) {
-            "Bonjour ! ORION est opérationnel. Je suis prêt à t'aider. Que souhaites-tu faire ?"
-        } else if (isMemoryCommand(clean)) {
+        } else if (isLocalQuestion || isMemoryCommand(clean)) {
+            // Réponse déterministe native pour salutations, aide, identité, diagnostic,
+            // mémoire et échanges de courtoisie; le GGUF reste réservé aux demandes avancées.
             // Les commandes de mémoire restent déterministes même lorsqu'un GGUF est chargé.
             memory.respond(clean)
         } else try {
@@ -134,17 +134,6 @@ class OrionCore private constructor(context: Context) {
         }
         memory.saveConversationEntry("ORION: $response")
         response
-    }
-
-    private fun isSimpleGreeting(text: String): Boolean {
-        val normalized = Normalizer.normalize(text.lowercase(Locale.FRENCH), Normalizer.Form.NFD)
-            .replace(Regex("\\p{Mn}+"), "")
-            .replace(Regex("[^a-z0-9 ]"), " ")
-            .replace(Regex("\\s+"), " ").trim()
-        return normalized in setOf(
-            "bonjour", "bonjour orion", "salut", "salut orion",
-            "bonsoir", "bonsoir orion", "coucou", "coucou orion"
-        )
     }
 
     private fun isTimeOrDateQuestion(text: String): Boolean {
