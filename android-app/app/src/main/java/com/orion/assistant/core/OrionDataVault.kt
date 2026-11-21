@@ -313,7 +313,7 @@ class OrionDataVault(private val context: Context) {
         if (terms.isEmpty()) return emptyList()
         val found = mutableListOf<String>()
         var bytesRead = 0L
-        listOf("memory", "conversations", "documents").forEach { folderName ->
+        listOf("memory", "conversations", "documents", "tasks").forEach { folderName ->
             val folder = root.findFile(folderName) ?: return@forEach
             folder.listFiles().filter { it.isFile && it.name?.startsWith("legacy_") == true && it.name.endsWith(".json", true) }
                 .sortedByDescending { it.lastModified() }.forEach { file ->
@@ -331,6 +331,17 @@ class OrionDataVault(private val context: Context) {
                                 val value = items.optString(i)
                                 if (value.isNotBlank() && terms.any { value.contains(it, true) }) {
                                     found.add("${if (folderName == "memory") "Souvenir" else "Conversation"} : ${value.take(900)}")
+                                    if (found.size >= maxResults.coerceIn(1, 20)) break
+                                }
+                            }
+                        }
+                        val reminders = obj.optJSONArray("reminders")
+                        if (reminders != null) {
+                            for (i in 0 until reminders.length()) {
+                                val item = reminders.optJSONObject(i) ?: continue
+                                val title = item.optString("title")
+                                if (title.isNotBlank() && terms.any { title.contains(it, true) }) {
+                                    found.add("Rappel : ${title.take(180)}")
                                     if (found.size >= maxResults.coerceIn(1, 20)) break
                                 }
                             }
