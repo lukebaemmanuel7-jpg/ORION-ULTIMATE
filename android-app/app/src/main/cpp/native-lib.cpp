@@ -6,6 +6,7 @@
 #include <mutex>
 #include <algorithm>
 #include <cstring>
+#include <cstdint>
 #include <new>
 #include <exception>
 
