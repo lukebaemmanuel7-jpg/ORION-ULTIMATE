@@ -387,18 +387,19 @@ private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBus
     var ttsReady by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    val speakerHolder = remember { arrayOfNulls<android.speech.tts.TextToSpeech>(1) }
+    var ttsReady by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val speaker = remember(context) {
         android.speech.tts.TextToSpeech(context) { status ->
-            val engine = speakerHolder[0]
-            if (status == android.speech.tts.TextToSpeech.SUCCESS && engine != null) {
-                val languageStatus = engine.setLanguage(Locale.FRENCH)
-                ttsReady = languageStatus != android.speech.tts.TextToSpeech.LANG_MISSING_DATA &&
-                    languageStatus != android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED
-            } else {
-                ttsReady = false
-            }
-        }.also { speakerHolder[0] = it }
+            ttsReady = status == android.speech.tts.TextToSpeech.SUCCESS
+        }
+    }
+    LaunchedEffect(speaker, ttsReady) {
+        if (ttsReady) {
+            val languageStatus = speaker.setLanguage(Locale.FRENCH)
+            ttsReady = languageStatus != android.speech.tts.TextToSpeech.LANG_MISSING_DATA &&
+                languageStatus != android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED
+        }
     }
     DisposableEffect(speaker) {
         onDispose {
