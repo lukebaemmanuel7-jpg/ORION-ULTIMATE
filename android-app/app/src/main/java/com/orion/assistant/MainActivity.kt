@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -67,7 +68,7 @@ private val themes = listOf(
 private enum class Page(val label: String) {
     HOME("ACCUEIL"), CHAT("CONVERSATION"), INTELLIGENCE("INTELLIGENCE"),
     DOCUMENTS("DOCUMENTS"), WEB("RECHERCHE WEB"), MEMORY("MÉMOIRE"), TASKS("RAPPELS"),
-    COMMUNICATIONS("COMMUNICATIONS"), EDITOR("ÉDITEUR"), SETTINGS("RÉGLAGES")
+    COMMUNICATIONS("COMMUNICATIONS"), TRANSLATOR("TRADUCTEUR EN/FR"), EDITOR("ÉDITEUR"), SETTINGS("RÉGLAGES")
 }
 
 class MainActivity : ComponentActivity() {
@@ -147,6 +148,7 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                                 Icon(when(item) {
                                     Page.HOME -> Icons.Default.Home
                                     Page.CHAT -> Icons.Default.Chat
+                                    Page.TRANSLATOR -> Icons.Default.Translate
                                     Page.INTELLIGENCE -> Icons.Default.Memory
                                     else -> Icons.Default.Settings
                                 }, contentDescription = item.label)
@@ -168,6 +170,7 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                 when (page) {
                     Page.HOME -> HomeScreen(context, core, theme, modelLoaded, documentCount, visibleModules) { page = it }
                     Page.CHAT -> ChatScreen(core, theme, busy, { busy = it }, { notice = it })
+                    Page.TRANSLATOR -> TranslatorScreen(theme, busy, { busy = it }, { notice = it })
                     Page.INTELLIGENCE -> IntelligenceScreen(core, theme, modelLoaded, busy,
                         { modelPicker.launch(arrayOf("*/*")) },
                         {
@@ -487,13 +490,15 @@ private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBus
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), reverseLayout=false, contentPadding=PaddingValues(vertical=8.dp)) {
                 items(messages) { line ->
                     val isUser = line.startsWith("MOI:")
-                    Text(
-                        line,
+                    SelectionContainer {
+                        Text(
+                            line,
                         Modifier.fillMaxWidth().padding(vertical=5.dp).clip(RoundedCornerShape(10.dp))
                             .background(if (isUser) theme.panel.copy(alpha=.72f) else theme.panel)
                             .padding(12.dp),
                         color=if(isUser) Color.White else theme.accent, fontSize=13.sp
-                    )
+                        )
+                    }
                 }
             }
         }
@@ -536,6 +541,51 @@ private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBus
             }
         }
         Text("Microphone utilisé uniquement après pression sur le bouton. La dictée dépend du service vocal installé sur Android.", color=Color.Gray, fontSize=9.sp)
+    }
+}
+
+
+
+@Composable
+private fun TranslatorScreen(theme: OrionTheme, busy: Boolean, setBusy: (Boolean) -> Unit, notify: (String) -> Unit) {
+    var direction by remember { mutableStateOf(com.orion.assistant.core.OfflineTranslator.Direction.EN_TO_FR) }
+    var sourceText by remember { mutableStateOf("") }
+    var translatedText by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("Le modèle sera téléchargé lors de la première traduction. Ensuite, le module pourra fonctionner hors ligne.") }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("TRADUCTEUR NEURONAL", color = theme.accent, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+        Text("Traduction locale anglais ↔ français", color = Color.LightGray, fontSize = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { direction = com.orion.assistant.core.OfflineTranslator.Direction.EN_TO_FR; translatedText = "" }, modifier = Modifier.weight(1f)) { Text("EN → FR") }
+            Button(onClick = { direction = com.orion.assistant.core.OfflineTranslator.Direction.FR_TO_EN; translatedText = "" }, modifier = Modifier.weight(1f)) { Text("FR → EN") }
+        }
+        OutlinedTextField(
+            value = sourceText, onValueChange = { sourceText = it; translatedText = "" },
+            modifier = Modifier.fillMaxWidth(), label = { Text(if (direction == com.orion.assistant.core.OfflineTranslator.Direction.EN_TO_FR) "Texte anglais" else "Texte français") },
+            minLines = 4, maxLines = 8
+        )
+        Button(onClick = {
+            setBusy(true)
+            status = "Préparation du modèle et traduction…"
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    runCatching { com.orion.assistant.core.OfflineTranslator.translate(sourceText, direction) }
+                }
+                result.onSuccess { translatedText = it; status = "Traduction terminée sur l'appareil." }
+                    .onFailure { status = "Traduction impossible : ${it.message ?: "erreur inconnue"}" }
+                setBusy(false)
+                notify(status)
+            }
+        }, enabled = sourceText.isNotBlank() && !busy, modifier = Modifier.fillMaxWidth()) { Text("TRADUIRE") }
+        Text("RÉSULTAT", color = theme.accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+        SelectionContainer {
+            Text(translatedText.ifBlank { "La traduction apparaîtra ici." },
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(theme.panel).padding(14.dp),
+                color = if (translatedText.isBlank()) Color.Gray else Color.White, fontSize = 14.sp)
+        }
+        Text(status, color = Color.LightGray, fontSize = 10.sp)
+        Text("Le modèle anglais/français est fourni par Google ML Kit. Son téléchargement initial nécessite Internet et des services Google Play compatibles. Une fois téléchargé, la traduction est effectuée localement.", color = Color.Gray, fontSize = 10.sp)
     }
 }
 
