@@ -54,9 +54,17 @@ class OrionCore private constructor(context: Context) {
     fun migrateLegacyDataToVault(): String {
         val memories = memory.portableMemories(5000)
         val conversations = memory.portableConversations(5000)
-        val legacyDocuments = documents.exportAllTextDocuments()
-        val files = dataVault.saveLegacySnapshot(memories, conversations, legacyDocuments)
-        return "Copie terminée sans suppression : ${memories.size} souvenir(s), ${conversations.size} message(s) et ${legacyDocuments.size} document(s). Fichiers : ${files.first}, ${files.second}, ${files.third}."
+        val legacyDocuments = documents.exportAllTextDocuments(18L * 1024 * 1024)
+        val reminders = ReminderScheduler(appContext).pending()
+        val files = dataVault.saveLegacySnapshot(memories, conversations, legacyDocuments, reminders)
+        return "Copie terminée sans suppression : ${memories.size} souvenir(s), ${conversations.size} message(s), ${legacyDocuments.size} document(s) et ${reminders.size} rappel(s). Fichiers : ${files.joinToString()}."
+    }
+
+    /** Restaure les rappels archivés uniquement après action explicite de l'utilisateur. */
+    fun restorePortableReminders(): String {
+        val entries = dataVault.readPortableReminders()
+        val result = ReminderScheduler(appContext).importPortable(entries)
+        return "Rappels restaurés : ${result.first}; ignorés ou déjà expirés : ${result.second}."
     }
 
     /** Traite une demande écrite ou vocale avec le même chemin d'exécution. */
