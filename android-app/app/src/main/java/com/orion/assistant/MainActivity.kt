@@ -421,6 +421,7 @@ private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBus
     var ttsReady by remember { mutableStateOf(false) }
     var wakeListening by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val chatWebSearch = remember { WebSearchClient() }
     val speaker = remember(context) {
         android.speech.tts.TextToSpeech(context) { status ->
             ttsReady = status == android.speech.tts.TextToSpeech.SUCCESS
@@ -551,7 +552,28 @@ private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBus
                 setBusy(true)
                 scope.launch {
                     try {
-                        val answer = withContext(Dispatchers.IO) { core.respond(prompt) }
+                        val answer = withContext(Dispatchers.IO) {
+                            if (shouldUseWebForChat(prompt)) {
+                                core.memory.saveConversationEntry("MOI: $prompt")
+                                val found = chatWebSearch.search(prompt)
+                                val reply = if (found.isEmpty()) {
+                                    "Je n'ai pas trouvé de résultat Web exploitable pour cette question. Vérifie ta connexion ou reformule la recherche."
+                                } else {
+                                    "Voici les informations trouvées sur le Web :\n\n" +
+                                        found.take(4).joinToString("\n\n") { result ->
+                                            buildString {
+                                                append("• ").append(result.title)
+                                                if (result.snippet.isNotBlank()) append("\n").append(result.snippet)
+                                                append("\nSource : ").append(result.url)
+                                            }
+                                        }
+                                }
+                                core.memory.saveConversationEntry("ORION: $reply")
+                                reply
+                            } else {
+                                core.respond(prompt)
+                            }
+                        }
                         latestAnswer = answer
                         messages = core.memory.conversationHistory(60)
                         if (messages.none { it.startsWith("ORION:") && it.endsWith(answer) }) {
@@ -576,6 +598,28 @@ private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBus
 }
 
 
+
+private fun shouldUseWebForChat(input: String): Boolean {
+    val normalized = java.text.Normalizer.normalize(
+        input.lowercase(Locale.FRENCH),
+        java.text.Normalizer.Form.NFD
+    ).replace(Regex("\\p{Mn}+"), "")
+        .replace(Regex("[^a-z0-9 ]"), " ")
+        .replace(Regex("\\s+"), " ").trim()
+
+    if (listOf(
+        "souviens toi", "retiens que", "memorise que", "n oublie pas",
+        "oublie ", "ma memoire", "combien de souvenirs", "quelle heure",
+        "quelle date", "etat du systeme", "diagnostic"
+    ).any { normalized.contains(it) }) return false
+
+    return listOf(
+        "qu est ce que", "c est quoi", "c quoi", "explique",
+        "definition de", "definis", "qui est", "quelle est",
+        "quel est", "comment fonctionne", "comment marche",
+        "pourquoi", "ou se trouve", "quand a ete"
+    ).any { normalized.startsWith(it) || normalized.contains(" $it") }
+}
 
 @Composable
 private fun TranslatorScreen(theme: OrionTheme, busy: Boolean, setBusy: (Boolean) -> Unit, notify: (String) -> Unit) {
