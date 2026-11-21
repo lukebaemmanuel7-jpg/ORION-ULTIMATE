@@ -74,7 +74,31 @@ class OrionDataVault(private val context: Context) {
     fun ensureStructure(): Boolean {
         val root = rootOrNull() ?: return false
         return try {
-            DIRECTORIES.all { name -> childDirectory(root, name) != null }
+            if (!DIRECTORIES.all { name -> childDirectory(root, name) != null }) return false
+            val system = root.findFile("system")?.takeIf { it.isDirectory } ?: return false
+            val schemaFile = system.findFile("schema.json") ?: system.createFile("application/json", "schema.json")
+                ?: return false
+            if (schemaFile.length() == 0L) {
+                val versionName = runCatching {
+                    context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "unknown"
+                }.getOrDefault("unknown")
+                val schema = JSONObject()
+                    .put("format", "ORION_DATA")
+                    .put("schema_version", 1)
+                    .put("app_version", versionName)
+                    .put("initialized_at", System.currentTimeMillis())
+                context.contentResolver.openOutputStream(schemaFile.uri, "w").use { output ->
+                    requireNotNull(output) { "Écriture du schéma ORION_DATA impossible." }
+                    output.write(schema.toString().toByteArray(Charsets.UTF_8))
+                    output.flush()
+                }
+            } else {
+                val raw = context.contentResolver.openInputStream(schemaFile.uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    ?: return false
+                val version = JSONObject(raw).optInt("schema_version", -1)
+                if (version !in 1..1) return false
+            }
+            true
         } catch (_: Exception) {
             false
         }
