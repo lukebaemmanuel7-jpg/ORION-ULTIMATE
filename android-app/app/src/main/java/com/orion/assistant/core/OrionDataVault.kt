@@ -119,8 +119,9 @@ class OrionDataVault(private val context: Context) {
         val payload = JSONObject().put("schema_version", 1).put("theme", safeTheme)
             .put("visible_modules", modules).put("saved_at", System.currentTimeMillis())
             .toString().toByteArray(Charsets.UTF_8)
-        val name = "ui_preferences_${System.currentTimeMillis()}.json"
-        val file = folder.createFile("application/json", name) ?: throw IOException("Création des préférences impossible.")
+        val name = "ui_preferences.json"
+        val file = folder.findFile(name) ?: folder.createFile("application/json", name)
+            ?: throw IOException("Création des préférences impossible.")
         try {
             val output = context.contentResolver.openOutputStream(file.uri, "w") ?: throw IOException("Écriture des préférences impossible.")
             output.use { it.write(payload); it.flush() }
@@ -136,11 +137,11 @@ class OrionDataVault(private val context: Context) {
     fun readUiPreferences(): UiPreferences? {
         val root = rootOrNull() ?: return null
         val folder = root.findFile("system") ?: return null
-        val file = folder.listFiles().filter { candidate ->
-            val name = candidate.name ?: return@filter false
-            candidate.isFile && name.startsWith("ui_preferences_") && name.endsWith(".json", true)
-        }
-            .maxByOrNull { it.lastModified() } ?: return null
+        val file = folder.findFile("ui_preferences.json")?.takeIf { it.isFile }
+            ?: folder.listFiles().filter { candidate ->
+                val name = candidate.name ?: return@filter false
+                candidate.isFile && name.startsWith("ui_preferences_") && name.endsWith(".json", true)
+            }.maxByOrNull { it.lastModified() } ?: return null
         return runCatching {
             val raw = context.contentResolver.openInputStream(file.uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                 ?: return@runCatching null
