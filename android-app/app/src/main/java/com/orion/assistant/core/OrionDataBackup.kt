@@ -13,185 +13,188 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
-/**
- * Sauvegarde portable ORION_DATA. Import en fusion uniquement : aucun fichier
- * existant n'est remplacé ou supprimé. Le manifeste contrôle l'intégrité SHA-256.
- *
- * Les archives ne sont pas chiffrées dans cette version; elles peuvent contenir
- * des données privées et doivent être conservées dans un emplacement sûr.
- */
+/** Portable ORION_DATA ZIP. Restore is merge-only and validates SHA-256 before writing. */
 class OrionDataBackup(private val context: Context) {
     companion object {
         private const val MANIFEST = "ORION_DATA_MANIFEST.json"
         private const val MAX_ENTRIES = 20_000
         private const val MAX_ENTRY_BYTES = 128L * 1024 * 1024
         private const val MAX_TOTAL_BYTES = 1024L * 1024 * 1024
-        private val EXCLUDED = setOf("backups")
     }
-
     data class BackupResult(val uri: Uri, val files: Int, val bytes: Long)
-    data class RestoreResult(val importedFiles: Int, val skippedFiles: Int, val bytes: Long)
+    data class RestoreResult(val importedFiles: Int, val renamedFiles: Int, val bytes: Long)
 
     @Synchronized
     @Throws(IOException::class)
     fun exportTree(rootUri: Uri, destinationFolderUri: Uri, archiveName: String = "ORION_DATA_backup.zip"): BackupResult {
-        val root = DocumentFile.fromTreeUri(context, rootUri)
-            ?: throw IOException("Dossier ORION_DATA inaccessible.")
-        val destination = DocumentFile.fromTreeUri(context, destinationFolderUri)
-            ?: throw IOException("Dossier de destination inaccessible.")
-        if (!root.canRead() || !destination.canWrite()) throw IOException("Autorisations de lecture/écriture insuffisantes.")
-
-        val archive = destination.createFile("application/zip", archiveName)
-            ?: throw IOException("Impossible de créer l'archive.")
+        val root = DocumentFile.fromTreeUri(context, rootUri) ?: throw IOException("Dossier ORION_DATA inaccessible.")
+        val destination = DocumentFile.fromTreeUri(context, destinationFolderUri) ?: throw IOException("Destination inaccessible.")
+        if (!root.canRead() || !destination.canWrite()) throw IOException("Autorisations insuffisantes.")
+        val archive = destination.createFile("application/zip", archiveName) ?: throw IOException("Création ZIP impossible.")
         var count = 0
         var total = 0L
-        val manifestFiles = JSONArray()
+        val records = JSONArray()
         try {
-            val output = context.contentResolver.openOutputStream(archive.uri, "w")
-                ?: throw IOException("Impossible d'ouvrir l'archive.")
+            val output = context.contentResolver.openOutputStream(archive.uri, "w") ?: throw IOException("Archive inaccessible.")
             ZipOutputStream(BufferedOutputStream(output)).use { zip ->
-                fun addFolder(folder: DocumentFile, prefix: String, depth: Int) {
+                fun visit(folder: DocumentFile, prefix: String, depth: Int) {
                     if (depth > 16) throw IOException("Arborescence trop profonde.")
                     folder.listFiles().sortedBy { it.name ?: "" }.forEach { child ->
                         val name = child.name ?: return@forEach
-                        if (prefix.isEmpty() && name in EXCLUDED) return@forEach
+                        if (prefix.isEmpty() && name == "backups") return@forEach
                         val path = if (prefix.isEmpty()) name else "$prefix/$name"
                         if (child.isDirectory) {
-                            zip.putNextEntry(ZipEntry("$path/"))
-                            zip.closeEntry()
-                            addFolder(child, path, depth + 1)
+                            zip.putNextEntry(ZipEntry("$path/")); zip.closeEntry()
+                            visit(child, path, depth + 1)
                         } else {
-                            if (++count > MAX_ENTRIES) throw IOException("Trop de fichiers dans ORION_DATA.")
-                            val input = context.contentResolver.openInputStream(child.uri)
-                                ?: throw IOException("Lecture impossible : $path")
+                            if (++count > MAX_ENTRIES) throw IOException("Trop de fichiers.")
+                            val input = context.contentResolver.openInputStream(child.uri) ?: throw IOException("Lecture impossible : $path")
                             val digest = MessageDigest.getInstance("SHA-256")
                             var size = 0L
                             zip.putNextEntry(ZipEntry(path))
-                            BufferedInputStream(input).use { stream ->
+                            BufferedInputStream(input).use { source ->
                                 val buffer = ByteArray(32 * 1024)
                                 while (true) {
-                                    val n = stream.read(buffer)
+                                    val n = source.read(buffer)
                                     if (n < 0) break
-                                    size += n
-                                    total += n
-                                    if (size > MAX_ENTRY_BYTES || total > MAX_TOTAL_BYTES) {
-                                        throw IOException("Limite de taille de sauvegarde dépassée.")
-                                    }
-                                    digest.update(buffer, 0, n)
-                                    zip.write(buffer, 0, n)
+                                    size += n; total += n
+                                    if (size > MAX_ENTRY_BYTES || total > MAX_TOTAL_BYTES) throw IOException("Limite de taille dépassée.")
+                                    digest.update(buffer, 0, n); zip.write(buffer, 0, n)
                                 }
                             }
                             zip.closeEntry()
-                            manifestFiles.put(JSONObject()
-                                .put("path", path)
-                                .put("size", size)
-                                .put("sha256", digest.digest().toHex()))
+                            records.put(JSONObject().put("path", path).put("size", size).put("sha256", digest.digest().hex()))
                         }
                     }
                 }
-                addFolder(root, "", 0)
-                val manifest = JSONObject()
-                    .put("format", "ORION_DATA_BACKUP")
-                    .put("version", 1)
-                    .put("created_at", System.currentTimeMillis())
-                    .put("files", manifestFiles)
+                visit(root, "", 0)
+                val manifest = JSONObject().put("format", "ORION_DATA_BACKUP").put("version", 1)
+                    .put("created_at", System.currentTimeMillis()).put("files", records)
                 zip.putNextEntry(ZipEntry(MANIFEST))
-                zip.write(manifest.toString().toByteArray(Charsets.UTF_8))
-                zip.closeEntry()
+                zip.write(manifest.toString().toByteArray(Charsets.UTF_8)); zip.closeEntry()
             }
             return BackupResult(archive.uri, count, total)
-        } catch (error: Exception) {
+        } catch (e: Exception) {
             archive.delete()
-            if (error is IOException) throw error
-            throw IOException("Échec de création de la sauvegarde.", error)
+            if (e is IOException) throw e
+            throw IOException("Échec de sauvegarde.", e)
         }
     }
 
     @Synchronized
     @Throws(IOException::class)
     fun importArchive(rootUri: Uri, archiveUri: Uri): RestoreResult {
-        val root = DocumentFile.fromTreeUri(context, rootUri)
-            ?: throw IOException("Dossier ORION_DATA inaccessible.")
+        val root = DocumentFile.fromTreeUri(context, rootUri) ?: throw IOException("Dossier ORION_DATA inaccessible.")
         if (!root.canWrite()) throw IOException("Dossier ORION_DATA non modifiable.")
-        val input = context.contentResolver.openInputStream(archiveUri)
-            ?: throw IOException("Archive illisible.")
-
-        var count = 0
-        var skipped = 0
+        val actual = linkedMapOf<String, Pair<Long, String>>()
+        var manifestText: String? = null
         var total = 0L
-        val seen = mutableMapOf<String, String>()
+        val first = context.contentResolver.openInputStream(archiveUri) ?: throw IOException("Archive illisible.")
         try {
-            ZipInputStream(BufferedInputStream(input)).use { zip ->
+            ZipInputStream(BufferedInputStream(first)).use { zip ->
                 var entry = zip.nextEntry
                 while (entry != null) {
-                    val rawPath = entry.name.replace('\\\\', '/')
-                    if (rawPath == MANIFEST || entry.isDirectory) {
-                        zip.closeEntry()
-                        entry = zip.nextEntry
-                        continue
-                    }
-                    val parts = rawPath.split('/')
-                    if (rawPath.startsWith("/") || parts.any { it.isBlank() || it == "." || it == ".." } ||
-                        rawPath.contains(":") || rawPath.length > 512) {
-                        throw IOException("Chemin dangereux détecté dans l'archive.")
-                    }
-                    if (++count > MAX_ENTRIES) throw IOException("Archive trop volumineuse en nombre de fichiers.")
-                    val digest = MessageDigest.getInstance("SHA-256")
-                    var size = 0L
-                    val buffer = ByteArray(32 * 1024)
-                    val parent = parts.dropLast(1).fold(root) { folder, part ->
-                        folder.findFile(part)?.takeIf { it.isDirectory } ?: folder.createDirectory(part)
-                        ?: throw IOException("Impossible de créer un dossier de restauration.")
-                    }
-                    val originalName = parts.last()
-                    var targetName = originalName
-                    var existing = parent.findFile(targetName)
-                    if (existing != null) {
-                        targetName = originalName.substringBeforeLast('.', originalName) +
-                            "_restored_" + System.currentTimeMillis() + "." +
-                            originalName.substringAfterLast('.', "").takeIf { it.isNotEmpty() }.orEmpty()
-                        if (targetName.endsWith(".")) targetName = targetName.dropLast(1)
-                        existing = parent.findFile(targetName)
-                        if (existing != null) {
-                            skipped++
-                            zip.closeEntry()
-                            entry = zip.nextEntry
-                            continue
+                    if (entry.name == MANIFEST) {
+                        val bytes = zip.readBytes()
+                        if (bytes.size > 4 * 1024 * 1024) throw IOException("Manifeste trop volumineux.")
+                        manifestText = bytes.toString(Charsets.UTF_8)
+                    } else if (!entry.isDirectory) {
+                        val path = entry.name.replace('\\\\', '/')
+                        val parts = path.split('/')
+                        if (path.startsWith("/") || path.length > 512 || path.contains(":") ||
+                            parts.any { it.isBlank() || it == "." || it == ".." }) throw IOException("Chemin dangereux.")
+                        if (actual.size >= MAX_ENTRIES) throw IOException("Trop de fichiers.")
+                        val digest = MessageDigest.getInstance("SHA-256")
+                        var size = 0L
+                        val buffer = ByteArray(32 * 1024)
+                        while (true) {
+                            val n = zip.read(buffer)
+                            if (n < 0) break
+                            size += n; total += n
+                            if (size > MAX_ENTRY_BYTES || total > MAX_TOTAL_BYTES) throw IOException("Limite de taille dépassée.")
+                            digest.update(buffer, 0, n)
                         }
+                        if (actual.put(path, size to digest.digest().hex()) != null) throw IOException("Entrée dupliquée : $path")
                     }
-                    val file = parent.createFile("application/octet-stream", targetName)
-                        ?: throw IOException("Impossible de créer le fichier restauré.")
-                    try {
-                        val output = context.contentResolver.openOutputStream(file.uri, "w")
-                            ?: throw IOException("Impossible d'écrire le fichier restauré.")
-                        output.use { sink ->
-                            while (true) {
-                                val n = zip.read(buffer)
-                                if (n < 0) break
-                                size += n
-                                total += n
-                                if (size > MAX_ENTRY_BYTES || total > MAX_TOTAL_BYTES) {
-                                    throw IOException("Limite de taille de restauration dépassée.")
-                                }
-                                digest.update(buffer, 0, n)
-                                sink.write(buffer, 0, n)
-                            }
-                        }
-                    } catch (error: Exception) {
-                        file.delete()
-                        throw error
-                    }
-                    seen[rawPath] = digest.digest().toHex()
                     zip.closeEntry()
                     entry = zip.nextEntry
                 }
             }
-        } catch (error: Exception) {
-            if (error is IOException) throw error
-            throw IOException("Archive invalide ou restauration interrompue.", error)
+        } catch (e: Exception) {
+            if (e is IOException) throw e
+            throw IOException("Archive invalide.", e)
         }
-        return RestoreResult(seen.size, skipped, total)
+        val manifest = try { JSONObject(manifestText ?: "") } catch (e: Exception) {
+            throw IOException("Manifeste absent ou invalide.", e)
+        }
+        if (manifest.optString("format") != "ORION_DATA_BACKUP" || manifest.optInt("version") != 1)
+            throw IOException("Format de sauvegarde non reconnu.")
+        val expected = linkedMapOf<String, Pair<Long, String>>()
+        val files = manifest.optJSONArray("files") ?: throw IOException("Manifeste incomplet.")
+        for (i in 0 until files.length()) {
+            val item = files.optJSONObject(i) ?: throw IOException("Entrée de manifeste invalide.")
+            val path = item.optString("path")
+            val hash = item.optString("sha256")
+            val size = item.optLong("size", -1)
+            if (path.isBlank() || size < 0 || !hash.matches(Regex("[a-f0-9]{64}")) ||
+                expected.put(path, size to hash) != null) throw IOException("Manifeste incohérent.")
+        }
+        if (expected != actual) throw IOException("Intégrité SHA-256 non vérifiée.")
+
+        // Second pass: all archive contents are verified before the first destination write.
+        var imported = 0
+        var renamed = 0
+        val second = context.contentResolver.openInputStream(archiveUri) ?: throw IOException("Archive illisible.")
+        try {
+            ZipInputStream(BufferedInputStream(second)).use { zip ->
+                var entry = zip.nextEntry
+                while (entry != null) {
+                    if (!entry.isDirectory && entry.name != MANIFEST) {
+                        val parts = entry.name.split('/')
+                        val parent = parts.dropLast(1).fold(root) { folder, part ->
+                            val found = folder.findFile(part)
+                            when {
+                                found != null && found.isDirectory -> found
+                                found != null -> throw IOException("Conflit dossier/fichier : $part")
+                                else -> folder.createDirectory(part) ?: throw IOException("Création de dossier impossible.")
+                            }
+                        }
+                        val original = parts.last()
+                        var target = original
+                        if (parent.findFile(target) != null) {
+                            val base = original.substringBeforeLast('.', original)
+                            val ext = original.substringAfterLast('.', "").let { if (it.isBlank()) "" else ".$it" }
+                            var suffix = 1
+                            do { target = "${base}_restored_${suffix++}$ext" } while (parent.findFile(target) != null)
+                            renamed++
+                        } else imported++
+                        val file = parent.createFile("application/octet-stream", target)
+                            ?: throw IOException("Création de fichier impossible : $target")
+                        try {
+                            val sink = context.contentResolver.openOutputStream(file.uri, "w") ?: throw IOException("Écriture impossible.")
+                            sink.use { out ->
+                                val buffer = ByteArray(32 * 1024)
+                                while (true) {
+                                    val n = zip.read(buffer)
+                                    if (n < 0) break
+                                    out.write(buffer, 0, n)
+                                }
+                            }
+                        } catch (e: Exception) {
+                            file.delete()
+                            throw e
+                        }
+                    }
+                    zip.closeEntry()
+                    entry = zip.nextEntry
+                }
+            }
+        } catch (e: Exception) {
+            if (e is IOException) throw e
+            throw IOException("Restauration interrompue; les fichiers déjà restaurés sont conservés.", e)
+        }
+        return RestoreResult(imported, renamed, total)
     }
 
-    private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
+    private fun ByteArray.hex(): String = joinToString("") { "%02x".format(it) }
 }
