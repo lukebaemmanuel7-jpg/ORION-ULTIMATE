@@ -229,7 +229,7 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                                 val result = withContext(Dispatchers.IO) { runCatching { webSearchClient.search(query) } }
                                 result.onSuccess {
                                     webResults = it
-                                    if (it.isEmpty()) webError = "Aucun résultat exploitable."
+                                    if (it.isEmpty()) webError = "Aucun résultat reçu. Essaie une autre formulation ou vérifie ta connexion Internet."
                                 }.onFailure {
                                     webError = "Recherche impossible : ${it.message ?: "erreur réseau"}"
                                 }
