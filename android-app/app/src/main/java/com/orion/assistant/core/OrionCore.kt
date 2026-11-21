@@ -96,6 +96,9 @@ class OrionCore private constructor(context: Context) {
         val conversationMatches = if (isClockQuery || isLocalQuestion) emptyList() else runCatching {
             dataVault.searchConversationRecords(clean, 5)
         }.getOrDefault(emptyList())
+        val memoryMatches = if (isClockQuery || isLocalQuestion) emptyList() else runCatching {
+            dataVault.searchMemoryRecords(clean, 5)
+        }.getOrDefault(emptyList())
         // Le pont Termux est facultatif : échec/arrêt du service ne bloque jamais le cerveau local.
         val bridgeMatches = if (isClockQuery || isLocalQuestion || !termuxBridge.isPaired()) emptyList() else runCatching {
             val rows = termuxBridge.search(clean).optJSONArray("results") ?: org.json.JSONArray()
@@ -116,6 +119,7 @@ class OrionCore private constructor(context: Context) {
             vaultMatches.forEach { add(KnowledgeAnswerComposer.Source("ORION_DATA : ${it.title}", it.content)) }
             dictionaryMatches.forEach { add(KnowledgeAnswerComposer.Source("Dictionnaire : ${it.word}", it.definition)) }
             conversationMatches.forEach { add(KnowledgeAnswerComposer.Source("Historique portable ORION (${it.role})", it.content)) }
+            memoryMatches.forEach { add(KnowledgeAnswerComposer.Source("Souvenir ORION_DATA (${it.category})", it.content)) }
             bridgeMatches.forEach { add(it) }
             migratedContext.forEachIndexed { index, value -> add(KnowledgeAnswerComposer.Source("Archive ORION_DATA ${index + 1}", value)) }
         }
@@ -239,8 +243,8 @@ class OrionCore private constructor(context: Context) {
             .replace(Regex("\\p{Mn}+"), "")
             .replace(Regex("[^a-z0-9 ]"), " ")
             .replace(Regex("\\s+"), " ").trim()
-        val remember = Regex("^(souviens toi que|retiens que|memorise que|n oublie pas que)\\s*", RegexOption.IGNORE_CASE)
-        val match = remember.find(normalized)
+        val remember = Regex("^(souviens[- ]toi que|retiens que|memorise que|n['’]oublie pas que)\\s*", RegexOption.IGNORE_CASE)
+        val match = remember.find(raw)
         if (match != null) {
             val fact = raw.substring(match.range.last + 1).trim()
             return when (val validation = memory.validateExplicitPersonalMemory(fact)) {
