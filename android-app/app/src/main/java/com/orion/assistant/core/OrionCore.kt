@@ -51,9 +51,10 @@ class OrionCore private constructor(context: Context) {
         if (clean.isBlank()) return@withLock "Je n'ai pas reçu de demande."
 
         memory.saveConversationEntry("MOI: $clean")
-        val documentMatches = runCatching { documents.search(clean) }.getOrDefault(emptyList())
-        val vaultMatches = runCatching { dataVault.searchKnowledge(clean, 5) }.getOrDefault(emptyList())
-        val response = if (isTimeOrDateQuestion(clean)) {
+        val isClockQuery = isTimeOrDateQuestion(clean)
+        val documentMatches = if (isClockQuery) emptyList() else runCatching { documents.search(clean) }.getOrDefault(emptyList())
+        val vaultMatches = if (isClockQuery) emptyList() else runCatching { dataVault.searchKnowledge(clean, 5) }.getOrDefault(emptyList())
+        val response = if (isClockQuery) {
             localTimeOrDateResponse(clean)
         } else if (isMemoryCommand(clean)) {
             // Les commandes de mémoire restent déterministes même lorsqu'un GGUF est chargé.
