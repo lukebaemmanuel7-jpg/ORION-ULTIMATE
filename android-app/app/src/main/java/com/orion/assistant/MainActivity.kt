@@ -805,6 +805,10 @@ private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBus
         }
         Row(verticalAlignment=Alignment.CenterVertically) {
             IconButton(enabled=!busy, onClick={
+                if (wakeListening) {
+                    context.stopService(Intent(context, VoiceService::class.java))
+                    wakeListening = false
+                }
                 microphonePermission.launch(android.Manifest.permission.RECORD_AUDIO)
             }) {
                 Icon(Icons.Default.Mic, contentDescription="Dicter un message", tint=theme.accent)
