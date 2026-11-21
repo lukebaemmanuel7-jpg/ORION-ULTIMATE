@@ -46,6 +46,7 @@ class OrionDataBackup(private val context: Context) {
         var count = 0
         var total = 0L
         val records = JSONArray()
+        val excludedPaths = linkedSetOf<String>()
         try {
             val output = context.contentResolver.openOutputStream(archive.uri, "w") ?: throw IOException("Archive inaccessible.")
             ZipOutputStream(BufferedOutputStream(output)).use { zip ->
@@ -89,11 +90,10 @@ class OrionDataBackup(private val context: Context) {
                 val manifest = JSONObject().put("format", "ORION_DATA_BACKUP").put("version", 1)
                     .put("created_at", System.currentTimeMillis()).put("files", records)
                     .put("excluded_paths", JSONArray(excludedPaths))
-                    .put("excluded_paths", JSONArray(excludedPaths))
                 zip.putNextEntry(ZipEntry(MANIFEST))
                 zip.write(manifest.toString().toByteArray(Charsets.UTF_8)); zip.closeEntry()
             }
-            return BackupResult(archive.uri, count, total)
+            return BackupResult(archive.uri, count, total, excludedPaths.toList())
         } catch (e: Exception) {
             archive.delete()
             if (e is IOException) throw e
@@ -155,6 +155,7 @@ class OrionDataBackup(private val context: Context) {
                 visit(root, "", 0)
                 val manifest = JSONObject().put("format", "ORION_DATA_BACKUP").put("version", 1)
                     .put("created_at", System.currentTimeMillis()).put("files", records)
+                    .put("excluded_paths", JSONArray(excludedPaths))
                 zip.putNextEntry(ZipEntry(MANIFEST))
                 zip.write(manifest.toString().toByteArray(Charsets.UTF_8)); zip.closeEntry()
             }
