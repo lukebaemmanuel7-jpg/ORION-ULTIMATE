@@ -28,6 +28,7 @@ class OrionCore private constructor(context: Context) {
     val documents = DocumentStore(appContext)
     /** Dossier utilisateur indépendant de l’installation APK; configuré via le sélecteur Android. */
     val dataVault = OrionDataVault(appContext)
+    private val termuxBridge = TermuxBridgeClient(appContext)
     private val llama = LlamaCppBridge.shared
     private val responseLock = ReentrantLock()
     private val personaPrompt: String by lazy {
@@ -80,6 +81,18 @@ class OrionCore private constructor(context: Context) {
         val documentMatches = if (isClockQuery || isLocalQuestion) emptyList() else runCatching { documents.search(clean) }.getOrDefault(emptyList())
         val vaultMatches = if (isClockQuery || isLocalQuestion) emptyList() else runCatching { dataVault.searchKnowledge(clean, 5) }.getOrDefault(emptyList())
         val dictionaryMatches = if (isClockQuery || isLocalQuestion) emptyList() else runCatching { dataVault.searchDictionary(clean, 5) }.getOrDefault(emptyList())
+        // Le pont Termux est facultatif : échec/arrêt du service ne bloque jamais le cerveau local.
+        val bridgeMatches = if (isClockQuery || isLocalQuestion || !termuxBridge.isPaired()) emptyList() else runCatching {
+            val rows = termuxBridge.search(clean).optJSONArray("results") ?: org.json.JSONArray()
+            (0 until rows.length()).mapNotNull { index ->
+                val item = rows.optJSONObject(index) ?: return@mapNotNull null
+                val title = item.optString("title").take(180)
+                val content = item.optString("content").take(1200)
+                if (title.isBlank() || content.isBlank()) null else KnowledgeAnswerComposer.Source(
+                    "Termux ORION_DATA : $title", content
+                )
+            }
+        }.getOrDefault(emptyList())
         val migratedContext = if (isClockQuery || isLocalQuestion) emptyList() else runCatching {
             dataVault.searchLegacyContext(clean, 5, includeDocuments = isDocumentQuestion(clean))
         }.getOrDefault(emptyList())
@@ -87,6 +100,7 @@ class OrionCore private constructor(context: Context) {
             documentMatches.forEach { add(KnowledgeAnswerComposer.Source("Document : ${it.first.name}", it.second)) }
             vaultMatches.forEach { add(KnowledgeAnswerComposer.Source("ORION_DATA : ${it.title}", it.content)) }
             dictionaryMatches.forEach { add(KnowledgeAnswerComposer.Source("Dictionnaire : ${it.word}", it.definition)) }
+            bridgeMatches.forEach { add(it) }
             migratedContext.forEachIndexed { index, value -> add(KnowledgeAnswerComposer.Source("Archive ORION_DATA ${index + 1}", value)) }
         }
         val rankedKnowledgeContext = KnowledgeAnswerComposer.buildContext(clean, evidenceSources)

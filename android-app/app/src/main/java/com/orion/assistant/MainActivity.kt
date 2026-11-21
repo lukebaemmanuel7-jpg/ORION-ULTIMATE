@@ -211,8 +211,14 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
             busy = true
             scope.launch {
                 notice = runCatching {
-                    withContext(Dispatchers.IO) { core.models.import(uri) }
-                    "Modèle GGUF importé dans le stockage privé. Il sera restauré automatiquement à la prochaine ouverture."
+                    withContext(Dispatchers.IO) {
+                        core.models.import(uri)
+                        val vaultCopy = if (core.dataVault.isConfigured()) {
+                            runCatching { core.copyActiveModelToVault() }.getOrNull()
+                        } else null
+                        if (vaultCopy != null) "Modèle GGUF importé et copie portable créée dans ORION_DATA/models : $vaultCopy."
+                        else "Modèle GGUF importé pour le moteur local. Connecte ORION_DATA pour en conserver une copie portable."
+                    }
                 }.getOrElse { "Import impossible : ${it.message}" }
                 busy = false
             }
