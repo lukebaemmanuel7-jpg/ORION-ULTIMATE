@@ -287,8 +287,24 @@ class OrionDataVault(private val context: Context) {
                 }
             }
             if (copied != source.length()) throw IOException("Copie du modèle incomplète.")
+            val sourceHash = digest.digest()
+            val verifyDigest = MessageDigest.getInstance("SHA-256")
+            var verifiedBytes = 0L
+            val verifyInput = context.contentResolver.openInputStream(target.uri)
+                ?: throw IOException("Impossible de vérifier le modèle copié.")
+            verifyInput.use { input ->
+                val buffer = ByteArray(1024 * 1024)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    verifiedBytes += n
+                    verifyDigest.update(buffer, 0, n)
+                }
+            }
+            if (verifiedBytes != copied || !MessageDigest.isEqual(sourceHash, verifyDigest.digest()))
+                throw IOException("La vérification SHA-256 du modèle copié a échoué.")
             val manifest = JSONObject().put("file", name).put("size", copied)
-                .put("sha256", digest.digest().joinToString("") { "%02x".format(it) })
+                .put("sha256", sourceHash.joinToString("") { "%02x".format(it) })
                 .put("created_at", System.currentTimeMillis())
             manifestFile = folder.createFile("application/json", "$name.json")
                 ?: throw IOException("Création du manifeste modèle impossible.")
