@@ -386,9 +386,6 @@ private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBus
     var latestAnswer by remember { mutableStateOf(messages.lastOrNull { it.startsWith("ORION:") }?.removePrefix("ORION: ") ?: "") }
     var ttsReady by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-
-    var ttsReady by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
     val speaker = remember(context) {
         android.speech.tts.TextToSpeech(context) { status ->
             ttsReady = status == android.speech.tts.TextToSpeech.SUCCESS
