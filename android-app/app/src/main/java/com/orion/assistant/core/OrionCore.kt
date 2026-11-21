@@ -220,7 +220,7 @@ class OrionCore private constructor(context: Context) {
         val normalized = Normalizer.normalize(value.lowercase(Locale.FRENCH), Normalizer.Form.NFD)
             .replace(Regex("\\p{Mn}+"), "")
         val blocked = listOf(
-            "bonjour", "bonsoir", "merci", "salut", "au revoir", "rappelle-moi", "rappelle moi", "quelle heure",
+            "bonjour", "bonsoir", "merci", "salut", "au revoir", "rappelle-moi", "rappelle moi", "cherche sur internet", "recherche internet", "cherche en ligne", "quelle heure",
             "quelle date", "explique-moi", "explique moi", "qu'est-ce que", "qu est ce que",
             "c'est quoi", "c est quoi", "comment", "pourquoi", "retiens", "souviens-toi",
             "oublie", "mot de passe", "password", "code pin", "code puk", "otp",
