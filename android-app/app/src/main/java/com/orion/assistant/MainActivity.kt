@@ -482,8 +482,11 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                         scope.launch { memoryText = withContext(Dispatchers.IO) { core.portableMemorySummary() } }
                     }, {
                         scope.launch {
-                            val result = withContext(Dispatchers.IO) { core.clearPortableMemory() }
-                            memoryText = "Mémoire effacée : $result élément(s)."
+                            val result = runCatching { withContext(Dispatchers.IO) { core.clearPortableMemory() } }
+                            memoryText = result.fold(
+                                { "Mémoire ORION_DATA effacée : $it souvenir(s)." },
+                                { "Suppression impossible : ${it.message ?: "erreur d'accès à ORION_DATA"}" }
+                            )
                         }
                     })
                     Page.TASKS -> TasksScreen(context, theme, reminders) { reminders = ReminderScheduler(context).pending() }
