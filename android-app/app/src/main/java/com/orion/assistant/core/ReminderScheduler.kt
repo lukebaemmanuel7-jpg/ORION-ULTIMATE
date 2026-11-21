@@ -61,13 +61,13 @@ class ReminderScheduler(private val context: Context) {
             if (title.isBlank() || triggerAt <= System.currentTimeMillis()) {
                 skipped++
             } else {
-                var id = oldId.takeIf { it > 0 && it !in used }
-                if (id == null) {
+                val chosenId = oldId.takeIf { it > 0 && it !in used } ?: run {
                     while (nextId <= 0 || nextId in used) nextId++
-                    id = nextId++
+                    nextId++
+                    nextId - 1
                 }
-                runCatching { scheduleAt(id, title, triggerAt, persist = true) }
-                    .onSuccess { used.add(id); imported++ }
+                runCatching { scheduleAt(chosenId, title, triggerAt, persist = true) }
+                    .onSuccess { used.add(chosenId); imported++ }
                     .onFailure { skipped++ }
             }
         }
