@@ -190,6 +190,54 @@ class OrionDataVault(private val context: Context) {
         }
     }
 
+    /** Recherche dans les instantanés migrés (souvenirs, conversations et documents), sans réseau. */
+    @Synchronized
+    fun searchLegacyContext(query: String, maxResults: Int = 5): List<String> {
+        val root = rootOrNull() ?: return emptyList()
+        val terms = query.lowercase().split(Regex("\\s+")).filter { it.length > 1 }.take(8)
+        if (terms.isEmpty()) return emptyList()
+        val found = mutableListOf<String>()
+        var bytesRead = 0L
+        listOf("memory", "conversations", "documents").forEach { folderName ->
+            val folder = root.findFile(folderName) ?: return@forEach
+            folder.listFiles().filter { it.isFile && it.name?.startsWith("legacy_") == true && it.name.endsWith(".json", true) }
+                .sortedByDescending { it.lastModified() }.forEach { file ->
+                    if (found.size >= maxResults.coerceIn(1, 20)) return found
+                    val size = file.length()
+                    if (size <= 0 || size > 20L * 1024 * 1024 || bytesRead + size > 32L * 1024 * 1024) return@forEach
+                    runCatching {
+                        val raw = context.contentResolver.openInputStream(file.uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                            ?: return@runCatching
+                        bytesRead += raw.toByteArray(Charsets.UTF_8).size
+                        val obj = JSONObject(raw)
+                        val items = obj.optJSONArray("items")
+                        if (items != null) {
+                            for (i in 0 until items.length()) {
+                                val value = items.optString(i)
+                                if (value.isNotBlank() && terms.any { value.contains(it, true) }) {
+                                    found.add("${if (folderName == "memory") "Souvenir" else "Conversation"} : ${value.take(900)}")
+                                    if (found.size >= maxResults.coerceIn(1, 20)) break
+                                }
+                            }
+                        }
+                        val documents = obj.optJSONArray("documents")
+                        if (documents != null) {
+                            for (i in 0 until documents.length()) {
+                                val item = documents.optJSONObject(i) ?: continue
+                                val name = item.optString("name")
+                                val value = item.optString("text")
+                                if (terms.any { name.contains(it, true) || value.contains(it, true) }) {
+                                    found.add("Document ${name} : ${value.take(900)}")
+                                    if (found.size >= maxResults.coerceIn(1, 20)) break
+                                }
+                            }
+                        }
+                    }
+                }
+        }
+        return found.distinct().take(maxResults.coerceIn(1, 20))
+    }
+
     /** Recherche simple hors ligne; les index avancés pourront être reconstruits ensuite. */
     @Synchronized
     fun searchKnowledge(query: String, maxResults: Int = 20): List<KnowledgeEntry> {
