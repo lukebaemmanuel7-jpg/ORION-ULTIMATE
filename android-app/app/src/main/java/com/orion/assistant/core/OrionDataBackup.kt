@@ -308,7 +308,10 @@ class OrionDataBackup(private val context: Context) {
                         val path = entry.name.replace('\\', '/')
                         val parts = path.split('/')
                         if (path.startsWith("/") || path.length > 512 || path.contains(":") ||
-                            parts.any { it.isBlank() || it == "." || it == ".." }) throw IOException("Chemin dangereux.")
+                            parts.any { part -> part.isBlank() || part == "." || part == ".." ||
+                                part.length > 180 || part.any { ch -> ch.code < 32 || ch.code == 127 } }) {
+                            throw IOException("Chemin dangereux.")
+                        }
                         if (actual.size >= MAX_ENTRIES) throw IOException("Trop de fichiers.")
                         val digest = MessageDigest.getInstance("SHA-256")
                         var size = 0L
