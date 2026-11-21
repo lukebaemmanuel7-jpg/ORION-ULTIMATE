@@ -712,6 +712,30 @@ class OrionDataVault(private val context: Context) {
         }
     }
 
+    /** Rappels actifs seulement; les instantanés de migration restent en attente de validation. */
+    @Synchronized
+    fun readActivePortableReminders(): List<Triple<Int, String, Long>> {
+        val tasks = rootOrNull()?.findFile("tasks") ?: return emptyList()
+        val now = System.currentTimeMillis()
+        val deletedIds = tasks.findFile("reminder_tombstones")?.listFiles().orEmpty().mapNotNull {
+            it.name?.removeSuffix(".json")?.toIntOrNull()
+        }.toSet()
+        return tasks.findFile("reminders")?.listFiles().orEmpty().mapNotNull { file ->
+            runCatching {
+                if (!file.isFile || file.name?.endsWith(".json", true) != true) return@runCatching null
+                val raw = context.contentResolver.openInputStream(file.uri)
+                    ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: return@runCatching null
+                if (raw.toByteArray(Charsets.UTF_8).size > 16 * 1024) return@runCatching null
+                val item = JSONObject(raw)
+                val id = item.optInt("id", -1)
+                val title = item.optString("title").take(180)
+                val trigger = item.optLong("trigger_at", 0L)
+                if (id > 0 && id !in deletedIds && title.isNotBlank() && trigger > now)
+                    Triple(id, title, trigger) else null
+            }.getOrNull()
+        }.distinctBy { it.first }.sortedBy { it.third }.take(1000)
+    }
+
     /** Lit les rappels migrés sans les activer automatiquement. */
     @Synchronized
     fun readPortableReminders(): List<Triple<Int, String, Long>> {
