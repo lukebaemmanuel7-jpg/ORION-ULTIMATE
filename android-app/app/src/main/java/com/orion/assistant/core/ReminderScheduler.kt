@@ -41,21 +41,16 @@ class ReminderScheduler(private val context: Context) {
 
     /** À appeler au démarrage Android : les alarmes perdues lors du reboot sont recréées. */
     fun restorePending() {
-        readEntries().forEach { row ->
-            val parts = row.split('|', limit = 3)
-            if (parts.size == 3) {
-                val id = parts[0].toIntOrNull() ?: return@forEach
-                val triggerAt = parts[2].toLongOrNull() ?: return@forEach
-                if (id > 0 && parts[1].isNotBlank()) {
-                    runCatching { scheduleAt(id, parts[1], triggerAt, persist = false) }
-                }
+        pending().forEach { (id, title, triggerAt) ->
+            if (triggerAt > System.currentTimeMillis()) {
+                runCatching { scheduleAt(id, title, triggerAt, persist = false) }
             }
         }
     }
 
     /** Fusionne des rappels portables sans remplacer les identifiants déjà utilisés. */
     fun importPortable(entries: List<Triple<Int, String, Long>>): Pair<Int, Int> {
-        val current = pending()
+        val current = pendingLocalOnly()
         val used = current.map { it.first }.toMutableSet()
         val signatures = current.map { it.second to it.third }.toMutableSet()
         var nextId = (used.maxOrNull() ?: 1000) + 1
@@ -77,6 +72,13 @@ class ReminderScheduler(private val context: Context) {
         }
         return imported to skipped
     }
+
+    private fun pendingLocalOnly(): List<Triple<Int, String, Long>> = readEntries().mapNotNull { row ->
+        val parts = row.split('|', limit = 3)
+        if (parts.size != 3) null else runCatching {
+            Triple(parts[0].toInt(), parts[1], parts[2].toLong())
+        }.getOrNull()
+    }.filter { it.first > 0 }
 
     fun pending(): List<Triple<Int, String, Long>> {
         val local = readEntries().mapNotNull { row ->
@@ -100,7 +102,6 @@ class ReminderScheduler(private val context: Context) {
             pending.cancel()
         }
         removePersisted(context, id)
-        vault.deletePortableReminder(id)
     }
 
     private fun readEntries(): Set<String> = prefs.getStringSet(KEY_ENTRIES, emptySet())?.toSet() ?: emptySet()
