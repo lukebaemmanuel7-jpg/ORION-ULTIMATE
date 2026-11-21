@@ -31,7 +31,18 @@ class TermuxBridgeClient(context: Context) {
         prefs.edit().putString(TOKEN, token).apply()
     }
     fun isPaired(): Boolean = !prefs.getString(TOKEN, null).isNullOrBlank()
-    fun disconnect() { prefs.edit().remove(TOKEN).apply() }
+    /** Révoque aussi le jeton côté serveur avant de supprimer le jeton local. */
+    @Synchronized
+    fun disconnect(): Boolean {
+        val token = prefs.getString(TOKEN, null) ?: return true
+        return try {
+            request("POST", "/v1/pairing/revoke", JSONObject().put("confirm", true), auth = true)
+            prefs.edit().remove(TOKEN).commit()
+        } catch (_: Exception) {
+            // Ne pas prétendre à une révocation distante si le serveur est inaccessible.
+            false
+        }
+    }
 
     fun health(): JSONObject = request("GET", "/v1/health", null, false)
     fun capabilities(): JSONObject = request("GET", "/v1/capabilities", null)
@@ -54,7 +65,7 @@ class TermuxBridgeClient(context: Context) {
     private fun request(method: String, path: String, payload: JSONObject?, auth: Boolean = true): JSONObject {
         require(path in setOf(
             "/v1/health", "/v1/capabilities", "/v1/search", "/v1/knowledge/append",
-            "/v1/tasks/execute", "/v1/models/inspect"
+            "/v1/tasks/execute", "/v1/models/inspect", "/v1/pairing/revoke"
         ) || path.matches(Regex("/v1/tasks/[A-Za-z0-9_-]{1,64}"))) { "Endpoint non autorisé." }
         val builder = Request.Builder().url(BASE + path).header("Accept", "application/json")
         if (auth) {
