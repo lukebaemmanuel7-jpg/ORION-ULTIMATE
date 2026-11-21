@@ -680,6 +680,7 @@ class OrionDataVault(private val context: Context) {
         val root = rootOrNull() ?: return
         val tasks = childDirectory(root, "tasks") ?: throw IOException("Dossier tasks inaccessible.")
         val folder = childDirectory(tasks, "reminders") ?: throw IOException("Dossier tasks/reminders inaccessible.")
+        tasks.findFile("reminder_tombstones")?.findFile("$id.json")?.delete()
         val payload = JSONObject().put("schema_version", 1).put("id", id)
             .put("title", title.trim()).put("trigger_at", triggerAt)
             .put("updated_at", System.currentTimeMillis())
@@ -696,8 +697,19 @@ class OrionDataVault(private val context: Context) {
 
     @Synchronized
     fun deletePortableReminder(id: Int) {
+        if (id <= 0) return
         val root = rootOrNull() ?: return
-        root.findFile("tasks")?.findFile("reminders")?.findFile("$id.json")?.delete()
+        val tasks = childDirectory(root, "tasks") ?: return
+        tasks.findFile("reminders")?.findFile("$id.json")?.delete()
+        runCatching {
+            val tombstones = childDirectory(tasks, "reminder_tombstones") ?: return@runCatching
+            val file = tombstones.findFile("$id.json") ?: tombstones.createFile("application/json", "$id.json")
+                ?: return@runCatching
+            context.contentResolver.openOutputStream(file.uri, "w")?.use {
+                it.write(JSONObject().put("id", id).put("deleted_at", System.currentTimeMillis())
+                    .toString().toByteArray(Charsets.UTF_8))
+            }
+        }
     }
 
     /** Lit les rappels migrés sans les activer automatiquement. */
@@ -737,7 +749,11 @@ class OrionDataVault(private val context: Context) {
                 if (id > 0 && title.isNotBlank() && trigger > now) Triple(id, title, trigger) else null
             }.getOrNull()
         }
-        return (legacy + active).distinctBy { it.first }.sortedBy { it.third }.take(1000)
+        val deletedIds = folder.findFile("reminder_tombstones")?.listFiles().orEmpty().mapNotNull { file ->
+            file.name?.removeSuffix(".json")?.toIntOrNull()
+        }.toSet()
+        return (legacy + active).filterNot { it.first in deletedIds }
+            .distinctBy { it.first }.sortedBy { it.third }.take(1000)
     }
 
     /** Recherche dans les instantanés migrés (souvenirs, conversations et documents), sans réseau. */
