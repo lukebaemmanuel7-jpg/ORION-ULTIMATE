@@ -9,6 +9,7 @@ import com.orion.assistant.ReminderReceiver
 /** Rappels locaux persistés et restaurés après redémarrage ou mise à jour. */
 class ReminderScheduler(private val context: Context) {
     private val prefs get() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val vault = OrionDataVault(context.applicationContext)
 
     fun schedule(id: Int, title: String, delayMinutes: Long) {
         require(title.isNotBlank()) { "Le rappel doit avoir un titre." }
@@ -34,6 +35,7 @@ class ReminderScheduler(private val context: Context) {
             entries.removeAll { it.substringBefore('|') == id.toString() }
             entries.add("$id|$safeTitle|$triggerAt")
             prefs.edit().putStringSet(KEY_ENTRIES, entries).apply()
+            if (vault.isConfigured()) runCatching { vault.savePortableReminder(id, safeTitle, triggerAt) }
         }
     }
 
@@ -76,12 +78,16 @@ class ReminderScheduler(private val context: Context) {
         return imported to skipped
     }
 
-    fun pending(): List<Triple<Int, String, Long>> = readEntries().mapNotNull { row ->
-        val parts = row.split('|', limit = 3)
-        if (parts.size != 3) null else runCatching {
-            Triple(parts[0].toInt(), parts[1], parts[2].toLong())
-        }.getOrNull()
-    }.filter { it.first > 0 }.sortedBy { it.third }
+    fun pending(): List<Triple<Int, String, Long>> {
+        val local = readEntries().mapNotNull { row ->
+            val parts = row.split('|', limit = 3)
+            if (parts.size != 3) null else runCatching {
+                Triple(parts[0].toInt(), parts[1], parts[2].toLong())
+            }.getOrNull()
+        }.filter { it.first > 0 }
+        val portable = vault.readPortableReminders()
+        return (local + portable).distinctBy { it.first }.sortedBy { it.third }
+    }
 
     fun cancel(id: Int) {
         val intent = Intent(context, ReminderReceiver::class.java)
@@ -94,6 +100,7 @@ class ReminderScheduler(private val context: Context) {
             pending.cancel()
         }
         removePersisted(context, id)
+        vault.deletePortableReminder(id)
     }
 
     private fun readEntries(): Set<String> = prefs.getStringSet(KEY_ENTRIES, emptySet())?.toSet() ?: emptySet()
@@ -107,6 +114,7 @@ class ReminderScheduler(private val context: Context) {
             val remaining = prefs.getStringSet(KEY_ENTRIES, emptySet()).orEmpty()
                 .filterNot { it.substringBefore('|') == id.toString() }.toSet()
             prefs.edit().putStringSet(KEY_ENTRIES, remaining).apply()
+            runCatching { OrionDataVault(context.applicationContext).deletePortableReminder(id) }
         }
     }
 }
