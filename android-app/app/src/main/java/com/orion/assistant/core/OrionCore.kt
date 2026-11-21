@@ -78,8 +78,8 @@ class OrionCore private constructor(context: Context) {
         // Les demandes simples sont traitées localement : aucun chargement GGUF ni recherche coûteuse.
         val documentMatches = if (isClockQuery || isLocalQuestion) emptyList() else runCatching { documents.search(clean) }.getOrDefault(emptyList())
         val vaultMatches = if (isClockQuery || isLocalQuestion) emptyList() else runCatching { dataVault.searchKnowledge(clean, 5) }.getOrDefault(emptyList())
-        val dictionaryMatches = if (isClockQuery || isGreeting) emptyList() else runCatching { dataVault.searchDictionary(clean, 5) }.getOrDefault(emptyList())
-        val migratedContext = if (isClockQuery || isGreeting) emptyList() else runCatching {
+        val dictionaryMatches = if (isClockQuery || isLocalQuestion) emptyList() else runCatching { dataVault.searchDictionary(clean, 5) }.getOrDefault(emptyList())
+        val migratedContext = if (isClockQuery || isLocalQuestion) emptyList() else runCatching {
             dataVault.searchLegacyContext(clean, 5, includeDocuments = isDocumentQuestion(clean))
         }.getOrDefault(emptyList())
         val response = if (isClockQuery) {
