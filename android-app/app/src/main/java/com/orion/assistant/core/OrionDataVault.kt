@@ -731,7 +731,7 @@ class OrionDataVault(private val context: Context) {
                     temp.delete()
                     continue
                 }
-                java.io.FileInputStream(temp).use { verify ->
+                val validHeader = java.io.FileInputStream(temp).use { verify ->
                     val header = ByteArray(8)
                     var offset = 0
                     while (offset < header.size) {
@@ -741,10 +741,11 @@ class OrionDataVault(private val context: Context) {
                     }
                     val version = (header[4].toInt() and 0xff) or ((header[5].toInt() and 0xff) shl 8) or
                         ((header[6].toInt() and 0xff) shl 16) or ((header[7].toInt() and 0xff) shl 24)
-                    if (String(header, 0, 4, Charsets.US_ASCII) != "GGUF" || version !in 2..3) {
-                        temp.delete()
-                        continue
-                    }
+                    String(header, 0, 4, Charsets.US_ASCII) == "GGUF" && version in 2..3
+                }
+                if (!validHeader) {
+                    temp.delete()
+                    continue
                 }
                 try {
                     java.nio.file.Files.move(temp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING,
