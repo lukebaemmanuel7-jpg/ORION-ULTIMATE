@@ -113,8 +113,6 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
     val globalTts = remember(context) {
         android.speech.tts.TextToSpeech(context) { status ->
             globalTtsReady = status == android.speech.tts.TextToSpeech.SUCCESS
-            if (status == android.speech.tts.TextToSpeech.SUCCESS) {
-            }
         }
     }
     LaunchedEffect(globalTts, globalTtsReady) {
