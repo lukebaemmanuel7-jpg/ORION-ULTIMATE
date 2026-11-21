@@ -74,14 +74,18 @@ class OrionCore private constructor(context: Context) {
 
         memory.saveConversationEntry("MOI: $clean")
         val isClockQuery = isTimeOrDateQuestion(clean)
-        val documentMatches = if (isClockQuery) emptyList() else runCatching { documents.search(clean) }.getOrDefault(emptyList())
-        val vaultMatches = if (isClockQuery) emptyList() else runCatching { dataVault.searchKnowledge(clean, 5) }.getOrDefault(emptyList())
-        val dictionaryMatches = if (isClockQuery) emptyList() else runCatching { dataVault.searchDictionary(clean, 5) }.getOrDefault(emptyList())
-        val migratedContext = if (isClockQuery) emptyList() else runCatching {
+        val isGreeting = isSimpleGreeting(clean)
+        // Les salutations sont traitées localement : elles ne doivent jamais attendre le chargement GGUF.
+        val documentMatches = if (isClockQuery || isGreeting) emptyList() else runCatching { documents.search(clean) }.getOrDefault(emptyList())
+        val vaultMatches = if (isClockQuery || isGreeting) emptyList() else runCatching { dataVault.searchKnowledge(clean, 5) }.getOrDefault(emptyList())
+        val dictionaryMatches = if (isClockQuery || isGreeting) emptyList() else runCatching { dataVault.searchDictionary(clean, 5) }.getOrDefault(emptyList())
+        val migratedContext = if (isClockQuery || isGreeting) emptyList() else runCatching {
             dataVault.searchLegacyContext(clean, 5, includeDocuments = isDocumentQuestion(clean))
         }.getOrDefault(emptyList())
         val response = if (isClockQuery) {
             localTimeOrDateResponse(clean)
+        } else if (isGreeting) {
+            "Bonjour ! ORION est opérationnel. Je suis prêt à t'aider. Que souhaites-tu faire ?"
         } else if (isMemoryCommand(clean)) {
             // Les commandes de mémoire restent déterministes même lorsqu'un GGUF est chargé.
             memory.respond(clean)
@@ -130,6 +134,17 @@ class OrionCore private constructor(context: Context) {
         }
         memory.saveConversationEntry("ORION: $response")
         response
+    }
+
+    private fun isSimpleGreeting(text: String): Boolean {
+        val normalized = Normalizer.normalize(text.lowercase(Locale.FRENCH), Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+            .replace(Regex("[^a-z0-9 ]"), " ")
+            .replace(Regex("\\s+"), " ").trim()
+        return normalized in setOf(
+            "bonjour", "bonjour orion", "salut", "salut orion",
+            "bonsoir", "bonsoir orion", "coucou", "coucou orion"
+        )
     }
 
     private fun isTimeOrDateQuestion(text: String): Boolean {
