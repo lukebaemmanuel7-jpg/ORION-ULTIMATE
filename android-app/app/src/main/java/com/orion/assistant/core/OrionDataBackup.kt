@@ -89,6 +89,7 @@ class OrionDataBackup(private val context: Context) {
                 val manifest = JSONObject().put("format", "ORION_DATA_BACKUP").put("version", 1)
                     .put("created_at", System.currentTimeMillis()).put("files", records)
                     .put("excluded_paths", JSONArray(excludedPaths))
+                    .put("excluded_paths", JSONArray(excludedPaths))
                 zip.putNextEntry(ZipEntry(MANIFEST))
                 zip.write(manifest.toString().toByteArray(Charsets.UTF_8)); zip.closeEntry()
             }
@@ -119,7 +120,10 @@ class OrionDataBackup(private val context: Context) {
                     if (depth > 16) throw IOException("Arborescence trop profonde.")
                     folder.listFiles().sortedBy { it.name ?: "" }.forEach { child ->
                         val name = child.name ?: return@forEach
-                        if (prefix.isEmpty() && name in setOf("backups", "models")) return@forEach
+                        if (prefix.isEmpty() && name in setOf("backups", "models")) {
+                            excludedPaths.add("$name/")
+                            return@forEach
+                        }
                         if (child.isFile && name.startsWith("ORION_DATA_backup") &&
                             (name.endsWith(".zip", true) || name.endsWith(".orionenc", true))) return@forEach
                         val path = if (prefix.isEmpty()) name else "$prefix/$name"
