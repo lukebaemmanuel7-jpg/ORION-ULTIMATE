@@ -164,7 +164,7 @@ class OrionDataBackup(private val context: Context) {
         val destination = DocumentFile.fromTreeUri(context, destinationFolderUri)
             ?: run { plain.file.delete(); throw IOException("Destination inaccessible.") }
         val encrypted = destination.createFile("application/octet-stream", "ORION_DATA_backup_${System.currentTimeMillis()}.orionenc")
-            ?: throw IOException("Impossible de créer la sauvegarde chiffrée.")
+            ?: run { plain.file.delete(); passphrase.fill('\\u0000'); throw IOException("Impossible de créer la sauvegarde chiffrée.") }
         try {
             val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
             val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
@@ -208,11 +208,13 @@ class OrionDataBackup(private val context: Context) {
             val input = context.contentResolver.openInputStream(encryptedUri) ?: throw IOException("Archive chiffrée illisible.")
             input.use { raw ->
                 val magic = ByteArray(9)
-                if (raw.read(magic) != magic.size || String(magic, Charsets.US_ASCII) != "ORIONENC1")
+                raw.readFully(magic)
+                if (String(magic, Charsets.US_ASCII) != "ORIONENC1")
                     throw IOException("Format de sauvegarde chiffrée non reconnu.")
                 val salt = ByteArray(16)
                 val iv = ByteArray(12)
-                if (raw.read(salt) != salt.size || raw.read(iv) != iv.size) throw IOException("En-tête incomplet.")
+                raw.readFully(salt)
+                raw.readFully(iv)
                 val cipher = Cipher.getInstance("AES/GCM/NoPadding")
                 cipher.init(Cipher.DECRYPT_MODE, deriveKey(passphrase, salt), GCMParameterSpec(128, iv))
                 CipherInputStream(raw, cipher).use { secure ->
@@ -239,6 +241,15 @@ class OrionDataBackup(private val context: Context) {
         }
     }
 
+    private fun InputStream.readFully(target: ByteArray) {
+        var offset = 0
+        while (offset < target.size) {
+            val count = read(target, offset, target.size - offset)
+            if (count < 0) throw IOException("En-tête de sauvegarde tronqué.")
+            offset += count
+        }
+    }
+
     private fun validatePassphrase(passphrase: CharArray) {
         if (passphrase.size < 10) throw IOException("Utilise une phrase secrète d'au moins 10 caractères.")
     }
@@ -261,6 +272,7 @@ class OrionDataBackup(private val context: Context) {
         if (!root.canWrite()) throw IOException("Dossier ORION_DATA non modifiable.")
         val actual = linkedMapOf<String, Pair<Long, String>>()
         var manifestText: String? = null
+        var manifestSeen = false
         var total = 0L
         val first = openArchive() ?: throw IOException("Archive illisible.")
         try {
@@ -268,6 +280,8 @@ class OrionDataBackup(private val context: Context) {
                 var entry = zip.nextEntry
                 while (entry != null) {
                     if (entry.name == MANIFEST) {
+                        if (manifestSeen) throw IOException("Manifeste dupliqué.")
+                        manifestSeen = true
                         val bytes = zip.readBytes()
                         if (bytes.size > 4 * 1024 * 1024) throw IOException("Manifeste trop volumineux.")
                         manifestText = bytes.toString(Charsets.UTF_8)
@@ -323,7 +337,8 @@ class OrionDataBackup(private val context: Context) {
                 var entry = zip.nextEntry
                 while (entry != null) {
                     if (!entry.isDirectory && entry.name != MANIFEST) {
-                        val parts = entry.name.split('/')
+                        val safePath = entry.name.replace('\\\\', '/')
+                        val parts = safePath.split('/')
                         val parent = parts.dropLast(1).fold(root) { folder, part ->
                             val found = folder.findFile(part)
                             when {
@@ -357,10 +372,10 @@ class OrionDataBackup(private val context: Context) {
                                     out.write(buffer, 0, n)
                                 }
                             }
-                            val expectedEntry = expected[entry.name]
+                            val expectedEntry = expected[safePath]
                             if (expectedEntry == null || expectedEntry.first != copied ||
                                 expectedEntry.second != digest.digest().hex()) {
-                                throw IOException("Vérification du fichier restauré échouée : ${entry.name}")
+                                throw IOException("Vérification du fichier restauré échouée : ${safePath}")
                             }
                         } catch (e: Exception) {
                             file.delete()
