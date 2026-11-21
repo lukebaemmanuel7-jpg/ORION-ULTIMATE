@@ -248,6 +248,22 @@ class OrionDataVault(private val context: Context) {
         return removed
     }
 
+    @Synchronized
+    fun deleteAllMemoryRecords(): Int {
+        val root = rootOrNull() ?: throw IOException("ORION_DATA n'est pas connecté.")
+        val base = root.findFile("memory") ?: return 0
+        var removed = 0
+        fun visit(folder: DocumentFile, depth: Int) {
+            if (depth > 5) return
+            folder.listFiles().forEach { file ->
+                if (file.isDirectory) visit(file, depth + 1)
+                else if (file.name?.endsWith(".json", true) == true && file.delete()) removed++
+            }
+        }
+        visit(base, 0)
+        return removed
+    }
+
     data class DictionaryEntry(val word: String, val definition: String, val language: String, val createdAt: Long)
 
     /** Enregistre un élément de dictionnaire portable dans ORION_DATA/dictionaries. */
