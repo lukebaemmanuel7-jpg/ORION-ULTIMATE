@@ -39,7 +39,7 @@ class OrionKnowledgeRepository(
         return try {
             context.contentResolver.takePersistableUriPermission(uri, take)
             val current = JSONArray(prefs.getString("scan_roots", "[]") ?: "[]")
-            val values = (0 until current.length()).mapNotNull { current.optString(it).takeIf(String::isNotBlank) }.toMutableSet()
+            val values = (0 until current.length()).mapNotNull { current.optString(it).takeIf { value -> value.isNotBlank() } }.toMutableSet()
             values.add(uri.toString())
             prefs.edit().putString("scan_roots", JSONArray(values.toList()).toString()).apply()
             true
@@ -48,7 +48,7 @@ class OrionKnowledgeRepository(
 
     fun removeScanRoot(uri: Uri) {
         val current = JSONArray(prefs.getString("scan_roots", "[]") ?: "[]")
-        val values = (0 until current.length()).mapNotNull { current.optString(it).takeIf(String::isNotBlank) }
+        val values = (0 until current.length()).mapNotNull { current.optString(it).takeIf { value -> value.isNotBlank() } }
             .filterNot { it == uri.toString() }
         runCatching {
             context.contentResolver.releasePersistableUriPermission(
@@ -234,7 +234,7 @@ class OrionKnowledgeRepository(
     private fun scanRegisteredRoots(): Int {
         val roots = runCatching {
             val json = JSONArray(prefs.getString("scan_roots", "[]") ?: "[]")
-            (0 until json.length()).mapNotNull { json.optString(it).takeIf(String::isNotBlank)?.let(Uri::parse) }
+            (0 until json.length()).mapNotNull { json.optString(it).takeIf { value -> value.isNotBlank() }?.let(Uri::parse) }
         }.getOrDefault(emptyList())
         var imported = 0
         var inspected = 0

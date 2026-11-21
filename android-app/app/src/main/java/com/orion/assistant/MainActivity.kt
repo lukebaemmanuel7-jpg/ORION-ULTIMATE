@@ -934,7 +934,7 @@ private fun WebSearchScreen(
 ) {
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("RECHERCHE INTERNET", color = theme.accent, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-        Text("La requête est envoyée à un moteur Web lorsque tu appuies sur Rechercher. ORION n'effectue aucune recherche en arrière-plan.", color = Color.LightGray, fontSize = 11.sp)
+        Text("Les recherches manuelles enrichissent ORION_DATA. Une veille hebdomadaire peut aussi fonctionner lorsque le réseau est disponible et que la batterie le permet.", color = Color.LightGray, fontSize = 11.sp)
         OutlinedTextField(
             value = query, onValueChange = onQuery, modifier = Modifier.fillMaxWidth(),
             label = { Text("Que veux-tu rechercher ?") }, singleLine = true
@@ -962,7 +962,7 @@ private fun WebSearchScreen(
 private fun DocumentsScreen(theme:OrionTheme, busy:Boolean, pick:()->Unit, chat:()->Unit) {
     Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement=Arrangement.spacedBy(12.dp)) {
         Text("BIBLIOTHÈQUE DOCUMENTAIRE", color=theme.accent, fontWeight=FontWeight.Bold)
-        Text("Import local TXT, MD, CSV, HTML, PDF et DOCX. Les fichiers sélectionnés sont copiés dans l'espace privé ORION.", color=Color.LightGray)
+        Text("Importe PDF, DOCX, EPUB, TXT, MD, CSV et HTML. ORION conserve l'original et le texte extrait dans ORION_DATA, puis indexe les connaissances.", color=Color.LightGray)
         Button(onClick=pick, enabled=!busy, modifier=Modifier.fillMaxWidth()) { Text("IMPORTER UN DOCUMENT") }
         OutlinedButton(onClick=chat, modifier=Modifier.fillMaxWidth()) { Text("POSER UNE QUESTION DANS LE CHAT") }
     }

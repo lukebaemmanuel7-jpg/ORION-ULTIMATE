@@ -22,7 +22,8 @@ class OrionDataVault(private val context: Context) {
         private const val KEY_TREE_URI = "tree_uri"
         private val DIRECTORIES = listOf(
             "system", "memory", "conversations", "knowledge", "dictionaries",
-            "documents", "models", "voice", "tasks", "indexes", "backups", "logs"
+            "documents", "models", "voice", "tasks", "indexes", "backups", "logs",
+            "ai_engine", "translations", "schedules", "skills", "plugins", "cache"
         )
         private const val MAX_ENTRY_BYTES = 2 * 1024 * 1024
     }
