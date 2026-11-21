@@ -411,7 +411,7 @@ class OrionKnowledgeRepository(
                     if ((buffers[bucket]?.length ?: 0) >= 64 * 1024) flush(bucket)
                 }
             }
-            buffers.keys.toList().forEach(::flush)
+            buffers.keys.toList().forEach { key -> flush(key) }
         } catch (e: Exception) {
             buffers.keys.toList().forEach { key -> runCatching { flush(key) } }
             if (e is IOException) throw e

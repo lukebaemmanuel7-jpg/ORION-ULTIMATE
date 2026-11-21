@@ -1149,11 +1149,11 @@ private fun EditorScreen(theme:OrionTheme, themes:List<OrionTheme>, selected:Str
 private fun DictionaryLibraryScreen(theme: OrionTheme, busy: Boolean, importPack: (String) -> Unit) {
     Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("BIBLIOTHÈQUE LINGUISTIQUE ORION", color = theme.accent, fontWeight = FontWeight.Bold)
-        Text("Importe des packs UTF-8 TSV au format mot<TAB>définition. Les entrées sont conservées dans ORION_DATA et deviennent consultables dans les conversations.", color = Color.LightGray, fontSize = 12.sp)
+        Text("Importe des packs UTF-8 TSV ou des dictionnaires Kaikki/Wiktextract JSONL (.jsonl.gz). Les packs JSONL sont traités en flux, filtrés par langue et rangés en shards consultables hors ligne dans ORION_DATA.", color = Color.LightGray, fontSize = 12.sp)
         Button(onClick = { importPack("fr") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("IMPORTER DICTIONNAIRE FRANÇAIS") }
         Button(onClick = { importPack("en") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("IMPORTER DICTIONNAIRE ANGLAIS") }
         Button(onClick = { importPack("fr-en") }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("IMPORTER TRADUCTION FRANÇAIS ↔ ANGLAIS") }
-        Text("Les packs doivent provenir de ressources dont la licence autorise leur utilisation. L'import ne télécharge pas automatiquement de dictionnaires propriétaires.", color = Color.Gray, fontSize = 10.sp)
+        Text("Pour les données Kaikki, choisis le fichier .jsonl.gz téléchargé depuis sa page officielle. Les données Wiktionary exigent l'attribution et le respect des licences CC BY-SA / GFDL. L'import ne télécharge pas automatiquement les fichiers.", color = Color.Gray, fontSize = 10.sp)
     }
 }
 

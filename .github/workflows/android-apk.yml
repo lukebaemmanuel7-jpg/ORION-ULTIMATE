@@ -72,7 +72,7 @@ jobs:
           APK="android-app/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           mkdir -p dist recovered-apk
-          cp "$APK" dist/ORION-ULTIMATE-0.8.4-dev-debug.apk
+          cp "$APK" dist/ORION-ULTIMATE-0.8.5-dev-debug.apk
           (cd dist && sha256sum ORION-ULTIMATE-0.8.4-dev-debug.apk > SHA256SUMS.txt)
           ls -lh dist/
 
@@ -103,7 +103,7 @@ jobs:
       - name: Publier l'APK comme artefact téléchargeable
         uses: actions/upload-artifact@v4
         with:
-          name: ORION-ULTIMATE-0.8.4-DEV-APK
+          name: ORION-ULTIMATE-0.8.5-DEV-APK
           path: dist/*
           if-no-files-found: error
           retention-days: 7
