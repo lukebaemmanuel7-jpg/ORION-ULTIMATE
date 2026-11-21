@@ -1155,7 +1155,7 @@ private fun TermuxBridgeScreen(
         OutlinedButton(onClick = {
          val revoked = client.disconnect()
          status = if (revoked) "Jeton révoqué côté serveur et supprimé localement."
-             else "Connexion locale supprimée. Le service Termux était indisponible : relance-le puis révoque le jeton depuis Termux avant un nouvel appairage."
+             else "Connexion locale supprimée. Le service Termux était indisponible : exécute orion-bridge-rotate-token dans Termux, puis appaire le nouveau jeton."
          notify(status)
      }, modifier = Modifier.fillMaxWidth()) { Text("DÉCONNECTER / RÉVOQUER") }
         Text(status, color = theme.accent, fontSize = 12.sp)
