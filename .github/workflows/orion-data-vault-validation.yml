@@ -6,6 +6,7 @@ on:
       - feature/orion-data-vault-foundation
     paths:
       - "android-app/**"
+      - "termux-bridge/**"
       - "build.gradle.kts"
       - "settings.gradle.kts"
       - ".github/workflows/orion-data-vault-validation.yml"
@@ -42,6 +43,10 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+      - name: Validate Termux bridge syntax
+        run: |
+          python -m py_compile termux-bridge/server.py
+          bash -n termux-bridge/install.sh
       - name: Build debug APK
         run: gradle --no-daemon --stacktrace :android-app:app:assembleDebug
       - name: Run unit tests
