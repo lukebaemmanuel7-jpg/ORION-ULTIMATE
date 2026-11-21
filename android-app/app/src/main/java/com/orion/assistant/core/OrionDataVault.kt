@@ -220,6 +220,32 @@ class OrionDataVault(private val context: Context) {
     }
 
     @Synchronized
+    fun countMemoryRecords(): Int {
+        val root = rootOrNull() ?: return 0
+        val base = root.findFile("memory") ?: return 0
+        var count = 0
+        fun visit(folder: DocumentFile, depth: Int) {
+            if (depth > 4 || count >= 100_000) return
+            folder.listFiles().forEach { file ->
+                if (file.isDirectory) visit(file, depth + 1)
+                else if (file.name?.endsWith(".json", true) == true) {
+                    val valid = runCatching {
+                        val raw = context.contentResolver.openInputStream(file.uri)
+                            ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: return@runCatching false
+                        if (raw.toByteArray(Charsets.UTF_8).size > MAX_ENTRY_BYTES) return@runCatching false
+                        val obj = JSONObject(raw)
+                        val value = obj.optString("content")
+                        value.isNotBlank() && sha256(value.toByteArray(Charsets.UTF_8)) == obj.optString("sha256_content")
+                    }.getOrDefault(false)
+                    if (valid) count++
+                }
+            }
+        }
+        visit(base, 0)
+        return count
+    }
+
+    @Synchronized
     fun deleteMemoryRecords(query: String): Int {
         val root = rootOrNull() ?: return 0
         val base = root.findFile("memory") ?: return 0
