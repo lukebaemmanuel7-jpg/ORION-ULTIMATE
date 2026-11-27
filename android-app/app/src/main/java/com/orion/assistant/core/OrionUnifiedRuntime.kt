@@ -15,12 +15,13 @@ class OrionUnifiedRuntime(context: Context) {
     data class Status(
         val nativeLibraryAvailable: Boolean,
         val modelInstalled: Boolean,
-        val modelName: String?
+        val modelName: String?,
+        val safeMemoryHeadroom: Boolean
     )
 
     fun status(): Status {
         val file = models.activeFile()
-        return Status(LlamaCppBridge.available, file != null, file?.name)
+        return Status(LlamaCppBridge.available, file != null, file?.name, file?.let { models.hasSafeMemoryHeadroom(it) } ?: false)
     }
 
     fun importModel(uri: Uri) = models.import(uri)
