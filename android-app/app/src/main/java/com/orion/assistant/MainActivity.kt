@@ -444,6 +444,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             com.orion.assistant.core.OrionCommandEngine.IntentType.OPEN_SETTINGS -> showSettings()
             com.orion.assistant.core.OrionCommandEngine.IntentType.OPEN_MODULES -> showModules()
             com.orion.assistant.core.OrionCommandEngine.IntentType.OPEN_CHAT -> showChat()
+            com.orion.assistant.core.OrionCommandEngine.IntentType.OPEN_VOICE -> showVoice()
+            com.orion.assistant.core.OrionCommandEngine.IntentType.OPEN_DOCUMENTS -> showDocuments()
+            com.orion.assistant.core.OrionCommandEngine.IntentType.OPEN_INTELLIGENCE -> showIntelligence()
             com.orion.assistant.core.OrionCommandEngine.IntentType.OPEN_MEMORY -> showMemory()
             com.orion.assistant.core.OrionCommandEngine.IntentType.STOP_SPEECH -> tts?.stop()
             com.orion.assistant.core.OrionCommandEngine.IntentType.WEB_SEARCH -> {
