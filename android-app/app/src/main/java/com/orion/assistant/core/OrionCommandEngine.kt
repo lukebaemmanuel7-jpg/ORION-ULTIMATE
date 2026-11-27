@@ -41,13 +41,13 @@ class OrionCommandEngine {
             }
         }
 
-        extractAfterOriginal(text, normalized, "retiens que ", "souviens-toi que ", "garde en memoire que ")
+        extractAfterOriginal(commandText, normalized, "retiens que ", "souviens-toi que ", "garde en memoire que ")
             ?.let { return ParsedCommand(IntentType.REMEMBER, it) }
 
-        extractAfterOriginal(text, normalized, "cherche dans mes connaissances ", "recherche dans mes connaissances ")
+        extractAfterOriginal(commandText, normalized, "cherche dans mes connaissances ", "recherche dans mes connaissances ")
             ?.let { return ParsedCommand(IntentType.SEARCH_KNOWLEDGE, it) }
 
-        extractAfterOriginal(text, normalized, "cherche sur internet ", "recherche sur internet ", "recherche ", "cherche ")
+        extractAfterOriginal(commandText, normalized, "cherche sur internet ", "recherche sur internet ", "recherche ", "cherche ")
             ?.let { return ParsedCommand(IntentType.WEB_SEARCH, it) }
 
         return when {
