@@ -23,7 +23,7 @@ start_service() {
     return 0
   fi
   echo "Démarrage $name..."
-  (cd "$ORION_ROOT" && nohup bash -lc "$command" >>"$logfile" 2>&1 & echo $! > "$pidfile")
+  nohup bash -lc "cd \"$ORION_ROOT\" && exec $command" >>"$logfile" 2>&1 & echo $! > "$pidfile"
   sleep 1
   if kill -0 "$(cat "$pidfile")" 2>/dev/null; then
     echo "$name : processus lancé"
