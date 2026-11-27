@@ -57,7 +57,7 @@ class OrionBrainOrchestrator(context: Context) {
             OrionCommandEngine.IntentType.OPEN_MEMORY ->
                 Reply("La mémoire personnelle contient ${memory.facts().size} information(s). La base de connaissances contient ${knowledge.count()} entrée(s).", parsed)
             OrionCommandEngine.IntentType.STOP_SPEECH ->
-                Reply("D'accord. La parole peut être interrompue.")
+                Reply("D'accord. J'interromps la synthèse vocale.", parsed)
             OrionCommandEngine.IntentType.WEB_SEARCH ->
                 Reply("Je peux lancer une recherche dans le navigateur pour : ${parsed.argument}", parsed, true)
             OrionCommandEngine.IntentType.REMEMBER -> {
