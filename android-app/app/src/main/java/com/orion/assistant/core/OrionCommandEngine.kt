@@ -41,8 +41,11 @@ class OrionCommandEngine {
             }
         }
 
-        extractAfterOriginal(commandText, normalized, "retiens que ", "souviens-toi que ", "garde en memoire que ")
-            ?.let { return ParsedCommand(IntentType.REMEMBER, it) }
+        extractAfterOriginal(
+            commandText, normalized,
+            "retiens que ", "souviens-toi que ", "garde en memoire que ",
+            "memorise que ", "n'oublie pas que "
+        )?.let { return ParsedCommand(IntentType.REMEMBER, it) }
 
         extractAfterOriginal(commandText, normalized, "cherche dans mes connaissances ", "recherche dans mes connaissances ")
             ?.let { return ParsedCommand(IntentType.SEARCH_KNOWLEDGE, it) }
