@@ -81,6 +81,12 @@ class OrionMemoryEngine(context: Context) {
             .take(8).map { it.first }
     }
 
+    fun clearConversation() = synchronized(lock) {
+        if (conversationFile.exists() && !conversationFile.delete()) {
+            throw IllegalStateException("Impossible d'effacer l'historique conversationnel.")
+        }
+    }
+
     fun storageDirectory(): File = root
 
     private fun readArray(file: File): JSONArray = runCatching {
