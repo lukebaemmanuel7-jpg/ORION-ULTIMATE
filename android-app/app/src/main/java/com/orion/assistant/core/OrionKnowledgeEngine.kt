@@ -14,6 +14,7 @@ import java.util.Locale
  */
 class OrionKnowledgeEngine(context: Context) {
     private val file = File(OrionStorageLayout(context).knowledge, "entries.json")
+    private val encryptedFiles = OrionEncryptedFileStore(context, "orion.knowledge.json.aes256.v1")
     private val lock = Any()
 
     data class Entry(
@@ -79,7 +80,7 @@ class OrionKnowledgeEngine(context: Context) {
 
     private fun readEntries(): List<Entry> = runCatching {
         if (!file.isFile) return@runCatching emptyList()
-        val array = JSONArray(file.readText())
+        val array = JSONArray(encryptedFiles.readText(file))
         (0 until array.length()).mapNotNull { index ->
             val item = array.optJSONObject(index) ?: return@mapNotNull null
             Entry(
@@ -93,34 +94,13 @@ class OrionKnowledgeEngine(context: Context) {
     }.getOrDefault(emptyList())
 
     private fun writeEntries(entries: List<Entry>) {
-        file.parentFile?.mkdirs()
         val array = JSONArray()
         entries.forEach { entry ->
-            array.put(
-                JSONObject()
-                    .put("id", entry.id)
-                    .put("title", entry.title)
-                    .put("content", entry.content)
-                    .put("source", entry.source)
-                    .put("createdAt", entry.createdAt)
-            )
+            array.put(JSONObject().put("id", entry.id).put("title", entry.title)
+                .put("content", entry.content).put("source", entry.source)
+                .put("createdAt", entry.createdAt))
         }
-        val temp = File(file.parentFile, file.name + ".tmp")
-        val backup = File(file.parentFile, file.name + ".bak")
-        temp.writeText(array.toString())
-        if (file.exists()) {
-            if (backup.exists()) backup.delete()
-            if (!file.renameTo(backup)) {
-                temp.delete()
-                throw IllegalStateException("Impossible de sauvegarder la base de connaissances.")
-            }
-        }
-        if (!temp.renameTo(file)) {
-            if (backup.exists()) backup.renameTo(file)
-            temp.delete()
-            throw IllegalStateException("Impossible de finaliser la base de connaissances.")
-        }
-        if (backup.exists()) backup.delete()
+        encryptedFiles.writeText(file, array.toString())
     }
 
     companion object {
