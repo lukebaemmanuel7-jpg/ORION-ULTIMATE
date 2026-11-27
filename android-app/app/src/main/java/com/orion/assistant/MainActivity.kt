@@ -457,7 +457,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             else -> Unit
         }
 
-        speak(result.text)
+        if (action?.type != com.orion.assistant.core.OrionCommandEngine.IntentType.STOP_SPEECH) {
+            speak(result.text)
+        }
     }
 
     // ------------------------------------------------
