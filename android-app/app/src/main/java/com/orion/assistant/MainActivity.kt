@@ -20,6 +20,8 @@ import java.util.Locale
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
+    private lateinit var orionBrain: com.orion.assistant.core.OrionBrainOrchestrator
+
     private lateinit var root: LinearLayout
     private lateinit var content: LinearLayout
     private lateinit var prefs: android.content.SharedPreferences
@@ -43,6 +45,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        orionBrain = com.orion.assistant.core.OrionBrainOrchestrator(applicationContext)
 
         prefs = getSharedPreferences("orion_settings", MODE_PRIVATE)
 
@@ -420,39 +424,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun processMessage(message: String) {
 
         val userMessage = "MOI: $message"
-
         history.add(userMessage)
         addMessageView(userMessage)
 
-        val answer = when {
-
-            message.contains("paramètre", true) -> {
-                "Ouverture des paramètres."
-            }
-
-            message.contains("interface", true) -> {
-                "Vous pouvez changer d'interface dans les paramètres."
-            }
-
-            message.contains("module", true) -> {
-                "Ouverture des modules."
-            }
-
-            message.contains("mémoire", true) -> {
-                "Ouverture de la mémoire locale."
-            }
-
-            message.contains("bonjour", true) -> {
-                "Bonjour. Je suis ORION. Mon moteur d'intelligence artificielle doit encore être intégré."
-            }
-
-            else -> {
-                "J'ai bien reçu votre message. Le moteur IA complet n'est pas encore connecté."
-            }
-        }
-
-        val response = "ORION: $answer"
-
+        val result = orionBrain.process(message)
+        val response = "ORION: ${result.text}"
         history.add(response)
         addMessageView(response)
 
@@ -460,17 +436,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .putStringSet("history", history.toSet())
             .apply()
 
-        if (message.contains("paramètre", true)) {
-            showSettings()
+        when (result.action?.type) {
+            com.orion.assistant.core.OrionCommandEngine.IntentType.OPEN_SETTINGS -> showSettings()
+            com.orion.assistant.core.OrionCommandEngine.IntentType.OPEN_MODULES -> showModules()
+            com.orion.assistant.core.OrionCommandEngine.IntentType.OPEN_CHAT -> showChat()
+            com.orion.assistant.core.OrionCommandEngine.IntentType.OPEN_MEMORY -> showMemory()
+            com.orion.assistant.core.OrionCommandEngine.IntentType.STOP_SPEECH -> tts?.stop()
+            com.orion.assistant.core.OrionCommandEngine.IntentType.WEB_SEARCH -> {
+                AlertDialog.Builder(this)
+                    .setTitle("Recherche Internet")
+                    .setMessage("Autoriser l'ouverture du navigateur pour : ${result.action.argument} ?")
+                    .setNegativeButton("Annuler", null)
+                    .setPositiveButton("Continuer") { _, _ ->
+                        val opened = orionBrain.launchWebSearch(result.action.argument)
+                        if (!opened) Toast.makeText(this, "Impossible d'ouvrir le navigateur.", Toast.LENGTH_LONG).show()
+                    }
+                    .show()
+            }
+            else -> Unit
         }
 
-        if (message.contains("module", true)) {
-            showModules()
-        }
-
-        if (message.contains("mémoire", true)) {
-            showMemory()
-        }
+        speak(result.text)
     }
 
     // ------------------------------------------------
