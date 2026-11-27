@@ -12,7 +12,7 @@ import java.nio.file.StandardCopyOption
 /** Importe un GGUF explicitement choisi vers le stockage privé, sans exposer le chemin externe au moteur. */
 class GgufModelStore(private val context: Context) {
     private val prefs = context.getSharedPreferences("orion_models", Context.MODE_PRIVATE)
-    private val dir = File(context.filesDir, "models").apply { mkdirs() }
+    private val dir = OrionStorageLayout(context).models.apply { mkdirs() }
 
     private data class DocumentInfo(val name: String, val size: Long?)
 
