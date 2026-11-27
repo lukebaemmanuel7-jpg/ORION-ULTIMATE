@@ -51,7 +51,7 @@ class OrionUnifiedRuntime(context: Context) {
             OrionCommandEngine.IntentType.WEB_SEARCH -> {
                 val results = runCatching { webSearch.search(command.argument, 6) }.getOrDefault(emptyList())
                 return if (results.isEmpty()) "La recherche Internet n’a retourné aucun résultat. Vérifie la connexion ou reformule la demande."
-                else results.joinToString("\n\n") { "• " + it.title + "\n" + it.snippet + "\\nSource : " + it.url }
+                else results.joinToString("\n\n") { "• " + it.title + "\n" + it.snippet + "\nSource : " + it.url }
             }
             else -> Unit
         }
