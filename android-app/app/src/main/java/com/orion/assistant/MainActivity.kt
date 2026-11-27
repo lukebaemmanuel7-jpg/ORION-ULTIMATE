@@ -24,6 +24,10 @@ import android.widget.*
 import android.graphics.drawable.GradientDrawable
 import java.util.Locale
 import com.orion.assistant.core.OrionUnifiedRuntime
+import com.orion.assistant.core.DocumentStore
+import com.orion.assistant.core.WebSearchClient
+import com.orion.assistant.core.OfflineTranslator
+import com.orion.assistant.core.OrionKnowledgeEngine
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
@@ -75,6 +79,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val history = mutableListOf<String>()
     private val orionRuntime by lazy(LazyThreadSafetyMode.NONE) { OrionUnifiedRuntime(applicationContext) }
     private val MODEL_PICK_REQUEST = 4317
+    private val DOCUMENT_PICK_REQUEST = 4318
+    private val documentStore by lazy(LazyThreadSafetyMode.NONE) { DocumentStore(applicationContext) }
+    private val webSearch by lazy(LazyThreadSafetyMode.NONE) { WebSearchClient() }
+    private val knowledge by lazy(LazyThreadSafetyMode.NONE) { OrionKnowledgeEngine(applicationContext) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -775,24 +783,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         addCard(
             "🌐 RECHERCHE",
-            "Recherche unifiée : connaissances, documents et Internet si le réseau est disponible.",
-        ) {
-            showModuleInfo("Recherche", "Le connecteur Internet reste à intégrer.")
-        }
+            "Recherche locale dans les connaissances et documents, puis recherche Internet à la demande.",
+        ) { showResearch() }
 
         addCard(
             "📁 FICHIERS",
-            "Documents locaux consultés par le moteur de recherche unifié du serveur.",
-        ) {
-            showModuleInfo("Fichiers", "Le serveur Termux doit être démarré pour accéder aux documents.")
-        }
+            "Importer, lire et rechercher des documents conservés dans ORION_DATA.",
+        ) { showDocuments() }
+
+        addCard(
+            "🌍 TRADUCTION FR ↔ EN",
+            "Traduction neuronale sur l'appareil après téléchargement initial des modèles.",
+        ) { showTranslator() }
 
         addCard(
             "🧠 APPRENTISSAGE CONTRÔLÉ",
-            "Les nouvelles connaissances attendent une validation explicite avant d'être mémorisées.",
-        ) {
-            showModuleInfo("Apprentissage contrôlé", "ORION crée une proposition. Tu peux l'approuver ou la rejeter depuis le serveur.")
-        }
+            "Enregistrer manuellement un résultat utile dans la base de connaissances locale.",
+        ) { showResearch() }
 
         addCard(
             "⚙ SYSTÈME",
@@ -1005,8 +1012,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Deprecated("Deprecated in Android")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != MODEL_PICK_REQUEST || resultCode != RESULT_OK) return
+        if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
+        if (requestCode == DOCUMENT_PICK_REQUEST) {
+            io.execute {
+                try {
+                    val imported = documentStore.importDocument(uri)
+                    runOnUiThread {
+                        Toast.makeText(this, "Document importé et chiffré : " + imported.name, Toast.LENGTH_LONG).show()
+                        if (page == "FICHIERS") showDocuments()
+                    }
+                } catch (error: Exception) {
+                    runOnUiThread {
+                        AlertDialog.Builder(this, R.style.CosmicDialogTheme)
+                            .setTitle("Import du document impossible")
+                            .setMessage(error.message ?: "Format non pris en charge ou fichier trop volumineux.")
+                            .setPositiveButton("OK", null).show()
+                    }
+                }
+            }
+            return
+        }
+        if (requestCode != MODEL_PICK_REQUEST) return
         io.execute {
             try {
                 val imported = orionRuntime.importModel(uri)
@@ -1024,6 +1051,154 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
+    }
+
+    // ------------------------------------------------
+    // DOCUMENTS, RECHERCHE ET TRADUCTION
+    // ------------------------------------------------
+
+    private fun chooseDocument() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(
+                "text/plain", "text/markdown", "text/csv", "text/html",
+                "application/pdf",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            ))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivityForResult(intent, DOCUMENT_PICK_REQUEST)
+    }
+
+    private fun showDocuments() {
+        page = "FICHIERS"
+        createBase("DOCUMENTS")
+        addTitle("BIBLIOTHÈQUE LOCALE")
+        val files = runCatching { documentStore.list() }.getOrDefault(emptyList())
+        addCard("IMPORTER UN DOCUMENT", "PDF, DOCX, TXT, MD, CSV ou HTML · maximum 10 Mo.") { chooseDocument() }
+        if (files.isEmpty()) {
+            addCard("BIBLIOTHÈQUE VIDE", "Importe un document pour le consulter hors connexion.") {}
+        } else {
+            files.forEach { file ->
+                addCard(file.name, "Texte extrait chiffré · ${file.length()} octets") {
+                    io.execute {
+                        val text = runCatching { documentStore.read(file) }.getOrElse { "Lecture impossible : ${it.message}" }
+                        runOnUiThread {
+                            AlertDialog.Builder(this, R.style.CosmicDialogTheme)
+                                .setTitle(file.name).setMessage(text.take(12000))
+                                .setPositiveButton("Fermer", null)
+                                .setNeutralButton("Supprimer") { _, _ ->
+                                    if (documentStore.delete(file)) showDocuments()
+                                }.show()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showResearch() {
+        val field = EditText(this).apply { hint = "Sujet à rechercher"; setSingleLine(true) }
+        AlertDialog.Builder(this, R.style.CosmicDialogTheme)
+            .setTitle("RECHERCHE ORION").setView(field)
+            .setPositiveButton("Rechercher", null).setNegativeButton("Annuler", null)
+            .create().also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val query = field.text.toString().trim()
+                        if (query.length < 2) {
+                            field.error = "Saisis au moins deux caractères."
+                            return@setOnClickListener
+                        }
+                        dialog.dismiss()
+                        io.execute {
+                            val local = runCatching { documentStore.search(query) }.getOrDefault(emptyList())
+                            val online = runCatching { webSearch.search(query, 6) }.getOrDefault(emptyList())
+                            val learned = runCatching { knowledge.search(query, 4) }.getOrDefault(emptyList())
+                            runOnUiThread {
+                                val summary = buildString {
+                                    append("CONNAISSANCES LOCALES\n")
+                                    append(if (learned.isEmpty()) "Aucun résultat.\n" else learned.joinToString("\n") { "• ${it.title}: ${it.content.take(220)}" } + "\n")
+                                    append("\nDOCUMENTS\n")
+                                    append(if (local.isEmpty()) "Aucun passage trouvé.\n" else local.joinToString("\n") { "• ${it.first.name}: ${it.second.take(260)}" } + "\n")
+                                    append("\nINTERNET\n")
+                                    append(if (online.isEmpty()) "Aucun résultat web (connexion ou moteur indisponible)." else online.joinToString("\n\n") { "• ${it.title}\n${it.snippet}\n${it.url}" })
+                                }
+                                val resultsDialog = AlertDialog.Builder(this, R.style.CosmicDialogTheme)
+                                    .setTitle("Résultats : ${query.take(60)}")
+                                    .setMessage(summary.take(12000))
+                                    .setPositiveButton("Terminé", null)
+                                    .setNeutralButton("Enregistrer un résultat", null)
+                                    .create()
+                                resultsDialog.setOnShowListener {
+                                    resultsDialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                                        if (online.isEmpty()) {
+                                            Toast.makeText(this, "Aucun résultat Internet à enregistrer.", Toast.LENGTH_SHORT).show()
+                                            return@setOnClickListener
+                                        }
+                                        val labels = online.map { it.title }.toTypedArray()
+                                        AlertDialog.Builder(this, R.style.CosmicDialogTheme)
+                                            .setTitle("Choisir un résultat à mémoriser")
+                                            .setItems(labels) { _, index ->
+                                                val item = online[index]
+                                                val saved = knowledge.learn(item.title, item.snippet + "\nSource : " + item.url, item.url)
+                                                Toast.makeText(this, if (saved) "Résultat enregistré dans les connaissances locales." else "Enregistrement impossible.", Toast.LENGTH_LONG).show()
+                                            }.setNegativeButton("Annuler", null).show()
+                                    }
+                                }
+                                resultsDialog.show()
+                            }
+                        }
+                    }
+                }
+                dialog.show()
+            }
+    }
+
+    private fun showTranslator() {
+        val field = EditText(this).apply {
+            hint = "Texte à traduire (5 000 caractères maximum)"
+            minLines = 4
+            gravity = Gravity.TOP
+        }
+        val directions = arrayOf("Anglais → Français", "Français → Anglais")
+        var selected = 0
+        val spinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, directions)
+            onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { selected = position }
+            }
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(20, 8, 20, 0)
+            addView(field)
+            addView(spinner)
+        }
+        val dialog = AlertDialog.Builder(this, R.style.CosmicDialogTheme)
+            .setTitle("TRADUCTEUR HORS LIGNE").setView(box)
+            .setPositiveButton("Traduire", null).setNegativeButton("Annuler", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val source = field.text.toString().trim()
+                if (source.isBlank()) { field.error = "Saisis un texte."; return@setOnClickListener }
+                dialog.dismiss()
+                io.execute {
+                    val direction = if (selected == 0) OfflineTranslator.Direction.EN_TO_FR else OfflineTranslator.Direction.FR_TO_EN
+                    val translated = runCatching { OfflineTranslator.translate(source, direction) }
+                    runOnUiThread {
+                        AlertDialog.Builder(this, R.style.CosmicDialogTheme)
+                            .setTitle(if (translated.isSuccess) "TRADUCTION" else "TRADUCTION INDISPONIBLE")
+                            .setMessage(translated.getOrElse { "Erreur : ${it.message ?: "modèle indisponible"}" }.take(12000))
+                            .setPositiveButton("Fermer", null).show()
+                    }
+                }
+            }
+        }
+        dialog.show()
     }
 
     // ------------------------------------------------
