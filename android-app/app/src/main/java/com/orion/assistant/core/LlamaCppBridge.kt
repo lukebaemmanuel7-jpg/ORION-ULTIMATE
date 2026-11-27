@@ -46,6 +46,8 @@ class LlamaCppBridge private constructor() {
     /** Charge automatiquement le modèle importé, y compris lorsque la demande vient de la voix. */
     fun ensureLoaded(store: GgufModelStore, contextSize: Int = 768): Boolean {
         val file = store.activeFile() ?: return false
+        // Le modèle est chargé seulement si Android annonce une marge mémoire suffisante.
+        if (!store.hasSafeMemoryHeadroom(file)) return false
         return load(file.absolutePath, contextSize)
     }
 
