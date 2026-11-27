@@ -57,4 +57,12 @@ class OrionUnifiedRuntime(context: Context) {
         fallback.conversationHistory(limit.coerceIn(1, 200))
 
     fun clearConversation(): Int = fallback.clearConversationHistory()
+
+    fun personalMemoryEnabled(): Boolean = fallback.isPersonalMemoryEnabled()
+
+    fun setPersonalMemoryEnabled(enabled: Boolean) = fallback.setPersonalMemoryEnabled(enabled)
+
+    fun personalMemorySummary(): String = fallback.memorySummary()
+
+    fun clearPersonalMemory(): Int = fallback.clearMemoryAfterConfirmation()
 }
