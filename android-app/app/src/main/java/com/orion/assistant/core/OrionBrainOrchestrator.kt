@@ -5,16 +5,15 @@ import android.content.Intent
 import android.net.Uri
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
-import java.util.Locale
 
 /**
  * Point d'entrée commun des moteurs ORION.
- * Mode autonome : mémoire + règles de base, sans Termux obligatoire.
- * Les moteurs GGUF et web peuvent être branchés progressivement derrière cette API.
+ * Le mode de base fonctionne sans Termux ni réseau.
  */
 class OrionBrainOrchestrator(context: Context) {
     private val appContext = context.applicationContext
     val memory = OrionMemoryEngine(appContext)
+    val knowledge = OrionKnowledgeEngine(appContext)
     val models = OrionModelManager(appContext)
     val commands = OrionCommandEngine()
 
@@ -31,20 +30,38 @@ class OrionBrainOrchestrator(context: Context) {
         memory.addMessage("user", input)
         val parsed = commands.parse(input)
         val reply = when (parsed.type) {
-            OrionCommandEngine.IntentType.OPEN_SETTINGS -> Reply("Je prépare l'ouverture des paramètres.", parsed)
-            OrionCommandEngine.IntentType.OPEN_MODULES -> Reply("Je prépare l'affichage des modules.", parsed)
-            OrionCommandEngine.IntentType.OPEN_CHAT -> Reply("La messagerie est déjà disponible.", parsed)
-            OrionCommandEngine.IntentType.OPEN_MEMORY -> Reply("La mémoire locale contient ${memory.facts().size} information(s).", parsed)
-            OrionCommandEngine.IntentType.STOP_SPEECH -> Reply("D'accord. La parole peut être interrompue.")
-            OrionCommandEngine.IntentType.WEB_SEARCH -> Reply("Je peux lancer une recherche dans le navigateur pour : ${parsed.argument}", parsed, true)
+            OrionCommandEngine.IntentType.OPEN_SETTINGS ->
+                Reply("Je prépare l'ouverture des paramètres.", parsed)
+            OrionCommandEngine.IntentType.OPEN_MODULES ->
+                Reply("Je prépare l'affichage des modules.", parsed)
+            OrionCommandEngine.IntentType.OPEN_CHAT ->
+                Reply("La messagerie est déjà disponible.", parsed)
+            OrionCommandEngine.IntentType.OPEN_MEMORY ->
+                Reply("La mémoire personnelle contient ${memory.facts().size} information(s). La base de connaissances contient ${knowledge.count()} entrée(s).", parsed)
+            OrionCommandEngine.IntentType.STOP_SPEECH ->
+                Reply("D'accord. La parole peut être interrompue.")
+            OrionCommandEngine.IntentType.WEB_SEARCH ->
+                Reply("Je peux lancer une recherche dans le navigateur pour : ${parsed.argument}", parsed, true)
             OrionCommandEngine.IntentType.REMEMBER -> {
                 val value = parsed.argument
                 if (value.isBlank()) Reply("Précise l'information à mémoriser.")
                 else {
-                    val key = value.take(64)
-                    memory.remember(key, value)
-                    Reply("Information enregistrée dans la mémoire locale.")
+                    memory.remember(value.take(100), value)
+                    Reply("Information enregistrée dans la mémoire personnelle locale.")
                 }
+            }
+            OrionCommandEngine.IntentType.LEARN_KNOWLEDGE -> {
+                val parts = parsed.argument.split("\n", limit = 2)
+                if (parts.size != 2 || !knowledge.learn(parts[0], parts[1])) {
+                    Reply("Format attendu : apprends que Titre = contenu.")
+                } else {
+                    Reply("Connaissance enregistrée localement : ${parts[0]}.")
+                }
+            }
+            OrionCommandEngine.IntentType.SEARCH_KNOWLEDGE -> {
+                val matches = knowledge.search(parsed.argument)
+                if (matches.isEmpty()) Reply("Je n'ai rien trouvé dans ma base de connaissances locale.")
+                else Reply(matches.joinToString("\n") { "• ${it.title} : ${it.content.take(500)}" })
             }
             OrionCommandEngine.IntentType.UNKNOWN -> answerLocally(input)
         }
@@ -53,11 +70,19 @@ class OrionBrainOrchestrator(context: Context) {
     }
 
     private fun answerLocally(input: String): Reply {
-        val text = input.lowercase(Locale.ROOT)
         val remembered = memory.searchFacts(input)
         if (remembered.isNotEmpty()) {
-            return Reply("Voici ce que ma mémoire contient :\n" + remembered.joinToString("\n") { "• ${it.key} : ${it.value}" })
+            return Reply("Voici ce que ma mémoire personnelle contient :\n" +
+                remembered.joinToString("\n") { "• ${it.key} : ${it.value}" })
         }
+
+        val learned = knowledge.search(input, limit = 3)
+        if (learned.isNotEmpty()) {
+            return Reply("Voici les éléments pertinents de ma base locale :\n" +
+                learned.joinToString("\n") { "• ${it.title} : ${it.content.take(500)}" })
+        }
+
+        val text = input.lowercase()
         val answer = when {
             text.matches(Regex("^(salut|bonjour|bonsoir|coucou)(\\b.*)?$")) ->
                 "Bonjour. ORION est disponible. Que souhaites-tu faire ?"
@@ -66,14 +91,14 @@ class OrionBrainOrchestrator(context: Context) {
             "heure" in text ->
                 "Je peux accéder à l'heure du système lorsque le module de contexte Android sera connecté."
             "que sais-tu" in text || "quelle information" in text ->
-                "Je peux consulter ma mémoire locale. Pour les connaissances générales, le moteur de recherche et le modèle local restent à connecter."
+                "Je peux consulter ma mémoire personnelle et ma base de connaissances locale. Le modèle génératif et la recherche web restent à connecter."
             else ->
-                "J'ai compris ta demande, mais mon moteur de génération IA n'est pas encore branché. Je peux déjà gérer la mémoire locale et les intentions simples."
+                "J'ai compris ta demande, mais mon moteur de génération IA n'est pas encore branché. Je peux déjà gérer la mémoire, les connaissances locales et les intentions simples."
         }
         return Reply(answer)
     }
 
-    /** Ouvre explicitement le navigateur après confirmation de l'interface. */
+    /** Ouvre le navigateur uniquement après confirmation explicite de l'interface. */
     fun launchWebSearch(query: String): Boolean {
         if (query.isBlank()) return false
         val encoded = URLEncoder.encode(query, StandardCharsets.UTF_8.name())
