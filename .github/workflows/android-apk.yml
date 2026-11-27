@@ -58,6 +58,9 @@ jobs:
           test -f android-app/app/src/main/java/com/orion/assistant/OrionApiClient.kt
           echo "Structure Android et moteur vocal verifies."
 
+      - name: Exécuter les tests unitaires Kotlin
+        run: gradle --no-daemon --stacktrace :android-app:app:testDebugUnitTest
+
       - name: Compiler ORION APK
         run: gradle --no-daemon --stacktrace :android-app:app:assembleDebug
 
@@ -72,8 +75,8 @@ jobs:
           grep -q 'assets/model-fr/conf/model.conf' "$RUNNER_TEMP/orion-apk-contents.txt"
           grep -q 'assets/model-en/conf/model.conf' "$RUNNER_TEMP/orion-apk-contents.txt"
           grep -q 'lib/arm64-v8a/libvosk.so' "$RUNNER_TEMP/orion-apk-contents.txt"
-          echo "APK valide : modèles Vosk FR/EN et bibliothèque native Vosk présents."
-          echo "Le moteur conversationnel reste côté serveur Termux ; aucun libllama n'est attendu dans cette APK cliente."
+          grep -q 'lib/arm64-v8a/liborion_llama.so' "$RUNNER_TEMP/orion-apk-contents.txt"
+          echo "APK valide : modèles Vosk FR/EN, Vosk natif et pont llama.cpp ORION présents."
 
       - name: Publier APK
         uses: actions/upload-artifact@v4
