@@ -25,6 +25,7 @@ import java.util.zip.ZipInputStream
 /** Bibliothèque privée ORION : texte, PDF et DOCX avec limites de taille et d'extraction. */
 class DocumentStore(private val context: Context) {
     private val directory = File(context.filesDir, "documents").apply { mkdirs() }
+    private val encryptedFiles = OrionEncryptedFileStore(context, "orion.documents.aes256.v1")
     private val maxInputBytes = 10L * 1024 * 1024
     private val maxExtractedChars = 1_000_000
 
@@ -66,7 +67,7 @@ class DocumentStore(private val context: Context) {
         val safeBase = originalName.substringBeforeLast('.', originalName)
             .replace(Regex("[^A-Za-z0-9._-]"), "_").take(70).ifBlank { "document" }
         val target = File(directory, "${System.currentTimeMillis()}_${safeBase}.txt")
-        target.writeText(extracted, Charsets.UTF_8)
+        encryptedFiles.writeText(target, extracted)
         return target
     }
 
@@ -185,13 +186,13 @@ class DocumentStore(private val context: Context) {
     fun list(): List<File> = directory.listFiles()?.filter { it.isFile && it.extension == "txt" }
         ?.sortedByDescending { it.lastModified() } ?: emptyList()
 
-    fun read(file: File): String = checkedFile(file).readText(Charsets.UTF_8).take(12000)
+    fun read(file: File): String = encryptedFiles.readText(checkedFile(file)).take(12000)
 
     fun search(query: String): List<Pair<File, String>> {
         val terms = query.trim().split(Regex("\\s+")).filter { it.length >= 2 }.take(8)
         if (terms.isEmpty()) return emptyList()
         return list().mapNotNull { file ->
-            val text = runCatching { file.readText(Charsets.UTF_8) }.getOrNull() ?: return@mapNotNull null
+            val text = runCatching { encryptedFiles.readText(file) }.getOrNull() ?: return@mapNotNull null
             val index = terms.map { text.indexOf(it, ignoreCase = true) }.filter { it >= 0 }.minOrNull()
             if (index == null) null else file to text.substring((index - 350).coerceAtLeast(0), (index + 850).coerceAtMost(text.length))
         }.take(20)
