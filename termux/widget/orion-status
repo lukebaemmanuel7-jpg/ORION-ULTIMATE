@@ -7,7 +7,8 @@ if [ -f "$CONFIG" ]; then
 fi
 API_URL="${ORION_API_HEALTH_URL:-http://127.0.0.1:8002/health}"
 LLM_URL="${ORION_LLM_HEALTH_URL:-http://127.0.0.1:8080/health}"
-for pair in "API ORION|$API_URL" "Moteur Qwen/LLM|$LLM_URL"; do
+UI_URL="${ORION_UI_URL:-http://127.0.0.1:8788/}"
+for pair in "API ORION|$API_URL" "Moteur Qwen/LLM|$LLM_URL" "Interface ORION|$UI_URL"; do
   label="${pair%%|*}"; url="${pair#*|}"
   if curl -fsS --max-time 3 "$url" >/dev/null 2>&1; then
     echo "$label : EN LIGNE ($url)"
@@ -15,7 +16,7 @@ for pair in "API ORION|$API_URL" "Moteur Qwen/LLM|$LLM_URL"; do
     echo "$label : HORS LIGNE ($url)"
   fi
 done
-for name in api control qwen; do
+for name in api control qwen ui; do
   pidfile="$HOME/.orion_runtime/pids/$name.pid"
   if [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then
     echo "$name : PID $(cat "$pidfile")"
