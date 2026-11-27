@@ -4,6 +4,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import org.json.JSONArray
+import org.json.JSONObject
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.security.KeyStore
@@ -158,6 +160,67 @@ class LocalMemoryStore(context: Context) : SQLiteOpenHelper(context.applicationC
         var removed = 0
         matches.forEach { id -> removed += writableDatabase.delete("memories", "id = ?", arrayOf(id.toString())) }
         return removed
+    }
+
+    /** Exporte les lignes déchiffrées pour une sauvegarde protégée par phrase secrète. */
+    fun exportSnapshot(): String {
+        val snapshot = JSONArray()
+        readableDatabase.rawQuery(
+            "SELECT content_cipher, nonce, category, created_at FROM memories ORDER BY id ASC",
+            null
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val clear = decrypt(cursor.getBlob(0), cursor.getBlob(1))
+                snapshot.put(JSONObject()
+                    .put("content", clear)
+                    .put("category", cursor.getString(2))
+                    .put("createdAt", cursor.getLong(3)))
+            }
+        }
+        return snapshot.toString()
+    }
+
+    /** Fusionne une sauvegarde validée sans effacer les données déjà présentes. */
+    fun importSnapshot(snapshot: String): Int {
+        val array = JSONArray(snapshot)
+        require(array.length() <= 2000) { "Sauvegarde mémoire trop volumineuse." }
+        val rows = (0 until array.length()).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            val content = item.optString("content").trim().take(4000)
+            val category = item.optString("category", "general").replace(Regex("[^A-Za-z0-9_-]"), "_").take(40)
+                .ifBlank { "general" }
+            if (content.isBlank()) null else Triple(content, category, item.optLong("createdAt", System.currentTimeMillis()))
+        }
+        val db = writableDatabase
+        val known = HashSet<String>()
+        readableDatabase.rawQuery("SELECT content_cipher, nonce, category FROM memories", null).use { cursor ->
+            while (cursor.moveToNext()) {
+                runCatching {
+                    known.add(cursor.getString(2) + "|" + decrypt(cursor.getBlob(0), cursor.getBlob(1)))
+                }
+            }
+        }
+        db.beginTransaction()
+        var inserted = 0
+        try {
+            rows.forEach { (content, category, createdAt) ->
+                if (known.add(category + "|" + content)) {
+                    val encrypted = encrypt(content)
+                    db.insertOrThrow("memories", null, ContentValues().apply {
+                        put("content_cipher", encrypted.first)
+                        put("nonce", encrypted.second)
+                        put("category", category)
+                        put("created_at", createdAt.coerceAtLeast(0L))
+                    })
+                    inserted++
+                }
+            }
+            db.execSQL("DELETE FROM memories WHERE category = 'conversation' AND id NOT IN (SELECT id FROM memories WHERE category = 'conversation' ORDER BY id DESC LIMIT 500)")
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        return inserted
     }
 
     fun clearAll(): Int = writableDatabase.delete("memories", "category <> ?", arrayOf("conversation"))
