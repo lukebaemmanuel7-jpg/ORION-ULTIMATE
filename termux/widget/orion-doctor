@@ -19,7 +19,7 @@ for f in server.py brain.py; do
   [ -f "$ROOT/$f" ] && echo "[OK] $f" || echo "[MANQUANT] $f"
 done
 find "$ROOT" -maxdepth 4 -type f -name index.html -print 2>/dev/null | head -n 10
-find "$ROOT" -maxdepth 4 -type f -iname '*.gguf' -printf '%s %p\n' 2>/dev/null | sort -n | head -n 5
+find "$ROOT" -maxdepth 4 -type f -iname '*.gguf' -print 2>/dev/null | head -n 5
 echo
 python - <<'PY'
 import importlib.util
