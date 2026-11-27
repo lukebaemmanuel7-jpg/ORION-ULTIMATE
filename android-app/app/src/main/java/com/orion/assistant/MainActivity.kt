@@ -608,32 +608,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun executeVoiceCommand(command: String) {
-
-        when {
-
-            command.contains("paramètre", true) -> {
-                showSettings()
+        val result = orionBrain.process(command)
+        updateVoiceStatus(result.text)
+        when (result.action?.type) {
+            com.orion.assistant.core.OrionCommandEngine.IntentType.OPEN_SETTINGS -> showSettings()
+            com.orion.assistant.core.OrionCommandEngine.IntentType.OPEN_MODULES -> showModules()
+            com.orion.assistant.core.OrionCommandEngine.IntentType.OPEN_CHAT -> showChat()
+            com.orion.assistant.core.OrionCommandEngine.IntentType.OPEN_VOICE -> showVoice()
+            com.orion.assistant.core.OrionCommandEngine.IntentType.OPEN_DOCUMENTS -> showDocuments()
+            com.orion.assistant.core.OrionCommandEngine.IntentType.OPEN_INTELLIGENCE -> showIntelligence()
+            com.orion.assistant.core.OrionCommandEngine.IntentType.OPEN_MEMORY -> showMemory()
+            com.orion.assistant.core.OrionCommandEngine.IntentType.STOP_SPEECH -> tts?.stop()
+            com.orion.assistant.core.OrionCommandEngine.IntentType.WEB_SEARCH -> {
+                AlertDialog.Builder(this)
+                    .setTitle("Recherche Internet")
+                    .setMessage("Autoriser l'ouverture du navigateur pour : ${result.action.argument} ?")
+                    .setNegativeButton("Annuler", null)
+                    .setPositiveButton("Continuer") { _, _ -> orionBrain.launchWebSearch(result.action.argument) }
+                    .show()
             }
-
-            command.contains("module", true) -> {
-                showModules()
-            }
-
-            command.contains("message", true) -> {
-                showChat()
-            }
-
-            command.contains("mémoire", true) -> {
-                showMemory()
-            }
-
-            command.contains("arrête", true) -> {
-                tts?.stop()
-            }
-
-            else -> {
-                speak("Commande reçue. Le moteur IA complet n'est pas encore connecté.")
-            }
+            else -> Unit
+        }
+        if (result.action?.type != com.orion.assistant.core.OrionCommandEngine.IntentType.STOP_SPEECH) {
+            speak(result.text)
         }
     }
 
