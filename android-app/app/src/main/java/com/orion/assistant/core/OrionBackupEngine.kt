@@ -73,7 +73,7 @@ class OrionBackupEngine(context: Context) {
                     if (folder.exists()) folder.walkTopDown()
                         .filter { it.isFile }
                         .forEach { file ->
-                            val relative = file.relativeTo(layout.root).invariantSeparatorsPath
+                            val relative = file.relativeTo(layout.root).path.replace(File.separatorChar, '/')
                             zip.putNextEntry(ZipEntry("ORION_DATA/$relative"))
                             file.inputStream().use { input -> input.copyTo(zip) }
                             zip.closeEntry()
