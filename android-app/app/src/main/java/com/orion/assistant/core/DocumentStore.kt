@@ -24,7 +24,7 @@ import java.util.zip.ZipInputStream
 
 /** Bibliothèque privée ORION : texte, PDF et DOCX avec limites de taille et d'extraction. */
 class DocumentStore(private val context: Context) {
-    private val directory = File(context.filesDir, "documents").apply { mkdirs() }
+    private val directory = OrionStorageLayout(context.applicationContext).documents.apply { mkdirs() }
     private val encryptedFiles = OrionEncryptedFileStore(context, "orion.documents.aes256.v1")
     private val maxInputBytes = 10L * 1024 * 1024
     private val maxExtractedChars = 1_000_000
