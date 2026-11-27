@@ -738,10 +738,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         addCard(
             "MODÈLES LOCAUX",
-            "Dossier : " + orionBrain.models.directory().absolutePath + "
-" +
-                orionBrain.models.profiles.joinToString("
-") { profile ->
+            "Dossier : " + orionBrain.models.directory().absolutePath + "\n" +
+                orionBrain.models.profiles.joinToString("\n") { profile ->
                     profile.displayName + " : " + if (orionBrain.models.isAvailable(profile)) "présent" else "absent"
                 },
         ) {}
