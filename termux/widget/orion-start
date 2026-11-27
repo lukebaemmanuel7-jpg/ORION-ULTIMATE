@@ -1,0 +1,67 @@
+#!/data/data/com.termux/files/usr/bin/bash
+set -euo pipefail
+CONFIG="$HOME/.config/orion/orion.env"
+RUNTIME="$HOME/.orion_runtime"
+LOGS="$RUNTIME/logs"
+mkdir -p "$LOGS" "$RUNTIME/pids"
+if [ ! -f "$CONFIG" ]; then
+  echo "Configuration absente : lance d'abord termux/widget/install.sh."
+  exit 1
+fi
+# shellcheck disable=SC1090
+source "$CONFIG"
+: "${ORION_ROOT:=$HOME/ORION_ULTIMATE_3.0_MOBILE_READY}"
+: "${ORION_API_URL:=http://127.0.0.1:8002}"
+: "${ORION_API_HEALTH_URL:=$ORION_API_URL/health}"
+: "${ORION_LLM_HEALTH_URL:=http://127.0.0.1:8080/health}"
+
+start_service() {
+  local name="$1" command="$2" pidfile="$RUNTIME/pids/$name.pid" logfile="$LOGS/$name.log"
+  [ -n "$command" ] || return 0
+  if [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then
+    echo "$name : déjà actif (PID $(cat "$pidfile"))"
+    return 0
+  fi
+  echo "Démarrage $name..."
+  (cd "$ORION_ROOT" && nohup bash -lc "$command" >>"$logfile" 2>&1 & echo $! > "$pidfile")
+  sleep 1
+  if kill -0 "$(cat "$pidfile")" 2>/dev/null; then
+    echo "$name : processus lancé"
+  else
+    echo "$name : échec du lancement; consulte $logfile"
+    rm -f "$pidfile"
+    return 1
+  fi
+}
+
+http_ready() {
+  local url="$1" label="$2" tries="${3:-20}"
+  [ -n "$url" ] || return 0
+  for ((i=1; i<=tries; i++)); do
+    if curl -fsS --max-time 2 "$url" >/dev/null 2>&1; then
+      echo "$label : opérationnel ($url)"
+      return 0
+    fi
+    sleep 1
+  done
+  echo "$label : aucune réponse sur $url"
+  return 1
+}
+
+if command -v termux-wake-lock >/dev/null 2>&1; then termux-wake-lock || true; fi
+
+# Ne devine jamais les commandes privées du serveur : elles sont configurées une fois dans orion.env.
+if [ -n "${ORION_LLM_START_CMD:-}" ]; then start_service "qwen" "$ORION_LLM_START_CMD"; fi
+if [ -n "${ORION_CONTROL_START_CMD:-}" ]; then start_service "control" "$ORION_CONTROL_START_CMD"; fi
+if [ -n "${ORION_API_START_CMD:-}" ]; then start_service "api" "$ORION_API_START_CMD"; fi
+
+if [ -z "${ORION_API_START_CMD:-}" ] && ! curl -fsS --max-time 2 "$ORION_API_HEALTH_URL" >/dev/null 2>&1; then
+  echo "ORION_API_START_CMD n'est pas configuré et l'API ne répond pas."
+  echo "Complète $CONFIG avec la commande réelle de démarrage du serveur."
+  exit 2
+fi
+http_ready "$ORION_API_HEALTH_URL" "API ORION" 25
+if [ -n "${ORION_LLM_START_CMD:-}" ] || curl -fsS --max-time 2 "$ORION_LLM_HEALTH_URL" >/dev/null 2>&1; then
+  http_ready "$ORION_LLM_HEALTH_URL" "Moteur Qwen/LLM" 25 || echo "Attention : le point de santé LLM est à vérifier."
+fi
+echo "ORION : démarrage terminé. Les journaux sont dans $LOGS."
