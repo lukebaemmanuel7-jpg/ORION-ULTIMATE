@@ -421,12 +421,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         orionRuntime.saveConversationEntry(userMessage)
         if (page == "MESSAGERIE") addMessageView(userMessage)
 
-        val lower = message.lowercase(Locale.ROOT)
+        val lower = message.lowercase(Locale.ROOT).trim()
         when {
             lower.contains("paramètre") || lower.contains("parametre") || lower.contains("settings") -> showSettings()
             lower.contains("interface") || lower.contains("theme") -> chooseTheme()
             lower.contains("module") -> showModules()
             lower.contains("mémoire") || lower.contains("memoire") || lower.contains("memory") -> showMemory()
+            lower.startsWith("ouvre mes documents") || lower.startsWith("ouvre les documents") ||
+                lower == "documents" || lower == "fichiers" -> showDocuments()
+            lower.startsWith("traduis ") || lower.startsWith("traduire ") || lower.startsWith("traduction ") ->
+                showTranslator(message.substringAfter(' ').trim())
+            lower.startsWith("cherche sur internet ") || lower.startsWith("recherche sur internet ") ->
+                showResearch(message.substringAfter("internet", "").trim())
+            lower == "ouvre la recherche" || lower == "recherche web" -> showResearch()
             else -> sendToOrion(message)
         }
     }
