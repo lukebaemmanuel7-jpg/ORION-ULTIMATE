@@ -74,6 +74,41 @@ class OrionKnowledgeEngine(context: Context) {
 
     fun count(): Int = synchronized(lock) { readEntries().size }
 
+    fun exportSnapshot(): String = synchronized(lock) {
+        val array = JSONArray()
+        readEntries().forEach { entry ->
+            array.put(JSONObject().put("id", entry.id).put("title", entry.title)
+                .put("content", entry.content).put("source", entry.source)
+                .put("createdAt", entry.createdAt))
+        }
+        array.toString()
+    }
+
+    /** Fusionne les connaissances importées par titre sans vider la base actuelle. */
+    fun importSnapshot(snapshot: String): Int = synchronized(lock) {
+        val array = JSONArray(snapshot)
+        require(array.length() <= MAX_ENTRIES) { "Sauvegarde de connaissances trop volumineuse." }
+        val merged = readEntries().associateBy { it.title.lowercase(Locale.ROOT) }.toMutableMap()
+        var imported = 0
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: continue
+            val title = item.optString("title").trim().take(160)
+            val content = item.optString("content").trim().take(20_000)
+            if (title.isBlank() || content.isBlank()) continue
+            val entry = Entry(
+                id = item.optString("id").ifBlank { title.hashCode().toString() + "-" + System.currentTimeMillis() },
+                title = title,
+                content = content,
+                source = item.optString("source", "backup").take(300),
+                createdAt = item.optLong("createdAt", System.currentTimeMillis())
+            )
+            merged[title.lowercase(Locale.ROOT)] = entry
+            imported++
+        }
+        writeEntries(merged.values.sortedBy { it.createdAt }.takeLast(MAX_ENTRIES))
+        imported
+    }
+
     private fun normalizeSearch(value: String): String =
         Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
             .replace(Regex("\\p{Mn}+"), "")
