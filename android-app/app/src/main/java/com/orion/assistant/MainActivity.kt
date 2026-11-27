@@ -854,50 +854,59 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // ------------------------------------------------
 
     private fun showMemory() {
-
         page = "MÉMOIRE"
         createBase("MÉMOIRE")
-
         addTitle("HISTORIQUE LOCAL")
-
         if (history.isEmpty()) {
-
-                        addCard(
-                "AUCUN MESSAGE",
-                "Les conversations apparaîtront ici."
-            ) {}
-
+            addCard("AUCUN MESSAGE", "Les conversations apparaîtront ici.") {}
         } else {
-
             history.forEach { message ->
-
-                addCard(
-                    message,
-                    "Conversation enregistrée sur cet appareil."
-                ) {}
+                addCard(message, "Conversation enregistrée sur cet appareil.") {}
             }
         }
 
-        val clear = makeButton("EFFACER L'HISTORIQUE")
-
-        clear.setOnClickListener {
-
+        addTitle("MÉMOIRE PERSONNELLE")
+        val enabled = orionRuntime.personalMemoryEnabled()
+        addCard(
+            if (enabled) "MÉMOIRE PERSONNELLE : ACTIVÉE" else "MÉMOIRE PERSONNELLE : DÉSACTIVÉE",
+            if (enabled) "ORION peut enregistrer uniquement les faits que tu lui demandes explicitement de retenir."
+            else "Active cette fonction pour autoriser l'enregistrement explicite de souvenirs non sensibles."
+        ) {
+            orionRuntime.setPersonalMemoryEnabled(!orionRuntime.personalMemoryEnabled())
+            showMemory()
+        }
+        addCard("CONSULTER LES SOUVENIRS", "Afficher les informations personnelles mémorisées localement.") {
+            val summary = runCatching { orionRuntime.personalMemorySummary() }.getOrElse { "Mémoire indisponible : ${it.message}" }
             AlertDialog.Builder(this, R.style.CosmicDialogTheme)
-                .setTitle("Effacer l'historique ?")
-                .setMessage(
-                    "Cette opération supprimera les conversations enregistrées."
-                )
+                .setTitle("SOUVENIRS ORION").setMessage(summary.take(10000))
+                .setPositiveButton("Fermer", null).show()
+        }
+        addCard("EFFACER LES SOUVENIRS", "Supprimer les souvenirs personnels, sans toucher à l'historique de conversation.") {
+            AlertDialog.Builder(this, R.style.CosmicDialogTheme)
+                .setTitle("Effacer les souvenirs ?")
+                .setMessage("Cette suppression est distincte de l'historique et ne peut pas être annulée.")
                 .setNegativeButton("Annuler", null)
                 .setPositiveButton("Effacer") { _, _ ->
+                    val removed = runCatching { orionRuntime.clearPersonalMemory() }.getOrDefault(0)
+                    Toast.makeText(this, "Souvenirs supprimés : $removed", Toast.LENGTH_LONG).show()
+                    showMemory()
+                }.show()
+        }
 
+        addTitle("HISTORIQUE")
+        val clear = makeButton("EFFACER L'HISTORIQUE")
+        clear.setOnClickListener {
+            AlertDialog.Builder(this, R.style.CosmicDialogTheme)
+                .setTitle("Effacer l'historique ?")
+                .setMessage("Cette opération supprimera les conversations enregistrées.")
+                .setNegativeButton("Annuler", null)
+                .setPositiveButton("Effacer") { _, _ ->
                     history.clear()
                     orionRuntime.clearConversation()
                     prefs.edit().remove("history").apply()
                     showMemory()
-                }
-                .show()
+                }.show()
         }
-
         content.addView(clear)
     }
 
