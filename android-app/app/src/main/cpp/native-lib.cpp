@@ -29,6 +29,50 @@ private:
     const char *chars_;
 };
 
+static jstring new_utf8_string(JNIEnv *env, const std::string &value) {
+    std::vector<jchar> utf16;
+    utf16.reserve(value.size());
+    size_t i = 0;
+    while (i < value.size()) {
+        const unsigned char lead = (unsigned char)value[i];
+        uint32_t cp = 0xFFFD;
+        size_t length = 1;
+        if (lead < 0x80) {
+            cp = lead;
+        } else if ((lead & 0xE0) == 0xC0 && i + 1 < value.size()) {
+            cp = ((lead & 0x1F) << 6) | ((unsigned char)value[i + 1] & 0x3F);
+            length = 2;
+        } else if ((lead & 0xF0) == 0xE0 && i + 2 < value.size()) {
+            cp = ((lead & 0x0F) << 12) |
+                 (((unsigned char)value[i + 1] & 0x3F) << 6) |
+                 ((unsigned char)value[i + 2] & 0x3F);
+            length = 3;
+        } else if ((lead & 0xF8) == 0xF0 && i + 3 < value.size()) {
+            cp = ((lead & 0x07) << 18) |
+                 (((unsigned char)value[i + 1] & 0x3F) << 12) |
+                 (((unsigned char)value[i + 2] & 0x3F) << 6) |
+                 ((unsigned char)value[i + 3] & 0x3F);
+            length = 4;
+        }
+        const bool valid = cp <= 0x10FFFF && !(cp >= 0xD800 && cp <= 0xDFFF) &&
+            !(length == 2 && cp < 0x80) && !(length == 3 && cp < 0x800) &&
+            !(length == 4 && cp < 0x10000);
+        if (!valid) {
+            cp = 0xFFFD;
+            length = 1;
+        }
+        if (cp <= 0xFFFF) {
+            utf16.push_back((jchar)cp);
+        } else {
+            cp -= 0x10000;
+            utf16.push_back((jchar)(0xD800 + (cp >> 10)));
+            utf16.push_back((jchar)(0xDC00 + (cp & 0x3FF)));
+        }
+        i += length;
+    }
+    return env->NewString(utf16.data(), (jsize)utf16.size());
+}
+
 static void release_locked() {
     if (g_sampler) { llama_sampler_free(g_sampler); g_sampler = nullptr; }
     if (g_ctx) { llama_free(g_ctx); g_ctx = nullptr; }
@@ -107,6 +151,7 @@ Java_com_orion_assistant_core_LlamaCppBridge_nativeGenerate(JNIEnv *env, jobject
         const int limit = std::clamp((int)maxTokens, 1, 160);
         for (int i = 0; i < limit; ++i) {
             const llama_token token = llama_sampler_sample(g_sampler, g_ctx, -1);
+            llama_sampler_accept(g_sampler, token);
             if (llama_vocab_is_eog(vocab, token)) break;
             char piece[4096];
             const int n = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, true);
@@ -115,7 +160,7 @@ Java_com_orion_assistant_core_LlamaCppBridge_nativeGenerate(JNIEnv *env, jobject
             llama_batch nextBatch = llama_batch_get_one(&next, 1);
             if (llama_decode(g_ctx, nextBatch) != 0) break;
         }
-        return env->NewStringUTF(answer.c_str());
+        return new_utf8_string(env, answer);
     } catch (const std::exception &e) {
         LOGE("generation exception: %s", e.what());
         return env->NewStringUTF("[ORION] Erreur interne pendant la génération.");
