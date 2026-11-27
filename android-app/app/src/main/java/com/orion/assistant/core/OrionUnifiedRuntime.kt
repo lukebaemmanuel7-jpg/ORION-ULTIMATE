@@ -11,6 +11,9 @@ class OrionUnifiedRuntime(context: Context) {
     private val app = context.applicationContext
     private val fallback = NativeOrionEngine(app)
     private val models = GgufModelStore(app)
+    private val commandEngine = OrionCommandEngine()
+    private val knowledge = OrionKnowledgeEngine(app)
+    private val webSearch = WebSearchClient()
 
     data class Status(
         val nativeLibraryAvailable: Boolean,
@@ -28,7 +31,30 @@ class OrionUnifiedRuntime(context: Context) {
 
     fun respond(message: String): String {
         val input = message.trim().take(1200)
-        if (input.isBlank()) return "Je n'ai reçu aucun message."
+        if (input.isBlank()) return "Je n’ai reçu aucun message."
+
+        // Traiter les commandes structurées avant le modèle génératif.
+        val command = commandEngine.parse(input)
+        when (command.type) {
+            OrionCommandEngine.IntentType.REMEMBER -> return fallback.respond(input)
+            OrionCommandEngine.IntentType.LEARN_KNOWLEDGE -> {
+                val parts = command.argument.split("\\n", limit = 2)
+                return if (parts.size == 2 && knowledge.learn(parts[0], parts[1])) {
+                    "Connaissance enregistrée localement : " + parts[0] + "."
+                } else "Format attendu : « apprends que Titre = contenu »."
+            }
+            OrionCommandEngine.IntentType.SEARCH_KNOWLEDGE -> {
+                val matches = knowledge.search(command.argument, 5)
+                return if (matches.isEmpty()) "Je n’ai rien trouvé dans mes connaissances locales."
+                else matches.joinToString("\\n") { "• " + it.title + " : " + it.content.take(500) }
+            }
+            OrionCommandEngine.IntentType.WEB_SEARCH -> {
+                val results = runCatching { webSearch.search(command.argument, 6) }.getOrDefault(emptyList())
+                return if (results.isEmpty()) "La recherche Internet n’a retourné aucun résultat. Vérifie la connexion ou reformule la demande."
+                else results.joinToString("\\n\\n") { "• " + it.title + "\\n" + it.snippet + "\\nSource : " + it.url }
+            }
+            else -> Unit
+        }
 
         val generated = runCatching {
             if (!LlamaCppBridge.available || !LlamaCppBridge.shared.ensureLoaded(models, 768)) {
