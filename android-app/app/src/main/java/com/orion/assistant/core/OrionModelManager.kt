@@ -4,11 +4,11 @@ import android.content.Context
 import java.io.File
 
 /**
- * Inventaire des modèles locaux. Cette classe ne prétend pas exécuter GGUF :
- * elle prépare les profils et vérifie les fichiers avant branchement du runtime natif.
+ * Inventaire des modèles locaux. Ne prétend pas exécuter GGUF :
+ * le runtime llama.cpp doit être branché et validé séparément.
  */
 class OrionModelManager(context: Context) {
-    private val modelsDir = File(context.filesDir, "ORION_DATA/models").apply { mkdirs() }
+    private val modelsDir = OrionStorageLayout(context).models
 
     data class ModelProfile(
         val id: String,
@@ -25,10 +25,16 @@ class OrionModelManager(context: Context) {
     )
 
     fun directory(): File = modelsDir
-    fun fileFor(profile: ModelProfile): File? = profile.fileName.takeIf { it.isNotBlank() }?.let { File(modelsDir, it) }
-    fun isAvailable(profile: ModelProfile): Boolean = fileFor(profile)?.let { it.isFile && it.length() > 0L } ?: false
 
-    fun chooseForDevice(availableRamMb: Int): ModelProfile =
-        profiles.firstOrNull { it.id == "qwen-0.5b" && availableRamMb >= it.recommendedMaxRamMb }
-            ?: profiles.first()
+    fun fileFor(profile: ModelProfile): File? =
+        profile.fileName.takeIf { it.isNotBlank() }?.let { File(modelsDir, it) }
+
+    fun isAvailable(profile: ModelProfile): Boolean =
+        fileFor(profile)?.let { it.isFile && it.length() > 0L } ?: false
+
+    /** Choisit le profil compact par défaut sur les appareils à mémoire limitée. */
+    fun chooseForDevice(availableRamMb: Int): ModelProfile {
+        val compact = profiles.first()
+        return if (availableRamMb >= compact.recommendedMaxRamMb) compact else compact
+    }
 }
