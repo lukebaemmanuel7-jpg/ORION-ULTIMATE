@@ -17,6 +17,7 @@ class OrionMemoryEngine(context: Context) {
     private val memoryDir = layout.memory
     private val conversationFile = File(memoryDir, "conversation.json")
     private val factsFile = File(memoryDir, "facts.json")
+    private val encryptedFiles = OrionEncryptedFileStore(context, "orion.memory.json.aes256.v1")
     private val lock = Any()
 
     data class Message(val role: String, val text: String, val timestamp: Long)
@@ -95,27 +96,11 @@ class OrionMemoryEngine(context: Context) {
             .replace(Regex("\\p{Mn}+"), "")
 
     private fun readArray(file: File): JSONArray = runCatching {
-        if (file.isFile) JSONArray(file.readText()) else JSONArray()
+        if (file.isFile) JSONArray(encryptedFiles.readText(file)) else JSONArray()
     }.getOrElse { JSONArray() }
 
     private fun writeAtomic(file: File, content: String) {
-        file.parentFile?.mkdirs()
-        val temp = File(file.parentFile, file.name + ".tmp")
-        temp.writeText(content)
-        val backup = File(file.parentFile, file.name + ".bak")
-        if (file.exists()) {
-            if (backup.exists()) backup.delete()
-            if (!file.renameTo(backup)) {
-                temp.delete()
-                throw IllegalStateException("Impossible de sauvegarder ${file.name}")
-            }
-        }
-        if (!temp.renameTo(file)) {
-            if (backup.exists()) backup.renameTo(file)
-            temp.delete()
-            throw IllegalStateException("Impossible d'enregistrer ${file.name}")
-        }
-        if (backup.exists()) backup.delete()
+        encryptedFiles.writeText(file, content)
     }
 
     companion object {
