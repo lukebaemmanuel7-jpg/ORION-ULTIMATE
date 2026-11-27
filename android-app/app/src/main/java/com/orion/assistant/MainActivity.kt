@@ -781,12 +781,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "SAUVEGARDE EXPORTABLE",
             "Exporter mémoire, connaissances, documents, dictionnaires et modèles.",
         ) {
-            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "application/zip"
-                putExtra(Intent.EXTRA_TITLE, "ORION_DATA_BACKUP.zip")
+            if (orionBrain.security.isConfigured() && !orionBrain.security.isAuthenticated) {
+                requestSecurityUnlock { startBackupExport() }
+            } else {
+                startBackupExport()
             }
-            startActivityForResult(intent, 203)
         }
 
         addCard(
@@ -869,6 +868,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // ------------------------------------------------
     // DOCUMENTS
     // ------------------------------------------------
+
+    private fun startBackupExport() {
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/zip"
+            putExtra(Intent.EXTRA_TITLE, "ORION_DATA_BACKUP.zip")
+        }
+        startActivityForResult(intent, 203)
+    }
 
     private fun showDocuments() {
         if (orionBrain.security.isConfigured() && !orionBrain.security.isAuthenticated) {
