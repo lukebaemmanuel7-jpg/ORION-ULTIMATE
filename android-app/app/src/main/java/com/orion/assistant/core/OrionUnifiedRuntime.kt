@@ -26,14 +26,14 @@ class OrionUnifiedRuntime(context: Context) {
     fun importModel(uri: Uri) = models.import(uri)
 
     fun respond(message: String): String {
-        val input = message.trim().take(4000)
+        val input = message.trim().take(1200)
         if (input.isBlank()) return "Je n'ai reçu aucun message."
 
         val generated = runCatching {
             if (!LlamaCppBridge.available || !LlamaCppBridge.shared.ensureLoaded(models, 768)) {
                 return@runCatching null
             }
-            val history = fallback.conversationHistory(8).takeLast(8).joinToString("\n")
+            val history = fallback.conversationHistory(4).takeLast(4).map { it.take(120) }.joinToString("\n")
             val prompt = buildString {
                 append("<|im_start|>system\n")
                 append("Tu es O.R.I.O.N., assistant personnel francophone, calme, précis et utile. ")
@@ -43,7 +43,7 @@ class OrionUnifiedRuntime(context: Context) {
                 append("<|im_start|>user\n").append(input).append("\n")
                 append("<|im_end|>\n<|im_start|>assistant\n")
             }
-            LlamaCppBridge.shared.generate(prompt, 120).trim()
+            LlamaCppBridge.shared.generate(prompt, 96).trim()
                 .takeIf { it.isNotBlank() && !it.startsWith("[ORION]") }
         }.getOrNull()
 
