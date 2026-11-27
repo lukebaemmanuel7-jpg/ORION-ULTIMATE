@@ -1,20 +1,15 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -u
 RUNTIME="$HOME/.orion_runtime"
-for name in api control qwen ui; do
-  pidfile="$RUNTIME/pids/$name.pid"
-  if [ -f "$pidfile" ]; then
-    pid="$(cat "$pidfile" 2>/dev/null || true)"
-    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
-      kill "$pid" 2>/dev/null || true
-      echo "$name : arrêt demandé (PID $pid)"
-    else
-      echo "$name : déjà arrêté"
-    fi
-    rm -f "$pidfile"
-  else
-    echo "$name : aucun PID géré par le lanceur"
-  fi
+for name in ui api qwen; do
+  f="$RUNTIME/pids/$name.pid"
+  [ -f "$f" ] || { echo "$name: aucun processus suivi"; continue; }
+  p="$(cat "$f" 2>/dev/null || true)"
+  if [ -n "$p" ] && kill -0 "$p" 2>/dev/null; then
+    kill -TERM "$p" 2>/dev/null || true
+    echo "$name: arrêt demandé (PID $p)"
+  else echo "$name: déjà arrêté"; fi
+  rm -f "$f"
 done
-if command -v termux-wake-unlock >/dev/null 2>&1; then termux-wake-unlock || true; fi
-echo "Arrêt demandé. Un service démarré indépendamment peut nécessiter sa propre commande d'arrêt."
+command -v termux-wake-unlock >/dev/null 2>&1 && termux-wake-unlock || true
+echo "Arrêt demandé. Les données persistantes ne sont pas supprimées."
