@@ -103,6 +103,8 @@ class OrionBrainOrchestrator(context: Context) {
 
         val text = java.text.Normalizer.normalize(input.lowercase(java.util.Locale.ROOT), java.text.Normalizer.Form.NFD)
             .replace(Regex("\\p{Mn}+"), "")
+            .replace(Regex("^(?:(?:hey|ok|salut|bonjour|bonsoir)\\s+)?orion[,:\\s-]*"), "")
+            .trim()
         val answer = when {
             text.matches(Regex("^(salut|bonjour|bonsoir|coucou|hello|hey)(\\b.*)?$")) ->
                 "Bonjour. ORION est disponible. Que souhaites-tu faire ?"
