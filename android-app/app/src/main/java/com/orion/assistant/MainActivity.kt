@@ -436,7 +436,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .putStringSet("history", history.toSet())
             .apply()
 
-        when (result.action?.type) {
+        val action = result.action
+        when (action?.type) {
             com.orion.assistant.core.OrionCommandEngine.IntentType.OPEN_SETTINGS -> showSettings()
             com.orion.assistant.core.OrionCommandEngine.IntentType.OPEN_MODULES -> showModules()
             com.orion.assistant.core.OrionCommandEngine.IntentType.OPEN_CHAT -> showChat()
@@ -445,7 +446,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             com.orion.assistant.core.OrionCommandEngine.IntentType.WEB_SEARCH -> {
                 AlertDialog.Builder(this)
                     .setTitle("Recherche Internet")
-                    .setMessage("Autoriser l'ouverture du navigateur pour : ${result.action.argument} ?")
+                    .setMessage("Autoriser l'ouverture du navigateur pour : ${action?.argument.orEmpty()} ?")
                     .setNegativeButton("Annuler", null)
                     .setPositiveButton("Continuer") { _, _ ->
                         val opened = orionBrain.launchWebSearch(result.action.argument)
