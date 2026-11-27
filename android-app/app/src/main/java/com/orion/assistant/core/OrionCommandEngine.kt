@@ -42,7 +42,7 @@ class OrionCommandEngine {
         extractAfter(normalized, "cherche dans mes connaissances ", "recherche dans mes connaissances ")
             ?.let { return ParsedCommand(IntentType.SEARCH_KNOWLEDGE, it) }
 
-        extractAfter(normalized, "cherche sur internet ", "recherche sur internet ", "recherche ")
+        extractAfter(normalized, "cherche sur internet ", "recherche sur internet ", "recherche ", "cherche ")
             ?.let { return ParsedCommand(IntentType.WEB_SEARCH, it) }
 
         return when {
