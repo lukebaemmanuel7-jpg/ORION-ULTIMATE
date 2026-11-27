@@ -74,8 +74,17 @@ class OrionUnifiedRuntime(context: Context) {
                 .takeIf { it.isNotBlank() && !it.startsWith("[ORION]") }
         }.getOrNull()
 
-        val answer = generated ?: fallback.respond(input)
-        return answer
+        val localAnswer = generated ?: fallback.respond(input)
+        val autoSearchEnabled = app.getSharedPreferences("orion_settings", Context.MODE_PRIVATE)
+            .getBoolean("auto_web_search", false)
+        if (generated == null && autoSearchEnabled && localAnswer.startsWith("J'ai bien reçu :")) {
+            val results = runCatching { webSearch.search(input, 5) }.getOrDefault(emptyList())
+            if (results.isNotEmpty()) {
+                return "Je n’ai pas trouvé de réponse dans mes données locales. Voici des résultats Internet :\\n\\n" +
+                    results.joinToString("\\n\\n") { "• " + it.title + "\\n" + it.snippet + "\\nSource : " + it.url }
+            }
+        }
+        return localAnswer
     }
 
     fun saveConversationEntry(entry: String): Long = fallback.saveConversationEntry(entry)
@@ -92,4 +101,13 @@ class OrionUnifiedRuntime(context: Context) {
     fun personalMemorySummary(): String = fallback.memorySummary()
 
     fun clearPersonalMemory(): Int = fallback.clearMemoryAfterConfirmation()
+
+    fun autoWebSearchEnabled(): Boolean =
+        app.getSharedPreferences("orion_settings", Context.MODE_PRIVATE)
+            .getBoolean("auto_web_search", false)
+
+    fun setAutoWebSearchEnabled(enabled: Boolean) {
+        app.getSharedPreferences("orion_settings", Context.MODE_PRIVATE)
+            .edit().putBoolean("auto_web_search", enabled).apply()
+    }
 }
