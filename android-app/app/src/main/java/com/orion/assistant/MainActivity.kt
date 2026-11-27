@@ -561,13 +561,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             var answer: String? = null
             val localStatus = orionRuntime.status()
 
-            // Priorité à l'IA GGUF autonome lorsque le runtime natif et le modèle sont disponibles.
-            if (localStatus.nativeLibraryAvailable && localStatus.modelInstalled) {
+            // Le GGUF n'est sollicité que si la bibliothèque, le modèle et la marge RAM sont disponibles.
+            if (localStatus.nativeLibraryAvailable && localStatus.modelInstalled && localStatus.safeMemoryHeadroom) {
                 answer = runCatching { orionRuntime.respond(message) }.getOrNull()
             }
 
-            // Termux reste un relais facultatif si aucun modèle local n'est disponible.
-            if (answer.isNullOrBlank() && accessToken.isNotBlank()) {
+            // Si le moteur local n'a pas de réponse générative exploitable, Termux peut prendre le relais.
+            // Les commandes locales utiles (mémoire, connaissances, heure, etc.) restent prioritaires.
+            val needsRemoteFallback = answer.isNullOrBlank() || answer.orEmpty().startsWith("J'ai bien reçu :")
+            if (needsRemoteFallback && accessToken.isNotBlank()) {
                 try {
                     answer = apiClient().chat(accessToken, message).text
                 } catch (error: Exception) {
@@ -579,7 +581,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
 
             // Mode autonome de secours : commandes, date/heure et mémoire chiffrée.
-            if (answer.isNullOrBlank()) {
+            if (answer.isNullOrBlank() || answer.orEmpty().startsWith("J'ai bien reçu :")) {
                 answer = runCatching { orionRuntime.respond(message) }
                     .getOrElse { "Le moteur local a rencontré une erreur : " + it.javaClass.simpleName + "." }
             }
