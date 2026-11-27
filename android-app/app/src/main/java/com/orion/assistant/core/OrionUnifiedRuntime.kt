@@ -80,8 +80,8 @@ class OrionUnifiedRuntime(context: Context) {
         if (generated == null && autoSearchEnabled && localAnswer.startsWith("J'ai bien reçu :")) {
             val results = runCatching { webSearch.search(input, 5) }.getOrDefault(emptyList())
             if (results.isNotEmpty()) {
-                return "Je n’ai pas trouvé de réponse dans mes données locales. Voici des résultats Internet :\\n\\n" +
-                    results.joinToString("\\n\\n") { "• " + it.title + "\\n" + it.snippet + "\\nSource : " + it.url }
+                return "Je n’ai pas trouvé de réponse dans mes données locales. Voici des résultats Internet :\n\n" +
+                    results.joinToString("\n\n") { "• " + it.title + "\n" + it.snippet + "\nSource : " + it.url }
             }
         }
         return localAnswer
