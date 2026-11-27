@@ -30,6 +30,17 @@ class OrionBrainOrchestrator(context: Context) {
 
         memory.addMessage("user", input)
         val parsed = commands.parse(input)
+        val protectedIntent = parsed.type in setOf(
+            OrionCommandEngine.IntentType.OPEN_MEMORY,
+            OrionCommandEngine.IntentType.REMEMBER,
+            OrionCommandEngine.IntentType.LEARN_KNOWLEDGE,
+            OrionCommandEngine.IntentType.SEARCH_KNOWLEDGE
+        )
+        if (protectedIntent && security.isConfigured() && !security.isAuthenticated) {
+            val lockedReply = Reply("Accès protégé. Ouvre Paramètres > Protection des données et déverrouille ORION avant de consulter ou modifier les données privées.")
+            memory.addMessage("assistant", lockedReply.text)
+            return lockedReply
+        }
         val reply = when (parsed.type) {
             OrionCommandEngine.IntentType.OPEN_SETTINGS ->
                 Reply("Je prépare l'ouverture des paramètres.", parsed)
@@ -77,13 +88,14 @@ class OrionBrainOrchestrator(context: Context) {
     }
 
     private fun answerLocally(input: String): Reply {
-        val remembered = memory.searchFacts(input)
+        val canReadPrivateData = !security.isConfigured() || security.isAuthenticated
+        val remembered = if (canReadPrivateData) memory.searchFacts(input) else emptyList()
         if (remembered.isNotEmpty()) {
             return Reply("Voici ce que ma mémoire personnelle contient :\n" +
                 remembered.joinToString("\n") { "• ${it.key} : ${it.value}" })
         }
 
-        val learned = knowledge.search(input, limit = 3)
+        val learned = if (canReadPrivateData) knowledge.search(input, limit = 3) else emptyList()
         if (learned.isNotEmpty()) {
             return Reply("Voici les éléments pertinents de ma base locale :\n" +
                 learned.joinToString("\n") { "• ${it.title} : ${it.content.take(500)}" })
