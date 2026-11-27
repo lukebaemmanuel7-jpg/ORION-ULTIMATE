@@ -12,6 +12,7 @@ import java.io.File
 class OrionModelManager(context: Context) {
     private val appContext = context.applicationContext
     private val modelsDir = OrionStorageLayout(appContext).models
+    private val modelStore = GgufModelStore(appContext)
 
     data class ModelProfile(
         val id: String,
@@ -29,29 +30,11 @@ class OrionModelManager(context: Context) {
 
     fun directory(): File = modelsDir
 
-    /** Copie un modèle GGUF choisi explicitement par l'utilisateur dans le stockage privé ORION. */
-    fun importModel(uri: Uri): File? = runCatching {
-        val name = contextResolverName(uri) ?: "orion-model-${System.currentTimeMillis()}.gguf"
-        require(name.lowercase().endsWith(".gguf")) { "Le fichier doit être au format .gguf." }
-        val safeName = name.replace(Regex("[^\\p{L}\\p{N}._-]"), "_").take(120)
-        val target = File(modelsDir, safeName)
-        val temp = File(modelsDir, "$safeName.importing")
-        val input = appContext.contentResolver.openInputStream(uri) ?: error("Fichier inaccessible.")
-        input.use { source -> temp.outputStream().use { sink -> source.copyTo(sink) } }
-        require(temp.length() > 0L) { "Le modèle est vide." }
-        if (target.exists() && !target.delete()) error("Impossible de remplacer le modèle existant.")
-        if (!temp.renameTo(target)) error("Impossible de finaliser l'importation du modèle.")
-        target
-    }.getOrNull()
+    /** Délègue l'import au magasin unique : validation GGUF, limites et remplacement protégé. */
+    fun importModel(uri: Uri): File? = runCatching { modelStore.import(uri) }.getOrNull()
 
-    fun installedModels(): List<File> = modelsDir.listFiles()
-        ?.filter { it.isFile && it.extension.equals("gguf", true) }
-        ?.sortedBy { it.name.lowercase() } ?: emptyList()
+    fun installedModels(): List<File> = modelStore.activeFile()?.let(::listOf) ?: emptyList()
 
-    private fun contextResolverName(uri: Uri): String? = runCatching {
-        appContext.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-    }.getOrNull()
 
     fun fileFor(profile: ModelProfile): File? =
         profile.fileName.takeIf { it.isNotBlank() }?.let { File(modelsDir, it) }
