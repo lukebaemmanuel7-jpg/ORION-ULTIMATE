@@ -9,9 +9,9 @@ import java.util.Locale
  */
 class OrionCommandEngine {
     enum class IntentType {
-        OPEN_SETTINGS, OPEN_MODULES, OPEN_CHAT, OPEN_MEMORY,
-        STOP_SPEECH, WEB_SEARCH, REMEMBER, LEARN_KNOWLEDGE,
-        SEARCH_KNOWLEDGE, UNKNOWN
+        OPEN_SETTINGS, OPEN_MODULES, OPEN_CHAT, OPEN_MEMORY, OPEN_VOICE,
+        OPEN_DOCUMENTS, OPEN_INTELLIGENCE, STOP_SPEECH, WEB_SEARCH, REMEMBER,
+        LEARN_KNOWLEDGE, SEARCH_KNOWLEDGE, UNKNOWN
     }
 
     data class ParsedCommand(val type: IntentType, val argument: String = "")
@@ -46,6 +46,12 @@ class OrionCommandEngine {
             ?.let { return ParsedCommand(IntentType.WEB_SEARCH, it) }
 
         return when {
+            normalized.contains("assistant vocal") || normalized == "ouvre la voix" || normalized == "active le micro" ->
+                ParsedCommand(IntentType.OPEN_VOICE)
+            normalized.contains("document") || normalized.contains("fichier") ->
+                ParsedCommand(IntentType.OPEN_DOCUMENTS)
+            normalized.contains("intelligence") || normalized.contains("modele ia") ->
+                ParsedCommand(IntentType.OPEN_INTELLIGENCE)
             normalized.contains("parametre") || normalized.contains("configuration") ->
                 ParsedCommand(IntentType.OPEN_SETTINGS)
             normalized.contains("module") ->
