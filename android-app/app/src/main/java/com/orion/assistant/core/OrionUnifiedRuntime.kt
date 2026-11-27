@@ -48,10 +48,10 @@ class OrionUnifiedRuntime(context: Context) {
         }.getOrNull()
 
         val answer = generated ?: fallback.respond(input)
-        fallback.saveConversationEntry("MOI: " + input)
-        fallback.saveConversationEntry("ORION: " + answer)
         return answer
     }
+
+    fun saveConversationEntry(entry: String) = fallback.saveConversationEntry(entry)
 
     fun recentConversation(limit: Int = 100): List<String> =
         fallback.conversationHistory(limit.coerceIn(1, 200))
