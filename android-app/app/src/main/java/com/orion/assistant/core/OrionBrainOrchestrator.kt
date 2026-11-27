@@ -37,6 +37,12 @@ class OrionBrainOrchestrator(context: Context) {
                 Reply("Je prépare l'affichage des modules.", parsed)
             OrionCommandEngine.IntentType.OPEN_CHAT ->
                 Reply("La messagerie est déjà disponible.", parsed)
+            OrionCommandEngine.IntentType.OPEN_VOICE ->
+                Reply("Ouverture de l'assistant vocal.", parsed)
+            OrionCommandEngine.IntentType.OPEN_DOCUMENTS ->
+                Reply("Ouverture de la bibliothèque documentaire.", parsed)
+            OrionCommandEngine.IntentType.OPEN_INTELLIGENCE ->
+                Reply("Affichage de l'état de l'intelligence locale.", parsed)
             OrionCommandEngine.IntentType.OPEN_MEMORY ->
                 Reply("La mémoire personnelle contient ${memory.facts().size} information(s). La base de connaissances contient ${knowledge.count()} entrée(s).", parsed)
             OrionCommandEngine.IntentType.STOP_SPEECH ->
@@ -83,14 +89,19 @@ class OrionBrainOrchestrator(context: Context) {
                 learned.joinToString("\n") { "• ${it.title} : ${it.content.take(500)}" })
         }
 
-        val text = input.lowercase()
+        val text = java.text.Normalizer.normalize(input.lowercase(java.util.Locale.ROOT), java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
         val answer = when {
-            text.matches(Regex("^(salut|bonjour|bonsoir|coucou)(\\b.*)?$")) ->
+            text.matches(Regex("^(salut|bonjour|bonsoir|coucou|hello|hey)(\\b.*)?$")) ->
                 "Bonjour. ORION est disponible. Que souhaites-tu faire ?"
             "qui es-tu" in text || "présente-toi" in text ->
                 "Je suis O.R.I.O.N., Omniscient Responsive Information & Operations Network. Mon architecture locale est en cours d'intégration."
-            "heure" in text ->
-                "Je peux accéder à l'heure du système lorsque le module de contexte Android sera connecté."
+            "heure" in text || "quelle heure" in text ->
+                "Il est actuellement " + java.text.SimpleDateFormat("HH:mm", java.util.Locale.FRANCE).format(java.util.Date()) + "."
+            "date" in text || "quel jour" in text || "on est quel jour" in text ->
+                "Nous sommes le " + java.text.SimpleDateFormat("EEEE d MMMM yyyy", java.util.Locale.FRANCE).format(java.util.Date()) + "."
+            "merci" in text ->
+                "Avec plaisir. Je reste disponible."
             "que sais-tu" in text || "quelle information" in text ->
                 "Je peux consulter ma mémoire personnelle et ma base de connaissances locale. Le modèle génératif et la recherche web restent à connecter."
             else ->
