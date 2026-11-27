@@ -11,6 +11,8 @@ import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import org.xmlpull.v1.XmlPullParser
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -185,6 +187,36 @@ class DocumentStore(private val context: Context) {
 
     fun list(): List<File> = directory.listFiles()?.filter { it.isFile && it.extension == "txt" }
         ?.sortedByDescending { it.lastModified() } ?: emptyList()
+
+    fun exportSnapshot(): String {
+        val array = JSONArray()
+        list().forEach { file ->
+            array.put(JSONObject().put("name", file.name).put("text", read(file)))
+        }
+        return array.toString()
+    }
+
+    /** Restaure les textes extraits en les rechiffrant avec la clé locale du nouvel appareil. */
+    fun importSnapshot(snapshot: String): Int {
+        val array = JSONArray(snapshot)
+        require(array.length() <= 500) { "Sauvegarde documentaire trop volumineuse." }
+        var imported = 0
+        for (index in 0 until array.length()) {
+            val item = array.optJSONObject(index) ?: continue
+            val rawName = item.optString("name", "document")
+            val text = item.optString("text").trim()
+            if (text.isBlank()) continue
+            require(text.length <= maxExtractedChars) { "Un document de la sauvegarde dépasse la limite autorisée." }
+            val base = rawName.substringBeforeLast('.', rawName)
+                .replace(Regex("[^A-Za-z0-9._-]"), "_").take(70).ifBlank { "document" }
+            var target = File(directory, "${System.currentTimeMillis()}_${base}.txt")
+            var suffix = 1
+            while (target.exists()) target = File(directory, "${System.currentTimeMillis()}_${base}_${suffix++}.txt")
+            encryptedFiles.writeText(target, text)
+            imported++
+        }
+        return imported
+    }
 
     fun read(file: File): String = encryptedFiles.readText(checkedFile(file)).take(12000)
 
