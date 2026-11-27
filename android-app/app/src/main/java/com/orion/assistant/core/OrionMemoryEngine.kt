@@ -4,6 +4,7 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.text.Normalizer
 import java.util.Locale
 
 /**
@@ -69,12 +70,12 @@ class OrionMemoryEngine(context: Context) {
     }
 
     fun searchFacts(query: String): List<Fact> {
-        val terms = query.lowercase(Locale.ROOT)
+        val terms = normalizeSearch(query)
             .split(Regex("[^\\p{L}\\p{N}]+"))
             .filter { it.length > 2 }.toSet()
         if (terms.isEmpty()) return emptyList()
         return facts().map { fact ->
-            val haystack = (fact.key + " " + fact.value).lowercase(Locale.ROOT)
+            val haystack = normalizeSearch(fact.key + " " + fact.value)
             fact to terms.count { it in haystack }
         }.filter { it.second > 0 }
             .sortedByDescending { it.second }
@@ -88,6 +89,10 @@ class OrionMemoryEngine(context: Context) {
     }
 
     fun storageDirectory(): File = root
+
+    private fun normalizeSearch(value: String): String =
+        Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
 
     private fun readArray(file: File): JSONArray = runCatching {
         if (file.isFile) JSONArray(file.readText()) else JSONArray()
