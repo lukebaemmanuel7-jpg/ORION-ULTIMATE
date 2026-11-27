@@ -106,15 +106,21 @@ class OrionKnowledgeEngine(context: Context) {
             )
         }
         val temp = File(file.parentFile, file.name + ".tmp")
+        val backup = File(file.parentFile, file.name + ".bak")
         temp.writeText(array.toString())
-        if (file.exists() && !file.delete()) {
-            temp.delete()
-            throw IllegalStateException("Impossible de remplacer la base de connaissances.")
+        if (file.exists()) {
+            if (backup.exists()) backup.delete()
+            if (!file.renameTo(backup)) {
+                temp.delete()
+                throw IllegalStateException("Impossible de sauvegarder la base de connaissances.")
+            }
         }
         if (!temp.renameTo(file)) {
-            temp.copyTo(file, overwrite = true)
+            if (backup.exists()) backup.renameTo(file)
             temp.delete()
+            throw IllegalStateException("Impossible de finaliser la base de connaissances.")
         }
+        if (backup.exists()) backup.delete()
     }
 
     companion object {
