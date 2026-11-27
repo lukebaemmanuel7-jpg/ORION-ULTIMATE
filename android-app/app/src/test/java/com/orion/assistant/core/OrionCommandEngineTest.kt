@@ -43,6 +43,22 @@ class OrionCommandEngineTest {
     }
 
     @Test
+    fun recognizesAlternativeMemoryAndVoicePhrases() {
+        assertEquals(
+            OrionCommandEngine.IntentType.REMEMBER,
+            engine.parse("Garde en mémoire que je préfère le français").type
+        )
+        assertEquals(
+            OrionCommandEngine.IntentType.OPEN_VOICE,
+            engine.parse("Ouvre l'assistant vocal").type
+        )
+        assertEquals(
+            OrionCommandEngine.IntentType.OPEN_INTELLIGENCE,
+            engine.parse("Affiche l'intelligence artificielle").type
+        )
+    }
+
+    @Test
     fun unknownInputDoesNotBecomeAnArbitrarySystemCommand() {
         assertEquals(OrionCommandEngine.IntentType.UNKNOWN, engine.parse("lance une commande shell").type)
     }
