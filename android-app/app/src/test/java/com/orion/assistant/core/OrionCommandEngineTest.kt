@@ -49,6 +49,14 @@ class OrionCommandEngineTest {
             engine.parse("Garde en mémoire que je préfère le français").type
         )
         assertEquals(
+            OrionCommandEngine.IntentType.REMEMBER,
+            engine.parse("Mémorise que je préfère le français").type
+        )
+        assertEquals(
+            OrionCommandEngine.IntentType.REMEMBER,
+            engine.parse("N'oublie pas que je préfère le français").type
+        )
+        assertEquals(
             OrionCommandEngine.IntentType.OPEN_VOICE,
             engine.parse("Ouvre l'assistant vocal").type
         )
