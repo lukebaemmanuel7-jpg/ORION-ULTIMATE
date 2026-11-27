@@ -24,7 +24,7 @@ class OrionCommandEngine {
 
         // L'apprentissage doit être testé avant "souviens-toi", sinon il
         // serait interprété à tort comme une simple ouverture de mémoire.
-        extractAfter(normalized, "apprends que ", "apprends ")?.let { payload ->
+        extractAfterOriginal(text, normalized, "apprends que ", "apprends ")?.let { payload ->
             val separator = payload.indexOf('=').takeIf { it >= 0 }
                 ?: payload.indexOf(':')
             if (separator > 0) {
@@ -36,13 +36,13 @@ class OrionCommandEngine {
             }
         }
 
-        extractAfter(normalized, "retiens que ", "souviens-toi que ", "garde en memoire que ")
+        extractAfterOriginal(text, normalized, "retiens que ", "souviens-toi que ", "garde en memoire que ")
             ?.let { return ParsedCommand(IntentType.REMEMBER, it) }
 
-        extractAfter(normalized, "cherche dans mes connaissances ", "recherche dans mes connaissances ")
+        extractAfterOriginal(text, normalized, "cherche dans mes connaissances ", "recherche dans mes connaissances ")
             ?.let { return ParsedCommand(IntentType.SEARCH_KNOWLEDGE, it) }
 
-        extractAfter(normalized, "cherche sur internet ", "recherche sur internet ", "recherche ", "cherche ")
+        extractAfterOriginal(text, normalized, "cherche sur internet ", "recherche sur internet ", "recherche ", "cherche ")
             ?.let { return ParsedCommand(IntentType.WEB_SEARCH, it) }
 
         return when {
@@ -68,9 +68,11 @@ class OrionCommandEngine {
         }
     }
 
-    private fun extractAfter(text: String, vararg prefixes: String): String? {
-        val prefix = prefixes.firstOrNull { text.startsWith(it) } ?: return null
-        return text.removePrefix(prefix).trim().takeIf { it.isNotBlank() }
+    private fun extractAfterOriginal(original: String, normalized: String, vararg prefixes: String): String? {
+        val prefix = prefixes.firstOrNull { normalized.startsWith(it) } ?: return null
+        // Les préfixes sont ASCII après normalisation ; la longueur reste alignée
+        // sur le texte NFC usuel. On conserve la casse et les accents du contenu.
+        return original.drop(prefix.length).trim().takeIf { it.isNotBlank() }
     }
 
     private fun normalize(value: String): String =
