@@ -1,0 +1,35 @@
+#!/data/data/com.termux/files/usr/bin/bash
+set -u
+CONFIG="$HOME/.config/orion/orion.env"
+[ -f "$CONFIG" ] && source "$CONFIG"
+ROOT="${ORION_ROOT:-}"
+echo "========== ORION TERMUX DOCTOR =========="
+echo "Date: $(date)"
+echo "Device: $(uname -m), CPU $(getconf _NPROCESSORS_ONLN 2>/dev/null || echo '?')"
+awk '/MemTotal|MemAvailable/ {printf "%s %.0f MiB\n",$1,$2/1024}' /proc/meminfo
+df -h "$HOME" 2>/dev/null | tail -n 1
+echo
+if [ -z "$ROOT" ] || [ ! -d "$ROOT" ]; then
+  echo "[ERREUR] ORION_ROOT non défini ou inaccessible."
+  echo "Configure-le dans $CONFIG."
+  exit 2
+fi
+echo "Racine: $ROOT"
+for f in server.py brain.py; do
+  [ -f "$ROOT/$f" ] && echo "[OK] $f" || echo "[MANQUANT] $f"
+done
+find "$ROOT" -maxdepth 4 -type f -name index.html -print 2>/dev/null | head -n 10
+find "$ROOT" -maxdepth 4 -type f -iname '*.gguf' -printf '%s %p\n' 2>/dev/null | sort -n | head -n 5
+echo
+python - <<'PY'
+import importlib.util
+mods=("fastapi","flask","uvicorn","requests","cryptography","sqlalchemy","fitz","docx","PIL","onnxruntime")
+for m in mods:
+    print(("[OK] " if importlib.util.find_spec(m) else "[ABSENT] ")+m)
+PY
+echo
+for spec in "API|http://127.0.0.1:8002/health" "LLM|http://127.0.0.1:8080/health" "UI|http://127.0.0.1:8788/"; do
+  name="${spec%%|*}"; url="${spec#*|}"
+  curl -fsS --max-time 2 "$url" >/dev/null 2>&1 && echo "[EN LIGNE] $name" || echo "[HORS LIGNE] $name"
+done
+echo "Diagnostic terminé. Ce contrôle est statique et ne remplace pas un test complet de conversation."
