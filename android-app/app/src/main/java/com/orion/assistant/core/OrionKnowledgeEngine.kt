@@ -78,10 +78,10 @@ class OrionKnowledgeEngine(context: Context) {
         Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
             .replace(Regex("\\p{Mn}+"), "")
 
-    private fun readEntries(): List<Entry> = runCatching {
-        if (!file.isFile) return@runCatching emptyList()
+    private fun readEntries(): List<Entry> {
+        if (!file.isFile) return emptyList()
         val array = JSONArray(encryptedFiles.readText(file))
-        (0 until array.length()).mapNotNull { index ->
+        return (0 until array.length()).mapNotNull { index ->
             val item = array.optJSONObject(index) ?: return@mapNotNull null
             Entry(
                 id = item.optString("id"),
@@ -91,7 +91,7 @@ class OrionKnowledgeEngine(context: Context) {
                 createdAt = item.optLong("createdAt")
             ).takeIf { it.title.isNotBlank() && it.content.isNotBlank() }
         }
-    }.getOrDefault(emptyList())
+    }
 
     private fun writeEntries(entries: List<Entry>) {
         val array = JSONArray()
