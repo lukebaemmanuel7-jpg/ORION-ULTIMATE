@@ -60,13 +60,25 @@ class OrionUnifiedRuntime(context: Context) {
             if (!LlamaCppBridge.available || !LlamaCppBridge.shared.ensureLoaded(models, 768)) {
                 return@runCatching null
             }
-            val history = fallback.conversationHistory(4).takeLast(4).map { it.take(120) }.joinToString("\n")
+            // Le message courant a déjà été enregistré par l'interface avant cet appel :
+            // on le retire de l'historique pour éviter de le présenter deux fois au modèle.
+            val previous = fallback.conversationHistory(10).takeLast(10).toMutableList()
+            if (previous.lastOrNull()?.trim() == "MOI: $input") previous.removeAt(previous.lastIndex)
             val prompt = buildString {
                 append("<|im_start|>system\n")
                 append("Tu es O.R.I.O.N., assistant personnel francophone, calme, précis et utile. ")
-                append("Réponds naturellement, distingue les faits des incertitudes et n'invente pas.\n")
+                append("Réponds naturellement, distingue les faits des incertitudes et n'invente pas. ")
+                append("Utilise le contexte précédent seulement s'il est pertinent.\n")
                 append("<|im_end|>\n")
-                if (history.isNotBlank()) append(history).append("\n")
+                previous.takeLast(6).forEach { entry ->
+                    val line = entry.trim().take(180)
+                    when {
+                        line.startsWith("MOI: ") -> append("<|im_start|>user\n")
+                            .append(line.removePrefix("MOI: ")).append("\n<|im_end|>\n")
+                        line.startsWith("ORION: ") -> append("<|im_start|>assistant\n")
+                            .append(line.removePrefix("ORION: ")).append("\n<|im_end|>\n")
+                    }
+                }
                 append("<|im_start|>user\n").append(input).append("\n")
                 append("<|im_end|>\n<|im_start|>assistant\n")
             }
