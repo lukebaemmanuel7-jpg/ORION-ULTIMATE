@@ -68,7 +68,7 @@ command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock || true
 # Qwen : ne démarre que si le binaire ET un modèle GGUF sont disponibles.
 if ! is_up "$LLM_HEALTH"; then
   LLM_BIN="${ORION_LLM_BIN:-$(command -v llama-server 2>/dev/null || true)}"
-  for candidate in "$HOME/llama.cpp/build/bin/llama-server" "$HOME/llama.cpp/build/bin/llama-server"; do
+  for candidate in "$ORION_ROOT/llama.cpp/build/bin/llama-server" "$HOME/llama.cpp/build/bin/llama-server"; do
     if [ -z "$LLM_BIN" ] && [ -x "$candidate" ]; then LLM_BIN="$candidate"; fi
   done
   MODEL="${ORION_MODEL_PATH:-}"
