@@ -8,6 +8,7 @@ Cette couche fournit un lanceur centralisé pour le projet ORION Termux déjà p
 - `orion-chat` — client de conversation terminal si l'API expose les routes documentées ci-dessous.
 - `orion-status` — état des services, ressources et PID.
 - `orion-doctor` — diagnostic des fichiers, dépendances Python, modèles et endpoints.
+- `orion-voice` — boucle vocale facultative via Termux:API (reconnaissance puis synthèse), si les composants sont installés.
 - `orion-stop` — arrête les processus suivis sans effacer les données.
 
 Les journaux sont dans `$HOME/.orion_runtime/logs`; les PID dans `$HOME/.orion_runtime/pids`. La configuration privée est dans `$HOME/.config/orion/orion.env`.
@@ -34,6 +35,8 @@ ORION_UI_URL="http://127.0.0.1:8788/"
 ORION_MODEL_PATH=""
 ORION_LLM_BIN=""
 ORION_UI_DIR=""
+ORION_CONTROL_SCRIPT=""
+ORION_CONTROL_HEALTH_URL=""
 ```
 
 Ne remplace pas le contenu du fichier de configuration par cet exemple : adapte seulement les valeurs nécessaires. Garde les droits privés (`chmod 600 ~/.config/orion/orion.env`). Ne place jamais de mot de passe, jeton ou clé dans le dépôt Git.
@@ -47,7 +50,9 @@ Le lanceur lit `MemAvailable`, l'architecture et le nombre de CPU. Il réduit le
 - API : le lanceur attend par défaut `GET /health` sur le port 8002.
 - LLM : llama.cpp `llama-server` sur `127.0.0.1:8080`, endpoint `/health`.
 - UI : un `index.html` existant, servi sur le port 8788.
-- Le client `orion-chat` attend `POST /auth/login` et `POST /chat` avec les champs décrits dans le script. Si le serveur installé expose d'autres routes, le client devra être adapté au contrat réel.
+- Les clients `orion-chat` et `orion-voice` attendent `POST /auth/login` et `POST /chat` avec les champs décrits dans les scripts. Si le serveur installé expose d'autres routes, le client devra être adapté au contrat réel.
+- La voix nécessite le paquet Termux:API dans Termux ainsi que l’application compagnon Termux:API et les permissions microphone. Elle ne fournit pas une écoute permanente en arrière-plan.
+- Le service de contrôle facultatif peut être démarré en configurant explicitement `ORION_CONTROL_SCRIPT` et `ORION_CONTROL_HEALTH_URL`; aucun script inconnu n’est lancé automatiquement.
 - Les fonctions Android natives de l'APK (notifications système, contrôle d'autres applications, permissions, services Android) ne deviennent pas disponibles dans Termux sans une intégration explicite via Termux:API ou un pont Android.
 - La reconnaissance vocale, la synthèse vocale, la mémoire documentaire, la traduction, la recherche Web et la sauvegarde ne sont opérationnelles que si les modules correspondants existent et sont reliés au backend/UI du projet. Les raccourcis seuls ne peuvent pas les inventer.
 - Android peut arrêter Termux en arrière-plan. Le wakelock aide pendant une session mais ne garantit pas un service permanent.
