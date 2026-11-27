@@ -28,6 +28,7 @@ import com.orion.assistant.core.DocumentStore
 import com.orion.assistant.core.WebSearchClient
 import com.orion.assistant.core.OfflineTranslator
 import com.orion.assistant.core.OrionKnowledgeEngine
+import com.orion.assistant.core.OrionCommandEngine
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
@@ -83,6 +84,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val documentStore by lazy(LazyThreadSafetyMode.NONE) { DocumentStore(applicationContext) }
     private val webSearch by lazy(LazyThreadSafetyMode.NONE) { WebSearchClient() }
     private val knowledge by lazy(LazyThreadSafetyMode.NONE) { OrionKnowledgeEngine(applicationContext) }
+    private val commandEngine by lazy(LazyThreadSafetyMode.NONE) { OrionCommandEngine() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -422,17 +424,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (page == "MESSAGERIE") addMessageView(userMessage)
 
         val lower = message.lowercase(Locale.ROOT).trim()
+        val command = commandEngine.parse(message)
         when {
-            lower.contains("paramètre") || lower.contains("parametre") || lower.contains("settings") -> showSettings()
             lower.contains("interface") || lower.contains("theme") -> chooseTheme()
-            lower.contains("module") -> showModules()
-            lower.contains("mémoire") || lower.contains("memoire") || lower.contains("memory") -> showMemory()
-            lower.startsWith("ouvre mes documents") || lower.startsWith("ouvre les documents") ||
-                lower == "documents" || lower == "fichiers" -> showDocuments()
+            command.type == OrionCommandEngine.IntentType.OPEN_SETTINGS -> showSettings()
+            command.type == OrionCommandEngine.IntentType.OPEN_MODULES -> showModules()
+            command.type == OrionCommandEngine.IntentType.OPEN_CHAT -> showChat()
+            command.type == OrionCommandEngine.IntentType.OPEN_MEMORY -> showMemory()
+            command.type == OrionCommandEngine.IntentType.OPEN_VOICE -> showVoice()
+            command.type == OrionCommandEngine.IntentType.OPEN_DOCUMENTS -> showDocuments()
+            command.type == OrionCommandEngine.IntentType.OPEN_INTELLIGENCE -> showIntelligence()
+            command.type == OrionCommandEngine.IntentType.STOP_SPEECH -> tts?.stop()
+            command.type == OrionCommandEngine.IntentType.WEB_SEARCH -> showResearch(command.argument)
             lower.startsWith("traduis ") || lower.startsWith("traduire ") || lower.startsWith("traduction ") ->
                 showTranslator(message.substringAfter(' ').trim())
-            lower.startsWith("cherche sur internet ") || lower.startsWith("recherche sur internet ") ->
-                showResearch(message.substringAfter("internet", "").trim())
             lower == "ouvre la recherche" || lower == "recherche web" -> showResearch()
             else -> sendToOrion(message)
         }
