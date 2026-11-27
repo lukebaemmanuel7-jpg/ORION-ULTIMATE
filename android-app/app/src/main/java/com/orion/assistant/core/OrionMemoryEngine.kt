@@ -4,17 +4,16 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 /**
- * Mémoire locale ORION. Les données restent hors de l'APK, dans filesDir/ORION_DATA.
- * L'export/import pourra être ajouté sans changer l'API publique de cette classe.
+ * Mémoire conversationnelle locale. Les données sont conservées hors APK
+ * dans l'espace privé de l'application et séparées des connaissances.
  */
 class OrionMemoryEngine(context: Context) {
-    private val root = File(context.filesDir, "ORION_DATA").apply { mkdirs() }
-    private val memoryDir = File(root, "memory").apply { mkdirs() }
+    private val layout = OrionStorageLayout(context)
+    private val root = layout.root
+    private val memoryDir = layout.memory
     private val conversationFile = File(memoryDir, "conversation.json")
     private val factsFile = File(memoryDir, "facts.json")
     private val lock = Any()
@@ -25,17 +24,17 @@ class OrionMemoryEngine(context: Context) {
     fun addMessage(role: String, text: String) = synchronized(lock) {
         if (text.isBlank()) return@synchronized
         val all = readArray(conversationFile)
-        all.put(JSONObject().put("role", role).put("text", text).put("timestamp", System.currentTimeMillis()))
-        // Conserver un historique local raisonnable ; export complet ajouté ultérieurement.
+        all.put(JSONObject().put("role", role).put("text", text.take(20_000))
+            .put("timestamp", System.currentTimeMillis()))
         val trimmed = JSONArray()
-        val start = (all.length() - 500).coerceAtLeast(0)
+        val start = (all.length() - MAX_MESSAGES).coerceAtLeast(0)
         for (i in start until all.length()) trimmed.put(all.getJSONObject(i))
         writeAtomic(conversationFile, trimmed.toString())
     }
 
     fun recentMessages(limit: Int = 50): List<Message> = synchronized(lock) {
         val all = readArray(conversationFile)
-        val start = (all.length() - limit.coerceAtLeast(1)).coerceAtLeast(0)
+        val start = (all.length() - limit.coerceIn(1, MAX_MESSAGES)).coerceAtLeast(0)
         (start until all.length()).mapNotNull { i ->
             runCatching {
                 val o = all.getJSONObject(i)
@@ -45,14 +44,17 @@ class OrionMemoryEngine(context: Context) {
     }
 
     fun remember(key: String, value: String) = synchronized(lock) {
-        if (key.isBlank() || value.isBlank()) return@synchronized
+        val cleanKey = key.trim().take(160)
+        val cleanValue = value.trim().take(20_000)
+        if (cleanKey.isBlank() || cleanValue.isBlank()) return@synchronized
         val all = readArray(factsFile)
         val replacement = JSONArray()
         for (i in 0 until all.length()) {
             val o = all.optJSONObject(i) ?: continue
-            if (!o.optString("key").equals(key.trim(), true)) replacement.put(o)
+            if (!o.optString("key").equals(cleanKey, true)) replacement.put(o)
         }
-        replacement.put(JSONObject().put("key", key.trim()).put("value", value.trim()).put("updatedAt", System.currentTimeMillis()))
+        replacement.put(JSONObject().put("key", cleanKey).put("value", cleanValue)
+            .put("updatedAt", System.currentTimeMillis()))
         writeAtomic(factsFile, replacement.toString())
     }
 
@@ -67,28 +69,45 @@ class OrionMemoryEngine(context: Context) {
     }
 
     fun searchFacts(query: String): List<Fact> {
-        val terms = query.lowercase(Locale.ROOT).split(Regex("\\W+")).filter { it.length > 2 }.toSet()
+        val terms = query.lowercase(Locale.ROOT)
+            .split(Regex("[^\\p{L}\\p{N}]+"))
+            .filter { it.length > 2 }.toSet()
         if (terms.isEmpty()) return emptyList()
-        return facts().filter { f ->
-            val haystack = (f.key + " " + f.value).lowercase(Locale.ROOT)
-            terms.any { it in haystack }
-        }.take(8)
+        return facts().map { fact ->
+            val haystack = (fact.key + " " + fact.value).lowercase(Locale.ROOT)
+            fact to terms.count { it in haystack }
+        }.filter { it.second > 0 }
+            .sortedByDescending { it.second }
+            .take(8).map { it.first }
     }
 
     fun storageDirectory(): File = root
 
     private fun readArray(file: File): JSONArray = runCatching {
-        if (file.exists()) JSONArray(file.readText()) else JSONArray()
+        if (file.isFile) JSONArray(file.readText()) else JSONArray()
     }.getOrElse { JSONArray() }
 
     private fun writeAtomic(file: File, content: String) {
         file.parentFile?.mkdirs()
         val temp = File(file.parentFile, file.name + ".tmp")
         temp.writeText(content)
-        if (file.exists() && !file.delete()) throw IllegalStateException("Impossible de remplacer ${file.name}")
-        if (!temp.renameTo(file)) {
-            temp.copyTo(file, overwrite = true)
-            temp.delete()
+        val backup = File(file.parentFile, file.name + ".bak")
+        if (file.exists()) {
+            if (backup.exists()) backup.delete()
+            if (!file.renameTo(backup)) {
+                temp.delete()
+                throw IllegalStateException("Impossible de sauvegarder ${file.name}")
+            }
         }
+        if (!temp.renameTo(file)) {
+            if (backup.exists()) backup.renameTo(file)
+            temp.delete()
+            throw IllegalStateException("Impossible d'enregistrer ${file.name}")
+        }
+        if (backup.exists()) backup.delete()
+    }
+
+    companion object {
+        private const val MAX_MESSAGES = 500
     }
 }
