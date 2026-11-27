@@ -789,6 +789,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         addCard(
+            "RESTAURER UNE SAUVEGARDE",
+            "Importer une archive ORION créée précédemment. Les fichiers de même nom seront remplacés.",
+        ) {
+            if (orionBrain.security.isConfigured() && !orionBrain.security.isAuthenticated) {
+                requestSecurityUnlock { startBackupRestore() }
+            } else {
+                startBackupRestore()
+            }
+        }
+
+        addCard(
             "PROCHAINE ÉTAPE",
             "Intégration d'un modèle compatible avec les ressources du téléphone.",
         ) {}
@@ -878,6 +889,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         startActivityForResult(intent, 203)
     }
 
+    private fun startBackupRestore() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/zip"
+        }
+        startActivityForResult(intent, 205)
+    }
+
     private fun showDocuments() {
         if (orionBrain.security.isConfigured() && !orionBrain.security.isAuthenticated) {
             requestSecurityUnlock { showDocuments() }
@@ -904,6 +923,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Deprecated("Deprecated in Android")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 205 && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            AlertDialog.Builder(this)
+                .setTitle("Restaurer les données ORION ?")
+                .setMessage("Les fichiers portant le même nom seront remplacés. Les secrets de sécurité ne sont pas importés. Continuer ?")
+                .setNegativeButton("Annuler", null)
+                .setPositiveButton("Restaurer") { _, _ ->
+                    val result = backupEngine.restoreFrom(uri)
+                    Toast.makeText(this, result.fold({ "Restauration terminée : $it fichier(s)." }, { "Restauration refusée : ${it.message}" }), Toast.LENGTH_LONG).show()
+                    showIntelligence()
+                }
+                .show()
+            return
+        }
         if (requestCode == 204 && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
             val imported = orionBrain.models.importModel(uri)
