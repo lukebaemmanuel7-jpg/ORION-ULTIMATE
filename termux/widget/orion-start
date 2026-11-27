@@ -1,67 +1,118 @@
 #!/data/data/com.termux/files/usr/bin/bash
-set -euo pipefail
+set -Eeuo pipefail
+
 CONFIG="$HOME/.config/orion/orion.env"
 RUNTIME="$HOME/.orion_runtime"
 LOGS="$RUNTIME/logs"
-mkdir -p "$LOGS" "$RUNTIME/pids"
+PIDS="$RUNTIME/pids"
+mkdir -p "$LOGS" "$PIDS"
+
 if [ ! -f "$CONFIG" ]; then
-  echo "Configuration absente : lance d'abord termux/widget/install.sh."
+  echo "Configuration absente. Lance termux/widget/install.sh depuis le dépôt."
   exit 1
 fi
 # shellcheck disable=SC1090
 source "$CONFIG"
-: "${ORION_ROOT:=$HOME/ORION_ULTIMATE_3.0_MOBILE_READY}"
-: "${ORION_API_URL:=http://127.0.0.1:8002}"
-: "${ORION_API_HEALTH_URL:=$ORION_API_URL/health}"
-: "${ORION_LLM_HEALTH_URL:=http://127.0.0.1:8080/health}"
 
-start_service() {
-  local name="$1" command="$2" pidfile="$RUNTIME/pids/$name.pid" logfile="$LOGS/$name.log"
-  [ -n "$command" ] || return 0
+ORION_ROOT="${ORION_ROOT:-$HOME/storage/downloads/ORION-ULTIMATE-3.0-TERMUX/ORION-ULTIMATE-3.0-TERMUX}"
+API_URL="${ORION_API_URL:-http://127.0.0.1:8002}"
+API_HEALTH="${ORION_API_HEALTH_URL:-$API_URL/health}"
+LLM_HEALTH="${ORION_LLM_HEALTH_URL:-http://127.0.0.1:8080/health}"
+UI_URL="${ORION_UI_URL:-http://127.0.0.1:8788/}"
+
+if [ ! -f "$ORION_ROOT/server.py" ] || [ ! -f "$ORION_ROOT/brain.py" ]; then
+  echo "Projet ORION introuvable : $ORION_ROOT"
+  echo "Corrige ORION_ROOT dans $CONFIG."
+  exit 2
+fi
+
+is_up() { curl -fsS --max-time 2 "$1" >/dev/null 2>&1; }
+
+start_bg() {
+  local name="$1"; shift
+  local pidfile="$PIDS/$name.pid"
+  local logfile="$LOGS/$name.log"
   if [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then
-    echo "$name : déjà actif (PID $(cat "$pidfile"))"
+    echo "$name : déjà lancé (PID $(cat "$pidfile"))"
     return 0
   fi
+  rm -f "$pidfile"
   echo "Démarrage $name..."
-  nohup bash -lc "cd \"$ORION_ROOT\" && exec $command" >>"$logfile" 2>&1 & echo $! > "$pidfile"
+  nohup "$@" >>"$logfile" 2>&1 </dev/null &
+  echo "$!" > "$pidfile"
   sleep 1
   if kill -0 "$(cat "$pidfile")" 2>/dev/null; then
     echo "$name : processus lancé"
   else
-    echo "$name : échec du lancement; consulte $logfile"
+    echo "$name : échec. Journal : $logfile"
     rm -f "$pidfile"
     return 1
   fi
 }
 
-http_ready() {
-  local url="$1" label="$2" tries="${3:-20}"
-  [ -n "$url" ] || return 0
+wait_http() {
+  local url="$1" label="$2" tries="${3:-25}"
   for ((i=1; i<=tries; i++)); do
-    if curl -fsS --max-time 2 "$url" >/dev/null 2>&1; then
-      echo "$label : opérationnel ($url)"
+    if is_up "$url"; then
+      echo "$label : opérationnel"
       return 0
     fi
     sleep 1
   done
-  echo "$label : aucune réponse sur $url"
+  echo "$label : indisponible ($url)"
   return 1
 }
 
-if command -v termux-wake-lock >/dev/null 2>&1; then termux-wake-lock || true; fi
+command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock || true
 
-# Ne devine jamais les commandes privées du serveur : elles sont configurées une fois dans orion.env.
-if [ -n "${ORION_LLM_START_CMD:-}" ]; then start_service "qwen" "$ORION_LLM_START_CMD"; fi
-if [ -n "${ORION_CONTROL_START_CMD:-}" ]; then start_service "control" "$ORION_CONTROL_START_CMD"; fi
-if [ -n "${ORION_API_START_CMD:-}" ]; then start_service "api" "$ORION_API_START_CMD"; fi
+# Qwen : ne démarre que si le binaire ET un modèle GGUF sont disponibles.
+if ! is_up "$LLM_HEALTH"; then
+  LLM_BIN="${ORION_LLM_BIN:-$(command -v llama-server 2>/dev/null || true)}"
+  for candidate in "$HOME/llama.cpp/build/bin/llama-server" "$HOME/llama.cpp/build/bin/llama-server"; do
+    if [ -z "$LLM_BIN" ] && [ -x "$candidate" ]; then LLM_BIN="$candidate"; fi
+  done
+  MODEL="${ORION_MODEL_PATH:-}"
+  if [ -z "$MODEL" ]; then
+    for dir in "$ORION_ROOT/data/models" "$HOME/models" "$HOME/.cache/orion/models"; do
+      if [ -d "$dir" ]; then
+        MODEL="$(find "$dir" -maxdepth 3 -type f -iname '*.gguf' -print -quit 2>/dev/null || true)"
+        [ -n "$MODEL" ] && break
+      fi
+    done
+  fi
+  if [ -n "$LLM_BIN" ] && [ -x "$LLM_BIN" ] && [ -n "$MODEL" ] && [ -f "$MODEL" ]; then
+    start_bg qwen "$LLM_BIN" -m "$MODEL" -c 1024 -t 3 --host 127.0.0.1 --port 8080 || true
+  else
+    echo "Qwen non démarré : binaire llama-server ou modèle GGUF absent."
+    echo "Tu peux renseigner ORION_LLM_BIN et ORION_MODEL_PATH dans $CONFIG."
+  fi
+else
+  echo "Qwen : déjà opérationnel."
+fi
 
-if [ -z "${ORION_API_START_CMD:-}" ] && ! curl -fsS --max-time 2 "$ORION_API_HEALTH_URL" >/dev/null 2>&1; then
-  echo "ORION_API_START_CMD n'est pas configuré et l'API ne répond pas."
-  echo "Complète $CONFIG avec la commande réelle de démarrage du serveur."
-  exit 2
+# API ORION : le script d'origine utilise ORION_HOST et ORION_PORT.
+if ! is_up "$API_HEALTH"; then
+  start_bg api env ORION_HOST=127.0.0.1 ORION_PORT=8002 python "$ORION_ROOT/server.py" || true
+else
+  echo "API ORION : déjà opérationnelle."
 fi
-http_ready "$ORION_API_HEALTH_URL" "API ORION" 25
-if [ -n "${ORION_LLM_START_CMD:-}" ] || curl -fsS --max-time 2 "$ORION_LLM_HEALTH_URL" >/dev/null 2>&1; then
-  http_ready "$ORION_LLM_HEALTH_URL" "Moteur Qwen/LLM" 25 || echo "Attention : le point de santé LLM est à vérifier."
+
+# Interface web locale. Le port 8788 évite les ports de contrôle 8766/8767.
+if ! is_up "$UI_URL"; then
+  start_bg ui python -m http.server 8788 --bind 127.0.0.1 --directory "$ORION_ROOT" || true
+else
+  echo "Interface web : déjà opérationnelle."
 fi
-echo "ORION : démarrage terminé. Les journaux sont dans $LOGS."
+
+wait_http "$API_HEALTH" "API ORION" 25 || echo "Vérifie $LOGS/api.log"
+if is_up "$LLM_HEALTH"; then
+  echo "Moteur Qwen : opérationnel."
+else
+  echo "Moteur Qwen : pas encore disponible. Le serveur API peut démarrer, mais les réponses IA dépendront de Qwen."
+fi
+wait_http "$UI_URL" "Interface ORION" 10 || echo "Vérifie $LOGS/ui.log"
+
+echo "Démarrage terminé. Journaux : $LOGS"
+if command -v termux-open-url >/dev/null 2>&1; then
+  termux-open-url "$UI_URL" >/dev/null 2>&1 || true
+fi
