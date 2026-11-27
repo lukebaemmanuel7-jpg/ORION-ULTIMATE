@@ -20,11 +20,16 @@ class OrionCommandEngine {
         val text = input.trim()
         if (text.isEmpty()) return ParsedCommand(IntentType.UNKNOWN)
 
-        val normalized = normalize(text)
+        val withoutWakePrefix = text.replace(
+            Regex("^(?:(?:hey|ok|salut|bonjour|bonsoir)\\s+)?orion[,:\\s-]*", RegexOption.IGNORE_CASE),
+            ""
+        ).trim()
+        val commandText = withoutWakePrefix.ifBlank { text }
+        val normalized = normalize(commandText)
 
         // L'apprentissage doit être testé avant "souviens-toi", sinon il
         // serait interprété à tort comme une simple ouverture de mémoire.
-        extractAfterOriginal(text, normalized, "apprends que ", "apprends ")?.let { payload ->
+        extractAfterOriginal(commandText, normalized, "apprends que ", "apprends ")?.let { payload ->
             val separator = payload.indexOf('=').takeIf { it >= 0 }
                 ?: payload.indexOf(':')
             if (separator > 0) {
