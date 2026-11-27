@@ -32,7 +32,7 @@ class NativeOrionEngine(context: Context) {
         if (raw.isBlank()) return "Je n'ai pas reçu de demande."
         val text = normalize(raw)
 
-        val rememberPattern = Regex("^(souviens[- ]toi que|retiens que|memorise que|n'oublie pas que|garde en memoire que)\\s*", RegexOption.IGNORE_CASE)
+        val rememberPattern = Regex("^(souviens[- ]toi que|retiens que|m[eé]morise que|n'oublie pas que|garde en m[eé]moire que)\\s*", RegexOption.IGNORE_CASE)
         if (rememberPattern.containsMatchIn(raw)) {
             val content = raw.replace(rememberPattern, "").trim()
             return when (val validation = memoryPolicy.validateExplicitFact(content)) {
