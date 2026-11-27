@@ -1,0 +1,38 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# Voice loop using the optional Termux:API package.
+set -Eeuo pipefail
+CONFIG="$HOME/.config/orion/orion.env"
+[ -f "$CONFIG" ] || { echo "Configuration ORION absente."; exit 1; }
+# shellcheck disable=SC1090
+source "$CONFIG"
+API="${ORION_API_URL:-http://127.0.0.1:8002}"
+USER_NAME="${ORION_API_USERNAME:-admin}"
+command -v termux-speech-to-text >/dev/null || { echo "Installe Termux:API et l'application Termux:API pour la reconnaissance vocale."; exit 2; }
+command -v termux-tts-speak >/dev/null || { echo "Synthèse vocale Termux:API indisponible."; exit 2; }
+command -v curl >/dev/null || exit 2
+if [ -z "${ORION_API_PASSWORD:-}" ]; then
+  read -r -s -p "Mot de passe ORION: " PASSWORD; echo
+else PASSWORD="$ORION_API_PASSWORD"; fi
+BODY="$(U="$USER_NAME" P="$PASSWORD" python -c 'import json,os; print(json.dumps({"username":os.environ["U"],"password":os.environ["P"]}))')"
+LOGIN="$(curl -fsS --max-time 10 -H 'Content-Type: application/json' -d "$BODY" "$API/auth/login")"
+TOKEN="$(printf '%s' "$LOGIN" | python -c 'import json,sys; print(json.load(sys.stdin).get("access_token",""))')"
+unset PASSWORD BODY
+[ -n "$TOKEN" ] || { echo "Authentification ORION refusée."; exit 3; }
+echo "ORION vocal prêt. Dis une phrase; dis « arrêter ORION » pour terminer."
+termux-tts-speak "ORION est prêt."
+while true; do
+  echo "Écoute..."
+  SPOKEN="$(termux-speech-to-text 2>/dev/null || true)"
+  [ -n "$SPOKEN" ] || { echo "Aucune phrase reconnue."; continue; }
+  echo "Vous: $SPOKEN"
+  case "$(printf '%s' "$SPOKEN" | tr '[:upper:]' '[:lower:]')" in
+    *"arrêter orion"*|*"arreter orion"*|*"stop orion"*) termux-tts-speak "À bientôt."; break ;;
+  esac
+  BODY="$(M="$SPOKEN" python -c 'import json,os; print(json.dumps({"message":os.environ["M"],"client":"termux-voice"}))')"
+  RESPONSE="$(curl -fsS --max-time 120 -H 'Content-Type: application/json' -H "Authorization: Bearer $TOKEN" -d "$BODY" "$API/chat")" || {
+    echo "Erreur API. Vérifie orion-status."; termux-tts-speak "La connexion avec le serveur est interrompue."; continue
+  }
+  ANSWER="$(printf '%s' "$RESPONSE" | python -c 'import json,sys; d=json.load(sys.stdin); print(d.get("reply",d.get("error","Réponse indisponible")))')"
+  echo "ORION: $ANSWER"
+  termux-tts-speak "$ANSWER"
+done
