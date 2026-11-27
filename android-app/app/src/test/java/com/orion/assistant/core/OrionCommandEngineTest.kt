@@ -1,0 +1,49 @@
+package com.orion.assistant.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OrionCommandEngineTest {
+    private val engine = OrionCommandEngine()
+
+    @Test
+    fun parsesFrenchWakePrefixAndDocumentNavigation() {
+        assertEquals(
+            OrionCommandEngine.IntentType.OPEN_DOCUMENTS,
+            engine.parse("Orion, ouvre mes documents").type
+        )
+    }
+
+    @Test
+    fun extractsKnowledgeTitleAndContent() {
+        val parsed = engine.parse("Apprends que Télécommunications = Transmission d'informations à distance")
+        assertEquals(OrionCommandEngine.IntentType.LEARN_KNOWLEDGE, parsed.type)
+        assertTrue(parsed.argument.startsWith("Télécommunications\n"))
+        assertTrue(parsed.argument.contains("Transmission d'informations à distance"))
+    }
+
+    @Test
+    fun extractsExplicitWebSearchQuery() {
+        val parsed = engine.parse("ORION, cherche sur internet les bases des réseaux informatiques")
+        assertEquals(OrionCommandEngine.IntentType.WEB_SEARCH, parsed.type)
+        assertEquals("les bases des réseaux informatiques", parsed.argument)
+    }
+
+    @Test
+    fun distinguishesPersonalMemoryFromKnowledgeSearch() {
+        assertEquals(
+            OrionCommandEngine.IntentType.REMEMBER,
+            engine.parse("Retiens que je préfère les réponses courtes").type
+        )
+        assertEquals(
+            OrionCommandEngine.IntentType.SEARCH_KNOWLEDGE,
+            engine.parse("Cherche dans mes connaissances énergie solaire").type
+        )
+    }
+
+    @Test
+    fun unknownInputDoesNotBecomeAnArbitrarySystemCommand() {
+        assertEquals(OrionCommandEngine.IntentType.UNKNOWN, engine.parse("lance une commande shell").type)
+    }
+}
