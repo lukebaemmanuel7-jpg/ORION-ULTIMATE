@@ -93,11 +93,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         // Migration de l'ancien historique en clair vers SQLite chiffré Android Keystore.
         val legacyHistory = prefs.getStringSet("history", emptySet())?.toList().orEmpty()
-        if (legacyHistory.isNotEmpty()) {
-            val migrated = legacyHistory.all { orionRuntime.saveConversationEntry(it) > 0L }
+        val encryptedHistory = orionRuntime.recentConversation(200)
+        val missingLegacy = legacyHistory.filterNot { it in encryptedHistory }
+        if (missingLegacy.isNotEmpty()) {
+            val migrated = missingLegacy.all { orionRuntime.saveConversationEntry(it) > 0L }
             if (migrated) prefs.edit().remove("history").apply()
+        } else if (legacyHistory.isNotEmpty()) {
+            prefs.edit().remove("history").apply()
         }
-        history.addAll(orionRuntime.recentConversation(200).ifEmpty { legacyHistory })
+        history.addAll((encryptedHistory + missingLegacy).takeLast(200))
 
         applyTheme()
 
@@ -352,14 +356,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             LinearLayout.LayoutParams(0, -2, 1f)
         )
 
-        val mic = makeButton("🎙")
-
-        mic.setOnClickListener {
-            startListening()
-        }
-
-        composer.addView(mic)
-
         val send = makeButton("➤")
 
         send.setOnClickListener {
@@ -428,8 +424,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun saveHistory() {
-        // Les conversations sont stockées dans SQLite chiffré, jamais en clair dans les préférences.
-        prefs.edit().remove("history").apply()
+        // Les conversations sont stockées au fil de l'eau dans SQLite chiffré.
+        // Cette méthode ne réécrit jamais le contenu en clair dans les préférences.
     }
 
     private fun apiClient() = OrionApiClient(
