@@ -13,6 +13,7 @@ class OrionDocumentEngine(context: Context) {
     private val directory = OrionStorageLayout(app).documents
     private val index = File(directory, "index.json")
     private val knowledge = OrionKnowledgeEngine(app)
+    private val encryptedFiles = OrionEncryptedFileStore(app, "orion.document-index.aes256.v1")
     private val lock = Any()
 
     data class Document(val name: String, val path: String, val mimeType: String,
@@ -63,7 +64,7 @@ class OrionDocumentEngine(context: Context) {
 
     private fun documentsUnsafe(): List<Document> = runCatching {
         if (!index.isFile) return@runCatching emptyList()
-        val array = JSONArray(index.readText())
+        val array = JSONArray(encryptedFiles.readText(index))
         (0 until array.length()).mapNotNull { i ->
             val o = array.optJSONObject(i) ?: return@mapNotNull null
             Document(o.optString("name"), o.optString("path"), o.optString("mimeType"),
@@ -73,21 +74,12 @@ class OrionDocumentEngine(context: Context) {
 
     private fun writeIndex(items: List<Document>) {
         val array = JSONArray()
-        items.forEach { d -> array.put(JSONObject().put("name", d.name).put("path", d.path)
-            .put("mimeType", d.mimeType).put("size", d.size).put("importedAt", d.importedAt)
-            .put("indexed", d.indexed)) }
-        val temp = File(directory, "index.json.tmp")
-        val backup = File(directory, "index.json.bak")
-        temp.writeText(array.toString())
-        if (index.exists() && !index.renameTo(backup)) {
-            temp.delete()
-            throw IllegalStateException("Impossible de sauvegarder l'index documentaire.")
+        items.forEach { d ->
+            array.put(JSONObject().put("name", d.name).put("path", d.path)
+                .put("mimeType", d.mimeType).put("size", d.size)
+                .put("importedAt", d.importedAt).put("indexed", d.indexed))
         }
-        if (!temp.renameTo(index)) {
-            if (backup.exists()) backup.renameTo(index)
-            throw IllegalStateException("Impossible d'enregistrer l'index documentaire.")
-        }
-        backup.delete()
+        encryptedFiles.writeText(index, array.toString())
     }
 
     companion object {
