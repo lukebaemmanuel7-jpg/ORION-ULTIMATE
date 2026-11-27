@@ -95,9 +95,12 @@ class OrionMemoryEngine(context: Context) {
         Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
             .replace(Regex("\\p{Mn}+"), "")
 
-    private fun readArray(file: File): JSONArray = runCatching {
-        if (file.isFile) JSONArray(encryptedFiles.readText(file)) else JSONArray()
-    }.getOrElse { JSONArray() }
+    private fun readArray(file: File): JSONArray {
+        if (!file.isFile) return JSONArray()
+        // Une erreur d'authentification/déchiffrement doit arrêter l'écriture :
+        // ne jamais traiter un fichier chiffré illisible comme une mémoire vide.
+        return JSONArray(encryptedFiles.readText(file))
+    }
 
     private fun writeAtomic(file: File, content: String) {
         encryptedFiles.writeText(file, content)
