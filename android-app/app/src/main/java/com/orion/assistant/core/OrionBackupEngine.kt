@@ -35,7 +35,7 @@ class OrionBackupEngine(context: Context) {
                     while (true) {
                         val entry = zip.nextEntry ?: break
                         if (!entry.isDirectory) {
-                            val parts = entry.name.replace('\\\\', '/').split('/')
+                            val parts = entry.name.replace('\\', '/').split('/')
                             require(parts.size >= 3 && parts[0] == "ORION_DATA" && parts[1] in allowed) {
                                 "Archive refusée : chemin non autorisé."
                             }
