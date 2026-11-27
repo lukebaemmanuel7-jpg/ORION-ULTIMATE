@@ -73,7 +73,7 @@ MODEL="${ORION_MODEL_PATH:-}"
 if [ -z "$MODEL" ]; then
   for d in "$ORION_ROOT/data/models" "$ORION_ROOT/models" "$HOME/models" "$HOME/.cache/orion/models"; do
     if [ -d "$d" ]; then
-      MODEL="$(find "$d" -maxdepth 4 -type f -iname '*.gguf' -printf '%s %p\n' 2>/dev/null | sort -n | head -n1 | cut -d' ' -f2- || true)"
+      MODEL="$(find "$d" -maxdepth 4 -type f -iname '*.gguf' -print 2>/dev/null | head -n 1 || true)"
       [ -n "$MODEL" ] && break
     fi
   done
