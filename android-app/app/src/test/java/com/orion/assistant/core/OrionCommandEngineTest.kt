@@ -67,7 +67,28 @@ class OrionCommandEngineTest {
     }
 
     @Test
+    fun keepsAccentedPayloadAfterWakePrefix() {
+        val parsed = engine.parse("Hey ORION, apprends que Télécommunication = Étude des réseaux")
+        assertEquals(OrionCommandEngine.IntentType.LEARN_KNOWLEDGE, parsed.type)
+        assertEquals("Télécommunication\nÉtude des réseaux", parsed.argument)
+    }
+
+    @Test
+    fun emptyInputRemainsUnknown() {
+        assertEquals(OrionCommandEngine.IntentType.UNKNOWN, engine.parse("   ").type)
+    }
+
+    @Test
+    fun memorySearchDoesNotBecomeKnowledgeSearch() {
+        assertEquals(
+            OrionCommandEngine.IntentType.UNKNOWN,
+            engine.parse("que sais-tu de mon projet").type
+        )
+    }
+
+    @Test
     fun unknownInputDoesNotBecomeAnArbitrarySystemCommand() {
         assertEquals(OrionCommandEngine.IntentType.UNKNOWN, engine.parse("lance une commande shell").type)
+        assertEquals(OrionCommandEngine.IntentType.UNKNOWN, engine.parse("rm -rf /").type)
     }
 }
