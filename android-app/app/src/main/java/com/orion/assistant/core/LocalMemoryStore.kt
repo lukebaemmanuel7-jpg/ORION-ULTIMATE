@@ -19,10 +19,51 @@ import javax.crypto.spec.GCMParameterSpec
  * conservée dans Android Keystore. Les recherches sont effectuées après
  * déchiffrement en mémoire afin de ne pas indexer le texte en clair dans SQLite.
  */
-class LocalMemoryStore(context: Context) : SQLiteOpenHelper(context.applicationContext, "orion_native_memory.db", null, 3) {
+class LocalMemoryStore(context: Context) : SQLiteOpenHelper(
+    context.applicationContext,
+    resolveDatabasePath(context.applicationContext),
+    null,
+    3
+) {
     companion object {
         private const val KEY_ALIAS = "orion.memory.aes256.v1"
         private const val TABLE = "memories"
+
+        /**
+         * Place la base dans ORION_DATA/memory. Si une ancienne version l'avait
+         * créée dans databases/, elle est checkpointée puis copiée sans supprimer
+         * l'original : les données existantes restent récupérables en cas d'échec.
+         */
+        private fun resolveDatabasePath(context: Context): String {
+            val target = java.io.File(OrionStorageLayout(context).memory, "orion_native_memory.db")
+            if (target.isFile) return target.absolutePath
+
+            val legacy = context.getDatabasePath("orion_native_memory.db")
+            if (legacy.isFile) {
+                val database = SQLiteDatabase.openDatabase(
+                    legacy.absolutePath, null, SQLiteDatabase.OPEN_READWRITE
+                )
+                try {
+                    database.rawQuery("PRAGMA wal_checkpoint(FULL)", null).use { cursor ->
+                        if (cursor.moveToFirst() && cursor.getInt(0) != 0) {
+                            throw IllegalStateException("Impossible de sécuriser l'ancienne base mémoire avant migration.")
+                        }
+                    }
+                } finally {
+                    database.close()
+                }
+
+                val temporary = java.io.File(target.parentFile, target.name + ".migration")
+                temporary.delete()
+                legacy.copyTo(temporary, overwrite = true)
+                java.io.FileOutputStream(temporary, true).use { it.fd.sync() }
+                if (!temporary.renameTo(target)) {
+                    temporary.delete()
+                    throw IllegalStateException("Impossible de déplacer la mémoire vers ORION_DATA.")
+                }
+            }
+            return target.absolutePath
+        }
     }
 
     override fun onCreate(db: SQLiteDatabase) {
