@@ -1,7 +1,7 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -u
 RUNTIME="$HOME/.orion_runtime"
-for name in ui api qwen; do
+for name in ui api qwen control; do
   f="$RUNTIME/pids/$name.pid"
   [ -f "$f" ] || { echo "$name: aucun processus suivi"; continue; }
   p="$(cat "$f" 2>/dev/null || true)"
