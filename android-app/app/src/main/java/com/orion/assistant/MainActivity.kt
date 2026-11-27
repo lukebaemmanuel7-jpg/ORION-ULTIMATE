@@ -22,6 +22,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private lateinit var orionBrain: com.orion.assistant.core.OrionBrainOrchestrator
     private lateinit var documentEngine: com.orion.assistant.core.OrionDocumentEngine
+    private lateinit var backupEngine: com.orion.assistant.core.OrionBackupEngine
 
     private lateinit var root: LinearLayout
     private lateinit var content: LinearLayout
@@ -49,6 +50,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         orionBrain = com.orion.assistant.core.OrionBrainOrchestrator(applicationContext)
         documentEngine = com.orion.assistant.core.OrionDocumentEngine(applicationContext)
+        backupEngine = com.orion.assistant.core.OrionBackupEngine(applicationContext)
 
         prefs = getSharedPreferences("orion_settings", MODE_PRIVATE)
 
@@ -764,6 +766,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         addCard(
+            "SAUVEGARDE EXPORTABLE",
+            "Exporter mémoire, connaissances, documents, dictionnaires et modèles.",
+        ) {
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/zip"
+                putExtra(Intent.EXTRA_TITLE, "ORION_DATA_BACKUP.zip")
+            }
+            startActivityForResult(intent, 203)
+        }
+
+        addCard(
             "PROCHAINE ÉTAPE",
             "Intégration d'un modèle compatible avec les ressources du téléphone.",
         ) {}
@@ -850,6 +864,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Deprecated("Deprecated in Android")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 203 && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            val result = backupEngine.exportTo(uri)
+            Toast.makeText(this, result.fold({ "Sauvegarde créée : $it fichier(s)." }, { "Échec de sauvegarde : ${it.message}" }), Toast.LENGTH_LONG).show()
+            return
+        }
         if (requestCode == 202 && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
             runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
