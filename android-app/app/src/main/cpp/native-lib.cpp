@@ -183,6 +183,7 @@ Java_com_orion_assistant_core_LlamaCppBridge_nativeGenerate(JNIEnv *env, jobject
         const int limit = std::clamp((int)maxTokens, 1, 160);
         for (int i = 0; i < limit; ++i) {
             const llama_token token = llama_sampler_sample(g_sampler, g_ctx, -1);
+            llama_sampler_accept(g_sampler, token);
             if (llama_vocab_is_eog(vocab, token)) break;
             char piece[4096];
             const int n = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, true);
