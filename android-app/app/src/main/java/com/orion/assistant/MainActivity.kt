@@ -844,7 +844,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ) { chooseLocalModel() }
         addCard(
             "RUNTIME NATIF",
-            if (status.nativeLibraryAvailable) "Bibliothèque llama.cpp chargée." else "Bibliothèque llama.cpp absente de cette compilation."
+            if (status.nativeLibraryAvailable) "Bibliothèque llama.cpp intégrée à cette compilation." else "Bibliothèque llama.cpp absente de cette compilation."
+        ) {}
+        addCard(
+            "PROTECTION MÉMOIRE",
+            if (!status.modelInstalled) "Importe d'abord un modèle GGUF."
+            else if (status.safeMemoryHeadroom) "Marge RAM suffisante détectée pour tenter le chargement."
+            else "Marge RAM insuffisante : ORION refusera le chargement pour protéger le téléphone."
         ) {}
         addCard(
             "SERVEUR TERMUX FACULTATIF",
