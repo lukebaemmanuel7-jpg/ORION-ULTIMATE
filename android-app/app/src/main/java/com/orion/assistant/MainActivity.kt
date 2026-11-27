@@ -610,7 +610,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun executeVoiceCommand(command: String) {
         val result = orionBrain.process(command)
         updateVoiceStatus(result.text)
-        when (result.action?.type) {
+        val action = result.action
+        when (action?.type) {
             com.orion.assistant.core.OrionCommandEngine.IntentType.OPEN_SETTINGS -> showSettings()
             com.orion.assistant.core.OrionCommandEngine.IntentType.OPEN_MODULES -> showModules()
             com.orion.assistant.core.OrionCommandEngine.IntentType.OPEN_CHAT -> showChat()
@@ -622,14 +623,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             com.orion.assistant.core.OrionCommandEngine.IntentType.WEB_SEARCH -> {
                 AlertDialog.Builder(this)
                     .setTitle("Recherche Internet")
-                    .setMessage("Autoriser l'ouverture du navigateur pour : ${result.action.argument} ?")
+                    .setMessage("Autoriser l'ouverture du navigateur pour : ${action?.argument.orEmpty()} ?")
                     .setNegativeButton("Annuler", null)
-                    .setPositiveButton("Continuer") { _, _ -> orionBrain.launchWebSearch(result.action.argument) }
+                    .setPositiveButton("Continuer") { _, _ -> orionBrain.launchWebSearch(action?.argument.orEmpty()) }
                     .show()
             }
             else -> Unit
         }
-        if (result.action?.type != com.orion.assistant.core.OrionCommandEngine.IntentType.STOP_SPEECH) {
+        if (action?.type != com.orion.assistant.core.OrionCommandEngine.IntentType.STOP_SPEECH) {
             speak(result.text)
         }
     }
