@@ -106,6 +106,8 @@ class OrionBrainOrchestrator(context: Context) {
         val answer = when {
             text.matches(Regex("^(salut|bonjour|bonsoir|coucou|hello|hey)(\\b.*)?$")) ->
                 "Bonjour. ORION est disponible. Que souhaites-tu faire ?"
+            "reveille-toi" in text || "reveille toi" in text || "tu es la" in text ->
+                "Présent. Systèmes locaux disponibles, en attente de vos instructions."
             "qui es-tu" in text || "présente-toi" in text ->
                 "Je suis O.R.I.O.N., Omniscient Responsive Information & Operations Network. Mon architecture locale est en cours d'intégration."
             "heure" in text || "quelle heure" in text ->
