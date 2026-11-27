@@ -120,11 +120,30 @@ else
   echo "Interface web non démarrée: aucun index.html trouvé. Vérifie ORION_UI_DIR dans $CONFIG."
 fi
 
+# 6. Service de contrôle optionnel: activé seulement si le chemin est explicitement configuré.
+CONTROL_SCRIPT="${ORION_CONTROL_SCRIPT:-}"
+CONTROL_HEALTH="${ORION_CONTROL_HEALTH_URL:-}"
+if [ -n "$CONTROL_SCRIPT" ]; then
+  case "$CONTROL_SCRIPT" in /*) ;; *) CONTROL_SCRIPT="$ORION_ROOT/$CONTROL_SCRIPT" ;; esac
+  if [ ! -f "$CONTROL_SCRIPT" ]; then
+    echo "Service de contrôle configuré mais introuvable: $CONTROL_SCRIPT"
+  elif [ -n "$CONTROL_HEALTH" ] && is_up "$CONTROL_HEALTH"; then
+    echo "Service de contrôle déjà opérationnel."
+  elif [[ "$CONTROL_SCRIPT" == *.py ]]; then
+    start_bg control "$(dirname "$CONTROL_SCRIPT")" python "$CONTROL_SCRIPT" || true
+  elif [ -x "$CONTROL_SCRIPT" ]; then
+    start_bg control "$(dirname "$CONTROL_SCRIPT")" "$CONTROL_SCRIPT" || true
+  else
+    echo "Script de contrôle non exécutable: $CONTROL_SCRIPT"
+  fi
+fi
+
 # 6. Contrôle final sans masquer les échecs.
 echo
 echo "========== ÉTAT ORION =========="
 wait_http "$API_HEALTH" "API" 20 || echo "API à diagnostiquer: $LOGS/api.log"
 wait_http "$LLM_URL" "Moteur IA local" 5 || echo "LLM indisponible (mode API/fallback selon le backend)."
 wait_http "$UI_URL" "Interface" 5 || echo "Interface indisponible: $LOGS/ui.log"
+if [ -n "$CONTROL_HEALTH" ]; then wait_http "$CONTROL_HEALTH" "Contrôle" 3 || echo "Contrôle indisponible."; fi
 echo "Journaux: $LOGS"
 if command -v termux-open-url >/dev/null 2>&1 && is_up "$UI_URL"; then termux-open-url "$UI_URL" >/dev/null 2>&1 || true; fi
