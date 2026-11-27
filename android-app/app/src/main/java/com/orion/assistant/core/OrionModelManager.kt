@@ -2,13 +2,9 @@ package com.orion.assistant.core
 
 import android.content.Context
 import android.net.Uri
-import android.provider.OpenableColumns
 import java.io.File
 
-/**
- * Inventaire des modèles locaux. Ne prétend pas exécuter GGUF :
- * le runtime llama.cpp doit être branché et validé séparément.
- */
+/** Inventaire des profils et façade d’import vers le magasin GGUF partagé. */
 class OrionModelManager(context: Context) {
     private val appContext = context.applicationContext
     private val modelsDir = OrionStorageLayout(appContext).models
