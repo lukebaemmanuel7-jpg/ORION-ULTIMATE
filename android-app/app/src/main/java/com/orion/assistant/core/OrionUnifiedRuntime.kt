@@ -38,7 +38,7 @@ class OrionUnifiedRuntime(context: Context) {
         when (command.type) {
             OrionCommandEngine.IntentType.REMEMBER -> return fallback.respond(input)
             OrionCommandEngine.IntentType.LEARN_KNOWLEDGE -> {
-                val parts = command.argument.split("\\n", limit = 2)
+                val parts = command.argument.split("\n", limit = 2)
                 return if (parts.size == 2 && knowledge.learn(parts[0], parts[1])) {
                     "Connaissance enregistrée localement : " + parts[0] + "."
                 } else "Format attendu : « apprends que Titre = contenu »."
@@ -46,12 +46,12 @@ class OrionUnifiedRuntime(context: Context) {
             OrionCommandEngine.IntentType.SEARCH_KNOWLEDGE -> {
                 val matches = knowledge.search(command.argument, 5)
                 return if (matches.isEmpty()) "Je n’ai rien trouvé dans mes connaissances locales."
-                else matches.joinToString("\\n") { "• " + it.title + " : " + it.content.take(500) }
+                else matches.joinToString("\n") { "• " + it.title + " : " + it.content.take(500) }
             }
             OrionCommandEngine.IntentType.WEB_SEARCH -> {
                 val results = runCatching { webSearch.search(command.argument, 6) }.getOrDefault(emptyList())
                 return if (results.isEmpty()) "La recherche Internet n’a retourné aucun résultat. Vérifie la connexion ou reformule la demande."
-                else results.joinToString("\\n\\n") { "• " + it.title + "\\n" + it.snippet + "\\nSource : " + it.url }
+                else results.joinToString("\n\n") { "• " + it.title + "\n" + it.snippet + "\\nSource : " + it.url }
             }
             else -> Unit
         }
