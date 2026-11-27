@@ -1,5 +1,6 @@
 package com.orion.assistant.core
 
+import android.app.ActivityManager
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -18,7 +19,7 @@ class GgufModelStore(private val context: Context) {
 
     companion object {
         // Limite volontairement conservatrice pour les téléphones à mémoire limitée.
-        private const val MAX_MODEL_BYTES = 2L * 1024 * 1024 * 1024
+        private const val MAX_MODEL_BYTES = 1200L * 1024 * 1024
         private const val MIN_FREE_BYTES = 512L * 1024 * 1024
     }
 
@@ -40,7 +41,7 @@ class GgufModelStore(private val context: Context) {
         val target = File(dir, "active-model.gguf")
         val temp = File(dir, "active-model.tmp")
         require(info.size == null || info.size in 8L..MAX_MODEL_BYTES) {
-            "Modèle trop volumineux : ORION accepte au maximum 2 Go sur cette version mobile."
+            "Modèle trop volumineux : ORION accepte au maximum 1,2 Go sur cette version mobile."
         }
         val requiredSpace = (info.size ?: 0L) + MIN_FREE_BYTES
         require(dir.usableSpace > requiredSpace) {
@@ -57,7 +58,7 @@ class GgufModelStore(private val context: Context) {
                         if (count < 0) break
                         copied += count
                         require(copied <= MAX_MODEL_BYTES) {
-                            "Modèle trop volumineux : limite de 2 Go dépassée."
+                            "Modèle trop volumineux : limite de 1,2 Go dépassée."
                         }
                         require(dir.usableSpace > MIN_FREE_BYTES) {
                             "Import interrompu pour préserver au moins 512 Mo d'espace libre."
@@ -113,5 +114,16 @@ class GgufModelStore(private val context: Context) {
     }
 
     fun activeFile(): File? = prefs.getString("active_path", null)?.let(::File)?.takeIf { it.isFile && it.length() >= 8 }
+
+    /** Refuse un chargement si la RAM disponible ne laisse pas de marge au système. */
+    fun hasSafeMemoryHeadroom(file: File? = activeFile()): Boolean {
+        if (file == null || !file.isFile) return false
+        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val memory = ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(memory)
+        val estimatedNeed = (file.length() * 1.35).toLong() + 640L * 1024 * 1024
+        return memory.availMem > estimatedNeed
+    }
+
     fun clearReference() { prefs.edit().remove("active_path").apply() }
 }
