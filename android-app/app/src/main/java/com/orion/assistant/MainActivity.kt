@@ -396,6 +396,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val bubble = TextView(this).apply {
             text = message
             textSize = 15f
+            textIsSelectable = true
             setTextColor(if (user) Color.WHITE else textColor())
             setPadding(15, 12, 15, 12)
             background = rounded(
