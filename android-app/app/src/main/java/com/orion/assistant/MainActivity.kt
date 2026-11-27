@@ -953,6 +953,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             chooseTheme()
         }
 
+        addTitle("RECHERCHE ET CONFIDENTIALITÉ")
+        val autoSearch = orionRuntime.autoWebSearchEnabled()
+        addCard(
+            if (autoSearch) "RECHERCHE WEB AUTOMATIQUE : ACTIVÉE" else "RECHERCHE WEB AUTOMATIQUE : DÉSACTIVÉE",
+            if (autoSearch) "Si ORION ne trouve aucune réponse locale, la question peut être envoyée à Internet. Désactive cette option à tout moment."
+            else "Par défaut, tes questions restent locales. Active cette option pour autoriser une recherche Internet lorsqu'ORION ne sait pas répondre."
+        ) {
+            orionRuntime.setAutoWebSearchEnabled(!autoSearch)
+            showSettings()
+        }
+
         addTitle("SERVEUR ET CONNEXION")
         addCard(
             "SERVEUR TERMUX",
