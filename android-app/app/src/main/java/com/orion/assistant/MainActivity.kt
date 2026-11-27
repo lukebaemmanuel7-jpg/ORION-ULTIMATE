@@ -23,6 +23,7 @@ import android.view.View
 import android.widget.*
 import android.graphics.drawable.GradientDrawable
 import java.util.Locale
+import com.orion.assistant.core.OrionUnifiedRuntime
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
@@ -72,6 +73,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var voiceStatus: TextView
 
     private val history = mutableListOf<String>()
+    private val orionRuntime by lazy(LazyThreadSafetyMode.NONE) { OrionUnifiedRuntime(applicationContext) }
+    private val MODEL_PICK_REQUEST = 4317
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -88,9 +91,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         theme = prefs.getString("interface", "JARVIS") ?: "JARVIS"
 
-        history.addAll(
-            prefs.getStringSet("history", emptySet())?.toList() ?: emptyList()
-        )
+        // Migration de l'ancien historique en clair vers SQLite chiffré Android Keystore.
+        val legacyHistory = prefs.getStringSet("history", emptySet())?.toList().orEmpty()
+        if (legacyHistory.isNotEmpty()) {
+            val migrated = legacyHistory.all { orionRuntime.saveConversationEntry(it) > 0L }
+            if (migrated) prefs.edit().remove("history").apply()
+        }
+        history.addAll(orionRuntime.recentConversation(200).ifEmpty { legacyHistory })
 
         applyTheme()
 
@@ -407,8 +414,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun processMessage(message: String) {
         val userMessage = "MOI: $message"
         history.add(userMessage)
+        orionRuntime.saveConversationEntry(userMessage)
         if (page == "MESSAGERIE") addMessageView(userMessage)
-        saveHistory()
 
         val lower = message.lowercase(Locale.ROOT)
         when {
@@ -421,7 +428,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun saveHistory() {
-        prefs.edit().putStringSet("history", history.toSet()).apply()
+        // Les conversations sont stockées dans SQLite chiffré, jamais en clair dans les préférences.
+        prefs.edit().remove("history").apply()
     }
 
     private fun apiClient() = OrionApiClient(
@@ -532,35 +540,44 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun sendToOrion(message: String) {
-        if (accessToken.isBlank()) {
-            pendingMessage = message
-            showServerLogin()
-            return
-        }
-        if (page == "VOIX") updateVoiceStatus("Transmission sécurisée vers le serveur…")
+        if (page == "VOIX") updateVoiceStatus("Traitement local ORION…")
         io.execute {
-            try {
-                val answer = apiClient().chat(accessToken, message).text
-                runOnUiThread {
-                    val response = "ORION: $answer"
-                    history.add(response)
-                    if (page == "MESSAGERIE") addMessageView(response)
-                    saveHistory()
-                    speak(answer)
-                    if (page == "VOIX") updateVoiceStatus("Réponse reçue du serveur ORION.")
-                }
-            } catch (error: Exception) {
-                runOnUiThread {
+            var answer: String? = null
+            val localStatus = orionRuntime.status()
+
+            // Priorité à l'IA GGUF autonome lorsque le runtime natif et le modèle sont disponibles.
+            if (localStatus.nativeLibraryAvailable && localStatus.modelInstalled) {
+                answer = runCatching { orionRuntime.respond(message) }.getOrNull()
+            }
+
+            // Termux reste un relais facultatif si aucun modèle local n'est disponible.
+            if (answer.isNullOrBlank() && accessToken.isNotBlank()) {
+                try {
+                    answer = apiClient().chat(accessToken, message).text
+                } catch (error: Exception) {
                     if (error.message?.contains("401") == true) {
                         accessToken = ""
                         securePrefs.edit().remove("access_token").apply()
                     }
-                    AlertDialog.Builder(this, R.style.CosmicDialogTheme)
-                        .setTitle("Serveur ORION indisponible")
-                        .setMessage(error.message ?: "Vérifie le serveur Termux et la connexion.")
-                        .setPositiveButton("OK", null)
-                        .show()
                 }
+            }
+
+            // Mode autonome de secours : commandes, date/heure et mémoire chiffrée.
+            if (answer.isNullOrBlank()) {
+                answer = runCatching { orionRuntime.respond(message) }
+                    .getOrElse { "Le moteur local a rencontré une erreur : " + it.javaClass.simpleName + "." }
+            }
+
+            val finalAnswer = answer.orEmpty().ifBlank { "Je n'ai pas pu produire de réponse." }
+            val response = "ORION: " + finalAnswer
+            orionRuntime.saveConversationEntry(response)
+
+            runOnUiThread {
+                history.add(response)
+                if (page == "MESSAGERIE") addMessageView(response)
+                saveHistory()
+                speak(finalAnswer)
+                if (page == "VOIX") updateVoiceStatus("Réponse ORION prête.")
             }
         }
     }
@@ -803,35 +820,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // ------------------------------------------------
 
     private fun showIntelligence() {
-
         page = "INTELLIGENCE"
         createBase("INTELLIGENCE")
-
         addTitle("ÉTAT DU MOTEUR")
-
+        val status = orionRuntime.status()
         addCard(
-            "MOTEUR IA",
-            "Moteur conversationnel fourni par le serveur ORION Termux. Authentification requise.",
-        ) {
-            configureServer()
-        }
-
+            "MODÈLE GGUF LOCAL",
+            if (status.modelInstalled) "Modèle importé : " + status.modelName else "Aucun modèle importé. ORION conserve son mode local de base."
+        ) { chooseLocalModel() }
         addCard(
-            "TRAITEMENT LOCAL",
-            "Reconnaissance vocale Vosk hors ligne sur le téléphone ; raisonnement et mémoire côté serveur.",
+            "CHARGER / REMPLACER UN MODÈLE",
+            "Import privé avec contrôle du format GGUF, limite de taille et réserve de stockage."
+        ) { chooseLocalModel() }
+        addCard(
+            "RUNTIME NATIF",
+            if (status.nativeLibraryAvailable) "Bibliothèque llama.cpp chargée." else "Bibliothèque llama.cpp absente de cette compilation."
         ) {}
-
         addCard(
-            "MÉMOIRE",
-            "Historique conversationnel enregistré localement.",
-        ) {
-            showMemory()
-        }
-
+            "SERVEUR TERMUX FACULTATIF",
+            if (accessToken.isBlank()) "Non connecté : l'APK reste autonome." else "Session Termux authentifiée."
+        ) { configureServer() }
         addCard(
-            "PROCHAINE ÉTAPE",
-            "Intégration d'un modèle compatible avec les ressources du téléphone.",
-        ) {}
+            "MÉMOIRE CHIFFRÉE",
+            "Historique local conservé dans SQLite avec une clé Android Keystore."
+        ) { showMemory() }
     }
 
     // ------------------------------------------------
@@ -876,11 +888,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 .setPositiveButton("Effacer") { _, _ ->
 
                     history.clear()
-
-                    prefs.edit()
-                        .remove("history")
-                        .apply()
-
+                    orionRuntime.clearConversation()
+                    prefs.edit().remove("history").apply()
                     showMemory()
                 }
                 .show()
@@ -986,6 +995,39 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             .setNegativeButton("Annuler", null)
             .show()
+    }
+
+    private fun chooseLocalModel() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/octet-stream"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        startActivityForResult(intent, MODEL_PICK_REQUEST)
+    }
+
+    @Deprecated("Deprecated in Android")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != MODEL_PICK_REQUEST || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        io.execute {
+            try {
+                val imported = orionRuntime.importModel(uri)
+                runOnUiThread {
+                    Toast.makeText(this, "Modèle importé : " + imported.name, Toast.LENGTH_LONG).show()
+                    if (page == "INTELLIGENCE") showIntelligence()
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    AlertDialog.Builder(this, R.style.CosmicDialogTheme)
+                        .setTitle("Import du modèle impossible")
+                        .setMessage(error.message ?: "Fichier GGUF invalide ou espace insuffisant.")
+                        .setPositiveButton("OK", null)
+                        .show()
+                }
+            }
+        }
     }
 
     // ------------------------------------------------
