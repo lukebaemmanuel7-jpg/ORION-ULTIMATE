@@ -12,7 +12,7 @@ pkg install -y python curl coreutils findutils termux-tools
 mkdir -p "$SHORTCUTS" "$TASKS" "$CONFIG_DIR" "$RUNTIME/logs" "$RUNTIME/pids"
 chmod 700 "$CONFIG_DIR" "$RUNTIME" "$RUNTIME/logs" "$RUNTIME/pids"
 
-for name in orion-start orion-chat orion-stop orion-status; do
+for name in orion-start orion-chat orion-stop orion-status orion-doctor; do
   [ -f "$SOURCE_DIR/$name" ] || { echo "Script manquant: $SOURCE_DIR/$name"; exit 1; }
   install -m 700 "$SOURCE_DIR/$name" "$SHORTCUTS/$name"
 done
