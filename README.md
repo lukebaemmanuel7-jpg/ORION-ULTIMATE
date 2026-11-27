@@ -12,7 +12,7 @@ Assistant personnel Android natif, conçu avec une priorité locale et une exten
 - Mémoire conversationnelle chiffrée AES-256-GCM avec clé Android Keystore.
 - Mémoire personnelle activable explicitement ; elle est désactivée par défaut.
 - Documents PDF, DOCX, TXT, MD, CSV et HTML : extraction locale, OCR des PDF scannés limité aux dix premières pages, stockage du texte extrait chiffré.
-- Recherche locale dans les documents et connaissances, plus recherche Internet à la demande.
+- Recherche locale dans les documents et connaissances, plus recherche Internet à la demande.\n- Repli web automatique facultatif, désactivé par défaut et activable dans les paramètres ; les questions envoyées au web quittent alors l’appareil.
 - Enregistrement manuel d'un extrait web dans la base de connaissances.
 - Traduction anglais/français sur l'appareil après téléchargement initial des modèles ML Kit.
 - Reconnaissance vocale Vosk hors ligne en français et en anglais, avec synthèse vocale Android.
