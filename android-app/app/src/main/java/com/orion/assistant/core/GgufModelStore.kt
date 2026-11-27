@@ -113,7 +113,42 @@ class GgufModelStore(private val context: Context) {
         }
     }
 
-    fun activeFile(): File? = prefs.getString("active_path", null)?.let(::File)?.takeIf { it.isFile && it.length() >= 8 }
+    fun activeFile(): File? {
+        val configured = prefs.getString("active_path", null)?.let(::File)
+            ?.takeIf { it.isFile && it.length() >= 8 }
+        val target = File(dir, "active-model.gguf")
+
+        // Migration douce des modèles importés par une version antérieure dans filesDir/models.
+        // L'original n'est jamais supprimé : si la copie échoue, l'ancien chemin reste utilisable.
+        if (configured != null && configured.canonicalFile != target.canonicalFile) {
+            if (!target.isFile || target.length() != configured.length()) {
+                val temporary = File(dir, "active-model.migration")
+                runCatching {
+                    temporary.delete()
+                    FileInputStream(configured).use { input ->
+                        FileOutputStream(temporary, false).use { output ->
+                            input.copyTo(output, 1024 * 1024)
+                            output.fd.sync()
+                        }
+                    }
+                    require(temporary.length() == configured.length()) { "Copie du modèle incomplète." }
+                    require(temporary.renameTo(target)) { "Migration du modèle impossible." }
+                    prefs.edit().putString("active_path", target.absolutePath).apply()
+                    target
+                }.getOrNull()?.let { return it }
+            } else {
+                prefs.edit().putString("active_path", target.absolutePath).apply()
+                return target
+            }
+            return configured
+        }
+
+        if (target.isFile && target.length() >= 8) {
+            prefs.edit().putString("active_path", target.absolutePath).apply()
+            return target
+        }
+        return configured
+    }
 
     /** Refuse un chargement si la RAM disponible ne laisse pas de marge au système. */
     fun hasSafeMemoryHeadroom(file: File? = activeFile()): Boolean {
