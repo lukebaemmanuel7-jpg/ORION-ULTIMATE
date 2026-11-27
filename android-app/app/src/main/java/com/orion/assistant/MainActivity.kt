@@ -1136,8 +1136,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun showResearch() {
-        val field = EditText(this).apply { hint = "Sujet à rechercher"; setSingleLine(true) }
+    private fun showResearch(initialQuery: String = "") {
+        val field = EditText(this).apply { hint = "Sujet à rechercher"; setSingleLine(true); setText(initialQuery) }
         AlertDialog.Builder(this, R.style.CosmicDialogTheme)
             .setTitle("RECHERCHE ORION").setView(field)
             .setPositiveButton("Rechercher", null).setNegativeButton("Annuler", null)
@@ -1194,9 +1194,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
     }
 
-    private fun showTranslator() {
+    private fun showTranslator(initialText: String = "") {
         val field = EditText(this).apply {
             hint = "Texte à traduire (5 000 caractères maximum)"
+            setText(initialText)
             minLines = 4
             gravity = Gravity.TOP
         }
