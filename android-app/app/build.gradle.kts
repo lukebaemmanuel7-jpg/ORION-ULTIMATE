@@ -60,13 +60,13 @@ val prepareVoskModels by tasks.registering {
 android {
     namespace = "com.orion.assistant"
     compileSdk = 35
+    ndkVersion = "27.0.12077973"
     defaultConfig {
         applicationId = "com.orion.assistant"
         minSdk = 26
         targetSdk = 35
         versionCode = 31
         versionName = "3.1.0"
-        ndkVersion = "27.0.12077973"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         externalNativeBuild { cmake { cppFlags += listOf("-std=c++17", "-O2") } }
     }
