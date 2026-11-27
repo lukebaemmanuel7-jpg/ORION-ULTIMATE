@@ -18,15 +18,43 @@ static llama_sampler *g_sampler = nullptr;
 
 class UtfChars {
 public:
-    UtfChars(JNIEnv *env, jstring value) : env_(env), value_(value), chars_(value ? env->GetStringUTFChars(value, nullptr) : nullptr) {}
-    ~UtfChars() { if (chars_) env_->ReleaseStringUTFChars(value_, chars_); }
-    const char *get() const { return chars_; }
+    UtfChars(JNIEnv *env, jstring value) {
+        if (!value) return;
+        const jsize length = env->GetStringLength(value);
+        const jchar *chars = env->GetStringChars(value, nullptr);
+        if (!chars) return;
+        utf8_.reserve((size_t)length * 3);
+        for (jsize i = 0; i < length; ++i) {
+            uint32_t cp = chars[i];
+            if (cp >= 0xD800 && cp <= 0xDBFF && i + 1 < length &&
+                chars[i + 1] >= 0xDC00 && chars[i + 1] <= 0xDFFF) {
+                cp = 0x10000 + (((cp - 0xD800) << 10) | (chars[++i] - 0xDC00));
+            } else if (cp >= 0xD800 && cp <= 0xDFFF) {
+                cp = 0xFFFD;
+            }
+            if (cp <= 0x7F) {
+                utf8_.push_back((char)cp);
+            } else if (cp <= 0x7FF) {
+                utf8_.push_back((char)(0xC0 | (cp >> 6)));
+                utf8_.push_back((char)(0x80 | (cp & 0x3F)));
+            } else if (cp <= 0xFFFF) {
+                utf8_.push_back((char)(0xE0 | (cp >> 12)));
+                utf8_.push_back((char)(0x80 | ((cp >> 6) & 0x3F)));
+                utf8_.push_back((char)(0x80 | (cp & 0x3F)));
+            } else {
+                utf8_.push_back((char)(0xF0 | (cp >> 18)));
+                utf8_.push_back((char)(0x80 | ((cp >> 12) & 0x3F)));
+                utf8_.push_back((char)(0x80 | ((cp >> 6) & 0x3F)));
+                utf8_.push_back((char)(0x80 | (cp & 0x3F)));
+            }
+        }
+        env->ReleaseStringChars(value, chars);
+    }
+    const char *get() const { return utf8_.c_str(); }
     UtfChars(const UtfChars &) = delete;
     UtfChars &operator=(const UtfChars &) = delete;
 private:
-    JNIEnv *env_;
-    jstring value_;
-    const char *chars_;
+    std::string utf8_;
 };
 
 static jstring new_utf8_string(JNIEnv *env, const std::string &value) {
