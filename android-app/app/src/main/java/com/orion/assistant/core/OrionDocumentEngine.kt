@@ -20,26 +20,27 @@ class OrionDocumentEngine(context: Context) {
         val size: Long, val importedAt: Long, val indexed: Boolean)
 
     fun import(uri: Uri): Document? = synchronized(lock) {
-        val resolver = app.contentResolver
-        val name = queryName(uri) ?: "document_${System.currentTimeMillis()}"
-        val mime = resolver.getType(uri) ?: "application/octet-stream"
-        val safeName = name.substringAfterLast('/').replace(
-            Regex("[^\\p{L}\\p{N}._-]"), "_").take(120)
-            .ifBlank { "document_${System.currentTimeMillis()}" }
-        val target = uniqueFile(safeName)
-        val input = resolver.openInputStream(uri) ?: return null
-        input.use { source -> target.outputStream().use { sink -> source.copyTo(sink) } }
-        val textType = mime.startsWith("text/") ||
-            target.extension.lowercase(Locale.ROOT) in setOf("txt", "md", "csv", "json", "xml", "html")
-        var indexed = false
-        if (textType && target.length() <= MAX_TEXT_BYTES) {
-            val text = runCatching { target.readText(Charsets.UTF_8) }.getOrDefault("")
-            if (text.isNotBlank()) indexed = knowledge.learn(
-                target.nameWithoutExtension.take(160), text.take(MAX_INDEXED_CHARS), "document:${target.name}")
-        }
-        val item = Document(target.name, target.absolutePath, mime, target.length(),
-            System.currentTimeMillis(), indexed)
-        writeIndex((documentsUnsafe().filterNot { it.name == item.name } + item).takeLast(MAX_DOCUMENTS))
+        // Le document original est traité en mémoire puis son texte extrait est
+        // enregistré chiffré par DocumentStore. Aucun original n'est laissé en clair.
+        val store = DocumentStore(app)
+        val extractedFile = store.importDocument(uri)
+        val extractedText = store.read(extractedFile)
+        val name = extractedFile.name
+        val mime = app.contentResolver.getType(uri) ?: "application/octet-stream"
+        val indexed = knowledge.learn(
+            extractedFile.nameWithoutExtension.take(160),
+            extractedText.take(MAX_INDEXED_CHARS),
+            "document:$name"
+        )
+        val item = Document(
+            name = name,
+            path = extractedFile.absolutePath,
+            mimeType = mime,
+            size = extractedFile.length(),
+            importedAt = System.currentTimeMillis(),
+            indexed = indexed
+        )
+        writeIndex((documentsUnsafe().filterNot { it.path == item.path } + item).takeLast(MAX_DOCUMENTS))
         item
     }
 
