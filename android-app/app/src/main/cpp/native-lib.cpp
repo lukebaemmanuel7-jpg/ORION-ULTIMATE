@@ -63,19 +63,23 @@ static jstring new_utf8_string(JNIEnv *env, const std::string &value) {
     size_t i = 0;
     while (i < value.size()) {
         const unsigned char lead = (unsigned char)value[i];
+        auto continuation = [&](size_t at) {
+            return at < value.size() && (((unsigned char)value[at] & 0xC0) == 0x80);
+        };
         uint32_t cp = 0xFFFD;
         size_t length = 1;
         if (lead < 0x80) {
             cp = lead;
-        } else if ((lead & 0xE0) == 0xC0 && i + 1 < value.size()) {
+        } else if ((lead & 0xE0) == 0xC0 && continuation(i + 1)) {
             cp = ((lead & 0x1F) << 6) | ((unsigned char)value[i + 1] & 0x3F);
             length = 2;
-        } else if ((lead & 0xF0) == 0xE0 && i + 2 < value.size()) {
+        } else if ((lead & 0xF0) == 0xE0 && continuation(i + 1) && continuation(i + 2)) {
             cp = ((lead & 0x0F) << 12) |
                  (((unsigned char)value[i + 1] & 0x3F) << 6) |
                  ((unsigned char)value[i + 2] & 0x3F);
             length = 3;
-        } else if ((lead & 0xF8) == 0xF0 && i + 3 < value.size()) {
+        } else if ((lead & 0xF8) == 0xF0 && continuation(i + 1) &&
+                   continuation(i + 2) && continuation(i + 3)) {
             cp = ((lead & 0x07) << 18) |
                  (((unsigned char)value[i + 1] & 0x3F) << 12) |
                  (((unsigned char)value[i + 2] & 0x3F) << 6) |
