@@ -15,6 +15,7 @@ class OrionBrainOrchestrator(context: Context) {
     val memory = OrionMemoryEngine(appContext)
     val knowledge = OrionKnowledgeEngine(appContext)
     val models = OrionModelManager(appContext)
+    val security = OrionSecurityGate(appContext)
     val commands = OrionCommandEngine()
 
     data class Reply(
