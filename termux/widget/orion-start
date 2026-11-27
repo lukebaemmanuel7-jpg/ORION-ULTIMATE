@@ -39,7 +39,7 @@ start_bg(){
   if tracked_alive "$name"; then echo "$name déjà démarré (PID $(cat "$f"))"; return 0; fi
   rm -f "$f"
   echo "Démarrage $name..."
-  (cd "$cwd" && nohup "$@" >>"$log" 2>&1 </dev/null & echo $! >"$f")
+  ( cd "$cwd"; nohup "$@" >>"$log" 2>&1 </dev/null & echo $! >"$f" )
   sleep 2
   if tracked_alive "$name"; then echo "$name lancé (PID $(cat "$f"))"; return 0; fi
   rm -f "$f"; echo "Échec $name — consulter $log"; return 1
