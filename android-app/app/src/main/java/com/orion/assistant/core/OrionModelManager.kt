@@ -32,9 +32,9 @@ class OrionModelManager(context: Context) {
     fun isAvailable(profile: ModelProfile): Boolean =
         fileFor(profile)?.let { it.isFile && it.length() > 0L } ?: false
 
-    /** Choisit le profil compact par défaut sur les appareils à mémoire limitée. */
-    fun chooseForDevice(availableRamMb: Int): ModelProfile {
-        val compact = profiles.first()
-        return if (availableRamMb >= compact.recommendedMaxRamMb) compact else compact
-    }
+    /** Choisit le modèle le plus ambitieux compatible avec la RAM actuellement disponible. */
+    fun chooseForDevice(availableRamMb: Int): ModelProfile =
+        profiles.filter { it.id != "custom" && it.recommendedMaxRamMb <= availableRamMb }
+            .maxByOrNull { it.recommendedMaxRamMb }
+            ?: profiles.first()
 }
