@@ -21,6 +21,7 @@ import java.util.Locale
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private lateinit var orionBrain: com.orion.assistant.core.OrionBrainOrchestrator
+    private lateinit var documentEngine: com.orion.assistant.core.OrionDocumentEngine
 
     private lateinit var root: LinearLayout
     private lateinit var content: LinearLayout
@@ -47,6 +48,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
 
         orionBrain = com.orion.assistant.core.OrionBrainOrchestrator(applicationContext)
+        documentEngine = com.orion.assistant.core.OrionDocumentEngine(applicationContext)
 
         prefs = getSharedPreferences("orion_settings", MODE_PRIVATE)
 
@@ -298,9 +300,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         addCard(
             "📚 MÉMOIRE",
-            "Historique local des conversations",
+            "Historique, faits mémorisés et connaissances",
         ) {
             showMemory()
+        }
+
+        addCard(
+            "📁 DOCUMENTS",
+            "Importer et consulter les documents locaux",
+        ) {
+            showDocuments()
         }
 
         addCard(
@@ -361,14 +370,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             input,
             LinearLayout.LayoutParams(0, -2, 1f)
         )
-
-        val mic = makeButton("🎙")
-
-        mic.setOnClickListener {
-            startListening()
-        }
-
-        composer.addView(mic)
 
         val send = makeButton("➤")
 
@@ -697,9 +698,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         addCard(
             "📁 FICHIERS",
-            "Accès aux documents : à intégrer.",
+            "Importer des documents texte et archiver les PDF.",
         ) {
-            showModuleInfo("Fichiers", "Le gestionnaire de documents reste à intégrer.")
+            showDocuments()
         }
 
         addCard(
@@ -732,7 +733,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         addCard(
             "MOTEUR IA",
-            "Non connecté pour le moment.",
+            "Runtime génératif GGUF non actif : inventaire des modèles uniquement.",
+        ) {}
+
+        addCard(
+            "MODÈLES LOCAUX",
+            "Dossier : " + orionBrain.models.directory().absolutePath + "
+" +
+                orionBrain.models.profiles.joinToString("
+") { profile ->
+                    profile.displayName + " : " + if (orionBrain.models.isAvailable(profile)) "présent" else "absent"
+                },
         ) {}
 
         addCard(
@@ -745,6 +756,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "Historique conversationnel enregistré localement.",
         ) {
             showMemory()
+        }
+
+        addCard(
+            "DOCUMENTS",
+            "${documentEngine.count()} document(s) archivé(s).",
+        ) {
+            showDocuments()
         }
 
         addCard(
@@ -806,6 +824,41 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         content.addView(clear)
+    }
+
+    // ------------------------------------------------
+    // DOCUMENTS
+    // ------------------------------------------------
+
+    private fun showDocuments() {
+        page = "DOCUMENTS"
+        createBase("DOCUMENTS")
+        addTitle("BIBLIOTHÈQUE LOCALE")
+        addCard("IMPORTER UN DOCUMENT", "Sélectionner un fichier texte, PDF ou autre document depuis le téléphone.") {
+            val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("text/*", "application/pdf", "application/json", "application/xml"))
+            }
+            startActivityForResult(picker, 202)
+        }
+        val docs = documentEngine.documents()
+        if (docs.isEmpty()) addCard("BIBLIOTHÈQUE VIDE", "Les documents importés apparaîtront ici.") {}
+        docs.asReversed().forEach { doc ->
+            addCard(doc.name, "${doc.mimeType} • ${doc.size / 1024} Ko • " + if (doc.indexed) "texte indexé" else "archivé (texte non indexé)") {}
+        }
+    }
+
+    @Deprecated("Deprecated in Android")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 202 && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            runCatching { contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            val imported = runCatching { documentEngine.import(uri) }.getOrNull()
+            Toast.makeText(this, imported?.let { "Document importé : ${it.name}" } ?: "Import impossible.", Toast.LENGTH_LONG).show()
+            showDocuments()
+        }
     }
 
     // ------------------------------------------------
