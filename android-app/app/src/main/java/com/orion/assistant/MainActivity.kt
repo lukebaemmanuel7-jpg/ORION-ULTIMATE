@@ -741,10 +741,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addCard(
             "MODÈLES LOCAUX",
             "Dossier : " + orionBrain.models.directory().absolutePath + "\n" +
-                orionBrain.models.profiles.joinToString("\n") { profile ->
-                    profile.displayName + " : " + if (orionBrain.models.isAvailable(profile)) "présent" else "absent"
-                },
+                orionBrain.models.installedModels().joinToString("\n") { it.name }.ifBlank { "Aucun modèle GGUF installé." },
         ) {}
+
+        addCard(
+            "IMPORTER UN MODÈLE GGUF",
+            "Copier un modèle local dans le dossier privé ORION. Le runtime d'inférence reste à intégrer.",
+        ) {
+            val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+            }
+            startActivityForResult(picker, 204)
+        }
 
         addCard(
             "TRAITEMENT LOCAL",
@@ -872,6 +881,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Deprecated("Deprecated in Android")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 204 && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            val imported = orionBrain.models.importModel(uri)
+            Toast.makeText(this, imported?.let { "Modèle importé : ${it.name}" } ?: "Import GGUF impossible. Vérifie le format et l'espace disponible.", Toast.LENGTH_LONG).show()
+            showIntelligence()
+            return
+        }
         if (requestCode == 203 && resultCode == RESULT_OK) {
             val uri = data?.data ?: return
             val result = backupEngine.exportTo(uri)
