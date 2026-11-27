@@ -449,7 +449,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .setMessage("Autoriser l'ouverture du navigateur pour : ${action?.argument.orEmpty()} ?")
                     .setNegativeButton("Annuler", null)
                     .setPositiveButton("Continuer") { _, _ ->
-                        val opened = orionBrain.launchWebSearch(result.action.argument)
+                        val opened = orionBrain.launchWebSearch(action.argument)
                         if (!opened) Toast.makeText(this, "Impossible d'ouvrir le navigateur.", Toast.LENGTH_LONG).show()
                     }
                     .show()
