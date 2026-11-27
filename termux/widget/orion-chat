@@ -1,0 +1,33 @@
+#!/data/data/com.termux/files/usr/bin/bash
+set -euo pipefail
+CONFIG="$HOME/.config/orion/orion.env"
+[ -f "$CONFIG" ] || { echo "Configuration absente. Lance install.sh."; exit 1; }
+# shellcheck disable=SC1090
+source "$CONFIG"
+API="${ORION_API_URL:-http://127.0.0.1:8002}"
+USER_NAME="${ORION_API_USERNAME:-admin}"
+if [ -z "${ORION_API_PASSWORD:-}" ]; then
+  read -r -s -p "Mot de passe ORION : " PASSWORD
+  echo
+else
+  PASSWORD="$ORION_API_PASSWORD"
+fi
+echo "Connexion au serveur ORION..."
+LOGIN="$(curl -fsS --max-time 10 -H 'Content-Type: application/json' -d "$(python -c 'import json,os; print(json.dumps({"username":os.environ["U"],"password":os.environ["P"]}))' U="$USER_NAME" P="$PASSWORD")" "$API/auth/login")"
+TOKEN="$(printf '%s' "$LOGIN" | python -c 'import json,sys; print(json.load(sys.stdin).get("access_token",""))')"
+unset PASSWORD
+[ -n "$TOKEN" ] || { echo "Authentification refusée : vérifie le compte et le serveur."; exit 1; }
+echo "Connecté. Écris /quit pour terminer."
+while true; do
+  printf "\nVOUS > "
+  IFS= read -r MESSAGE || break
+  [ "$MESSAGE" = "/quit" ] && break
+  [ -n "$MESSAGE" ] || continue
+  BODY="$(python -c 'import json,sys; print(json.dumps({"message":sys.argv[1],"client":"termux-widget"}))' "$MESSAGE")"
+  RESPONSE="$(curl -fsS --max-time 120 -H 'Content-Type: application/json' -H "Authorization: Bearer $TOKEN" -d "$BODY" "$API/chat")" || {
+    echo "Erreur de communication avec l'API ORION."
+    continue
+  }
+  printf '%s' "$RESPONSE" | python -c 'import json,sys; d=json.load(sys.stdin); print("\nORION > "+str(d.get("reply",d.get("error","Réponse indisponible"))))'
+done
+echo "Session ORION terminée."
