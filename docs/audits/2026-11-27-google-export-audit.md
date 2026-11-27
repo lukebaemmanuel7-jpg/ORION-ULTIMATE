@@ -66,3 +66,28 @@ Le problème observé dans certaines variantes de l'export ne doit pas être att
 
 ## Validation
 Cet audit est une inspection statique de l'export MHTML et des fichiers du dépôt. Il ne constitue pas une compilation réussie. Le premier run GitHub Actions du PR #9 s'est terminé en échec avant de fournir des étapes de job exploitables ; la cause exacte n'est pas déduite de ce seul état.
+
+## Modifications concrètes ajoutées à la branche d'intégration
+
+- `OrionStorageLayout` : crée les dossiers privés séparés `memory`, `knowledge`, `documents`, `dictionaries`, `models`, `exports`, `logs` et `security`.
+- `OrionKnowledgeEngine` : ajoute une base locale de connaissances explicitement alimentée, avec recherche par pertinence et limite de taille.
+- `OrionCommandEngine` : corrige l'ordre de détection « apprends que » / « souviens-toi que » et extrait correctement les requêtes de recherche.
+- `OrionBrainOrchestrator` : relie mémoire personnelle, base de connaissances, commandes et inventaire des modèles.
+- `OrionMemoryEngine` : sépare mémoire personnelle et connaissances, limite les tailles et sécurise le remplacement des fichiers JSON par sauvegarde temporaire.
+- `OrionSecurityGate` : remplace le principe de secret prédéfini par une configuration initiale explicite, un sel aléatoire et PBKDF2-HMAC-SHA256 ; aucune valeur par défaut.
+- `MainActivity` : utilise l'action parsée non nulle après confirmation et n'énonce plus de réponse après une commande d'arrêt vocal.
+
+## Ce qui n'est volontairement pas déclaré terminé
+
+- Le verrou de sécurité existe dans le cœur mais son écran de configuration et son application à chaque action sensible restent à raccorder.
+- Le runtime llama.cpp / GGUF n'est pas encore connecté au moteur conversationnel.
+- Le pont Termux n'est pas intégré à cette branche.
+- L'import PDF et l'export/import complet de données ne sont pas encore implémentés.
+- La recherche Internet reste une ouverture de navigateur après confirmation ; elle n'acquiert ni ne mémorise automatiquement les pages.
+- Les fragments Compose tronqués de l'export n'ont pas été injectés dans l'interface Views existante.
+
+## Contrôles réalisés après intégration
+
+- Le parseur de commandes a passé des tests ciblés sur les intentions « apprends que », « souviens-toi que », « cherche sur internet » et « cherche dans mes connaissances » (test Kotlin isolé).
+- Aucune compilation Android complète n'a encore été validée.
+- Le workflow GitHub Actions s'est relancé sur la branche, mais le run s'est terminé en échec avec zéro étape de job exposée par l'API ; cela ne permet pas d'attribuer une erreur Kotlin/Gradle ni de confirmer une APK.
