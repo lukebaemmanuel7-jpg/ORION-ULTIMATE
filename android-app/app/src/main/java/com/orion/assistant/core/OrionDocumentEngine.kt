@@ -62,15 +62,15 @@ class OrionDocumentEngine(context: Context) {
         return candidate
     }
 
-    private fun documentsUnsafe(): List<Document> = runCatching {
-        if (!index.isFile) return@runCatching emptyList()
+    private fun documentsUnsafe(): List<Document> {
+        if (!index.isFile) return emptyList()
         val array = JSONArray(encryptedFiles.readText(index))
-        (0 until array.length()).mapNotNull { i ->
+        return (0 until array.length()).mapNotNull { i ->
             val o = array.optJSONObject(i) ?: return@mapNotNull null
             Document(o.optString("name"), o.optString("path"), o.optString("mimeType"),
                 o.optLong("size"), o.optLong("importedAt"), o.optBoolean("indexed"))
         }
-    }.getOrDefault(emptyList())
+    }
 
     private fun writeIndex(items: List<Document>) {
         val array = JSONArray()
