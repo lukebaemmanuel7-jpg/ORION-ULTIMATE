@@ -339,6 +339,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun showChat() {
 
+        if (orionBrain.security.isConfigured() && !orionBrain.security.isAuthenticated) {
+            requestSecurityUnlock { showChat() }
+            return
+        }
         page = "MESSAGERIE"
         createBase("MESSAGERIE")
 
