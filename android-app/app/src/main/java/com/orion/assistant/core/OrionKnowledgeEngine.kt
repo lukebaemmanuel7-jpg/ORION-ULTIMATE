@@ -4,6 +4,7 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.text.Normalizer
 import java.util.Locale
 
 /**
@@ -46,7 +47,7 @@ class OrionKnowledgeEngine(context: Context) {
         }
 
     fun search(query: String, limit: Int = 5): List<Entry> {
-        val terms = query.lowercase(Locale.ROOT)
+        val terms = normalizeSearch(query)
             .split(Regex("[^\\p{L}\\p{N}]+"))
             .filter { it.length >= 3 }
             .toSet()
@@ -55,8 +56,8 @@ class OrionKnowledgeEngine(context: Context) {
         return synchronized(lock) {
             readEntries()
                 .map { entry ->
-                    val title = entry.title.lowercase(Locale.ROOT)
-                    val content = entry.content.lowercase(Locale.ROOT)
+                    val title = normalizeSearch(entry.title)
+                    val content = normalizeSearch(entry.content)
                     val score = terms.sumOf { term ->
                         (if (term in title) 3 else 0) + (if (term in content) 1 else 0)
                     }
@@ -71,6 +72,10 @@ class OrionKnowledgeEngine(context: Context) {
     }
 
     fun count(): Int = synchronized(lock) { readEntries().size }
+
+    private fun normalizeSearch(value: String): String =
+        Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
 
     private fun readEntries(): List<Entry> = runCatching {
         if (!file.isFile) return@runCatching emptyList()
