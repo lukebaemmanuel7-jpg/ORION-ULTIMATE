@@ -56,8 +56,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         theme = prefs.getString("interface", "JARVIS") ?: "JARVIS"
 
+        val savedMessages = orionBrain.memory.recentMessages(500).map { message ->
+            if (message.role == "user") "MOI: ${message.text}" else "ORION: ${message.text}"
+        }
         history.addAll(
-            prefs.getStringSet("history", emptySet())?.toList() ?: emptyList()
+            if (savedMessages.isNotEmpty()) savedMessages
+            else prefs.getStringSet("history", emptySet())?.toList() ?: emptyList()
         )
 
         applyTheme()
