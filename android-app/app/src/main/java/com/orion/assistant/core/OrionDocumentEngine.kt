@@ -5,9 +5,8 @@ import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.util.Locale
 
-/** Importeur local : conserve les originaux et indexe les fichiers texte. */
+/** Façade documentaire : délègue l’extraction et le stockage chiffré à DocumentStore. */
 class OrionDocumentEngine(context: Context) {
     private val app = context.applicationContext
     private val directory = OrionStorageLayout(app).documents
@@ -46,22 +45,6 @@ class OrionDocumentEngine(context: Context) {
 
     fun documents(): List<Document> = synchronized(lock) { documentsUnsafe() }
     fun count(): Int = documents().size
-
-    private fun queryName(uri: Uri): String? = runCatching {
-        app.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
-            null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) cursor.getString(0) else null
-        }
-    }.getOrNull()
-
-    private fun uniqueFile(name: String): File {
-        val base = name.substringBeforeLast('.', name)
-        val ext = name.substringAfterLast('.', "").takeIf { it.isNotBlank() }?.let { ".$it" } ?: ""
-        var candidate = File(directory, name)
-        var suffix = 1
-        while (candidate.exists()) candidate = File(directory, "${base}_${suffix++}$ext")
-        return candidate
-    }
 
     private fun documentsUnsafe(): List<Document> {
         if (!index.isFile) return emptyList()
