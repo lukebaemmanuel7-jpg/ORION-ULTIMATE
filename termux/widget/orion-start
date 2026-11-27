@@ -1,4 +1,5 @@
 #!/data/data/com.termux/files/usr/bin/bash
+# ORION one-tap bootstrap — safe, adaptive and idempotent.
 set -Eeuo pipefail
 
 CONFIG="$HOME/.config/orion/orion.env"
@@ -7,112 +8,123 @@ LOGS="$RUNTIME/logs"
 PIDS="$RUNTIME/pids"
 mkdir -p "$LOGS" "$PIDS"
 
-if [ ! -f "$CONFIG" ]; then
-  echo "Configuration absente. Lance termux/widget/install.sh depuis le dépôt."
-  exit 1
-fi
+fail(){ echo "ERREUR ORION: $*" >&2; exit 1; }
+[ -f "$CONFIG" ] || fail "Configuration absente. Exécute d'abord termux/widget/install.sh."
 # shellcheck disable=SC1090
 source "$CONFIG"
 
-ORION_ROOT="${ORION_ROOT:-$HOME/storage/downloads/ORION-ULTIMATE-3.0-TERMUX/ORION-ULTIMATE-3.0-TERMUX}"
+ORION_ROOT="${ORION_ROOT:-}"
+[ -n "$ORION_ROOT" ] && [ -d "$ORION_ROOT" ] || fail "ORION_ROOT invalide. Corrige $CONFIG."
+cd "$ORION_ROOT"
+command -v python >/dev/null || fail "Python absent. Exécute: pkg install python"
+command -v curl >/dev/null || fail "curl absent. Exécute: pkg install curl"
+
 API_URL="${ORION_API_URL:-http://127.0.0.1:8002}"
 API_HEALTH="${ORION_API_HEALTH_URL:-$API_URL/health}"
-LLM_HEALTH="${ORION_LLM_HEALTH_URL:-http://127.0.0.1:8080/health}"
+LLM_URL="${ORION_LLM_HEALTH_URL:-http://127.0.0.1:8080/health}"
 UI_URL="${ORION_UI_URL:-http://127.0.0.1:8788/}"
+API_PORT="${ORION_API_PORT:-8002}"
+UI_PORT="${ORION_UI_PORT:-8788}"
 
-if [ ! -f "$ORION_ROOT/server.py" ] || [ ! -f "$ORION_ROOT/brain.py" ]; then
-  echo "Projet ORION introuvable : $ORION_ROOT"
-  echo "Corrige ORION_ROOT dans $CONFIG."
-  exit 2
-fi
-
-is_up() { curl -fsS --max-time 2 "$1" >/dev/null 2>&1; }
-
-start_bg() {
-  local name="$1"; shift
-  local pidfile="$PIDS/$name.pid"
-  local logfile="$LOGS/$name.log"
-  if [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then
-    echo "$name : déjà lancé (PID $(cat "$pidfile"))"
-    return 0
-  fi
-  rm -f "$pidfile"
+is_up(){ curl -fsS --max-time 2 "$1" >/dev/null 2>&1; }
+tracked_alive(){
+  local f="$PIDS/$1.pid" p
+  [ -f "$f" ] || return 1
+  p="$(cat "$f" 2>/dev/null || true)"
+  [ -n "$p" ] && kill -0 "$p" 2>/dev/null
+}
+start_bg(){
+  local name="$1" cwd="$2"; shift 2
+  local f="$PIDS/$name.pid" log="$LOGS/$name.log" old
+  if tracked_alive "$name"; then echo "$name déjà démarré (PID $(cat "$f"))"; return 0; fi
+  rm -f "$f"
   echo "Démarrage $name..."
-  nohup "$@" >>"$logfile" 2>&1 </dev/null &
-  echo "$!" > "$pidfile"
-  sleep 1
-  if kill -0 "$(cat "$pidfile")" 2>/dev/null; then
-    echo "$name : processus lancé"
-  else
-    echo "$name : échec. Journal : $logfile"
-    rm -f "$pidfile"
-    return 1
-  fi
+  (cd "$cwd" && nohup "$@" >>"$log" 2>&1 </dev/null & echo $! >"$f")
+  sleep 2
+  if tracked_alive "$name"; then echo "$name lancé (PID $(cat "$f"))"; return 0; fi
+  rm -f "$f"; echo "Échec $name — consulter $log"; return 1
+}
+wait_http(){
+  local url="$1" label="$2" n="${3:-20}"
+  for ((i=0;i<n;i++)); do if is_up "$url"; then echo "$label opérationnel"; return 0; fi; sleep 1; done
+  echo "$label non confirmé via $url"; return 1
 }
 
-wait_http() {
-  local url="$1" label="$2" tries="${3:-25}"
-  for ((i=1; i<=tries; i++)); do
-    if is_up "$url"; then
-      echo "$label : opérationnel"
-      return 0
-    fi
-    sleep 1
-  done
-  echo "$label : indisponible ($url)"
-  return 1
-}
+# 1. Détection des ressources et profil IA.
+RAM_TOTAL_MB="$(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo)"
+RAM_FREE_MB="$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo)"
+CPU_COUNT="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 2)"
+ARCH="$(uname -m)"
+if [ "$RAM_FREE_MB" -lt 900 ]; then PROFILE="eco"; CTX=512; THREADS=2
+elif [ "$RAM_FREE_MB" -lt 1500 ]; then PROFILE="equilibre-bas"; CTX=768; THREADS=2
+elif [ "$RAM_FREE_MB" -lt 2400 ]; then PROFILE="equilibre"; CTX=1024; THREADS=3
+else PROFILE="performance"; CTX=1536; THREADS=4; fi
+[ "$THREADS" -le "$CPU_COUNT" ] || THREADS="$CPU_COUNT"
+[ -n "${ORION_LLM_CONTEXT:-}" ] && CTX="$ORION_LLM_CONTEXT"
+[ -n "${ORION_LLM_THREADS:-}" ] && THREADS="$ORION_LLM_THREADS"
+echo "ORION — appareil: $ARCH | CPU: $CPU_COUNT | RAM totale: ${RAM_TOTAL_MB} Mo | disponible: ${RAM_FREE_MB} Mo"
+echo "Profil automatique: $PROFILE | contexte: $CTX | threads: $THREADS"
 
+# 2. Préserver l'appareil: wakelock facultatif.
 command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock || true
 
-# Qwen : ne démarre que si le binaire ET un modèle GGUF sont disponibles.
-if ! is_up "$LLM_HEALTH"; then
-  LLM_BIN="${ORION_LLM_BIN:-$(command -v llama-server 2>/dev/null || true)}"
-  for candidate in "$ORION_ROOT/llama.cpp/build/bin/llama-server" "$HOME/llama.cpp/build/bin/llama-server"; do
-    if [ -z "$LLM_BIN" ] && [ -x "$candidate" ]; then LLM_BIN="$candidate"; fi
+# 3. Localiser le modèle GGUF et le serveur llama.cpp.
+MODEL="${ORION_MODEL_PATH:-}"
+if [ -z "$MODEL" ]; then
+  for d in "$ORION_ROOT/data/models" "$ORION_ROOT/models" "$HOME/models" "$HOME/.cache/orion/models"; do
+    if [ -d "$d" ]; then
+      MODEL="$(find "$d" -maxdepth 4 -type f -iname '*.gguf' -printf '%s %p\n' 2>/dev/null | sort -n | head -n1 | cut -d' ' -f2- || true)"
+      [ -n "$MODEL" ] && break
+    fi
   done
-  MODEL="${ORION_MODEL_PATH:-}"
-  if [ -z "$MODEL" ]; then
-    for dir in "$ORION_ROOT/data/models" "$HOME/models" "$HOME/.cache/orion/models"; do
-      if [ -d "$dir" ]; then
-        MODEL="$(find "$dir" -maxdepth 3 -type f -iname '*.gguf' -print -quit 2>/dev/null || true)"
-        [ -n "$MODEL" ] && break
-      fi
-    done
-  fi
-  if [ -n "$LLM_BIN" ] && [ -x "$LLM_BIN" ] && [ -n "$MODEL" ] && [ -f "$MODEL" ]; then
-    start_bg qwen "$LLM_BIN" -m "$MODEL" -c 1024 -t 3 --host 127.0.0.1 --port 8080 || true
+fi
+LLM_BIN="${ORION_LLM_BIN:-}"
+[ -n "$LLM_BIN" ] || LLM_BIN="$(command -v llama-server 2>/dev/null || true)"
+for c in "$ORION_ROOT/llama.cpp/build/bin/llama-server" "$HOME/llama.cpp/build/bin/llama-server"; do
+  if [ -z "$LLM_BIN" ] && [ -x "$c" ]; then LLM_BIN="$c"; fi
+done
+
+# A model is loaded only when available RAM can safely accommodate it.
+if ! is_up "$LLM_URL"; then
+  if [ -n "$MODEL" ] && [ -f "$MODEL" ] && [ -n "$LLM_BIN" ] && [ -x "$LLM_BIN" ]; then
+    MODEL_MB="$(du -m "$MODEL" | cut -f1)"
+    REQUIRED_MB=$((MODEL_MB + MODEL_MB/3 + 450))
+    if [ "$RAM_FREE_MB" -ge "$REQUIRED_MB" ]; then
+      start_bg qwen "$ORION_ROOT" "$LLM_BIN" -m "$MODEL" -c "$CTX" -t "$THREADS" --parallel 1 --host 127.0.0.1 --port 8080 || true
+    else
+      echo "LLM non chargé pour protéger le téléphone: modèle ${MODEL_MB} Mo, RAM disponible ${RAM_FREE_MB} Mo, minimum estimé ${REQUIRED_MB} Mo."
+    fi
   else
-    echo "Qwen non démarré : binaire llama-server ou modèle GGUF absent."
-    echo "Tu peux renseigner ORION_LLM_BIN et ORION_MODEL_PATH dans $CONFIG."
+    echo "Moteur local non lancé: modèle GGUF ou llama-server introuvable. Les autres services peuvent fonctionner."
   fi
-else
-  echo "Qwen : déjà opérationnel."
-fi
+else echo "Moteur local déjà opérationnel."; fi
 
-# API ORION : le script d'origine utilise ORION_HOST et ORION_PORT.
+# 4. API principale. Le serveur doit être celui du projet réellement installé.
 if ! is_up "$API_HEALTH"; then
-  start_bg api env ORION_HOST=127.0.0.1 ORION_PORT=8002 python "$ORION_ROOT/server.py" || true
+  [ -f "$ORION_ROOT/server.py" ] || fail "server.py introuvable dans $ORION_ROOT. Aucun faux démarrage effectué."
+  start_bg api "$ORION_ROOT" env ORION_HOST=127.0.0.1 ORION_PORT="$API_PORT" python "$ORION_ROOT/server.py" || true
+else echo "API déjà opérationnelle."; fi
+
+# 5. Trouver le vrai dossier contenant index.html au lieu de servir la racine au hasard.
+UI_DIR="${ORION_UI_DIR:-}"
+if [ -z "$UI_DIR" ]; then
+  for d in "$ORION_ROOT/web" "$ORION_ROOT/ui" "$ORION_ROOT/frontend" "$ORION_ROOT/static" "$ORION_ROOT"; do
+    if [ -f "$d/index.html" ]; then UI_DIR="$d"; break; fi
+  done
+fi
+if [ -n "$UI_DIR" ] && [ -f "$UI_DIR/index.html" ]; then
+  if ! is_up "$UI_URL"; then
+    start_bg ui "$UI_DIR" python -m http.server "$UI_PORT" --bind 127.0.0.1 || true
+  else echo "Interface web déjà opérationnelle."; fi
 else
-  echo "API ORION : déjà opérationnelle."
+  echo "Interface web non démarrée: aucun index.html trouvé. Vérifie ORION_UI_DIR dans $CONFIG."
 fi
 
-# Interface web locale. Le port 8788 évite les ports de contrôle 8766/8767.
-if ! is_up "$UI_URL"; then
-  start_bg ui python -m http.server 8788 --bind 127.0.0.1 --directory "$ORION_ROOT" || true
-else
-  echo "Interface web : déjà opérationnelle."
-fi
-
-wait_http "$API_HEALTH" "API ORION" 25 || echo "Vérifie $LOGS/api.log"
-if is_up "$LLM_HEALTH"; then
-  echo "Moteur Qwen : opérationnel."
-else
-  echo "Moteur Qwen : pas encore disponible. Le serveur API peut démarrer, mais les réponses IA dépendront de Qwen."
-fi
-wait_http "$UI_URL" "Interface ORION" 10 || echo "Vérifie $LOGS/ui.log"
-
-echo "Démarrage terminé. Journaux : $LOGS"
-if command -v termux-open-url >/dev/null 2>&1; then
-  termux-open-url "$UI_URL" >/dev/null 2>&1 || true
-fi
+# 6. Contrôle final sans masquer les échecs.
+echo
+echo "========== ÉTAT ORION =========="
+wait_http "$API_HEALTH" "API" 20 || echo "API à diagnostiquer: $LOGS/api.log"
+wait_http "$LLM_URL" "Moteur IA local" 5 || echo "LLM indisponible (mode API/fallback selon le backend)."
+wait_http "$UI_URL" "Interface" 5 || echo "Interface indisponible: $LOGS/ui.log"
+echo "Journaux: $LOGS"
+if command -v termux-open-url >/dev/null 2>&1 && is_up "$UI_URL"; then termux-open-url "$UI_URL" >/dev/null 2>&1 || true; fi
