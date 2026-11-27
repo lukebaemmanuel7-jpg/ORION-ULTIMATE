@@ -1,24 +1,21 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -u
 CONFIG="$HOME/.config/orion/orion.env"
-if [ -f "$CONFIG" ]; then
-  # shellcheck disable=SC1090
-  source "$CONFIG"
-fi
-API_URL="${ORION_API_HEALTH_URL:-http://127.0.0.1:8002/health}"
-LLM_URL="${ORION_LLM_HEALTH_URL:-http://127.0.0.1:8080/health}"
-UI_URL="${ORION_UI_URL:-http://127.0.0.1:8788/}"
-for pair in "API ORION|$API_URL" "Moteur Qwen/LLM|$LLM_URL" "Interface ORION|$UI_URL"; do
+[ -f "$CONFIG" ] && source "$CONFIG"
+API="${ORION_API_HEALTH_URL:-http://127.0.0.1:8002/health}"
+LLM="${ORION_LLM_HEALTH_URL:-http://127.0.0.1:8080/health}"
+UI="${ORION_UI_URL:-http://127.0.0.1:8788/}"
+echo "=== ORION — diagnostic rapide ==="
+echo "Architecture: $(uname -m)"
+echo "CPU: $(getconf _NPROCESSORS_ONLN 2>/dev/null || echo inconnu)"
+awk '/MemTotal|MemAvailable/ {printf "%s: %.0f Mo\n",$1,$2/1024}' /proc/meminfo
+echo "Racine: ${ORION_ROOT:-NON CONFIGURÉE}"
+for pair in "API|$API" "IA locale|$LLM" "Interface|$UI"; do
   label="${pair%%|*}"; url="${pair#*|}"
-  if curl -fsS --max-time 3 "$url" >/dev/null 2>&1; then
-    echo "$label : EN LIGNE ($url)"
-  else
-    echo "$label : HORS LIGNE ($url)"
-  fi
+  if curl -fsS --max-time 3 "$url" >/dev/null 2>&1; then echo "$label: EN LIGNE"
+  else echo "$label: HORS LIGNE"; fi
 done
-for name in api control qwen ui; do
-  pidfile="$HOME/.orion_runtime/pids/$name.pid"
-  if [ -f "$pidfile" ] && kill -0 "$(cat "$pidfile")" 2>/dev/null; then
-    echo "$name : PID $(cat "$pidfile")"
-  fi
+for name in api qwen ui; do
+  f="$HOME/.orion_runtime/pids/$name.pid"
+  if [ -f "$f" ]; then p="$(cat "$f" 2>/dev/null || true)"; if [ -n "$p" ] && kill -0 "$p" 2>/dev/null; then echo "$name PID: $p"; else echo "$name: PID périmé"; fi; fi
 done
