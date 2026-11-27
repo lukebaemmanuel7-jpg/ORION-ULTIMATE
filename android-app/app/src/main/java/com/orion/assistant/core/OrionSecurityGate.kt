@@ -16,6 +16,7 @@ import javax.crypto.spec.PBEKeySpec
  */
 class OrionSecurityGate(context: Context) {
     private val file = File(OrionStorageLayout(context).security, "master-auth.json")
+
     @Volatile
     var isAuthenticated: Boolean = false
         private set
@@ -23,31 +24,38 @@ class OrionSecurityGate(context: Context) {
     @Synchronized
     fun isConfigured(): Boolean = file.isFile
 
+    /** Configuration initiale uniquement : aucun code secret par défaut. */
     @Synchronized
     fun configureMasterSecret(secret: CharArray): Boolean {
-        if (secret.size < MIN_SECRET_LENGTH) return false
-        val salt = ByteArray(SALT_BYTES).also(SecureRandom()::nextBytes)
-        val hash = derive(secret, salt)
-        val payload = JSONObject()
-            .put("version", 1)
-            .put("iterations", ITERATIONS)
-            .put("salt", salt.toHex())
-            .put("hash", hash.toHex())
-
-        file.parentFile?.mkdirs()
-        val temp = File(file.parentFile, file.name + ".tmp")
-        temp.writeText(payload.toString())
-        if (file.exists() && !file.delete()) {
-            temp.delete()
+        if (secret.size < MIN_SECRET_LENGTH || file.exists()) {
+            secret.fill('\u0000')
             return false
         }
-        if (!temp.renameTo(file)) {
-            temp.copyTo(file, overwrite = true)
-            temp.delete()
+        return try {
+            val salt = ByteArray(SALT_BYTES).also { SecureRandom().nextBytes(it) }
+            val hash = derive(secret, salt)
+            val payload = JSONObject()
+                .put("version", 1)
+                .put("iterations", ITERATIONS)
+                .put("salt", salt.toHex())
+                .put("hash", hash.toHex())
+
+            file.parentFile?.mkdirs()
+            val temp = File(file.parentFile, file.name + ".tmp")
+            temp.writeText(payload.toString())
+            if (!temp.renameTo(file)) {
+                temp.delete()
+                false
+            } else {
+                isAuthenticated = true
+                true
+            }
+        } catch (_: Exception) {
+            isAuthenticated = false
+            false
+        } finally {
+            secret.fill('\u0000')
         }
-        isAuthenticated = true
-        secret.fill('\u0000')
-        return true
     }
 
     @Synchronized
