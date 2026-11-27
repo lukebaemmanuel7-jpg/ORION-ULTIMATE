@@ -808,6 +808,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page = "MÉMOIRE"
         createBase("MÉMOIRE")
 
+        addTitle("MÉMOIRE PERSONNELLE")
+        val facts = orionBrain.memory.facts()
+        if (facts.isEmpty()) {
+            addCard("AUCUN FAIT MÉMORISÉ", "Dis « retiens que ... » pour enregistrer une information.") {}
+        } else {
+            facts.asReversed().forEach { fact ->
+                addCard(fact.key, fact.value) {}
+            }
+        }
+        addCard("BASE DE CONNAISSANCES", "${orionBrain.knowledge.count()} entrée(s) apprises. Utilise « cherche dans mes connaissances ... » pour les retrouver.") {}
+
         addTitle("HISTORIQUE LOCAL")
 
         if (history.isEmpty()) {
@@ -841,6 +852,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 .setPositiveButton("Effacer") { _, _ ->
 
                     history.clear()
+                    orionBrain.memory.clearConversation()
 
                     prefs.edit()
                         .remove("history")
