@@ -789,6 +789,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun showMemory() {
 
+        if (orionBrain.security.isConfigured() && !orionBrain.security.isAuthenticated) {
+            requestSecurityUnlock { showMemory() }
+            return
+        }
         page = "MÉMOIRE"
         createBase("MÉMOIRE")
 
@@ -843,6 +847,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // ------------------------------------------------
 
     private fun showDocuments() {
+        if (orionBrain.security.isConfigured() && !orionBrain.security.isAuthenticated) {
+            requestSecurityUnlock { showDocuments() }
+            return
+        }
         page = "DOCUMENTS"
         createBase("DOCUMENTS")
         addTitle("BIBLIOTHÈQUE LOCALE")
@@ -907,6 +915,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addTitle("SYSTÈME")
 
         addCard(
+            "🔐 PROTECTION DES DONNÉES",
+            if (orionBrain.security.isConfigured()) {
+                "Code maître configuré. Session : " + if (orionBrain.security.isAuthenticated) "déverrouillée" else "verrouillée"
+            } else {
+                "Aucun code maître configuré."
+            }
+        ) {
+            showSecuritySetup()
+        }
+
+        addCard(
             "SYSTÈME VOCAL",
             "Configurer et tester la voix."
         ) {
@@ -931,6 +950,51 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "INFORMATIONS",
             "ORION ULTIMATE — Version 0.4"
         ) {}
+    }
+
+    private fun showSecuritySetup() {
+        if (orionBrain.security.isConfigured()) {
+            requestSecurityUnlock {
+                Toast.makeText(this, "Session ORION déverrouillée.", Toast.LENGTH_SHORT).show()
+                showSettings()
+            }
+            return
+        }
+        val field = EditText(this).apply {
+            hint = "Créer un code maître (8 caractères minimum)"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Configurer la protection ORION")
+            .setMessage("Le code n'est pas enregistré en clair. Il protège l'accès à la mémoire et aux documents.")
+            .setView(field)
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Créer") { _, _ ->
+                val configured = orionBrain.security.configureMasterSecret(field.text.toString().toCharArray())
+                Toast.makeText(this, if (configured) "Protection activée." else "Code invalide ou configuration impossible.", Toast.LENGTH_LONG).show()
+                showSettings()
+            }
+            .show()
+    }
+
+    private fun requestSecurityUnlock(onUnlocked: () -> Unit) {
+        val field = EditText(this).apply {
+            hint = "Code maître"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Déverrouiller ORION")
+            .setView(field)
+            .setCancelable(false)
+            .setNegativeButton("Annuler") { _, _ -> showHome() }
+            .setPositiveButton("Déverrouiller") { _, _ ->
+                val valid = orionBrain.security.verifyMasterSecret(field.text.toString().toCharArray())
+                if (valid) onUnlocked() else {
+                    Toast.makeText(this, "Code incorrect.", Toast.LENGTH_LONG).show()
+                    showHome()
+                }
+            }
+            .show()
     }
 
     private fun chooseTheme() {
