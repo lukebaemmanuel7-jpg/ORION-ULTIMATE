@@ -13,7 +13,7 @@ else
   PASSWORD="$ORION_API_PASSWORD"
 fi
 echo "Connexion au serveur ORION..."
-LOGIN="$(curl -fsS --max-time 10 -H 'Content-Type: application/json' -d "$(python -c 'import json,os; print(json.dumps({"username":os.environ["U"],"password":os.environ["P"]}))' U="$USER_NAME" P="$PASSWORD")" "$API/auth/login")"
+LOGIN="$(curl -fsS --max-time 10 -H 'Content-Type: application/json' -d "$(U="$USER_NAME" P="$PASSWORD" python -c 'import json,os; print(json.dumps({"username":os.environ["U"],"password":os.environ["P"]}))')" "$API/auth/login")"
 TOKEN="$(printf '%s' "$LOGIN" | python -c 'import json,sys; print(json.load(sys.stdin).get("access_token",""))')"
 unset PASSWORD
 [ -n "$TOKEN" ] || { echo "Authentification refusée : vérifie le compte et le serveur."; exit 1; }
