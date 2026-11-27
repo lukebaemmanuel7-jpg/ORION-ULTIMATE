@@ -8,7 +8,7 @@ CONFIG_DIR="$HOME/.config/orion"
 CONFIG="$CONFIG_DIR/orion.env"
 RUNTIME="$HOME/.orion_runtime"
 
-pkg install -y python curl coreutils findutils termux-tools
+pkg install -y python curl coreutils findutils termux-tools termux-api
 mkdir -p "$SHORTCUTS" "$TASKS" "$CONFIG_DIR" "$RUNTIME/logs" "$RUNTIME/pids"
 chmod 700 "$CONFIG_DIR" "$RUNTIME" "$RUNTIME/logs" "$RUNTIME/pids"
 
@@ -44,6 +44,8 @@ ORION_LLM_BIN=""
 ORION_MODEL_PATH=""
 ORION_LLM_CONTEXT=""
 ORION_LLM_THREADS=""
+ORION_CONTROL_SCRIPT=""
+ORION_CONTROL_HEALTH_URL=""
 ORION_API_USERNAME="admin"
 # Laisse le mot de passe vide: il sera demandé à l'ouverture de ORION-CHAT.
 ORION_API_PASSWORD=""
