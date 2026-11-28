@@ -67,6 +67,27 @@ class DocumentTests(unittest.TestCase):
                 results = registry.rechercher_passages("confidentiel")
                 self.assertEqual(results[0]["contenu"], "contenu confidentiel ORION")
 
+    def test_managed_document_copy_uses_private_permissions(self):
+        import stat
+        from modules.documents import importateur
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "source.txt"
+            source.write_text("Document confidentiel ORION", encoding="utf-8")
+            managed = root / "managed"
+            with patch.object(importateur, "DOSSIER_ORIGINAUX", managed):
+                destination, created = importateur._copier_original(source, "e" * 64)
+                self.assertTrue(created)
+                self.assertEqual(destination.read_text(encoding="utf-8"), source.read_text(encoding="utf-8"))
+                self.assertEqual(stat.S_IMODE(managed.stat().st_mode), 0o700)
+                self.assertEqual(stat.S_IMODE(destination.stat().st_mode), 0o600)
+                destination.chmod(0o644)
+                same_destination, created_again = importateur._copier_original(source, "e" * 64)
+                self.assertFalse(created_again)
+                self.assertEqual(same_destination, destination)
+                self.assertEqual(stat.S_IMODE(destination.stat().st_mode), 0o600)
+
     def test_corrupt_document_passage_does_not_break_search(self):
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "documents.sqlite3"
