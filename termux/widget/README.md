@@ -21,7 +21,7 @@ Les données privées sont dans `$HOME/.orion_runtime/data`; les journaux sont d
 3. Place le dépôt/la branche consolidée sur le téléphone. Depuis le dossier du dépôt :
    `bash termux/widget/install.sh`
 4. Ouvre `$HOME/.config/orion/orion.env` et règle `ORION_ROOT` sur le chemin absolu de la racine du dépôt ORION. Le lanceur utilise d'abord `termux/server/api.py` si ce fichier existe, sinon il respecte le `server.py` historique présent à la racine.
-5. Configure `ORION_API_PASSWORD` avec un mot de passe d'au moins 12 caractères. Le fichier de configuration est privé (permissions 600).
+5. Configure `ORION_API_PASSWORD` avec un mot de passe d'au moins 12 caractères. Le fichier de configuration est privé (permissions 600). Les dépendances Python sont installées dans `$HOME/.orion_runtime/venv` ; le serveur et les diagnostics utilisent cet environnement.
 6. Si besoin, règle `ORION_MODEL_PATH`, `ORION_LLM_BIN` et `ORION_UI_DIR`. Le lanceur cherche automatiquement un GGUF et un `index.html` dans les emplacements connus, mais une configuration explicite est préférable.
 7. Ajoute le widget Termux:Widget à l'écran d'accueil et choisis le raccourci `orion-start`.
 
