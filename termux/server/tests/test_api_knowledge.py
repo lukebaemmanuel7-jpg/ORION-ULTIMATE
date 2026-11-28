@@ -72,6 +72,13 @@ class KnowledgeApiTests(unittest.TestCase):
         self.assertEqual(handler.response[1]["duplicates"], 1)
         self.assertEqual(merge.call_count, 2)
 
+    def test_export_requires_authentication(self):
+        handler = self.FakeHandler(authenticated=False)
+        with patch("api.export_knowledge") as export:
+            OrionHandler._knowledge_export(handler, {"limit": 50})
+        self.assertEqual(handler.response[0], 401)
+        export.assert_not_called()
+
     def test_delete_rejects_missing_entry(self):
         handler = self.FakeHandler()
         with patch("api.delete_knowledge", return_value=False):
