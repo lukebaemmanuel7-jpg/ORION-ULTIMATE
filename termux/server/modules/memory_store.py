@@ -249,6 +249,41 @@ def lister(limite: int = 50) -> list[dict]:
     return result
 
 
+def fusionner(contenu: str, titre: str = "", categorie: str = "general",
+             source: str = "android-sync") -> dict:
+    """Ajoute un souvenir importé sans écraser ses métadonnées locales existantes."""
+    if not isinstance(contenu, str):
+        return {"status": "error", "error": "Le contenu doit être du texte."}
+    contenu = contenu.strip()
+    titre = str(titre or "").strip()[:120]
+    categorie = str(categorie or "general").strip()[:40]
+    source = str(source or "android-sync").strip()[:40]
+    if len(contenu) < 5 or len(contenu) > MAX_CONTENT:
+        return {"status": "error", "error": "Le contenu doit contenir entre 5 et 5000 caractères."}
+    fingerprint = _fingerprint(contenu)
+    now = _now()
+    encrypted_title = encrypt_text(titre or "Souvenir ORION", AD_TITLE)
+    encrypted_content = encrypt_text(contenu, AD_CONTENT)
+    encrypted_category = encrypt_text(categorie, AD_CATEGORY)
+    encrypted_source = encrypt_text(source, AD_SOURCE)
+    with _db() as db:
+        db.execute("BEGIN IMMEDIATE")
+        existing = db.execute(
+            "SELECT id FROM memories WHERE fingerprint=?", (fingerprint,)
+        ).fetchone()
+        if existing:
+            return {"status": "success", "id": existing["id"],
+                    "updated": False, "already_present": True}
+        cursor = db.execute(
+            "INSERT INTO memories(fingerprint,title,content,category,source,created_at,updated_at,fingerprint_version) "
+            "VALUES(?,?,?,?,?,?,?,2)",
+            (fingerprint, encrypted_title, encrypted_content,
+             encrypted_category, encrypted_source, now, now),
+        )
+        return {"status": "success", "id": cursor.lastrowid,
+                "updated": False, "already_present": False}
+
+
 def exporter(limite: int = 500) -> list[dict]:
     """Exporte uniquement les souvenirs personnels, jamais l'historique de chat."""
     try:
