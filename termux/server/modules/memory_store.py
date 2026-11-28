@@ -112,6 +112,11 @@ def _db():
                 "UPDATE memories SET fingerprint=?, fingerprint_version=2 WHERE id=?",
                 (keyed, row["id"]),
             )
+        # Valider séparément la migration avant de céder la connexion.
+        # Certaines opérations (ex. memoriser) ouvrent ensuite leur propre
+        # transaction BEGIN IMMEDIATE; elles ne doivent pas hériter d'une
+        # transaction implicite créée par les UPDATE de migration.
+        db.commit()
         yield db
         db.commit()
     except Exception:
