@@ -146,7 +146,7 @@ def main() -> int:
 
     legacy_import_root = DATA_ROOT / "legacy_import" / STAMP
     for source in sorted(LEGACY_ROOT.rglob("*")):
-        if not source.is_file() or source.name.endswith(("-wal", "-shm", ".tmp")):
+        if source.is_symlink() or not source.is_file() or source.name.endswith(("-wal", "-shm", ".tmp")):
             continue
         relative = source.relative_to(LEGACY_ROOT)
         destination = (
