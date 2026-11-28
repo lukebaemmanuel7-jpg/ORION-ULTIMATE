@@ -99,10 +99,20 @@ if ! is_up "$LLM_URL"; then
   fi
 else echo "Moteur local déjà opérationnel."; fi
 
-# 4. API principale. Le serveur doit être celui du projet réellement installé.
+# 4. API principale. Préférer le backend versionné du dépôt, sinon respecter
+#    le serveur historique explicitement présent dans ORION_ROOT.
 if ! is_up "$API_HEALTH"; then
-  [ -f "$ORION_ROOT/server.py" ] || fail "server.py introuvable dans $ORION_ROOT. Aucun faux démarrage effectué."
-  start_bg api "$ORION_ROOT" env ORION_HOST=127.0.0.1 ORION_PORT="$API_PORT" python "$ORION_ROOT/server.py" || true
+  API_SCRIPT="${ORION_API_SCRIPT:-$ORION_ROOT/termux/server/api.py}"
+  case "$API_SCRIPT" in /*) ;; *) API_SCRIPT="$ORION_ROOT/$API_SCRIPT" ;; esac
+  if [ ! -f "$API_SCRIPT" ] && [ -f "$ORION_ROOT/server.py" ]; then
+    API_SCRIPT="$ORION_ROOT/server.py"
+  fi
+  [ -f "$API_SCRIPT" ] || fail "API introuvable. Vérifie ORION_API_SCRIPT ou le fichier server.py."
+  start_bg api "$ORION_ROOT" env \
+    ORION_HOST=127.0.0.1 ORION_PORT="$API_PORT" \
+    ORION_ADMIN_USER="${ORION_API_USERNAME:-admin}" \
+    ORION_ADMIN_PASSWORD="${ORION_API_PASSWORD:-}" \
+    python "$API_SCRIPT" || true
 else echo "API déjà opérationnelle."; fi
 
 # 5. Trouver le vrai dossier contenant index.html au lieu de servir la racine au hasard.
