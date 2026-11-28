@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import binascii
 import hashlib
+import hmac
 import os
 import re
 import sqlite3
@@ -10,10 +11,11 @@ import unicodedata
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+import binascii
 from cryptography.exceptions import InvalidTag
 
 from modules.paths import MEMORY_DIR
-from modules.security_gateway.gateway import encrypt_text, decrypt_text
+from modules.security_gateway.gateway import encrypt_text, decrypt_text, _data_key
 
 DB_PATH = MEMORY_DIR / "orion_memory.sqlite3"
 AD_TITLE = b"orion-memory-title-v1"
@@ -31,6 +33,16 @@ STOPWORDS = {
     "ses", "son", "sur", "ta", "te", "tes", "toi", "ton", "tu", "un",
     "une", "vos", "votre", "vous", "y",
 }
+
+
+def _fingerprint(content: str) -> str:
+    """Empreinte HMAC non testable par dictionnaire sans la clé locale."""
+    derived_key = hmac.new(
+        _data_key(), b"orion-memory-fingerprint-key-v2", hashlib.sha256
+    ).digest()
+    return hmac.new(
+        derived_key, _normalize(content).encode("utf-8"), hashlib.sha256
+    ).hexdigest()
 
 
 def _now() -> str:
@@ -67,10 +79,40 @@ def _db():
                 category TEXT NOT NULL,
                 source TEXT NOT NULL,
                 created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL
+                updated_at TEXT NOT NULL,
+                fingerprint_version INTEGER NOT NULL DEFAULT 1
             )
         """)
+        columns = {
+            row["name"] for row in db.execute("PRAGMA table_info(memories)")
+        }
+        if "fingerprint_version" not in columns:
+            db.execute(
+                "ALTER TABLE memories ADD COLUMN fingerprint_version INTEGER NOT NULL DEFAULT 1"
+            )
         db.execute("CREATE INDEX IF NOT EXISTS idx_memories_updated ON memories(updated_at)")
+        # Migration non destructive : les anciennes empreintes SHA-256 sont
+        # remplacées par des HMAC dérivés de la clé locale après déchiffrement.
+        legacy_rows = db.execute(
+            "SELECT id, content FROM memories WHERE fingerprint_version=1"
+        ).fetchall()
+        for row in legacy_rows:
+            try:
+                plain_content = decrypt_text(row["content"], AD_CONTENT)
+            except (InvalidTag, ValueError, UnicodeDecodeError, binascii.Error):
+                # Préserver les souvenirs altérés sans bloquer l'ouverture.
+                continue
+            keyed = _fingerprint(plain_content)
+            collision = db.execute(
+                "SELECT 1 FROM memories WHERE fingerprint=? AND id<>?",
+                (keyed, row["id"]),
+            ).fetchone()
+            if collision:
+                continue
+            db.execute(
+                "UPDATE memories SET fingerprint=?, fingerprint_version=2 WHERE id=?",
+                (keyed, row["id"]),
+            )
         yield db
         db.commit()
     except Exception:
@@ -109,7 +151,7 @@ def memoriser(contenu: str, titre: str = "", categorie: str = "general",
     if len(contenu) < 5 or len(contenu) > MAX_CONTENT:
         return {"status": "error", "error": "Le contenu doit contenir entre 5 et 5000 caractères."}
 
-    fingerprint = hashlib.sha256(_normalize(contenu).encode("utf-8")).hexdigest()
+    fingerprint = _fingerprint(contenu)
     now = _now()
     encrypted_title = encrypt_text(titre or "Souvenir ORION", AD_TITLE)
     encrypted_content = encrypt_text(contenu, AD_CONTENT)
