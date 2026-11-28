@@ -108,6 +108,8 @@ class ApiContractTests(unittest.TestCase):
                         system_context = FakeLlmHandler.last_payload["messages"][0]["content"]
                         self.assertIn("mémoire locale de test", system_context)
                         self.assertIn("document local de test", system_context)
+                        self.assertIn("NON FIABLES", system_context)
+                        self.assertIn('"[MÉMOIRE ORION — Souvenir test]', system_context)
 
                         connection.request("POST", "/memory/save", json.dumps({
                             "content": "Retenir cette information de test.",
