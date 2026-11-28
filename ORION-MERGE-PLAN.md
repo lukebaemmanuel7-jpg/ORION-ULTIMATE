@@ -252,3 +252,12 @@ Les workflows du head sont réglés sur `workflow_dispatch` uniquement. GitHub c
 - Si l'index d'expiration est vide ou incohérent, une session de l'historique peut tout de même être évincée sans exception.
 - Ajout de trois tests unitaires : index d'expiration avec entrée orpheline, index vide et historique vide.
 - Ces tests sont ajoutés à la suite découverte par `unittest`. Ils n'ont pas encore été exécutés sur Termux ; aucune validation d'exécution n'est revendiquée.
+
+
+## 2026-11-28 — Initialisation concurrente des clés de sécurité
+
+- La création initiale des clés de signature et de chiffrement pouvait échouer si plusieurs requêtes arrivaient simultanément au premier démarrage.
+- Ajout d'une création exclusive tolérant le cas où un autre thread a déjà créé le fichier, avec écriture synchronisée sur disque.
+- Le dossier des clés est explicitement protégé en 0700 ; les fichiers restent en 0600. Une clé de signature existante trop courte est maintenant refusée.
+- Ajout d'un test multi-thread vérifiant que tous les appels obtiennent les mêmes clés et que les permissions sont privées.
+- Test ajouté, mais non exécuté dans Termux. Les phases de tests restent non validées jusqu'à exécution locale.
