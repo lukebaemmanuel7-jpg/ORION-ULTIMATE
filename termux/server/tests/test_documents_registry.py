@@ -1,5 +1,4 @@
 """Tests d'intégration du registre et de l'import documentaire."""
-import os
 import stat
 import tempfile
 import unittest
