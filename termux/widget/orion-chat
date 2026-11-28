@@ -77,6 +77,48 @@ while true; do
   [ "$MESSAGE" = "/quit" ] && break
   [ -n "$MESSAGE" ] || continue
 
+  case "$MESSAGE" in
+    /remember\ *)
+      MEMORY_TEXT="${MESSAGE#/remember }"
+      RESPONSE="$(
+        printf '%s\\n%s' "$TOKEN" "$MEMORY_TEXT" |
+        python -c 'import json,sys; t,v=sys.stdin.read().split("\\n",1); print(json.dumps({"_orion_token":t,"content":v,"title":v[:100],"source":"termux-chat"},ensure_ascii=False))' |
+        api_post /memory/save
+      )" || { echo "Enregistrement mémoire impossible."; continue; }
+      printf '%s' "$RESPONSE" | python -c 'import json,sys; d=json.load(sys.stdin); print("ORION MÉMOIRE > "+("Souvenir enregistré (ID "+str(d.get("id"))+")." if d.get("status")=="success" else d.get("error","Échec.")))'
+      continue
+      ;;
+    /memory\ *)
+      MEMORY_QUERY="${MESSAGE#/memory }"
+      RESPONSE="$(
+        printf '%s\\n%s' "$TOKEN" "$MEMORY_QUERY" |
+        python -c 'import json,sys; t,v=sys.stdin.read().split("\\n",1); print(json.dumps({"_orion_token":t,"query":v,"limit":5},ensure_ascii=False))' |
+        api_post /memory/search
+      )" || { echo "Recherche mémoire impossible."; continue; }
+      printf '%s' "$RESPONSE" | python -c 'import json,sys; d=json.load(sys.stdin); [print("\\n- ["+str(x["id"])+"] "+x["title"]+" : "+x["content"][:500]) for x in d.get("results",[])] if d.get("results") else print("Aucun souvenir pertinent.")'
+      continue
+      ;;
+    /memories)
+      RESPONSE="$(
+        printf '%s' "$TOKEN" |
+        python -c 'import json,sys; print(json.dumps({"_orion_token":sys.stdin.read(),"limit":50}))' |
+        api_post /memory/list
+      )" || { echo "Liste mémoire indisponible."; continue; }
+      printf '%s' "$RESPONSE" | python -c 'import json,sys; d=json.load(sys.stdin); [print("["+str(x["id"])+"] "+x["title"]) for x in d.get("memories",[])] if d.get("memories") else print("Mémoire vide.")'
+      continue
+      ;;
+    /forget\ *)
+      MEMORY_ID="${MESSAGE#/forget }"
+      RESPONSE="$(
+        printf '%s\\n%s' "$TOKEN" "$MEMORY_ID" |
+        python -c 'import json,sys; t,v=sys.stdin.read().split("\\n",1); print(json.dumps({"_orion_token":t,"id":v.strip()}))' |
+        api_post /memory/delete
+      )" || { echo "Suppression mémoire impossible."; continue; }
+      printf '%s' "$RESPONSE" | python -c 'import json,sys; d=json.load(sys.stdin); print("Souvenir supprimé." if d.get("status")=="deleted" else d.get("error","Souvenir introuvable."))'
+      continue
+      ;;
+  esac
+
   if ! RESPONSE="$(
     printf '%s\n%s' "$TOKEN" "$MESSAGE" |
     python -c '
