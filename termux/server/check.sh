@@ -11,13 +11,17 @@ PYTHON_BIN="$HOME/.orion_runtime/venv/bin/python"
 
 cd "$ROOT"
 echo "=== ORION — vérification locale Termux ==="
-echo "Python: $("$PYTHON_BIN" --version)"
+echo "Python: $("${PYTHON_BIN}" --version)"
 echo
 echo "[1/2] Vérification syntaxique..."
 "$PYTHON_BIN" -m compileall -q modules api.py web_ui.py migrate_data.py tests
 echo "Syntaxe Python : OK"
 if command -v node >/dev/null 2>&1; then
-  node --check web/app.js\n  echo "Syntaxe JavaScript : OK"\nelse\n  echo "Node.js absent : vérification JavaScript ignorée (optionnelle)."\nfi
+  node --check web/app.js
+  echo "Syntaxe JavaScript : OK"
+else
+  echo "Node.js absent : vérification JavaScript ignorée (optionnelle)."
+fi
 echo
 echo "[2/2] Tests de régression..."
 "$PYTHON_BIN" -m unittest discover -s tests -v
