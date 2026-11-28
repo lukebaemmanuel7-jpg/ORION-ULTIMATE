@@ -89,3 +89,5 @@ Le serveur `web_ui.py` expose l'interface statique de `web/` uniquement sur loop
 Fonctions UI présentes : conversation, dictée et synthèse vocale via WebSpeech si prises en charge, ajout/recherche/liste/suppression de souvenirs, import par chemin/recherche/liste/suppression de documents, création/liste/approbation de plans. Les routes backend restent la source de vérité et exigent un jeton Bearer.
 
 Non encore fournis : recherche Web, traduction, sélection de fichier via sélecteur Android, historique conversationnel persistant et exécution d'actions externes. L'interface ne doit pas annoncer ces fonctions comme actives.
+
+Le lanceur vérifie l'endpoint même origine `/api/health` avant de considérer l'interface opérationnelle ; une simple page HTML servie par un ancien serveur statique ne suffit pas.
