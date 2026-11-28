@@ -11,7 +11,6 @@ import unicodedata
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-import binascii
 from cryptography.exceptions import InvalidTag
 
 from modules.paths import MEMORY_DIR
