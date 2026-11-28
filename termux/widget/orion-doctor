@@ -40,8 +40,8 @@ for m in mods:
 try:
     import cryptography
     parts=tuple(int(part) for part in cryptography.__version__.split(".")[:2])
-    valid=(42,0) <= parts < (47,0)
-    print(("[OK] " if valid else "[INCOMPATIBLE] ")+"cryptography "+cryptography.__version__+" (attendu >=42,<47)")
+    valid=(42,0) <= parts < (49,0)
+    print(("[OK] " if valid else "[INCOMPATIBLE] ")+"cryptography "+cryptography.__version__+" (attendu >=42,<49)")
 except Exception as exc:
     print("[ERREUR] cryptography: "+type(exc).__name__)
 PY
