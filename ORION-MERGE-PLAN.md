@@ -193,3 +193,8 @@ Aucun test n'a été exécuté dans GitHub Actions et aucune compilation APK n'a
 - Ajout de `termux/server/check.sh` pour exécuter compileall et les tests depuis le venv local.
 - Ajout de `termux/update_termux.sh` : sauvegarde des sources locales, récupération de la branche de consolidation et mise à jour limitée à `termux/server` et `termux/widget`. Les bases, modèles GGUF et données ne sont pas inclus dans la sauvegarde ni remplacés.
 - Les workflows GitHub restent manuels uniquement ; la vérification courante est prévue directement sur le téléphone.
+
+
+## CI suspendue côté PR
+
+Les workflows du head sont réglés sur `workflow_dispatch` uniquement. GitHub continue toutefois à évaluer les workflows de la branche de base pour certains événements `pull_request` tant que `main` conserve ses déclencheurs ; `main` n'a pas été modifiée. Les commits de maintenance Termux portent donc le marqueur `[skip ci]` pendant la suspension du quota.
