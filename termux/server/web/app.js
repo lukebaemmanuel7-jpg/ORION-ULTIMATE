@@ -1,1 +1,147 @@
-(()=>{const $=id=>document.getElementById(id);let token=sessionStorage.getItem("orion_token")||"",voiceEnabled=false;const api=async(path,data={},method="POST")=>{const r=await fetch("/api"+path,{method,headers:{...(method==="POST"?{"Content-Type":"application/json"}:{}),...(token?{Authorization:"Bearer "+token}:{})},...(method==="POST"?{body:JSON.stringify(data)}:{})});let j={};try{j=await r.json()}catch{}if(!r.ok)throw Error(j.error||"Erreur API ("+r.status+")");return j};const toast=s=>{$("toast").textContent=s;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2600)};const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));const auth=()=>{ $("login").hidden=!!token;$("app").hidden=!token;if(token){$("statusText").textContent="Session locale";$("lamp").style.background="#45d483";refreshAll().catch(e=>toast(e.message))}else{$("statusText").textContent="Déconnecté";$("lamp").style.background="#e7a34b"}};async function login(e){e.preventDefault();$("loginError").textContent="";try{const r=await api("/auth/login",{username:$("username").value,password:$("password").value});token=r.access_token;sessionStorage.setItem("orion_token",token);$("password").value="";auth()}catch(e){$("loginError").textContent=e.message}}$("loginForm").addEventListener("submit",login);$("logout").onclick=async()=>{try{await api("/auth/logout")}catch{}token="";sessionStorage.removeItem("orion_token");$("messages").innerHTML="";auth()};document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===b));document.querySelectorAll(".view").forEach(x=>x.hidden=x.id!=="tab-"+b.dataset.tab);if(b.dataset.tab==="memory")loadMemories();if(b.dataset.tab==="docs")loadDocs();if(b.dataset.tab==="tasks")loadTasks()});function addMessage(text,who){const d=document.createElement("div");d.className="bubble "+who;d.textContent=text;$("messages").append(d);$("messages").scrollTop=$("messages").scrollHeight;return d}async function send(){const text=$("message").value.trim();if(!text)return;$("message").value="";addMessage(text,"user");const wait=addMessage("ORION réfléchit…","assistant");$("send").disabled=true;try{const r=await api("/chat",{message:text});wait.textContent=r.reply||"Réponse vide";if(voiceEnabled&&"speechSynthesis"in window){speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(r.reply||"");utterance.lang="fr-FR";speechSynthesis.speak(utterance)}if(r.memory_saved)toast("Information enregistrée en mémoire")}catch(e){wait.textContent=e.message}finally{$("send").disabled=false}}$("send").onclick=send;$("message").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send()}});$("mic").onclick=()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){toast("Dictée vocale non prise en charge par ce navigateur.");return}const rec=new SR();rec.lang="fr-FR";rec.interimResults=false;rec.onresult=e=>{$("message").value=e.results[0][0].transcript};rec.onerror=()=>toast("Reconnaissance vocale indisponible ou permission refusée.");rec.start()};$("voice").onclick=()=>{voiceEnabled=!voiceEnabled;$("voice").textContent=voiceEnabled?"🔊":"🔈";toast(voiceEnabled?"Lecture vocale activée":"Lecture vocale coupée")};function card(container,title,body,actions=""){const d=document.createElement("article");d.className="card";d.innerHTML="<b>"+esc(title)+"</b><p>"+esc(body)+"</p>"+actions;$(container).append(d);return d}async function loadMemories(query=""){const r=query?await api("/memory/search",{query,limit:30}):await api("/memory/list",{limit:50});$("memoryResults").innerHTML="";(r.results||r.memories||[]).forEach(m=>card("memoryResults",m.title||"Souvenir",m.content||"",'<small>'+esc(m.category||"")+'</small> <button data-delete="'+esc(m.id)+'">Supprimer</button>').querySelector("button").onclick=async e=>{try{await api("/memory/delete",{id:m.id});loadMemories(query)}catch(x){toast(x.message)}})}$("memoryForm").onsubmit=async e=>{e.preventDefault();try{await api("/memory/save",{content:$("memoryText").value,title:$("memoryTitle").value,category:"general",source:"interface"});$("memoryText").value="";$("memoryTitle").value="";toast("Souvenir enregistré");loadMemories()}catch(x){toast(x.message)}};$("memorySearch").onclick=()=>loadMemories($("memoryQuery").value);$("memoryRefresh").onclick=()=>loadMemories();async function loadDocs(query=""){const r=query?await api("/documents/search",{query,limit:30}):await api("/documents/list",{});$("docResults").innerHTML="";(r.results||r.documents||[]).forEach(d=>card("docResults",d.nom||"Document",d.contenu||((d.format||"")+" • "+(d.nombre_passages??"")+" passages"),'<small>'+esc(d.format||"")+'</small> <button data-delete="'+esc(d.id||d.document_id)+'">Supprimer</button>').querySelector("button").onclick=async()=>{if(!confirm("Supprimer la copie ORION ? Le fichier source sera conservé."))return;try{await api("/documents/delete",{id:d.id||d.document_id});loadDocs(query)}catch(x){toast(x.message)}})}$("docSearch").onclick=()=>loadDocs($("docQuery").value);$("docRefresh").onclick=()=>loadDocs();$("importForm").onsubmit=async e=>{e.preventDefault();try{await api("/documents/import",{path:$("docPath").value});toast("Document importé");loadDocs()}catch(x){toast(x.message)}};async function loadTasks(){const r=await api("/tasks/list",{limit:50});$("taskResults").innerHTML="";(r.tasks||[]).forEach(t=>{const d=card("taskResults",t.title||t.request||"Plan",JSON.stringify(t,null,2));const id=t.id||t.task_id;if(id&&(t.steps||[]).some(step=>step.requires_approval&&step.status==="awaiting_user_approval")){const b=document.createElement("button");b.textContent="Approuver les étapes en attente";b.onclick=async()=>{if(!confirm("Confirmer l'approbation de toutes les étapes en attente ? Aucune action externe ne sera exécutée."))return;try{await api("/tasks/confirm",{task_id:id,confirmed:true});toast("Approbation enregistrée (aucune action exécutée)");loadTasks()}catch(x){toast(x.message)}};d.append(b)}})}$("taskForm").onsubmit=async e=>{e.preventDefault();try{const r=await api("/tasks/plan",{request:$("taskRequest").value});$("taskRequest").value="";toast(r.message||"Plan créé");loadTasks()}catch(x){toast(x.message)}};async function refreshAll(){try{await api("/health",{},"GET")}catch(e){$("statusText").textContent="API indisponible"}}async function loadInitial(){try{await api("/health",{},"GET");$("statusText").textContent="API prête";$("lamp").style.background="#45d483"}catch(e){$("statusText").textContent="API indisponible"}}loadInitial();auth()})();
+(()=>{
+"use strict";
+const $=id=>document.getElementById(id);
+let token=sessionStorage.getItem("orion_token")||"",voiceEnabled=false;
+const api=async(path,data={},method="POST")=>{
+ const headers={...(method==="POST"?{"Content-Type":"application/json"}:{}),...(token?{Authorization:"Bearer "+token}:{})};
+ const response=await fetch("/api"+path,{method,headers,...(method==="POST"?{body:JSON.stringify(data)}:{})});
+ let payload={};try{payload=await response.json()}catch{}
+ if(!response.ok)throw Error(payload.error||"Erreur API ("+response.status+")");
+ return payload;
+};
+const toast=message=>{$("toast").textContent=message;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2800)};
+const escapeHtml=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
+function auth(){
+ $("login").hidden=!!token;$("app").hidden=!token;
+ if(token){$("statusText").textContent="Session locale";$("lamp").style.background="#45d483";refreshAll().catch(error=>toast(error.message))}
+ else{$("statusText").textContent="Déconnecté";$("lamp").style.background="#e7a34b"}
+}
+async function login(event){
+ event.preventDefault();$("loginError").textContent="";
+ try{const result=await api("/auth/login",{username:$("username").value,password:$("password").value});token=result.access_token;sessionStorage.setItem("orion_token",token);$("password").value="";auth()}
+ catch(error){$("loginError").textContent=error.message}
+}
+$("loginForm").addEventListener("submit",login);
+$("logout").onclick=async()=>{try{await api("/auth/logout")}catch{}token="";sessionStorage.removeItem("orion_token");$("messages").replaceChildren();auth()};
+document.querySelectorAll("[data-tab]").forEach(button=>button.onclick=()=>{
+ document.querySelectorAll("[data-tab]").forEach(item=>item.classList.toggle("active",item===button));
+ document.querySelectorAll(".view").forEach(view=>view.hidden=view.id!=="tab-"+button.dataset.tab);
+ if(button.dataset.tab==="memory")loadMemories();
+ if(button.dataset.tab==="docs")loadDocs();
+ if(button.dataset.tab==="tasks")loadTasks();
+});
+function addMessage(message,who){
+ const node=document.createElement("div");node.className="bubble "+who;node.textContent=message;
+ $("messages").append(node);$("messages").scrollTop=$("messages").scrollHeight;return node;
+}
+async function send(){
+ const message=$("message").value.trim();if(!message)return;
+ $("message").value="";addMessage(message,"user");const pending=addMessage("ORION réfléchit…","assistant");$("send").disabled=true;
+ try{
+  const result=await api("/chat",{message});pending.textContent=result.reply||"Réponse vide";
+  if(voiceEnabled&&"speechSynthesis"in window){speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(result.reply||"");utterance.lang="fr-FR";speechSynthesis.speak(utterance)}
+  if(result.memory_saved)toast("Information enregistrée en mémoire");
+ }catch(error){pending.textContent=error.message}
+ finally{$("send").disabled=false}
+}
+$("send").onclick=send;
+$("message").addEventListener("keydown",event=>{if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();send()}});
+$("mic").onclick=()=>{
+ const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!Recognition){toast("Dictée vocale non prise en charge par ce navigateur.");return}
+ const recognition=new Recognition();recognition.lang="fr-FR";recognition.interimResults=false;
+ recognition.onresult=event=>{$("message").value=event.results[0][0].transcript};
+ recognition.onerror=()=>toast("Reconnaissance vocale indisponible ou permission refusée.");
+ try{recognition.start()}catch{toast("La reconnaissance vocale est déjà active.")}
+};
+$("voice").onclick=()=>{voiceEnabled=!voiceEnabled;$("voice").textContent=voiceEnabled?"🔊":"🔈";toast(voiceEnabled?"Lecture vocale activée":"Lecture vocale coupée")};
+function card(container,title,body){
+ const node=document.createElement("article");node.className="card";
+ const heading=document.createElement("b");heading.textContent=title;
+ const paragraph=document.createElement("p");paragraph.textContent=body;
+ node.append(heading,paragraph);$(container).append(node);return node;
+}
+async function loadMemories(query=""){
+ const result=query?await api("/memory/search",{query,limit:30}):await api("/memory/list",{limit:50});
+ $("memoryResults").replaceChildren();
+ (result.results||result.memories||[]).forEach(memory=>{
+  const node=card("memoryResults",memory.title||"Souvenir",memory.content||"");
+  const meta=document.createElement("small");meta.textContent=memory.category||"";
+  const button=document.createElement("button");button.textContent="Supprimer";
+  button.onclick=async()=>{try{await api("/memory/delete",{id:memory.id});await loadMemories(query)}catch(error){toast(error.message)}};
+  node.append(meta,button);
+ });
+}
+$("memoryForm").onsubmit=async event=>{
+ event.preventDefault();
+ try{await api("/memory/save",{content:$("memoryText").value,title:$("memoryTitle").value,category:"general",source:"interface"});$("memoryText").value="";$("memoryTitle").value="";toast("Souvenir enregistré");loadMemories()}
+ catch(error){toast(error.message)}
+};
+$("memorySearch").onclick=()=>loadMemories($("memoryQuery").value);
+$("memoryRefresh").onclick=()=>loadMemories();
+async function loadDocs(query=""){
+ const result=query?await api("/documents/search",{query,limit:30}):await api("/documents/list",{});
+ $("docResults").replaceChildren();
+ (result.results||result.documents||[]).forEach(document=>{
+  const node=card("docResults",document.nom||"Document",document.contenu||((document.format||"")+" • "+(document.nombre_passages??"")+" passages"));
+  const remove=document.createElement("button");remove.textContent="Supprimer";
+  remove.onclick=async()=>{if(!confirm("Supprimer la copie ORION ? Le fichier source sera conservé."))return;try{await api("/documents/delete",{id:document.id||document.document_id});await loadDocs(query)}catch(error){toast(error.message)}};
+  node.append(remove);
+ });
+}
+$("docSearch").onclick=()=>loadDocs($("docQuery").value);
+$("docRefresh").onclick=()=>loadDocs();
+$("importForm").onsubmit=async event=>{
+ event.preventDefault();try{await api("/documents/import",{path:$("docPath").value});toast("Document importé");loadDocs()}
+ catch(error){toast(error.message)}
+};
+$("uploadForm").onsubmit=async event=>{
+ event.preventDefault();const file=$("docFile").files[0];if(!file)return;
+ if(file.size>20*1024*1024){toast("Fichier trop volumineux : maximum 20 Mo.");return}
+ try{
+  const bytes=new Uint8Array(await file.arrayBuffer());let binary="";
+  for(let offset=0;offset<bytes.length;offset+=0x8000)binary+=String.fromCharCode(...bytes.subarray(offset,offset+0x8000));
+  const encoded=btoa(binary);
+  await api("/documents/upload",{filename:file.name,content_base64:encoded});
+  $("docFile").value="";toast("Document importé");loadDocs();
+ }catch(error){toast(error.message)}
+};
+function webResult(item){
+ const node=document.createElement("article");node.className="card";
+ const link=document.createElement("a");link.href=item.url;link.target="_blank";link.rel="noopener noreferrer";link.textContent=item.title||item.url;
+ const snippet=document.createElement("p");snippet.textContent=item.snippet||"Aucun résumé fourni.";
+ const save=document.createElement("button");save.textContent="Enregistrer dans la mémoire";
+ save.onclick=async()=>{try{await api("/memory/save",{title:(item.title||"Recherche Web").slice(0,120),content:(item.title||"")+"
+"+(item.snippet||"")+"
+Source : "+item.url,category:"web",source:"duckduckgo"});toast("Source enregistrée dans la mémoire")}catch(error){toast(error.message)}};
+ node.append(link,snippet,save);return node;
+}
+$("webForm").onsubmit=async event=>{
+ event.preventDefault();$("webResults").replaceChildren();card("webResults","Recherche en cours…","");
+ try{const result=await api("/web/search",{query:$("webQuery").value,limit:6});$("webResults").replaceChildren();if(!result.results.length){card("webResults","Aucun résultat","Essaie une formulation différente.");return}result.results.forEach(webResult)}
+ catch(error){$("webResults").replaceChildren();card("webResults","Recherche indisponible",error.message)}
+};
+$("translateForm").onsubmit=async event=>{
+ event.preventDefault();const output=$("translationResult");output.hidden=false;output.textContent="Traduction en cours…";
+ try{const result=await api("/translate",{text:$("translateText").value,source:$("translateSource").value,target:$("translateTarget").value});output.textContent=result.translation}
+ catch(error){output.textContent=error.message}
+};
+async function loadTasks(){
+ const result=await api("/tasks/list",{limit:50});$("taskResults").replaceChildren();
+ (result.tasks||[]).forEach(task=>{
+  const node=card("taskResults",task.request||"Plan",JSON.stringify(task.steps||[],null,2));
+  const id=task.id||task.task_id;
+  if(id&&(task.steps||[]).some(step=>step.requires_approval&&step.status==="awaiting_user_approval")){
+   const button=document.createElement("button");button.textContent="Approuver les étapes en attente";
+   button.onclick=async()=>{if(!confirm("Confirmer l'approbation ? Aucune action externe ne sera exécutée."))return;try{await api("/tasks/confirm",{task_id:id,confirmed:true});toast("Approbation enregistrée (aucune action exécutée)");loadTasks()}catch(error){toast(error.message)}};
+   node.append(button);
+  }
+ });
+}
+$("taskForm").onsubmit=async event=>{
+ event.preventDefault();try{const result=await api("/tasks/plan",{request:$("taskRequest").value});$("taskRequest").value="";toast(result.message||"Plan créé");loadTasks()}
+ catch(error){toast(error.message)}
+};
+async function refreshAll(){try{await api("/health",{},"GET");$("statusText").textContent="API prête";$("lamp").style.background="#45d483"}catch{$("statusText").textContent="API indisponible";$("lamp").style.background="#e7a34b"}}
+refreshAll();auth();
+})();
