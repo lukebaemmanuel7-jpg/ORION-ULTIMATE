@@ -27,7 +27,7 @@ def calculer_empreinte(chemin):
 
 
 def decouper_texte(texte):
-    texte = re.sub(r"\\s+", " ", str(texte)).strip()
+    texte = re.sub(r"\s+", " ", str(texte)).strip()
     if not texte:
         return []
 
