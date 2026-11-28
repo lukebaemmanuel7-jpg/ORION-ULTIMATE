@@ -15,7 +15,11 @@ DOSSIER = DOCUMENTS_DIR / "index"
 DATABASE = DOSSIER / "orion_documents.db"
 CONTEXTE_CHIFFREMENT = b"orion-document-passage-v1"
 
-DOSSIER.mkdir(parents=True, exist_ok=True)
+DOSSIER.mkdir(parents=True, exist_ok=True, mode=0o700)
+try:
+    os.chmod(DOSSIER, 0o700)
+except OSError:
+    pass
 
 
 # ==================================================
@@ -131,10 +135,14 @@ def identifier_domaine(texte):
 @contextmanager
 def connexion():
     """Connexion SQLite courte : transaction explicite et fermeture garantie."""
+    DOSSIER.mkdir(parents=True, exist_ok=True, mode=0o700)
+    try:
+        os.chmod(DOSSIER, 0o700)
+    except OSError:
+        pass
     db = sqlite3.connect(DATABASE, timeout=15)
     try:
         os.chmod(DATABASE, 0o600)
-        os.chmod(DOSSIER, 0o700)
     except OSError:
         pass
     db.row_factory = sqlite3.Row
