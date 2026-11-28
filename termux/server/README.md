@@ -23,6 +23,8 @@ $HOME/.orion_runtime/data/
 ├── security/       # comptes, clés de session et clé AES
 ├── task_engine/    # plans et approbations
 ├── memory/         # souvenirs personnels chiffrés
+├── conversations/  # historique chiffré par compte
+├── inbox/          # zone temporaire privée pour les imports
 └── documents/
     ├── index/      # index SQLite
     └── originaux/  # copies originales importées
@@ -49,7 +51,7 @@ Avant le premier démarrage, renseigne dans `$HOME/.config/orion/orion.env` :
 
 Le fichier de configuration est privé (permissions 600). Aucun mot de passe par défaut n'est fourni. L'API écoute uniquement sur `127.0.0.1:8002`, utilise des jetons HMAC signés, limite les tentatives de connexion et relaie le chat uniquement vers le moteur local `127.0.0.1:8080`.
 
-Le contexte conversationnel est limité à cinq échanges par session, conservé en mémoire vive et supprimé à la déconnexion ou au redémarrage. Deux sessions du même compte ne partagent pas leur historique.
+Le contexte actif est isolé par jeton de session et limité à cinq échanges. En complément, un historique persistant chiffré AES-256-GCM est conservé par compte (200 messages maximum), consultable et effaçable depuis l’interface. La déconnexion révoque le jeton ; elle ne supprime pas l’historique persistant.
 
 ## API
 
@@ -58,7 +60,9 @@ Le contexte conversationnel est limité à cinq échanges par session, conservé
 - `POST /auth/logout` avec un jeton Bearer
 - `POST /chat` avec `message` et un jeton Bearer ; `/chat/history` et `/chat/clear` pour consulter/effacer l’historique authentifié
 - `POST /memory/save`, `/memory/search`, `/memory/list`, `/memory/delete`
-- `POST /documents/import`, `/documents/search`, `/documents/list`, `/documents/delete`
+- `POST /documents/import` (chemin Termux) et `/documents/upload` (fichier base64, 20 Mio maximum), `/documents/search`, `/documents/list`, `/documents/delete`
+- `POST /web/search` : recherche DuckDuckGo à la demande ; le chat déclenche aussi une recherche si l’utilisateur demande explicitement de chercher sur Internet
+- `POST /translate` : traduction français/anglais par le moteur GGUF local
 - `POST /tasks/plan`, `/tasks/list`, `/tasks/confirm`
 
 L'import documentaire n'accepte que les fichiers situés dans le HOME Termux ou dans le stockage partagé autorisé. Les formats autorisés sont PDF, DOCX, TXT, HTML et CSV, avec une limite de 20 Mo. La suppression retire uniquement la copie privée d'ORION et son index ; le fichier source est conservé.
@@ -80,13 +84,14 @@ Ces contrôles peuvent être exécutés directement sur le téléphone sans cons
 - Le stockage Termux et la mémoire Android ne sont pas encore synchronisés automatiquement.
 - Les clés restent privées sur chaque installation ; une migration vers un autre téléphone doit passer par un export logique puis un rechiffrement.
 - Le planificateur prépare et fait approuver des plans, mais n'exécute aucune action externe. Les actions externes ne sont jamais exécutées par l'API.
-- La recherche Web manuelle et la traduction locale sont raccordées à l’API. La capture automatique et périodique de connaissances depuis Internet reste à intégrer.
+- La recherche Web est déclenchée à la demande et les résultats peuvent être enregistrés manuellement dans la mémoire. La collecte périodique automatique de connaissances depuis Internet n’est pas activée.
+- La traduction français↔anglais utilise le modèle GGUF local ; elle n’est donc pas disponible si le moteur n’est pas chargé.
 
 ## Interface Web mobile Termux
 
 Le serveur `web_ui.py` expose l'interface statique de `web/` uniquement sur loopback et relaie les routes `/api/*` à l'API ORION locale. Les appels navigateur et API partagent donc la même origine ; aucun CORS n'est nécessaire. Le serveur ajoute des en-têtes de sécurité, désactive l'indexation des répertoires et limite les requêtes JSON à 64 Kio (28 Mio pour l'upload base64).
 
-Fonctions UI présentes : conversation avec historique persistant et effacement explicite, dictée et synthèse vocale via WebSpeech si prises en charge, ajout/recherche/liste/suppression de souvenirs, import de fichiers via sélecteur Android ou chemin Termux, recherche Web avec sauvegarde des résultats, traduction français-anglais via moteur local, recherche/liste/suppression de documents, création/liste/approbation de plans. Les routes backend restent la source de vérité et exigent un jeton Bearer.
+Fonctions UI présentes : conversation avec historique chiffré persistant et effacement explicite, dictée et synthèse vocale via WebSpeech si prises en charge, ajout/recherche/liste/suppression de souvenirs, import de fichiers via sélecteur Android ou chemin Termux (20 Mio maximum), recherche Web avec sauvegarde manuelle des résultats, traduction français-anglais via moteur local, recherche/liste/suppression de documents, création/liste/approbation de plans. Les routes backend restent la source de vérité et exigent un jeton Bearer.
 
 Non encore fournis : exécution d'actions externes et parité avec les fonctions Android natives de l'APK. L'interface ne doit pas annoncer ces fonctions comme actives.
 
