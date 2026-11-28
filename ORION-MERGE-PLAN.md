@@ -313,3 +313,10 @@ Les workflows du head sont réglés sur `workflow_dispatch` uniquement. GitHub c
 - Après installation, il vérifie explicitement que `cryptography` est présent et dans la plage compatible `>=42,<47`. En cas d'écart, il arrête l'installation avec une instruction de mise à niveau du paquet Termux.
 - `orion-doctor` affiche désormais la version de cryptography et signale une version absente ou incompatible.
 - Ces contrôles sont ajoutés au code mais n'ont pas été exécutés sur un appareil Termux dans cette session.
+
+
+## 2026-11-28 — Vérification stricte de la clé mémoire
+
+- Le déchiffrement mémoire distingue désormais les données altérées d'une clé absente ou invalide : seules les erreurs d'authentification/format d'une ligne sont isolées ; une erreur de clé remonte et reste visible comme indisponibilité de sécurité.
+- Ajout d'un test de non-régression vérifiant qu'une clé locale indisponible n'est pas présentée comme une simple mémoire corrompue.
+- Test ajouté, non exécuté. La validation reste à faire dans l'environnement Termux.
