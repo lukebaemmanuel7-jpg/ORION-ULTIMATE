@@ -59,6 +59,7 @@ MODEL = os.environ.get("ORION_MODEL_NAME", "local-model")
 MAX_BODY = 64 * 1024
 MAX_MESSAGE = 4000
 LOGIN_ATTEMPTS: dict[str, tuple[int, float]] = {}
+LOGIN_LOCK = threading.Lock()
 CHAT_HISTORY: dict[str, list[dict[str, str]]] = {}
 CHAT_EXPIRY: dict[str, int] = {}
 CHAT_LOCK = threading.RLock()
@@ -170,11 +171,13 @@ class OrionHandler(BaseHTTPRequestHandler):
             self._send(400, {"error": "Identifiants invalides."})
             return
         client_ip = self.client_address[0]
-        attempts, since = LOGIN_ATTEMPTS.get(client_ip, (0, time.monotonic()))
         now = time.monotonic()
-        if now - since >= 60:
-            attempts, since = 0, now
-        if attempts >= 5:
+        with LOGIN_LOCK:
+            attempts, since = LOGIN_ATTEMPTS.get(client_ip, (0, now))
+            if now - since >= 60:
+                attempts, since = 0, now
+            blocked = attempts >= 5
+        if blocked:
             self._send(429, {"error": "Trop de tentatives. Réessaie dans une minute."})
             return
         try:
@@ -187,10 +190,12 @@ class OrionHandler(BaseHTTPRequestHandler):
                 })
                 return
             if not authenticate(username, password):
-                LOGIN_ATTEMPTS[client_ip] = (attempts + 1, since)
+                with LOGIN_LOCK:
+                    LOGIN_ATTEMPTS[client_ip] = (attempts + 1, since)
                 self._send(401, {"error": "Authentification refusée."})
                 return
-            LOGIN_ATTEMPTS.pop(client_ip, None)
+            with LOGIN_LOCK:
+                LOGIN_ATTEMPTS.pop(client_ip, None)
             self._send(200, {"access_token": issue_token(username), "token_type": "Bearer"})
         except Exception:
             self._send(503, {"error": "Service d'authentification indisponible."})
