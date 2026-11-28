@@ -108,17 +108,17 @@ $("uploadForm").onsubmit=async event=>{
 };
 function webResult(item){
  const node=document.createElement("article");node.className="card";
- const link=document.createElement("a");link.href=item.url;link.target="_blank";link.rel="noopener noreferrer";link.textContent=item.title||item.url;
+ const safeUrl=(()=>{try{const parsed=new URL(item.url);return ["http:","https:"].includes(parsed.protocol)?parsed.href:""}catch{return ""}})();
+ if(!safeUrl)return null;
+ const link=document.createElement("a");link.href=safeUrl;link.target="_blank";link.rel="noopener noreferrer";link.textContent=item.title||safeUrl;
  const snippet=document.createElement("p");snippet.textContent=item.snippet||"Aucun résumé fourni.";
  const save=document.createElement("button");save.textContent="Enregistrer dans la mémoire";
- save.onclick=async()=>{try{await api("/memory/save",{title:(item.title||"Recherche Web").slice(0,120),content:(item.title||"")+"
-"+(item.snippet||"")+"
-Source : "+item.url,category:"web",source:"duckduckgo"});toast("Source enregistrée dans la mémoire")}catch(error){toast(error.message)}};
+ save.onclick=async()=>{try{const content=[item.title||"",item.snippet||"","Source : "+safeUrl].filter(Boolean).join("\n");await api("/memory/save",{title:(item.title||"Recherche Web").slice(0,120),content,category:"web",source:"duckduckgo"});toast("Source enregistrée dans la mémoire")}catch(error){toast(error.message)}};
  node.append(link,snippet,save);return node;
 }
 $("webForm").onsubmit=async event=>{
  event.preventDefault();$("webResults").replaceChildren();card("webResults","Recherche en cours…","");
- try{const result=await api("/web/search",{query:$("webQuery").value,limit:6});$("webResults").replaceChildren();if(!result.results.length){card("webResults","Aucun résultat","Essaie une formulation différente.");return}result.results.forEach(webResult)}
+ try{const result=await api("/web/search",{query:$("webQuery").value,limit:6});$("webResults").replaceChildren();if(!result.results.length){card("webResults","Aucun résultat","Essaie une formulation différente.");return}result.results.forEach(item=>{const node=webResult(item);if(node)$("webResults").append(node)})}
  catch(error){$("webResults").replaceChildren();card("webResults","Recherche indisponible",error.message)}
 };
 $("translateForm").onsubmit=async event=>{
