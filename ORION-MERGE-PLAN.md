@@ -355,3 +355,21 @@ Les workflows du head sont réglés sur `workflow_dispatch` uniquement. GitHub c
 - Aucun test n'a encore été exécuté et aucune validation sur l'Infinix X6725 n'est revendiquée.
 
 - Le contrôle final du raccourci teste maintenant `/api/health` à travers le proxy UI, et pas seulement la disponibilité du serveur HTTP statique. Cela détecte une interface visible mais non reliée à l'API.
+
+
+## 2026-11-28 — Intégration des fonctions restantes de l’interface Termux
+
+- Recherche Web DuckDuckGo raccordée à `POST /web/search`, avec validation de requête, limite de résultats, filtrage des URL HTTP/HTTPS et capture des extraits. Le chat déclenche aussi cette recherche pour les demandes explicites « cherche/recherche/trouve sur Internet » et pour les demandes d’actualités récentes. Les résultats Web sont explicitement marqués comme données non fiables dans le prompt.
+- Traduction français↔anglais raccordée à `POST /translate` et au moteur GGUF local ; aucun service distant de traduction n’est requis. Elle reste indisponible si llama-server n’est pas chargé.
+- Sélecteur de fichiers Android du navigateur raccordé à `POST /documents/upload`. Les fichiers PDF/DOCX/TXT/HTML/CSV sont limités à 20 Mio, validés par extension, écrits dans une zone temporaire privée 0700/0600 puis importés dans le registre documentaire. Le fichier temporaire est supprimé après l’import et le nom original est conservé.
+- Les limites du proxy/API acceptent l’encodage base64 nécessaire au fichier de 20 Mio ; les autres routes restent limitées à 64 Kio.
+- Historique conversationnel persistant ajouté dans `modules/conversation_store.py` : contenu chiffré AES-256-GCM, isolation par compte, maximum de 200 messages, routes authentifiées `/chat/history` et `/chat/clear`. L’interface recharge l’historique à la connexion et permet l’effacement explicite. Le contexte actif reste limité à cinq échanges et restaure les messages persistés à la première requête d’une session.
+- Ajout de tests ciblés sur l’analyse des résultats Web, le parsing des extraits et la validation de la traduction.
+- Mise à jour des documentations serveur et widget ; la PR #10 reste en brouillon.
+
+### Limites qui restent ouvertes
+
+- La voix WebSpeech dépend toujours des fonctions du navigateur Android ; le raccourci Termux:API `orion-voice` reste la voie de secours vocale. La continuité de l’écoute et la compatibilité réelle du navigateur doivent être vérifiées sur l’Infinix.
+- La collecte périodique hebdomadaire de connaissances Web, l’analyse automatique planifiée des documents du téléphone et la synchronisation bidirectionnelle mémoire/documents APK↔Termux ne sont pas encore implémentées.
+- Le planificateur ne réalise aucune action externe ; les fonctions Android natives ne sont pas toutes exposées par l’interface Web.
+- Les nouveaux tests et les parcours UI n’ont pas été exécutés dans Termux ou sur le téléphone. Aucun build APK, workflow GitHub ou test appareil n’a été lancé. Ne pas déclarer la parité complète ni la validation terminée.
