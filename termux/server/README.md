@@ -66,8 +66,8 @@ Depuis Termux :
 
 ```sh
 cd "$ORION_ROOT/termux/server"
-python -m compileall -q modules api.py migrate_data.py
-python -m unittest discover -s tests -v
+"$HOME/.orion_runtime/venv/bin/python" -m compileall -q modules api.py migrate_data.py
+"$HOME/.orion_runtime/venv/bin/python" -m unittest discover -s tests -v
 ```
 
 Ces contrôles peuvent être exécutés directement sur le téléphone sans consommer le quota de compilation GitHub. Ils ne remplacent pas encore un essai complet sur l'Infinix X6725.
