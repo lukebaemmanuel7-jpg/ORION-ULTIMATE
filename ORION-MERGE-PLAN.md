@@ -305,3 +305,11 @@ Les workflows du head sont réglés sur `workflow_dispatch` uniquement. GitHub c
 - L'API retire le chemin interne de la copie ORION des réponses d'import, notamment lorsqu'un doublon est détecté.
 - Ajout de tests pour les passages documentaires altérés, la continuité du démarrage, les permissions des copies privées et l'absence de fuite de chemin dans l'API.
 - Aucun test n'a été exécuté dans cette session. La validation effective doit être réalisée avec `termux/server/check.sh` sur Termux ; aucun build ni workflow GitHub n'a été lancé.
+
+
+## 2026-11-28 — Contrôle des dépendances de l'installation Termux
+
+- L'installateur conserve l'utilisation du paquet système Termux `python-cryptography` (évite une compilation native imprévisible par pip) et installe les bibliothèques documentaires selon les plages déclarées dans `requirements.txt`.
+- Après installation, il vérifie explicitement que `cryptography` est présent et dans la plage compatible `>=42,<47`. En cas d'écart, il arrête l'installation avec une instruction de mise à niveau du paquet Termux.
+- `orion-doctor` affiche désormais la version de cryptography et signale une version absente ou incompatible.
+- Ces contrôles sont ajoutés au code mais n'ont pas été exécutés sur un appareil Termux dans cette session.
