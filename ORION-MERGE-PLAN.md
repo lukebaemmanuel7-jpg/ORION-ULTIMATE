@@ -329,3 +329,9 @@ Les workflows du head sont réglés sur `workflow_dispatch` uniquement. GitHub c
 - Ajout d'une migration non destructive des anciennes lignes : le contenu est déchiffré, l'empreinte HMAC est calculée puis remplacée et la version est marquée 2. Une ligne dont le contenu est altéré est conservée sans conversion ; une clé indisponible bloque la migration au lieu de produire une empreinte non fiable.
 - Ajout d'un test qui crée une ancienne base au schéma historique et vérifie la migration vers HMAC.
 - Revue statique uniquement : tests non exécutés. La migration doit être validée sur une copie des données Termux avant usage réel.
+
+
+## Compléments de robustesse mobile — 28/11/2026
+
+- La migration des empreintes mémoire valide sa transaction avant de rendre la connexion disponible aux opérations appelantes ; un test couvre le cas d'une première écriture immédiatement après migration d'une base historique.
+- L'import documentaire refuse désormais un texte extrait supérieur à 5 Mio avant découpage/indexation, afin de limiter la pression mémoire et la taille de l'index sur les appareils Android à RAM limitée. Test de régression ajouté.
