@@ -96,7 +96,17 @@ def importer_document(chemin):
         )
 
         if not resultat["succes"]:
-            if copie_creee and destination.exists():
+            # Un doublon peut référencer exactement la copie privée que nous
+            # venons de restaurer (ex. fichier supprimé manuellement). Dans ce
+            # cas, conserver la copie réparée ; sinon retirer le doublon orphelin.
+            chemin_existant = resultat.get("chemin")
+            meme_copie = False
+            if chemin_existant:
+                try:
+                    meme_copie = Path(chemin_existant).resolve() == destination.resolve()
+                except OSError:
+                    meme_copie = False
+            if copie_creee and not meme_copie and destination.exists():
                 destination.unlink()
             return resultat
 
