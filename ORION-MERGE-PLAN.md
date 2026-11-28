@@ -93,3 +93,11 @@ La revue statique indique que `MainActivity` utilise `OrionUnifiedRuntime` et qu
 - Le lanceur passe le compte et le mot de passe configurés dans le fichier privé Termux à l'initialisation du compte serveur ; aucun secret n'est inscrit dans le dépôt.
 
 Validation : code relu via GitHub ; l'exécution CI reste bloquée par des échecs immédiats sans logs disponibles. Le test API n'est donc pas encore déclaré réussi.
+
+
+## 2026-11-28 — Continuité de conversation Termux
+
+- L'API Termux conserve maintenant au plus dix messages (cinq échanges) par compte, uniquement en mémoire vive.
+- Le contexte est transmis au serveur llama.cpp avec le message courant et supprimé à la déconnexion ; il disparaît aussi au redémarrage du serveur.
+- Le test HTTP vérifie maintenant que le deuxième message reçoit le contexte du premier.
+- L'URL du moteur amont est limitée à loopback en HTTP ; aucun prompt ne doit être envoyé à un endpoint distant par cette passerelle.
