@@ -59,6 +59,13 @@ from modules.documents.gestionnaire import (  # noqa: E402
     supprimer as delete_document,
 )
 from modules.online_services import rechercher_web, traduire_local  # noqa: E402
+from modules.knowledge_store import (  # noqa: E402
+    health as knowledge_health,
+    enregistrer as save_knowledge,
+    rechercher as search_knowledge,
+    lister as list_knowledge,
+    supprimer as delete_knowledge,
+)
 from modules.conversation_store import (  # noqa: E402
     enregistrer as save_conversation,
     historique as load_conversation,
@@ -182,6 +189,14 @@ class OrionHandler(BaseHTTPRequestHandler):
                 self._memory_import(payload)
             elif self.path == "/memory/delete":
                 self._memory_delete(payload)
+            elif self.path == "/knowledge/save":
+                self._knowledge_save(payload)
+            elif self.path == "/knowledge/search":
+                self._knowledge_search(payload)
+            elif self.path == "/knowledge/list":
+                self._knowledge_list(payload)
+            elif self.path == "/knowledge/delete":
+                self._knowledge_delete(payload)
             elif self.path == "/documents/import":
                 self._document_import(payload)
             elif self.path == "/documents/upload":
@@ -472,6 +487,41 @@ class OrionHandler(BaseHTTPRequestHandler):
             except OSError:
                 pass
 
+    def _knowledge_save(self, body: dict) -> None:
+        if not self._token_payload():
+            self._send(401, {"error": "Session invalide ou expirée."})
+            return
+        title = body.get("title")
+        content = body.get("content")
+        source_url = body.get("source_url")
+        result = save_knowledge(title, content, source_url)
+        self._send(200 if result.get("status") == "success" else 400, result)
+
+    def _knowledge_search(self, body: dict) -> None:
+        if not self._token_payload():
+            self._send(401, {"error": "Session invalide ou expirée."})
+            return
+        query = body.get("query", "")
+        if not isinstance(query, str) or len(query) > 1000:
+            self._send(400, {"error": "Requête de connaissances invalide."})
+            return
+        self._send(200, {"results": search_knowledge(query, body.get("limit", 10))})
+
+    def _knowledge_list(self, body: dict) -> None:
+        if not self._token_payload():
+            self._send(401, {"error": "Session invalide ou expirée."})
+            return
+        self._send(200, {"knowledge": list_knowledge(body.get("limit", 50))})
+
+    def _knowledge_delete(self, body: dict) -> None:
+        if not self._token_payload():
+            self._send(401, {"error": "Session invalide ou expirée."})
+            return
+        if not delete_knowledge(body.get("id")):
+            self._send(404, {"error": "Connaissance introuvable."})
+            return
+        self._send(200, {"status": "deleted"})
+
     def _web_search(self, body: dict) -> None:
         if not self._token_payload():
             self._send(401, {"error": "Session invalide ou expirée."})
@@ -647,6 +697,17 @@ class OrionHandler(BaseHTTPRequestHandler):
                     )
         except Exception as exc:
             print("[ORION-API] Recherche mémoire indisponible: " + type(exc).__name__, flush=True)
+
+        try:
+            for item in search_knowledge(message, 3):
+                if item.get("score", 0) >= 11:
+                    context_parts.append(
+                        "[BASE DE CONNAISSANCES — " + item.get("title", "Référence") + "]\\n"
+                        + item.get("content", "")[:1000]
+                        + "\\nSource : " + item.get("source_url", "")
+                    )
+        except Exception as exc:
+            print("[ORION-API] Recherche de connaissances indisponible: " + type(exc).__name__, flush=True)
 
         try:
             for item in search_documents(message, 3):
