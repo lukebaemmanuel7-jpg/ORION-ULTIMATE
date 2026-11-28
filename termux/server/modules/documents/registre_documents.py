@@ -6,11 +6,13 @@ from pathlib import Path
 from datetime import datetime, timezone
 from contextlib import contextmanager
 from modules.paths import DOCUMENTS_DIR
+from modules.security_gateway.gateway import encrypt_text, decrypt_text
 
 
 BASE = Path(__file__).resolve().parents[2]
 DOSSIER = DOCUMENTS_DIR / "index"
 DATABASE = DOSSIER / "orion_documents.db"
+CONTEXTE_CHIFFREMENT = b"orion-document-passage-v1"
 
 DOSSIER.mkdir(parents=True, exist_ok=True)
 
@@ -204,6 +206,22 @@ def initialiser():
             ON documents(empreinte)
         """)
 
+        # Chiffrer à la première ouverture les passages historiques en clair.
+        # Une erreur d'authentification interrompt la migration sans écraser
+        # les données qui ne peuvent pas être déchiffrées.
+        passages_existants = db.execute(
+            "SELECT id, contenu FROM passages"
+        ).fetchall()
+        for passage in passages_existants:
+            contenu = passage["contenu"]
+            if contenu.startswith("ORION2.8:"):
+                decrypt_text(contenu, CONTEXTE_CHIFFREMENT)
+            else:
+                db.execute(
+                    "UPDATE passages SET contenu=? WHERE id=?",
+                    (encrypt_text(contenu, CONTEXTE_CHIFFREMENT), passage["id"])
+                )
+
 
 # ==================================================
 # ENREGISTREMENT DOCUMENT
@@ -291,7 +309,11 @@ def enregistrer_passages(document_id, passages):
             )
             VALUES (?, ?, ?)
         """, [
-            (document_id, numero, texte)
+            (
+                document_id,
+                numero,
+                encrypt_text(texte, CONTEXTE_CHIFFREMENT)
+            )
             for numero, texte in enumerate(passages, start=1)
         ])
 
@@ -360,7 +382,8 @@ def rechercher_passages(mot_cle, limite=10):
 
     for ligne in lignes:
 
-        contenu = normaliser(ligne["contenu"])
+        contenu_clair = decrypt_text(ligne["contenu"], CONTEXTE_CHIFFREMENT)
+        contenu = normaliser(contenu_clair)
 
         # Match whole words to avoid counting fragments inside unrelated words.
         occurrences = {
@@ -376,6 +399,7 @@ def rechercher_passages(mot_cle, limite=10):
         score = couverture * 10 + scores
 
         resultat = dict(ligne)
+        resultat["contenu"] = contenu_clair
         resultat["score"] = score
         resultat["couverture"] = couverture
         resultat["total_termes"] = len(termes)
@@ -415,7 +439,7 @@ def actualiser_classifications():
             """, (document["id"],)).fetchall()
 
             contenu = " ".join(
-                passage["contenu"]
+                decrypt_text(passage["contenu"], CONTEXTE_CHIFFREMENT)
                 for passage in passages
             )
 
