@@ -246,10 +246,15 @@ def enregistrer_document(
         """, (empreinte,)).fetchone()
 
         if existant:
+            document_existant = db.execute(
+                "SELECT chemin FROM documents WHERE id=?",
+                (existant["id"],)
+            ).fetchone()
             return {
                 "succes": False,
                 "message": "Ce document existe déjà.",
-                "id": existant["id"]
+                "id": existant["id"],
+                "chemin": document_existant["chemin"] if document_existant else None
             }
 
         domaine = identifier_domaine(nom)
