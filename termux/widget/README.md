@@ -27,7 +27,17 @@ Dans `orion-chat`, les commandes locales disponibles sont :
 
 Les données privées sont dans `$HOME/.orion_runtime/data`; les journaux sont dans `$HOME/.orion_runtime/logs`; les PID dans `$HOME/.orion_runtime/pids`. La configuration privée est dans `$HOME/.config/orion/orion.env`.
 
-## Installation
+## Installation / mise à jour
+
+Pour mettre à jour uniquement les fichiers Termux depuis le dépôt GitHub, sans toucher aux fichiers Android ni aux données, depuis la racine d'un clone Git du dépôt :
+
+```sh
+bash termux/update_termux.sh
+```
+
+Le script sauvegarde les sources Termux locales dans `$HOME/.orion_runtime/backups` (en excluant les bases, modèles GGUF et données), récupère la branche de consolidation et met à jour uniquement `termux/server` et `termux/widget`. Les fichiers de données non suivis restent en place.
+
+## Installation manuelle
 
 1. Installe Termux et Termux:Widget depuis une même source de distribution.
 2. Dans Termux, accorde l'accès au stockage si le projet est dans Download :
