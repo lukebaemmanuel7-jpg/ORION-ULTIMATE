@@ -6,6 +6,16 @@ Cette couche fournit un lanceur centralisé pour le projet ORION Termux déjà p
 
 - `orion-start` — détecte l'appareil, choisit un profil RAM/CPU, démarre le moteur GGUF si disponible et si la mémoire semble suffisante, démarre l'API et sert l'interface Web trouvée.
 - `orion-chat` — client de conversation terminal si l'API expose les routes documentées ci-dessous.
+
+Dans `orion-chat`, les commandes locales disponibles sont :
+- `/remember <texte>` : enregistrer explicitement un souvenir ;
+- `/memory <question>` : rechercher dans la mémoire ;
+- `/memories` : lister les souvenirs ;
+- `/forget <id>` : supprimer un souvenir ;
+- `/plan <demande>` : créer un plan de tâche ;
+- `/tasks` : lister les plans ;
+- `/approve <id>` : approuver les étapes signalées, sans exécuter d'action externe ;
+- `/quit` : fermer la session et révoquer le jeton.
 - `orion-status` — état des services, ressources et PID.
 - `orion-doctor` — diagnostic des fichiers, dépendances Python, modèles et endpoints.
 - `orion-voice` — boucle vocale facultative via Termux:API (reconnaissance puis synthèse), si les composants sont installés.
