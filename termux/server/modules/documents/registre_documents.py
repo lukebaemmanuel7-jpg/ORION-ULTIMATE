@@ -4,6 +4,7 @@ import unicodedata
 
 from pathlib import Path
 from datetime import datetime, timezone
+from contextlib import contextmanager
 
 
 BASE = Path(__file__).resolve().parents[2]
@@ -123,11 +124,21 @@ def identifier_domaine(texte):
 # CONNEXION SQLITE
 # ==================================================
 
+@contextmanager
 def connexion():
-    db = sqlite3.connect(DATABASE)
+    """Connexion SQLite courte : transaction explicite et fermeture garantie."""
+    db = sqlite3.connect(DATABASE, timeout=15)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys = ON")
-    return db
+    db.execute("PRAGMA busy_timeout = 15000")
+    try:
+        yield db
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
 
 
 # ==================================================
