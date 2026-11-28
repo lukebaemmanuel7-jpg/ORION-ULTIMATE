@@ -114,11 +114,16 @@ def main() -> int:
         relative = source.relative_to(LEGACY_ROOT)
         destination = DATA_ROOT / relative
         conflict = destination.exists()
+        empty_database = (
+            conflict
+            and source.suffix.lower() in {".db", ".sqlite", ".sqlite3"}
+            and database_is_empty(destination)
+        )
         actual = private_copy(source, destination)
         copied_paths[str(source.resolve())] = actual
         if relative.as_posix() == "documents/index/orion_documents.db":
             database_targets.append(actual)
-        if conflict:
+        if conflict and not empty_database:
             conflicts += 1
         else:
             copied += 1
