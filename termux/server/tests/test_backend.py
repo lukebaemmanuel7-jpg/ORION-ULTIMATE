@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import os
 import sqlite3
 import tempfile
@@ -184,7 +185,7 @@ class DocumentTests(unittest.TestCase):
             database = memory_dir / "memory.sqlite3"
             key = base64.urlsafe_b64encode(bytes(range(32))).decode("ascii").rstrip("=")
             content = "Souvenir historique ORION à protéger."
-            old_fingerprint = __import__("hashlib").sha256(
+            old_fingerprint = hashlib.sha256(
                 memory_store._normalize(content).encode("utf-8")
             ).hexdigest()
             with patch.object(memory_store, "MEMORY_DIR", memory_dir), \
