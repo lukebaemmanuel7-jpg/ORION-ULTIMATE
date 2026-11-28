@@ -50,13 +50,19 @@ def _scan_roots() -> list[Path]:
     )
     roots = []
     home = Path.home().resolve()
+    shared = (Path.home() / "storage" / "shared")
+    try:
+        allowed_roots = [home, shared.resolve(strict=True)]
+    except OSError:
+        allowed_roots = [home]
     for item in raw.split(os.pathsep):
         if not item.strip():
             continue
         candidate = Path(item.strip()).expanduser()
         try:
             resolved = candidate.resolve(strict=True)
-            resolved.relative_to(home)
+            if not any(resolved == allowed or allowed in resolved.parents for allowed in allowed_roots):
+                raise ValueError("outside allowed roots")
         except (OSError, ValueError):
             print("[ORION-MAINT] Dossier ignoré (hors HOME ou absent).", flush=True)
             continue
