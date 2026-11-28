@@ -96,3 +96,27 @@ La fusion de code ne sera déclarée terminée que lorsque :
 La PR #9 reste un brouillon. Aucune compilation complète ni APK réussie n'est revendiquée. Le runtime GGUF n'est pas actif. Les extraits Python fournis dans la conversation ne suffisent pas à reconstruire les fichiers complets ni à prouver la compatibilité Android.
 
 La prochaine action technique est de récupérer/inspecter les sources complètes MOBILE_READY et LINUX_SERVER, puis d'intégrer un lot cohérent à la fois sur cette branche, avec vérification du diff après chaque lot.
+
+
+## 8. Travaux réalisés pendant la phase 6 (2026-11-28)
+
+- Portage du backend documentaire Python de la référence `orion-0.8.2-dev-build-20261120-191025` vers `termux/server/modules/documents/`.
+- Portage du `security_gateway` Python et de son stockage JSON chiffré vers `termux/server/modules/security_gateway/`.
+- Portage du planificateur vers `termux/server/modules/task_engine/`.
+- Dépendances du backend déclarées dans `termux/server/requirements.txt` : cryptography, pypdf, python-docx et beautifulsoup4.
+- Documentation d'installation et des limites ajoutée dans `termux/server/README.md`.
+- Recherche documentaire corrigée pour compter des mots entiers et valider la limite de résultats.
+- Import documentaire renforcé : copie de l'original dans `termux/server/data/documents/originaux`, nom de stockage dérivé du SHA-256, et suppression de l'enregistrement si l'indexation échoue.
+- Workflow `.github/workflows/termux-backend.yml` ajouté pour vérifier la syntaxe Python et les imports/health checks.
+
+### Limites qui restent bloquantes
+
+- Ces modules Python sont désormais présents dans le dépôt, mais ne sont pas encore démarrés par un service Termux ni reliés au Bridge Android.
+- Le Bridge HTTP complet du backend et le contrat exact avec l'installation Termux réelle restent à intégrer et tester.
+- Les bases Android et Termux restent distinctes : aucune synchronisation ou migration automatique n'a été ajoutée.
+- Les actions Task Engine restent des plans/approbations, sans exécuteur d'action.
+- Le runtime GGUF/llama.cpp Android reste non branché ; aucun APK compilé n'est validé.
+- Le workflow Android précédent a échoué. Les logs de job n'ont pas été récupérables via l'API disponible ; il faut un nouveau run autorisé ou un build local pour obtenir le diagnostic exact.
+- Le workflow backend vient d'être ajouté ; aucun résultat d'exécution n'est encore disponible.
+
+La phase 6 reste donc **en cours**. Les premiers composants Termux sont intégrés dans la branche de travail, mais le système complet n'est pas encore fusionné ni validé sur appareil.
