@@ -373,3 +373,15 @@ Les workflows du head sont réglés sur `workflow_dispatch` uniquement. GitHub c
 - La collecte périodique hebdomadaire de connaissances Web, l’analyse automatique planifiée des documents du téléphone et la synchronisation bidirectionnelle mémoire/documents APK↔Termux ne sont pas encore implémentées.
 - Le planificateur ne réalise aucune action externe ; les fonctions Android natives ne sont pas toutes exposées par l’interface Web.
 - Les nouveaux tests et les parcours UI n’ont pas été exécutés dans Termux ou sur le téléphone. Aucun build APK, workflow GitHub ou test appareil n’a été lancé. Ne pas déclarer la parité complète ni la validation terminée.
+
+
+## 2026-11-28 — Fusion mémoire personnelle et connaissances APK↔Termux
+
+- Ajout des routes mémoire authentifiées `/memory/export` et `/memory/import`. L'APK exporte les souvenirs personnels hors historique conversationnel et les importe par lots de huit ; la fusion est idempotente et préserve les métadonnées Termux en cas de doublon.
+- Ajout d'un bouton explicite dans l'écran Mémoire Android pour fusionner les souvenirs personnels avec Termux. Le client refuse toute destination autre que HTTP loopback ; aucune synchronisation vers un serveur distant n'est autorisée par ce parcours.
+- Création d'une base de connaissances Termux chiffrée AES-256-GCM, distincte de la mémoire personnelle, avec HMAC pour la déduplication, recherche, liste, suppression et état de santé.
+- Les résultats de recherche Web peuvent être enregistrés dans cette base. Le chat recherche dans les références enregistrées et les marque comme données non fiables dans son contexte.
+- Ajout d'un onglet Connaissances à l'interface mobile Termux et de routes authentifiées d'import/export.
+- Ajout d'un bouton Android séparé pour fusionner les bases de connaissances APK↔Termux ; les entrées locales existantes ne sont pas remplacées lors de l'import.
+- Tests ciblés ajoutés pour les validations URL, l'authentification et les lots de synchronisation. Ils n'ont pas été exécutés.
+- Limites : synchronisation manuelle, plafonnée et non temps réel ; collecte hebdomadaire Web et scan planifié des documents du téléphone non intégrés ; validation APK/Termux sur l'Infinix encore à faire.
