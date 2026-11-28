@@ -1,11 +1,14 @@
 import hashlib
+import os
 import re
+import shutil
 from pathlib import Path
 
 from modules.documents.extracteurs import extraire
 from modules.documents.registre_documents import (
     enregistrer_document,
-    enregistrer_passages
+    enregistrer_passages,
+    supprimer_document,
 )
 
 BASE = Path(__file__).resolve().parents[2]
@@ -17,55 +20,63 @@ CHEVAUCHEMENT = 150
 
 def calculer_empreinte(chemin):
     empreinte = hashlib.sha256()
-
     with open(chemin, "rb") as fichier:
         for bloc in iter(lambda: fichier.read(1024 * 1024), b""):
             empreinte.update(bloc)
-
     return empreinte.hexdigest()
 
 
 def decouper_texte(texte):
-    texte = re.sub(r"\s+", " ", texte).strip()
-
+    texte = re.sub(r"\\s+", " ", str(texte)).strip()
     if not texte:
         return []
 
     passages = []
     debut = 0
     longueur = len(texte)
-
     while debut < longueur:
         fin = min(debut + TAILLE_PASSAGE, longueur)
-
         if fin < longueur:
             limite = texte.rfind(" ", debut + 800, fin)
-
             if limite > debut:
                 fin = limite
-
         passage = texte[debut:fin].strip()
-
         if passage:
             passages.append(passage)
-
         if fin >= longueur:
             break
-
         debut = max(fin - CHEVAUCHEMENT, debut + 1)
-
     return passages
+
+
+def _copier_original(fichier, empreinte):
+    DOSSIER_ORIGINAUX.mkdir(parents=True, exist_ok=True)
+    extension = fichier.suffix.lower()
+    destination = DOSSIER_ORIGINAUX / f"{empreinte}{extension}"
+    if destination.exists():
+        return destination, False
+
+    temporaire = destination.with_name(destination.name + ".tmp")
+    try:
+        shutil.copyfile(fichier, temporaire)
+        os.replace(temporaire, destination)
+        return destination, True
+    finally:
+        if temporaire.exists():
+            temporaire.unlink()
 
 
 def importer_document(chemin):
     fichier = Path(chemin).expanduser().resolve()
-
     if not fichier.is_file():
         return {"succes": False, "message": "Fichier introuvable."}
 
+    copie_creee = False
+    document_id = None
+    destination = None
+
     try:
         texte = extraire(fichier)
-
         if not texte.strip():
             return {
                 "succes": False,
@@ -73,36 +84,53 @@ def importer_document(chemin):
             }
 
         empreinte = calculer_empreinte(fichier)
+        destination, copie_creee = _copier_original(fichier, empreinte)
 
         resultat = enregistrer_document(
             nom=fichier.name,
             format_fichier=fichier.suffix.lower(),
-            chemin=str(fichier),
+            chemin=str(destination),
             taille=fichier.stat().st_size,
             empreinte=empreinte
         )
 
         if not resultat["succes"]:
+            if copie_creee and destination.exists():
+                destination.unlink()
             return resultat
 
+        document_id = resultat["id"]
         passages = decouper_texte(texte)
-
-        if not enregistrer_passages(resultat["id"], passages):
+        if not passages or not enregistrer_passages(document_id, passages):
+            supprimer_document(document_id)
+            document_id = None
+            if copie_creee and destination.exists():
+                destination.unlink()
             return {
                 "succes": False,
-                "message": "Erreur lors de l'enregistrement des passages."
+                "message": "Échec d'indexation : enregistrement annulé."
             }
 
         return {
             "succes": True,
-            "message": "Document importé et indexé.",
-            "document_id": resultat["id"],
+            "message": "Document importé, original conservé et indexé.",
+            "document_id": document_id,
             "nom": fichier.name,
             "passages": len(passages),
             "empreinte": empreinte
         }
 
     except Exception as erreur:
+        if document_id is not None:
+            try:
+                supprimer_document(document_id)
+            except Exception:
+                pass
+        if copie_creee and destination is not None and destination.exists():
+            try:
+                destination.unlink()
+            except OSError:
+                pass
         return {
             "succes": False,
             "message": f"Importation impossible : {erreur}"
