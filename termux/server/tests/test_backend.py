@@ -112,6 +112,8 @@ class DocumentTests(unittest.TestCase):
                         ("ORION2.8:ciphertext-invalide", damaged["id"])
                     )
                     db.commit()
+                # Le contrôle de migration au démarrage doit aussi tolérer cette ligne.
+                registry.initialiser()
                 results = registry.rechercher_passages("fibre optique données")
                 self.assertEqual(len(results), 1)
                 self.assertEqual(results[0]["document_id"], valid["id"])
