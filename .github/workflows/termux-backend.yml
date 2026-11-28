@@ -7,7 +7,7 @@ on:
       - 'termux/server/**'
       - '.github/workflows/termux-backend.yml'
   push:
-    branches: [main, orion/consolidated-ultimate-20261127]
+    branches: [main]
     paths:
       - 'termux/server/**'
       - '.github/workflows/termux-backend.yml'
