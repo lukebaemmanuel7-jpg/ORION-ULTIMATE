@@ -15,18 +15,30 @@ if [ -z "$ROOT" ] || [ ! -d "$ROOT" ]; then
   exit 2
 fi
 echo "Racine: $ROOT"
-for f in server.py brain.py; do
-  [ -f "$ROOT/$f" ] && echo "[OK] $f" || echo "[MANQUANT] $f"
-done
+if [ -f "$ROOT/termux/server/api.py" ]; then
+  echo "[OK] API Termux intégrée: termux/server/api.py"
+elif [ -f "$ROOT/server.py" ]; then
+  echo "[OK] Serveur historique: server.py"
+else
+  echo "[MANQUANT] API Termux (termux/server/api.py ou server.py)"
+fi
+[ -f "$ROOT/termux/server/requirements.txt" ] && echo "[OK] Dépendances serveur déclarées" || echo "[MANQUANT] termux/server/requirements.txt"
+[ -d "$ROOT/termux/server/modules" ] && echo "[OK] Modules serveur" || echo "[MANQUANT] Modules serveur"
+
 find "$ROOT" -maxdepth 4 -type f -name index.html -print 2>/dev/null | head -n 10
 find "$ROOT" -maxdepth 4 -type f -iname '*.gguf' -print 2>/dev/null | head -n 5
 echo
 python - <<'PY'
 import importlib.util
-mods=("fastapi","flask","uvicorn","requests","cryptography","sqlalchemy","fitz","docx","PIL","onnxruntime")
+mods=("cryptography","pypdf","docx","bs4")
 for m in mods:
     print(("[OK] " if importlib.util.find_spec(m) else "[ABSENT] ")+m)
 PY
+echo
+if [ -f "$ROOT/termux/server/api.py" ]; then
+  python -m compileall -q "$ROOT/termux/server/modules" "$ROOT/termux/server/api.py" \
+    && echo "[OK] Syntaxe Python Termux" || echo "[ERREUR] Syntaxe Python Termux"
+fi
 echo
 for spec in "API|http://127.0.0.1:8002/health" "LLM|http://127.0.0.1:8080/health" "UI|http://127.0.0.1:8788/"; do
   name="${spec%%|*}"; url="${spec#*|}"
