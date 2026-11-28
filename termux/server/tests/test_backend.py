@@ -67,6 +67,34 @@ class DocumentTests(unittest.TestCase):
                 results = registry.rechercher_passages("confidentiel")
                 self.assertEqual(results[0]["contenu"], "contenu confidentiel ORION")
 
+    def test_corrupt_document_passage_does_not_break_search(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "documents.sqlite3"
+            key = base64.urlsafe_b64encode(bytes(reversed(range(32)))).decode("ascii").rstrip("=")
+            with patch.object(registry, "DATABASE", database), patch.dict(os.environ, {"ORION_DATA_KEY": key}):
+                registry.initialiser()
+                damaged = registry.enregistrer_document(
+                    "document-altéré.txt", ".txt", Path(directory) / "a.txt", 10, "c" * 64
+                )
+                valid = registry.enregistrer_document(
+                    "document-valide.txt", ".txt", Path(directory) / "b.txt", 10, "d" * 64
+                )
+                self.assertTrue(registry.enregistrer_passages(
+                    damaged["id"], ["Passage confidentiel endommagé."]
+                ))
+                self.assertTrue(registry.enregistrer_passages(
+                    valid["id"], ["La fibre optique transporte les données numériques."]
+                ))
+                with sqlite3.connect(database) as db:
+                    db.execute(
+                        "UPDATE passages SET contenu=? WHERE document_id=?",
+                        ("ORION2.8:ciphertext-invalide", damaged["id"])
+                    )
+                    db.commit()
+                results = registry.rechercher_passages("fibre optique données")
+                self.assertEqual(len(results), 1)
+                self.assertEqual(results[0]["document_id"], valid["id"])
+
     def test_legacy_plaintext_passages_are_migrated(self):
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "legacy.sqlite3"
