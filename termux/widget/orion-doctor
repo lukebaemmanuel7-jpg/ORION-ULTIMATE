@@ -17,6 +17,8 @@ if [ -z "$ROOT" ] || [ ! -d "$ROOT" ]; then
   exit 2
 fi
 echo "Racine: $ROOT"
+echo "Données privées: $HOME/.orion_runtime/data"
+[ -x "$PYTHON_BIN" ] && echo "[OK] Environnement Python privé" || echo "[AVERTISSEMENT] Environnement Python absent; utilisez install.sh"
 if [ -f "$ROOT/termux/server/api.py" ]; then
   echo "[OK] API Termux intégrée: termux/server/api.py"
 elif [ -f "$ROOT/server.py" ]; then
