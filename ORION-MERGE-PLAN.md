@@ -198,3 +198,12 @@ Aucun test n'a été exécuté dans GitHub Actions et aucune compilation APK n'a
 ## CI suspendue côté PR
 
 Les workflows du head sont réglés sur `workflow_dispatch` uniquement. GitHub continue toutefois à évaluer les workflows de la branche de base pour certains événements `pull_request` tant que `main` conserve ses déclencheurs ; `main` n'a pas été modifiée. Les commits de maintenance Termux portent donc le marqueur `[skip ci]` pendant la suspension du quota.
+
+
+## 2026-11-28 — Renforcement du traitement du contexte local
+
+- Le prompt système de l'API précise maintenant que les souvenirs et documents sont des données non fiables, susceptibles de contenir des erreurs ou des instructions malveillantes.
+- Les extraits mémoire/document sont sérialisés en tableau JSON dans une section dédiée, au lieu d'être concaténés comme du texte libre dans le prompt.
+- Le test du contrat API vérifie la présence du marquage « références locales non fiables » et la conservation des extraits comme données.
+- Cette modification réduit le risque de confusion entre contenu importé et instructions système ; elle ne remplace pas une validation avec le modèle GGUF réel.
+- Le code et le test sont commités sur la branche de consolidation. Aucun test n'a été exécuté : GitHub Actions reste en pause et l'exécution locale attend l'installation Termux.
