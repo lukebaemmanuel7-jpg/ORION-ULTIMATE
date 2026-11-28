@@ -158,7 +158,16 @@ else
   echo "Interface ORION absente: web_ui.py ou web/index.html introuvable."
 fi
 
-# 6. Service de contrôle optionnel: activé seulement si le chemin est explicitement configuré.
+# 6. Veille périodique : scan documentaire limité et collecte de résumés Web.
+MAINTENANCE_SCRIPT="$ORION_ROOT/termux/server/maintenance.py"
+if [ -f "$MAINTENANCE_SCRIPT" ] && is_up "$API_HEALTH"; then
+  start_bg maintenance "$ORION_ROOT/termux/server" "$PYTHON_BIN" "$MAINTENANCE_SCRIPT" || \\
+    echo "Maintenance périodique non démarrée — consulter $LOGS/maintenance.log"
+else
+  echo "Maintenance périodique indisponible : API ou maintenance.py absente."
+fi
+
+# 7. Service de contrôle optionnel: activé seulement si le chemin est explicitement configuré.
 CONTROL_SCRIPT="${ORION_CONTROL_SCRIPT:-}"
 CONTROL_HEALTH="${ORION_CONTROL_HEALTH_URL:-}"
 if [ -n "$CONTROL_SCRIPT" ]; then
@@ -176,7 +185,7 @@ if [ -n "$CONTROL_SCRIPT" ]; then
   fi
 fi
 
-# 6. Contrôle final sans masquer les échecs.
+# 8. Contrôle final sans masquer les échecs.
 echo
 echo "========== ÉTAT ORION =========="
 wait_http "$API_HEALTH" "API" 20 || echo "API à diagnostiquer: $LOGS/api.log"
