@@ -59,6 +59,8 @@ class OrionDocumentEngine(context: Context) {
         val target = uniqueFile(safeName)
         val temp = File(originals, target.name + ".importing")
         var committed = false
+        var previousDocs: List<Document>? = null
+        var previousPassages: List<JSONObject>? = null
         try {
             input.use { source ->
                 temp.outputStream().buffered().use { sink ->
@@ -84,8 +86,10 @@ class OrionDocumentEngine(context: Context) {
                 System.currentTimeMillis(), chunks.isNotEmpty()
             )
 
-            val docs = documentsUnsafe().filterNot { it.path == item.path } + item
-            val passageRows = readPassages().filterNot { it.optString("path") == item.path }
+            previousDocs = documentsUnsafe()
+            previousPassages = readPassages()
+            val docs = previousDocs.filterNot { it.path == item.path } + item
+            val passageRows = previousPassages.filterNot { it.optString("path") == item.path }.toMutableList()
             chunks.forEachIndexed { i, chunk ->
                 passageRows.add(
                     JSONObject().put("name", item.name).put("path", item.path)
@@ -98,6 +102,9 @@ class OrionDocumentEngine(context: Context) {
             writeIndex(docs.takeLast(MAX_DOCUMENTS))
             item
         } catch (_: Exception) {
+            // Restore both indexes if the second atomic write fails.
+            previousPassages?.let { rows -> runCatching { writePassages(rows) } }
+            previousDocs?.let { rows -> runCatching { writeIndex(rows) } }
             if (committed) target.delete()
             null
         } finally {
