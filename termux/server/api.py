@@ -48,6 +48,11 @@ from modules.documents.registre_documents import (  # noqa: E402
     rechercher_passages as search_documents,
     statistiques as document_statistics,
 )
+from modules.documents.gestionnaire import (  # noqa: E402
+    importer as import_document,
+    afficher_documents as list_documents,
+    supprimer as delete_document,
+)
 
 HOST = os.environ.get("ORION_HOST", "127.0.0.1")
 PORT = int(os.environ.get("ORION_PORT", "8002"))
@@ -147,6 +152,14 @@ class OrionHandler(BaseHTTPRequestHandler):
                 self._memory_list(payload)
             elif self.path == "/memory/delete":
                 self._memory_delete(payload)
+            elif self.path == "/documents/import":
+                self._document_import(payload)
+            elif self.path == "/documents/search":
+                self._document_search(payload)
+            elif self.path == "/documents/list":
+                self._document_list(payload)
+            elif self.path == "/documents/delete":
+                self._document_delete(payload)
             elif self.path == "/tasks/plan":
                 self._task_plan(payload)
             elif self.path == "/tasks/list":
@@ -251,6 +264,68 @@ class OrionHandler(BaseHTTPRequestHandler):
             self._send(404, {"error": "Souvenir introuvable."})
             return
         self._send(200, {"status": "deleted"})
+
+    @staticmethod
+    def _allowed_document_path(raw_path: str) -> Path:
+        if not isinstance(raw_path, str) or not raw_path.strip() or len(raw_path) > 1024:
+            raise ValueError("Chemin de document invalide.")
+        candidate = Path(raw_path).expanduser().resolve()
+        if not candidate.is_file():
+            raise FileNotFoundError("Fichier introuvable.")
+        roots = [Path.home().resolve()]
+        shared = Path.home() / "storage" / "shared"
+        if shared.exists():
+            roots.append(shared.resolve())
+        for root in roots:
+            try:
+                candidate.relative_to(root)
+                return candidate
+            except ValueError:
+                continue
+        raise PermissionError("Le fichier doit se trouver dans HOME Termux ou le stockage partagé autorisé.")
+
+    def _document_import(self, body: dict) -> None:
+        if not self._token_payload():
+            self._send(401, {"error": "Session invalide ou expirée."})
+            return
+        try:
+            path = self._allowed_document_path(body.get("path"))
+        except FileNotFoundError as exc:
+            self._send(404, {"error": str(exc)})
+            return
+        except PermissionError as exc:
+            self._send(403, {"error": str(exc)})
+            return
+        except ValueError as exc:
+            self._send(400, {"error": str(exc)})
+            return
+        result = import_document(str(path))
+        self._send(200 if result.get("succes") else 400, result)
+
+    def _document_search(self, body: dict) -> None:
+        if not self._token_payload():
+            self._send(401, {"error": "Session invalide ou expirée."})
+            return
+        query = body.get("query", "")
+        if not isinstance(query, str) or len(query) > 1000:
+            self._send(400, {"error": "Requête documentaire invalide."})
+            return
+        self._send(200, {"results": search_documents(query, body.get("limit", 10))})
+
+    def _document_list(self, body: dict) -> None:
+        if not self._token_payload():
+            self._send(401, {"error": "Session invalide ou expirée."})
+            return
+        self._send(200, {"documents": list_documents()})
+
+    def _document_delete(self, body: dict) -> None:
+        if not self._token_payload():
+            self._send(401, {"error": "Session invalide ou expirée."})
+            return
+        if not delete_document(body.get("id")):
+            self._send(404, {"error": "Document introuvable."})
+            return
+        self._send(200, {"status": "deleted", "message": "Copie ORION et index supprimés ; le fichier source original est conservé."})
 
     def _task_plan(self, body: dict) -> None:
         if not self._token_payload():
