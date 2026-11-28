@@ -5,10 +5,11 @@ import unicodedata
 from pathlib import Path
 from datetime import datetime, timezone
 from contextlib import contextmanager
+from modules.paths import DOCUMENTS_DIR
 
 
 BASE = Path(__file__).resolve().parents[2]
-DOSSIER = BASE / "data" / "documents" / "index"
+DOSSIER = DOCUMENTS_DIR / "index"
 DATABASE = DOSSIER / "orion_documents.db"
 
 DOSSIER.mkdir(parents=True, exist_ok=True)
