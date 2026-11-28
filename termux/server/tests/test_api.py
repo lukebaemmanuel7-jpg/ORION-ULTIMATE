@@ -51,7 +51,18 @@ class ApiContractTests(unittest.TestCase):
                 api_thread.start()
                 try:
                     with patch.object(api, "UPSTREAM",
-                                      f"http://127.0.0.1:{upstream.server_port}/v1/chat/completions"):
+                                      f"http://127.0.0.1:{upstream.server_port}/v1/chat/completions"), \
+                         patch.object(api, "search_memories", return_value=[{
+                             "score": 12, "title": "Souvenir test",
+                             "content": "mémoire locale de test",
+                         }]), \
+                         patch.object(api, "search_documents", return_value=[{
+                             "score": 16, "nom": "cours.txt", "numero": 1,
+                             "contenu": "document local de test",
+                         }]), \
+                         patch.object(api, "save_memory", return_value={
+                             "status": "success", "id": 42, "updated": False,
+                         }):
                         connection = http.client.HTTPConnection("127.0.0.1", api_server.server_port, timeout=5)
 
                         login_body = json.dumps({
@@ -75,6 +86,32 @@ class ApiContractTests(unittest.TestCase):
                         self.assertEqual(response.status, 200)
                         self.assertEqual(answer["reply"], "Réponse locale de test.")
                         self.assertEqual(len(FakeLlmHandler.last_payload["messages"]), 2)
+                        system_context = FakeLlmHandler.last_payload["messages"][0]["content"]
+                        self.assertIn("mémoire locale de test", system_context)
+                        self.assertIn("document local de test", system_context)
+
+                        connection.request("POST", "/memory/save", json.dumps({
+                            "content": "Retenir cette information de test.",
+                            "title": "Test mémoire",
+                        }), {
+                            "Content-Type": "application/json",
+                            "Authorization": "Bearer " + token,
+                        })
+                        response = connection.getresponse()
+                        saved = json.loads(response.read().decode("utf-8"))
+                        self.assertEqual(response.status, 200)
+                        self.assertEqual(saved["id"], 42)
+
+                        connection.request("POST", "/memory/search", json.dumps({
+                            "query": "test", "limit": 3,
+                        }), {
+                            "Content-Type": "application/json",
+                            "Authorization": "Bearer " + token,
+                        })
+                        response = connection.getresponse()
+                        searched = json.loads(response.read().decode("utf-8"))
+                        self.assertEqual(response.status, 200)
+                        self.assertEqual(searched["results"][0]["title"], "Souvenir test")
 
                         connection.request("POST", "/chat", json.dumps({"message": "Et ensuite ?"}), {
                             "Content-Type": "application/json",
