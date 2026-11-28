@@ -5,6 +5,7 @@ import shutil
 from pathlib import Path
 
 from modules.documents.extracteurs import extraire
+from modules.paths import DOCUMENTS_DIR
 from modules.documents.registre_documents import (
     enregistrer_document,
     enregistrer_passages,
@@ -12,7 +13,7 @@ from modules.documents.registre_documents import (
 )
 
 BASE = Path(__file__).resolve().parents[2]
-DOSSIER_ORIGINAUX = BASE / "data" / "documents" / "originaux"
+DOSSIER_ORIGINAUX = DOCUMENTS_DIR / "originaux"
 
 TAILLE_PASSAGE = 1200
 CHEVAUCHEMENT = 150
