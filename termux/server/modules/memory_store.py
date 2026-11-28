@@ -78,6 +78,24 @@ def _db():
         db.close()
 
 
+def _decrypt_row_fields(row, fields: tuple[str, ...]) -> dict | None:
+    """Déchiffre une ligne isolément ; une ligne altérée ne bloque pas toute la mémoire."""
+    decryptors = {
+        "title": AD_TITLE,
+        "content": AD_CONTENT,
+        "category": AD_CATEGORY,
+        "source": AD_SOURCE,
+    }
+    values = {}
+    try:
+        for field in fields:
+            values[field] = decrypt_text(row[field], decryptors[field])
+    except Exception:
+        # Ne jamais journaliser le contenu ni le ciphertext d'un souvenir.
+        return None
+    return values
+
+
 def memoriser(contenu: str, titre: str = "", categorie: str = "general",
               source: str = "conversation") -> dict:
     if not isinstance(contenu, str):
@@ -139,8 +157,11 @@ def rechercher(question: str, limite: int = 5) -> list[dict]:
 
     matches = []
     for row in rows:
-        title = decrypt_text(row["title"], AD_TITLE)
-        content = decrypt_text(row["content"], AD_CONTENT)
+        decoded = _decrypt_row_fields(row, ("title", "content", "category", "source"))
+        if decoded is None:
+            continue
+        title = decoded["title"]
+        content = decoded["content"]
         searchable = _normalize(title + " " + content)
         counts = [
             len(re.findall(r"\b" + re.escape(term) + r"\b", searchable))
@@ -150,10 +171,7 @@ def rechercher(question: str, limite: int = 5) -> list[dict]:
         score = coverage * 10 + sum(counts)
         if score:
             item = dict(row)
-            item["title"] = title
-            item["content"] = content
-            item["category"] = decrypt_text(row["category"], AD_CATEGORY)
-            item["source"] = decrypt_text(row["source"], AD_SOURCE)
+            item.update(decoded)
             item["score"] = score
             item["coverage"] = coverage
             matches.append(item)
@@ -174,10 +192,11 @@ def lister(limite: int = 50) -> list[dict]:
         ).fetchall()
     result = []
     for row in rows:
+        decoded = _decrypt_row_fields(row, ("title", "category", "source"))
+        if decoded is None:
+            continue
         item = dict(row)
-        item["title"] = decrypt_text(row["title"], AD_TITLE)
-        item["category"] = decrypt_text(row["category"], AD_CATEGORY)
-        item["source"] = decrypt_text(row["source"], AD_SOURCE)
+        item.update(decoded)
         result.append(item)
     return result
 
