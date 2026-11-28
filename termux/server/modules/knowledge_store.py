@@ -32,7 +32,8 @@ def _normalize(value: str) -> str:
 
 def _fingerprint(source_url: str, title: str) -> str:
     key = hmac.new(_data_key(), b"orion-knowledge-fingerprint-v1", hashlib.sha256).digest()
-    identity = (source_url.strip().lower() or _normalize(title)).encode("utf-8")
+    source = source_url.strip()
+    identity = (source.lower() if source.startswith(("http://", "https://")) else _normalize(title)).encode("utf-8")
     return hmac.new(key, identity, hashlib.sha256).hexdigest()
 
 
@@ -79,14 +80,16 @@ def enregistrer(title: str, content: str, source_url: str) -> dict:
         return {"status": "error", "error": "Le contenu doit contenir entre 5 et 20000 caractères."}
     if not isinstance(source_url, str) or len(source_url) > 2048:
         return {"status": "error", "error": "Source invalide."}
-    try:
-        parsed = urlsplit(source_url.strip())
-        valid_port = parsed.port is None or 1 <= parsed.port <= 65535
-    except ValueError:
-        return {"status": "error", "error": "La source doit être une URL HTTP ou HTTPS valide."}
-    if (parsed.scheme not in {"http", "https"} or not parsed.hostname
-            or parsed.username or parsed.password or not valid_port):
-        return {"status": "error", "error": "La source doit être une URL HTTP ou HTTPS valide."}
+    source_url = source_url.strip() or "local:unknown"
+    if not source_url.startswith("local:"):
+        try:
+            parsed = urlsplit(source_url)
+            valid_port = parsed.port is None or 1 <= parsed.port <= 65535
+        except ValueError:
+            return {"status": "error", "error": "La source doit être une URL HTTP ou HTTPS valide."}
+        if (parsed.scheme not in {"http", "https"} or not parsed.hostname
+                or parsed.username or parsed.password or not valid_port):
+            return {"status": "error", "error": "La source doit être une URL HTTP ou HTTPS valide."}
     title = title.strip()
     content = content.strip()
     source_url = source_url.strip()
@@ -111,6 +114,57 @@ def enregistrer(title: str, content: str, source_url: str) -> dict:
             (fingerprint, *encrypted, now, now),
         )
         return {"status": "success", "id": cursor.lastrowid, "updated": False}
+
+
+def fusionner(title: str, content: str, source_url: str = "local:android-sync") -> dict:
+    """Importe une référence sans écraser une référence Termux déjà présente."""
+    if not isinstance(title, str) or not 1 <= len(title.strip()) <= 160:
+        return {"status": "error", "error": "Titre de connaissance invalide."}
+    if not isinstance(content, str) or not 5 <= len(content.strip()) <= MAX_CONTENT:
+        return {"status": "error", "error": "Le contenu doit contenir entre 5 et 20000 caractères."}
+    if not isinstance(source_url, str) or len(source_url) > 2048:
+        return {"status": "error", "error": "Source invalide."}
+    source_url = source_url.strip() or "local:android-sync"
+    if not source_url.startswith("local:"):
+        try:
+            parsed = urlsplit(source_url)
+            valid_port = parsed.port is None or 1 <= parsed.port <= 65535
+        except ValueError:
+            return {"status": "error", "error": "La source doit être une URL HTTP ou HTTPS valide."}
+        if (parsed.scheme not in {"http", "https"} or not parsed.hostname
+                or parsed.username or parsed.password or not valid_port):
+            return {"status": "error", "error": "La source doit être une URL HTTP ou HTTPS valide."}
+    title, content = title.strip(), content.strip()
+    fingerprint = _fingerprint(source_url, title)
+    now = datetime.now(timezone.utc).isoformat()
+    encrypted = (
+        encrypt_text(title, AD_TITLE),
+        encrypt_text(content, AD_CONTENT),
+        encrypt_text(source_url, AD_URL),
+    )
+    with _db() as db:
+        db.execute("BEGIN IMMEDIATE")
+        existing = db.execute("SELECT id FROM knowledge WHERE fingerprint=?", (fingerprint,)).fetchone()
+        if existing:
+            return {"status": "success", "id": existing["id"], "already_present": True}
+        cursor = db.execute(
+            "INSERT INTO knowledge(fingerprint,title,content,source_url,created_at,updated_at) VALUES(?,?,?,?,?,?)",
+            (fingerprint, *encrypted, now, now),
+        )
+        return {"status": "success", "id": cursor.lastrowid, "already_present": False}
+
+
+def exporter(limite: int = 500) -> list[dict]:
+    try:
+        limite = max(1, min(int(limite), 500))
+    except (TypeError, ValueError):
+        limite = 200
+    with _db() as db:
+        rows = db.execute(
+            "SELECT id,title,content,source_url,created_at,updated_at FROM knowledge ORDER BY updated_at DESC LIMIT ?",
+            (limite,),
+        ).fetchall()
+    return [item for row in rows if (item := _decode(row)) is not None]
 
 
 def _decode(row) -> dict | None:
