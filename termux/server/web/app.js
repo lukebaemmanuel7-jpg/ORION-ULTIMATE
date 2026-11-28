@@ -13,7 +13,7 @@ const toast=message=>{$("toast").textContent=message;$("toast").classList.add("s
 const escapeHtml=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
 function auth(){
  $("login").hidden=!!token;$("app").hidden=!token;
- if(token){$("statusText").textContent="Session locale";$("lamp").style.background="#45d483";refreshAll().catch(error=>toast(error.message))}
+ if(token){$("statusText").textContent="Session locale";$("lamp").style.background="#45d483";refreshAll().catch(error=>toast(error.message));loadHistory().catch(error=>toast(error.message))}
  else{$("statusText").textContent="Déconnecté";$("lamp").style.background="#e7a34b"}
 }
 async function login(event){
@@ -22,6 +22,7 @@ async function login(event){
  catch(error){$("loginError").textContent=error.message}
 }
 $("loginForm").addEventListener("submit",login);
+$("clearChat").onclick=async()=>{if(!confirm("Effacer l’historique chiffré de cette conversation ?"))return;try{await api("/chat/clear",{});$("messages").replaceChildren();addMessage("Historique effacé.","assistant");toast("Historique effacé")}catch(error){toast(error.message)}};
 $("logout").onclick=async()=>{try{await api("/auth/logout")}catch{}token="";sessionStorage.removeItem("orion_token");$("messages").replaceChildren();auth()};
 document.querySelectorAll("[data-tab]").forEach(button=>button.onclick=()=>{
  document.querySelectorAll("[data-tab]").forEach(item=>item.classList.toggle("active",item===button));
@@ -30,6 +31,11 @@ document.querySelectorAll("[data-tab]").forEach(button=>button.onclick=()=>{
  if(button.dataset.tab==="docs")loadDocs();
  if(button.dataset.tab==="tasks")loadTasks();
 });
+async function loadHistory(){
+ const result=await api("/chat/history",{});$("messages").replaceChildren();
+ (result.messages||[]).forEach(item=>addMessage(item.content,item.role==="user"?"user":"assistant"));
+ if(!(result.messages||[]).length)addMessage("Bonjour. Je suis ORION. Comment puis-je t'aider ?","assistant");
+}
 function addMessage(message,who){
  const node=document.createElement("div");node.className="bubble "+who;node.textContent=message;
  $("messages").append(node);$("messages").scrollTop=$("messages").scrollHeight;return node;
