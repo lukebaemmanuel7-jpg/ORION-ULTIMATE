@@ -359,16 +359,19 @@ class OrionHandler(BaseHTTPRequestHandler):
                 self._send(400, {"error": "Contenu ou métadonnées mémoire invalides."})
                 return
             validated.append((content, title, category, source))
-        imported = updated = 0
+        processed = inserted = duplicates = 0
         for content, title, category, source in validated:
             result = merge_memory(content, title, category, source)
             if result.get("status") != "success":
                 self._send(400, {"error": result.get("error", "Import mémoire refusé.")})
                 return
-            imported += 1
-            updated += int(bool(result.get("updated")))
-        self._send(200, {"status": "merged", "processed": imported,
-                         "updated": updated, "inserted": imported - updated})
+            processed += 1
+            if result.get("already_present"):
+                duplicates += 1
+            else:
+                inserted += 1
+        self._send(200, {"status": "merged", "processed": processed,
+                         "inserted": inserted, "duplicates": duplicates})
 
 
     def _memory_delete(self, body: dict) -> None:
