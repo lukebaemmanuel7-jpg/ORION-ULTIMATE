@@ -1,34 +1,77 @@
 # ORION — modules serveur Termux
 
-Ce répertoire contient les modules Python optionnels pour le serveur local Termux : index documentaire SQLite, extraction PDF/DOCX/TXT/HTML/CSV, planificateur de tâches et passerelle de sécurité.
+Ce répertoire contient l'API locale, l'index documentaire SQLite, l'extraction PDF/DOCX/TXT/HTML/CSV, le planificateur prudent et la passerelle de sécurité.
 
-## Installation
+## Installation sur Termux
 
-Depuis la racine du dépôt dans Termux :
+Depuis la racine du dépôt :
 
 ```sh
-cd termux/server
-python -m venv .venv
-. .venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
+bash termux/widget/install.sh
 ```
 
-Les bases, originaux importés, clés et journaux restent sous `termux/server/data/` et ne doivent jamais être commités.
+L'installateur prépare Python et les dépendances nécessaires, installe les raccourcis Termux:Widget et crée le dossier privé `$HOME/.orion_runtime/data`.
 
-## Serveur API
+Si le dépôt est dans `Download`, accorde d'abord l'accès au stockage avec `termux-setup-storage`. Le dépôt peut rester dans Download : les données privées ne sont pas enregistrées à côté des sources.
 
-Le lanceur Termux:Widget attend une API locale sur `127.0.0.1:8002`, avec `GET /health`, `POST /auth/login`, `POST /auth/logout` et `POST /chat`. L'API utilise les jetons signés de `security_gateway` et relaie le chat vers llama.cpp sur `127.0.0.1:8080/v1/chat/completions`.
+## Données et migration
 
-Le compte initial n'est créé que si `ORION_ADMIN_PASSWORD` est défini. Aucun mot de passe par défaut n'existe. Le serveur refuse les écoutes non locales.
+Les données actives sont conservées dans :
 
-Le contexte de chat Termux conserve au maximum cinq échanges par utilisateur en mémoire vive et est effacé à la déconnexion ou au redémarrage ; il n'est pas persisté en clair. L'API n'accepte pas de moteur amont distant : l'URL du modèle doit rester sur loopback.
+```
+$HOME/.orion_runtime/data/
+├── security/       # comptes, clés de session et clé AES
+├── task_engine/    # plans et approbations
+└── documents/
+    ├── index/      # index SQLite
+    └── originaux/  # copies originales importées
+```
 
-## Tests
+Les dossiers et fichiers privés sont protégés par les permissions Termux. Les passages documentaires sont chiffrés avec AES-256-GCM avant insertion dans SQLite. À la première ouverture, les passages historiques en clair sont chiffrés ; si une donnée chiffrée ne peut pas être authentifiée, la migration s'arrête sans la remplacer.
+
+Au premier démarrage, si l'ancienne API n'est pas active, `orion-start` lance `migrate_data.py`. Les bases SQLite sont copiées avec l'API de sauvegarde SQLite ; les fichiers originaux et les clés sont copiés sans supprimer l'ancien dossier `termux/server/data`. En cas de conflit, la copie historique est conservée sous un nom `.legacy-*`.
+
+Pour une migration manuelle, arrête d'abord les services :
 
 ```sh
-python -m compileall -q modules api.py
+bash $HOME/.shortcuts/orion-stop
+python "$ORION_ROOT/termux/server/migrate_data.py"
+```
+
+Ne supprime pas l'ancien dossier tant que les documents, comptes, clés et plans n'ont pas été vérifiés.
+
+## Compte et sécurité
+
+Avant le premier démarrage, renseigne dans `$HOME/.config/orion/orion.env` :
+- `ORION_API_USERNAME` : nom du compte local ;
+- `ORION_API_PASSWORD` : mot de passe d'au moins 12 caractères.
+
+Le fichier de configuration est privé (permissions 600). Aucun mot de passe par défaut n'est fourni. L'API écoute uniquement sur `127.0.0.1:8002`, utilise des jetons HMAC signés, limite les tentatives de connexion et relaie le chat uniquement vers le moteur local `127.0.0.1:8080`.
+
+Le contexte conversationnel est limité à cinq échanges par session, conservé en mémoire vive et supprimé à la déconnexion ou au redémarrage. Deux sessions du même compte ne partagent pas leur historique.
+
+## API
+
+- `GET /health`
+- `POST /auth/login` avec `username` et `password`
+- `POST /auth/logout` avec un jeton Bearer
+- `POST /chat` avec `message` et un jeton Bearer
+
+## Tests locaux, sans GitHub Actions
+
+Depuis Termux :
+
+```sh
+cd "$ORION_ROOT/termux/server"
+python -m compileall -q modules api.py migrate_data.py
 python -m unittest discover -s tests -v
 ```
 
-Ces tests vérifient les fonctions unitaires de base ; ils ne remplacent pas un test réel sur le téléphone.
+Ces contrôles peuvent être exécutés directement sur le téléphone sans consommer le quota de compilation GitHub. Ils ne remplacent pas encore un essai complet sur l'Infinix X6725.
+
+## Limites connues
+
+- Le stockage Termux et la mémoire Android ne sont pas encore synchronisés automatiquement.
+- Les clés restent privées sur chaque installation ; une migration vers un autre téléphone doit passer par un export logique puis un rechiffrement.
+- Le planificateur prépare et fait approuver des plans, mais n'exécute aucune action externe.
+- La recherche web et la capture automatique de connaissances ne sont pas encore raccordées à cette API.
