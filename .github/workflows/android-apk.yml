@@ -11,7 +11,7 @@ on:
       - 'gradle.properties'
       - '.github/workflows/android-apk.yml'
   push:
-    branches: [main, orion-2.4-2.6-final, orion-3.1-cosmic-core, orion/consolidated-ultimate-20261127]
+    branches: [main, orion-2.4-2.6-final, orion-3.1-cosmic-core]
     paths:
       - 'android-app/**'
       - 'build.gradle.kts'
