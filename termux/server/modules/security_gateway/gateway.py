@@ -19,6 +19,10 @@ SCRYPT_N, SCRYPT_R, SCRYPT_P = 2**14, 8, 1
 def _db():
     """Yield a short-lived SQLite connection and always close it."""
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(DB_PATH.parent, 0o700)
+    except OSError:
+        pass
     conn = sqlite3.connect(DB_PATH, timeout=10)
     conn.row_factory = sqlite3.Row
     try:
