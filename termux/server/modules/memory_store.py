@@ -97,6 +97,9 @@ def memoriser(contenu: str, titre: str = "", categorie: str = "general",
     encrypted_source = encrypt_text(source, AD_SOURCE)
 
     with _db() as db:
+        # Verrouiller avant la lecture : deux requêtes concurrentes portant
+        # sur le même souvenir ne doivent pas tenter deux INSERT simultanés.
+        db.execute("BEGIN IMMEDIATE")
         existing = db.execute(
             "SELECT id FROM memories WHERE fingerprint=?", (fingerprint,)
         ).fetchone()
