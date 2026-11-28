@@ -63,7 +63,7 @@ def _db():
                 updated_at TEXT NOT NULL
             )
         """)
-        db.execute("CREATE INDEX IF NOT EXISTS idx_memories_created ON memories(created_at)")
+        db.execute("CREATE INDEX IF NOT EXISTS idx_memories_updated ON memories(updated_at)")
         yield db
         db.commit()
     except Exception:
@@ -161,14 +161,13 @@ def lister(limite: int = 50) -> list[dict]:
         limite = 50
     with _db() as db:
         rows = db.execute(
-            "SELECT id,title,content,category,source,created_at,updated_at "
+            "SELECT id,title,category,source,created_at,updated_at "
             "FROM memories ORDER BY updated_at DESC LIMIT ?", (limite,)
         ).fetchall()
     result = []
     for row in rows:
         item = dict(row)
         item["title"] = decrypt_text(row["title"], AD_TITLE)
-        item["content"] = decrypt_text(row["content"], AD_CONTENT)
         item["category"] = decrypt_text(row["category"], AD_CATEGORY)
         item["source"] = decrypt_text(row["source"], AD_SOURCE)
         result.append(item)
