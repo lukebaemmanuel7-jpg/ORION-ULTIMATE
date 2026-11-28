@@ -321,7 +321,10 @@ def rechercher_passages(mot_cle, limite=10):
     if not termes:
         return []
 
-    limite = max(1, min(int(limite), 50))
+    try:
+        limite = max(1, min(int(limite), 50))
+    except (TypeError, ValueError):
+        limite = 10
 
     with connexion() as db:
 
@@ -347,15 +350,13 @@ def rechercher_passages(mot_cle, limite=10):
 
         contenu = normaliser(ligne["contenu"])
 
-        scores = sum(
-            contenu.count(terme)
+        # Match whole words to avoid counting fragments inside unrelated words.
+        occurrences = {
+            terme: len(re.findall(r"\\b" + re.escape(terme) + r"\\b", contenu))
             for terme in termes
-        )
-
-        couverture = sum(
-            1 for terme in termes
-            if terme in contenu
-        )
+        }
+        scores = sum(occurrences.values())
+        couverture = sum(1 for nombre in occurrences.values() if nombre > 0)
 
         if scores == 0:
             continue
