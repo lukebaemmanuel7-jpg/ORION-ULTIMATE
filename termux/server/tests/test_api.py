@@ -166,6 +166,19 @@ class ApiContractTests(unittest.TestCase):
                         response.read()
                         self.assertEqual(response.status, 200)
                         self.assertEqual(len(FakeLlmHandler.last_payload["messages"]), 4)
+
+                        connection.request("POST", "/chat", json.dumps({
+                            "message": "ORION, souviens-toi que le serveur local utilise Termux.",
+                        }), {
+                            "Content-Type": "application/json",
+                            "Authorization": "Bearer " + second_token,
+                        })
+                        response = connection.getresponse()
+                        remembered = json.loads(response.read().decode("utf-8"))
+                        self.assertEqual(response.status, 200)
+                        self.assertTrue(remembered["memory_saved"])
+                        self.assertEqual(remembered["memory_id"], 42)
+                        self.assertIn("Information enregistrée", remembered["reply"])
                         connection.close()
                 finally:
                     api_server.shutdown()
