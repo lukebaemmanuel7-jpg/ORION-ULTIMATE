@@ -6,6 +6,7 @@ Il ne lance jamais d'action externe : toute action à effet de bord doit
 """
 from __future__ import annotations
 import json
+import os
 import re
 import sqlite3
 import uuid
@@ -37,7 +38,15 @@ def _now():
 @contextmanager
 def _db():
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(DB_PATH.parent, 0o700)
+    except OSError:
+        pass
     db = sqlite3.connect(DB_PATH, timeout=15)
+    try:
+        os.chmod(DB_PATH, 0o600)
+    except OSError:
+        pass
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA busy_timeout=15000")
     try:
