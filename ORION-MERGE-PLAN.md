@@ -284,3 +284,12 @@ Les workflows du head sont réglés sur `workflow_dispatch` uniquement. GitHub c
 - `memoriser()` démarre maintenant une transaction SQLite `BEGIN IMMEDIATE` avant de vérifier l'empreinte et d'insérer/mettre à jour le souvenir. Les écritures concurrentes sont ainsi sérialisées au niveau de la base.
 - Ajout d'un test à huit threads synchronisés : les appels doivent tous réussir, retourner le même identifiant et ne laisser qu'une seule ligne en base.
 - Vérification statique uniquement : le test n'a pas été exécuté, car aucun environnement Termux n'est disponible dans cette session. Aucun build ni workflow GitHub n'a été lancé.
+
+
+## 2026-11-28 — Tolérance aux lignes mémoire altérées
+
+- L'audit du stockage mémoire a identifié qu'un seul champ AES-GCM altéré pouvait faire échouer une recherche ou une liste complète, car le déchiffrement était effectué sans isolation par ligne.
+- Ajout d'un déchiffrement défensif par enregistrement : les souvenirs dont l'authentification échoue sont ignorés pour la recherche/liste concernée ; les autres restent consultables. Aucun contenu ni ciphertext n'est écrit dans les journaux.
+- Ajout d'un test qui corrompt volontairement le contenu chiffré d'un souvenir et vérifie qu'une autre mémoire reste retrouvable.
+- La ligne corrompue est conservée dans SQLite pour éviter toute suppression destructive automatique ; elle devra être signalée et réparée/supprimée explicitement dans une future interface d'intégrité.
+- Revue statique uniquement : tests non exécutés, aucune compilation ni workflow GitHub lancé.
