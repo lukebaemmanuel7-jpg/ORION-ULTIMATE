@@ -47,7 +47,7 @@ ORION_LLM_THREADS=""
 ORION_CONTROL_SCRIPT=""
 ORION_CONTROL_HEALTH_URL=""
 ORION_API_USERNAME="admin"
-# Laisse le mot de passe vide: il sera demandé à l'ouverture de ORION-CHAT.
+# Définis un mot de passe fort (12 caractères minimum) avant le premier ORION-START.
 ORION_API_PASSWORD=""
 EOF
   chmod 600 "$CONFIG"
@@ -65,4 +65,4 @@ fi
 echo "Puis ajoute le widget Termux:Widget à l'écran d'accueil."
 echo "Sélectionne ORION-START pour le démarrage complet."
 echo "ORION-STATUS vérifie les services; ORION-STOP les arrête."
-echo "Le mot de passe et les clés ne sont pas copiés dans les raccourcis."
+echo "Configure ORION_API_PASSWORD (12 caractères minimum) dans $CONFIG avant le premier ORION-START."
