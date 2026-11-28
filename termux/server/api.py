@@ -9,6 +9,9 @@ from __future__ import annotations
 
 import json
 import os
+import base64
+import binascii
+import tempfile
 import re
 import sys
 import unicodedata
@@ -53,6 +56,7 @@ from modules.documents.gestionnaire import (  # noqa: E402
     afficher_documents as list_documents,
     supprimer as delete_document,
 )
+from modules.online_services import rechercher_web, traduire_local  # noqa: E402
 
 HOST = os.environ.get("ORION_HOST", "127.0.0.1")
 PORT = int(os.environ.get("ORION_PORT", "8002"))
@@ -61,7 +65,8 @@ UPSTREAM = os.environ.get(
     "http://127.0.0.1:8080/v1/chat/completions",
 )
 MODEL = os.environ.get("ORION_MODEL_NAME", "local-model")
-MAX_BODY = 64 * 1024
+MAX_BODY = 24 * 1024 * 1024
+MAX_UPLOAD = 20 * 1024 * 1024
 MAX_MESSAGE = 4000
 LOGIN_ATTEMPTS: dict[str, tuple[int, float]] = {}
 LOGIN_LOCK = threading.Lock()
@@ -103,12 +108,13 @@ class OrionHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _read_json(self) -> dict:
+        limit = MAX_BODY if self.path == "/documents/upload" else 64 * 1024
         raw_length = self.headers.get("Content-Length", "")
         try:
             length = int(raw_length)
         except (TypeError, ValueError):
             raise ValueError("En-tête Content-Length invalide.")
-        if length < 2 or length > MAX_BODY:
+        if length < 2 or length > limit:
             raise ValueError("Taille de requête invalide.")
         raw = self.rfile.read(length)
         value = json.loads(raw.decode("utf-8"))
@@ -163,6 +169,12 @@ class OrionHandler(BaseHTTPRequestHandler):
                 self._memory_delete(payload)
             elif self.path == "/documents/import":
                 self._document_import(payload)
+            elif self.path == "/documents/upload":
+                self._document_upload(payload)
+            elif self.path == "/web/search":
+                self._web_search(payload)
+            elif self.path == "/translate":
+                self._translate(payload)
             elif self.path == "/documents/search":
                 self._document_search(payload)
             elif self.path == "/documents/list":
@@ -318,6 +330,90 @@ class OrionHandler(BaseHTTPRequestHandler):
             # Le chemin privé de la copie gérée ne fait pas partie du contrat API.
             result = {key: value for key, value in result.items() if key != "chemin"}
         self._send(200 if result.get("succes") else 400, result)
+
+    def _document_upload(self, body: dict) -> None:
+        if not self._token_payload():
+            self._send(401, {"error": "Session invalide ou expirée."})
+            return
+        filename = body.get("filename")
+        encoded = body.get("content_base64")
+        if not isinstance(filename, str) or not isinstance(encoded, str) or len(encoded) > ((MAX_UPLOAD + 2) // 3) * 4 + 8:
+            self._send(400, {"error": "Fichier ou contenu invalide."})
+            return
+        safe_name = Path(filename.replace("\\", "/")).name
+        if not safe_name or len(safe_name) > 180 or not re.fullmatch(r"[A-Za-z0-9À-ÿ _().-]+", safe_name):
+            self._send(400, {"error": "Nom de fichier non autorisé."})
+            return
+        if Path(safe_name).suffix.lower() not in {".pdf", ".docx", ".txt", ".html", ".htm", ".csv"}:
+            self._send(415, {"error": "Format non pris en charge (PDF, DOCX, TXT, HTML, CSV)."})
+            return
+        try:
+            raw = base64.b64decode(encoded, validate=True)
+        except (ValueError, binascii.Error):
+            self._send(400, {"error": "Encodage du fichier invalide."})
+            return
+        if not raw or len(raw) > MAX_UPLOAD:
+            self._send(413, {"error": "Le fichier doit peser au maximum 20 Mo."})
+            return
+        inbox = Path.home() / ".orion_runtime" / "inbox"
+        inbox.mkdir(parents=True, exist_ok=True, mode=0o700)
+        try:
+            inbox.chmod(0o700)
+        except OSError:
+            pass
+        fd, temporary = tempfile.mkstemp(prefix="upload-", suffix=Path(safe_name).suffix.lower(), dir=str(inbox))
+        try:
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(raw)
+                stream.flush()
+                os.fsync(stream.fileno())
+            try:
+                os.chmod(temporary, 0o600)
+            except OSError:
+                pass
+            result = import_document(temporary)
+            if isinstance(result, dict):
+                result = {key: value for key, value in result.items() if key != "chemin"}
+            self._send(200 if result.get("succes") else 400, result)
+        finally:
+            try:
+                os.unlink(temporary)
+            except OSError:
+                pass
+
+    def _web_search(self, body: dict) -> None:
+        if not self._token_payload():
+            self._send(401, {"error": "Session invalide ou expirée."})
+            return
+        query = body.get("query")
+        try:
+            results = rechercher_web(query, body.get("limit", 5))
+        except ValueError as exc:
+            self._send(400, {"error": str(exc)})
+            return
+        except Exception as exc:
+            print("[ORION-API] Recherche Web indisponible: " + type(exc).__name__, flush=True)
+            self._send(502, {"error": "Recherche Web indisponible. Vérifie la connexion Internet."})
+            return
+        self._send(200, {"query": query.strip(), "results": results})
+
+    def _translate(self, body: dict) -> None:
+        if not self._token_payload():
+            self._send(401, {"error": "Session invalide ou expirée."})
+            return
+        text = body.get("text")
+        source = body.get("source", "auto")
+        target = body.get("target", "fr")
+        try:
+            result = traduire_local(text, source, target)
+        except ValueError as exc:
+            self._send(400, {"error": str(exc)})
+            return
+        except Exception as exc:
+            print("[ORION-API] Traduction indisponible: " + type(exc).__name__, flush=True)
+            self._send(503, {"error": "Traduction locale indisponible. Démarre le moteur IA ORION."})
+            return
+        self._send(200, {"translation": result, "source": source, "target": target})
 
     def _document_search(self, body: dict) -> None:
         if not self._token_payload():
