@@ -11,7 +11,28 @@ RUNTIME="$HOME/.orion_runtime"
 pkg install -y python python-cryptography python-lxml curl coreutils findutils termux-tools termux-api
 mkdir -p "$SHORTCUTS" "$TASKS" "$CONFIG_DIR" "$RUNTIME/data" "$RUNTIME/logs" "$RUNTIME/pids"
 python -m venv --system-site-packages "$RUNTIME/venv"
-"$RUNTIME/venv/bin/python" -m pip install --upgrade pip pypdf python-docx beautifulsoup4
+"$RUNTIME/venv/bin/python" -m pip install --upgrade pip
+"$RUNTIME/venv/bin/python" -m pip install \
+  'pypdf>=4.2.0,<6' \
+  'python-docx>=1.1.0,<2' \
+  'beautifulsoup4>=4.12.0,<5'
+"$RUNTIME/venv/bin/python" - <<'PY'
+import sys
+try:
+    import cryptography
+    version = tuple(int(part) for part in cryptography.__version__.split(".")[:2])
+except Exception as exc:
+    print("Dépendance cryptography indisponible:", type(exc).__name__, file=sys.stderr)
+    raise SystemExit(1)
+if not (version >= (42, 0) and version < (47, 0)):
+    print(
+        "Version cryptography incompatible:", cryptography.__version__,
+        "(attendu >=42,<47). Exécute pkg upgrade python-cryptography.",
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
+print("Dépendance cryptography:", cryptography.__version__, "OK")
+PY
 chmod 700 "$CONFIG_DIR" "$RUNTIME" "$RUNTIME/data" "$RUNTIME/venv" "$RUNTIME/logs" "$RUNTIME/pids"
 
 for name in orion-start orion-chat orion-stop orion-status orion-doctor orion-voice; do
