@@ -104,3 +104,11 @@ Le lanceur lit `MemAvailable`, l'architecture et le nombre de CPU. Il réduit le
 ## Vérification avant usage
 
 Lance `orion-doctor`, puis `orion-start`, puis `orion-status`. Vérifie les journaux. Il faut encore exécuter ces tests sur le téléphone réel : aucune compilation, aucun test d'intégration ni aucune validation appareil ne sont déclarés réussis par le simple ajout de ces scripts.
+
+## Interface mobile ORION disponible dans le dépôt
+
+Le dossier `termux/server/web/` contient une interface Web mobile en français : conversation, dictée vocale du navigateur, lecture vocale optionnelle, mémoire, documents et planification des tâches. `web_ui.py` sert ces fichiers sur `127.0.0.1:8788` et relaie les appels `/api/*` vers l'API sur `127.0.0.1:8002` depuis le serveur local. Ce proxy de même origine évite d'activer CORS ou d'exposer l'API sur le réseau.
+
+Le lanceur `orion-start` démarre maintenant cette interface dédiée au lieu de chercher un `index.html` arbitraire. Le navigateur Android s'ouvre sur `ORION_UI_URL` après démarrage si le service répond. La session utilise `sessionStorage`; la déconnexion révoque le jeton côté API.
+
+Limites actuelles : l'import documentaire demande le chemin local du fichier ; la recherche Web et la traduction ne sont pas encore raccordées à cette interface ; la voix dépend des API WebSpeech disponibles dans le navigateur. Le backend ne fournit pas d'historique persistant de conversation et le planificateur n'exécute aucune action externe. Ces limites ne doivent pas être masquées dans la présentation.
