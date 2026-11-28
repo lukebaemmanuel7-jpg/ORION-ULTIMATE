@@ -1,6 +1,6 @@
 """ORION 2.8 security: password hashing, signed sessions and authenticated encryption."""
 from __future__ import annotations
-import base64, hashlib, hmac, json, os, secrets, sqlite3, time
+import base64, hashlib, hmac, json, os, secrets, sqlite3, time, threading
 from pathlib import Path
 from contextlib import contextmanager
 from typing import Optional
@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DATA_DIR = SECURITY_DIR
 DB_PATH = Path(os.environ.get("ORION_AUTH_DB", DATA_DIR / "users.sqlite3"))
 TOKEN_TTL = int(os.environ.get("ORION_TOKEN_TTL", "3600"))
+_KEY_LOCK = threading.Lock()
 SCRYPT_N, SCRYPT_R, SCRYPT_P = 2**14, 8, 1
 
 
@@ -122,15 +123,16 @@ def _signing_key() -> bytes:
         key = raw.encode("utf-8")
         if len(key) < 32: raise RuntimeError("ORION_TOKEN_SECRET doit contenir au moins 32 octets.")
         return key
-    _ensure_private_data_dir()
-    path = DATA_DIR / "token_secret.key"
-    _create_key_file(path, secrets.token_bytes(48))
-    try: os.chmod(path, 0o600)
-    except OSError: pass
-    key = path.read_bytes()
-    if len(key) < 32:
-        raise RuntimeError("Clé de signature locale invalide.")
-    return key
+    with _KEY_LOCK:
+        _ensure_private_data_dir()
+        path = DATA_DIR / "token_secret.key"
+        _create_key_file(path, secrets.token_bytes(48))
+        try: os.chmod(path, 0o600)
+        except OSError: pass
+        key = path.read_bytes()
+        if len(key) < 32:
+            raise RuntimeError("Clé de signature locale invalide.")
+        return key
 
 
 def issue_token(username: str, ttl: int = TOKEN_TTL) -> str:
@@ -171,14 +173,15 @@ def _data_key() -> bytes:
         except Exception as exc: raise RuntimeError("ORION_DATA_KEY invalide (base64url attendu).") from exc
         if len(key) != 32: raise RuntimeError("ORION_DATA_KEY doit décoder exactement 32 octets.")
         return key
-    _ensure_private_data_dir()
-    path = DATA_DIR / "data_encryption.key"
-    _create_key_file(path, AESGCM.generate_key(bit_length=256))
-    try: os.chmod(path, 0o600)
-    except OSError: pass
-    key = path.read_bytes()
-    if len(key) != 32: raise RuntimeError("Clé de chiffrement locale invalide.")
-    return key
+    with _KEY_LOCK:
+        _ensure_private_data_dir()
+        path = DATA_DIR / "data_encryption.key"
+        _create_key_file(path, AESGCM.generate_key(bit_length=256))
+        try: os.chmod(path, 0o600)
+        except OSError: pass
+        key = path.read_bytes()
+        if len(key) != 32: raise RuntimeError("Clé de chiffrement locale invalide.")
+        return key
 
 
 def encrypt_text(plaintext: str, associated_data: bytes = b"orion-v2.8") -> str:
