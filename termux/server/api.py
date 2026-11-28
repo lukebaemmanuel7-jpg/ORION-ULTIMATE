@@ -156,6 +156,7 @@ class OrionHandler(BaseHTTPRequestHandler):
                 "authentication": auth.get("authentication"),
                 "task_engine": task_health().get("status"),
                 "memory": memory_health().get("status"),
+                "knowledge": knowledge_health().get("count", 0),
                 "documents": document_statistics().get("documents", 0),
             })
         except Exception:
