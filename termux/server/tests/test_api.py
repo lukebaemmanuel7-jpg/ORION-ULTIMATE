@@ -13,9 +13,11 @@ from modules.security_gateway import gateway
 
 
 class FakeLlmHandler(BaseHTTPRequestHandler):
+    last_payload = {}
+
     def do_POST(self):
         length = int(self.headers.get("Content-Length", "0"))
-        self.rfile.read(length)
+        FakeLlmHandler.last_payload = json.loads(self.rfile.read(length).decode("utf-8"))
         body = json.dumps({
             "choices": [{"message": {"content": "Réponse locale de test."}}]
         }).encode("utf-8")
@@ -72,6 +74,16 @@ class ApiContractTests(unittest.TestCase):
                         answer = json.loads(response.read().decode("utf-8"))
                         self.assertEqual(response.status, 200)
                         self.assertEqual(answer["reply"], "Réponse locale de test.")
+                        self.assertEqual(len(FakeLlmHandler.last_payload["messages"]), 2)
+
+                        connection.request("POST", "/chat", json.dumps({"message": "Et ensuite ?"}), {
+                            "Content-Type": "application/json",
+                            "Authorization": "Bearer " + token,
+                        })
+                        response = connection.getresponse()
+                        response.read()
+                        self.assertEqual(response.status, 200)
+                        self.assertEqual(len(FakeLlmHandler.last_payload["messages"]), 4)
 
                         connection.request("POST", "/auth/logout", "{}", {
                             "Content-Type": "application/json",
