@@ -12,41 +12,56 @@ import os
 class _DuckParser(HTMLParser):
     def __init__(self):
         super().__init__()
-        self.items=[]
-        self.current=None
-        self.capture=None
-        self.buffer=[]
-    def handle_starttag(self, tag, attrs):
-        attrs=dict(attrs)
-        classes=set((attrs.get("class") or "").split())
-        if tag=="a" and "result__a" in classes:
-            href=attrs.get("href","")
-            parsed=urlparse(href)
-            if "duckduckgo.com" in (parsed.hostname or ""):
-                href=parse_qs(parsed.query).get("uddg",[href])[0]
-            self.current={"title":"","url":href,"snippet":""}
-            self.capture="title"
-            self.buffer=[]
-        elif self.current and ("result__snippet" in classes or "result-snippet" in classes):
-            self.capture="snippet"
-            self.buffer=[]
-    def handle_data(self, data):
-        if self.current and self.capture:
-            self.buffer.append(data)
-    def handle_endtag(self, tag):
-        if self.current and tag=="a" and self.capture=="title":
-            self.current["title"]=" ".join("".join(self.buffer).split())
-            self.capture=None
-        if self.current and self.capture=="snippet" and tag in {"a","td","div"}:
-            snippet=" ".join("".join(self.buffer).split())
-            if snippet:
-                self.current["snippet"]=snippet
-            self.capture=None
+        self.items = []
+        self.current = None
+        self.capture = None
+        self.buffer = []
+
+    def _flush(self):
         if self.current and self.current["title"] and self.current["url"]:
             if self.current not in self.items:
                 self.items.append(self.current)
-            self.current=None
-            self.capture=None
+        self.current = None
+        self.capture = None
+        self.buffer = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        classes = set((attrs.get("class") or "").split())
+        if tag == "a" and "result__a" in classes:
+            self._flush()
+            href = attrs.get("href", "")
+            parsed = urlparse(href)
+            if "duckduckgo.com" in (parsed.hostname or ""):
+                href = parse_qs(parsed.query).get("uddg", [href])[0]
+            self.current = {"title": "", "url": href, "snippet": ""}
+            self.capture = "title"
+            self.buffer = []
+        elif self.current and ("result__snippet" in classes or "result-snippet" in classes):
+            self.capture = "snippet"
+            self.buffer = []
+
+    def handle_data(self, data):
+        if self.current and self.capture:
+            self.buffer.append(data)
+
+    def handle_endtag(self, tag):
+        if not self.current:
+            return
+        if tag == "a" and self.capture == "title":
+            self.current["title"] = " ".join("".join(self.buffer).split())
+            self.capture = None
+            self.buffer = []
+        elif self.capture == "snippet" and tag in {"a", "td", "div"}:
+            snippet = " ".join("".join(self.buffer).split())
+            if snippet:
+                self.current["snippet"] = snippet
+            self.capture = None
+            self.buffer = []
+
+    def close(self):
+        super().close()
+        self._flush()
 
 def rechercher_web(query: str, limit: int=5) -> list[dict]:
     if not isinstance(query,str) or not 2 <= len(query.strip()) <= 300:
