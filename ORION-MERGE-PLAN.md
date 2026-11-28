@@ -244,3 +244,11 @@ Les workflows du head sont réglés sur `workflow_dispatch` uniquement. GitHub c
 - Correction défensive : si les deux index divergent et que `CHAT_EXPIRY` est vide, l'API choisit une session existante dans `CHAT_HISTORY` au lieu de lever `ValueError` et de renvoyer une erreur 503.
 - Le verrou commun `CHAT_LOCK` protège toujours le nettoyage et l'éviction.
 - Revue statique uniquement : le test API existant couvre l'isolation et la déconnexion des sessions, mais le cas artificiel de divergence n'a pas encore de test dédié. Aucun test n'a été exécuté.
+
+
+## 2026-11-28 — Tests ciblés de l'éviction des sessions
+
+- L'éviction sélectionne désormais une session présente dans l'historique, en ignorant les entrées d'expiration orphelines.
+- Si l'index d'expiration est vide ou incohérent, une session de l'historique peut tout de même être évincée sans exception.
+- Ajout de trois tests unitaires : index d'expiration avec entrée orpheline, index vide et historique vide.
+- Ces tests sont ajoutés à la suite découverte par `unittest`. Ils n'ont pas encore été exécutés sur Termux ; aucune validation d'exécution n'est revendiquée.
