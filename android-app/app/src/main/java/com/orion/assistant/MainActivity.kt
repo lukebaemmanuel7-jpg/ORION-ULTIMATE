@@ -918,6 +918,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         Toast.makeText(this, "Synchronisation ORION en cours…", Toast.LENGTH_SHORT).show()
                         io.execute {
                             try {
+                                val configuredBase = prefs.getString("api_base", "http://127.0.0.1:8002").orEmpty()
+                                val endpoint = java.net.URI(configuredBase)
+                                require(endpoint.scheme == "http" && endpoint.host in setOf("127.0.0.1", "localhost", "::1")) {
+                                    "Pour protéger tes souvenirs, la synchronisation est limitée au serveur Termux local (127.0.0.1)."
+                                }
                                 val local = JSONArray(orionRuntime.exportPersonalMemorySnapshot())
                                 val outbound = JSONArray()
                                 for (index in 0 until local.length()) {
