@@ -95,10 +95,9 @@ class OrionHandler(BaseHTTPRequestHandler):
             auth = security_health()
             self._send(200, {
                 "service": "ORION",
-                "status": "ready",
+                "status": "ready" if auth.get("authentication") == "ready" else "setup_required",
                 "authentication": auth.get("authentication"),
                 "task_engine": task_health().get("status"),
-                "chat_upstream": UPSTREAM,
             })
         except Exception:
             self._send(503, {"service": "ORION", "status": "degraded"})
@@ -161,7 +160,7 @@ class OrionHandler(BaseHTTPRequestHandler):
         try:
             revoke_token(token)
             with CHAT_LOCK:
-                CHAT_HISTORY.pop(str(token.get("sub", "")), None)
+                CHAT_HISTORY.pop(str(token.get("jti", "")), None)
             self._send(200, {"status": "logged_out"})
         except Exception:
             self._send(503, {"error": "Déconnexion impossible."})
@@ -180,9 +179,14 @@ class OrionHandler(BaseHTTPRequestHandler):
             self._send(400, {"error": "Message vide ou trop long."})
             return
 
-        username = str(token.get("sub", ""))
+        # Isoler le contexte par session : deux appareils connectés au même
+        # compte ne partagent pas leurs conversations.
+        session_id = str(token.get("jti", ""))
+        if not session_id:
+            self._send(401, {"error": "Session invalide."})
+            return
         with CHAT_LOCK:
-            previous = list(CHAT_HISTORY.get(username, []))[-MAX_HISTORY_MESSAGES:]
+            previous = list(CHAT_HISTORY.get(session_id, []))[-MAX_HISTORY_MESSAGES:]
         messages = [
             {"role": "system", "content": "Tu es ORION, assistant francophone précis. Réponds en français, distingue les faits des incertitudes et n'invente pas."},
             *previous,
@@ -215,12 +219,12 @@ class OrionHandler(BaseHTTPRequestHandler):
                 return
             answer = content.strip()
             with CHAT_LOCK:
-                history = CHAT_HISTORY.setdefault(username, [])
+                history = CHAT_HISTORY.setdefault(session_id, [])
                 history.extend([
                     {"role": "user", "content": message[:1200]},
                     {"role": "assistant", "content": answer[:1200]},
                 ])
-                CHAT_HISTORY[username] = history[-MAX_HISTORY_MESSAGES:]
+                CHAT_HISTORY[session_id] = history[-MAX_HISTORY_MESSAGES:]
             self._send(200, {"reply": answer, "model": MODEL})
         except (HTTPError, URLError, TimeoutError, OSError, ValueError, KeyError, IndexError):
             self._send(503, {
