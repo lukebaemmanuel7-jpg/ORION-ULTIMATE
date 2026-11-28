@@ -22,7 +22,7 @@ async function login(event){
  catch(error){$("loginError").textContent=error.message}
 }
 $("loginForm").addEventListener("submit",login);
-$("clearChat").onclick=async()=>{if(!confirm("Effacer l’historique chiffré de cette conversation ?"))return;try{await api("/chat/clear",{});$("messages").replaceChildren();addMessage("Historique effacé.","assistant");toast("Historique effacé")}catch(error){toast(error.message)}};
+$("clearChat").onclick=async()=>{if(!confirm("Effacer tout l’historique chiffré de ce compte ORION ?"))return;try{await api("/chat/clear",{});$("messages").replaceChildren();addMessage("Historique effacé.","assistant");toast("Historique effacé")}catch(error){toast(error.message)}};
 $("logout").onclick=async()=>{try{await api("/auth/logout")}catch{}token="";sessionStorage.removeItem("orion_token");$("messages").replaceChildren();auth()};
 document.querySelectorAll("[data-tab]").forEach(button=>button.onclick=()=>{
  document.querySelectorAll("[data-tab]").forEach(item=>item.classList.toggle("active",item===button));
