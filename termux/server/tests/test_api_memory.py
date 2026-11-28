@@ -86,3 +86,52 @@ class MemoryApiValidationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MemorySyncApiTests(unittest.TestCase):
+    class FakeHandler:
+        def __init__(self):
+            self.response = None
+
+        def _token_payload(self):
+            return {"sub": "test"}
+
+        def _send(self, status, payload):
+            self.response = (status, payload)
+
+    def test_export_requires_authentication(self):
+        from unittest.mock import patch
+        import api
+        handler = self.FakeHandler()
+        handler._token_payload = lambda: None
+        with patch.object(api, "export_memories") as export:
+            OrionHandler._memory_export(handler, {"limit": 50})
+        self.assertEqual(handler.response[0], 401)
+        export.assert_not_called()
+
+    def test_import_rejects_large_batch_before_writing(self):
+        from unittest.mock import patch
+        import api
+        handler = self.FakeHandler()
+        items = [{"content": "Souvenir suffisamment long."} for _ in range(9)]
+        with patch.object(api, "save_memory") as save:
+            OrionHandler._memory_import(handler, {"memories": items})
+        self.assertEqual(handler.response[0], 400)
+        save.assert_not_called()
+
+    def test_import_merges_valid_personal_memory_batch(self):
+        from unittest.mock import patch
+        import api
+        handler = self.FakeHandler()
+        with patch.object(api, "save_memory", side_effect=[
+            {"status": "success", "updated": False},
+            {"status": "success", "updated": True},
+        ]) as save:
+            OrionHandler._memory_import(handler, {"memories": [
+                {"content": "Souvenir numéro un.", "title": "Un", "category": "personal_profile", "source": "android-sync"},
+                {"content": "Souvenir numéro deux.", "title": "Deux", "category": "projet", "source": "android-sync"},
+            ]})
+        self.assertEqual(handler.response[0], 200)
+        self.assertEqual(handler.response[1]["inserted"], 1)
+        self.assertEqual(handler.response[1]["updated"], 1)
+        self.assertEqual(save.call_count, 2)
