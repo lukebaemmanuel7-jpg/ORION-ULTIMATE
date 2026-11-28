@@ -70,6 +70,7 @@ from modules.knowledge_store import (  # noqa: E402
     supprimer as delete_knowledge,
 )
 from modules.legacy_intentions import comprendre as comprendre_intention  # noqa: E402
+from modules.conversation_context import contextualiser_suivi  # noqa: E402
 from modules.conversation_store import (  # noqa: E402
     enregistrer as save_conversation,
     historique as load_conversation,
@@ -787,6 +788,10 @@ class OrionHandler(BaseHTTPRequestHandler):
                     CHAT_HISTORY[session_id] = previous[-MAX_HISTORY_MESSAGES:]
             except Exception as exc:
                 print("[ORION-API] Chargement historique ignoré: " + type(exc).__name__, flush=True)
+
+        # Héritage ORION 3.0 : comprendre les suivis courts ("exemples",
+        # "continue", "avantages") sans perdre le sujet de la question précédente.
+        model_message = contextualiser_suivi(message, previous)
         memory_saved = False
         memory_result = None
         explicit_memory = self._explicit_memory_content(message)
@@ -881,7 +886,7 @@ class OrionHandler(BaseHTTPRequestHandler):
         messages = [
             {"role": "system", "content": system_prompt},
             *previous,
-            {"role": "user", "content": message},
+            {"role": "user", "content": model_message},
         ]
         request_body = _json_bytes({
             "model": MODEL,
