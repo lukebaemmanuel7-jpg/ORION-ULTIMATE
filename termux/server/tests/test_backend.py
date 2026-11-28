@@ -218,8 +218,21 @@ class DocumentTests(unittest.TestCase):
                         )
                     )
                     db.commit()
+                # Le premier accès après migration peut être une écriture :
+                # elle doit ouvrir sa transaction sans collision avec celle
+                # utilisée pour migrer les empreintes historiques.
+                inserted = memory_store.memoriser(
+                    "Nouveau souvenir après migration ORION.",
+                    "Souvenir récent",
+                    "test",
+                    "unittest",
+                )
+                self.assertEqual(inserted["status"], "success")
                 listed = memory_store.lister()
-                self.assertEqual(listed[0]["title"], "Souvenir historique")
+                self.assertEqual(
+                    {item["title"] for item in listed},
+                    {"Souvenir historique", "Souvenir récent"},
+                )
                 with sqlite3.connect(database) as db:
                     fingerprint, version = db.execute(
                         "SELECT fingerprint,fingerprint_version FROM memories"
