@@ -178,6 +178,55 @@ class DocumentTests(unittest.TestCase):
                 self.assertTrue(memory_store.supprimer(first["id"]))
                 self.assertEqual(memory_store.lister(), [])
 
+    def test_legacy_plaintext_hash_fingerprint_migrates_to_keyed_hmac(self):
+        with tempfile.TemporaryDirectory() as directory:
+            memory_dir = Path(directory)
+            database = memory_dir / "memory.sqlite3"
+            key = base64.urlsafe_b64encode(bytes(range(32))).decode("ascii").rstrip("=")
+            content = "Souvenir historique ORION à protéger."
+            old_fingerprint = __import__("hashlib").sha256(
+                memory_store._normalize(content).encode("utf-8")
+            ).hexdigest()
+            with patch.object(memory_store, "MEMORY_DIR", memory_dir), \
+                 patch.object(memory_store, "DB_PATH", database), \
+                 patch.dict(os.environ, {"ORION_DATA_KEY": key}):
+                with sqlite3.connect(database) as db:
+                    db.execute("""
+                        CREATE TABLE memories (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT,
+                            fingerprint TEXT NOT NULL UNIQUE,
+                            title TEXT NOT NULL,
+                            content TEXT NOT NULL,
+                            category TEXT NOT NULL,
+                            source TEXT NOT NULL,
+                            created_at TEXT NOT NULL,
+                            updated_at TEXT NOT NULL
+                        )
+                    """)
+                    db.execute(
+                        "INSERT INTO memories(fingerprint,title,content,category,source,created_at,updated_at) "
+                        "VALUES(?,?,?,?,?,?,?)",
+                        (
+                            old_fingerprint,
+                            encrypt_text("Souvenir historique", memory_store.AD_TITLE),
+                            encrypt_text(content, memory_store.AD_CONTENT),
+                            encrypt_text("projet", memory_store.AD_CATEGORY),
+                            encrypt_text("migration", memory_store.AD_SOURCE),
+                            "2026-01-01T00:00:00+00:00",
+                            "2026-01-01T00:00:00+00:00",
+                        )
+                    )
+                    db.commit()
+                listed = memory_store.lister()
+                self.assertEqual(listed[0]["title"], "Souvenir historique")
+                with sqlite3.connect(database) as db:
+                    fingerprint, version = db.execute(
+                        "SELECT fingerprint,fingerprint_version FROM memories"
+                    ).fetchone()
+                self.assertEqual(version, 2)
+                self.assertNotEqual(fingerprint, old_fingerprint)
+                self.assertEqual(fingerprint, memory_store._fingerprint(content))
+
     def test_corrupt_memory_row_does_not_break_search(self):
         with tempfile.TemporaryDirectory() as directory:
             memory_dir = Path(directory)
