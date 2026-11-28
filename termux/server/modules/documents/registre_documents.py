@@ -352,7 +352,7 @@ def rechercher_passages(mot_cle, limite=10):
 
         # Match whole words to avoid counting fragments inside unrelated words.
         occurrences = {
-            terme: len(re.findall(r"\\b" + re.escape(terme) + r"\\b", contenu))
+            terme: len(re.findall(r"\b" + re.escape(terme) + r"\b", contenu))
             for terme in termes
         }
         scores = sum(occurrences.values())
