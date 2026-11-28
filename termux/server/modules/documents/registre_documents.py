@@ -507,15 +507,36 @@ def statistiques():
 
 
 def supprimer_document(document_id):
+    try:
+        document_id = int(document_id)
+    except (TypeError, ValueError):
+        return False
 
     with connexion() as db:
+        row = db.execute(
+            "SELECT chemin FROM documents WHERE id=?",
+            (document_id,)
+        ).fetchone()
+        if not row:
+            return False
+        curseur = db.execute(
+            "DELETE FROM documents WHERE id=?",
+            (document_id,)
+        )
+        deleted = curseur.rowcount > 0
 
-        curseur = db.execute("""
-            DELETE FROM documents
-            WHERE id = ?
-        """, (int(document_id),))
-
-        return curseur.rowcount > 0
+    # Supprimer uniquement la copie privée gérée par ORION, jamais le
+    # fichier source original choisi par l'utilisateur.
+    if deleted:
+        original_root = (DOCUMENTS_DIR / "originaux").resolve()
+        original_path = Path(row["chemin"]).resolve()
+        try:
+            original_path.relative_to(original_root)
+            if original_path.is_file():
+                original_path.unlink()
+        except (ValueError, OSError):
+            pass
+    return deleted
 
 
 # ==================================================
