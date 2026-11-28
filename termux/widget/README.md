@@ -55,11 +55,11 @@ Le raccourci Termux:Widget est le point d'entrée provisoire, mais il ne constit
 
 Critères d'acceptation du raccourci final :
 - un seul toucher depuis l'écran d'accueil démarre ou réutilise les services sans doublons, puis ouvre directement l'interface ORION ;
-- une interface mobile dédiée, avec conversation, historique, mémoire, documents, tâches et paramètres, et non un terminal ;
+- une interface mobile dédiée, avec conversation, historique, mémoire, documents, recherche Web, traduction, tâches et paramètres, et non un terminal ;
 - authentification locale sûre et gestion propre de la session ;
 - voix entrée/sortie via les capacités disponibles sur Android/Termux, avec indication claire si une permission ou l'application compagnon manque ;
 - connexion réelle de chaque écran aux routes API correspondantes ; aucun bouton fictif ;
-- recherche Web et traduction raccordées avant de les annoncer comme disponibles ;
+- recherche Web et traduction raccordées ;
 - fonctionnement hors ligne des capacités locales et indication explicite des fonctions nécessitant Internet ;
 - comportement adapté à la RAM du Infinix X6725, avec chargement du GGUF à la demande et arrêt propre ;
 - critères de parité documentés avec l'APK. Les fonctions Android natives qui ne sont pas accessibles depuis Termux doivent être fournies par Termux:API ou réservées à l'APK, sans prétendre qu'elles sont déjà disponibles.
@@ -107,10 +107,10 @@ Lance `orion-doctor`, puis `orion-start`, puis `orion-status`. Vérifie les jour
 
 ## Interface mobile ORION disponible dans le dépôt
 
-Le dossier `termux/server/web/` contient une interface Web mobile en français : conversation, dictée vocale du navigateur, lecture vocale optionnelle, mémoire, documents et planification des tâches. `web_ui.py` sert ces fichiers sur `127.0.0.1:8788` et relaie les appels `/api/*` vers l'API sur `127.0.0.1:8002` depuis le serveur local. Ce proxy de même origine évite d'activer CORS ou d'exposer l'API sur le réseau.
+Le dossier `termux/server/web/` contient une interface Web mobile en français : conversation avec historique persistant, dictée vocale du navigateur, lecture vocale optionnelle, mémoire, documents avec sélecteur Android, recherche Web, traduction locale et planification des tâches. `web_ui.py` sert ces fichiers sur `127.0.0.1:8788` et relaie les appels `/api/*` vers l'API sur `127.0.0.1:8002` depuis le serveur local. Ce proxy de même origine évite d'activer CORS ou d'exposer l'API sur le réseau.
 
 Le lanceur `orion-start` démarre maintenant cette interface dédiée au lieu de chercher un `index.html` arbitraire. Le navigateur Android s'ouvre sur `ORION_UI_URL` après démarrage si le service répond. La session utilise `sessionStorage`; la déconnexion révoque le jeton côté API.
 
-Limites actuelles : l'import documentaire demande le chemin local du fichier ; la recherche Web et la traduction ne sont pas encore raccordées à cette interface ; la voix dépend des API WebSpeech disponibles dans le navigateur. Le backend ne fournit pas d'historique persistant de conversation et le planificateur n'exécute aucune action externe. Ces limites ne doivent pas être masquées dans la présentation.
+Limites actuelles : la voix dépend des API WebSpeech disponibles dans le navigateur ; la recherche Web nécessite Internet ; la traduction nécessite le moteur GGUF local ; le planificateur n'exécute aucune action externe. La parité avec les fonctions natives de l'APK et la validation sur appareil restent à faire.
 
 - Le démarrage vérifie désormais `ORION_UI_URL/api/health` au lieu de se contenter de tester la page d'accueil : l'interface et son proxy API doivent répondre avant l'ouverture du navigateur.
