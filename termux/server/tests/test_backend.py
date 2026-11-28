@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from modules.documents.extracteurs import extraire
 from modules.documents.importateur import decouper_texte
+from modules.documents import importateur
 from modules.documents.registre_documents import identifier_domaine, connexion
 from modules.documents import registre_documents as registry
 from modules import memory_store
@@ -39,6 +40,18 @@ class DocumentTests(unittest.TestCase):
             path.write_bytes(b"not allowed")
             with self.assertRaises(ValueError):
                 extraire(path)
+
+    def test_import_rejects_excessive_extracted_text(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "large.txt"
+            path.write_text("source", encoding="utf-8")
+            with patch.object(
+                importateur, "extraire",
+                return_value="x" * (importateur.TAILLE_TEXTE_MAX + 1),
+            ):
+                result = importateur.importer_document(path)
+            self.assertFalse(result["succes"])
+            self.assertIn("limite de 5 Mo", result["message"])
 
     def test_registry_connection_is_closed_after_transaction(self):
         connection = None
