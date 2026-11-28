@@ -342,7 +342,7 @@ class OrionHandler(BaseHTTPRequestHandler):
         if not isinstance(items, list) or not 1 <= len(items) <= 8:
             self._send(400, {"error": "Un lot doit contenir entre 1 et 8 souvenirs."})
             return
-        imported = updated = 0
+        validated = []
         for item in items:
             if not isinstance(item, dict):
                 self._send(400, {"error": "Entrée mémoire invalide."})
@@ -357,6 +357,9 @@ class OrionHandler(BaseHTTPRequestHandler):
                     or not isinstance(source, str) or len(source) > 40):
                 self._send(400, {"error": "Contenu ou métadonnées mémoire invalides."})
                 return
+            validated.append((content, title, category, source))
+        imported = updated = 0
+        for content, title, category, source in validated:
             result = save_memory(content, title, category, source)
             if result.get("status") != "success":
                 self._send(400, {"error": result.get("error", "Import mémoire refusé.")})
