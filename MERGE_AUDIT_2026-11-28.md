@@ -18,6 +18,9 @@ Les magasins modernes de mémoire personnelle et de connaissances chiffrent les 
 ## Fonctions héritées et portées
 
 - Reconnaissance française d'intentions exactes et de préfixes : salutations, date, heure, identité, aide, mémoire, historique, documents, recherche Web, connaissances, apprentissage et demandes de mémorisation.
+- Commandes locales authentifiées pour consulter la mémoire, l'historique, le dernier sujet et les connaissances, sans solliciter Qwen pour ces opérations simples.
+- État du moteur local ajouté au diagnostic API `/health` : la vérification cible uniquement l'hôte loopback configuré et n'effectue aucun appel Internet.
+- Instructions Qwen renforcées pour éviter la confusion entre ORION et l'utilisateur, améliorer les définitions/comparaisons et traiter les suivis courts. Température abaissée à 0,4 pour favoriser des réponses plus stables.
 - Extraction des paramètres pour les formulations d'apprentissage.
 - Résolution des suivis courts (« continue », « avantages », « donne des exemples », « pourquoi ») en conservant le sujet précédent.
 - Les salutations courtes ne capturent pas une question réelle qui commence par « Bonjour ORION, ... ».
@@ -42,7 +45,8 @@ Les magasins modernes de mémoire personnelle et de connaissances chiffrent les 
 
 - Archive ZIP : intégrité vérifiée.
 - Tests de référence de l'archive : 5 tests de sécurité réussis dans l'environnement d'audit.
-- Les nouveaux tests de reconnaissance et de suivi sont présents dans `termux/server/tests/test_legacy_intentions.py`. Ils doivent être exécutés dans l'environnement Termux du projet fusionné avant de déployer la branche.
+- Les tests de reconnaissance et de suivi sont présents dans `termux/server/tests/test_legacy_intentions.py` (10 cas). Une copie de travail du module a passé 9 tests ciblés; les 5 tests de sécurité de l'archive ont aussi réussi. Les tests du dépôt doivent encore être exécutés directement dans l'environnement Termux du projet fusionné avant déploiement.
+- `requirements.txt`, l'installateur et le docteur acceptent désormais `cryptography>=42,<49`, cohérent avec la version 48.0.1 effectivement installée et testée dans Termux.
 - Aucun test sur le téléphone n'est revendiqué pour cette branche.
 - Aucune compilation APK n'est incluse dans cette fusion Termux.
 
