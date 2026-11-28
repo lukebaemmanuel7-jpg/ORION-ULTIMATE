@@ -18,6 +18,7 @@ DOSSIER_ORIGINAUX = DOCUMENTS_DIR / "originaux"
 
 TAILLE_PASSAGE = 1200
 CHEVAUCHEMENT = 150
+TAILLE_TEXTE_MAX = 5 * 1024 * 1024
 
 
 def calculer_empreinte(chemin):
@@ -95,6 +96,11 @@ def importer_document(chemin):
 
     try:
         texte = extraire(fichier)
+        if len(texte) > TAILLE_TEXTE_MAX:
+            return {
+                "succes": False,
+                "message": "Document trop volumineux après extraction : limite de 5 Mo de texte."
+            }
         if not texte.strip():
             return {
                 "succes": False,
