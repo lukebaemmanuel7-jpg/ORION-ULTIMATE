@@ -1,6 +1,7 @@
 """Mémoire personnelle locale ORION, chiffrée au repos et consultable."""
 from __future__ import annotations
 
+import binascii
 import hashlib
 import os
 import re
@@ -9,6 +10,7 @@ import unicodedata
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
+from cryptography.exceptions import InvalidTag
 
 from modules.paths import MEMORY_DIR
 from modules.security_gateway.gateway import encrypt_text, decrypt_text
@@ -90,8 +92,8 @@ def _decrypt_row_fields(row, fields: tuple[str, ...]) -> dict | None:
     try:
         for field in fields:
             values[field] = decrypt_text(row[field], decryptors[field])
-    except Exception:
-        # Ne jamais journaliser le contenu ni le ciphertext d'un souvenir.
+    except (InvalidTag, ValueError, UnicodeDecodeError, binascii.Error):
+        # Isoler les données altérées, mais ne jamais masquer une clé absente/invalide.
         return None
     return values
 
