@@ -37,6 +37,13 @@ import importlib.util
 mods=("cryptography","pypdf","docx","bs4")
 for m in mods:
     print(("[OK] " if importlib.util.find_spec(m) else "[ABSENT] ")+m)
+try:
+    import cryptography
+    parts=tuple(int(part) for part in cryptography.__version__.split(".")[:2])
+    valid=(42,0) <= parts < (47,0)
+    print(("[OK] " if valid else "[INCOMPATIBLE] ")+"cryptography "+cryptography.__version__+" (attendu >=42,<47)")
+except Exception as exc:
+    print("[ERREUR] cryptography: "+type(exc).__name__)
 PY
 echo
 if [ -f "$ROOT/termux/server/api.py" ]; then
