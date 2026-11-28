@@ -102,8 +102,12 @@ class OrionKnowledgeEngine(context: Context) {
                 source = item.optString("source", "backup").take(300),
                 createdAt = item.optLong("createdAt", System.currentTimeMillis())
             )
-            merged[title.lowercase(Locale.ROOT)] = entry
-            imported++
+            val key = title.lowercase(Locale.ROOT)
+            // Une synchronisation ne remplace jamais silencieusement une entrée locale.
+            if (!merged.containsKey(key)) {
+                merged[key] = entry
+                imported++
+            }
         }
         writeEntries(merged.values.sortedBy { it.createdAt }.takeLast(MAX_ENTRIES))
         imported
