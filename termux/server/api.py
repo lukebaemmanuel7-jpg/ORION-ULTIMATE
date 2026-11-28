@@ -408,9 +408,13 @@ class OrionHandler(BaseHTTPRequestHandler):
                 CHAT_EXPIRY.pop(sid, None)
                 CHAT_HISTORY.pop(sid, None)
             if session_id not in CHAT_HISTORY and len(CHAT_HISTORY) >= MAX_CHAT_SESSIONS:
-                oldest = min(CHAT_EXPIRY, key=CHAT_EXPIRY.get)
-                CHAT_EXPIRY.pop(oldest, None)
-                CHAT_HISTORY.pop(oldest, None)
+                # Défense contre une divergence entre les deux index de sessions.
+                oldest = min(CHAT_EXPIRY, key=CHAT_EXPIRY.get, default=None)
+                if oldest is None:
+                    oldest = next(iter(CHAT_HISTORY), None)
+                if oldest is not None:
+                    CHAT_EXPIRY.pop(oldest, None)
+                    CHAT_HISTORY.pop(oldest, None)
             CHAT_EXPIRY[session_id] = int(token.get("exp", now + 3600))
             previous = list(CHAT_HISTORY.get(session_id, []))[-MAX_HISTORY_MESSAGES:]
         memory_saved = False
