@@ -10,7 +10,7 @@ process_start_token(){
   awk '{sub(/^.*\) /,""); print $20}' "/proc/$pid/stat" 2>/dev/null
 }
 
-for name in ui api qwen control; do
+for name in maintenance ui api qwen control; do
   f="$PIDS/$name.pid"
   sf="$PIDS/$name.start"
   [ -f "$f" ] || { echo "$name: aucun processus suivi"; continue; }
