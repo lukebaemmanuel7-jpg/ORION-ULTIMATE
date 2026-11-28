@@ -269,3 +269,10 @@ Les workflows du head sont réglés sur `workflow_dispatch` uniquement. GitHub c
 - Correction : la reconnaissance accepte maintenant les formes accentuées et non accentuées, mais capture le contenu depuis le message original afin de conserver accents, apostrophes et ponctuation.
 - Ajout de `tests/test_api_memory.py` couvrant les variantes « mémorise », « retiens », « garde en mémoire » et le rejet d'une question ordinaire.
 - Tests ajoutés mais non exécutés. La correction reste à vérifier sur Termux avant validation des phases 7 et 8.
+
+
+## 2026-11-28 — Validation des entrées de l'API mémoire
+
+- La route `/memory/save` vérifie maintenant le type et la longueur du contenu, du titre, de la catégorie et de la source avant d'appeler le stockage. Les métadonnées non textuelles et les valeurs hors limites sont rejetées avec une réponse 400, sans conversion implicite en texte.
+- Ajout de tests unitaires couvrant contenu non textuel, métadonnées trop longues et charge utile valide.
+- Tests enregistrés mais non exécutés. La suite doit être lancée sur Termux avec `termux/server/check.sh` avant de déclarer la phase de validation terminée.
