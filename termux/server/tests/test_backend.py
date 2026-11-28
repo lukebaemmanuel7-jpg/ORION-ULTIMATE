@@ -10,6 +10,7 @@ from modules.documents.extracteurs import extraire
 from modules.documents.importateur import decouper_texte
 from modules.documents.registre_documents import identifier_domaine, connexion
 from modules.documents import registre_documents as registry
+from modules import memory_store
 from modules.security_gateway.gateway import encrypt_text, decrypt_text
 from modules.task_engine.engine import _split_steps, _PRIVATE, _SIDE_EFFECT, _normaliser_securite
 
@@ -88,6 +89,51 @@ class DocumentTests(unittest.TestCase):
                     registry.rechercher_passages("confidentiel")[0]["contenu"],
                     "ancien passage confidentiel",
                 )
+
+
+    def test_memory_is_encrypted_searchable_deduplicated_and_deletable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            memory_dir = Path(directory)
+            database = memory_dir / "memory.sqlite3"
+            key = base64.urlsafe_b64encode(bytes(range(31, -1, -1))).decode("ascii").rstrip("=")
+            with patch.object(memory_store, "MEMORY_DIR", memory_dir), \
+                 patch.object(memory_store, "DB_PATH", database), \
+                 patch.dict(os.environ, {"ORION_DATA_KEY": key}):
+                first = memory_store.memoriser(
+                    "Le projet ORION utilise une mémoire locale chiffrée.",
+                    "Architecture ORION",
+                    "projet",
+                    "conversation",
+                )
+                self.assertEqual(first["status"], "success")
+                with sqlite3.connect(database) as db:
+                    row = db.execute(
+                        "SELECT title,content,category,source FROM memories"
+                    ).fetchone()
+                self.assertTrue(all(value.startswith("ORION2.8:") for value in row))
+                self.assertNotIn("mémoire locale", " ".join(row))
+                results = memory_store.rechercher("mémoire locale ORION")
+                self.assertEqual(results[0]["title"], "Architecture ORION")
+                self.assertIn("mémoire locale", results[0]["content"])
+                second = memory_store.memoriser(
+                    "Le projet ORION utilise une mémoire locale chiffrée.",
+                    "Architecture ORION",
+                    "projet",
+                    "conversation",
+                )
+                self.assertEqual(first["id"], second["id"])
+                self.assertTrue(second["updated"])
+                self.assertTrue(memory_store.supprimer(first["id"]))
+                self.assertEqual(memory_store.lister(), [])
+
+    def test_explicit_memory_phrase_is_extracted(self):
+        from api import OrionHandler
+        self.assertEqual(
+            OrionHandler._explicit_memory_content(
+                "ORION, souviens-toi que mon projet utilise Termux."
+            ),
+            "mon projet utilise Termux.",
+        )
 
 
 class PlanningAndSecurityTests(unittest.TestCase):
