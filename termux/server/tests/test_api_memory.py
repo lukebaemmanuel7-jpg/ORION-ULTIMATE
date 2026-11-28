@@ -32,5 +32,57 @@ class ExplicitMemoryContentTests(unittest.TestCase):
         )
 
 
+class MemoryApiValidationTests(unittest.TestCase):
+    class FakeHandler:
+        def __init__(self):
+            self.response = None
+
+        def _token_payload(self):
+            return {"sub": "test"}
+
+        def _send(self, status, payload):
+            self.response = (status, payload)
+
+    def test_rejects_non_text_memory_content_before_storage(self):
+        from unittest.mock import patch
+        import api
+
+        handler = self.FakeHandler()
+        with patch.object(api, "save_memory") as save:
+            OrionHandler._memory_save(handler, {"content": ["not", "text"]})
+        self.assertEqual(handler.response[0], 400)
+        save.assert_not_called()
+
+    def test_rejects_oversized_metadata_before_storage(self):
+        from unittest.mock import patch
+        import api
+
+        handler = self.FakeHandler()
+        with patch.object(api, "save_memory") as save:
+            OrionHandler._memory_save(handler, {
+                "content": "Souvenir suffisamment long.",
+                "title": "T" * 121,
+            })
+        self.assertEqual(handler.response[0], 400)
+        save.assert_not_called()
+
+    def test_accepts_valid_memory_payload(self):
+        from unittest.mock import patch
+        import api
+
+        handler = self.FakeHandler()
+        with patch.object(api, "save_memory", return_value={"status": "success"}) as save:
+            OrionHandler._memory_save(handler, {
+                "content": "Souvenir suffisamment long.",
+                "title": "Projet ORION",
+                "category": "projet",
+                "source": "conversation",
+            })
+        self.assertEqual(handler.response[0], 200)
+        save.assert_called_once_with(
+            "Souvenir suffisamment long.", "Projet ORION", "projet", "conversation"
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
