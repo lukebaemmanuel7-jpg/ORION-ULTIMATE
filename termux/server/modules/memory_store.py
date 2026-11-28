@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import sqlite3
 import unicodedata
@@ -48,6 +49,10 @@ def _db():
     except OSError:
         pass
     db = sqlite3.connect(DB_PATH, timeout=15)
+    try:
+        os.chmod(DB_PATH, 0o600)
+    except OSError:
+        pass
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA busy_timeout=15000")
     try:
