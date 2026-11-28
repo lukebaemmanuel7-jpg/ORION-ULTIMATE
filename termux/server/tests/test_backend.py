@@ -11,7 +11,7 @@ from modules.documents.importateur import decouper_texte
 from modules.documents.registre_documents import identifier_domaine, connexion
 from modules.documents import registre_documents as registry
 from modules.security_gateway.gateway import encrypt_text, decrypt_text
-from modules.task_engine.engine import _split_steps, _PRIVATE
+from modules.task_engine.engine import _split_steps, _PRIVATE, _SIDE_EFFECT, _normaliser_securite
 
 
 class DocumentTests(unittest.TestCase):
@@ -97,6 +97,10 @@ class PlanningAndSecurityTests(unittest.TestCase):
 
     def test_sensitive_authentication_data_is_detected(self):
         self.assertIsNotNone(_PRIVATE.search("Voici mon mot de passe"))
+        self.assertIsNotNone(_PRIVATE.search(_normaliser_securite("Voici ma clé privée")))
+
+    def test_accented_external_actions_require_approval(self):
+        self.assertIsNotNone(_SIDE_EFFECT.search(_normaliser_securite("transfère")))
 
     def test_authenticated_encryption_round_trip(self):
         key = base64.urlsafe_b64encode(bytes(range(32))).decode("ascii").rstrip("=")
