@@ -7,7 +7,7 @@ PIDS="$RUNTIME/pids"
 process_start_token(){
   local pid="$1"
   [ -r "/proc/$pid/stat" ] || return 1
-  awk '{sub(/^.*\\) /,""); print $20}' "/proc/$pid/stat" 2>/dev/null
+  awk '{sub(/^.*\) /,""); print $20}' "/proc/$pid/stat" 2>/dev/null
 }
 
 for name in ui api qwen control; do
