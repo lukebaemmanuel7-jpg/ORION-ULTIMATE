@@ -46,6 +46,7 @@ from modules.memory_store import (  # noqa: E402
     rechercher as search_memories,
     lister as list_memories,
     exporter as export_memories,
+    fusionner as merge_memory,
     supprimer as delete_memory,
 )
 from modules.documents.registre_documents import (  # noqa: E402
@@ -360,7 +361,7 @@ class OrionHandler(BaseHTTPRequestHandler):
             validated.append((content, title, category, source))
         imported = updated = 0
         for content, title, category, source in validated:
-            result = save_memory(content, title, category, source)
+            result = merge_memory(content, title, category, source)
             if result.get("status") != "success":
                 self._send(400, {"error": result.get("error", "Import mémoire refusé.")})
                 return
