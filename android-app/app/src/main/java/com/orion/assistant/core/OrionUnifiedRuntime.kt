@@ -112,6 +112,11 @@ class OrionUnifiedRuntime(context: Context) {
 
     fun personalMemorySummary(): String = fallback.memorySummary()
 
+    fun exportPersonalMemorySnapshot(): String = fallback.exportPersonalMemorySnapshot()
+
+    fun importPersonalMemorySnapshot(snapshot: String): Int =
+        fallback.importPersonalMemorySnapshot(snapshot)
+
     fun clearPersonalMemory(): Int = fallback.clearMemoryAfterConfirmation()
 
     fun autoWebSearchEnabled(): Boolean =
