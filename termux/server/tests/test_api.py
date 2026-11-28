@@ -62,6 +62,15 @@ class ApiContractTests(unittest.TestCase):
                          }]), \
                          patch.object(api, "save_memory", return_value={
                              "status": "success", "id": 42, "updated": False,
+                         }), \
+                         patch.object(api, "planifier", return_value={
+                             "status": "success", "plan": {"id": "task-test", "status": "planned"},
+                         }), \
+                         patch.object(api, "list_tasks", return_value=[
+                             {"id": "task-test", "status": "planned"},
+                         ]), \
+                         patch.object(api, "confirm_task", return_value={
+                             "status": "success", "message": "Autorisation enregistrée sans exécution.",
                          }):
                         connection = http.client.HTTPConnection("127.0.0.1", api_server.server_port, timeout=5)
 
@@ -112,6 +121,37 @@ class ApiContractTests(unittest.TestCase):
                         searched = json.loads(response.read().decode("utf-8"))
                         self.assertEqual(response.status, 200)
                         self.assertEqual(searched["results"][0]["title"], "Souvenir test")
+
+                        connection.request("POST", "/tasks/plan", json.dumps({
+                            "request": "Préparer un rapport",
+                        }), {
+                            "Content-Type": "application/json",
+                            "Authorization": "Bearer " + token,
+                        })
+                        response = connection.getresponse()
+                        planned = json.loads(response.read().decode("utf-8"))
+                        self.assertEqual(response.status, 200)
+                        self.assertEqual(planned["plan"]["id"], "task-test")
+
+                        connection.request("POST", "/tasks/list", "{}", {
+                            "Content-Type": "application/json",
+                            "Authorization": "Bearer " + token,
+                        })
+                        response = connection.getresponse()
+                        task_list = json.loads(response.read().decode("utf-8"))
+                        self.assertEqual(response.status, 200)
+                        self.assertEqual(task_list["tasks"][0]["id"], "task-test")
+
+                        connection.request("POST", "/tasks/confirm", json.dumps({
+                            "task_id": "task-test", "confirmed": True,
+                        }), {
+                            "Content-Type": "application/json",
+                            "Authorization": "Bearer " + token,
+                        })
+                        response = connection.getresponse()
+                        confirmed = json.loads(response.read().decode("utf-8"))
+                        self.assertEqual(response.status, 200)
+                        self.assertIn("sans exécution", confirmed["message"])
 
                         connection.request("POST", "/chat", json.dumps({"message": "Et ensuite ?"}), {
                             "Content-Type": "application/json",
