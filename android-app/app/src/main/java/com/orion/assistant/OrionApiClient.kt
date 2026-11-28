@@ -104,14 +104,14 @@ class OrionApiClient(baseUrl: String) {
         }
     }
 
-    /** Fusionne les connaissances par lots de huit pour rester sous la limite API. */
+    /** Fusionne par lots de deux : chaque entrée peut contenir jusqu'à 20 Kio. */
     @Throws(IOException::class)
     fun importKnowledge(token: String, knowledge: JSONArray): Int {
         var processed = 0
         var offset = 0
         while (offset < knowledge.length()) {
             val batch = JSONArray()
-            val end = minOf(offset + 8, knowledge.length())
+            val end = minOf(offset + 2, knowledge.length())
             for (index in offset until end) batch.put(knowledge.getJSONObject(index))
             val body = JSONObject().put("knowledge", batch)
             val request = Request.Builder().url("$base/knowledge/import")
