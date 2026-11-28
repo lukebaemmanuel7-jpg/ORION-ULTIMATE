@@ -968,6 +968,71 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
 
+
+        if (accessToken.isNotBlank()) {
+            addCard(
+                "SYNCHRONISER LES CONNAISSANCES",
+                "Fusionner les références Web et notes locales avec Termux, sans remplacer les entrées existantes."
+            ) {
+                AlertDialog.Builder(this, R.style.CosmicDialogTheme)
+                    .setTitle("Synchroniser les connaissances ?")
+                    .setMessage("Les références seront fusionnées avec la base chiffrée Termux locale. Les doublons sont ignorés et aucune entrée existante n'est supprimée. Le transfert reste sur cet appareil.")
+                    .setNegativeButton("Annuler", null)
+                    .setPositiveButton("Synchroniser") { _, _ ->
+                        val token = accessToken
+                        io.execute {
+                            try {
+                                val configuredBase = prefs.getString("api_base", "http://127.0.0.1:8002").orEmpty()
+                                val endpoint = java.net.URI(configuredBase)
+                                require(endpoint.scheme == "http" && endpoint.host in setOf("127.0.0.1", "localhost", "::1")) {
+                                    "La synchronisation est limitée au serveur Termux local (127.0.0.1)."
+                                }
+                                val local = JSONArray(orionRuntime.exportKnowledgeSnapshot())
+                                val outbound = JSONArray()
+                                for (index in 0 until local.length()) {
+                                    val item = local.getJSONObject(index)
+                                    val source = item.optString("source", "manual")
+                                    val safeSource = if (source.startsWith("http://") || source.startsWith("https://")) source else "local:" + source.take(250)
+                                    outbound.put(JSONObject()
+                                        .put("title", item.optString("title"))
+                                        .put("content", item.optString("content"))
+                                        .put("source", safeSource))
+                                }
+                                val client = apiClient()
+                                val pushed = client.importKnowledge(token, outbound)
+                                val remote = client.exportKnowledge(token)
+                                val inbound = JSONArray()
+                                for (index in 0 until remote.length()) {
+                                    val item = remote.optJSONObject(index) ?: continue
+                                    inbound.put(JSONObject()
+                                        .put("id", item.optString("id"))
+                                        .put("title", item.optString("title"))
+                                        .put("content", item.optString("content"))
+                                        .put("source", item.optString("source_url", "local:termux"))
+                                        .put("createdAt", System.currentTimeMillis()))
+                                }
+                                val pulled = orionRuntime.importKnowledgeSnapshot(inbound.toString())
+                                runOnUiThread {
+                                    if (!isFinishing && !isDestroyed) {
+                                        Toast.makeText(this, "Connaissances synchronisées : $pushed envoyées, $pulled nouvelles entrées.", Toast.LENGTH_LONG).show()
+                                        showMemory()
+                                    }
+                                }
+                            } catch (error: Exception) {
+                                runOnUiThread {
+                                    if (!isFinishing && !isDestroyed) {
+                                        AlertDialog.Builder(this, R.style.CosmicDialogTheme)
+                                            .setTitle("Synchronisation interrompue")
+                                            .setMessage(error.message ?: "Le serveur Termux est indisponible. Les données déjà fusionnées restent conservées.")
+                                            .setPositiveButton("OK", null).show()
+                                    }
+                                }
+                            }
+                        }
+                    }.show()
+            }
+        }
+
         addCard("EFFACER LES SOUVENIRS", "Supprimer les souvenirs personnels, sans toucher à l'historique de conversation.") {
             AlertDialog.Builder(this, R.style.CosmicDialogTheme)
                 .setTitle("Effacer les souvenirs ?")
