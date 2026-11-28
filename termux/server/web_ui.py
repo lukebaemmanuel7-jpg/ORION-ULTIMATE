@@ -17,7 +17,7 @@ MAX_JSON_BODY = 64 * 1024
 GET_ROUTES = {"/api/health"}
 POST_ROUTES = {
     "/api/auth/login", "/api/auth/logout", "/api/chat", "/api/chat/history", "/api/chat/clear", "/api/chat/history", "/api/chat/clear",
-    "/api/memory/save", "/api/memory/search", "/api/memory/list", "/api/memory/delete",
+    "/api/memory/save", "/api/memory/search", "/api/memory/list", "/api/memory/export", "/api/memory/import", "/api/memory/delete",
     "/api/documents/import", "/api/documents/upload", "/api/documents/search", "/api/documents/list", "/api/documents/delete",
     "/api/web/search", "/api/translate",
     "/api/tasks/plan", "/api/tasks/list", "/api/tasks/confirm",
