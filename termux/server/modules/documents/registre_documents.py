@@ -1,3 +1,4 @@
+import binascii
 import os
 import re
 import sqlite3
@@ -6,6 +7,7 @@ import unicodedata
 from pathlib import Path
 from datetime import datetime, timezone
 from contextlib import contextmanager
+from cryptography.exceptions import InvalidTag
 from modules.paths import DOCUMENTS_DIR
 from modules.security_gateway.gateway import encrypt_text, decrypt_text
 
@@ -14,6 +16,15 @@ BASE = Path(__file__).resolve().parents[2]
 DOSSIER = DOCUMENTS_DIR / "index"
 DATABASE = DOSSIER / "orion_documents.db"
 CONTEXTE_CHIFFREMENT = b"orion-document-passage-v1"
+MAX_PASSAGES_RECHERCHE = 5000
+
+
+def _dechiffrer_passage(enveloppe):
+    """Retourne None pour une ligne altérée sans masquer une clé locale invalide."""
+    try:
+        return decrypt_text(enveloppe, CONTEXTE_CHIFFREMENT)
+    except (InvalidTag, ValueError, UnicodeDecodeError, binascii.Error):
+        return None
 
 DOSSIER.mkdir(parents=True, exist_ok=True, mode=0o700)
 try:
@@ -395,13 +406,18 @@ def rechercher_passages(mot_cle, limite=10):
             FROM passages p
             JOIN documents d
                 ON d.id = p.document_id
-        """).fetchall()
+            ORDER BY d.date_importation DESC, p.numero ASC
+            LIMIT ?
+        """, (MAX_PASSAGES_RECHERCHE,)).fetchall()
 
     resultats = []
 
     for ligne in lignes:
 
-        contenu_clair = decrypt_text(ligne["contenu"], CONTEXTE_CHIFFREMENT)
+        contenu_clair = _dechiffrer_passage(ligne["contenu"])
+        if contenu_clair is None:
+            # Un passage altéré ne doit pas rendre tous les documents inutilisables.
+            continue
         contenu = normaliser(contenu_clair)
 
         # Match whole words to avoid counting fragments inside unrelated words.
@@ -457,10 +473,11 @@ def actualiser_classifications():
                 WHERE document_id = ?
             """, (document["id"],)).fetchall()
 
-            contenu = " ".join(
-                decrypt_text(passage["contenu"], CONTEXTE_CHIFFREMENT)
+            contenus = (
+                _dechiffrer_passage(passage["contenu"])
                 for passage in passages
             )
+            contenu = " ".join(texte for texte in contenus if texte is not None)
 
             domaine = identifier_domaine(contenu)
 
