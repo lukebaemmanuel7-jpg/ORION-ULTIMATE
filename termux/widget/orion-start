@@ -27,7 +27,8 @@ chmod 700 "$HOME/.orion_runtime" "$HOME/.orion_runtime/data"
 API_URL="${ORION_API_URL:-http://127.0.0.1:8002}"
 API_HEALTH="${ORION_API_HEALTH_URL:-$API_URL/health}"
 LLM_URL="${ORION_LLM_HEALTH_URL:-http://127.0.0.1:8080/health}"
-UI_URL="${ORION_UI_URL:-http://127.0.0.1:8788/}"\nUI_HEALTH="${ORION_UI_HEALTH_URL:-${UI_URL%/}/api/health}"
+UI_URL="${ORION_UI_URL:-http://127.0.0.1:8788/}"
+UI_HEALTH="${ORION_UI_HEALTH_URL:-${UI_URL%/}/api/health}"
 API_PORT="${ORION_API_PORT:-8002}"
 UI_PORT="${ORION_UI_PORT:-8788}"
 
@@ -146,7 +147,7 @@ else echo "API déjà opérationnelle."; fi
 # 5. Interface ORION dédiée, servie par un proxy même origine vers l'API loopback.
 UI_SCRIPT="$ORION_ROOT/termux/server/web_ui.py"
 if [ -f "$UI_SCRIPT" ] && [ -f "$ORION_ROOT/termux/server/web/index.html" ]; then
-  if ! is_up "$UI_URL"; then
+  if ! is_up "$UI_HEALTH"; then
     (
       export ORION_UI_PORT="$UI_PORT"
       export ORION_API_PROXY="$API_URL"
