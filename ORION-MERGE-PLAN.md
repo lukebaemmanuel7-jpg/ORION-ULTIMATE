@@ -130,3 +130,40 @@ Validation : code relu via GitHub ; l'exécution CI reste bloquée par des éche
 - Le registre documentaire Termux utilisait des connexions SQLite dont le gestionnaire natif valide/annule la transaction sans fermer automatiquement la connexion.
 - `connexion()` est maintenant un context manager explicite : commit ou rollback, puis fermeture garantie.
 - Un test de régression vérifie que la connexion est réellement fermée à la sortie du bloc.
+
+
+## 2026-11-28 — Priorité Termux (quota GitHub Actions suspendu)
+
+À la demande de l'utilisateur, le travail immédiat est concentré sur Termux. Les workflows Android et Termux sont conservés mais passés en déclenchement manuel uniquement ; aucune compilation GitHub automatique ne doit être lancée pendant l'épuisement du quota.
+
+### Sécurité et stabilité Termux ajoutées
+
+- Les données persistantes actives sont centralisées dans `$HOME/.orion_runtime/data`, hors du dépôt et du stockage partagé : sécurité, clés, tâches, index documentaires et originaux importés.
+- Ajout de `modules/paths.py` pour éviter que les modules écrivent leurs données dans le dossier des sources.
+- Ajout de `migrate_data.py` : copie non destructive des anciennes données, sauvegarde SQLite via l'API backup, préservation des conflits en fichiers `.legacy-*`, permissions privées et réécriture des chemins d'originaux documentaires.
+- `orion-start` lance la migration avant l'import de l'API si aucun ancien serveur n'est actif. Si une API répond déjà, la migration est ignorée pour ne pas copier une base en cours d'utilisation ; il faut arrêter les anciens services puis relancer.
+- Les passages documentaires sont désormais chiffrés AES-256-GCM avant insertion dans SQLite. À l'ouverture, les passages historiques en clair sont migrés ; un échec d'authentification arrête la migration sans écraser le contenu.
+- Le client conversationnel et le client vocal transmettent les mots de passe et jetons via stdin plutôt que dans les arguments des processus ; ils révoquent le jeton à la sortie.
+- L'historique de conversation est isolé par jeton de session, limité à cinq échanges et supprimé à la déconnexion. Deux sessions du même compte ne partagent pas leur contexte.
+- Le endpoint santé distingue maintenant un serveur prêt d'une installation qui attend encore la création du compte initial.
+- Le diagnostic Termux vérifie l'API intégrée, les dépendances réellement utilisées et la syntaxe des modules.
+- Le moteur de tâches normalise les accents français avant de détecter les données sensibles et les actions nécessitant une approbation.
+- Ajout de tests de régression pour le chiffrement des passages, la migration depuis du texte clair, l'isolation des sessions et la détection des formulations accentuées.
+
+### Procédure prévue sur le téléphone
+
+1. Sauvegarder les fichiers locaux et arrêter les anciens services ORION.
+2. Mettre à jour uniquement `termux/server` et `termux/widget` depuis cette branche.
+3. Exécuter `termux/widget/install.sh` pour installer les dépendances et raccourcis.
+4. Configurer `ORION_ROOT` et `ORION_API_PASSWORD` dans `$HOME/.config/orion/orion.env`.
+5. Lancer `orion-start` : la migration des données historiques est effectuée avant le démarrage de l'API.
+6. Lancer `orion-doctor`, puis `python -m compileall` et `python -m unittest` depuis `termux/server`.
+7. Tester l'API, le modèle local, l'import documentaire, la conversation et la voix sur l'Infinix X6725.
+
+### Limites restantes
+
+- Les tests ci-dessus ont été ajoutés mais ne sont pas déclarés exécutés ; GitHub Actions est en pause.
+- L'API Termux est locale et sécurisée mais ne fournit pas encore de moteur de recherche web ni de synchronisation avec la mémoire Android.
+- Les documents originaux sont conservés dans le HOME privé Termux ; les passages d'index sont chiffrés. Les noms et métadonnées documentaires SQLite ne sont pas encore chiffrés individuellement.
+- La migration conserve les conflits sous forme de copies historiques ; elle ne fusionne pas automatiquement deux bases qui contiennent toutes deux des enregistrements.
+- Aucun APK n'est en cours de validation. La priorité est de rendre le backend Termux stable et testable sans consommer le quota de compilation GitHub.
