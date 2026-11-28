@@ -64,7 +64,7 @@ class KnowledgeApiTests(unittest.TestCase):
             {"status": "success", "already_present": True},
         ]) as merge:
             OrionHandler._knowledge_import(handler, {"knowledge": [
-                {"title": "First", "content": "First knowledge entry.", "source": "manual"},
+                {"title": "First", "content": "First knowledge entry.", "source": "local:manual"},
                 {"title": "Second", "content": "Second knowledge entry.", "source": "local:manual"},
             ]})
         self.assertEqual(handler.response[0], 200)
