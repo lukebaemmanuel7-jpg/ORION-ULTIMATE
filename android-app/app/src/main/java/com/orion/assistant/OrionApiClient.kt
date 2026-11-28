@@ -5,6 +5,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import org.json.JSONArray
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -43,6 +44,48 @@ class OrionApiClient(baseUrl: String) {
             if (!response.isSuccessful) throw IOException(json.optString("error", "Erreur serveur (${response.code})."))
             return Reply(json.optString("reply", "Réponse vide du serveur."), response.code)
         }
+    }
+
+
+    /** Export authentifié des souvenirs personnels Termux (sans historique de chat). */
+    @Throws(IOException::class)
+    fun exportMemories(token: String, limit: Int = 500): JSONArray {
+        val body = JSONObject().put("limit", limit.coerceIn(1, 500))
+        val request = Request.Builder().url("$base/memory/export")
+            .header("Authorization", "Bearer $token")
+            .post(body.toString().toRequestBody(jsonType)).build()
+        http.newCall(request).execute().use { response ->
+            val payload = response.body?.string().orEmpty()
+            val json = runCatching { JSONObject(payload) }.getOrElse { JSONObject() }
+            if (!response.isSuccessful) throw IOException(json.optString("error", "Export mémoire refusé (${response.code})."))
+            return json.optJSONArray("memories") ?: JSONArray()
+        }
+    }
+
+    /** Importe par petits lots pour respecter la limite JSON de l'API locale. */
+    @Throws(IOException::class)
+    fun importMemories(token: String, memories: JSONArray): Int {
+        var processed = 0
+        var offset = 0
+        while (offset < memories.length()) {
+            val batch = JSONArray()
+            val end = minOf(offset + 8, memories.length())
+            for (index in offset until end) batch.put(memories.getJSONObject(index))
+            val body = JSONObject().put("memories", batch)
+            val request = Request.Builder().url("$base/memory/import")
+                .header("Authorization", "Bearer $token")
+                .post(body.toString().toRequestBody(jsonType)).build()
+            http.newCall(request).execute().use { response ->
+                val payload = response.body?.string().orEmpty()
+                val json = runCatching { JSONObject(payload) }.getOrElse { JSONObject() }
+                if (!response.isSuccessful) {
+                    throw IOException(json.optString("error", "Import mémoire refusé (${response.code})."))
+                }
+                processed += json.optInt("processed", batch.length())
+            }
+            offset = end
+        }
+        return processed
     }
 
     @Throws(IOException::class)
