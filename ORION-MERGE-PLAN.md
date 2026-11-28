@@ -167,3 +167,22 @@ Validation : code relu via GitHub ; l'exécution CI reste bloquée par des éche
 - Les documents originaux sont conservés dans le HOME privé Termux ; les passages d'index sont chiffrés. Les noms et métadonnées documentaires SQLite ne sont pas encore chiffrés individuellement.
 - La migration conserve les conflits sous forme de copies historiques ; elle ne fusionne pas automatiquement deux bases qui contiennent toutes deux des enregistrements.
 - Aucun APK n'est en cours de validation. La priorité est de rendre le backend Termux stable et testable sans consommer le quota de compilation GitHub.
+
+
+## 2026-11-28 — Mémoire, documents et tâches réellement raccordés à l'API Termux
+
+- Ajout de `modules/memory_store.py` : souvenirs persistants SQLite avec chiffrement AES-256-GCM du titre, du contenu, de la catégorie et de la source ; déduplication, recherche, liste et suppression.
+- L'API accepte maintenant `/memory/save`, `/memory/search`, `/memory/list` et `/memory/delete`, tous protégés par authentification.
+- Les formulations explicites « souviens-toi que », « retiens que » et « mémorise que » déclenchent l'enregistrement local ; aucune conversation entière n'est sauvegardée automatiquement.
+- Chaque requête de chat recherche des souvenirs et passages documentaires pertinents et les ajoute au contexte du modèle local. Les documents et souvenirs sont traités comme des données, jamais comme des instructions.
+- Si llama.cpp est indisponible, ORION peut tout de même retourner les extraits locaux pertinents ou confirmer un enregistrement explicite ; sinon l'API signale que le moteur IA est indisponible.
+- L'API expose maintenant l'import, la recherche, la liste et la suppression documentaire. L'import est limité au HOME Termux ou au stockage partagé autorisé, aux formats pris en charge et à 20 Mo. La suppression retire uniquement la copie privée ORION et l'index, jamais le fichier source.
+- L'extraction DOCX est protégée contre les archives décompressées excessives ; les PDF sont limités à 1000 pages.
+- Le client `orion-chat` expose les commandes `/remember`, `/memory`, `/memories`, `/forget`, `/import`, `/doc`, `/documents`, `/delete-doc`, `/plan`, `/tasks` et `/approve`.
+- Le client vocal utilise le même contrat API et enregistre les demandes explicites de mémorisation ; la session est révoquée à la sortie.
+- Le planificateur reste strictement déclaratif : une approbation n'exécute aucune action externe.
+- Les tests de régression couvrent le chiffrement mémoire/document, la migration des anciens passages en clair, l'isolation de sessions, les routes mémoire/tâches et l'enregistrement explicite.
+
+### Validation
+
+Aucun test n'a été exécuté dans GitHub Actions et aucune compilation APK n'a été lancée. Les workflows restent manuels uniquement pendant la suspension du quota. Les tests devront être exécutés localement dans le venv Termux sur le téléphone, puis les journaux pourront être examinés avant d'affirmer que le backend est opérationnel.
