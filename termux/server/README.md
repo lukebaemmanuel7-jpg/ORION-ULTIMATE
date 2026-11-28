@@ -30,7 +30,7 @@ $HOME/.orion_runtime/data/
 
 Les dossiers et fichiers privés sont protégés par les permissions Termux. Les souvenirs (titre, contenu, catégorie et source) ainsi que les passages documentaires sont chiffrés avec AES-256-GCM avant insertion dans SQLite. La conversation consulte les souvenirs et documents pertinents ; les commandes explicites « souviens-toi que », « retiens que » et « mémorise que » enregistrent le contenu demandé. À la première ouverture, les passages historiques en clair sont chiffrés ; si une donnée chiffrée ne peut pas être authentifiée, la migration s'arrête sans la remplacer.
 
-Au premier démarrage, si l'ancienne API n'est pas active, `orion-start` lance `migrate_data.py`. Les bases SQLite sont copiées avec l'API de sauvegarde SQLite ; les fichiers originaux et les clés sont copiés sans supprimer l'ancien dossier `termux/server/data`. En cas de conflit, la copie historique est conservée sous un nom `.legacy-*`.
+Au premier démarrage, si l'ancienne API n'est pas active, `orion-start` lance `migrate_data.py`. Les bases SQLite sont copiées avec l'API de sauvegarde SQLite ; les fichiers originaux et les clés sont copiés sans supprimer l'ancien dossier `termux/server/data`. En cas de conflit de fichier, la copie historique est conservée sous un nom `.legacy-*`. Si une base privée active contient déjà des enregistrements et qu'une fusion pourrait mélanger des clés, l'ancien ensemble complet est isolé dans `$HOME/.orion_runtime/data/legacy_import/` ; aucune fusion automatique de bases chiffrées n'est tentée.
 
 Pour une migration manuelle, arrête d'abord les services :
 
