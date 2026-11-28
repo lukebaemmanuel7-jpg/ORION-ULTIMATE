@@ -1,5 +1,6 @@
 import base64
 import os
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,7 +8,7 @@ from unittest.mock import patch
 
 from modules.documents.extracteurs import extraire
 from modules.documents.importateur import decouper_texte
-from modules.documents.registre_documents import identifier_domaine
+from modules.documents.registre_documents import identifier_domaine, connexion
 from modules.security_gateway.gateway import encrypt_text, decrypt_text
 from modules.task_engine.engine import _split_steps, _PRIVATE
 
@@ -34,6 +35,14 @@ class DocumentTests(unittest.TestCase):
             path.write_bytes(b"not allowed")
             with self.assertRaises(ValueError):
                 extraire(path)
+
+    def test_registry_connection_is_closed_after_transaction(self):
+        connection = None
+        with connexion() as db:
+            db.execute("SELECT 1")
+            connection = db
+        with self.assertRaises(sqlite3.ProgrammingError):
+            connection.execute("SELECT 1")
 
 
 class PlanningAndSecurityTests(unittest.TestCase):
