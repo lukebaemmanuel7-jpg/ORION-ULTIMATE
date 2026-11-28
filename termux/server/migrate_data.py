@@ -112,11 +112,44 @@ def main() -> int:
     copied = 0
     conflicts = 0
 
+    # Si une base active contient déjà des enregistrements, ne jamais mélanger
+    # deux ensembles chiffrés potentiellement associés à des clés différentes.
+    active_records = False
+    if DATA_ROOT.exists():
+        for current_db in DATA_ROOT.rglob("*"):
+            if current_db.is_file() and current_db.suffix.lower() in {".db", ".sqlite", ".sqlite3"}:
+                if not database_is_empty(current_db):
+                    active_records = True
+                    break
+
+    preserve_legacy_all = active_records
+    if not preserve_legacy_all:
+        for key_name in ("data_encryption.key", "token_secret.key"):
+            old_key = LEGACY_ROOT / "security" / key_name
+            current_key = DATA_ROOT / "security" / key_name
+            if old_key.is_file() and current_key.is_file():
+                try:
+                    different = old_key.read_bytes() != current_key.read_bytes()
+                except OSError:
+                    different = True
+                if different:
+                    backup = current_key.with_name(current_key.name + ".empty-before-migration")
+                    suffix = 1
+                    while backup.exists():
+                        backup = current_key.with_name(current_key.name + f".empty-before-migration-{suffix}")
+                        suffix += 1
+                    current_key.parent.mkdir(parents=True, exist_ok=True)
+                    os.replace(current_key, backup)
+
+    legacy_import_root = DATA_ROOT / "legacy_import" / STAMP
     for source in sorted(LEGACY_ROOT.rglob("*")):
         if not source.is_file() or source.name.endswith(("-wal", "-shm", ".tmp")):
             continue
         relative = source.relative_to(LEGACY_ROOT)
-        destination = DATA_ROOT / relative
+        destination = (
+            legacy_import_root / relative
+            if preserve_legacy_all else DATA_ROOT / relative
+        )
         conflict = destination.exists()
         empty_database = (
             conflict
@@ -142,10 +175,14 @@ def main() -> int:
             pass
 
     print("Migration terminée sans suppression des anciennes données.")
+    if preserve_legacy_all:
+        print("Des données privées actives existent déjà : l'ancien ensemble complet a été isolé dans legacy_import pour éviter de mélanger des clés ou des bases.")
     print(f"Fichiers copiés : {copied}")
     print(f"Conflits conservés sous un nom .legacy-* : {conflicts}")
     print(f"Nouveau dossier privé : {DATA_ROOT}")
     print(f"Anciennes données conservées : {LEGACY_ROOT}")
+    if preserve_legacy_all:
+        print(f"Ancien ensemble isolé : {legacy_import_root}")
     return 0
 
 
