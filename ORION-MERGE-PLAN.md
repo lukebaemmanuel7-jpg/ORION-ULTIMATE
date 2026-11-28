@@ -228,3 +228,11 @@ Les workflows du head sont réglés sur `workflow_dispatch` uniquement. GitHub c
 - Fonction ajoutée : normalisation Unicode NFD, suppression des diacritiques et conversion en minuscules avant les contrôles lexicaux.
 - Ajout de `tests/test_task_engine.py` : création d'un plan normal, demande avec effet externe nécessitant approbation sans exécution, et blocage d'une demande contenant une donnée d'authentification (test accent-insensible).
 - Tests enregistrés mais non exécutés dans cette session. La phase 7 reste en cours ; la phase 8 n'est pas validée.
+
+## 2026-11-28 — Audit documentaire et durcissement du stockage
+
+- Le registre documentaire crée désormais son répertoire d'index avec des permissions privées (0700) et applique ces permissions avant l'ouverture SQLite ; le fichier de base est protégé en 0600.
+- Correction d'un cas de récupération : si l'original géré par ORION a été supprimé manuellement, réimporter le même document restaure la copie canonique au lieu de la supprimer à nouveau lors de la détection du doublon.
+- Le registre retourne le chemin canonique du document déjà enregistré pour permettre cette vérification sans exposer ce chemin dans les réponses API publiques.
+- Ajout de tests couvrant chiffrement des passages, recherche documentaire, permissions du stockage et restauration d'une copie manquante.
+- Les tests restent à exécuter dans Termux via `termux/server/check.sh`. Aucun résultat de test n'est revendiqué à ce stade.
