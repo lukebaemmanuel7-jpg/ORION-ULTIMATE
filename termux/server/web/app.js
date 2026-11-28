@@ -51,6 +51,19 @@ async function send(){
  finally{$("send").disabled=false}
 }
 $("send").onclick=send;
+async function loadChatHistory(){
+ const result=await api("/chat/history",{});
+ $("messages").replaceChildren();
+ (result.messages||[]).forEach(message=>{
+  if(message&&typeof message.content==="string"&&["user","assistant"].includes(message.role))addMessage(message.content,message.role);
+ });
+ if(!$("messages").children.length)addMessage("Bonjour. Je suis ORION. Comment puis-je t'aider ?","assistant");
+}
+$("clearHistory").onclick=async()=>{
+ if(!confirm("Effacer l'historique conversationnel enregistré par ORION ?"))return;
+ try{await api("/chat/clear",{});$("messages").replaceChildren();addMessage("Historique effacé. Je suis prêt à reprendre.","assistant");toast("Historique effacé")}
+ catch(error){toast(error.message)}
+};
 $("message").addEventListener("keydown",event=>{if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();send()}});
 $("mic").onclick=()=>{
  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
