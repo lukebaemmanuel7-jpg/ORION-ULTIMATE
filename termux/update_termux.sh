@@ -30,14 +30,14 @@ tar -czf "$BACKUP/termux-source.tar.gz" \
   --exclude='*/__pycache__' \
   --exclude='*.gguf' \
   --exclude='*.sqlite' --exclude='*.sqlite3' --exclude='*.db' \
-  -C "$ROOT" termux/server termux/widget
+  -C "$ROOT" termux/server termux/widget termux/update_termux.sh
 echo "Sauvegarde : $BACKUP/termux-source.tar.gz"
 
 echo "Récupération de la branche $BRANCH..."
 git -C "$ROOT" fetch origin "$BRANCH"
 
 echo "Mise à jour des seuls dossiers termux/server et termux/widget..."
-git -C "$ROOT" restore --source=FETCH_HEAD --worktree -- termux/server termux/widget
+git -C "$ROOT" restore --source=FETCH_HEAD --worktree -- termux/server termux/widget termux/update_termux.sh
 
 echo "Installation des dépendances et raccourcis..."
 bash "$ROOT/termux/widget/install.sh"
