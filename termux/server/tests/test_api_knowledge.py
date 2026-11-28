@@ -57,6 +57,16 @@ class KnowledgeApiTests(unittest.TestCase):
         self.assertEqual(handler.response[0], 400)
         merge.assert_not_called()
 
+    def test_import_rejects_invalid_source_before_writing_batch(self):
+        handler = self.FakeHandler()
+        with patch("api.merge_knowledge") as merge:
+            OrionHandler._knowledge_import(handler, {"knowledge": [
+                {"title": "Valid", "content": "Valid knowledge content.", "source": "local:manual"},
+                {"title": "Invalid source", "content": "Another valid knowledge entry.", "source": "javascript:alert(1)"},
+            ]})
+        self.assertEqual(handler.response[0], 400)
+        merge.assert_not_called()
+
     def test_import_merges_knowledge_and_counts_duplicates(self):
         handler = self.FakeHandler()
         with patch("api.merge_knowledge", side_effect=[
