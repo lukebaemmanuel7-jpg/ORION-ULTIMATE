@@ -177,6 +177,8 @@ class OrionHandler(BaseHTTPRequestHandler):
             if now - since >= 60:
                 attempts, since = 0, now
             blocked = attempts >= 5
+            if not blocked:
+                LOGIN_ATTEMPTS[client_ip] = (attempts + 1, since)
         if blocked:
             self._send(429, {"error": "Trop de tentatives. Réessaie dans une minute."})
             return
@@ -190,8 +192,6 @@ class OrionHandler(BaseHTTPRequestHandler):
                 })
                 return
             if not authenticate(username, password):
-                with LOGIN_LOCK:
-                    LOGIN_ATTEMPTS[client_ip] = (attempts + 1, since)
                 self._send(401, {"error": "Authentification refusée."})
                 return
             with LOGIN_LOCK:
