@@ -276,3 +276,11 @@ Les workflows du head sont réglés sur `workflow_dispatch` uniquement. GitHub c
 - La route `/memory/save` vérifie maintenant le type et la longueur du contenu, du titre, de la catégorie et de la source avant d'appeler le stockage. Les métadonnées non textuelles et les valeurs hors limites sont rejetées avec une réponse 400, sans conversion implicite en texte.
 - Ajout de tests unitaires couvrant contenu non textuel, métadonnées trop longues et charge utile valide.
 - Tests enregistrés mais non exécutés. La suite doit être lancée sur Termux avec `termux/server/check.sh` avant de déclarer la phase de validation terminée.
+
+
+## 2026-11-28 — Déduplication mémoire concurrente
+
+- La mémorisation faisait une lecture puis un INSERT sans verrou transactionnel immédiat. Deux requêtes simultanées portant sur le même contenu pouvaient donc entrer en course et provoquer une violation de l'index unique, avec une réponse d'erreur au lieu d'une mise à jour idempotente.
+- `memoriser()` démarre maintenant une transaction SQLite `BEGIN IMMEDIATE` avant de vérifier l'empreinte et d'insérer/mettre à jour le souvenir. Les écritures concurrentes sont ainsi sérialisées au niveau de la base.
+- Ajout d'un test à huit threads synchronisés : les appels doivent tous réussir, retourner le même identifiant et ne laisser qu'une seule ligne en base.
+- Vérification statique uniquement : le test n'a pas été exécuté, car aucun environnement Termux n'est disponible dans cette session. Aucun build ni workflow GitHub n'a été lancé.
