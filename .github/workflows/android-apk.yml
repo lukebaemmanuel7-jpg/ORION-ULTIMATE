@@ -2,94 +2,9 @@ name: Construire ORION APK
 
 on:
   workflow_dispatch:
-  pull_request:
-    branches: [main]
-    paths:
-      - 'android-app/**'
-      - 'build.gradle.kts'
-      - 'settings.gradle.kts'
-      - 'gradle.properties'
-      - '.github/workflows/android-apk.yml'
-  push:
-    branches: [main, orion-2.4-2.6-final, orion-3.1-cosmic-core]
-    paths:
-      - 'android-app/**'
-      - 'build.gradle.kts'
-      - 'settings.gradle.kts'
-      - 'gradle.properties'
-      - '.github/workflows/android-apk.yml'
 
 permissions:
   contents: read
 
-concurrency:
-  group: orion-android-build-${{ github.ref }}
-  cancel-in-progress: true
-
-jobs:
-  build:
-    name: Compiler ORION Android avec voix hors ligne FR/EN
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-
-    steps:
-      - name: Recuperer le projet
-        uses: actions/checkout@v4
-
-      - name: Installer Java 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - name: Installer Android SDK et accepter les licences
-        uses: android-actions/setup-android@v4
-        with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
-          accept-android-sdk-licenses: 'true'
-          log-accepted-android-sdk-licenses: 'false'
-
-      - name: Installer Gradle 8.9
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-
-      - name: Verifier la structure Android
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -f settings.gradle.kts
-          test -f android-app/app/build.gradle.kts
-          test -f android-app/app/src/main/AndroidManifest.xml
-          test -f android-app/app/src/main/java/com/orion/assistant/MainActivity.kt
-          test -f android-app/app/src/main/java/com/orion/assistant/VoiceRecognitionService.kt
-          test -f android-app/app/src/main/java/com/orion/assistant/OrionApiClient.kt
-          echo "Structure Android et moteur vocal verifies."
-
-      - name: Exécuter les tests unitaires Kotlin
-        run: gradle --no-daemon --stacktrace :android-app:app:testDebugUnitTest
-
-      - name: Compiler ORION APK
-        run: gradle --no-daemon --stacktrace :android-app:app:assembleDebug
-
-      - name: Verifier le fichier APK
-        shell: bash
-        run: |
-          set -euo pipefail
-          APK="android-app/app/build/outputs/apk/debug/app-debug.apk"
-          test -s "$APK"
-          ls -lh "$APK"
-          unzip -l "$APK" > "$RUNNER_TEMP/orion-apk-contents.txt"
-          grep -q 'assets/model-fr/conf/model.conf' "$RUNNER_TEMP/orion-apk-contents.txt"
-          grep -q 'assets/model-en/conf/model.conf' "$RUNNER_TEMP/orion-apk-contents.txt"
-          grep -q 'lib/arm64-v8a/libvosk.so' "$RUNNER_TEMP/orion-apk-contents.txt"
-          grep -q 'lib/arm64-v8a/liborion_llama.so' "$RUNNER_TEMP/orion-apk-contents.txt"
-          echo "APK valide : modèles Vosk FR/EN, Vosk natif et pont llama.cpp ORION présents."
-
-      - name: Publier APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: ORION-ULTIMATE-3.1-COSMIC-CORE-APK
-          path: android-app/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 14
+# Exécution manuelle uniquement pendant la suspension des builds GitHub Actions.
+# Réactiver les déclencheurs push/pull_request après le rétablissement du quota.
