@@ -46,24 +46,27 @@ def _db():
         pass
     db = sqlite3.connect(DB_PATH, timeout=15)
     try:
-        os.chmod(DB_PATH, 0o600)
-    except OSError:
-        pass
-    db.row_factory = sqlite3.Row
-    db.execute("PRAGMA busy_timeout=15000")
-    db.execute("""
-        CREATE TABLE IF NOT EXISTS knowledge (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            fingerprint TEXT NOT NULL UNIQUE,
-            title TEXT NOT NULL,
-            content TEXT NOT NULL,
-            source_url TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            updated_at TEXT NOT NULL
-        )
-    """)
-    db.execute("CREATE INDEX IF NOT EXISTS idx_knowledge_updated ON knowledge(updated_at)")
-    try:
+        try:
+            os.chmod(DB_PATH, 0o600)
+        except OSError:
+            pass
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA busy_timeout=15000")
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS knowledge (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                fingerprint TEXT NOT NULL UNIQUE,
+                title TEXT NOT NULL,
+                content TEXT NOT NULL,
+                source_url TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+        """)
+        db.execute("CREATE INDEX IF NOT EXISTS idx_knowledge_updated ON knowledge(updated_at)")
+        # Fermer toute transaction éventuelle de création du schéma avant
+        # que les opérations d'écriture ouvrent explicitement BEGIN IMMEDIATE.
+        db.commit()
         yield db
         db.commit()
     except Exception:
