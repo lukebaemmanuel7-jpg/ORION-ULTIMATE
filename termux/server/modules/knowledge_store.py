@@ -1,6 +1,7 @@
 """Base de connaissances documentaire ORION, séparée des souvenirs personnels."""
 from __future__ import annotations
 
+import binascii
 import hashlib
 import hmac
 import os
@@ -78,8 +79,13 @@ def enregistrer(title: str, content: str, source_url: str) -> dict:
         return {"status": "error", "error": "Le contenu doit contenir entre 5 et 20000 caractères."}
     if not isinstance(source_url, str) or len(source_url) > 2048:
         return {"status": "error", "error": "Source invalide."}
-    parsed = urlsplit(source_url.strip())
-    if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password:
+    try:
+        parsed = urlsplit(source_url.strip())
+        valid_port = parsed.port is None or 1 <= parsed.port <= 65535
+    except ValueError:
+        return {"status": "error", "error": "La source doit être une URL HTTP ou HTTPS valide."}
+    if (parsed.scheme not in {"http", "https"} or not parsed.hostname
+            or parsed.username or parsed.password or not valid_port):
         return {"status": "error", "error": "La source doit être une URL HTTP ou HTTPS valide."}
     title = title.strip()
     content = content.strip()
@@ -117,7 +123,7 @@ def _decode(row) -> dict | None:
             "created_at": row["created_at"],
             "updated_at": row["updated_at"],
         }
-    except (InvalidTag, ValueError, UnicodeDecodeError):
+    except (InvalidTag, ValueError, UnicodeDecodeError, binascii.Error):
         return None
 
 
