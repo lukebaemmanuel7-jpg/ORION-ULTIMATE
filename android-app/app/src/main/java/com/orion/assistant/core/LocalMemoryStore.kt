@@ -225,7 +225,7 @@ class LocalMemoryStore(context: Context) : SQLiteOpenHelper(
     fun exportPersonalSnapshot(): String {
         val snapshot = JSONArray()
         readableDatabase.rawQuery(
-            "SELECT content_cipher, nonce, category, created_at FROM memories WHERE category <> 'conversation' ORDER BY id ASC",
+            "SELECT content_cipher, nonce, category, created_at FROM memories WHERE category <> 'conversation' ORDER BY id DESC LIMIT 500",
             null
         ).use { cursor ->
             while (cursor.moveToNext()) {
