@@ -314,6 +314,9 @@ class OrionHandler(BaseHTTPRequestHandler):
             self._send(400, {"error": str(exc)})
             return
         result = import_document(str(path))
+        if isinstance(result, dict):
+            # Le chemin privé de la copie gérée ne fait pas partie du contrat API.
+            result = {key: value for key, value in result.items() if key != "chemin"}
         self._send(200 if result.get("succes") else 400, result)
 
     def _document_search(self, body: dict) -> None:
