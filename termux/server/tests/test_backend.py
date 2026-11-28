@@ -127,6 +127,32 @@ class DocumentTests(unittest.TestCase):
                 self.assertTrue(memory_store.supprimer(first["id"]))
                 self.assertEqual(memory_store.lister(), [])
 
+    def test_corrupt_memory_row_does_not_break_search(self):
+        with tempfile.TemporaryDirectory() as directory:
+            memory_dir = Path(directory)
+            database = memory_dir / "memory.sqlite3"
+            key = base64.urlsafe_b64encode(bytes(range(32))).decode("ascii").rstrip("=")
+            with patch.object(memory_store, "MEMORY_DIR", memory_dir), \\
+                 patch.object(memory_store, "DB_PATH", database), \\
+                 patch.dict(os.environ, {"ORION_DATA_KEY": key}):
+                damaged = memory_store.memoriser(
+                    "Souvenir confidentiel sur la souveraineté numérique.",
+                    "Souvenir altéré", "test", "unittest"
+                )
+                valid = memory_store.memoriser(
+                    "Le réseau local ORION utilise une connexion sécurisée.",
+                    "Souvenir valide", "test", "unittest"
+                )
+                with sqlite3.connect(database) as db:
+                    db.execute(
+                        "UPDATE memories SET content=? WHERE id=?",
+                        ("ORION2.8:ciphertext-invalide", damaged["id"])
+                    )
+                    db.commit()
+                results = memory_store.rechercher("réseau local sécurisé")
+                self.assertEqual([item["id"] for item in results], [valid["id"]])
+                self.assertEqual(memory_store.lister()[0]["title"], "Souvenir valide")
+
     def test_concurrent_duplicate_memories_are_serialized(self):
         from concurrent.futures import ThreadPoolExecutor
         import threading
