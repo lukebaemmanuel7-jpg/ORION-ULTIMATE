@@ -249,6 +249,31 @@ def lister(limite: int = 50) -> list[dict]:
     return result
 
 
+def exporter(limite: int = 500) -> list[dict]:
+    """Exporte uniquement les souvenirs personnels, jamais l'historique de chat."""
+    try:
+        limite = max(1, min(int(limite), 500))
+    except (TypeError, ValueError):
+        limite = 200
+    with _db() as db:
+        rows = db.execute(
+            "SELECT id,title,content,category,source,created_at,updated_at "
+            "FROM memories ORDER BY updated_at DESC LIMIT ?", (limite,)
+        ).fetchall()
+    result = []
+    for row in rows:
+        decoded = _decrypt_row_fields(
+            row, ("title", "content", "category", "source")
+        )
+        if decoded is None:
+            continue
+        item = {"id": row["id"], "created_at": row["created_at"],
+                "updated_at": row["updated_at"]}
+        item.update(decoded)
+        result.append(item)
+    return result
+
+
 def supprimer(identifiant: int) -> bool:
     try:
         identifiant = int(identifiant)
