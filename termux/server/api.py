@@ -1,0 +1,221 @@
+#!/usr/bin/env python3
+"""ORION local-only HTTP API for the Android client and Termux widgets.
+
+Default binding is 127.0.0.1:8002. Chat requests are forwarded to the local
+llama.cpp OpenAI-compatible endpoint; credentials and bearer tokens are never
+written to request logs.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT))
+
+from modules.security_gateway.gateway import (  # noqa: E402
+    authenticate,
+    ensure_bootstrap_user,
+    health as security_health,
+    issue_token,
+    revoke_token,
+    verify_token,
+)
+from modules.task_engine.engine import health as task_health  # noqa: E402
+
+HOST = os.environ.get("ORION_HOST", "127.0.0.1")
+PORT = int(os.environ.get("ORION_PORT", "8002"))
+UPSTREAM = os.environ.get(
+    "ORION_QWEN_CHAT_URL",
+    "http://127.0.0.1:8080/v1/chat/completions",
+)
+MODEL = os.environ.get("ORION_MODEL_NAME", "local-model")
+MAX_BODY = 64 * 1024
+MAX_MESSAGE = 4000
+
+
+def _json_bytes(value: dict) -> bytes:
+    return json.dumps(value, ensure_ascii=False).encode("utf-8")
+
+
+class OrionHandler(BaseHTTPRequestHandler):
+    server_version = "ORION-API/1.0"
+    sys_version = ""
+
+    def log_message(self, fmt: str, *args) -> None:
+        # Do not log request bodies, credentials, or bearer tokens.
+        print("[ORION-API] " + (fmt % args), flush=True)
+
+    def _send(self, status: int, payload: dict) -> None:
+        body = _json_bytes(payload)
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _read_json(self) -> dict:
+        raw_length = self.headers.get("Content-Length", "")
+        try:
+            length = int(raw_length)
+        except (TypeError, ValueError):
+            raise ValueError("En-tête Content-Length invalide.")
+        if length < 2 or length > MAX_BODY:
+            raise ValueError("Taille de requête invalide.")
+        raw = self.rfile.read(length)
+        value = json.loads(raw.decode("utf-8"))
+        if not isinstance(value, dict):
+            raise ValueError("Le corps JSON doit être un objet.")
+        return value
+
+    def _token_payload(self):
+        header = self.headers.get("Authorization", "")
+        if not header.startswith("Bearer "):
+            return None
+        return verify_token(header[7:].strip())
+
+    def do_GET(self) -> None:
+        if self.path.rstrip("/") != "/health":
+            self._send(404, {"error": "Route introuvable."})
+            return
+        try:
+            auth = security_health()
+            self._send(200, {
+                "service": "ORION",
+                "status": "ready",
+                "authentication": auth.get("authentication"),
+                "task_engine": task_health().get("status"),
+                "chat_upstream": UPSTREAM,
+            })
+        except Exception:
+            self._send(503, {"service": "ORION", "status": "degraded"})
+
+    def do_POST(self) -> None:
+        try:
+            payload = self._read_json()
+        except (ValueError, UnicodeDecodeError, json.JSONDecodeError):
+            self._send(400, {"error": "Corps JSON invalide ou trop volumineux."})
+            return
+
+        if self.path == "/auth/login":
+            self._login(payload)
+        elif self.path == "/auth/logout":
+            self._logout()
+        elif self.path == "/chat":
+            self._chat(payload)
+        else:
+            self._send(404, {"error": "Route introuvable."})
+
+    def _login(self, body: dict) -> None:
+        username = body.get("username")
+        password = body.get("password")
+        if not isinstance(username, str) or not isinstance(password, str):
+            self._send(400, {"error": "Identifiants invalides."})
+            return
+        try:
+            ensure_bootstrap_user()
+            state = security_health()
+            if state.get("users", 0) == 0:
+                self._send(503, {
+                    "error": "Compte initial non configuré.",
+                    "hint": "Définis ORION_ADMIN_USER et ORION_ADMIN_PASSWORD avant le démarrage.",
+                })
+                return
+            if not authenticate(username, password):
+                self._send(401, {"error": "Authentification refusée."})
+                return
+            self._send(200, {"access_token": issue_token(username), "token_type": "Bearer"})
+        except Exception:
+            self._send(503, {"error": "Service d'authentification indisponible."})
+
+    def _logout(self) -> None:
+        token = self._token_payload()
+        if not token:
+            self._send(401, {"error": "Session invalide ou expirée."})
+            return
+        try:
+            revoke_token(token)
+            self._send(200, {"status": "logged_out"})
+        except Exception:
+            self._send(503, {"error": "Déconnexion impossible."})
+
+    def _chat(self, body: dict) -> None:
+        token = self._token_payload()
+        if not token:
+            self._send(401, {"error": "Session invalide ou expirée."})
+            return
+        message = body.get("message")
+        if not isinstance(message, str):
+            self._send(400, {"error": "Le champ message doit être du texte."})
+            return
+        message = message.strip()
+        if not message or len(message) > MAX_MESSAGE:
+            self._send(400, {"error": "Message vide ou trop long."})
+            return
+
+        request_body = _json_bytes({
+            "model": MODEL,
+            "messages": [
+                {"role": "system", "content": "Tu es ORION, assistant francophone précis. Réponds en français, distingue les faits des incertitudes et n'invente pas."},
+                {"role": "user", "content": message},
+            ],
+            "temperature": 0.65,
+            "max_tokens": 256,
+            "stream": False,
+        })
+        request = Request(
+            UPSTREAM,
+            data=request_body,
+            headers={"Content-Type": "application/json", "Accept": "application/json"},
+            method="POST",
+        )
+        try:
+            with urlopen(request, timeout=90) as response:
+                upstream = json.loads(response.read(2 * 1024 * 1024).decode("utf-8"))
+            choices = upstream.get("choices", [])
+            content = choices[0].get("message", {}).get("content", "") if choices else ""
+            if isinstance(content, list):
+                content = "".join(
+                    part.get("text", "") for part in content if isinstance(part, dict)
+                )
+            if not isinstance(content, str) or not content.strip():
+                self._send(502, {"error": "Le moteur local n'a pas fourni de réponse exploitable."})
+                return
+            self._send(200, {"reply": content.strip(), "model": MODEL})
+        except (HTTPError, URLError, TimeoutError, OSError, ValueError, KeyError, IndexError):
+            self._send(503, {
+                "error": "Moteur IA local indisponible. Vérifie llama-server sur 127.0.0.1:8080.",
+            })
+
+
+class LocalThreadingHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
+def main() -> None:
+    if HOST not in {"127.0.0.1", "localhost", "::1"}:
+        if os.environ.get("ORION_ALLOW_REMOTE") != "1":
+            raise SystemExit("Refus d'écoute distante : ORION_HOST doit rester sur loopback.")
+    if not 1 <= PORT <= 65535:
+        raise SystemExit("ORION_PORT invalide.")
+    ensure_bootstrap_user()
+    server = LocalThreadingHTTPServer((HOST, PORT), OrionHandler)
+    print(f"ORION API prête sur http://{HOST}:{PORT}", flush=True)
+    print(f"Endpoint LLM : {UPSTREAM}", flush=True)
+    try:
+        server.serve_forever(poll_interval=0.5)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()
