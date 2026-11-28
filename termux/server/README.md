@@ -60,7 +60,7 @@ Le contexte actif est isolé par jeton de session et limité à cinq échanges. 
 - `POST /auth/logout` avec un jeton Bearer
 - `POST /chat` avec `message` et un jeton Bearer ; `/chat/history` et `/chat/clear` pour consulter/effacer l’historique authentifié
 - `POST /memory/save`, `/memory/search`, `/memory/list`, `/memory/export`, `/memory/import`, `/memory/delete`
-- `POST /knowledge/save`, `/knowledge/search`, `/knowledge/list`, `/knowledge/delete`
+- `POST /knowledge/save`, `/knowledge/search`, `/knowledge/list`, `/knowledge/export`, `/knowledge/import`, `/knowledge/delete`
 - `POST /documents/import` (chemin Termux) et `/documents/upload` (fichier base64, 20 Mio maximum), `/documents/search`, `/documents/list`, `/documents/delete`
 - `POST /web/search` : recherche DuckDuckGo à la demande ; le chat déclenche aussi une recherche si l’utilisateur demande explicitement de chercher sur Internet
 - `POST /translate` : traduction français/anglais par le moteur GGUF local
