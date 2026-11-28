@@ -145,6 +145,6 @@ class MemorySyncApiTests(unittest.TestCase):
             ]})
         self.assertEqual(handler.response[0], 200)
         self.assertEqual(handler.response[1]["inserted"], 1)
-        self.assertEqual(handler.response[1]["updated"], 0)
-        self.assertEqual(handler.response[1]["inserted"], 2)
+        self.assertEqual(handler.response[1]["duplicates"], 1)
+        self.assertEqual(handler.response[1]["inserted"], 1)
         self.assertEqual(save.call_count, 2)
