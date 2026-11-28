@@ -29,6 +29,8 @@ import com.orion.assistant.core.WebSearchClient
 import com.orion.assistant.core.OfflineTranslator
 import com.orion.assistant.core.OrionKnowledgeEngine
 import com.orion.assistant.core.OrionCommandEngine
+import org.json.JSONArray
+import org.json.JSONObject
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
@@ -901,6 +903,66 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 .setTitle("SOUVENIRS ORION").setMessage(summary.take(10000))
                 .setPositiveButton("Fermer", null).show()
         }
+
+        if (accessToken.isNotBlank()) {
+            addCard(
+                "SYNCHRONISER AVEC TERMUX",
+                "Fusionner les souvenirs personnels des deux espaces locaux. Les conversations restent séparées."
+            ) {
+                AlertDialog.Builder(this, R.style.CosmicDialogTheme)
+                    .setTitle("Synchroniser la mémoire ?")
+                    .setMessage("Les souvenirs personnels seront échangés avec le serveur Termux configuré sur cet appareil (127.0.0.1). Les données seront fusionnées sans effacer les souvenirs existants. L'historique des conversations ne sera pas transféré.")
+                    .setNegativeButton("Annuler", null)
+                    .setPositiveButton("Synchroniser") { _, _ ->
+                        val token = accessToken
+                        Toast.makeText(this, "Synchronisation ORION en cours…", Toast.LENGTH_SHORT).show()
+                        io.execute {
+                            try {
+                                val local = JSONArray(orionRuntime.exportPersonalMemorySnapshot())
+                                val outbound = JSONArray()
+                                for (index in 0 until local.length()) {
+                                    val item = local.getJSONObject(index)
+                                    outbound.put(JSONObject()
+                                        .put("content", item.optString("content"))
+                                        .put("title", "Souvenir Android")
+                                        .put("category", item.optString("category", "general"))
+                                        .put("source", "android-sync"))
+                                }
+                                val client = apiClient()
+                                val pushed = client.importMemories(token, outbound)
+                                val remote = client.exportMemories(token)
+                                val inbound = JSONArray()
+                                for (index in 0 until remote.length()) {
+                                    val item = remote.optJSONObject(index) ?: continue
+                                    val category = item.optString("category", "general")
+                                    if (category == "conversation") continue
+                                    inbound.put(JSONObject()
+                                        .put("content", item.optString("content"))
+                                        .put("category", category)
+                                        .put("createdAt", System.currentTimeMillis()))
+                                }
+                                val pulled = orionRuntime.importPersonalMemorySnapshot(inbound.toString())
+                                runOnUiThread {
+                                    if (!isFinishing && !isDestroyed) {
+                                        Toast.makeText(this, "Synchronisation terminée : ${pushed} éléments envoyés, ${pulled} fusionnés.", Toast.LENGTH_LONG).show()
+                                        showMemory()
+                                    }
+                                }
+                            } catch (error: Exception) {
+                                runOnUiThread {
+                                    if (!isFinishing && !isDestroyed) {
+                                        AlertDialog.Builder(this, R.style.CosmicDialogTheme)
+                                            .setTitle("Synchronisation interrompue")
+                                            .setMessage(error.message ?: "Le serveur Termux est indisponible. Les données déjà fusionnées restent conservées.")
+                                            .setPositiveButton("OK", null).show()
+                                    }
+                                }
+                            }
+                        }
+                    }.show()
+            }
+        }
+
         addCard("EFFACER LES SOUVENIRS", "Supprimer les souvenirs personnels, sans toucher à l'historique de conversation.") {
             AlertDialog.Builder(this, R.style.CosmicDialogTheme)
                 .setTitle("Effacer les souvenirs ?")
