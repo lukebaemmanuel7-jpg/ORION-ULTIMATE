@@ -15,7 +15,7 @@ for pair in "API|$API" "IA locale|$LLM" "Interface|$UI"; do
   if curl -fsS --max-time 3 "$url" >/dev/null 2>&1; then echo "$label: EN LIGNE"
   else echo "$label: HORS LIGNE"; fi
 done
-for name in api qwen ui control; do
+for name in maintenance api qwen ui control; do
   f="$HOME/.orion_runtime/pids/$name.pid"
   if [ -f "$f" ]; then p="$(cat "$f" 2>/dev/null || true)"; if [ -n "$p" ] && kill -0 "$p" 2>/dev/null; then echo "$name PID: $p"; else echo "$name: PID périmé"; fi; fi
 done
