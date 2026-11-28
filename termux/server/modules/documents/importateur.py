@@ -2,6 +2,7 @@ import hashlib
 import os
 import re
 import shutil
+import tempfile
 from pathlib import Path
 
 from modules.documents.extracteurs import extraire
@@ -51,16 +52,32 @@ def decouper_texte(texte):
 
 
 def _copier_original(fichier, empreinte):
-    DOSSIER_ORIGINAUX.mkdir(parents=True, exist_ok=True)
+    DOSSIER_ORIGINAUX.mkdir(parents=True, exist_ok=True, mode=0o700)
+    try:
+        os.chmod(DOSSIER_ORIGINAUX, 0o700)
+    except OSError:
+        pass
     extension = fichier.suffix.lower()
     destination = DOSSIER_ORIGINAUX / f"{empreinte}{extension}"
     if destination.exists():
+        try:
+            os.chmod(destination, 0o600)
+        except OSError:
+            pass
         return destination, False
 
-    temporaire = destination.with_name(destination.name + ".tmp")
+    descripteur, nom_temporaire = tempfile.mkstemp(
+        prefix=f".{empreinte}.", suffix=".tmp", dir=DOSSIER_ORIGINAUX
+    )
+    temporaire = Path(nom_temporaire)
     try:
-        shutil.copyfile(fichier, temporaire)
+        with os.fdopen(descripteur, "wb") as sortie, open(fichier, "rb") as source:
+            shutil.copyfileobj(source, sortie, length=1024 * 1024)
+            sortie.flush()
+            os.fsync(sortie.fileno())
+        os.chmod(temporaire, 0o600)
         os.replace(temporaire, destination)
+        os.chmod(destination, 0o600)
         return destination, True
     finally:
         if temporaire.exists():
@@ -144,5 +161,5 @@ def importer_document(chemin):
                 pass
         return {
             "succes": False,
-            "message": f"Importation impossible : {erreur}"
+            "message": "Importation impossible : fichier invalide, accès refusé ou stockage indisponible."
         }
