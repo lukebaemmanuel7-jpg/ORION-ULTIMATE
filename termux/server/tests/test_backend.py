@@ -127,6 +127,37 @@ class DocumentTests(unittest.TestCase):
                 self.assertTrue(memory_store.supprimer(first["id"]))
                 self.assertEqual(memory_store.lister(), [])
 
+    def test_concurrent_duplicate_memories_are_serialized(self):
+        from concurrent.futures import ThreadPoolExecutor
+        import threading
+
+        with tempfile.TemporaryDirectory() as directory:
+            memory_dir = Path(directory)
+            database = memory_dir / "memory.sqlite3"
+            key = base64.urlsafe_b64encode(bytes(range(32))).decode("ascii").rstrip("=")
+            barrier = threading.Barrier(8)
+
+            def save_same_memory(_):
+                barrier.wait(timeout=5)
+                return memory_store.memoriser(
+                    "Souvenir concurrent ORION à conserver.",
+                    "Test concurrence",
+                    "test",
+                    "unittest",
+                )
+
+            with patch.object(memory_store, "MEMORY_DIR", memory_dir), \\
+                 patch.object(memory_store, "DB_PATH", database), \\
+                 patch.dict(os.environ, {"ORION_DATA_KEY": key}):
+                with ThreadPoolExecutor(max_workers=8) as pool:
+                    results = list(pool.map(save_same_memory, range(8)))
+
+                self.assertTrue(all(item["status"] == "success" for item in results))
+                self.assertEqual(len({item["id"] for item in results}), 1)
+                self.assertEqual(sum(not item["updated"] for item in results), 1)
+                with sqlite3.connect(database) as db:
+                    self.assertEqual(db.execute("SELECT COUNT(*) FROM memories").fetchone()[0], 1)
+
     def test_explicit_memory_phrase_is_extracted(self):
         from api import OrionHandler
         self.assertEqual(
