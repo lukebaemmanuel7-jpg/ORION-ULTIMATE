@@ -72,6 +72,10 @@ ORION_CONTROL_HEALTH_URL=""
 ORION_API_USERNAME="admin"
 # Définis un mot de passe fort (12 caractères minimum) avant le premier ORION-START.
 ORION_API_PASSWORD=""
+# Scan hebdomadaire limité au dossier Documents du stockage Android partagé.
+ORION_SCAN_DIRS="$HOME/storage/shared/Documents"
+ORION_WEEKLY_RESEARCH_TOPICS="intelligence artificielle;Android;cybersécurité défensive"
+ORION_MAINTENANCE_INTERVAL_DAYS="7"
 EOF
   chmod 600 "$CONFIG"
 fi
