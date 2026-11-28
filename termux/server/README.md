@@ -51,3 +51,10 @@ python -c "from modules.security_gateway.gateway import health; print(health())"
 ```
 
 These checks validate imports and basic initialization only; they do not replace integration, security or device testing.
+
+
+## Android document engine status
+
+The Android app maintains its own document originals and passage index under its private `ORION_DATA/documents` directory. It currently indexes TXT, Markdown, CSV, JSON, XML, HTML and DOCX. PDF files may be archived, but PDF text extraction is not yet wired into the Android app. The Termux Python backend has a separate SQLite registry and supports PDF extraction through `pypdf`; these stores are not synchronized.
+
+Do not copy the Termux database over the Android JSON index or assume their identifiers are interchangeable. A versioned export/import bridge and migration tests are required before unifying them.
