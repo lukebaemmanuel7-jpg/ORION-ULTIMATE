@@ -186,3 +186,10 @@ Validation : code relu via GitHub ; l'exécution CI reste bloquée par des éche
 ### Validation
 
 Aucun test n'a été exécuté dans GitHub Actions et aucune compilation APK n'a été lancée. Les workflows restent manuels uniquement pendant la suspension du quota. Les tests devront être exécutés localement dans le venv Termux sur le téléphone, puis les journaux pourront être examinés avant d'affirmer que le backend est opérationnel.
+
+
+## Déploiement Termux sans build GitHub
+
+- Ajout de `termux/server/check.sh` pour exécuter compileall et les tests depuis le venv local.
+- Ajout de `termux/update_termux.sh` : sauvegarde des sources locales, récupération de la branche de consolidation et mise à jour limitée à `termux/server` et `termux/widget`. Les bases, modèles GGUF et données ne sont pas inclus dans la sauvegarde ni remplacés.
+- Les workflows GitHub restent manuels uniquement ; la vérification courante est prévue directement sur le téléphone.
