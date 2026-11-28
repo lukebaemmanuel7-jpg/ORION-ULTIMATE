@@ -42,8 +42,10 @@ MAX_BODY = 64 * 1024
 MAX_MESSAGE = 4000
 LOGIN_ATTEMPTS: dict[str, tuple[int, float]] = {}
 CHAT_HISTORY: dict[str, list[dict[str, str]]] = {}
+CHAT_EXPIRY: dict[str, int] = {}
 CHAT_LOCK = threading.RLock()
 MAX_HISTORY_MESSAGES = 10
+MAX_CHAT_SESSIONS = 32
 
 
 def _json_bytes(value: dict) -> bytes:
@@ -160,7 +162,9 @@ class OrionHandler(BaseHTTPRequestHandler):
         try:
             revoke_token(token)
             with CHAT_LOCK:
-                CHAT_HISTORY.pop(str(token.get("jti", "")), None)
+                session_id = str(token.get("jti", ""))
+                CHAT_HISTORY.pop(session_id, None)
+                CHAT_EXPIRY.pop(session_id, None)
             self._send(200, {"status": "logged_out"})
         except Exception:
             self._send(503, {"error": "Déconnexion impossible."})
@@ -186,6 +190,16 @@ class OrionHandler(BaseHTTPRequestHandler):
             self._send(401, {"error": "Session invalide."})
             return
         with CHAT_LOCK:
+            now = int(time.time())
+            expired = [sid for sid, expiry in CHAT_EXPIRY.items() if expiry <= now]
+            for sid in expired:
+                CHAT_EXPIRY.pop(sid, None)
+                CHAT_HISTORY.pop(sid, None)
+            if session_id not in CHAT_HISTORY and len(CHAT_HISTORY) >= MAX_CHAT_SESSIONS:
+                oldest = min(CHAT_EXPIRY, key=CHAT_EXPIRY.get)
+                CHAT_EXPIRY.pop(oldest, None)
+                CHAT_HISTORY.pop(oldest, None)
+            CHAT_EXPIRY[session_id] = int(token.get("exp", now + 3600))
             previous = list(CHAT_HISTORY.get(session_id, []))[-MAX_HISTORY_MESSAGES:]
         messages = [
             {"role": "system", "content": "Tu es ORION, assistant francophone précis. Réponds en français, distingue les faits des incertitudes et n'invente pas."},
