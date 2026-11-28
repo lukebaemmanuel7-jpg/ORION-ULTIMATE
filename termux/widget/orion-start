@@ -143,19 +143,18 @@ if ! is_up "$API_HEALTH"; then
   ) || true
 else echo "API déjà opérationnelle."; fi
 
-# 5. Trouver le vrai dossier contenant index.html au lieu de servir la racine au hasard.
-UI_DIR="${ORION_UI_DIR:-}"
-if [ -z "$UI_DIR" ]; then
-  for d in "$ORION_ROOT/web" "$ORION_ROOT/ui" "$ORION_ROOT/frontend" "$ORION_ROOT/static" "$ORION_ROOT"; do
-    if [ -f "$d/index.html" ]; then UI_DIR="$d"; break; fi
-  done
-fi
-if [ -n "$UI_DIR" ] && [ -f "$UI_DIR/index.html" ]; then
+# 5. Interface ORION dédiée, servie par un proxy même origine vers l'API loopback.
+UI_SCRIPT="$ORION_ROOT/termux/server/web_ui.py"
+if [ -f "$UI_SCRIPT" ] && [ -f "$ORION_ROOT/termux/server/web/index.html" ]; then
   if ! is_up "$UI_URL"; then
-    start_bg ui "$UI_DIR" "$PYTHON_BIN" -m http.server "$UI_PORT" --bind 127.0.0.1 || true
-  else echo "Interface web déjà opérationnelle."; fi
+    (
+      export ORION_UI_PORT="$UI_PORT"
+      export ORION_API_PROXY="$API_URL"
+      start_bg ui "$ORION_ROOT/termux/server" "$PYTHON_BIN" "$UI_SCRIPT"
+    ) || echo "Interface non démarrée — consulter $LOGS/ui.log"
+  else echo "Interface ORION déjà opérationnelle."; fi
 else
-  echo "Interface web non démarrée: aucun index.html trouvé. Vérifie ORION_UI_DIR dans $CONFIG."
+  echo "Interface ORION absente: web_ui.py ou web/index.html introuvable."
 fi
 
 # 6. Service de contrôle optionnel: activé seulement si le chemin est explicitement configuré.
