@@ -96,20 +96,41 @@ def authenticate(username: str, password: str) -> bool:
     return hmac.compare_digest(candidate, row[1])
 
 
+def _ensure_private_data_dir() -> None:
+    DATA_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
+    try:
+        os.chmod(DATA_DIR, 0o700)
+    except OSError:
+        pass
+
+
+def _create_key_file(path: Path, key: bytes) -> None:
+    """Create a private key once, tolerating simultaneous first requests."""
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    except FileExistsError:
+        return
+    with os.fdopen(fd, "wb") as stream:
+        stream.write(key)
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
 def _signing_key() -> bytes:
     raw = os.environ.get("ORION_TOKEN_SECRET")
     if raw:
         key = raw.encode("utf-8")
         if len(key) < 32: raise RuntimeError("ORION_TOKEN_SECRET doit contenir au moins 32 octets.")
         return key
+    _ensure_private_data_dir()
     path = DATA_DIR / "token_secret.key"
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    if not path.exists():
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "wb") as f: f.write(secrets.token_bytes(48))
+    _create_key_file(path, secrets.token_bytes(48))
     try: os.chmod(path, 0o600)
     except OSError: pass
-    return path.read_bytes()
+    key = path.read_bytes()
+    if len(key) < 32:
+        raise RuntimeError("Clé de signature locale invalide.")
+    return key
 
 
 def issue_token(username: str, ttl: int = TOKEN_TTL) -> str:
@@ -150,11 +171,9 @@ def _data_key() -> bytes:
         except Exception as exc: raise RuntimeError("ORION_DATA_KEY invalide (base64url attendu).") from exc
         if len(key) != 32: raise RuntimeError("ORION_DATA_KEY doit décoder exactement 32 octets.")
         return key
+    _ensure_private_data_dir()
     path = DATA_DIR / "data_encryption.key"
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    if not path.exists():
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        with os.fdopen(fd, "wb") as f: f.write(AESGCM.generate_key(bit_length=256))
+    _create_key_file(path, AESGCM.generate_key(bit_length=256))
     try: os.chmod(path, 0o600)
     except OSError: pass
     key = path.read_bytes()
