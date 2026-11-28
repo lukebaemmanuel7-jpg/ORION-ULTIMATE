@@ -143,7 +143,7 @@ def fusionner(title: str, content: str, source_url: str = "local:android-sync") 
                 or parsed.username or parsed.password or not valid_port):
             return {"status": "error", "error": "La source doit être une URL HTTP ou HTTPS valide."}
     title, content = title.strip(), content.strip()
-    fingerprint = _fingerprint(source_url, title)
+    fingerprint = _fingerprint(source_url, title, content)
     now = datetime.now(timezone.utc).isoformat()
     encrypted = (
         encrypt_text(title, AD_TITLE),
