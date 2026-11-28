@@ -16,10 +16,19 @@ git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1 || {
   echo "Ce dossier n'est pas un dépôt Git : $ROOT"
   exit 2
 }
-git -C "$ROOT" remote get-url origin >/dev/null 2>&1 || {
+REMOTE_URL="$(git -C "$ROOT" remote get-url origin 2>/dev/null || true)"
+[ -n "$REMOTE_URL" ] || {
   echo "Aucun remote 'origin'. Configure le dépôt GitHub avant la mise à jour."
   exit 2
 }
+case "$REMOTE_URL" in
+  *lukebaemmanuel7-jpg/ORION-ULTIMATE*) ;;
+  *)
+    echo "Le remote origin ne pointe pas vers lukebaemmanuel7-jpg/ORION-ULTIMATE."
+    echo "Remote actuel : $REMOTE_URL"
+    exit 2
+    ;;
+esac
 
 mkdir -p "$BACKUP"
 chmod 700 "$BACKUP_ROOT" "$BACKUP"
