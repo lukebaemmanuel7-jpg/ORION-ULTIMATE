@@ -1,4 +1,6 @@
 """Tests d'intégration du registre et de l'import documentaire."""
+import os
+import stat
 import tempfile
 import unittest
 from pathlib import Path
@@ -36,6 +38,12 @@ class DocumentRegistryTests(unittest.TestCase):
         for item in reversed(self.patches):
             item.stop()
         self.temp.cleanup()
+
+    def test_index_storage_permissions_are_private(self):
+        with registre.connexion():
+            pass
+        self.assertEqual(stat.S_IMODE(self.index.stat().st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE(self.db.stat().st_mode), 0o600)
 
     def test_passages_are_encrypted_and_searchable(self):
         source = Path(self.temp.name) / "cours.txt"
