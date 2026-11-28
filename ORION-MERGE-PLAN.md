@@ -140,7 +140,7 @@ Validation : code relu via GitHub ; l'exécution CI reste bloquée par des éche
 
 - Les données persistantes actives sont centralisées dans `$HOME/.orion_runtime/data`, hors du dépôt et du stockage partagé : sécurité, clés, tâches, index documentaires et originaux importés.
 - Ajout de `modules/paths.py` pour éviter que les modules écrivent leurs données dans le dossier des sources.
-- Ajout de `migrate_data.py` : copie non destructive des anciennes données, sauvegarde SQLite via l'API backup, préservation des conflits en fichiers `.legacy-*`, permissions privées et réécriture des chemins d'originaux documentaires.
+- Ajout de `migrate_data.py` : copie non destructive des anciennes données, sauvegarde SQLite via l'API backup, préservation des conflits en fichiers `.legacy-*`, permissions privées et réécriture des chemins d'originaux documentaires. Si des bases actives contiennent déjà des enregistrements, l'ancien ensemble est isolé dans `legacy_import` pour ne pas mélanger des clés différentes.
 - `orion-start` lance la migration avant l'import de l'API si aucun ancien serveur n'est actif. Si une API répond déjà, la migration est ignorée pour ne pas copier une base en cours d'utilisation ; il faut arrêter les anciens services puis relancer.
 - Les passages documentaires sont désormais chiffrés AES-256-GCM avant insertion dans SQLite. À l'ouverture, les passages historiques en clair sont migrés ; un échec d'authentification arrête la migration sans écraser le contenu.
 - Le client conversationnel et le client vocal transmettent les mots de passe et jetons via stdin plutôt que dans les arguments des processus ; ils révoquent le jeton à la sortie.
