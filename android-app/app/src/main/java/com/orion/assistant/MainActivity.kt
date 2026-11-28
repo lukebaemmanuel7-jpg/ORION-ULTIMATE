@@ -992,7 +992,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 for (index in 0 until local.length()) {
                                     val item = local.getJSONObject(index)
                                     val source = item.optString("source", "manual")
-                                    val safeSource = if (source.startsWith("http://") || source.startsWith("https://")) source else "local:" + source.take(250)
+                                    val safeSource = when {
+                                        source.startsWith("http://") || source.startsWith("https://") -> source
+                                        source.startsWith("local:") -> source
+                                        else -> "local:" + source.take(250)
+                                    }
                                     outbound.put(JSONObject()
                                         .put("title", item.optString("title"))
                                         .put("content", item.optString("content"))
