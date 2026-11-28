@@ -241,12 +241,17 @@ class OrionHandler(BaseHTTPRequestHandler):
         if not self._token_payload():
             self._send(401, {"error": "Session invalide ou expirée."})
             return
-        result = save_memory(
-            body.get("content"),
-            body.get("title", ""),
-            body.get("category", "general"),
-            body.get("source", "api"),
-        )
+        content = body.get("content")
+        title = body.get("title", "")
+        category = body.get("category", "general")
+        source = body.get("source", "api")
+        if (not isinstance(content, str) or not 5 <= len(content.strip()) <= 5000
+                or not isinstance(title, str) or len(title) > 120
+                or not isinstance(category, str) or len(category) > 40
+                or not isinstance(source, str) or len(source) > 40):
+            self._send(400, {"error": "Contenu ou métadonnées mémoire invalides."})
+            return
+        result = save_memory(content, title, category, source)
         self._send(200 if result.get("status") == "success" else 400, result)
 
     def _memory_search(self, body: dict) -> None:
