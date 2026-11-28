@@ -1,6 +1,6 @@
 import unittest
 
-from modules.knowledge_store import _normalize, enregistrer
+from modules.knowledge_store import _fingerprint, _normalize, enregistrer
 
 
 class KnowledgeStoreValidationTests(unittest.TestCase):
@@ -22,6 +22,16 @@ class KnowledgeStoreValidationTests(unittest.TestCase):
     def test_rejects_short_content(self):
         result = enregistrer("Référence", "court", "https://example.org/article")
         self.assertEqual(result["status"], "error")
+
+    def test_local_entries_with_same_title_but_different_content_do_not_collide(self):
+        first = _fingerprint("local:android-sync", "Note", "Premier contenu.")
+        second = _fingerprint("local:android-sync", "Note", "Deuxième contenu.")
+        self.assertNotEqual(first, second)
+
+    def test_local_entries_with_same_content_but_different_source_do_not_collide(self):
+        first = _fingerprint("local:android-sync", "Note", "Contenu identique.")
+        second = _fingerprint("local:manual", "Note", "Contenu identique.")
+        self.assertNotEqual(first, second)
 
 
 if __name__ == "__main__":
