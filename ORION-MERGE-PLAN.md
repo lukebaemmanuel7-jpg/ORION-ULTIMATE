@@ -207,3 +207,10 @@ Les workflows du head sont réglés sur `workflow_dispatch` uniquement. GitHub c
 - Le test du contrat API vérifie la présence du marquage « références locales non fiables » et la conservation des extraits comme données.
 - Cette modification réduit le risque de confusion entre contenu importé et instructions système ; elle ne remplace pas une validation avec le modèle GGUF réel.
 - Le code et le test sont commités sur la branche de consolidation. Aucun test n'a été exécuté : GitHub Actions reste en pause et l'exécution locale attend l'installation Termux.
+
+## 2026-11-28 — Tests des garde-fous de démarrage API
+
+- Ajout de `tests/test_api_security.py` pour vérifier que l'API refuse une écoute sur une interface non-loopback, refuse les destinations LLM distantes ou HTTPS et rejette un port invalide.
+- Ces tests passent par `api.main()` et échouent avant toute ouverture de socket ou création de compte ; ils ne nécessitent ni llama.cpp ni connexion Internet.
+- Le script `termux/server/check.sh` les découvre automatiquement via `unittest discover -s tests`.
+- Tests ajoutés au dépôt, mais non exécutés dans cette session ; ils ne sont pas déclarés réussis.
