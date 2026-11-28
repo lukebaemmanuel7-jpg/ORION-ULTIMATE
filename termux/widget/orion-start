@@ -161,8 +161,9 @@ fi
 # 6. Veille périodique : scan documentaire limité et collecte de résumés Web.
 MAINTENANCE_SCRIPT="$ORION_ROOT/termux/server/maintenance.py"
 if [ -f "$MAINTENANCE_SCRIPT" ] && is_up "$API_HEALTH"; then
-  start_bg maintenance "$ORION_ROOT/termux/server" "$PYTHON_BIN" "$MAINTENANCE_SCRIPT" || \\
+  if ! start_bg maintenance "$ORION_ROOT/termux/server" "$PYTHON_BIN" "$MAINTENANCE_SCRIPT"; then
     echo "Maintenance périodique non démarrée — consulter $LOGS/maintenance.log"
+  fi
 else
   echo "Maintenance périodique indisponible : API ou maintenance.py absente."
 fi
