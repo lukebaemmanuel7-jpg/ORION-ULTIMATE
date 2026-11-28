@@ -221,6 +221,36 @@ class LocalMemoryStore(context: Context) : SQLiteOpenHelper(
         return snapshot.toString()
     }
 
+    /** Exporte les souvenirs personnels uniquement ; l'historique de chat reste local. */
+    fun exportPersonalSnapshot(): String {
+        val snapshot = JSONArray()
+        readableDatabase.rawQuery(
+            "SELECT content_cipher, nonce, category, created_at FROM memories WHERE category <> 'conversation' ORDER BY id ASC",
+            null
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val clear = decrypt(cursor.getBlob(0), cursor.getBlob(1))
+                snapshot.put(JSONObject()
+                    .put("content", clear)
+                    .put("category", cursor.getString(2))
+                    .put("createdAt", cursor.getLong(3)))
+            }
+        }
+        return snapshot.toString()
+    }
+
+    /** Importe un lot fusionné sans accepter ni remplacer l'historique conversationnel. */
+    fun importPersonalSnapshot(snapshot: String): Int {
+        val incoming = JSONArray(snapshot)
+        val filtered = JSONArray()
+        for (index in 0 until incoming.length()) {
+            val item = incoming.optJSONObject(index) ?: continue
+            if (item.optString("category") == "conversation") continue
+            filtered.put(item)
+        }
+        return importSnapshot(filtered.toString())
+    }
+
     /** Fusionne une sauvegarde validée sans effacer les données déjà présentes. */
     fun importSnapshot(snapshot: String): Int {
         val array = JSONArray(snapshot)
