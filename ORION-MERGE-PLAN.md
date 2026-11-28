@@ -335,3 +335,11 @@ Les workflows du head sont réglés sur `workflow_dispatch` uniquement. GitHub c
 
 - La migration des empreintes mémoire valide sa transaction avant de rendre la connexion disponible aux opérations appelantes ; un test couvre le cas d'une première écriture immédiatement après migration d'une base historique.
 - L'import documentaire refuse désormais un texte extrait supérieur à 5 Mio avant découpage/indexation, afin de limiter la pression mémoire et la taille de l'index sur les appareils Android à RAM limitée. Test de régression ajouté.
+
+## Mise à jour — fiabilité du raccourci Termux (2026-11-28)
+
+- Les scripts `orion-start` et `orion-stop` associent désormais chaque PID suivi à son `starttime` de `/proc/<pid>/stat`. Un PID périmé ou réutilisé est ignoré ; l'arrêt envoie d'abord SIGTERM, attend jusqu'à cinq secondes, puis n'envisage SIGKILL que si le même processus existe toujours.
+- Les métadonnées PID et starttime sont supprimées ensemble après arrêt ou détection d'un processus absent.
+- La documentation du widget distingue explicitement le lanceur provisoire de l'expérience ORION complète. La livraison du raccourci final exige une interface mobile dédiée, connectée à toutes les fonctions réellement annoncées, avec voix, mémoire, documents, tâches, recherche Web/traduction et fonctionnement local clairement qualifiés.
+- État honnête : le raccourci actuel démarre les services configurés et ouvre une interface Web seulement si un `index.html` est présent et correctement configuré. Il ne prouve pas encore la parité fonctionnelle avec l'APK. La construction et l'intégration de cette interface restent à faire et à valider sur l'Infinix X6725.
+- Aucun workflow GitHub, build APK ou test sur appareil n'a été lancé dans cette étape.
