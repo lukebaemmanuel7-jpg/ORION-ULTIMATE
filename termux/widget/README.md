@@ -12,6 +12,10 @@ Dans `orion-chat`, les commandes locales disponibles sont :
 - `/memory <question>` : rechercher dans la mémoire ;
 - `/memories` : lister les souvenirs ;
 - `/forget <id>` : supprimer un souvenir ;
+- `/import <chemin>` : importer un PDF, DOCX, TXT, HTML ou CSV depuis HOME ou le stockage partagé ;
+- `/doc <question>` : rechercher dans les documents importés ;
+- `/documents` : lister les documents ;
+- `/delete-doc <id>` : supprimer la copie ORION et son index, sans toucher au fichier source ;
 - `/plan <demande>` : créer un plan de tâche ;
 - `/tasks` : lister les plans ;
 - `/approve <id>` : approuver les étapes signalées, sans exécuter d'action externe ;
