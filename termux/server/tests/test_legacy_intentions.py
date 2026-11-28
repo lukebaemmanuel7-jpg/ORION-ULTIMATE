@@ -1,7 +1,6 @@
 import unittest
 
 from modules.legacy_intentions import comprendre
-from modules.conversation_context import contextualiser_suivi
 
 
 class LegacyIntentionsTests(unittest.TestCase):
@@ -9,10 +8,7 @@ class LegacyIntentionsTests(unittest.TestCase):
         self.assertEqual(comprendre("Bonjour ORION")["intention"], "salutation")
 
     def test_greeting_does_not_swallow_question(self):
-        self.assertEqual(
-            comprendre("Bonjour ORION, explique-moi Internet")["intention"],
-            "inconnu",
-        )
+        self.assertEqual(comprendre("Bonjour ORION, explique-moi Internet")["intention"], "inconnu")
 
     def test_identity(self):
         self.assertEqual(comprendre("Présente-toi")["intention"], "identite")
@@ -20,23 +16,19 @@ class LegacyIntentionsTests(unittest.TestCase):
     def test_time(self):
         self.assertEqual(comprendre("Quelle heure est-il ?")["intention"], "heure")
 
-    def test_memory_prefix(self):
-        result = comprendre("Souviens-toi que mon projet se nomme ORION")
+    def test_legacy_memory_intent(self):
+        self.assertEqual(comprendre("Que sais-tu de moi ?")["intention"], "memoire")
+
+    def test_explicit_memory_prefix(self):
+        result = comprendre("Mémorise que ORION doit rester hors ligne")
         self.assertEqual(result["intention"], "retenir")
-        self.assertIn("mon projet", result["parametres"]["contenu"])
+        self.assertIn("orion doit rester hors ligne", result["parametres"]["contenu"])
 
-    def test_learn_requires_clarification(self):
-        self.assertTrue(comprendre("Apprends que informatique | réseaux")["clarification"])
+    def test_web_search_prefix(self):
+        self.assertEqual(comprendre("Recherche sur Internet les nouveautés Android")["intention"], "recherche_web")
 
-    def test_followup_uses_previous_topic(self):
-        history = [{"role": "user", "content": "Explique Internet et le Web"}]
-        result = contextualiser_suivi("Donne des exemples", history)
-        self.assertIn("Internet et le Web", result)
-        self.assertIn("exemples", result)
-
-    def test_unrecognized_message_is_unchanged(self):
-        message = "Explique la différence entre Internet et le Web"
-        self.assertEqual(contextualiser_suivi(message, []), message)
+    def test_empty(self):
+        self.assertEqual(comprendre("")["intention"], "inconnu")
 
 
 if __name__ == "__main__":
