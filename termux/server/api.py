@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
+import unicodedata
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -29,7 +31,23 @@ from modules.security_gateway.gateway import (  # noqa: E402
     revoke_token,
     verify_token,
 )
-from modules.task_engine.engine import health as task_health  # noqa: E402
+from modules.task_engine.engine import (  # noqa: E402
+    health as task_health,
+    planifier,
+    lister as list_tasks,
+    confirmer as confirm_task,
+)
+from modules.memory_store import (  # noqa: E402
+    health as memory_health,
+    memoriser as save_memory,
+    rechercher as search_memories,
+    lister as list_memories,
+    supprimer as delete_memory,
+)
+from modules.documents.registre_documents import (  # noqa: E402
+    rechercher_passages as search_documents,
+    statistiques as document_statistics,
+)
 
 HOST = os.environ.get("ORION_HOST", "127.0.0.1")
 PORT = int(os.environ.get("ORION_PORT", "8002"))
@@ -100,6 +118,8 @@ class OrionHandler(BaseHTTPRequestHandler):
                 "status": "ready" if auth.get("authentication") == "ready" else "setup_required",
                 "authentication": auth.get("authentication"),
                 "task_engine": task_health().get("status"),
+                "memory": memory_health().get("status"),
+                "documents": document_statistics().get("documents", 0),
             })
         except Exception:
             self._send(503, {"service": "ORION", "status": "degraded"})
@@ -117,6 +137,20 @@ class OrionHandler(BaseHTTPRequestHandler):
             self._logout()
         elif self.path == "/chat":
             self._chat(payload)
+        elif self.path == "/memory/save":
+            self._memory_save(payload)
+        elif self.path == "/memory/search":
+            self._memory_search(payload)
+        elif self.path == "/memory/list":
+            self._memory_list(payload)
+        elif self.path == "/memory/delete":
+            self._memory_delete(payload)
+        elif self.path == "/tasks/plan":
+            self._task_plan(payload)
+        elif self.path == "/tasks/list":
+            self._task_list(payload)
+        elif self.path == "/tasks/confirm":
+            self._task_confirm(payload)
         else:
             self._send(404, {"error": "Route introuvable."})
 
@@ -168,6 +202,82 @@ class OrionHandler(BaseHTTPRequestHandler):
             self._send(200, {"status": "logged_out"})
         except Exception:
             self._send(503, {"error": "Déconnexion impossible."})
+
+    def _memory_save(self, body: dict) -> None:
+        if not self._token_payload():
+            self._send(401, {"error": "Session invalide ou expirée."})
+            return
+        result = save_memory(
+            body.get("content"),
+            body.get("title", ""),
+            body.get("category", "general"),
+            body.get("source", "api"),
+        )
+        self._send(200 if result.get("status") == "success" else 400, result)
+
+    def _memory_search(self, body: dict) -> None:
+        if not self._token_payload():
+            self._send(401, {"error": "Session invalide ou expirée."})
+            return
+        query = body.get("query", "")
+        if not isinstance(query, str) or len(query) > 1000:
+            self._send(400, {"error": "Requête mémoire invalide."})
+            return
+        self._send(200, {"results": search_memories(query, body.get("limit", 5))})
+
+    def _memory_list(self, body: dict) -> None:
+        if not self._token_payload():
+            self._send(401, {"error": "Session invalide ou expirée."})
+            return
+        self._send(200, {"memories": list_memories(body.get("limit", 50))})
+
+    def _memory_delete(self, body: dict) -> None:
+        if not self._token_payload():
+            self._send(401, {"error": "Session invalide ou expirée."})
+            return
+        if not delete_memory(body.get("id")):
+            self._send(404, {"error": "Souvenir introuvable."})
+            return
+        self._send(200, {"status": "deleted"})
+
+    def _task_plan(self, body: dict) -> None:
+        if not self._token_payload():
+            self._send(401, {"error": "Session invalide ou expirée."})
+            return
+        result = planifier(body.get("request"))
+        self._send(200 if result.get("status") == "success" else 400, result)
+
+    def _task_list(self, body: dict) -> None:
+        if not self._token_payload():
+            self._send(401, {"error": "Session invalide ou expirée."})
+            return
+        self._send(200, {"tasks": list_tasks(body.get("limit", 20))})
+
+    def _task_confirm(self, body: dict) -> None:
+        if not self._token_payload():
+            self._send(401, {"error": "Session invalide ou expirée."})
+            return
+        result = confirm_task(
+            body.get("task_id"),
+            body.get("step"),
+            body.get("confirmed") is True,
+        )
+        self._send(200 if result.get("status") == "success" else 400, result)
+
+    @staticmethod
+    def _explicit_memory_content(message: str) -> str:
+        decomposed = unicodedata.normalize("NFD", message)
+        normalized = "".join(
+            char for char in decomposed
+            if unicodedata.category(char) != "Mn"
+        ).strip()
+        match = re.match(
+            r"^(?:orion[\\s,:-]+)?(?:souviens[- ]toi(?: que)?|retiens(?: que)?|"
+            r"memorise(?: que)?|garde en memoire(?: que)?)\\s*[:, -]?\\s*(.+)$",
+            normalized,
+            re.IGNORECASE,
+        )
+        return match.group(1).strip() if match else ""
 
     def _chat(self, body: dict) -> None:
         token = self._token_payload()
