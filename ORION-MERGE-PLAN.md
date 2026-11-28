@@ -116,3 +116,10 @@ Validation : code relu via GitHub ; l'exécution CI reste bloquée par des éche
 - La revue de `MainActivity` confirme que l'import, la liste, la lecture, la suppression et la recherche utilisent directement `DocumentStore`.
 - L'ancien wrapper `OrionDocumentEngine`, non appelé par l'interface et qui dupliquait l'import dans la base de connaissances, a été retiré.
 - Le moteur documentaire actif est donc `DocumentStore`; les connaissances manuelles/web restent gérées par `OrionKnowledgeEngine`.
+
+
+## CI — réduction des exécutions redondantes
+
+- Les pushes sur la branche de PR ne déclenchent plus une deuxième exécution en plus de l'événement `pull_request`.
+- Les workflows annulent désormais les anciens runs d'une même branche lorsqu'une nouvelle révision arrive.
+- Les pushes directs sur `main` restent couverts ; les workflows peuvent aussi être lancés manuellement.
