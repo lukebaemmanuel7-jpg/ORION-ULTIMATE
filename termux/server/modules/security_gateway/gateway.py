@@ -2,6 +2,7 @@
 from __future__ import annotations
 import base64, hashlib, hmac, json, os, secrets, sqlite3, time
 from pathlib import Path
+from contextlib import contextmanager
 from typing import Optional
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -13,16 +14,28 @@ TOKEN_TTL = int(os.environ.get("ORION_TOKEN_TTL", "3600"))
 SCRYPT_N, SCRYPT_R, SCRYPT_P = 2**14, 8, 1
 
 
+@contextmanager
 def _db():
+    """Yield a short-lived SQLite connection and always close it."""
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH, timeout=10)
-    conn.execute("PRAGMA journal_mode=WAL")
-    conn.execute("CREATE TABLE IF NOT EXISTS users (username TEXT PRIMARY KEY, salt BLOB NOT NULL, password_hash BLOB NOT NULL, created_at INTEGER NOT NULL, disabled INTEGER NOT NULL DEFAULT 0)")
-    conn.execute("CREATE TABLE IF NOT EXISTS revoked_tokens (jti TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)")
-    conn.commit()
-    try: os.chmod(DB_PATH, 0o600)
-    except OSError: pass
-    return conn
+    conn.row_factory = sqlite3.Row
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA busy_timeout=10000")
+        conn.execute("CREATE TABLE IF NOT EXISTS users (username TEXT PRIMARY KEY, salt BLOB NOT NULL, password_hash BLOB NOT NULL, created_at INTEGER NOT NULL, disabled INTEGER NOT NULL DEFAULT 0)")
+        conn.execute("CREATE TABLE IF NOT EXISTS revoked_tokens (jti TEXT PRIMARY KEY, expires_at INTEGER NOT NULL)")
+        try:
+            os.chmod(DB_PATH, 0o600)
+        except OSError:
+            pass
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def _password_hash(password: str, salt: bytes) -> bytes:
