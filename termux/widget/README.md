@@ -1,10 +1,10 @@
 # ORION — démarrage en un toucher avec Termux:Widget
 
-Cette couche fournit un lanceur centralisé pour le projet ORION Termux déjà présent sur le téléphone. Elle ne prétend pas transformer automatiquement le backend existant en toutes les fonctions de l'APK : elle démarre les services réellement présents, détecte les ressources et expose les diagnostics.
+Cette couche fournit un point d’entrée mobile ORION via Termux:Widget. Le raccourci démarre les services locaux, détecte les ressources et ouvre l’interface Web dédiée ; il partage l’API, les documents, la mémoire et l’historique du backend Termux.
 
 ## Raccourcis installés
 
-- `orion-start` — détecte l'appareil, choisit un profil RAM/CPU, démarre le moteur GGUF si disponible et si la mémoire semble suffisante, démarre l'API et sert l'interface Web trouvée.
+- `orion-start` — détecte l’appareil, choisit un profil RAM/CPU, démarre le moteur GGUF si disponible et si la mémoire semble suffisante, démarre l’API et l’interface ORION dédiée.
 - `orion-chat` — client de conversation terminal si l'API expose les routes documentées ci-dessous.
 
 Dans `orion-chat`, les commandes locales disponibles sont :
@@ -49,9 +49,9 @@ Le script sauvegarde les sources Termux locales dans `$HOME/.orion_runtime/backu
 6. Si besoin, règle `ORION_MODEL_PATH`, `ORION_LLM_BIN` et `ORION_UI_DIR`. Le lanceur cherche automatiquement un GGUF et un `index.html` dans les emplacements connus, mais une configuration explicite est préférable.
 7. Ajoute le widget Termux:Widget à l'écran d'accueil et choisis le raccourci `orion-start`.
 
-## Cible obligatoire avant livraison du raccourci ORION
+## État de l’interface du raccourci
 
-Le raccourci Termux:Widget est le point d'entrée provisoire, mais il ne constitue pas à lui seul l'application ORION complète. Le lanceur démarre les services disponibles puis ouvre l'URL de l'interface dans le navigateur Android. Il ne faut donc pas présenter cette étape comme une expérience finale tant que l'interface mobile n'est pas livrée et raccordée.
+Une interface mobile dédiée est maintenant présente et raccordée aux routes Termux : conversation, mémoire, documents, recherche Web, traduction locale, tâches, historique chiffré, dictée et lecture vocale optionnelles. Elle reste une interface Web dans le navigateur, et non un APK natif. Les fonctions qui dépendent de WebSpeech ou du moteur GGUF restent conditionnelles.
 
 Critères d'acceptation du raccourci final :
 - un seul toucher depuis l'écran d'accueil démarre ou réutilise les services sans doublons, puis ouvre directement l'interface ORION ;
@@ -93,8 +93,8 @@ Le lanceur lit `MemAvailable`, l'architecture et le nombre de CPU. Il réduit le
 
 - API : le lanceur attend `GET /health`, `POST /auth/login`, `POST /auth/logout` et `POST /chat` sur le port 8002. Le serveur fourni est lié à `127.0.0.1` uniquement. Le compte initial n'est créé que si `ORION_API_PASSWORD` est configuré (12 caractères minimum).
 - LLM : llama.cpp `llama-server` sur `127.0.0.1:8080`, endpoint `/health`.
-- UI : un `index.html` existant, servi sur le port 8788.
-- `orion-chat` transmet le mot de passe et le jeton par l'entrée standard, puis révoque la session à la sortie. L'historique est isolé par session, limité à cinq échanges et conservé uniquement en mémoire vive.
+- UI : `termux/server/web/` servi par `web_ui.py` sur le port 8788, avec proxy loopback vers l’API. Routes UI : conversation, historique, mémoire, documents, tâches, recherche Web et traduction.
+- `orion-chat` transmet le mot de passe et le jeton par l’entrée standard, puis révoque la session à la sortie. Le contexte actif est isolé par session ; l’interface Web conserve en plus jusqu’à 200 messages chiffrés par compte.
 - La voix nécessite le paquet Termux:API dans Termux ainsi que l’application compagnon Termux:API et les permissions microphone. Elle ne fournit pas une écoute permanente en arrière-plan.
 - Le service de contrôle facultatif peut être démarré en configurant explicitement `ORION_CONTROL_SCRIPT` et `ORION_CONTROL_HEALTH_URL`; aucun script inconnu n’est lancé automatiquement.
 - Les fonctions Android natives de l'APK (notifications système, contrôle d'autres applications, permissions, services Android) ne deviennent pas disponibles dans Termux sans une intégration explicite via Termux:API ou un pont Android.
@@ -111,6 +111,6 @@ Le dossier `termux/server/web/` contient une interface Web mobile en français :
 
 Le lanceur `orion-start` démarre maintenant cette interface dédiée au lieu de chercher un `index.html` arbitraire. Le navigateur Android s'ouvre sur `ORION_UI_URL` après démarrage si le service répond. La session utilise `sessionStorage`; la déconnexion révoque le jeton côté API.
 
-Limites actuelles : la voix dépend des API WebSpeech disponibles dans le navigateur ; la recherche Web nécessite Internet ; la traduction nécessite le moteur GGUF local ; le planificateur n'exécute aucune action externe. La parité avec les fonctions natives de l'APK et la validation sur appareil restent à faire.
+Limites actuelles : la voix dépend des API WebSpeech et des permissions du navigateur ; la recherche Web nécessite Internet ; la traduction nécessite le moteur GGUF local ; le planificateur n’exécute aucune action externe. La parité avec les fonctions natives de l’APK et la validation sur appareil restent à faire.
 
 - Le démarrage vérifie désormais `ORION_UI_URL/api/health` au lieu de se contenter de tester la page d'accueil : l'interface et son proxy API doivent répondre avant l'ouverture du navigateur.
