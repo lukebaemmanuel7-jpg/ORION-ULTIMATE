@@ -293,3 +293,15 @@ Les workflows du head sont réglés sur `workflow_dispatch` uniquement. GitHub c
 - Ajout d'un test qui corrompt volontairement le contenu chiffré d'un souvenir et vérifie qu'une autre mémoire reste retrouvable.
 - La ligne corrompue est conservée dans SQLite pour éviter toute suppression destructive automatique ; elle devra être signalée et réparée/supprimée explicitement dans une future interface d'intégrité.
 - Revue statique uniquement : tests non exécutés, aucune compilation ni workflow GitHub lancé.
+
+
+## 2026-11-28 — Résilience et confidentialité du moteur documentaire Termux
+
+- La recherche documentaire ignore désormais individuellement les passages dont l'authentification AES-GCM échoue, sans masquer une clé locale absente ou invalide.
+- Le contrôle des passages au démarrage applique la même tolérance : une ligne altérée reste conservée mais ne bloque plus l'initialisation du registre.
+- La recherche borne le nombre de passages parcourus à 5 000, en privilégiant les documents les plus récents pour éviter une consommation mémoire excessive sur le téléphone.
+- La réactualisation des classifications ignore les passages illisibles au lieu d'interrompre tout le traitement.
+- Les copies privées des documents sont maintenant stockées dans un dossier 0700 avec des fichiers 0600. La copie passe par un fichier temporaire unique, une écriture synchronisée et un remplacement atomique.
+- L'API retire le chemin interne de la copie ORION des réponses d'import, notamment lorsqu'un doublon est détecté.
+- Ajout de tests pour les passages documentaires altérés, la continuité du démarrage, les permissions des copies privées et l'absence de fuite de chemin dans l'API.
+- Aucun test n'a été exécuté dans cette session. La validation effective doit être réalisée avec `termux/server/check.sh` sur Termux ; aucun build ni workflow GitHub n'a été lancé.
