@@ -101,3 +101,11 @@ Validation : code relu via GitHub ; l'exécution CI reste bloquée par des éche
 - Le contexte est transmis au serveur llama.cpp avec le message courant et supprimé à la déconnexion ; il disparaît aussi au redémarrage du serveur.
 - Le test HTTP vérifie maintenant que le deuxième message reçoit le contexte du premier.
 - L'URL du moteur amont est limitée à loopback en HTTP ; aucun prompt ne doit être envoyé à un endpoint distant par cette passerelle.
+
+
+## 2026-11-28 — Complétude du backend Termux
+
+- L'audit des imports a révélé que la branche consolidée ne contenait pas encore `modules/task_engine`, alors que l'API et les tests l'importaient.
+- Les fichiers `task_engine/__init__.py` et `task_engine/engine.py` ont été ajoutés depuis la branche de référence.
+- Les dépendances directes de `api.py` et du test backend sont maintenant présentes dans l'arborescence cible.
+- Ce contrôle statique évite un échec d'import évident, mais ne remplace pas l'exécution Python ; le runner CI continue de terminer sans étapes/logs exploitables.
