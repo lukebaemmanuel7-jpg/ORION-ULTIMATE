@@ -72,6 +72,15 @@ MAX_HISTORY_MESSAGES = 10
 MAX_CHAT_SESSIONS = 32
 
 
+def _evict_chat_session_locked() -> None:
+    """Évince une session existante ; à appeler avec CHAT_LOCK détenu."""
+    candidates = [sid for sid in CHAT_HISTORY if sid in CHAT_EXPIRY]
+    oldest = min(candidates, key=CHAT_EXPIRY.get) if candidates else next(iter(CHAT_HISTORY), None)
+    if oldest is not None:
+        CHAT_HISTORY.pop(oldest, None)
+        CHAT_EXPIRY.pop(oldest, None)
+
+
 def _json_bytes(value: dict) -> bytes:
     return json.dumps(value, ensure_ascii=False).encode("utf-8")
 
@@ -408,13 +417,7 @@ class OrionHandler(BaseHTTPRequestHandler):
                 CHAT_EXPIRY.pop(sid, None)
                 CHAT_HISTORY.pop(sid, None)
             if session_id not in CHAT_HISTORY and len(CHAT_HISTORY) >= MAX_CHAT_SESSIONS:
-                # Défense contre une divergence entre les deux index de sessions.
-                oldest = min(CHAT_EXPIRY, key=CHAT_EXPIRY.get, default=None)
-                if oldest is None:
-                    oldest = next(iter(CHAT_HISTORY), None)
-                if oldest is not None:
-                    CHAT_EXPIRY.pop(oldest, None)
-                    CHAT_HISTORY.pop(oldest, None)
+                _evict_chat_session_locked()
             CHAT_EXPIRY[session_id] = int(token.get("exp", now + 3600))
             previous = list(CHAT_HISTORY.get(session_id, []))[-MAX_HISTORY_MESSAGES:]
         memory_saved = False
