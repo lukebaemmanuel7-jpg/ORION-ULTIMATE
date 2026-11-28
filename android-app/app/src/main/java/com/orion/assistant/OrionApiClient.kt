@@ -88,6 +88,48 @@ class OrionApiClient(baseUrl: String) {
         return processed
     }
 
+
+    /** Export authentifié de la base de connaissances Termux. */
+    @Throws(IOException::class)
+    fun exportKnowledge(token: String, limit: Int = 500): JSONArray {
+        val body = JSONObject().put("limit", limit.coerceIn(1, 500))
+        val request = Request.Builder().url("$base/knowledge/export")
+            .header("Authorization", "Bearer $token")
+            .post(body.toString().toRequestBody(jsonType)).build()
+        http.newCall(request).execute().use { response ->
+            val payload = response.body?.string().orEmpty()
+            val json = runCatching { JSONObject(payload) }.getOrElse { JSONObject() }
+            if (!response.isSuccessful) throw IOException(json.optString("error", "Export connaissances refusé (${response.code})."))
+            return json.optJSONArray("knowledge") ?: JSONArray()
+        }
+    }
+
+    /** Fusionne les connaissances par lots de huit pour rester sous la limite API. */
+    @Throws(IOException::class)
+    fun importKnowledge(token: String, knowledge: JSONArray): Int {
+        var processed = 0
+        var offset = 0
+        while (offset < knowledge.length()) {
+            val batch = JSONArray()
+            val end = minOf(offset + 8, knowledge.length())
+            for (index in offset until end) batch.put(knowledge.getJSONObject(index))
+            val body = JSONObject().put("knowledge", batch)
+            val request = Request.Builder().url("$base/knowledge/import")
+                .header("Authorization", "Bearer $token")
+                .post(body.toString().toRequestBody(jsonType)).build()
+            http.newCall(request).execute().use { response ->
+                val payload = response.body?.string().orEmpty()
+                val json = runCatching { JSONObject(payload) }.getOrElse { JSONObject() }
+                if (!response.isSuccessful) {
+                    throw IOException(json.optString("error", "Import connaissances refusé (${response.code})."))
+                }
+                processed += json.optInt("processed", batch.length())
+            }
+            offset = end
+        }
+        return processed
+    }
+
     @Throws(IOException::class)
     fun health(): JSONObject {
         val request = Request.Builder().url("$base/health").get().build()
