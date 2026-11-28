@@ -22,12 +22,13 @@ Les données actives sont conservées dans :
 $HOME/.orion_runtime/data/
 ├── security/       # comptes, clés de session et clé AES
 ├── task_engine/    # plans et approbations
+├── memory/         # souvenirs personnels chiffrés
 └── documents/
     ├── index/      # index SQLite
     └── originaux/  # copies originales importées
 ```
 
-Les dossiers et fichiers privés sont protégés par les permissions Termux. Les passages documentaires sont chiffrés avec AES-256-GCM avant insertion dans SQLite. À la première ouverture, les passages historiques en clair sont chiffrés ; si une donnée chiffrée ne peut pas être authentifiée, la migration s'arrête sans la remplacer.
+Les dossiers et fichiers privés sont protégés par les permissions Termux. Les souvenirs (titre, contenu, catégorie et source) ainsi que les passages documentaires sont chiffrés avec AES-256-GCM avant insertion dans SQLite. La conversation consulte les souvenirs et documents pertinents ; les commandes explicites « souviens-toi que », « retiens que » et « mémorise que » enregistrent le contenu demandé. À la première ouverture, les passages historiques en clair sont chiffrés ; si une donnée chiffrée ne peut pas être authentifiée, la migration s'arrête sans la remplacer.
 
 Au premier démarrage, si l'ancienne API n'est pas active, `orion-start` lance `migrate_data.py`. Les bases SQLite sont copiées avec l'API de sauvegarde SQLite ; les fichiers originaux et les clés sont copiés sans supprimer l'ancien dossier `termux/server/data`. En cas de conflit, la copie historique est conservée sous un nom `.legacy-*`.
 
@@ -56,6 +57,8 @@ Le contexte conversationnel est limité à cinq échanges par session, conservé
 - `POST /auth/login` avec `username` et `password`
 - `POST /auth/logout` avec un jeton Bearer
 - `POST /chat` avec `message` et un jeton Bearer
+- `POST /memory/save`, `/memory/search`, `/memory/list`, `/memory/delete`
+- `POST /tasks/plan`, `/tasks/list`, `/tasks/confirm`
 
 ## Tests locaux, sans GitHub Actions
 
@@ -73,5 +76,5 @@ Ces contrôles peuvent être exécutés directement sur le téléphone sans cons
 
 - Le stockage Termux et la mémoire Android ne sont pas encore synchronisés automatiquement.
 - Les clés restent privées sur chaque installation ; une migration vers un autre téléphone doit passer par un export logique puis un rechiffrement.
-- Le planificateur prépare et fait approuver des plans, mais n'exécute aucune action externe.
-- La recherche web et la capture automatique de connaissances ne sont pas encore raccordées à cette API.
+- Le planificateur prépare et fait approuver des plans, mais n'exécute aucune action externe. Les actions externes ne sont jamais exécutées par l'API.
+- La recherche web et la capture automatique de connaissances depuis Internet ne sont pas encore raccordées à cette API.
