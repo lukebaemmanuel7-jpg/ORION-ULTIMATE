@@ -687,6 +687,13 @@ class OrionHandler(BaseHTTPRequestHandler):
                         {"role": "assistant", "content": fallback[:1200]},
                     ])
                     CHAT_HISTORY[session_id] = history[-MAX_HISTORY_MESSAGES:]
+                try:
+                    save_conversation(str(token.get("sub", "")), [
+                        {"role": "user", "content": message[:4000]},
+                        {"role": "assistant", "content": fallback[:4000]},
+                    ])
+                except Exception as exc:
+                    print("[ORION-API] Historique non persisté: " + type(exc).__name__, flush=True)
                 self._send(200, {
                     "reply": fallback,
                     "model": "local-memory-fallback",
