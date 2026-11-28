@@ -114,7 +114,7 @@ class MemorySyncApiTests(unittest.TestCase):
         import api
         handler = self.FakeHandler()
         items = [{"content": "Souvenir suffisamment long."} for _ in range(9)]
-        with patch.object(api, "save_memory") as save:
+        with patch.object(api, "merge_memory") as save:
             OrionHandler._memory_import(handler, {"memories": items})
         self.assertEqual(handler.response[0], 400)
         save.assert_not_called()
@@ -123,7 +123,7 @@ class MemorySyncApiTests(unittest.TestCase):
         from unittest.mock import patch
         import api
         handler = self.FakeHandler()
-        with patch.object(api, "save_memory") as save:
+        with patch.object(api, "merge_memory") as save:
             OrionHandler._memory_import(handler, {"memories": [
                 {"content": "Souvenir valide."},
                 {"content": "x"},
@@ -135,9 +135,9 @@ class MemorySyncApiTests(unittest.TestCase):
         from unittest.mock import patch
         import api
         handler = self.FakeHandler()
-        with patch.object(api, "save_memory", side_effect=[
-            {"status": "success", "updated": False},
-            {"status": "success", "updated": True},
+        with patch.object(api, "merge_memory", side_effect=[
+            {"status": "success", "already_present": False},
+            {"status": "success", "already_present": True},
         ]) as save:
             OrionHandler._memory_import(handler, {"memories": [
                 {"content": "Souvenir numéro un.", "title": "Un", "category": "personal_profile", "source": "android-sync"},
@@ -145,5 +145,6 @@ class MemorySyncApiTests(unittest.TestCase):
             ]})
         self.assertEqual(handler.response[0], 200)
         self.assertEqual(handler.response[1]["inserted"], 1)
-        self.assertEqual(handler.response[1]["updated"], 1)
+        self.assertEqual(handler.response[1]["updated"], 0)
+        self.assertEqual(handler.response[1]["inserted"], 2)
         self.assertEqual(save.call_count, 2)
