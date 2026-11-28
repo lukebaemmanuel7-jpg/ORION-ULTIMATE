@@ -37,7 +37,7 @@ process_start_token(){
   [ -r "/proc/$pid/stat" ] || return 1
   # Après le champ comm (qui peut contenir des espaces/parenthèses),
   # le champ 20 correspond au starttime du processus.
-  awk '{sub(/^.*\\) /,""); print $20}' "/proc/$pid/stat" 2>/dev/null
+  awk '{sub(/^.*\) /,""); print $20}' "/proc/$pid/stat" 2>/dev/null
 }
 tracked_alive(){
   local name="$1" f="$PIDS/$1.pid" sf="$PIDS/$1.start" p expected actual
