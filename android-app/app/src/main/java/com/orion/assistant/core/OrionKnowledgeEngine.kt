@@ -76,7 +76,7 @@ class OrionKnowledgeEngine(context: Context) {
 
     fun exportSnapshot(): String = synchronized(lock) {
         val array = JSONArray()
-        readEntries().forEach { entry ->
+        readEntries().takeLast(500).forEach { entry ->
             array.put(JSONObject().put("id", entry.id).put("title", entry.title)
                 .put("content", entry.content).put("source", entry.source)
                 .put("createdAt", entry.createdAt))
