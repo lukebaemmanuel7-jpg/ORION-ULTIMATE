@@ -1,24 +1,98 @@
-# ORION — plan d'intégration progressive
+# ORION — plan d'intégration progressive et registre de fusion
 
-## Principe
-Le projet Android existant reste l'application hôte. Les fonctionnalités déjà présentes dans son interface classique (accueil, thèmes, messagerie, voix, mémoire, modules et paramètres) sont conservées. Les nouveaux moteurs sont ajoutés dans le package `com.orion.assistant.core` pour éviter de casser le package historique.
+Dernière mise à jour : 2026-11-28
+Branche de travail : `orion/integration-preserve-features-20261127`
+Pull request : #9 vers `main` (brouillon, non fusionnée)
 
-## Modules ajoutés
-- `OrionBrainOrchestrator` : point d'entrée commun, réponses locales de secours et routage des intentions.
-- `OrionMemoryEngine` : historique JSON et faits mémorisés dans `filesDir/ORION_DATA`.
-- `OrionCommandEngine` : interprétation limitée des intentions connues ; aucune commande shell arbitraire.
-- `OrionModelManager` : inventaire des modèles GGUF et vérification des fichiers ; ne lance pas encore l'inférence native.
+## 1. Règles non négociables
 
-## Ce qui n'est pas encore connecté
-- Runtime GGUF/llama.cpp : le gestionnaire prépare les fichiers, mais aucune génération locale n'est prétendue active.
-- Recherche web automatique : le navigateur peut être ouvert par demande explicite, mais aucun scraping ni apprentissage web en arrière-plan n'est effectué.
-- Pont Termux : non démarré automatiquement ; son intégration nécessite les autorisations Termux côté appareil.
-- Import PDF/documents : à ajouter avec Storage Access Framework.
-- Authentification renforcée : à relier à Android BiometricPrompt/Keystore.
-- Tests et compilation Android : doivent être exécutés sur un runner Gradle.
+- `main` reste intacte tant que la compilation et les tests sur l'Infinix X6725 ne sont pas validés.
+- Les projets sources MOBILE_READY et LINUX_SERVER restent intacts.
+- Un seul CORE, une seule identité ORION et une mémoire commune.
+- Les données et modèles restent hors de l'APK, dans l'espace de données ORION ; leur export doit rester possible.
+- Une fonction n'est déclarée opérationnelle qu'après vérification de son implémentation et de son test.
+- Ne pas importer un fragment tronqué ou une archive non inspectée comme s'il s'agissait d'un module complet.
 
-## Données
-Les fichiers sont stockés dans l'espace privé de l'application sous `filesDir/ORION_DATA`. Ils ne sont pas inclus dans l'APK. Une fonction d'export vers un dossier partagé choisi par l'utilisateur reste à développer.
+## 2. État de la fusion Android déjà présente sur cette branche
 
-## Étape suivante
-Brancher `OrionBrainOrchestrator.process()` à `MainActivity.processMessage()`, puis relier les actions d'interface aux intentions. Ensuite ajouter les tests unitaires et lancer `assembleDebug`.
+Le module Android hôte est `:android-app:app`, namespace `com.orion.assistant`, interface Android Views.
+
+| Fichier / module | État observé | Suite |
+|---|---|---|
+| `MainActivity.kt` | Utilise déjà `OrionBrainOrchestrator.process()` pour le chat et la voix | Vérifier cycle de vie, permissions et tests |
+| `OrionBrainOrchestrator.kt` | Point d'entrée commun, routage d'intentions, mémoire et connaissances locales | Étendre uniquement après comparaison des CORE sources |
+| `OrionCommandEngine.kt` | Parseur d'intentions limité, sans shell arbitraire | Tests synonymes, accents et extraction de paramètres |
+| `OrionMemoryEngine.kt` | Historique et faits locaux | Comparer avec Memory Core MOBILE_READY et garantir migration |
+| `OrionKnowledgeEngine.kt` | Base locale de connaissances | Comparer avec Knowledge Engine MOBILE_READY |
+| `OrionDocumentEngine.kt` | Importe les originaux et indexe certains formats texte simples | PDF/DOCX/OCR et index documentaire à compléter |
+| `OrionModelManager.kt` | Inventaire et import GGUF | N'est pas un runtime d'inférence |
+| `OrionSecurityGate.kt` | Protection locale configurable | Audit Keystore, authentification et stockage des secrets |
+| `OrionBackupEngine.kt` | Export ZIP et restauration contrôlée | Tests d'intégrité, compatibilité et limites de taille |
+| `OrionStorageLayout.kt` | Répertoires privés sous `filesDir/ORION_DATA` | Prévoir export SAF vers dossier choisi |
+| `termux/widget/` | Raccourcis provisoires start/chat/status/stop | Adapter aux vrais scripts et contrats API du téléphone |
+
+## 3. Sources Linux transmises dans la conversation
+
+Les éléments suivants ont été reçus sous forme d'extraits, et non de fichiers sources complets :
+
+- `modules/documents/extracteurs.py`
+- `modules/documents/importateur.py`
+- `modules/documents/gestionnaire.py`
+- `modules/documents/registre_documents.py`
+- `modules/documents/reponse_documentaire.py`
+- `modules/task_engine/engine.py`
+- Bridge HTTP (extraits)
+- `memory.py`
+
+Décision de portage :
+- Réutiliser le comportement et les contrats utiles, pas copier du Python dans l'application Kotlin.
+- Comparer chaque fonctionnalité avec les moteurs Android déjà présents avant de créer un second moteur.
+- Le registre documentaire SQLite Linux ne doit pas être dupliqué automatiquement dans Android : choisir une source de vérité et définir une migration/synchronisation.
+- Le Task Engine doit rester un planificateur ; l'approbation ne signifie jamais que l'action a été exécutée.
+- Le Bridge reste une couche de transport, pas un second CORE.
+
+## 4. Fonctionnalités non validées / encore manquantes
+
+| Fonction | État vérifié |
+|---|---|
+| APK autonome complet | Non validé par compilation et tests |
+| Runtime GGUF / llama.cpp | Non branché ; les sources JNI/CMake sont mal rangées et le dossier llama.cpp manque à l'emplacement attendu |
+| Lecture du contenu PDF | Non implémentée ; le fichier peut être archivé |
+| Extraction DOCX/PDF/HTML/CSV complète sur Android | Non validée |
+| Recherche web qui lit les pages et mémorise les résultats pertinents | Non implémentée |
+| Bridge APK ↔ serveur Termux | Non intégré/testé ; widget Termux seul présent |
+| Contrat API réel du serveur Termux | À confirmer sur l'installation actuelle (ports historiques 8001 et 8002) |
+| Traduction anglais-français | À intégrer |
+| Task Engine Android connecté au CORE | À intégrer après portage contrôlé |
+| Actions Android avancées et tâches périodiques | À intégrer avec permissions et confirmations |
+| Tests unitaires, instrumentation et appareil | À exécuter |
+
+## 5. Ordre d'intégration réel
+
+1. Geler les sources originales et inventorier les fichiers complets.
+2. Comparer les CORE, Memory Core, Knowledge Engine et Security Gateway ; retenir une seule implémentation par responsabilité.
+3. Raccorder et tester le stockage commun et les migrations.
+4. Compléter le Document Engine à partir des extracteurs/importateur/registre Linux, sans double index concurrent.
+5. Porter le Task Engine comme planificateur avec approbations et état d'exécution vérifiable.
+6. Intégrer le Bridge avec authentification, validation, anti-rejeu, reprise et contrat API réel.
+7. Brancher llama.cpp pour arm64-v8a avec chargement à la demande et limites mémoire.
+8. Finaliser recherche web, traduction et voix.
+9. Compiler, corriger et tester sur l'Infinix X6725.
+10. Valider l'APK autonome, puis le mode Termux, puis le mode hybride.
+
+## 6. Critères de clôture de la phase 6
+
+La fusion de code ne sera déclarée terminée que lorsque :
+- les fichiers sources complets auront été comparés, et non seulement des extraits ;
+- les doublons auront été supprimés sans perte de capacité ;
+- les migrations et contrats entre modules seront documentés ;
+- le CORE, la mémoire et les connaissances seront réellement uniques ;
+- le Bridge et les moteurs auront des tests ;
+- le diff final aura été inspecté ;
+- les projets sources et la branche `main` seront restés intacts.
+
+## 7. Validation et limites actuelles
+
+La PR #9 reste un brouillon. Aucune compilation complète ni APK réussie n'est revendiquée. Le runtime GGUF n'est pas actif. Les extraits Python fournis dans la conversation ne suffisent pas à reconstruire les fichiers complets ni à prouver la compatibilité Android.
+
+La prochaine action technique est de récupérer/inspecter les sources complètes MOBILE_READY et LINUX_SERVER, puis d'intégrer un lot cohérent à la fois sur cette branche, avec vérification du diff après chaque lot.
