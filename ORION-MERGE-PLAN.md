@@ -136,3 +136,20 @@ La phase 6 reste donc **en cours**. Les premiers composants Termux sont intégr�
 - Le workflow Termux précédent (run 2, commit `30c1bca`) s'est terminé en échec. Les journaux associés ne sont plus disponibles (l'endpoint de logs renvoie BlobNotFound), donc la cause exacte n'est pas établie.
 - Les nouveaux tests n'ont pas encore été exécutés par GitHub Actions ni localement dans cet environnement.
 - Le dernier état de la PR doit être recontrôlé après les commits ci-dessus ; aucun APK ni test sur appareil n'est validé.
+
+
+## 10. Extension du moteur documentaire Android (2026-11-28)
+
+- Le moteur Android conserve désormais les originaux dans `ORION_DATA/documents/originaux`, séparément de l'index des documents et de l'index des passages.
+- L'import applique une limite stricte de 20 Mo, une copie temporaire avant renommage et un nettoyage des copies partielles.
+- Les formats texte TXT/MD/CSV/JSON/XML, HTML/HTM et DOCX peuvent alimenter l'index local. Les PDF sont conservés mais ne sont pas indexés : aucune bibliothèque d'extraction PDF Android n'est encore intégrée.
+- La recherche documentaire Android compte les correspondances de mots entiers et retourne des passages classés ; elle est accessible depuis l'écran Bibliothèque.
+- Les passages documentaires ne sont plus ajoutés comme une entrée monolithique à la base de connaissances : leur cycle de vie reste distinct.
+- En cas d'échec d'écriture pendant l'import, le moteur tente de restaurer les deux index et supprime la copie nouvellement créée.
+
+### Limites de validation de ce lot
+
+- Les changements Android ont été écrits et relus via GitHub, mais aucun build Gradle ni test sur Infinix n'a encore été exécuté.
+- Le parsing DOCX utilise le parseur XML Android avec protections contre les entités externes ; compatibilité exacte à confirmer par compilation et test réel.
+- L'index documentaire est encore stocké en JSON dans le stockage privé Android ; la migration vers Room et l'export/import SAF de l'arborescence restent à faire.
+- La synchronisation entre index Android et registre SQLite Termux n'existe pas encore.
