@@ -1,0 +1,183 @@
+"""Mémoire personnelle locale ORION, chiffrée au repos et consultable."""
+from __future__ import annotations
+
+import hashlib
+import re
+import sqlite3
+import unicodedata
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+
+from modules.paths import MEMORY_DIR
+from modules.security_gateway.gateway import encrypt_text, decrypt_text
+
+DB_PATH = MEMORY_DIR / "orion_memory.sqlite3"
+AD_TITLE = b"orion-memory-title-v1"
+AD_CONTENT = b"orion-memory-content-v1"
+MAX_CONTENT = 5000
+MAX_SCAN = 1000
+STOPWORDS = {
+    "alors", "avec", "cela", "ceci", "dans", "depuis", "des", "donc",
+    "elle", "elles", "est", "et", "eux", "faire", "fait", "ici", "ils",
+    "je", "la", "le", "les", "leur", "lui", "mais", "me", "mes", "moi",
+    "mon", "ne", "nos", "notre", "nous", "ou", "par", "pas", "pour",
+    "que", "quel", "quelle", "quels", "quelles", "qui", "sa", "se",
+    "ses", "son", "sur", "ta", "te", "tes", "toi", "ton", "tu", "un",
+    "une", "vos", "votre", "vous", "y",
+}
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _normalize(value: str) -> str:
+    decomposed = unicodedata.normalize("NFD", str(value))
+    plain = "".join(ch for ch in decomposed if unicodedata.category(ch) != "Mn")
+    return plain.lower()
+
+
+@contextmanager
+def _db():
+    MEMORY_DIR.mkdir(parents=True, exist_ok=True)
+    try:
+        MEMORY_DIR.chmod(0o700)
+    except OSError:
+        pass
+    db = sqlite3.connect(DB_PATH, timeout=15)
+    db.row_factory = sqlite3.Row
+    db.execute("PRAGMA busy_timeout=15000")
+    try:
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS memories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                fingerprint TEXT NOT NULL UNIQUE,
+                title TEXT NOT NULL,
+                content TEXT NOT NULL,
+                category TEXT NOT NULL,
+                source TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+        """)
+        db.execute("CREATE INDEX IF NOT EXISTS idx_memories_created ON memories(created_at)")
+        yield db
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
+def memoriser(contenu: str, titre: str = "", categorie: str = "general",
+              source: str = "conversation") -> dict:
+    if not isinstance(contenu, str):
+        return {"status": "error", "error": "Le contenu doit être du texte."}
+    contenu = contenu.strip()
+    titre = str(titre or "").strip()[:120]
+    categorie = str(categorie or "general").strip()[:40]
+    source = str(source or "conversation").strip()[:40]
+    if len(contenu) < 5 or len(contenu) > MAX_CONTENT:
+        return {"status": "error", "error": "Le contenu doit contenir entre 5 et 5000 caractères."}
+
+    fingerprint = hashlib.sha256(_normalize(contenu).encode("utf-8")).hexdigest()
+    now = _now()
+    encrypted_title = encrypt_text(titre or "Souvenir ORION", AD_TITLE)
+    encrypted_content = encrypt_text(contenu, AD_CONTENT)
+
+    with _db() as db:
+        existing = db.execute(
+            "SELECT id FROM memories WHERE fingerprint=?", (fingerprint,)
+        ).fetchone()
+        if existing:
+            db.execute(
+                "UPDATE memories SET title=?, content=?, category=?, source=?, updated_at=? WHERE id=?",
+                (encrypted_title, encrypted_content, categorie, source, now, existing["id"]),
+            )
+            return {"status": "success", "id": existing["id"], "updated": True}
+        cursor = db.execute(
+            "INSERT INTO memories(fingerprint,title,content,category,source,created_at,updated_at) "
+            "VALUES(?,?,?,?,?,?,?)",
+            (fingerprint, encrypted_title, encrypted_content, categorie, source, now, now),
+        )
+        return {"status": "success", "id": cursor.lastrowid, "updated": False}
+
+
+def rechercher(question: str, limite: int = 5) -> list[dict]:
+    if not isinstance(question, str):
+        return []
+    terms = [
+        term for term in re.findall(r"\w+", _normalize(question))
+        if len(term) > 1 and term not in STOPWORDS
+    ]
+    if not terms:
+        return []
+    try:
+        limite = max(1, min(int(limite), 10))
+    except (TypeError, ValueError):
+        limite = 5
+
+    with _db() as db:
+        rows = db.execute(
+            "SELECT id,title,content,category,source,created_at FROM memories "
+            "ORDER BY updated_at DESC LIMIT ?", (MAX_SCAN,)
+        ).fetchall()
+
+    matches = []
+    for row in rows:
+        title = decrypt_text(row["title"], AD_TITLE)
+        content = decrypt_text(row["content"], AD_CONTENT)
+        searchable = _normalize(title + " " + content)
+        counts = [
+            len(re.findall(r"\b" + re.escape(term) + r"\b", searchable))
+            for term in terms
+        ]
+        coverage = sum(1 for count in counts if count)
+        score = coverage * 10 + sum(counts)
+        if score:
+            item = dict(row)
+            item["title"] = title
+            item["content"] = content
+            item["score"] = score
+            item["coverage"] = coverage
+            matches.append(item)
+
+    matches.sort(key=lambda item: (item["score"], item["updated_at"]), reverse=True)
+    return matches[:limite]
+
+
+def lister(limite: int = 50) -> list[dict]:
+    try:
+        limite = max(1, min(int(limite), 100))
+    except (TypeError, ValueError):
+        limite = 50
+    with _db() as db:
+        rows = db.execute(
+            "SELECT id,title,content,category,source,created_at,updated_at "
+            "FROM memories ORDER BY updated_at DESC LIMIT ?", (limite,)
+        ).fetchall()
+    result = []
+    for row in rows:
+        item = dict(row)
+        item["title"] = decrypt_text(row["title"], AD_TITLE)
+        item["content"] = decrypt_text(row["content"], AD_CONTENT)
+        result.append(item)
+    return result
+
+
+def supprimer(identifiant: int) -> bool:
+    try:
+        identifiant = int(identifiant)
+    except (TypeError, ValueError):
+        return False
+    with _db() as db:
+        cursor = db.execute("DELETE FROM memories WHERE id=?", (identifiant,))
+        return cursor.rowcount == 1
+
+
+def health() -> dict:
+    with _db() as db:
+        count = db.execute("SELECT COUNT(*) FROM memories").fetchone()[0]
+    return {"status": "ready", "count": count, "encryption": "AES-256-GCM"}
