@@ -18,10 +18,11 @@ STAMP = datetime.now().strftime("%Y%m%d-%H%M%S")
 def private_copy(source: Path, destination: Path) -> Path:
     destination.parent.mkdir(parents=True, exist_ok=True)
     if destination.exists():
-        legacy = destination.with_name(destination.name + ".legacy-" + STAMP)
-        if legacy.exists():
-            return legacy
-        destination = legacy
+        destination = destination.with_name(destination.name + ".legacy-" + STAMP)
+        suffix = 1
+        while destination.exists():
+            destination = destination.with_name(destination.name + f"-{suffix}")
+            suffix += 1
 
     if source.suffix.lower() in {".db", ".sqlite", ".sqlite3"}:
         src_db = sqlite3.connect(str(source), timeout=20)
@@ -46,23 +47,31 @@ def private_copy(source: Path, destination: Path) -> Path:
     return destination
 
 
-def migrate_document_paths() -> None:
-    old_db = DATA_ROOT / "documents" / "index" / "orion_documents.db"
-    old_files = LEGACY_ROOT / "documents" / "originaux"
-    new_files = DATA_ROOT / "documents" / "originaux"
-    if not old_db.exists():
+def rewrite_document_paths(database: Path, copied_paths: dict[str, Path]) -> None:
+    if not database.exists():
         return
-    try:
-        with sqlite3.connect(str(old_db), timeout=10) as db:
-            db.execute(
-                "UPDATE documents SET chemin = REPLACE(chemin, ?, ?) "
-                "WHERE chemin LIKE ?",
-                (str(old_files), str(new_files), str(old_files) + "%"),
-            )
-            db.commit()
-    except sqlite3.Error:
-        # Ancienne version du schéma : ne jamais bloquer ni effacer la base.
-        pass
+    with sqlite3.connect(str(database), timeout=15) as db:
+        try:
+            rows = db.execute("SELECT id, chemin FROM documents").fetchall()
+        except sqlite3.Error:
+            return
+        for document_id, old_path in rows:
+            replacement = copied_paths.get(str(Path(old_path).resolve()))
+            if replacement is None:
+                old_originals = LEGACY_ROOT / "documents" / "originaux"
+                try:
+                    relative = Path(old_path).resolve().relative_to(old_originals.resolve())
+                    candidate = DATA_ROOT / "documents" / "originaux" / relative
+                    if candidate.exists():
+                        replacement = candidate
+                except (ValueError, OSError):
+                    replacement = None
+            if replacement is not None:
+                db.execute(
+                    "UPDATE documents SET chemin=? WHERE id=?",
+                    (str(replacement), document_id),
+                )
+        db.commit()
 
 
 def main() -> int:
@@ -71,21 +80,29 @@ def main() -> int:
         print(f"Dossier privé utilisé : {DATA_ROOT}")
         return 0
 
+    copied_paths: dict[str, Path] = {}
+    database_targets: list[Path] = []
     copied = 0
-    preserved = 0
+    conflicts = 0
+
     for source in sorted(LEGACY_ROOT.rglob("*")):
         if not source.is_file() or source.name.endswith(("-wal", "-shm", ".tmp")):
             continue
         relative = source.relative_to(LEGACY_ROOT)
         destination = DATA_ROOT / relative
-        existed = destination.exists()
-        private_copy(source, destination)
-        if existed:
-            preserved += 1
+        conflict = destination.exists()
+        actual = private_copy(source, destination)
+        copied_paths[str(source.resolve())] = actual
+        if relative.as_posix() == "documents/index/orion_documents.db":
+            database_targets.append(actual)
+        if conflict:
+            conflicts += 1
         else:
             copied += 1
 
-    migrate_document_paths()
+    for database in database_targets:
+        rewrite_document_paths(database, copied_paths)
+
     for folder in (DATA_ROOT, *[p for p in DATA_ROOT.rglob("*") if p.is_dir()]):
         try:
             os.chmod(folder, 0o700)
@@ -94,7 +111,7 @@ def main() -> int:
 
     print("Migration terminée sans suppression des anciennes données.")
     print(f"Fichiers copiés : {copied}")
-    print(f"Conflits conservés sous un nom .legacy-* : {preserved}")
+    print(f"Conflits conservés sous un nom .legacy-* : {conflicts}")
     print(f"Nouveau dossier privé : {DATA_ROOT}")
     print(f"Anciennes données conservées : {LEGACY_ROOT}")
     return 0
