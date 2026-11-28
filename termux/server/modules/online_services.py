@@ -74,6 +74,7 @@ def rechercher_web(query: str, limit: int=5) -> list[dict]:
         raw=response.read(1_500_000).decode("utf-8","replace")
     parser=_DuckParser()
     parser.feed(raw)
+    parser.close()
     results=[]
     for item in parser.items:
         parsed=urlparse(item["url"])
