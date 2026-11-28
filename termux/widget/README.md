@@ -107,7 +107,7 @@ Lance `orion-doctor`, puis `orion-start`, puis `orion-status`. Vérifie les jour
 
 ## Interface mobile ORION disponible dans le dépôt
 
-Le dossier `termux/server/web/` contient une interface Web mobile en français : conversation avec historique persistant, dictée vocale du navigateur, lecture vocale optionnelle, mémoire, documents avec sélecteur Android, recherche Web, traduction locale et planification des tâches. `web_ui.py` sert ces fichiers sur `127.0.0.1:8788` et relaie les appels `/api/*` vers l'API sur `127.0.0.1:8002` depuis le serveur local. Ce proxy de même origine évite d'activer CORS ou d'exposer l'API sur le réseau.
+Le dossier `termux/server/web/` contient une interface Web mobile en français : conversation avec historique persistant, dictée vocale du navigateur, lecture vocale optionnelle, mémoire personnelle, base de connaissances séparée, documents avec sélecteur Android, recherche Web, traduction locale et planification des tâches. `web_ui.py` sert ces fichiers sur `127.0.0.1:8788` et relaie les appels `/api/*` vers l'API sur `127.0.0.1:8002` depuis le serveur local. Ce proxy de même origine évite d'activer CORS ou d'exposer l'API sur le réseau.
 
 Le lanceur `orion-start` démarre maintenant cette interface dédiée au lieu de chercher un `index.html` arbitraire. Le navigateur Android s'ouvre sur `ORION_UI_URL` après démarrage si le service répond. La session utilise `sessionStorage`; la déconnexion révoque le jeton côté API.
 
