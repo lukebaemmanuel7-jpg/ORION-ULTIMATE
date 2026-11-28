@@ -2,6 +2,7 @@ import unittest
 
 from modules.legacy_intentions import comprendre
 from modules.conversation_context import contextualiser_suivi
+from modules.conversation_context import contextualiser_suivi
 
 
 class LegacyIntentionsTests(unittest.TestCase):
@@ -27,6 +28,21 @@ class LegacyIntentionsTests(unittest.TestCase):
 
     def test_web_search_prefix(self):
         self.assertEqual(comprendre("Recherche sur Internet les nouveautés Android")["intention"], "recherche_web")
+
+    def test_followup_uses_previous_topic(self):
+        result = contextualiser_suivi(
+            "Donne des exemples",
+            [{"role": "user", "content": "Explique la différence entre Internet et le Web"}],
+        )
+        self.assertIn("différence entre Internet et le Web", result)
+        self.assertIn("exemples", result)
+
+    def test_new_question_is_not_rewritten(self):
+        message = "Explique la photosynthèse"
+        self.assertEqual(
+            contextualiser_suivi(message, [{"role": "user", "content": "Internet ?"}]),
+            message,
+        )
 
     def test_empty(self):
         self.assertEqual(comprendre("")["intention"], "inconnu")
