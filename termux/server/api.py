@@ -322,7 +322,12 @@ class OrionHandler(BaseHTTPRequestHandler):
         if not self._token_payload():
             self._send(401, {"error": "Session invalide ou expirée."})
             return
-        if not delete_document(body.get("id")):
+        try:
+            deleted = delete_document(body.get("id"))
+        except (TypeError, ValueError):
+            self._send(400, {"error": "Identifiant de document invalide."})
+            return
+        if not deleted:
             self._send(404, {"error": "Document introuvable."})
             return
         self._send(200, {"status": "deleted", "message": "Copie ORION et index supprimés ; le fichier source original est conservé."})
