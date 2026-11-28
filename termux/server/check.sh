@@ -14,7 +14,7 @@ echo "=== ORION — vérification locale Termux ==="
 echo "Python: $("$PYTHON_BIN" --version)"
 echo
 echo "[1/2] Vérification syntaxique..."
-"$PYTHON_BIN" -m compileall -q modules api.py web_ui.py migrate_data.py tests
+"$PYTHON_BIN" -m compileall -q modules api.py web_ui.py maintenance.py migrate_data.py tests
 echo "Syntaxe Python : OK"
 if command -v node >/dev/null 2>&1; then
   node --check web/app.js
