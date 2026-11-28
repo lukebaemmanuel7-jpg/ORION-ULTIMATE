@@ -18,6 +18,8 @@ ORION_ROOT="${ORION_ROOT:-}"
 cd "$ORION_ROOT"
 command -v python >/dev/null || fail "Python absent. Exécute: pkg install python"
 command -v curl >/dev/null || fail "curl absent. Exécute: pkg install curl"
+PYTHON_BIN="$HOME/.orion_runtime/venv/bin/python"
+[ -x "$PYTHON_BIN" ] || PYTHON_BIN="$(command -v python)"
 [ -n "${ORION_API_PASSWORD:-}" ] && [ "${#ORION_API_PASSWORD}" -ge 12 ] || fail "Configure ORION_API_PASSWORD (12 caractères minimum) dans $CONFIG avant le démarrage."
 mkdir -p "$HOME/.orion_runtime/data"
 chmod 700 "$HOME/.orion_runtime" "$HOME/.orion_runtime/data"
@@ -57,7 +59,7 @@ wait_http(){
 # Ne jamais copier une base pendant qu'une ancienne API est encore active.
 if ! is_up "$API_HEALTH" && [ -f "$ORION_ROOT/termux/server/migrate_data.py" ]; then
   echo "Migration des données vers $HOME/.orion_runtime/data..."
-  python "$ORION_ROOT/termux/server/migrate_data.py" || fail "Migration des données impossible. Vérifie les journaux et ne supprime aucune ancienne donnée."
+  "$PYTHON_BIN" "$ORION_ROOT/termux/server/migrate_data.py" || fail "Migration des données impossible. Vérifie les journaux et ne supprime aucune ancienne donnée."
 elif is_up "$API_HEALTH"; then
   echo "API déjà active : migration automatique ignorée pour éviter de copier une base en cours d'utilisation."
   echo "Pour migrer, arrête d'abord ORION-STOP, puis relance ORION-START."
@@ -126,7 +128,7 @@ if ! is_up "$API_HEALTH"; then
     export ORION_PORT="$API_PORT"
     export ORION_ADMIN_USER="${ORION_API_USERNAME:-admin}"
     export ORION_ADMIN_PASSWORD="${ORION_API_PASSWORD:-}"
-    start_bg api "$ORION_ROOT" python "$API_SCRIPT"
+    start_bg api "$ORION_ROOT" "$PYTHON_BIN" "$API_SCRIPT"
   ) || true
 else echo "API déjà opérationnelle."; fi
 
@@ -139,7 +141,7 @@ if [ -z "$UI_DIR" ]; then
 fi
 if [ -n "$UI_DIR" ] && [ -f "$UI_DIR/index.html" ]; then
   if ! is_up "$UI_URL"; then
-    start_bg ui "$UI_DIR" python -m http.server "$UI_PORT" --bind 127.0.0.1 || true
+    start_bg ui "$UI_DIR" "$PYTHON_BIN" -m http.server "$UI_PORT" --bind 127.0.0.1 || true
   else echo "Interface web déjà opérationnelle."; fi
 else
   echo "Interface web non démarrée: aucun index.html trouvé. Vérifie ORION_UI_DIR dans $CONFIG."
@@ -155,7 +157,7 @@ if [ -n "$CONTROL_SCRIPT" ]; then
   elif [ -n "$CONTROL_HEALTH" ] && is_up "$CONTROL_HEALTH"; then
     echo "Service de contrôle déjà opérationnel."
   elif [[ "$CONTROL_SCRIPT" == *.py ]]; then
-    start_bg control "$(dirname "$CONTROL_SCRIPT")" python "$CONTROL_SCRIPT" || true
+    start_bg control "$(dirname "$CONTROL_SCRIPT")" "$PYTHON_BIN" "$CONTROL_SCRIPT" || true
   elif [ -x "$CONTROL_SCRIPT" ]; then
     start_bg control "$(dirname "$CONTROL_SCRIPT")" "$CONTROL_SCRIPT" || true
   else
