@@ -377,15 +377,14 @@ class OrionHandler(BaseHTTPRequestHandler):
 
     @staticmethod
     def _explicit_memory_content(message: str) -> str:
-        decomposed = unicodedata.normalize("NFD", message)
-        normalized = "".join(
-            char for char in decomposed
-            if unicodedata.category(char) != "Mn"
-        ).strip()
+        # Capturer directement dans le texte original pour préserver accents,
+        # apostrophes et ponctuation du souvenir enregistré.
         match = re.match(
-            r"^(?:orion[\s,:-]+)?(?:souviens[- ]toi(?: que)?|retiens(?: que)?|"
-            r"memorise(?: que)?|garde en memoire(?: que)?)\s*[:, -]?\s*(.+)$",
-            normalized,
+            r"^\s*(?:orion[\s,:-]+)?"
+            r"(?:souviens[- ]toi(?:\s+que)?|retiens(?:\s+que)?|"
+            r"m[eé]morise(?:\s+que)?|garde\s+en\s+m[eé]moire(?:\s+que)?)"
+            r"\s*[:, -]?\s*(.+)$",
+            message,
             re.IGNORECASE,
         )
         return match.group(1).strip() if match else ""
