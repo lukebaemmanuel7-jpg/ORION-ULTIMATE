@@ -123,3 +123,10 @@ Validation : code relu via GitHub ; l'exécution CI reste bloquée par des éche
 - Les pushes sur la branche de PR ne déclenchent plus une deuxième exécution en plus de l'événement `pull_request`.
 - Les workflows annulent désormais les anciens runs d'une même branche lorsqu'une nouvelle révision arrive.
 - Les pushes directs sur `main` restent couverts ; les workflows peuvent aussi être lancés manuellement.
+
+
+## 2026-11-28 — Fermeture des connexions SQLite documentaires
+
+- Le registre documentaire Termux utilisait des connexions SQLite dont le gestionnaire natif valide/annule la transaction sans fermer automatiquement la connexion.
+- `connexion()` est maintenant un context manager explicite : commit ou rollback, puis fermeture garantie.
+- Un test de régression vérifie que la connexion est réellement fermée à la sortie du bloc.
