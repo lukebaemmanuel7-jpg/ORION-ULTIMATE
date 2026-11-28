@@ -45,6 +45,7 @@ from modules.memory_store import (  # noqa: E402
     memoriser as save_memory,
     rechercher as search_memories,
     lister as list_memories,
+    exporter as export_memories,
     supprimer as delete_memory,
 )
 from modules.documents.registre_documents import (  # noqa: E402
@@ -174,6 +175,10 @@ class OrionHandler(BaseHTTPRequestHandler):
                 self._memory_search(payload)
             elif self.path == "/memory/list":
                 self._memory_list(payload)
+            elif self.path == "/memory/export":
+                self._memory_export(payload)
+            elif self.path == "/memory/import":
+                self._memory_import(payload)
             elif self.path == "/memory/delete":
                 self._memory_delete(payload)
             elif self.path == "/documents/import":
@@ -317,6 +322,50 @@ class OrionHandler(BaseHTTPRequestHandler):
             self._send(401, {"error": "Session invalide ou expirée."})
             return
         self._send(200, {"memories": list_memories(body.get("limit", 50))})
+
+    def _memory_export(self, body: dict) -> None:
+        if not self._token_payload():
+            self._send(401, {"error": "Session invalide ou expirée."})
+            return
+        try:
+            limit = max(1, min(int(body.get("limit", 500)), 500))
+        except (TypeError, ValueError):
+            self._send(400, {"error": "Limite d'export invalide."})
+            return
+        self._send(200, {"memories": export_memories(limit)})
+
+    def _memory_import(self, body: dict) -> None:
+        if not self._token_payload():
+            self._send(401, {"error": "Session invalide ou expirée."})
+            return
+        items = body.get("memories")
+        if not isinstance(items, list) or not 1 <= len(items) <= 8:
+            self._send(400, {"error": "Un lot doit contenir entre 1 et 8 souvenirs."})
+            return
+        imported = updated = 0
+        for item in items:
+            if not isinstance(item, dict):
+                self._send(400, {"error": "Entrée mémoire invalide."})
+                return
+            content = item.get("content")
+            title = item.get("title", "Souvenir synchronisé")
+            category = item.get("category", "general")
+            source = item.get("source", "android-sync")
+            if (not isinstance(content, str) or not 5 <= len(content.strip()) <= 5000
+                    or not isinstance(title, str) or len(title) > 120
+                    or not isinstance(category, str) or len(category) > 40
+                    or not isinstance(source, str) or len(source) > 40):
+                self._send(400, {"error": "Contenu ou métadonnées mémoire invalides."})
+                return
+            result = save_memory(content, title, category, source)
+            if result.get("status") != "success":
+                self._send(400, {"error": result.get("error", "Import mémoire refusé.")})
+                return
+            imported += 1
+            updated += int(bool(result.get("updated")))
+        self._send(200, {"status": "merged", "processed": imported,
+                         "updated": updated, "inserted": imported - updated})
+
 
     def _memory_delete(self, body: dict) -> None:
         if not self._token_payload():
