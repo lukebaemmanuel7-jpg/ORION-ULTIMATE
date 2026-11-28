@@ -13,12 +13,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 from contextlib import contextmanager
 from modules.security_gateway.gateway import encrypt_text, decrypt_text
+from modules.paths import TASKS_DIR
 
 VERSION = "2.6.0"
 MAX_REQUEST = 4000
 MAX_STEPS = 12
 BASE = Path(__file__).resolve().parents[2]
-DB_PATH = BASE / "data" / "task_engine" / "orion_tasks.db"
+DB_PATH = TASKS_DIR / "orion_tasks.db"
 
 # Mots qui indiquent un effet externe, irréversible ou sensible.
 _SIDE_EFFECT = re.compile(
