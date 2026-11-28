@@ -89,6 +89,9 @@ else
   echo "Projet non détecté automatiquement."
   echo "Ouvre $CONFIG et renseigne ORION_ROOT avec la racine du dépôt (termux/server/api.py) ou le dossier de ton server.py historique."
 fi
+if [ ! -d "$HOME/storage/shared" ]; then
+  echo "Autorisation de stockage non configurée : exécute termux-setup-storage et accepte la permission Android."
+fi
 echo "Puis ajoute le widget Termux:Widget à l'écran d'accueil."
 echo "Sélectionne ORION-START pour le démarrage complet."
 echo "ORION-STATUS vérifie les services; ORION-STOP les arrête."
