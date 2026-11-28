@@ -214,3 +214,10 @@ Les workflows du head sont réglés sur `workflow_dispatch` uniquement. GitHub c
 - Ces tests passent par `api.main()` et échouent avant toute ouverture de socket ou création de compte ; ils ne nécessitent ni llama.cpp ni connexion Internet.
 - Le script `termux/server/check.sh` les découvre automatiquement via `unittest discover -s tests`.
 - Tests ajoutés au dépôt, mais non exécutés dans cette session ; ils ne sont pas déclarés réussis.
+
+## 2026-11-28 — Durcissement du stockage d'authentification
+
+- Le répertoire parent de la base des comptes et jetons est maintenant forcé en permissions POSIX `0700` avant ouverture SQLite ; la base reste en `0600`.
+- Ajout de `tests/test_security_storage_permissions.py` pour contrôler les permissions effectives du répertoire et du fichier sur Termux/Linux.
+- Ajout précédent conservé : tests de garde-fous API (loopback uniquement, amont LLM local HTTP, port valide).
+- Ces tests sont présents dans `unittest discover`, mais n'ont pas été exécutés dans cette session. Les phases 7 et 8 restent donc non validées.
