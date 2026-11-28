@@ -23,6 +23,8 @@ Les magasins modernes de mémoire personnelle et de connaissances chiffrent les 
 - Instructions Qwen renforcées pour éviter la confusion entre ORION et l'utilisateur, améliorer les définitions/comparaisons et traiter les suivis courts. Température abaissée à 0,4 pour favoriser des réponses plus stables.
 - Extraction des paramètres pour les formulations d'apprentissage.
 - Résolution des suivis courts (« continue », « avantages », « donne des exemples », « pourquoi ») en conservant le sujet précédent.
+- Commandes locales pour consulter mémoire, historique, connaissances et statistiques de la base ; elles ne nécessitent pas de génération Qwen.
+- État du moteur local exposé par le diagnostic API, sans requête Internet.
 - Les salutations courtes ne capturent pas une question réelle qui commence par « Bonjour ORION, ... ».
 - Le CORE conserve le message original dans l'historique ; seule la formulation envoyée à Qwen est contextualisée.
 
