@@ -562,6 +562,8 @@ class OrionHandler(BaseHTTPRequestHandler):
             try:
                 previous = load_conversation(str(token.get("sub", "")), 10)
                 previous = [{"role": item["role"], "content": item["content"][:1200]} for item in previous]
+                with CHAT_LOCK:
+                    CHAT_HISTORY[session_id] = previous[-MAX_HISTORY_MESSAGES:]
             except Exception as exc:
                 print("[ORION-API] Chargement historique ignoré: " + type(exc).__name__, flush=True)
         memory_saved = False
