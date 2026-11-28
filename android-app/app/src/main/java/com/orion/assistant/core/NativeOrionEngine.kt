@@ -28,6 +28,8 @@ class NativeOrionEngine(context: Context) {
     fun clearMemoryAfterConfirmation(): Int = memory.clearAll()
     fun exportMemorySnapshot(): String = memory.exportSnapshot()
     fun importMemorySnapshot(snapshot: String): Int = memory.importSnapshot(snapshot)
+    fun exportPersonalMemorySnapshot(): String = memory.exportPersonalSnapshot()
+    fun importPersonalMemorySnapshot(snapshot: String): Int = memory.importPersonalSnapshot(snapshot)
 
     fun respond(input: String): String {
         val raw = input.trim().take(4000)
