@@ -9,6 +9,7 @@ import json
 import re
 import sqlite3
 import uuid
+import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 from contextlib import contextmanager
@@ -59,8 +60,8 @@ def _split_steps(request: str):
     chunks = [re.sub(r"^[\s,.:;-]+|[\s,.:;-]+$", "", c) for c in chunks]
     chunks = [c for c in chunks if len(c) >= 3]
     if len(chunks) <= 1:
-        low = request.lower()
-        if _SIDE_EFFECT.search(request):
+        low = _normaliser_securite(request)
+        if _SIDE_EFFECT.search(low):
             chunks = ["Vérifier les éléments nécessaires et les autorisations", request]
             return chunks[:MAX_STEPS]
         if any(w in low for w in ("apprends", "enseigne", "cours", "formation")):
@@ -80,11 +81,12 @@ def planifier(request: str):
     request = request.strip()
     if not request or len(request) > MAX_REQUEST:
         return {"status": "error", "error": "Demande vide ou trop longue."}
-    if _PRIVATE.search(request):
+    normalized_request = _normaliser_securite(request)
+    if _PRIVATE.search(normalized_request):
         return {"status": "blocked", "reason": "La demande semble contenir une donnée d'authentification ou financière sensible."}
     steps = []
     for i, text in enumerate(_split_steps(request), 1):
-        external = bool(_SIDE_EFFECT.search(text))
+        external = bool(_SIDE_EFFECT.search(_normaliser_securite(text)))
         steps.append({
             "step": i, "description": text,
             "status": "awaiting_user_approval" if external else "planned",
