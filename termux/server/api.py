@@ -14,6 +14,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
+from urllib.parse import urlsplit
+import time
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
@@ -37,6 +39,7 @@ UPSTREAM = os.environ.get(
 MODEL = os.environ.get("ORION_MODEL_NAME", "local-model")
 MAX_BODY = 64 * 1024
 MAX_MESSAGE = 4000
+LOGIN_ATTEMPTS: dict[str, tuple[int, float]] = {}
 
 
 def _json_bytes(value: dict) -> bytes:
@@ -115,8 +118,18 @@ class OrionHandler(BaseHTTPRequestHandler):
     def _login(self, body: dict) -> None:
         username = body.get("username")
         password = body.get("password")
-        if not isinstance(username, str) or not isinstance(password, str):
+        if (not isinstance(username, str) or not isinstance(password, str)
+                or not username.strip() or len(username) > 64
+                or len(password) < 1 or len(password) > 1024):
             self._send(400, {"error": "Identifiants invalides."})
+            return
+        client_ip = self.client_address[0]
+        attempts, since = LOGIN_ATTEMPTS.get(client_ip, (0, time.monotonic()))
+        now = time.monotonic()
+        if now - since >= 60:
+            attempts, since = 0, now
+        if attempts >= 5:
+            self._send(429, {"error": "Trop de tentatives. Réessaie dans une minute."})
             return
         try:
             ensure_bootstrap_user()
@@ -128,8 +141,10 @@ class OrionHandler(BaseHTTPRequestHandler):
                 })
                 return
             if not authenticate(username, password):
+                LOGIN_ATTEMPTS[client_ip] = (attempts + 1, since)
                 self._send(401, {"error": "Authentification refusée."})
                 return
+            LOGIN_ATTEMPTS.pop(client_ip, None)
             self._send(200, {"access_token": issue_token(username), "token_type": "Bearer"})
         except Exception:
             self._send(503, {"error": "Service d'authentification indisponible."})
@@ -201,8 +216,10 @@ class LocalThreadingHTTPServer(ThreadingHTTPServer):
 
 def main() -> None:
     if HOST not in {"127.0.0.1", "localhost", "::1"}:
-        if os.environ.get("ORION_ALLOW_REMOTE") != "1":
-            raise SystemExit("Refus d'écoute distante : ORION_HOST doit rester sur loopback.")
+        raise SystemExit("Refus d'écoute distante : ORION_HOST doit rester sur loopback.")
+    upstream = urlsplit(UPSTREAM)
+    if upstream.scheme != "http" or upstream.hostname not in {"127.0.0.1", "localhost", "::1"}:
+        raise SystemExit("Refus d'un moteur amont non local : ORION_QWEN_CHAT_URL doit cibler loopback en HTTP.")
     if not 1 <= PORT <= 65535:
         raise SystemExit("ORION_PORT invalide.")
     ensure_bootstrap_user()
