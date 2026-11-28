@@ -75,9 +75,31 @@ class OrionCommandEngine {
 
     private fun extractAfterOriginal(original: String, normalized: String, vararg prefixes: String): String? {
         val prefix = prefixes.firstOrNull { normalized.startsWith(it) } ?: return null
-        // Les préfixes sont ASCII après normalisation ; la longueur reste alignée
-        // sur le texte NFC usuel. On conserve la casse et les accents du contenu.
-        return original.drop(prefix.length).trim().takeIf { it.isNotBlank() }
+
+        // Reconstitue l'offset dans le texte original : NFD peut ajouter des
+        // caractères (ex. « mémoire ») et les espaces répétés sont normalisés.
+        val consumed = StringBuilder()
+        var index = 0
+        while (index < original.length && consumed.length < prefix.length) {
+            val codePoint = original.codePointAt(index)
+            if (Character.isWhitespace(codePoint)) {
+                while (index < original.length) {
+                    val next = original.codePointAt(index)
+                    if (!Character.isWhitespace(next)) break
+                    index += Character.charCount(next)
+                }
+                consumed.append(' ')
+            } else {
+                val raw = String(Character.toChars(codePoint)).lowercase(Locale.ROOT)
+                consumed.append(
+                    Normalizer.normalize(raw, Normalizer.Form.NFD)
+                        .replace(Regex("\\p{Mn}+"), "")
+                )
+                index += Character.charCount(codePoint)
+            }
+        }
+        if (consumed.toString() != prefix) return null
+        return original.substring(index).trim().takeIf { it.isNotBlank() }
     }
 
     private fun normalize(value: String): String =
