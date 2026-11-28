@@ -22,10 +22,10 @@ install -m 700 "$SOURCE_DIR/orion-status" "$TASKS/orion-status"
 # Détection sans écraser la configuration existante.
 ROOT_CANDIDATE=""
 for candidate in \
-  "$HOME/storage/downloads/ORION-ULTIMATE-3.0-TERMUX/ORION-ULTIMATE-3.0-TERMUX" \
-  "$HOME/storage/shared/Download/ORION-ULTIMATE-3.0-TERMUX/ORION-ULTIMATE-3.0-TERMUX" \
+  "$(cd "$SOURCE_DIR/../.." && pwd)" \
   "$HOME/ORION_ULTIMATE_3.0_MOBILE_READY" \
-  "$(cd "$SOURCE_DIR/../.." && pwd)"; do
+  "$HOME/storage/downloads/ORION-ULTIMATE-3.0-TERMUX/ORION-ULTIMATE-3.0-TERMUX" \
+  "$HOME/storage/shared/Download/ORION-ULTIMATE-3.0-TERMUX/ORION-ULTIMATE-3.0-TERMUX"; do
   if [ -f "$candidate/termux/server/api.py" ] || [ -f "$candidate/server.py" ]; then ROOT_CANDIDATE="$candidate"; break; fi
 done
 
