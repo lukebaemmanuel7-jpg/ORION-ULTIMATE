@@ -121,11 +121,13 @@ if ! is_up "$API_HEALTH"; then
     API_SCRIPT="$ORION_ROOT/server.py"
   fi
   [ -f "$API_SCRIPT" ] || fail "API introuvable. Vérifie ORION_API_SCRIPT ou le fichier server.py."
-  start_bg api "$ORION_ROOT" env \
-    ORION_HOST=127.0.0.1 ORION_PORT="$API_PORT" \
-    ORION_ADMIN_USER="${ORION_API_USERNAME:-admin}" \
-    ORION_ADMIN_PASSWORD="${ORION_API_PASSWORD:-}" \
-    python "$API_SCRIPT" || true
+  (
+    export ORION_HOST=127.0.0.1
+    export ORION_PORT="$API_PORT"
+    export ORION_ADMIN_USER="${ORION_API_USERNAME:-admin}"
+    export ORION_ADMIN_PASSWORD="${ORION_API_PASSWORD:-}"
+    start_bg api "$ORION_ROOT" python "$API_SCRIPT"
+  ) || true
 else echo "API déjà opérationnelle."; fi
 
 # 5. Trouver le vrai dossier contenant index.html au lieu de servir la racine au hasard.
