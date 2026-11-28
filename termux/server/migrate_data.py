@@ -40,6 +40,10 @@ def private_copy(source: Path, destination: Path) -> Path:
                 empty_backup = destination.with_name(destination.name + f".empty-before-migration-{suffix}")
                 suffix += 1
             os.replace(destination, empty_backup)
+            for suffix in ("-wal", "-shm"):
+                sidecar = Path(str(destination) + suffix)
+                if sidecar.exists():
+                    os.replace(sidecar, Path(str(empty_backup) + suffix))
         else:
             destination = destination.with_name(destination.name + ".legacy-" + STAMP)
             suffix = 1
