@@ -15,14 +15,37 @@ LEGACY_ROOT = SERVER_ROOT / "data"
 STAMP = datetime.now().strftime("%Y%m%d-%H%M%S")
 
 
+def database_is_empty(path: Path) -> bool:
+    try:
+        with sqlite3.connect(str(path), timeout=5) as db:
+            tables = db.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+            ).fetchall()
+            for (table_name,) in tables:
+                count = db.execute(f'SELECT COUNT(*) FROM "{table_name}"').fetchone()[0]
+                if count:
+                    return False
+            return True
+    except sqlite3.Error:
+        return False
+
+
 def private_copy(source: Path, destination: Path) -> Path:
     destination.parent.mkdir(parents=True, exist_ok=True)
     if destination.exists():
-        destination = destination.with_name(destination.name + ".legacy-" + STAMP)
-        suffix = 1
-        while destination.exists():
-            destination = destination.with_name(destination.name + f"-{suffix}")
-            suffix += 1
+        if source.suffix.lower() in {".db", ".sqlite", ".sqlite3"} and database_is_empty(destination):
+            empty_backup = destination.with_name(destination.name + ".empty-before-migration")
+            suffix = 1
+            while empty_backup.exists():
+                empty_backup = destination.with_name(destination.name + f".empty-before-migration-{suffix}")
+                suffix += 1
+            os.replace(destination, empty_backup)
+        else:
+            destination = destination.with_name(destination.name + ".legacy-" + STAMP)
+            suffix = 1
+            while destination.exists():
+                destination = destination.with_name(destination.name + f"-{suffix}")
+                suffix += 1
 
     if source.suffix.lower() in {".db", ".sqlite", ".sqlite3"}:
         src_db = sqlite3.connect(str(source), timeout=20)
