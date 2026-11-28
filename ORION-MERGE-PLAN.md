@@ -83,3 +83,13 @@ Les workflows Android et Termux sont configurés pour la PR #10. Les runs observ
 ### Contrôle restant
 
 La revue statique indique que `MainActivity` utilise `OrionUnifiedRuntime` et que les fonctions de sauvegarde/document utilisent `OrionStorageLayout`. La compilation est indispensable pour confirmer qu'aucune référence résiduelle ne subsiste. Les workflows continuent de terminer avant l'exécution des étapes, sans journaux exploitables.
+
+
+## 2026-11-28 — Contrat API testé et installation Widget
+
+- Ajout d'un test d'intégration HTTP qui démarre l'API et un faux serveur LLM local, puis vérifie login, chat, logout et révocation du jeton.
+- Le workflow Termux découvre automatiquement ce test avec `unittest discover`.
+- Correction de la détection du projet dans `termux/widget/install.sh` : la racine du dépôt est maintenant reconnue via `termux/server/api.py`, sans exiger un ancien `server.py` à la racine.
+- Le lanceur passe le compte et le mot de passe configurés dans le fichier privé Termux à l'initialisation du compte serveur ; aucun secret n'est inscrit dans le dépôt.
+
+Validation : code relu via GitHub ; l'exécution CI reste bloquée par des échecs immédiats sans logs disponibles. Le test API n'est donc pas encore déclaré réussi.
