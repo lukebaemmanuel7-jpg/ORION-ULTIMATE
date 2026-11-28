@@ -66,7 +66,7 @@ def _scan_roots() -> list[Path]:
         except (OSError, ValueError):
             print("[ORION-MAINT] Dossier ignoré (hors HOME ou absent).", flush=True)
             continue
-        if resolved == home or not resolved.is_dir() or resolved in roots:
+        if resolved in allowed_roots or not resolved.is_dir() or resolved in roots:
             continue
         roots.append(resolved)
     return roots[:5]
