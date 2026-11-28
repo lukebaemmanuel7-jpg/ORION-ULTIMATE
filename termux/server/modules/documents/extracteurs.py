@@ -4,6 +4,7 @@ from docx import Document
 from bs4 import BeautifulSoup
 import csv
 import io
+import zipfile
 
 TAILLE_MAX = 20 * 1024 * 1024
 FORMATS = {".pdf", ".docx", ".txt", ".html", ".htm", ".csv"}
@@ -29,6 +30,8 @@ def extraire(chemin):
         if lecteur.is_encrypted:
             raise ValueError("PDF protégé par mot de passe.")
 
+        if len(lecteur.pages) > 1000:
+            raise ValueError("PDF trop long : limite de 1000 pages.")
         textes = []
         for page in lecteur.pages:
             textes.append(page.extract_text() or "")
@@ -36,6 +39,14 @@ def extraire(chemin):
         return "\n".join(textes)
 
     if extension == ".docx":
+        try:
+            with zipfile.ZipFile(fichier) as archive:
+                entries = archive.infolist()
+                total_uncompressed = sum(item.file_size for item in entries)
+                if len(entries) > 10000 or total_uncompressed > 100 * 1024 * 1024:
+                    raise ValueError("DOCX refusé : structure ou taille décompressée excessive.")
+        except zipfile.BadZipFile as exc:
+            raise ValueError("Fichier DOCX invalide.") from exc
         document = Document(str(fichier))
         textes = [p.text for p in document.paragraphs]
 
