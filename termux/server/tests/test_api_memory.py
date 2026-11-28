@@ -119,6 +119,18 @@ class MemorySyncApiTests(unittest.TestCase):
         self.assertEqual(handler.response[0], 400)
         save.assert_not_called()
 
+    def test_import_validates_entire_batch_before_writing(self):
+        from unittest.mock import patch
+        import api
+        handler = self.FakeHandler()
+        with patch.object(api, "save_memory") as save:
+            OrionHandler._memory_import(handler, {"memories": [
+                {"content": "Souvenir valide."},
+                {"content": "x"},
+            ]})
+        self.assertEqual(handler.response[0], 400)
+        save.assert_not_called()
+
     def test_import_merges_valid_personal_memory_batch(self):
         from unittest.mock import patch
         import api
