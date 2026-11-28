@@ -38,7 +38,7 @@ SENSITIVE_NAMES = {
     "id_ed25519",
 }
 SECRET_PATTERNS = [
-    re.compile(r'''(?i)\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|private[_-]?key)\b\s*[:=]\s*["'][^"']{8,}["']'''),
+    re.compile(r'''(?i)\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|token|secret|password|passwd|private[_-]?key|authorization|bearer)\b\s*[:=]\s*["'][^"']{8,}["']'''),
     re.compile(r'''-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----'''),
 ]
 
@@ -59,7 +59,11 @@ def main() -> int:
         for name in sorted(files):
             path = Path(root) / name
             rel = path.relative_to(PROJECT)
-            if path.is_symlink() or name.lower() in SENSITIVE_NAMES or path.suffix.lower() not in ALLOWED:
+            sensitive_name = re.search(
+                r"(?i)(?:^|[._-])(secret|credential|token|password|passwd|private[_-]?key)(?:[._-]|$)",
+                name,
+            )
+            if path.is_symlink() or name.lower() in SENSITIVE_NAMES or sensitive_name or path.suffix.lower() not in ALLOWED:
                 omitted_other.append(str(rel))
                 continue
             try:
