@@ -343,3 +343,13 @@ Les workflows du head sont réglés sur `workflow_dispatch` uniquement. GitHub c
 - La documentation du widget distingue explicitement le lanceur provisoire de l'expérience ORION complète. La livraison du raccourci final exige une interface mobile dédiée, connectée à toutes les fonctions réellement annoncées, avec voix, mémoire, documents, tâches, recherche Web/traduction et fonctionnement local clairement qualifiés.
 - État honnête : le raccourci actuel démarre les services configurés et ouvre une interface Web seulement si un `index.html` est présent et correctement configuré. Il ne prouve pas encore la parité fonctionnelle avec l'APK. La construction et l'intégration de cette interface restent à faire et à valider sur l'Infinix X6725.
 - Aucun workflow GitHub, build APK ou test sur appareil n'a été lancé dans cette étape.
+
+## Interface Termux mobile — première intégration (2026-11-28)
+
+- Ajout d'une interface Web mobile française dans `termux/server/web/` : conversation, mémoire, documents, planification, dictée navigateur et lecture vocale optionnelle.
+- Ajout de `termux/server/web_ui.py` : serveur lié à 127.0.0.1, proxy de même origine vers l'API loopback, limites de taille, en-têtes de sécurité et désactivation du listing de répertoires.
+- Le raccourci `orion-start` lance maintenant cette interface dédiée depuis le dépôt et l'ouvre via `termux-open-url` si disponible.
+- La session web est conservée dans `sessionStorage` et utilise l'authentification Bearer existante. Les appels sont relayés sans activer CORS sur l'API.
+- Le contrôle vocal dépend de WebSpeech du navigateur ; la recherche Web et la traduction ne sont pas encore raccordées. L'import de documents s'effectue par chemin local. L'historique de chat n'est pas persistant côté serveur. Le moteur de tâches ne réalise aucune action externe.
+- `check.sh` inclut désormais la compilation syntaxique de `web_ui.py` et une vérification JS facultative si Node.js est présent.
+- Aucun test n'a encore été exécuté et aucune validation sur l'Infinix X6725 n'est revendiquée.
