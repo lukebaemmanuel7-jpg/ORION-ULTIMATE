@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""ORION mobile web UI with same-origin, loopback-only API proxy."""
+from __future__ import annotations
+import os
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+WEB_ROOT = Path(__file__).resolve().parent / "web"
+API_BASE = os.environ.get("ORION_API_PROXY", "http://127.0.0.1:8002").rstrip("/")
+HOST = "127.0.0.1"
+PORT = int(os.environ.get("ORION_UI_PORT", "8788"))
+MAX_BODY = 64 * 1024
+
+class Handler(SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=str(WEB_ROOT), **kwargs)
+
+    def log_message(self, fmt, *args):
+        # Do not log request bodies, credentials, or Authorization headers.
+        print("[ORION-UI] " + (fmt % args), flush=True)
+
+    def end_headers(self):
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Security-Policy",
+                         "default-src 'self'; connect-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'")
+        super().end_headers()
+
+    def _proxy(self, method: str):
+        route = self.path.split("?", 1)[0]
+        if not route.startswith("/api/") or ".." in route:
+            self.send_error(404)
+            return
+        body = b""
+        if method == "POST":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                self.send_error(400); return
+            if length < 2 or length > MAX_BODY:
+                self.send_error(413); return
+            body = self.rfile.read(length)
+        headers = {"Accept": "application/json"}
+        if method == "POST":
+            headers["Content-Type"] = self.headers.get("Content-Type", "application/json")
+        auth = self.headers.get("Authorization")
+        if auth and len(auth) <= 4096:
+            headers["Authorization"] = auth
+        req = Request(API_BASE + route[4:], data=body if method == "POST" else None,
+                      headers=headers, method=method)
+        try:
+            with urlopen(req, timeout=95) as response:
+                payload = response.read(2 * 1024 * 1024)
+                status = response.status
+        except HTTPError as exc:
+            payload, status = exc.read(2 * 1024 * 1024), exc.code
+        except (URLError, TimeoutError, OSError):
+            payload, status = b'{"error":"API ORION indisponible."}', 502
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def do_GET(self):
+        if self.path.startswith("/api/"):
+            self._proxy("GET")
+        else:
+            super().do_GET()
+
+    def do_POST(self):
+        if self.path.startswith("/api/"):
+            self._proxy("POST")
+        else:
+            self.send_error(404)
+
+    def list_directory(self, path):
+        self.send_error(403, "Directory listing disabled")
+        return None
+
+def main():
+    if not 1 <= PORT <= 65535:
+        raise SystemExit("ORION_UI_PORT invalide.")
+    server = ThreadingHTTPServer((HOST, PORT), Handler)
+    server.daemon_threads = True
+    print(f"ORION UI prête sur http://{HOST}:{PORT}", flush=True)
+    try:
+        server.serve_forever(poll_interval=0.5)
+    finally:
+        server.server_close()
+
+if __name__ == "__main__":
+    main()
