@@ -353,3 +353,5 @@ Les workflows du head sont réglés sur `workflow_dispatch` uniquement. GitHub c
 - Le contrôle vocal dépend de WebSpeech du navigateur ; la recherche Web et la traduction ne sont pas encore raccordées. L'import de documents s'effectue par chemin local. L'historique de chat n'est pas persistant côté serveur. Le moteur de tâches ne réalise aucune action externe.
 - `check.sh` inclut désormais la compilation syntaxique de `web_ui.py` et une vérification JS facultative si Node.js est présent.
 - Aucun test n'a encore été exécuté et aucune validation sur l'Infinix X6725 n'est revendiquée.
+
+- Le contrôle final du raccourci teste maintenant `/api/health` à travers le proxy UI, et pas seulement la disponibilité du serveur HTTP statique. Cela détecte une interface visible mais non reliée à l'API.
