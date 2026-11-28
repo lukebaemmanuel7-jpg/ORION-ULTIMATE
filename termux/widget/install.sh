@@ -24,10 +24,10 @@ try:
 except Exception as exc:
     print("Dépendance cryptography indisponible:", type(exc).__name__, file=sys.stderr)
     raise SystemExit(1)
-if not (version >= (42, 0) and version < (47, 0)):
+if not (version >= (42, 0) and version < (49, 0)):
     print(
         "Version cryptography incompatible:", cryptography.__version__,
-        "(attendu >=42,<47). Exécute pkg upgrade python-cryptography.",
+        "(attendu >=42,<49). Exécute pkg upgrade python-cryptography.",
         file=sys.stderr,
     )
     raise SystemExit(1)
