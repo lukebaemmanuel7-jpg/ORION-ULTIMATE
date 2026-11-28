@@ -20,7 +20,7 @@ Les journaux sont dans `$HOME/.orion_runtime/logs`; les PID dans `$HOME/.orion_r
    `termux-setup-storage`
 3. Place le dépôt/la branche consolidée sur le téléphone. Depuis le dossier du dépôt :
    `bash termux/widget/install.sh`
-4. Ouvre `$HOME/.config/orion/orion.env` et règle impérativement `ORION_ROOT` sur le chemin absolu du dossier contenant `server.py` et `brain.py`.
+4. Ouvre `$HOME/.config/orion/orion.env` et règle `ORION_ROOT` sur le chemin absolu de la racine du dépôt ORION. Le lanceur utilise d'abord `termux/server/api.py` si ce fichier existe, sinon il respecte le `server.py` historique présent à la racine.
 5. Si besoin, règle `ORION_MODEL_PATH`, `ORION_LLM_BIN` et `ORION_UI_DIR`. Le lanceur cherche automatiquement un GGUF et un `index.html` dans les emplacements connus, mais une configuration explicite est préférable.
 6. Ajoute le widget Termux:Widget à l'écran d'accueil et choisis le raccourci `orion-start`.
 
@@ -29,6 +29,8 @@ Les journaux sont dans `$HOME/.orion_runtime/logs`; les PID dans `$HOME/.orion_r
 ```sh
 ORION_ROOT="$HOME/storage/downloads/ORION-ULTIMATE-3.0-TERMUX/ORION-ULTIMATE-3.0-TERMUX"
 ORION_API_URL="http://127.0.0.1:8002"
+ORION_API_USERNAME="admin"
+ORION_API_PASSWORD="" # définis un mot de passe fort (12 caractères minimum) avant le premier démarrage
 ORION_API_HEALTH_URL="http://127.0.0.1:8002/health"
 ORION_LLM_HEALTH_URL="http://127.0.0.1:8080/health"
 ORION_UI_URL="http://127.0.0.1:8788/"
@@ -47,7 +49,7 @@ Le lanceur lit `MemAvailable`, l'architecture et le nombre de CPU. Il réduit le
 
 ## Contrats attendus / limites actuelles
 
-- API : le lanceur attend par défaut `GET /health` sur le port 8002.
+- API : le lanceur attend `GET /health`, `POST /auth/login`, `POST /auth/logout` et `POST /chat` sur le port 8002. Le serveur fourni est lié à `127.0.0.1` uniquement par défaut. Au premier démarrage, il crée le compte initial seulement si `ORION_API_PASSWORD` est configuré (12 caractères minimum).
 - LLM : llama.cpp `llama-server` sur `127.0.0.1:8080`, endpoint `/health`.
 - UI : un `index.html` existant, servi sur le port 8788.
 - Les clients `orion-chat` et `orion-voice` attendent `POST /auth/login` et `POST /chat` avec les champs décrits dans les scripts. Si le serveur installé expose d'autres routes, le client devra être adapté au contrat réel.
