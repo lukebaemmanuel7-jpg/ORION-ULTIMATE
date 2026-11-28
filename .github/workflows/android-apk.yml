@@ -2,8 +2,16 @@ name: Construire ORION APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'android-app/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - '.github/workflows/android-apk.yml'
   push:
-    branches: [main, orion-2.4-2.6-final, orion-3.1-cosmic-core]
+    branches: [main, orion-2.4-2.6-final, orion-3.1-cosmic-core, orion/consolidated-ultimate-20261127]
     paths:
       - 'android-app/**'
       - 'build.gradle.kts'
