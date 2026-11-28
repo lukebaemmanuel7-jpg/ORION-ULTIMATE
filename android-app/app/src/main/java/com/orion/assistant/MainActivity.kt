@@ -907,7 +907,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (accessToken.isNotBlank()) {
             addCard(
                 "SYNCHRONISER AVEC TERMUX",
-                "Fusionner les souvenirs personnels des deux espaces locaux. Les conversations restent séparées."
+                "Fusionner jusqu'aux 500 souvenirs personnels les plus récents de chaque espace local. Les conversations restent séparées et les doublons ne remplacent pas les métadonnées Termux."
             ) {
                 AlertDialog.Builder(this, R.style.CosmicDialogTheme)
                     .setTitle("Synchroniser la mémoire ?")
