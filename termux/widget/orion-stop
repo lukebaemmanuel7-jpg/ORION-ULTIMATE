@@ -1,15 +1,42 @@
 #!/data/data/com.termux/files/usr/bin/bash
+# Arrêt sûr : ne jamais tuer un processus qui aurait réutilisé un ancien PID.
 set -u
 RUNTIME="$HOME/.orion_runtime"
+PIDS="$RUNTIME/pids"
+
+process_start_token(){
+  local pid="$1"
+  [ -r "/proc/$pid/stat" ] || return 1
+  awk '{sub(/^.*\\) /,""); print $20}' "/proc/$pid/stat" 2>/dev/null
+}
+
 for name in ui api qwen control; do
-  f="$RUNTIME/pids/$name.pid"
+  f="$PIDS/$name.pid"
+  sf="$PIDS/$name.start"
   [ -f "$f" ] || { echo "$name: aucun processus suivi"; continue; }
   p="$(cat "$f" 2>/dev/null || true)"
-  if [ -n "$p" ] && kill -0 "$p" 2>/dev/null; then
+  expected="$(cat "$sf" 2>/dev/null || true)"
+  actual=""
+  if [ -n "$p" ] && [ -n "$expected" ] && kill -0 "$p" 2>/dev/null; then
+    actual="$(process_start_token "$p" || true)"
+  fi
+  if [ -n "$actual" ] && [ "$actual" = "$expected" ]; then
     kill -TERM "$p" 2>/dev/null || true
-    echo "$name: arrêt demandé (PID $p)"
-  else echo "$name: déjà arrêté"; fi
-  rm -f "$f"
+    for _ in 1 2 3 4 5; do
+      kill -0 "$p" 2>/dev/null || break
+      [ "$(process_start_token "$p" 2>/dev/null || true)" = "$expected" ] || break
+      sleep 1
+    done
+    if kill -0 "$p" 2>/dev/null && [ "$(process_start_token "$p" 2>/dev/null || true)" = "$expected" ]; then
+      kill -KILL "$p" 2>/dev/null || true
+      echo "$name: arrêt forcé après délai (PID $p)"
+    else
+      echo "$name: arrêté (PID $p)"
+    fi
+  else
+    echo "$name: PID périmé ou réutilisé — aucun signal envoyé"
+  fi
+  rm -f "$f" "$sf"
 done
 command -v termux-wake-unlock >/dev/null 2>&1 && termux-wake-unlock || true
 echo "Arrêt demandé. Les données persistantes ne sont pas supprimées."
