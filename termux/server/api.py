@@ -131,28 +131,35 @@ class OrionHandler(BaseHTTPRequestHandler):
             self._send(400, {"error": "Corps JSON invalide ou trop volumineux."})
             return
 
-        if self.path == "/auth/login":
-            self._login(payload)
-        elif self.path == "/auth/logout":
-            self._logout()
-        elif self.path == "/chat":
-            self._chat(payload)
-        elif self.path == "/memory/save":
-            self._memory_save(payload)
-        elif self.path == "/memory/search":
-            self._memory_search(payload)
-        elif self.path == "/memory/list":
-            self._memory_list(payload)
-        elif self.path == "/memory/delete":
-            self._memory_delete(payload)
-        elif self.path == "/tasks/plan":
-            self._task_plan(payload)
-        elif self.path == "/tasks/list":
-            self._task_list(payload)
-        elif self.path == "/tasks/confirm":
-            self._task_confirm(payload)
-        else:
-            self._send(404, {"error": "Route introuvable."})
+        try:
+            if self.path == "/auth/login":
+                self._login(payload)
+            elif self.path == "/auth/logout":
+                self._logout()
+            elif self.path == "/chat":
+                self._chat(payload)
+            elif self.path == "/memory/save":
+                self._memory_save(payload)
+            elif self.path == "/memory/search":
+                self._memory_search(payload)
+            elif self.path == "/memory/list":
+                self._memory_list(payload)
+            elif self.path == "/memory/delete":
+                self._memory_delete(payload)
+            elif self.path == "/tasks/plan":
+                self._task_plan(payload)
+            elif self.path == "/tasks/list":
+                self._task_list(payload)
+            elif self.path == "/tasks/confirm":
+                self._task_confirm(payload)
+            else:
+                self._send(404, {"error": "Route introuvable."})
+        except Exception as exc:
+            print("[ORION-API] Erreur interne: " + type(exc).__name__, flush=True)
+            try:
+                self._send(503, {"error": "Fonction ORION temporairement indisponible."})
+            except OSError:
+                pass
 
     def _login(self, body: dict) -> None:
         username = body.get("username")
