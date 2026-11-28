@@ -84,10 +84,6 @@ class MemoryApiValidationTests(unittest.TestCase):
         )
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class MemorySyncApiTests(unittest.TestCase):
     class FakeHandler:
         def __init__(self):
@@ -158,3 +154,7 @@ class MemorySyncApiTests(unittest.TestCase):
         self.assertEqual(handler.response[1]["duplicates"], 1)
         self.assertEqual(handler.response[1]["inserted"], 1)
         self.assertEqual(save.call_count, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
