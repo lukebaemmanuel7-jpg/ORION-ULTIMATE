@@ -9,9 +9,10 @@ CONFIG="$CONFIG_DIR/orion.env"
 RUNTIME="$HOME/.orion_runtime"
 
 pkg install -y python python-cryptography python-lxml curl coreutils findutils termux-tools termux-api
-python -m pip install --upgrade pypdf python-docx beautifulsoup4
 mkdir -p "$SHORTCUTS" "$TASKS" "$CONFIG_DIR" "$RUNTIME/data" "$RUNTIME/logs" "$RUNTIME/pids"
-chmod 700 "$CONFIG_DIR" "$RUNTIME" "$RUNTIME/data" "$RUNTIME/logs" "$RUNTIME/pids"
+python -m venv --system-site-packages "$RUNTIME/venv"
+"$RUNTIME/venv/bin/python" -m pip install --upgrade pip pypdf python-docx beautifulsoup4
+chmod 700 "$CONFIG_DIR" "$RUNTIME" "$RUNTIME/data" "$RUNTIME/venv" "$RUNTIME/logs" "$RUNTIME/pids"
 
 for name in orion-start orion-chat orion-stop orion-status orion-doctor orion-voice; do
   [ -f "$SOURCE_DIR/$name" ] || { echo "Script manquant: $SOURCE_DIR/$name"; exit 1; }
