@@ -32,22 +32,33 @@ API_PORT="${ORION_API_PORT:-8002}"
 UI_PORT="${ORION_UI_PORT:-8788}"
 
 is_up(){ curl -fsS --max-time 2 "$1" >/dev/null 2>&1; }
+process_start_token(){
+  local pid="$1"
+  [ -r "/proc/$pid/stat" ] || return 1
+  # Après le champ comm (qui peut contenir des espaces/parenthèses),
+  # le champ 20 correspond au starttime du processus.
+  awk '{sub(/^.*\\) /,""); print $20}' "/proc/$pid/stat" 2>/dev/null
+}
 tracked_alive(){
-  local f="$PIDS/$1.pid" p
-  [ -f "$f" ] || return 1
+  local name="$1" f="$PIDS/$1.pid" sf="$PIDS/$1.start" p expected actual
+  [ -f "$f" ] && [ -f "$sf" ] || return 1
   p="$(cat "$f" 2>/dev/null || true)"
-  [ -n "$p" ] && kill -0 "$p" 2>/dev/null
+  expected="$(cat "$sf" 2>/dev/null || true)"
+  [ -n "$p" ] && [ -n "$expected" ] || return 1
+  kill -0 "$p" 2>/dev/null || return 1
+  actual="$(process_start_token "$p" || true)"
+  [ -n "$actual" ] && [ "$actual" = "$expected" ]
 }
 start_bg(){
   local name="$1" cwd="$2"; shift 2
-  local f="$PIDS/$name.pid" log="$LOGS/$name.log" old
+  local f="$PIDS/$name.pid" sf="$PIDS/$name.start" log="$LOGS/$name.log" old
   if tracked_alive "$name"; then echo "$name déjà démarré (PID $(cat "$f"))"; return 0; fi
-  rm -f "$f"
+  rm -f "$f" "$sf"
   echo "Démarrage $name..."
-  ( cd "$cwd"; nohup "$@" >>"$log" 2>&1 </dev/null & echo $! >"$f" )
+  ( cd "$cwd"; nohup "$@" >>"$log" 2>&1 </dev/null & p=$!; echo "$p" >"$f"; process_start_token "$p" >"$sf" )
   sleep 2
   if tracked_alive "$name"; then echo "$name lancé (PID $(cat "$f"))"; return 0; fi
-  rm -f "$f"; echo "Échec $name — consulter $log"; return 1
+  rm -f "$f" "$sf"; echo "Échec $name — consulter $log"; return 1
 }
 wait_http(){
   local url="$1" label="$2" n="${3:-20}"
