@@ -81,7 +81,7 @@ Ces contrôles peuvent être exécutés directement sur le téléphone sans cons
 
 ## Limites connues
 
-- La synchronisation des souvenirs personnels entre APK et Termux est désormais déclenchable depuis l'écran Mémoire de l'APK après authentification. Elle fusionne par lots sans effacer les données existantes ; l'historique conversationnel reste séparé. L'export Termux est plafonné aux 500 souvenirs les plus récents par opération. Le transfert est autorisé uniquement vers une adresse HTTP loopback depuis l'APK et ne passe pas par Internet.
+- La synchronisation des souvenirs personnels entre APK et Termux est désormais déclenchable depuis l'écran Mémoire de l'APK après authentification. Elle fusionne par lots sans effacer les données existantes ; les doublons préservent les métadonnées déjà présentes côté Termux et l'historique conversationnel reste séparé. Chaque côté exporte au maximum les 500 souvenirs personnels les plus récents par opération. Le transfert est autorisé uniquement vers une adresse HTTP loopback depuis l'APK et ne passe pas par Internet.
 - Les clés restent privées sur chaque installation ; une migration vers un autre téléphone doit passer par un export logique puis un rechiffrement.
 - Le planificateur prépare et fait approuver des plans, mais n'exécute aucune action externe. Les actions externes ne sont jamais exécutées par l'API.
 - La recherche Web est déclenchée à la demande et les résultats peuvent être enregistrés manuellement dans la mémoire. La collecte périodique automatique de connaissances depuis Internet n’est pas activée.
