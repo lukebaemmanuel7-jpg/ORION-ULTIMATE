@@ -261,3 +261,11 @@ Les workflows du head sont réglés sur `workflow_dispatch` uniquement. GitHub c
 - Le dossier des clés est explicitement protégé en 0700 ; les fichiers restent en 0600. Une clé de signature existante trop courte est maintenant refusée.
 - Ajout d'un test multi-thread vérifiant que tous les appels obtiennent les mêmes clés et que les permissions sont privées.
 - Test ajouté, mais non exécuté dans Termux. Les phases de tests restent non validées jusqu'à exécution locale.
+
+
+## 2026-11-28 — Préservation du texte lors de la mémorisation vocale
+
+- La détection des commandes explicites de mémorisation analysait auparavant une version sans accents du message et enregistrait cette version transformée.
+- Correction : la reconnaissance accepte maintenant les formes accentuées et non accentuées, mais capture le contenu depuis le message original afin de conserver accents, apostrophes et ponctuation.
+- Ajout de `tests/test_api_memory.py` couvrant les variantes « mémorise », « retiens », « garde en mémoire » et le rejet d'une question ordinaire.
+- Tests ajoutés mais non exécutés. La correction reste à vérifier sur Termux avant validation des phases 7 et 8.
