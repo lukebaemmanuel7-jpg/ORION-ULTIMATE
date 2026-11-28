@@ -1,0 +1,72 @@
+# ORION ULTIMATE — registre d'intégration et de validation
+
+Dernière mise à jour : 2026-11-28  
+Branche de travail principale : `orion/consolidated-ultimate-20261127`  
+PR de référence : #10 (brouillon, vers `main`)
+
+## Règles de préservation
+
+- La branche `main` reste intacte jusqu'à validation du build et des tests sur Infinix X6725 / Android 15.
+- Les sources historiques et les données existantes ne sont jamais supprimées pendant une migration.
+- Une seule façade conversationnelle Android (`OrionUnifiedRuntime`) orchestre le mode local et le repli Termux.
+- Les secrets Android restent sous Android Keystore ; les secrets Termux restent séparés et ne sont jamais copiés dans Git.
+- Un module n'est déclaré opérationnel qu'après compilation et test réel ; la présence du code ne vaut pas validation.
+
+## Architecture retenue sur la branche
+
+| Domaine | Implémentation actuelle | État |
+|---|---|---|
+| Android | Kotlin, SDK 35, Java 17, Views/Cosmic UI | Code présent, build à valider |
+| Conversation locale | `OrionUnifiedRuntime`, `NativeOrionEngine`, parseur de commandes | Code présent, tests à exécuter |
+| GGUF | JNI + llama.cpp b5600, gestionnaire de modèles et garde-fou RAM | Intégré au code, compilation native non validée |
+| Mémoire | SQLite chiffrée AES-GCM avec clé Android Keystore | Code présent ; migration/appareil à tester |
+| Documents Android | PDF/DOCX/TXT/MD/CSV/HTML, extraction et OCR PDF limité, texte chiffré | Code présent ; import et recherche à tester |
+| Recherche web | Recherche explicite, résultats filtrés | Code présent ; capture automatique en mémoire non activée |
+| Traduction | ML Kit FR↔EN | Code présent ; téléchargement initial et essais à valider |
+| Voix | Vosk hors ligne FR/EN et TTS Android | Code présent ; microphone/cycle de vie à tester |
+| API Termux | `termux/server/api.py`, loopback 127.0.0.1:8002, jetons signés, relais vers llama.cpp:8080 | Code présent ; tests réseau à exécuter |
+| Sécurité Termux | Scrypt, HMAC, AES-256-GCM, stockage JSON chiffré | Code présent ; tests de sécurité à exécuter |
+| Documents Termux | Extracteurs PDF/DOCX/TXT/HTML/CSV et registre SQLite | Code présent ; bases distinctes d'Android |
+| Planificateur | Plans persistants et approbations ; aucune action externe exécutée automatiquement | Code présent |
+| Widgets Termux | Démarrage adaptatif, chat, statut, diagnostic, voix et arrêt | Scripts présents ; configuration téléphone à tester |
+
+## Contrat API Android ↔ Termux
+
+- `GET /health`
+- `POST /auth/login` avec `username` et `password`, réponse `access_token`
+- `POST /auth/logout` avec `Authorization: Bearer <token>`
+- `POST /chat` avec `message` et jeton Bearer, réponse `reply`
+- L'API fournie écoute uniquement sur loopback par défaut et relaie vers `http://127.0.0.1:8080/v1/chat/completions`.
+- Le compte initial n'est créé que si `ORION_ADMIN_USER` et un `ORION_ADMIN_PASSWORD` d'au moins 12 caractères sont configurés avant le démarrage.
+- Le port API Android par défaut est 8002. Le serveur Qwen/llama.cpp est attendu sur 8080.
+
+## Limites qui restent ouvertes
+
+1. Android et Termux ont encore des stockages mémoire et documentaires séparés. Il n'existe pas de synchronisation bidirectionnelle ni de migration versionnée complète.
+2. La clé Android Keystore n'est pas exportable ; la portabilité doit passer par un export logique déchiffré puis un rechiffrement sur le nouvel appareil, pas par une copie de clé.
+3. Le moteur GGUF doit être compilé avec NDK/CMake et validé contre llama.cpp b5600 sur arm64-v8a.
+4. Le mode autonome doit être testé sans Termux, puis le mode Termux, puis le mode hybride.
+5. Les limites RAM, la stabilité après veille/redémarrage, l'import PDF/OCR, DOCX, la voix, la traduction et la restauration doivent être testés sur l'Infinix X6725.
+6. Le planificateur n'exécute pas d'actions externes ; les adaptateurs Android et leurs confirmations restent à construire.
+7. La recherche web n'enregistre pas automatiquement toutes les pages ; seules les fonctions d'enregistrement explicite existantes doivent être utilisées.
+8. Le serveur API et les modules Python ne sont pas encore éprouvés sur l'installation Termux réelle du téléphone.
+
+## CI et validation
+
+Les workflows Android et Termux sont configurés pour la PR #10. Les runs observés le 28-11-2026 se sont terminés en échec quasi immédiat, sans étapes ni journaux récupérables via l'API (BlobNotFound). La cause exacte n'est pas établie ; ne pas attribuer cet échec à une erreur de code sans logs.
+
+À ce stade :
+- aucune compilation APK réussie n'est revendiquée ;
+- aucun test Python CI réussi n'est revendiqué ;
+- aucun test sur téléphone n'est revendiqué ;
+- la PR reste en brouillon et `main` n'est pas modifiée.
+
+## Ordre de clôture
+
+1. Obtenir un runner CI fonctionnel et corriger tous les échecs réels.
+2. Valider les tests unitaires Python/Kotlin.
+3. Compiler l'APK debug et inspecter l'artefact.
+4. Tester l'APK autonome sur l'Infinix.
+5. Configurer et tester le serveur Termux, l'authentification et le repli Qwen.
+6. Tester sauvegarde/restauration et migrations non destructives.
+7. Comparer les diffs, puis seulement demander une revue finale avant toute fusion.
