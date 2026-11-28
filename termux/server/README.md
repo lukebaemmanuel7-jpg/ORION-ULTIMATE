@@ -97,3 +97,16 @@ Fonctions UI présentes : conversation avec historique chiffré persistant et ef
 Non encore fournis : exécution d'actions externes et parité avec les fonctions Android natives de l'APK. L'interface ne doit pas annoncer ces fonctions comme actives.
 
 Le lanceur vérifie l'endpoint même origine `/api/health` avant de considérer l'interface opérationnelle ; une simple page HTML servie par un ancien serveur statique ne suffit pas.
+
+
+## Maintenance périodique (veille et documents)
+
+Le processus `maintenance.py` est lancé par `orion-start` et arrêté par `orion-stop`. Il vérifie toutes les six heures si un cycle hebdomadaire est dû. Au premier démarrage, il effectue un cycle immédiat. L'état du calendrier est conservé dans `$HOME/.orion_runtime/data/maintenance/state.json`.
+
+- Scan limité au dossier `$HOME/storage/shared/Documents` par défaut, profondeur maximale 3, 40 fichiers par cycle, formats PDF/DOCX/TXT/HTML/CSV, 20 Mio maximum par fichier. Les dossiers cachés et liens symboliques sont ignorés.
+- Les dossiers de scan supplémentaires doivent être explicitement déclarés dans `ORION_SCAN_DIRS`, séparés par le séparateur de chemins du système. Seuls les sous-dossiers du HOME Termux ou du stockage partagé Android sont acceptés ; le HOME et la racine du stockage partagé ne sont pas des cibles autorisées.
+- Veille Web hebdomadaire sur les sujets configurés dans `ORION_WEEKLY_RESEARCH_TOPICS` (séparés par des points-virgules). Les extraits des résultats DuckDuckGo sont enregistrés dans la base chiffrée Connaissances, avec leur URL et une mention indiquant qu'ils doivent être vérifiés. ORION ne télécharge pas ni n'aspire automatiquement les pages Web.
+- Le cycle est limité à cinq sujets, quatre résultats par sujet et 40 documents locaux. Sans accès Internet, la veille échoue sans bloquer l'API ou l'interface ; le journal est dans `$HOME/.orion_runtime/logs/maintenance.log`.
+- L'indexation documentaire est dédupliquée par l'empreinte du fichier. Les originaux restent dans le HOME privé Termux ; les fichiers sources du téléphone ne sont ni déplacés ni supprimés.
+
+Pour désactiver la collecte Web, définis `ORION_WEEKLY_RESEARCH_TOPICS=""`. Pour désactiver le scan, définis `ORION_SCAN_DIRS=""`. Le processus ne peut fonctionner que tant que Termux n'est pas arrêté par Android ; le système peut suspendre les applications en arrière-plan.
