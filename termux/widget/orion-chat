@@ -117,6 +117,35 @@ while true; do
       printf '%s' "$RESPONSE" | python -c 'import json,sys; d=json.load(sys.stdin); print("Souvenir supprimé." if d.get("status")=="deleted" else d.get("error","Souvenir introuvable."))'
       continue
       ;;
+    /plan\ *)
+      TASK_REQUEST="${MESSAGE#/plan }"
+      RESPONSE="$(
+        printf '%s\n%s' "$TOKEN" "$TASK_REQUEST" |
+        python -c 'import json,sys; t,v=sys.stdin.read().split("\n",1); print(json.dumps({"_orion_token":t,"request":v},ensure_ascii=False))' |
+        api_post /tasks/plan
+      )" || { echo "Création du plan impossible."; continue; }
+      printf '%s' "$RESPONSE" | python -c 'import json,sys; d=json.load(sys.stdin); p=d.get("plan",{}); print("Plan "+str(p.get("id",""))+" — "+str(p.get("status",d.get("error","erreur")))); [print(str(s["step"])+". "+s["description"]+" ["+s["status"]+"]") for s in p.get("steps",[])]'
+      continue
+      ;;
+    /tasks)
+      RESPONSE="$(
+        printf '%s' "$TOKEN" |
+        python -c 'import json,sys; print(json.dumps({"_orion_token":sys.stdin.read(),"limit":20}))' |
+        api_post /tasks/list
+      )" || { echo "Liste des tâches indisponible."; continue; }
+      printf '%s' "$RESPONSE" | python -c 'import json,sys; d=json.load(sys.stdin); [print(str(p["id"])+" — "+p["status"]+" — "+p["request"][:100]) for p in d.get("tasks",[])] if d.get("tasks") else print("Aucun plan enregistré.")'
+      continue
+      ;;
+    /approve\ *)
+      TASK_ID="${MESSAGE#/approve }"
+      RESPONSE="$(
+        printf '%s\n%s' "$TOKEN" "$TASK_ID" |
+        python -c 'import json,sys; t,v=sys.stdin.read().split("\n",1); print(json.dumps({"_orion_token":t,"task_id":v.strip(),"confirmed":True}))' |
+        api_post /tasks/confirm
+      )" || { echo "Approbation impossible."; continue; }
+      printf '%s' "$RESPONSE" | python -c 'import json,sys; d=json.load(sys.stdin); print(d.get("message",d.get("error",d.get("status","Réponse indisponible"))))'
+      continue
+      ;;
   esac
 
   if ! RESPONSE="$(
