@@ -46,7 +46,7 @@ Le script sauvegarde les sources Termux locales dans `$HOME/.orion_runtime/backu
    `bash termux/widget/install.sh`
 4. Ouvre `$HOME/.config/orion/orion.env` et règle `ORION_ROOT` sur le chemin absolu de la racine du dépôt ORION. Le lanceur utilise d'abord `termux/server/api.py` si ce fichier existe, sinon il respecte le `server.py` historique présent à la racine.
 5. Configure `ORION_API_PASSWORD` avec un mot de passe d'au moins 12 caractères. Le fichier de configuration est privé (permissions 600). Les dépendances Python sont installées dans `$HOME/.orion_runtime/venv` ; le serveur et les diagnostics utilisent cet environnement.
-6. Si besoin, règle `ORION_MODEL_PATH`, `ORION_LLM_BIN` et `ORION_UI_DIR`. Le lanceur cherche automatiquement un GGUF et un `index.html` dans les emplacements connus, mais une configuration explicite est préférable.
+6. Si besoin, règle `ORION_MODEL_PATH` et `ORION_LLM_BIN`. L’interface est versionnée dans `termux/server/web/` et lancée par `web_ui.py` ; aucun `ORION_UI_DIR` ni fichier HTML arbitraire n’est nécessaire.
 7. Ajoute le widget Termux:Widget à l'écran d'accueil et choisis le raccourci `orion-start`.
 
 ## État de l’interface du raccourci
@@ -55,7 +55,7 @@ Une interface mobile dédiée est maintenant présente et raccordée aux routes 
 
 Critères d'acceptation du raccourci final :
 - un seul toucher depuis l'écran d'accueil démarre ou réutilise les services sans doublons, puis ouvre directement l'interface ORION ;
-- une interface mobile dédiée, avec conversation, historique, mémoire, documents, recherche Web, traduction, tâches et paramètres, et non un terminal ;
+- une interface mobile dédiée, avec conversation, historique, mémoire, documents, recherche Web, traduction et tâches, et non un terminal ;
 - authentification locale sûre et gestion propre de la session ;
 - voix entrée/sortie via les capacités disponibles sur Android/Termux, avec indication claire si une permission ou l'application compagnon manque ;
 - connexion réelle de chaque écran aux routes API correspondantes ; aucun bouton fictif ;
@@ -98,7 +98,7 @@ Le lanceur lit `MemAvailable`, l'architecture et le nombre de CPU. Il réduit le
 - La voix nécessite le paquet Termux:API dans Termux ainsi que l’application compagnon Termux:API et les permissions microphone. Elle ne fournit pas une écoute permanente en arrière-plan.
 - Le service de contrôle facultatif peut être démarré en configurant explicitement `ORION_CONTROL_SCRIPT` et `ORION_CONTROL_HEALTH_URL`; aucun script inconnu n’est lancé automatiquement.
 - Les fonctions Android natives de l'APK (notifications système, contrôle d'autres applications, permissions, services Android) ne deviennent pas disponibles dans Termux sans une intégration explicite via Termux:API ou un pont Android.
-- La reconnaissance vocale, la synthèse vocale, la mémoire documentaire, la traduction, la recherche Web et la sauvegarde ne sont opérationnelles que si les modules correspondants existent et sont reliés au backend/UI du projet. Les raccourcis seuls ne peuvent pas les inventer.
+- La dictée et la synthèse vocale Web dépendent du navigateur Android ; le raccourci `orion-voice` utilise Termux:API séparément. La mémoire documentaire, la traduction et la recherche Web sont raccordées à l’API/UI, sous réserve des permissions, d’Internet ou du moteur GGUF.
 - Android peut arrêter Termux en arrière-plan. Le wakelock aide pendant une session mais ne garantit pas un service permanent.
 
 ## Vérification avant usage
