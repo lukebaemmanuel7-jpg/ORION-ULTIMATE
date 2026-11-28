@@ -179,7 +179,7 @@ def _save_state(value: dict) -> None:
 def run_if_due(force: bool = False) -> dict:
     now = datetime.now(timezone.utc)
     state = _load_state()
-    last_raw = state.get("last_success")
+    last_raw = state.get("last_attempt")
     due = force or not isinstance(last_raw, str)
     if not due:
         try:
@@ -191,16 +191,18 @@ def run_if_due(force: bool = False) -> dict:
         except (ValueError, TypeError):
             due = True
     if not due:
-        return {"status": "not_due", "last_success": last_raw}
+        return {"status": "not_due", "last_attempt": last_raw}
 
     documents = scan_documents()
     web = collect_web_knowledge()
     state = {
-        "last_success": now.isoformat(),
+        "last_attempt": now.isoformat(),
         "documents": documents,
         "web": web,
         "version": 1,
     }
+    if documents.get("errors", 0) == 0 and web.get("errors", 0) == 0:
+        state["last_success"] = now.isoformat()
     _save_state(state)
     print(
         "[ORION-MAINT] Cycle terminé : "
