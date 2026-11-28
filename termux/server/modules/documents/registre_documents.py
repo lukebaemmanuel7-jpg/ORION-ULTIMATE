@@ -240,7 +240,9 @@ def initialiser():
         for passage in passages_existants:
             contenu = passage["contenu"]
             if contenu.startswith("ORION2.8:"):
-                decrypt_text(contenu, CONTEXTE_CHIFFREMENT)
+                # Une ligne altérée est conservée et isolée ; une clé absente
+                # ou invalide continue, elle, de faire échouer le démarrage.
+                _dechiffrer_passage(contenu)
             else:
                 db.execute(
                     "UPDATE passages SET contenu=? WHERE id=?",
