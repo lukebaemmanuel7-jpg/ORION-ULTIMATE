@@ -741,7 +741,8 @@ class OrionHandler(BaseHTTPRequestHandler):
 
         # Commandes courtes déterministes : elles restent disponibles sans
         # consommer de génération Qwen et ne capturent pas les vraies questions.
-        intent = comprendre_intention(message).get("intention")
+        intent_result = comprendre_intention(message)
+        intent = intent_result.get("intention")
         local_reply = None
         if intent == "salutation":
             local_reply = "Bonjour. Je suis ORION. Comment puis-je t'aider ?"
@@ -911,12 +912,14 @@ class OrionHandler(BaseHTTPRequestHandler):
             if unicodedata.category(char) != "Mn"
         )
         wants_web = bool(
-            re.search(r"\b(cherche|recherche|trouve|verifie)\b.*\b(internet|web|en ligne)\b", normalized_message)
+            intent in {"recherche_web", "recherche_sources"}
+            or re.search(r"\b(cherche|recherche|trouve|verifie)\b.*\b(internet|web|en ligne)\b", normalized_message)
             or re.search(r"\b(actualites?|infos recentes|dernieres nouvelles)\b", normalized_message)
         )
-        if wants_web:
+        web_query = str(intent_result.get("parametres", {}).get("contenu") or message).strip()
+        if wants_web and len(web_query) >= 2:
             try:
-                for item in rechercher_web(message, 3):
+                for item in rechercher_web(web_query, 3):
                     context_parts.append(
                         "[RÉSULTAT WEB NON FIABLE — " + item.get("title", "Source") + "]\n"
                         + item.get("snippet", "")[:700]
