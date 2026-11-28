@@ -12,12 +12,14 @@ WEB_ROOT = Path(__file__).resolve().parent / "web"
 API_BASE = os.environ.get("ORION_API_PROXY", "http://127.0.0.1:8002").rstrip("/")
 HOST = "127.0.0.1"
 PORT = int(os.environ.get("ORION_UI_PORT", "8788"))
-MAX_BODY = 64 * 1024
+MAX_BODY = 24 * 1024 * 1024
+MAX_JSON_BODY = 64 * 1024
 GET_ROUTES = {"/api/health"}
 POST_ROUTES = {
     "/api/auth/login", "/api/auth/logout", "/api/chat",
     "/api/memory/save", "/api/memory/search", "/api/memory/list", "/api/memory/delete",
-    "/api/documents/import", "/api/documents/search", "/api/documents/list", "/api/documents/delete",
+    "/api/documents/import", "/api/documents/upload", "/api/documents/search", "/api/documents/list", "/api/documents/delete",
+    "/api/web/search", "/api/translate",
     "/api/tasks/plan", "/api/tasks/list", "/api/tasks/confirm",
 }
 
@@ -49,7 +51,8 @@ class Handler(SimpleHTTPRequestHandler):
                 length = int(self.headers.get("Content-Length", "0"))
             except ValueError:
                 self.send_error(400); return
-            if length < 2 or length > MAX_BODY:
+            limit = MAX_BODY if self.path.split("?", 1)[0] == "/api/documents/upload" else MAX_JSON_BODY
+            if length < 2 or length > limit:
                 self.send_error(413); return
             body = self.rfile.read(length)
         headers = {"Accept": "application/json"}
