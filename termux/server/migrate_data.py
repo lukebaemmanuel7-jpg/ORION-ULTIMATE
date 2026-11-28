@@ -116,7 +116,10 @@ def main() -> int:
     # deux ensembles chiffrés potentiellement associés à des clés différentes.
     active_records = False
     if DATA_ROOT.exists():
+        legacy_archive = DATA_ROOT / "legacy_import"
         for current_db in DATA_ROOT.rglob("*"):
+            if legacy_archive in current_db.parents:
+                continue
             if current_db.is_file() and current_db.suffix.lower() in {".db", ".sqlite", ".sqlite3"}:
                 if not database_is_empty(current_db):
                     active_records = True
