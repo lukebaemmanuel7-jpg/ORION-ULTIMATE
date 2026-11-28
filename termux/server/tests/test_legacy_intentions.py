@@ -1,6 +1,7 @@
 import unittest
 
 from modules.legacy_intentions import comprendre
+from modules.conversation_context import contextualiser_suivi
 
 
 class LegacyIntentionsTests(unittest.TestCase):
@@ -29,6 +30,20 @@ class LegacyIntentionsTests(unittest.TestCase):
 
     def test_empty(self):
         self.assertEqual(comprendre("")["intention"], "inconnu")
+
+    def test_knowledge_commands(self):
+        self.assertEqual(comprendre("Affiche mes connaissances")["intention"], "connaissances_toutes")
+        self.assertEqual(comprendre("Statistiques de la base")["intention"], "connaissances_stats")
+
+    def test_followup_keeps_previous_subject(self):
+        history = [{"role": "user", "content": "Explique Internet et le Web"}]
+        resolved = contextualiser_suivi("Donne des exemples", history)
+        self.assertIn("Internet et le Web", resolved)
+        self.assertIn("exemples", resolved)
+
+    def test_unknown_question_is_not_rewritten(self):
+        question = "Explique la différence entre Internet et le Web"
+        self.assertEqual(contextualiser_suivi(question, []), question)
 
 
 if __name__ == "__main__":
