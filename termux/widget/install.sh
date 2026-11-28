@@ -26,7 +26,7 @@ for candidate in \
   "$HOME/storage/shared/Download/ORION-ULTIMATE-3.0-TERMUX/ORION-ULTIMATE-3.0-TERMUX" \
   "$HOME/ORION_ULTIMATE_3.0_MOBILE_READY" \
   "$(cd "$SOURCE_DIR/../.." && pwd)"; do
-  if [ -f "$candidate/server.py" ]; then ROOT_CANDIDATE="$candidate"; break; fi
+  if [ -f "$candidate/termux/server/api.py" ] || [ -f "$candidate/server.py" ]; then ROOT_CANDIDATE="$candidate"; break; fi
 done
 
 if [ ! -f "$CONFIG" ]; then
@@ -60,7 +60,7 @@ if [ -n "$ROOT_CANDIDATE" ]; then
   echo "Projet détecté: $ROOT_CANDIDATE"
 else
   echo "Projet non détecté automatiquement."
-  echo "Ouvre $CONFIG et renseigne ORION_ROOT avec le dossier contenant server.py."
+  echo "Ouvre $CONFIG et renseigne ORION_ROOT avec la racine du dépôt (termux/server/api.py) ou le dossier de ton server.py historique."
 fi
 echo "Puis ajoute le widget Termux:Widget à l'écran d'accueil."
 echo "Sélectionne ORION-START pour le démarrage complet."
