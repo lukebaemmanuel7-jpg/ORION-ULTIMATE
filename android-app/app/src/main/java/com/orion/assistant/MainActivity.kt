@@ -920,10 +920,42 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             startActivityForResult(picker, 202)
         }
+        addTitle("RECHERCHE DANS LES DOCUMENTS")
+        val documentQuery = EditText(this).apply {
+            hint = "Ex. : télécommunication, fibre optique..."
+            setTextColor(textColor())
+            setHintTextColor(Color.GRAY)
+            textSize = 15f
+            setSingleLine(true)
+        }
+        content.addView(documentQuery, LinearLayout.LayoutParams(-1, -2))
+        val searchButton = makeButton("RECHERCHER")
+        searchButton.setOnClickListener {
+            val query = documentQuery.text.toString().trim()
+            if (query.length < 2) {
+                Toast.makeText(this, "Saisis au moins deux caractères.", Toast.LENGTH_SHORT).show()
+            } else {
+                val matches = documentEngine.search(query, 5)
+                val message = if (matches.isEmpty()) {
+                    "Aucun passage indexé ne correspond à cette recherche."
+                } else {
+                    matches.joinToString("\\n\\n────────────────\\n\\n") { result ->
+                        "DOCUMENT : ${result.documentName}\\nPERTINENCE : ${result.score}\\n\\n${result.passage.take(1400)}"
+                    }
+                }
+                AlertDialog.Builder(this)
+                    .setTitle("Résultats documentaires")
+                    .setMessage(message)
+                    .setPositiveButton("Fermer", null)
+                    .show()
+            }
+        }
+        content.addView(searchButton)
+
         val docs = documentEngine.documents()
         if (docs.isEmpty()) addCard("BIBLIOTHÈQUE VIDE", "Les documents importés apparaîtront ici.") {}
         docs.asReversed().forEach { doc ->
-            addCard(doc.name, "${doc.mimeType} • ${doc.size / 1024} Ko • " + if (doc.indexed) "texte indexé" else "archivé (texte non indexé)") {}
+            addCard(doc.name, "${doc.mimeType} • ${doc.size / 1024} Ko • " + if (doc.indexed) "texte indexé" else "archivé (format non indexé)") {}
         }
     }
 
