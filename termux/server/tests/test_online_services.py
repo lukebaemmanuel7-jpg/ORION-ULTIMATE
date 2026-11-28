@@ -1,6 +1,5 @@
-import io
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from modules.online_services import _DuckParser, rechercher_web, traduire_local
 
@@ -27,9 +26,9 @@ class OnlineServicesTests(unittest.TestCase):
 
     def test_search_parses_mocked_html(self):
         html = b'<a class="result__a" href="https://example.org/">Exemple</a><div class="result__snippet">Un extrait.</div>'
-        response = io.BytesIO(html)
-        response.__enter__ = lambda: response
-        response.__exit__ = lambda *args: None
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.read.return_value = html
         with patch("modules.online_services.urlopen", return_value=response):
             result = rechercher_web("orion test", 3)
         self.assertEqual(result[0]["title"], "Exemple")
