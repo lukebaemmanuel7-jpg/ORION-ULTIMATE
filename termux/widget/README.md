@@ -114,3 +114,17 @@ Le lanceur `orion-start` démarre maintenant cette interface dédiée au lieu de
 Limites actuelles : la voix dépend des API WebSpeech et des permissions du navigateur ; la recherche Web nécessite Internet ; la traduction nécessite le moteur GGUF local ; le planificateur n’exécute aucune action externe. La parité avec les fonctions natives de l’APK et la validation sur appareil restent à faire.
 
 - Le démarrage vérifie désormais `ORION_UI_URL/api/health` au lieu de se contenter de tester la page d'accueil : l'interface et son proxy API doivent répondre avant l'ouverture du navigateur.
+
+
+## Veille et indexation périodiques
+
+Le raccourci démarre également le worker de maintenance hebdomadaire. Pour autoriser l'indexation du dossier Documents Android, exécute une fois `termux-setup-storage` et accepte l'autorisation Android. Le dossier par défaut est `$HOME/storage/shared/Documents`.
+
+Les sujets Web et dossiers surveillés sont réglables dans `$HOME/.config/orion/orion.env` via `ORION_WEEKLY_RESEARCH_TOPICS` et `ORION_SCAN_DIRS`. Mets l'une de ces valeurs à vide pour désactiver la collecte correspondante. Les cycles sont limités et les fichiers sources ne sont jamais modifiés.
+
+Pour lancer manuellement un cycle immédiat :
+```sh
+"$HOME/.orion_runtime/venv/bin/python" "$ORION_ROOT/termux/server/maintenance.py" --once --force
+```
+
+Les journaux sont disponibles dans `$HOME/.orion_runtime/logs/maintenance.log`. La maintenance périodique fonctionne uniquement lorsque Termux reste actif ; Android peut suspendre ou arrêter le processus en arrière-plan.
