@@ -236,3 +236,11 @@ Les workflows du head sont réglés sur `workflow_dispatch` uniquement. GitHub c
 - Le registre retourne le chemin canonique du document déjà enregistré pour permettre cette vérification sans exposer ce chemin dans les réponses API publiques.
 - Ajout de tests couvrant chiffrement des passages, recherche documentaire, permissions du stockage et restauration d'une copie manquante.
 - Les tests restent à exécuter dans Termux via `termux/server/check.sh`. Aucun résultat de test n'est revendiqué à ce stade.
+
+
+## 2026-11-28 — Robustesse de l'éviction des sessions de conversation
+
+- L'API supprimait la session la plus ancienne en supposant que `CHAT_EXPIRY` contenait toujours une entrée dès que `CHAT_HISTORY` atteignait sa capacité.
+- Correction défensive : si les deux index divergent et que `CHAT_EXPIRY` est vide, l'API choisit une session existante dans `CHAT_HISTORY` au lieu de lever `ValueError` et de renvoyer une erreur 503.
+- Le verrou commun `CHAT_LOCK` protège toujours le nettoyage et l'éviction.
+- Revue statique uniquement : le test API existant couvre l'isolation et la déconnexion des sessions, mais le cas artificiel de divergence n'a pas encore de test dédié. Aucun test n'a été exécuté.
