@@ -552,6 +552,18 @@ class OrionHandler(BaseHTTPRequestHandler):
                     or not isinstance(source, str) or len(source) > 2048):
                 self._send(400, {"error": "Titre, contenu ou source de connaissance invalide."})
                 return
+            if not source.startswith("local:"):
+                try:
+                    parsed = urlsplit(source)
+                    valid_port = parsed.port is None or 1 <= parsed.port <= 65535
+                except ValueError:
+                    valid_port = False
+                    parsed = None
+                if (parsed is None or parsed.scheme not in {"http", "https"}
+                        or not parsed.hostname or parsed.username or parsed.password
+                        or not valid_port):
+                    self._send(400, {"error": "Source de connaissance non autorisée."})
+                    return
             validated.append((title, content, source))
         processed = inserted = duplicates = 0
         for title, content, source in validated:
