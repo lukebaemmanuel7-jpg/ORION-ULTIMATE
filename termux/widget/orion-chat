@@ -16,8 +16,7 @@ if [ -z "$PASSWORD" ]; then
   echo
 fi
 
-# Les secrets et jetons transitent par stdin, jamais dans les arguments
-# des processus curl/python visibles avec ps.
+# Les secrets et jetons passent par stdin, pas par les arguments de processus.
 api_post() {
   local endpoint="$1"
   ORION_REQUEST_URL="${API}${endpoint}" python -c '
@@ -79,37 +78,16 @@ while true; do
   [ -n "$MESSAGE" ] || continue
 
   if ! RESPONSE="$(
-    printf '%s' "$MESSAGE" |
-    python -c 'import json,sys; print(json.dumps({"message":sys.stdin.read(),"client":"termux-widget"},ensure_ascii=False))' |
+    printf '%s\n%s' "$TOKEN" "$MESSAGE" |
     python -c '
 import json,sys
-payload=json.load(sys.stdin)
-token=sys.stdin.readline().strip() if False else ""
-print(json.dumps(payload,ensure_ascii=False))
-'
+raw=sys.stdin.read()
+token,message=raw.split("\n",1)
+print(json.dumps({"_orion_token":token,"message":message,"client":"termux-widget"},ensure_ascii=False))
+' |
+    api_post /chat
   )"; then
-    echo "Impossible de préparer le message."
-    continue
-  fi
-
-  if ! RESPONSE="$(
-    printf '%s' "$MESSAGE" |
-    python -c 'import json,sys; print(json.dumps({"message":sys.stdin.read(),"client":"termux-widget"},ensure_ascii=False))' |
-    python -c '
-import json,os,sys,urllib.request,urllib.error
-payload=json.load(sys.stdin)
-token=os.environ.get("ORION_SESSION_TOKEN","")
-request=urllib.request.Request(os.environ["ORION_CHAT_URL"],data=json.dumps(payload,ensure_ascii=False).encode("utf-8"),headers={"Content-Type":"application/json","Authorization":"Bearer "+token},method="POST")
-try:
-    with urllib.request.urlopen(request,timeout=120) as response:
-        sys.stdout.write(response.read().decode("utf-8"))
-except urllib.error.HTTPError as exc:
-    sys.stdout.write(exc.read().decode("utf-8",errors="replace")); sys.exit(22)
-except Exception:
-    sys.stdout.write(json.dumps({"error":"Communication avec ORION impossible."},ensure_ascii=False)); sys.exit(23)
-' ORION_SESSION_TOKEN="$TOKEN" ORION_CHAT_URL="$API/chat"
-  )"; then
-    printf '%s' "$RESPONSE" | python -c 'import json,sys; d=json.load(sys.stdin); print("\nORION > "+str(d.get("error","Erreur de communication.")))'
+    printf '%s' "$RESPONSE" | python -c 'import json,sys; d=json.load(sys.stdin); print("\nORION > "+str(d.get("error","Erreur de communication.")))' 2>/dev/null || echo "Erreur de communication avec ORION."
     continue
   fi
 
