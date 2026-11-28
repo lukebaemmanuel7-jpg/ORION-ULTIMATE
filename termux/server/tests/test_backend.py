@@ -9,6 +9,7 @@ from unittest.mock import patch
 from modules.documents.extracteurs import extraire
 from modules.documents.importateur import decouper_texte
 from modules.documents.registre_documents import identifier_domaine, connexion
+from modules.documents import registre_documents as registry
 from modules.security_gateway.gateway import encrypt_text, decrypt_text
 from modules.task_engine.engine import _split_steps, _PRIVATE
 
@@ -43,6 +44,50 @@ class DocumentTests(unittest.TestCase):
             connection = db
         with self.assertRaises(sqlite3.ProgrammingError):
             connection.execute("SELECT 1")
+
+    def test_document_passages_are_encrypted_at_rest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "documents.sqlite3"
+            key = base64.urlsafe_b64encode(bytes(range(32))).decode("ascii").rstrip("=")
+            with patch.object(registry, "DATABASE", database), patch.dict(os.environ, {"ORION_DATA_KEY": key}):
+                registry.initialiser()
+                document = registry.enregistrer_document(
+                    "notes.txt", ".txt", Path(directory) / "notes.txt", 20, "a" * 64
+                )
+                self.assertTrue(document["succes"])
+                self.assertTrue(registry.enregistrer_passages(
+                    document["id"], ["contenu confidentiel ORION"]
+                ))
+                with sqlite3.connect(database) as db:
+                    stored = db.execute("SELECT contenu FROM passages").fetchone()[0]
+                self.assertTrue(stored.startswith("ORION2.8:"))
+                self.assertNotIn("contenu confidentiel", stored)
+                results = registry.rechercher_passages("confidentiel")
+                self.assertEqual(results[0]["contenu"], "contenu confidentiel ORION")
+
+    def test_legacy_plaintext_passages_are_migrated(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "legacy.sqlite3"
+            key = base64.urlsafe_b64encode(bytes(reversed(range(32)))).decode("ascii").rstrip("=")
+            with patch.object(registry, "DATABASE", database), patch.dict(os.environ, {"ORION_DATA_KEY": key}):
+                registry.initialiser()
+                document = registry.enregistrer_document(
+                    "ancien.txt", ".txt", Path(directory) / "ancien.txt", 12, "b" * 64
+                )
+                with sqlite3.connect(database) as db:
+                    db.execute(
+                        "INSERT INTO passages(document_id, numero, contenu) VALUES (?, ?, ?)",
+                        (document["id"], 1, "ancien passage confidentiel"),
+                    )
+                    db.commit()
+                registry.initialiser()
+                with sqlite3.connect(database) as db:
+                    stored = db.execute("SELECT contenu FROM passages").fetchone()[0]
+                self.assertTrue(stored.startswith("ORION2.8:"))
+                self.assertEqual(
+                    registry.rechercher_passages("confidentiel")[0]["contenu"],
+                    "ancien passage confidentiel",
+                )
 
 
 class PlanningAndSecurityTests(unittest.TestCase):
