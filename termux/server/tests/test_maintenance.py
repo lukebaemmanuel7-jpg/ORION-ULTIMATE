@@ -1,5 +1,6 @@
 import os
 import unittest
+import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -16,13 +17,10 @@ class MaintenanceConfigurationTests(unittest.TestCase):
             self.assertEqual(_scan_roots(), [])
 
     def test_scan_roots_accept_existing_home_child(self):
-        candidate = Path.home() / "orion-maintenance-test"
-        candidate.mkdir(exist_ok=True)
-        try:
+        with tempfile.TemporaryDirectory(prefix="orion-maintenance-", dir=Path.home()) as folder:
+            candidate = Path(folder)
             with patch.dict(os.environ, {"ORION_SCAN_DIRS": str(candidate)}):
                 self.assertEqual(_scan_roots(), [candidate.resolve()])
-        finally:
-            candidate.rmdir()
 
     def test_scan_roots_reject_shared_storage_root(self):
         shared = Path.home() / "storage" / "shared"
