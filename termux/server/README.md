@@ -56,7 +56,7 @@ Le contexte conversationnel est limité à cinq échanges par session, conservé
 - `GET /health`
 - `POST /auth/login` avec `username` et `password`
 - `POST /auth/logout` avec un jeton Bearer
-- `POST /chat` avec `message` et un jeton Bearer
+- `POST /chat` avec `message` et un jeton Bearer ; `/chat/history` et `/chat/clear` pour consulter/effacer l’historique authentifié
 - `POST /memory/save`, `/memory/search`, `/memory/list`, `/memory/delete`
 - `POST /documents/import`, `/documents/search`, `/documents/list`, `/documents/delete`
 - `POST /tasks/plan`, `/tasks/list`, `/tasks/confirm`
@@ -80,14 +80,14 @@ Ces contrôles peuvent être exécutés directement sur le téléphone sans cons
 - Le stockage Termux et la mémoire Android ne sont pas encore synchronisés automatiquement.
 - Les clés restent privées sur chaque installation ; une migration vers un autre téléphone doit passer par un export logique puis un rechiffrement.
 - Le planificateur prépare et fait approuver des plans, mais n'exécute aucune action externe. Les actions externes ne sont jamais exécutées par l'API.
-- La recherche web et la capture automatique de connaissances depuis Internet ne sont pas encore raccordées à cette API.
+- La recherche Web manuelle et la traduction locale sont raccordées à l’API. La capture automatique et périodique de connaissances depuis Internet reste à intégrer.
 
 ## Interface Web mobile Termux
 
-Le serveur `web_ui.py` expose l'interface statique de `web/` uniquement sur loopback et relaie les routes `/api/*` à l'API ORION locale. Les appels navigateur et API partagent donc la même origine ; aucun CORS n'est nécessaire. Le serveur ajoute des en-têtes de sécurité, désactive l'indexation des répertoires et limite le corps des requêtes proxy à 64 Kio.
+Le serveur `web_ui.py` expose l'interface statique de `web/` uniquement sur loopback et relaie les routes `/api/*` à l'API ORION locale. Les appels navigateur et API partagent donc la même origine ; aucun CORS n'est nécessaire. Le serveur ajoute des en-têtes de sécurité, désactive l'indexation des répertoires et limite les requêtes JSON à 64 Kio (28 Mio pour l'upload base64).
 
-Fonctions UI présentes : conversation, dictée et synthèse vocale via WebSpeech si prises en charge, ajout/recherche/liste/suppression de souvenirs, import par chemin/recherche/liste/suppression de documents, création/liste/approbation de plans. Les routes backend restent la source de vérité et exigent un jeton Bearer.
+Fonctions UI présentes : conversation avec historique persistant et effacement explicite, dictée et synthèse vocale via WebSpeech si prises en charge, ajout/recherche/liste/suppression de souvenirs, import de fichiers via sélecteur Android ou chemin Termux, recherche Web avec sauvegarde des résultats, traduction français-anglais via moteur local, recherche/liste/suppression de documents, création/liste/approbation de plans. Les routes backend restent la source de vérité et exigent un jeton Bearer.
 
-Non encore fournis : recherche Web, traduction, sélection de fichier via sélecteur Android, historique conversationnel persistant et exécution d'actions externes. L'interface ne doit pas annoncer ces fonctions comme actives.
+Non encore fournis : exécution d'actions externes et parité avec les fonctions Android natives de l'APK. L'interface ne doit pas annoncer ces fonctions comme actives.
 
 Le lanceur vérifie l'endpoint même origine `/api/health` avant de considérer l'interface opérationnelle ; une simple page HTML servie par un ancien serveur statique ne suffit pas.
