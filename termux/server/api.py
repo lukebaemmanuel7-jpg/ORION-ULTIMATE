@@ -70,7 +70,7 @@ UPSTREAM = os.environ.get(
     "http://127.0.0.1:8080/v1/chat/completions",
 )
 MODEL = os.environ.get("ORION_MODEL_NAME", "local-model")
-MAX_BODY = 24 * 1024 * 1024
+MAX_BODY = 28 * 1024 * 1024
 MAX_UPLOAD = 20 * 1024 * 1024
 MAX_MESSAGE = 4000
 LOGIN_ATTEMPTS: dict[str, tuple[int, float]] = {}
