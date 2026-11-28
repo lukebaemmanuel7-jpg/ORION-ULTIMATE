@@ -50,6 +50,16 @@ wait_http(){
   echo "$label non confirmé via $url"; return 1
 }
 
+# Migration non destructive des anciennes données du dépôt vers HOME privé.
+# Ne jamais copier une base pendant qu'une ancienne API est encore active.
+if ! is_up "$API_HEALTH" && [ -f "$ORION_ROOT/termux/server/migrate_data.py" ]; then
+  echo "Migration des données vers $HOME/.orion_runtime/data..."
+  python "$ORION_ROOT/termux/server/migrate_data.py" || fail "Migration des données impossible. Vérifie les journaux et ne supprime aucune ancienne donnée."
+elif is_up "$API_HEALTH"; then
+  echo "API déjà active : migration automatique ignorée pour éviter de copier une base en cours d'utilisation."
+  echo "Pour migrer, arrête d'abord ORION-STOP, puis relance ORION-START."
+fi
+
 # 1. Détection des ressources et profil IA.
 RAM_TOTAL_MB="$(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo)"
 RAM_FREE_MB="$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo)"
