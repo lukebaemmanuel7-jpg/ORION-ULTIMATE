@@ -45,7 +45,7 @@ Les magasins modernes de mémoire personnelle et de connaissances chiffrent les 
 
 - Archive ZIP : intégrité vérifiée.
 - Tests de référence de l'archive : 5 tests de sécurité réussis dans l'environnement d'audit.
-- Les tests de reconnaissance et de suivi sont présents dans `termux/server/tests/test_legacy_intentions.py` (10 cas). Une copie de travail du module a passé 9 tests ciblés; les 5 tests de sécurité de l'archive ont aussi réussi. Les tests du dépôt doivent encore être exécutés directement dans l'environnement Termux du projet fusionné avant déploiement.
+- Les tests de reconnaissance et de suivi sont présents dans `termux/server/tests/test_legacy_intentions.py` (11 cas). Une copie de travail du module a passé 9 tests ciblés; les 5 tests de sécurité de l'archive ont aussi réussi. Les tests du dépôt doivent encore être exécutés directement dans l'environnement Termux du projet fusionné avant déploiement.
 - `requirements.txt`, l'installateur et le docteur acceptent désormais `cryptography>=42,<49`, cohérent avec la version 48.0.1 effectivement installée et testée dans Termux.
 - Aucun test sur le téléphone n'est revendiqué pour cette branche.
 - Aucune compilation APK n'est incluse dans cette fusion Termux.
