@@ -1,3 +1,4 @@
+import os
 import re
 import sqlite3
 import unicodedata
@@ -131,6 +132,11 @@ def identifier_domaine(texte):
 def connexion():
     """Connexion SQLite courte : transaction explicite et fermeture garantie."""
     db = sqlite3.connect(DATABASE, timeout=15)
+    try:
+        os.chmod(DATABASE, 0o600)
+        os.chmod(DOSSIER, 0o700)
+    except OSError:
+        pass
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys = ON")
     db.execute("PRAGMA busy_timeout = 15000")
