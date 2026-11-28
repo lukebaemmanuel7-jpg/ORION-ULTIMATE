@@ -1,33 +1,119 @@
 #!/data/data/com.termux/files/usr/bin/bash
-set -euo pipefail
+set -Eeuo pipefail
+
 CONFIG="$HOME/.config/orion/orion.env"
 [ -f "$CONFIG" ] || { echo "Configuration absente. Lance install.sh."; exit 1; }
 # shellcheck disable=SC1090
 source "$CONFIG"
+
 API="${ORION_API_URL:-http://127.0.0.1:8002}"
 USER_NAME="${ORION_API_USERNAME:-admin}"
-if [ -z "${ORION_API_PASSWORD:-}" ]; then
+PASSWORD="${ORION_API_PASSWORD:-}"
+TOKEN=""
+
+if [ -z "$PASSWORD" ]; then
   read -r -s -p "Mot de passe ORION : " PASSWORD
   echo
-else
-  PASSWORD="$ORION_API_PASSWORD"
 fi
-echo "Connexion au serveur ORION..."
-LOGIN="$(curl -fsS --max-time 10 -H 'Content-Type: application/json' -d "$(U="$USER_NAME" P="$PASSWORD" python -c 'import json,os; print(json.dumps({"username":os.environ["U"],"password":os.environ["P"]}))')" "$API/auth/login")"
-TOKEN="$(printf '%s' "$LOGIN" | python -c 'import json,sys; print(json.load(sys.stdin).get("access_token",""))')"
+
+# Les secrets et jetons transitent par stdin, jamais dans les arguments
+# des processus curl/python visibles avec ps.
+api_post() {
+  local endpoint="$1"
+  ORION_REQUEST_URL="${API}${endpoint}" python -c '
+import json, os, sys, urllib.request, urllib.error
+payload = json.load(sys.stdin)
+token = payload.pop("_orion_token", "")
+data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+headers = {"Content-Type": "application/json", "Accept": "application/json"}
+if token:
+    headers["Authorization"] = "Bearer " + token
+request = urllib.request.Request(os.environ["ORION_REQUEST_URL"], data=data, headers=headers, method="POST")
+try:
+    with urllib.request.urlopen(request, timeout=120) as response:
+        sys.stdout.write(response.read().decode("utf-8"))
+except urllib.error.HTTPError as exc:
+    sys.stdout.write(exc.read().decode("utf-8", errors="replace"))
+    sys.exit(22)
+except Exception:
+    sys.stdout.write(json.dumps({"error": "Communication avec ORION impossible."}, ensure_ascii=False))
+    sys.exit(23)
+'
+}
+
+cleanup() {
+  if [ -n "${TOKEN:-}" ]; then
+    printf '%s' "$TOKEN" |
+      python -c 'import json,sys; print(json.dumps({"_orion_token":sys.stdin.read()}))' |
+      api_post /auth/logout >/dev/null 2>&1 || true
+    TOKEN=""
+  fi
+  unset PASSWORD
+}
+trap cleanup EXIT INT TERM
+
+LOGIN_PAYLOAD="$(
+  printf '%s' "$PASSWORD" |
+  USER_NAME="$USER_NAME" python -c '
+import json, os, sys
+print(json.dumps({"username": os.environ["USER_NAME"], "password": sys.stdin.read()}))
+'
+)"
 unset PASSWORD
-[ -n "$TOKEN" ] || { echo "Authentification refusée : vérifie le compte et le serveur."; exit 1; }
-echo "Connecté. Écris /quit pour terminer."
+
+if ! LOGIN="$(printf '%s' "$LOGIN_PAYLOAD" | api_post /auth/login)"; then
+  echo "Connexion refusée. Vérifie le mot de passe et le serveur ORION."
+  exit 1
+fi
+unset LOGIN_PAYLOAD
+
+TOKEN="$(printf '%s' "$LOGIN" | python -c 'import json,sys; print(json.load(sys.stdin).get("access_token",""))')"
+unset LOGIN
+[ -n "$TOKEN" ] || { echo "Authentification refusée : aucun jeton reçu."; exit 1; }
+
+echo "Connecté à ORION. Écris /quit pour terminer."
 while true; do
   printf "\nVOUS > "
   IFS= read -r MESSAGE || break
   [ "$MESSAGE" = "/quit" ] && break
   [ -n "$MESSAGE" ] || continue
-  BODY="$(python -c 'import json,sys; print(json.dumps({"message":sys.argv[1],"client":"termux-widget"}))' "$MESSAGE")"
-  RESPONSE="$(curl -fsS --max-time 120 -H 'Content-Type: application/json' -H "Authorization: Bearer $TOKEN" -d "$BODY" "$API/chat")" || {
-    echo "Erreur de communication avec l'API ORION."
+
+  if ! RESPONSE="$(
+    printf '%s' "$MESSAGE" |
+    python -c 'import json,sys; print(json.dumps({"message":sys.stdin.read(),"client":"termux-widget"},ensure_ascii=False))' |
+    python -c '
+import json,sys
+payload=json.load(sys.stdin)
+token=sys.stdin.readline().strip() if False else ""
+print(json.dumps(payload,ensure_ascii=False))
+'
+  )"; then
+    echo "Impossible de préparer le message."
     continue
-  }
+  fi
+
+  if ! RESPONSE="$(
+    printf '%s' "$MESSAGE" |
+    python -c 'import json,sys; print(json.dumps({"message":sys.stdin.read(),"client":"termux-widget"},ensure_ascii=False))' |
+    python -c '
+import json,os,sys,urllib.request,urllib.error
+payload=json.load(sys.stdin)
+token=os.environ.get("ORION_SESSION_TOKEN","")
+request=urllib.request.Request(os.environ["ORION_CHAT_URL"],data=json.dumps(payload,ensure_ascii=False).encode("utf-8"),headers={"Content-Type":"application/json","Authorization":"Bearer "+token},method="POST")
+try:
+    with urllib.request.urlopen(request,timeout=120) as response:
+        sys.stdout.write(response.read().decode("utf-8"))
+except urllib.error.HTTPError as exc:
+    sys.stdout.write(exc.read().decode("utf-8",errors="replace")); sys.exit(22)
+except Exception:
+    sys.stdout.write(json.dumps({"error":"Communication avec ORION impossible."},ensure_ascii=False)); sys.exit(23)
+' ORION_SESSION_TOKEN="$TOKEN" ORION_CHAT_URL="$API/chat"
+  )"; then
+    printf '%s' "$RESPONSE" | python -c 'import json,sys; d=json.load(sys.stdin); print("\nORION > "+str(d.get("error","Erreur de communication.")))'
+    continue
+  fi
+
   printf '%s' "$RESPONSE" | python -c 'import json,sys; d=json.load(sys.stdin); print("\nORION > "+str(d.get("reply",d.get("error","Réponse indisponible"))))'
 done
+
 echo "Session ORION terminée."
