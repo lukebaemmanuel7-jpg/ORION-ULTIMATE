@@ -27,7 +27,7 @@ chmod 700 "$HOME/.orion_runtime" "$HOME/.orion_runtime/data"
 API_URL="${ORION_API_URL:-http://127.0.0.1:8002}"
 API_HEALTH="${ORION_API_HEALTH_URL:-$API_URL/health}"
 LLM_URL="${ORION_LLM_HEALTH_URL:-http://127.0.0.1:8080/health}"
-UI_URL="${ORION_UI_URL:-http://127.0.0.1:8788/}"
+UI_URL="${ORION_UI_URL:-http://127.0.0.1:8788/}"\nUI_HEALTH="${ORION_UI_HEALTH_URL:-${UI_URL%/}/api/health}"
 API_PORT="${ORION_API_PORT:-8002}"
 UI_PORT="${ORION_UI_PORT:-8788}"
 
@@ -180,7 +180,7 @@ echo
 echo "========== ÉTAT ORION =========="
 wait_http "$API_HEALTH" "API" 20 || echo "API à diagnostiquer: $LOGS/api.log"
 wait_http "$LLM_URL" "Moteur IA local" 5 || echo "LLM indisponible (mode API/fallback selon le backend)."
-wait_http "$UI_URL" "Interface" 5 || echo "Interface indisponible: $LOGS/ui.log"
+wait_http "$UI_HEALTH" "Interface + API" 5 || echo "Interface indisponible: $LOGS/ui.log"
 if [ -n "$CONTROL_HEALTH" ]; then wait_http "$CONTROL_HEALTH" "Contrôle" 3 || echo "Contrôle indisponible."; fi
 echo "Journaux: $LOGS"
-if command -v termux-open-url >/dev/null 2>&1 && is_up "$UI_URL"; then termux-open-url "$UI_URL" >/dev/null 2>&1 || true; fi
+if command -v termux-open-url >/dev/null 2>&1 && is_up "$UI_HEALTH"; then termux-open-url "$UI_URL" >/dev/null 2>&1 || true; fi
