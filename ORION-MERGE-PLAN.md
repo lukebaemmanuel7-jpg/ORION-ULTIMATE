@@ -109,3 +109,10 @@ Validation : code relu via GitHub ; l'exécution CI reste bloquée par des éche
 - Les fichiers `task_engine/__init__.py` et `task_engine/engine.py` ont été ajoutés depuis la branche de référence.
 - Les dépendances directes de `api.py` et du test backend sont maintenant présentes dans l'arborescence cible.
 - Ce contrôle statique évite un échec d'import évident, mais ne remplace pas l'exécution Python ; le runner CI continue de terminer sans étapes/logs exploitables.
+
+
+## 2026-11-28 — Moteur documentaire unique Android
+
+- La revue de `MainActivity` confirme que l'import, la liste, la lecture, la suppression et la recherche utilisent directement `DocumentStore`.
+- L'ancien wrapper `OrionDocumentEngine`, non appelé par l'interface et qui dupliquait l'import dans la base de connaissances, a été retiré.
+- Le moteur documentaire actif est donc `DocumentStore`; les connaissances manuelles/web restent gérées par `OrionKnowledgeEngine`.
