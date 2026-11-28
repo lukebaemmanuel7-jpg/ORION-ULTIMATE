@@ -1,37 +1,104 @@
 #!/data/data/com.termux/files/usr/bin/bash
-# Voice loop using the optional Termux:API package.
+# Boucle vocale facultative via Termux:API ; aucune écoute permanente.
 set -Eeuo pipefail
+
 CONFIG="$HOME/.config/orion/orion.env"
 [ -f "$CONFIG" ] || { echo "Configuration ORION absente."; exit 1; }
 # shellcheck disable=SC1090
 source "$CONFIG"
+
 API="${ORION_API_URL:-http://127.0.0.1:8002}"
 USER_NAME="${ORION_API_USERNAME:-admin}"
-command -v termux-speech-to-text >/dev/null || { echo "Installe Termux:API et l'application Termux:API pour la reconnaissance vocale."; exit 2; }
+PASSWORD="${ORION_API_PASSWORD:-}"
+TOKEN=""
+
+command -v termux-speech-to-text >/dev/null || { echo "Installe Termux:API et l'application compagnon Termux:API."; exit 2; }
 command -v termux-tts-speak >/dev/null || { echo "Synthèse vocale Termux:API indisponible."; exit 2; }
-command -v curl >/dev/null || exit 2
-if [ -z "${ORION_API_PASSWORD:-}" ]; then
-  read -r -s -p "Mot de passe ORION: " PASSWORD; echo
-else PASSWORD="$ORION_API_PASSWORD"; fi
-BODY="$(U="$USER_NAME" P="$PASSWORD" python -c 'import json,os; print(json.dumps({"username":os.environ["U"],"password":os.environ["P"]}))')"
-LOGIN="$(curl -fsS --max-time 10 -H 'Content-Type: application/json' -d "$BODY" "$API/auth/login")"
+
+if [ -z "$PASSWORD" ]; then
+  read -r -s -p "Mot de passe ORION : " PASSWORD
+  echo
+fi
+
+api_post() {
+  local endpoint="$1"
+  ORION_REQUEST_URL="${API}${endpoint}" python -c '
+import json, os, sys, urllib.request, urllib.error
+payload=json.load(sys.stdin)
+token=payload.pop("_orion_token","")
+data=json.dumps(payload,ensure_ascii=False).encode("utf-8")
+headers={"Content-Type":"application/json","Accept":"application/json"}
+if token: headers["Authorization"]="Bearer "+token
+request=urllib.request.Request(os.environ["ORION_REQUEST_URL"],data=data,headers=headers,method="POST")
+try:
+    with urllib.request.urlopen(request,timeout=120) as response:
+        sys.stdout.write(response.read().decode("utf-8"))
+except urllib.error.HTTPError as exc:
+    sys.stdout.write(exc.read().decode("utf-8",errors="replace")); sys.exit(22)
+except Exception:
+    sys.stdout.write(json.dumps({"error":"Communication avec ORION impossible."},ensure_ascii=False)); sys.exit(23)
+'
+}
+
+cleanup() {
+  if [ -n "${TOKEN:-}" ]; then
+    printf '%s' "$TOKEN" |
+      python -c 'import json,sys; print(json.dumps({"_orion_token":sys.stdin.read()}))' |
+      api_post /auth/logout >/dev/null 2>&1 || true
+    TOKEN=""
+  fi
+  unset PASSWORD
+}
+trap cleanup EXIT
+trap 'cleanup; exit 130' INT TERM
+
+LOGIN_PAYLOAD="$(
+  printf '%s' "$PASSWORD" |
+  USER_NAME="$USER_NAME" python -c '
+import json,os,sys
+print(json.dumps({"username":os.environ["USER_NAME"],"password":sys.stdin.read()}))
+'
+)"
+unset PASSWORD
+if ! LOGIN="$(printf '%s' "$LOGIN_PAYLOAD" | api_post /auth/login)"; then
+  echo "Authentification ORION refusée."
+  exit 3
+fi
+unset LOGIN_PAYLOAD
 TOKEN="$(printf '%s' "$LOGIN" | python -c 'import json,sys; print(json.load(sys.stdin).get("access_token",""))')"
-unset PASSWORD BODY
-[ -n "$TOKEN" ] || { echo "Authentification ORION refusée."; exit 3; }
+unset LOGIN
+[ -n "$TOKEN" ] || { echo "Aucun jeton de session reçu."; exit 3; }
+
 echo "ORION vocal prêt. Dis une phrase; dis « arrêter ORION » pour terminer."
 termux-tts-speak "ORION est prêt."
+
 while true; do
   echo "Écoute..."
   SPOKEN="$(termux-speech-to-text 2>/dev/null || true)"
   [ -n "$SPOKEN" ] || { echo "Aucune phrase reconnue."; continue; }
   echo "Vous: $SPOKEN"
   case "$(printf '%s' "$SPOKEN" | tr '[:upper:]' '[:lower:]')" in
-    *"arrêter orion"*|*"arreter orion"*|*"stop orion"*) termux-tts-speak "À bientôt."; break ;;
+    *"arrêter orion"*|*"arreter orion"*|*"stop orion"*)
+      termux-tts-speak "À bientôt."
+      break
+      ;;
   esac
-  BODY="$(M="$SPOKEN" python -c 'import json,os; print(json.dumps({"message":os.environ["M"],"client":"termux-voice"}))')"
-  RESPONSE="$(curl -fsS --max-time 120 -H 'Content-Type: application/json' -H "Authorization: Bearer $TOKEN" -d "$BODY" "$API/chat")" || {
-    echo "Erreur API. Vérifie orion-status."; termux-tts-speak "La connexion avec le serveur est interrompue."; continue
-  }
+
+  if ! RESPONSE="$(
+    printf '%s\n%s' "$TOKEN" "$SPOKEN" |
+    python -c '
+import json,sys
+raw=sys.stdin.read()
+token,message=raw.split("\n",1)
+print(json.dumps({"_orion_token":token,"message":message,"client":"termux-voice"},ensure_ascii=False))
+' |
+    api_post /chat
+  )"; then
+    echo "Erreur API. Vérifie ORION-STATUS."
+    termux-tts-speak "La connexion avec ORION est interrompue."
+    continue
+  fi
+
   ANSWER="$(printf '%s' "$RESPONSE" | python -c 'import json,sys; d=json.load(sys.stdin); print(d.get("reply",d.get("error","Réponse indisponible")))')"
   echo "ORION: $ANSWER"
   termux-tts-speak "$ANSWER"
