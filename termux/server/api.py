@@ -413,8 +413,33 @@ class OrionHandler(BaseHTTPRequestHandler):
                 "memory_id": memory_result.get("id") if memory_saved and memory_result else None,
             })
         except (HTTPError, URLError, TimeoutError, OSError, ValueError, KeyError, IndexError):
+            if context_parts or memory_saved:
+                fallback = (
+                    "Je n'ai pas pu joindre le moteur IA local. "
+                    "Voici néanmoins les informations locales retrouvées."
+                    if context_parts else
+                    "Information enregistrée dans la mémoire locale."
+                )
+                if context_parts:
+                    fallback += "\n\n" + "\n\n".join(context_parts)[:4500]
+                with CHAT_LOCK:
+                    history = CHAT_HISTORY.setdefault(session_id, [])
+                    history.extend([
+                        {"role": "user", "content": message[:1200]},
+                        {"role": "assistant", "content": fallback[:1200]},
+                    ])
+                    CHAT_HISTORY[session_id] = history[-MAX_HISTORY_MESSAGES:]
+                self._send(200, {
+                    "reply": fallback,
+                    "model": "local-memory-fallback",
+                    "memory_saved": memory_saved,
+                    "memory_id": memory_result.get("id") if memory_saved and memory_result else None,
+                    "fallback": True,
+                })
+                return
             self._send(503, {
                 "error": "Moteur IA local indisponible. Vérifie llama-server sur 127.0.0.1:8080.",
+                "memory_saved": memory_saved,
             })
 
 
