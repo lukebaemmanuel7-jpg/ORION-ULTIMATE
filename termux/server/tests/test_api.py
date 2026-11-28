@@ -85,6 +85,24 @@ class ApiContractTests(unittest.TestCase):
                         self.assertEqual(response.status, 200)
                         self.assertEqual(len(FakeLlmHandler.last_payload["messages"]), 4)
 
+                        # Une deuxième session du même compte ne doit pas
+                        # recevoir l'historique de la première session.
+                        connection.request("POST", "/auth/login", login_body, {
+                            "Content-Type": "application/json",
+                        })
+                        response = connection.getresponse()
+                        second_login = json.loads(response.read().decode("utf-8"))
+                        self.assertEqual(response.status, 200)
+                        second_token = second_login["access_token"]
+                        connection.request("POST", "/chat", chat_body, {
+                            "Content-Type": "application/json",
+                            "Authorization": "Bearer " + second_token,
+                        })
+                        response = connection.getresponse()
+                        response.read()
+                        self.assertEqual(response.status, 200)
+                        self.assertEqual(len(FakeLlmHandler.last_payload["messages"]), 2)
+
                         connection.request("POST", "/auth/logout", "{}", {
                             "Content-Type": "application/json",
                             "Authorization": "Bearer " + token,
@@ -100,6 +118,17 @@ class ApiContractTests(unittest.TestCase):
                         response = connection.getresponse()
                         response.read()
                         self.assertEqual(response.status, 401)
+
+                        # La déconnexion de la première session ne révoque
+                        # pas la seconde session du même compte.
+                        connection.request("POST", "/chat", chat_body, {
+                            "Content-Type": "application/json",
+                            "Authorization": "Bearer " + second_token,
+                        })
+                        response = connection.getresponse()
+                        response.read()
+                        self.assertEqual(response.status, 200)
+                        self.assertEqual(len(FakeLlmHandler.last_payload["messages"]), 4)
                         connection.close()
                 finally:
                     api_server.shutdown()
