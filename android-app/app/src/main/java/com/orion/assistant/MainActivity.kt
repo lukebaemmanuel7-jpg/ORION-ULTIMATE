@@ -939,8 +939,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val message = if (matches.isEmpty()) {
                     "Aucun passage indexé ne correspond à cette recherche."
                 } else {
-                    matches.joinToString("\\n\\n────────────────\\n\\n") { result ->
-                        "DOCUMENT : ${result.documentName}\\nPERTINENCE : ${result.score}\\n\\n${result.passage.take(1400)}"
+                    matches.joinToString("\n\n────────────────\n\n") { result ->
+                        "DOCUMENT : ${result.documentName}\nPERTINENCE : ${result.score}\n\n${result.passage.take(1400)}"
                     }
                 }
                 AlertDialog.Builder(this)
