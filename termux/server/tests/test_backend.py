@@ -11,6 +11,7 @@ from modules.documents.importateur import decouper_texte
 from modules.documents.registre_documents import identifier_domaine, connexion
 from modules.documents import registre_documents as registry
 from modules import memory_store
+from modules.task_engine import engine as task_engine
 from modules.security_gateway.gateway import encrypt_text, decrypt_text
 from modules.task_engine.engine import _split_steps, _PRIVATE, _SIDE_EFFECT, _normaliser_securite
 
@@ -156,6 +157,23 @@ class PlanningAndSecurityTests(unittest.TestCase):
             self.assertEqual(decrypt_text(encrypted, b"unit-test"), "mémoire ORION")
             with self.assertRaises(Exception):
                 decrypt_text(encrypted, b"wrong-context")
+
+    def test_task_approval_records_permission_but_never_executes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            database = Path(directory) / "tasks.sqlite3"
+            key = base64.urlsafe_b64encode(bytes(range(32))).decode("ascii").rstrip("=")
+            with patch.object(task_engine, "DB_PATH", database), patch.dict(os.environ, {"ORION_DATA_KEY": key}):
+                planned = task_engine.planifier("Envoie le rapport puis vérifie la réception")
+                self.assertEqual(planned["status"], "success")
+                plan = planned["plan"]
+                self.assertEqual(plan["status"], "awaiting_approval")
+                self.assertTrue(any(step["requires_approval"] for step in plan["steps"]))
+                denied = task_engine.confirmer(plan["id"], confirmed=False)
+                self.assertEqual(denied["status"], "confirmation_required")
+                approved = task_engine.confirmer(plan["id"], confirmed=True)
+                self.assertEqual(approved["status"], "success")
+                self.assertEqual(approved["plan"]["status"], "approved_not_executed")
+                self.assertTrue(all(step["execution"] == "not_executed" for step in approved["plan"]["steps"]))
 
 
 if __name__ == "__main__":
