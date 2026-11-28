@@ -702,9 +702,9 @@ class OrionHandler(BaseHTTPRequestHandler):
             for item in search_knowledge(message, 3):
                 if item.get("score", 0) >= 11:
                     context_parts.append(
-                        "[BASE DE CONNAISSANCES — " + item.get("title", "Référence") + "]\\n"
+                        "[BASE DE CONNAISSANCES — " + item.get("title", "Référence") + "]\n"
                         + item.get("content", "")[:1000]
-                        + "\\nSource : " + item.get("source_url", "")
+                        + "\nSource : " + item.get("source_url", "")
                     )
         except Exception as exc:
             print("[ORION-API] Recherche de connaissances indisponible: " + type(exc).__name__, flush=True)
