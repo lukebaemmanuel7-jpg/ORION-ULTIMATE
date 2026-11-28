@@ -10,7 +10,6 @@ const api=async(path,data={},method="POST")=>{
  return payload;
 };
 const toast=message=>{$("toast").textContent=message;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2800)};
-const escapeHtml=value=>String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
 function auth(){
  $("login").hidden=!!token;$("app").hidden=!token;
  if(token){$("statusText").textContent="Session locale";$("lamp").style.background="#45d483";refreshAll().catch(error=>toast(error.message));loadHistory().catch(error=>toast(error.message))}
@@ -22,7 +21,6 @@ async function login(event){
  catch(error){$("loginError").textContent=error.message}
 }
 $("loginForm").addEventListener("submit",login);
-$("clearChat").onclick=async()=>{if(!confirm("Effacer tout l’historique chiffré de ce compte ORION ?"))return;try{await api("/chat/clear",{});$("messages").replaceChildren();addMessage("Historique effacé.","assistant");toast("Historique effacé")}catch(error){toast(error.message)}};
 $("logout").onclick=async()=>{try{await api("/auth/logout")}catch{}token="";sessionStorage.removeItem("orion_token");$("messages").replaceChildren();auth()};
 document.querySelectorAll("[data-tab]").forEach(button=>button.onclick=()=>{
  document.querySelectorAll("[data-tab]").forEach(item=>item.classList.toggle("active",item===button));
@@ -52,14 +50,6 @@ async function send(){
  finally{$("send").disabled=false}
 }
 $("send").onclick=send;
-async function loadChatHistory(){
- const result=await api("/chat/history",{});
- $("messages").replaceChildren();
- (result.messages||[]).forEach(message=>{
-  if(message&&typeof message.content==="string"&&["user","assistant"].includes(message.role))addMessage(message.content,message.role);
- });
- if(!$("messages").children.length)addMessage("Bonjour. Je suis ORION. Comment puis-je t'aider ?","assistant");
-}
 $("clearHistory").onclick=async()=>{
  if(!confirm("Effacer l'historique conversationnel enregistré par ORION ?"))return;
  try{await api("/chat/clear",{});$("messages").replaceChildren();addMessage("Historique effacé. Je suis prêt à reprendre.","assistant");toast("Historique effacé")}
