@@ -20,7 +20,9 @@ Les bases, originaux importés, clés et journaux restent sous `termux/server/da
 
 Le lanceur Termux:Widget attend une API locale sur `127.0.0.1:8002`, avec `GET /health`, `POST /auth/login`, `POST /auth/logout` et `POST /chat`. L'API utilise les jetons signés de `security_gateway` et relaie le chat vers llama.cpp sur `127.0.0.1:8080/v1/chat/completions`.
 
-Le compte initial n'est créé que si `ORION_ADMIN_PASSWORD` est défini. Aucun mot de passe par défaut n'existe. Le serveur refuse par défaut les écoutes non locales.
+Le compte initial n'est créé que si `ORION_ADMIN_PASSWORD` est défini. Aucun mot de passe par défaut n'existe. Le serveur refuse les écoutes non locales.
+
+Le contexte de chat Termux conserve au maximum cinq échanges par utilisateur en mémoire vive et est effacé à la déconnexion ou au redémarrage ; il n'est pas persisté en clair. L'API n'accepte pas de moteur amont distant : l'URL du modèle doit rester sur loopback.
 
 ## Tests
 
