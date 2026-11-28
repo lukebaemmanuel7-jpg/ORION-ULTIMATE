@@ -117,6 +117,47 @@ while true; do
       printf '%s' "$RESPONSE" | python -c 'import json,sys; d=json.load(sys.stdin); print("Souvenir supprimé." if d.get("status")=="deleted" else d.get("error","Souvenir introuvable."))'
       continue
       ;;
+    /import\ *)
+      DOCUMENT_PATH="${MESSAGE#/import }"
+      DOCUMENT_PATH="${DOCUMENT_PATH#\"}"
+      DOCUMENT_PATH="${DOCUMENT_PATH%\"}"
+      RESPONSE="$(
+        printf '%s\n%s' "$TOKEN" "$DOCUMENT_PATH" |
+        python -c 'import json,sys; t,v=sys.stdin.read().split("\n",1); print(json.dumps({"_orion_token":t,"path":v}))' |
+        api_post /documents/import
+      )" || { echo "Import documentaire impossible."; continue; }
+      printf '%s' "$RESPONSE" | python -c 'import json,sys; d=json.load(sys.stdin); print(d.get("message",d.get("error","Import terminé."))); print("Document ID:",d.get("document_id","-"))'
+      continue
+      ;;
+    /doc\ *)
+      DOCUMENT_QUERY="${MESSAGE#/doc }"
+      RESPONSE="$(
+        printf '%s\n%s' "$TOKEN" "$DOCUMENT_QUERY" |
+        python -c 'import json,sys; t,v=sys.stdin.read().split("\n",1); print(json.dumps({"_orion_token":t,"query":v,"limit":5},ensure_ascii=False))' |
+        api_post /documents/search
+      )" || { echo "Recherche documentaire impossible."; continue; }
+      printf '%s' "$RESPONSE" | python -c 'import json,sys; d=json.load(sys.stdin); [print("\n["+str(x.get("nom","Document"))+" — passage "+str(x.get("numero","?"))+"]\n"+x.get("contenu","")[:900]) for x in d.get("results",[])] if d.get("results") else print("Aucun passage pertinent.")'
+      continue
+      ;;
+    /documents)
+      RESPONSE="$(
+        printf '%s' "$TOKEN" |
+        python -c 'import json,sys; print(json.dumps({"_orion_token":sys.stdin.read()}))' |
+        api_post /documents/list
+      )" || { echo "Liste documentaire indisponible."; continue; }
+      printf '%s' "$RESPONSE" | python -c 'import json,sys; d=json.load(sys.stdin); [print("["+str(x["id"])+"] "+x["nom"]+" — "+str(x["statut"])) for x in d.get("documents",[])] if d.get("documents") else print("Aucun document importé.")'
+      continue
+      ;;
+    /delete-doc\ *)
+      DOCUMENT_ID="${MESSAGE#/delete-doc }"
+      RESPONSE="$(
+        printf '%s\n%s' "$TOKEN" "$DOCUMENT_ID" |
+        python -c 'import json,sys; t,v=sys.stdin.read().split("\n",1); print(json.dumps({"_orion_token":t,"id":v.strip()}))' |
+        api_post /documents/delete
+      )" || { echo "Suppression documentaire impossible."; continue; }
+      printf '%s' "$RESPONSE" | python -c 'import json,sys; d=json.load(sys.stdin); print(d.get("message",d.get("error","Document supprimé.")))'
+      continue
+      ;;
     /plan\ *)
       TASK_REQUEST="${MESSAGE#/plan }"
       RESPONSE="$(
