@@ -13,6 +13,10 @@ on:
       - '.github/workflows/termux-backend.yml'
   workflow_dispatch:
 
+concurrency:
+  group: orion-termux-check-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
