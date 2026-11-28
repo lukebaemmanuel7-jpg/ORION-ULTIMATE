@@ -183,8 +183,8 @@ class DocumentTests(unittest.TestCase):
             memory_dir = Path(directory)
             database = memory_dir / "memory.sqlite3"
             key = base64.urlsafe_b64encode(bytes(range(32))).decode("ascii").rstrip("=")
-            with patch.object(memory_store, "MEMORY_DIR", memory_dir), \\
-                 patch.object(memory_store, "DB_PATH", database), \\
+            with patch.object(memory_store, "MEMORY_DIR", memory_dir), \
+                 patch.object(memory_store, "DB_PATH", database), \
                  patch.dict(os.environ, {"ORION_DATA_KEY": key}):
                 damaged = memory_store.memoriser(
                     "Souvenir confidentiel sur la souveraineté numérique.",
