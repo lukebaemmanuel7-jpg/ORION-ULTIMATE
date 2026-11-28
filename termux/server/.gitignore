@@ -1,0 +1,8 @@
+# Runtime state must never be committed.
+data/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
