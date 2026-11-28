@@ -310,13 +310,23 @@ class OrionHandler(BaseHTTPRequestHandler):
         if not isinstance(query, str) or len(query) > 1000:
             self._send(400, {"error": "Requête documentaire invalide."})
             return
-        self._send(200, {"results": search_documents(query, body.get("limit", 10))})
+        fields = ("document_id", "id", "nom", "format", "numero", "domaine", "score", "contenu")
+        results = [
+            {field: item.get(field) for field in fields}
+            for item in search_documents(query, body.get("limit", 10))
+        ]
+        self._send(200, {"results": results})
 
     def _document_list(self, body: dict) -> None:
         if not self._token_payload():
             self._send(401, {"error": "Session invalide ou expirée."})
             return
-        self._send(200, {"documents": list_documents()})
+        fields = ("id", "nom", "format", "taille", "date_importation", "statut", "nombre_passages", "domaine")
+        documents = [
+            {field: item.get(field) for field in fields}
+            for item in list_documents()
+        ]
+        self._send(200, {"documents": documents})
 
     def _document_delete(self, body: dict) -> None:
         if not self._token_payload():
