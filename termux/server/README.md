@@ -81,3 +81,11 @@ Ces contrôles peuvent être exécutés directement sur le téléphone sans cons
 - Les clés restent privées sur chaque installation ; une migration vers un autre téléphone doit passer par un export logique puis un rechiffrement.
 - Le planificateur prépare et fait approuver des plans, mais n'exécute aucune action externe. Les actions externes ne sont jamais exécutées par l'API.
 - La recherche web et la capture automatique de connaissances depuis Internet ne sont pas encore raccordées à cette API.
+
+## Interface Web mobile Termux
+
+Le serveur `web_ui.py` expose l'interface statique de `web/` uniquement sur loopback et relaie les routes `/api/*` à l'API ORION locale. Les appels navigateur et API partagent donc la même origine ; aucun CORS n'est nécessaire. Le serveur ajoute des en-têtes de sécurité, désactive l'indexation des répertoires et limite le corps des requêtes proxy à 64 Kio.
+
+Fonctions UI présentes : conversation, dictée et synthèse vocale via WebSpeech si prises en charge, ajout/recherche/liste/suppression de souvenirs, import par chemin/recherche/liste/suppression de documents, création/liste/approbation de plans. Les routes backend restent la source de vérité et exigent un jeton Bearer.
+
+Non encore fournis : recherche Web, traduction, sélection de fichier via sélecteur Android, historique conversationnel persistant et exécution d'actions externes. L'interface ne doit pas annoncer ces fonctions comme actives.
