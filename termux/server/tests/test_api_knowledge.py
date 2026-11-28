@@ -39,6 +39,39 @@ class KnowledgeApiTests(unittest.TestCase):
             "Référence", "Contenu suffisamment long.", "https://example.org/article"
         )
 
+    def test_export_returns_authenticated_knowledge_snapshot(self):
+        handler = self.FakeHandler()
+        expected = [{"title": "Reference", "content": "Some useful knowledge."}]
+        with patch("api.export_knowledge", return_value=expected) as export:
+            OrionHandler._knowledge_export(handler, {"limit": 50})
+        self.assertEqual(handler.response, (200, {"knowledge": expected}))
+        export.assert_called_once_with(50)
+
+    def test_import_validates_entire_batch_before_writing(self):
+        handler = self.FakeHandler()
+        with patch("api.merge_knowledge") as merge:
+            OrionHandler._knowledge_import(handler, {"knowledge": [
+                {"title": "Valid", "content": "Long enough content."},
+                {"title": "", "content": "Invalid title."},
+            ]})
+        self.assertEqual(handler.response[0], 400)
+        merge.assert_not_called()
+
+    def test_import_merges_knowledge_and_counts_duplicates(self):
+        handler = self.FakeHandler()
+        with patch("api.merge_knowledge", side_effect=[
+            {"status": "success", "already_present": False},
+            {"status": "success", "already_present": True},
+        ]) as merge:
+            OrionHandler._knowledge_import(handler, {"knowledge": [
+                {"title": "First", "content": "First knowledge entry.", "source": "manual"},
+                {"title": "Second", "content": "Second knowledge entry.", "source": "local:manual"},
+            ]})
+        self.assertEqual(handler.response[0], 200)
+        self.assertEqual(handler.response[1]["inserted"], 1)
+        self.assertEqual(handler.response[1]["duplicates"], 1)
+        self.assertEqual(merge.call_count, 2)
+
     def test_delete_rejects_missing_entry(self):
         handler = self.FakeHandler()
         with patch("api.delete_knowledge", return_value=False):
