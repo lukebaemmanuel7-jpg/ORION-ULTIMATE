@@ -5,10 +5,11 @@ from pathlib import Path
 from contextlib import contextmanager
 from typing import Optional
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from modules.paths import SECURITY_DIR
 
 VERSION = "2.8.0"
 ROOT = Path(__file__).resolve().parents[2]
-DATA_DIR = ROOT / "data" / "security"
+DATA_DIR = SECURITY_DIR
 DB_PATH = Path(os.environ.get("ORION_AUTH_DB", DATA_DIR / "users.sqlite3"))
 TOKEN_TTL = int(os.environ.get("ORION_TOKEN_TTL", "3600"))
 SCRYPT_N, SCRYPT_R, SCRYPT_P = 2**14, 8, 1
