@@ -49,6 +49,23 @@ Le script sauvegarde les sources Termux locales dans `$HOME/.orion_runtime/backu
 6. Si besoin, règle `ORION_MODEL_PATH`, `ORION_LLM_BIN` et `ORION_UI_DIR`. Le lanceur cherche automatiquement un GGUF et un `index.html` dans les emplacements connus, mais une configuration explicite est préférable.
 7. Ajoute le widget Termux:Widget à l'écran d'accueil et choisis le raccourci `orion-start`.
 
+## Cible obligatoire avant livraison du raccourci ORION
+
+Le raccourci Termux:Widget est le point d'entrée provisoire, mais il ne constitue pas à lui seul l'application ORION complète. Le lanceur démarre les services disponibles puis ouvre l'URL de l'interface dans le navigateur Android. Il ne faut donc pas présenter cette étape comme une expérience finale tant que l'interface mobile n'est pas livrée et raccordée.
+
+Critères d'acceptation du raccourci final :
+- un seul toucher depuis l'écran d'accueil démarre ou réutilise les services sans doublons, puis ouvre directement l'interface ORION ;
+- une interface mobile dédiée, avec conversation, historique, mémoire, documents, tâches et paramètres, et non un terminal ;
+- authentification locale sûre et gestion propre de la session ;
+- voix entrée/sortie via les capacités disponibles sur Android/Termux, avec indication claire si une permission ou l'application compagnon manque ;
+- connexion réelle de chaque écran aux routes API correspondantes ; aucun bouton fictif ;
+- recherche Web et traduction raccordées avant de les annoncer comme disponibles ;
+- fonctionnement hors ligne des capacités locales et indication explicite des fonctions nécessitant Internet ;
+- comportement adapté à la RAM du Infinix X6725, avec chargement du GGUF à la demande et arrêt propre ;
+- critères de parité documentés avec l'APK. Les fonctions Android natives qui ne sont pas accessibles depuis Termux doivent être fournies par Termux:API ou réservées à l'APK, sans prétendre qu'elles sont déjà disponibles.
+
+Les scripts de démarrage et d'arrêt enregistrent désormais le PID ainsi que l'heure de démarrage du processus issue de `/proc/<pid>/stat`. Cela permet de reconnaître un PID périmé ou réutilisé et d'éviter d'envoyer un signal à un processus sans rapport avec ORION.
+
 ## Configuration de référence
 
 ```sh
