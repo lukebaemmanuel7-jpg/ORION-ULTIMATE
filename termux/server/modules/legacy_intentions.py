@@ -13,7 +13,7 @@ def normaliser(texte: str) -> str:
     texte = unicodedata.normalize("NFD", str(texte).lower().strip())
     texte = "".join(c for c in texte if unicodedata.category(c) != "Mn")
     texte = texte.replace("'", " ")
-    texte = re.sub(r"[^a-z0-9\\s|]", " ", texte)
+    texte = re.sub(r"[^a-z0-9\s|]", " ", texte)
     return " ".join(texte.split())
 
 
