@@ -3,6 +3,8 @@ set -u
 CONFIG="$HOME/.config/orion/orion.env"
 [ -f "$CONFIG" ] && source "$CONFIG"
 ROOT="${ORION_ROOT:-}"
+PYTHON_BIN="$HOME/.orion_runtime/venv/bin/python"
+[ -x "$PYTHON_BIN" ] || PYTHON_BIN="$(command -v python 2>/dev/null || echo python)"
 echo "========== ORION TERMUX DOCTOR =========="
 echo "Date: $(date)"
 echo "Device: $(uname -m), CPU $(getconf _NPROCESSORS_ONLN 2>/dev/null || echo '?')"
@@ -28,7 +30,7 @@ fi
 find "$ROOT" -maxdepth 4 -type f -name index.html -print 2>/dev/null | head -n 10
 find "$ROOT" -maxdepth 4 -type f -iname '*.gguf' -print 2>/dev/null | head -n 5
 echo
-python - <<'PY'
+"$PYTHON_BIN" - <<'PY'
 import importlib.util
 mods=("cryptography","pypdf","docx","bs4")
 for m in mods:
@@ -36,7 +38,7 @@ for m in mods:
 PY
 echo
 if [ -f "$ROOT/termux/server/api.py" ]; then
-  python -m compileall -q "$ROOT/termux/server/modules" "$ROOT/termux/server/api.py" \
+  "$PYTHON_BIN" -m compileall -q "$ROOT/termux/server/modules" "$ROOT/termux/server/api.py" \
     && echo "[OK] Syntaxe Python Termux" || echo "[ERREUR] Syntaxe Python Termux"
 fi
 echo
