@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -40,6 +41,9 @@ MODEL = os.environ.get("ORION_MODEL_NAME", "local-model")
 MAX_BODY = 64 * 1024
 MAX_MESSAGE = 4000
 LOGIN_ATTEMPTS: dict[str, tuple[int, float]] = {}
+CHAT_HISTORY: dict[str, list[dict[str, str]]] = {}
+CHAT_LOCK = threading.RLock()
+MAX_HISTORY_MESSAGES = 10
 
 
 def _json_bytes(value: dict) -> bytes:
@@ -156,6 +160,8 @@ class OrionHandler(BaseHTTPRequestHandler):
             return
         try:
             revoke_token(token)
+            with CHAT_LOCK:
+                CHAT_HISTORY.pop(str(token.get("sub", "")), None)
             self._send(200, {"status": "logged_out"})
         except Exception:
             self._send(503, {"error": "Déconnexion impossible."})
@@ -174,12 +180,17 @@ class OrionHandler(BaseHTTPRequestHandler):
             self._send(400, {"error": "Message vide ou trop long."})
             return
 
+        username = str(token.get("sub", ""))
+        with CHAT_LOCK:
+            previous = list(CHAT_HISTORY.get(username, []))[-MAX_HISTORY_MESSAGES:]
+        messages = [
+            {"role": "system", "content": "Tu es ORION, assistant francophone précis. Réponds en français, distingue les faits des incertitudes et n'invente pas."},
+            *previous,
+            {"role": "user", "content": message},
+        ]
         request_body = _json_bytes({
             "model": MODEL,
-            "messages": [
-                {"role": "system", "content": "Tu es ORION, assistant francophone précis. Réponds en français, distingue les faits des incertitudes et n'invente pas."},
-                {"role": "user", "content": message},
-            ],
+            "messages": messages,
             "temperature": 0.65,
             "max_tokens": 256,
             "stream": False,
@@ -202,7 +213,15 @@ class OrionHandler(BaseHTTPRequestHandler):
             if not isinstance(content, str) or not content.strip():
                 self._send(502, {"error": "Le moteur local n'a pas fourni de réponse exploitable."})
                 return
-            self._send(200, {"reply": content.strip(), "model": MODEL})
+            answer = content.strip()
+            with CHAT_LOCK:
+                history = CHAT_HISTORY.setdefault(username, [])
+                history.extend([
+                    {"role": "user", "content": message[:1200]},
+                    {"role": "assistant", "content": answer[:1200]},
+                ])
+                CHAT_HISTORY[username] = history[-MAX_HISTORY_MESSAGES:]
+            self._send(200, {"reply": answer, "model": MODEL})
         except (HTTPError, URLError, TimeoutError, OSError, ValueError, KeyError, IndexError):
             self._send(503, {
                 "error": "Moteur IA local indisponible. Vérifie llama-server sur 127.0.0.1:8080.",
