@@ -320,3 +320,12 @@ Les workflows du head sont réglés sur `workflow_dispatch` uniquement. GitHub c
 - Le déchiffrement mémoire distingue désormais les données altérées d'une clé absente ou invalide : seules les erreurs d'authentification/format d'une ligne sont isolées ; une erreur de clé remonte et reste visible comme indisponibilité de sécurité.
 - Ajout d'un test de non-régression vérifiant qu'une clé locale indisponible n'est pas présentée comme une simple mémoire corrompue.
 - Test ajouté, non exécuté. La validation reste à faire dans l'environnement Termux.
+
+
+## 2026-11-28 — Confidentialité des empreintes de déduplication mémoire
+
+- L'empreinte SHA-256 non secrète du contenu pouvait permettre de tester hors ligne des souvenirs probables à partir d'une copie de la base.
+- Les nouvelles empreintes utilisent maintenant un HMAC-SHA256 dont la clé est dérivée de la clé locale de chiffrement avec séparation de domaine ; la base seule ne permet plus de vérifier des suppositions de contenu.
+- Ajout d'une migration non destructive des anciennes lignes : le contenu est déchiffré, l'empreinte HMAC est calculée puis remplacée et la version est marquée 2. Une ligne dont le contenu est altéré est conservée sans conversion ; une clé indisponible bloque la migration au lieu de produire une empreinte non fiable.
+- Ajout d'un test qui crée une ancienne base au schéma historique et vérifie la migration vers HMAC.
+- Revue statique uniquement : tests non exécutés. La migration doit être validée sur une copie des données Termux avant usage réel.
