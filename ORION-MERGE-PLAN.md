@@ -70,3 +70,16 @@ Les workflows Android et Termux sont configurés pour la PR #10. Les runs observ
 5. Configurer et tester le serveur Termux, l'authentification et le repli Qwen.
 6. Tester sauvegarde/restauration et migrations non destructives.
 7. Comparer les diffs, puis seulement demander une revue finale avant toute fusion.
+
+
+## 2026-11-28 — Nettoyage des moteurs concurrents
+
+- Suppression de l'ancien `OrionBrainOrchestrator` non utilisé par l'interface 3.1.
+- Suppression des moteurs hérités non utilisés `OrionMemoryEngine`, `OrionModelManager` et `OrionSecurityGate`, remplacés dans le flux actif par `OrionUnifiedRuntime`, `LocalMemoryStore` / Android Keystore et `GgufModelStore`.
+- Suppression des trois fichiers JNI/CMake imbriqués sous `src/main/android-app/...`, qui n'étaient pas le chemin configuré par Gradle.
+- Le chemin natif retenu est désormais `android-app/app/src/main/cpp/CMakeLists.txt` et `native-lib.cpp`, configuré par `android-app/app/build.gradle.kts`.
+- Les sources historiques n'ont pas été modifiées ; le nettoyage concerne uniquement la branche de consolidation.
+
+### Contrôle restant
+
+La revue statique indique que `MainActivity` utilise `OrionUnifiedRuntime` et que les fonctions de sauvegarde/document utilisent `OrionStorageLayout`. La compilation est indispensable pour confirmer qu'aucune référence résiduelle ne subsiste. Les workflows continuent de terminer avant l'exécution des étapes, sans journaux exploitables.
