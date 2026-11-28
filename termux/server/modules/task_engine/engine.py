@@ -35,6 +35,16 @@ def _now():
     return datetime.now(timezone.utc).isoformat()
 
 
+def _normaliser_securite(value: str) -> str:
+    """Normalise accents et casse avant les contrôles de sécurité lexicaux."""
+    decomposed = unicodedata.normalize("NFD", str(value))
+    plain = "".join(
+        char for char in decomposed
+        if unicodedata.category(char) != "Mn"
+    )
+    return plain.lower()
+
+
 @contextmanager
 def _db():
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
