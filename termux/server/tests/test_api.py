@@ -1,0 +1,102 @@
+import http.client
+import json
+import os
+import tempfile
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from unittest.mock import patch
+
+import api
+from modules.security_gateway import gateway
+
+
+class FakeLlmHandler(BaseHTTPRequestHandler):
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        self.rfile.read(length)
+        body = json.dumps({
+            "choices": [{"message": {"content": "Réponse locale de test."}}]
+        }).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_args):
+        pass
+
+
+class ApiContractTests(unittest.TestCase):
+    def test_login_chat_and_logout_contract(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            with patch.object(gateway, "DB_PATH", root / "users.sqlite3"), \
+                 patch.object(gateway, "DATA_DIR", root / "security"), \
+                 patch.dict(os.environ, {
+                     "ORION_ADMIN_USER": "orion-test",
+                     "ORION_ADMIN_PASSWORD": "correct-horse-battery-staple",
+                 }):
+                gateway.ensure_bootstrap_user()
+
+                upstream = ThreadingHTTPServer(("127.0.0.1", 0), FakeLlmHandler)
+                upstream_thread = threading.Thread(target=upstream.serve_forever, daemon=True)
+                upstream_thread.start()
+                api_server = api.LocalThreadingHTTPServer(("127.0.0.1", 0), api.OrionHandler)
+                api_thread = threading.Thread(target=api_server.serve_forever, daemon=True)
+                api_thread.start()
+                try:
+                    with patch.object(api, "UPSTREAM",
+                                      f"http://127.0.0.1:{upstream.server_port}/v1/chat/completions"):
+                        connection = http.client.HTTPConnection("127.0.0.1", api_server.server_port, timeout=5)
+
+                        login_body = json.dumps({
+                            "username": "orion-test",
+                            "password": "correct-horse-battery-staple",
+                        })
+                        connection.request("POST", "/auth/login", login_body,
+                                           {"Content-Type": "application/json"})
+                        response = connection.getresponse()
+                        login = json.loads(response.read().decode("utf-8"))
+                        self.assertEqual(response.status, 200)
+                        token = login["access_token"]
+
+                        chat_body = json.dumps({"message": "Bonjour ORION"})
+                        connection.request("POST", "/chat", chat_body, {
+                            "Content-Type": "application/json",
+                            "Authorization": "Bearer " + token,
+                        })
+                        response = connection.getresponse()
+                        answer = json.loads(response.read().decode("utf-8"))
+                        self.assertEqual(response.status, 200)
+                        self.assertEqual(answer["reply"], "Réponse locale de test.")
+
+                        connection.request("POST", "/auth/logout", "{}", {
+                            "Content-Type": "application/json",
+                            "Authorization": "Bearer " + token,
+                        })
+                        response = connection.getresponse()
+                        response.read()
+                        self.assertEqual(response.status, 200)
+
+                        connection.request("POST", "/chat", chat_body, {
+                            "Content-Type": "application/json",
+                            "Authorization": "Bearer " + token,
+                        })
+                        response = connection.getresponse()
+                        response.read()
+                        self.assertEqual(response.status, 401)
+                        connection.close()
+                finally:
+                    api_server.shutdown()
+                    api_server.server_close()
+                    upstream.shutdown()
+                    upstream.server_close()
+                    api_thread.join(timeout=2)
+                    upstream_thread.join(timeout=2)
+
+
+if __name__ == "__main__":
+    unittest.main()
