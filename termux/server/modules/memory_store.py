@@ -235,12 +235,12 @@ def lister(limite: int = 50) -> list[dict]:
         limite = 50
     with _db() as db:
         rows = db.execute(
-            "SELECT id,title,category,source,created_at,updated_at "
+            "SELECT id,title,content,category,source,created_at,updated_at "
             "FROM memories ORDER BY updated_at DESC LIMIT ?", (limite,)
         ).fetchall()
     result = []
     for row in rows:
-        decoded = _decrypt_row_fields(row, ("title", "category", "source"))
+        decoded = _decrypt_row_fields(row, ("title", "content", "category", "source"))
         if decoded is None:
             continue
         item = dict(row)
