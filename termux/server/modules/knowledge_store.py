@@ -30,11 +30,16 @@ def _normalize(value: str) -> str:
     return "".join(ch for ch in plain if unicodedata.category(ch) != "Mn")
 
 
-def _fingerprint(source_url: str, title: str) -> str:
+def _fingerprint(source_url: str, title: str, content: str = "") -> str:
     key = hmac.new(_data_key(), b"orion-knowledge-fingerprint-v1", hashlib.sha256).digest()
     source = source_url.strip()
-    identity = (source.lower() if source.startswith(("http://", "https://")) else _normalize(title)).encode("utf-8")
-    return hmac.new(key, identity, hashlib.sha256).hexdigest()
+    if source.startswith(("http://", "https://")):
+        identity = source.lower()
+    else:
+        # Plusieurs entrées locales peuvent partager la source et le titre.
+        # Inclure le contenu évite qu'une synchronisation écrase une autre note.
+        identity = source.lower() + "|" + _normalize(title) + "|" + _normalize(content)
+    return hmac.new(key, identity.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
 @contextmanager
@@ -96,7 +101,7 @@ def enregistrer(title: str, content: str, source_url: str) -> dict:
     title = title.strip()
     content = content.strip()
     source_url = source_url.strip()
-    fingerprint = _fingerprint(source_url, title)
+    fingerprint = _fingerprint(source_url, title, content)
     now = datetime.now(timezone.utc).isoformat()
     with _db() as db:
         db.execute("BEGIN IMMEDIATE")
