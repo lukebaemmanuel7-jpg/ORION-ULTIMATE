@@ -86,10 +86,12 @@ class OrionDocumentEngine(context: Context) {
                 System.currentTimeMillis(), chunks.isNotEmpty()
             )
 
-            previousDocs = documentsUnsafe()
-            previousPassages = readPassages()
-            val docs = previousDocs.filterNot { it.path == item.path } + item
-            val passageRows = previousPassages.filterNot { it.optString("path") == item.path }.toMutableList()
+            val oldDocs = documentsUnsafe()
+            val oldPassages = readPassages()
+            previousDocs = oldDocs
+            previousPassages = oldPassages
+            val docs = oldDocs.filterNot { it.path == item.path } + item
+            val passageRows = oldPassages.filterNot { it.optString("path") == item.path }.toMutableList()
             chunks.forEachIndexed { i, chunk ->
                 passageRows.add(
                     JSONObject().put("name", item.name).put("path", item.path)
