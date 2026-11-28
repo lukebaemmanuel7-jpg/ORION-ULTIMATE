@@ -204,6 +204,24 @@ class DocumentTests(unittest.TestCase):
                 self.assertEqual([item["id"] for item in results], [valid["id"]])
                 self.assertEqual(memory_store.lister()[0]["title"], "Souvenir valide")
 
+    def test_missing_memory_key_is_not_misreported_as_corrupt_rows(self):
+        from modules.security_gateway import gateway as security_gateway
+
+        with tempfile.TemporaryDirectory() as directory:
+            memory_dir = Path(directory)
+            database = memory_dir / "memory.sqlite3"
+            key = base64.urlsafe_b64encode(bytes(range(32))).decode("ascii").rstrip("=")
+            with patch.object(memory_store, "MEMORY_DIR", memory_dir), \
+                 patch.object(memory_store, "DB_PATH", database), \
+                 patch.dict(os.environ, {"ORION_DATA_KEY": key}):
+                memory_store.memoriser("Souvenir nécessitant une clé valide.", "Test clé")
+                with patch.object(
+                    security_gateway, "_data_key",
+                    side_effect=RuntimeError("clé locale indisponible")
+                ):
+                    with self.assertRaisesRegex(RuntimeError, "clé locale indisponible"):
+                        memory_store.rechercher("souvenir clé")
+
     def test_concurrent_duplicate_memories_are_serialized(self):
         from concurrent.futures import ThreadPoolExecutor
         import threading
