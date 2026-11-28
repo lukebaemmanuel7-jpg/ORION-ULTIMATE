@@ -99,6 +99,16 @@ class MemorySyncApiTests(unittest.TestCase):
         def _send(self, status, payload):
             self.response = (status, payload)
 
+    def test_export_returns_personal_memories_only_after_authentication(self):
+        from unittest.mock import patch
+        import api
+        handler = self.FakeHandler()
+        expected = [{"id": 3, "title": "Projet", "content": "Souvenir personnel.", "category": "projet"}]
+        with patch.object(api, "export_memories", return_value=expected) as export:
+            OrionHandler._memory_export(handler, {"limit": 100})
+        self.assertEqual(handler.response, (200, {"memories": expected}))
+        export.assert_called_once_with(100)
+
     def test_export_requires_authentication(self):
         from unittest.mock import patch
         import api
