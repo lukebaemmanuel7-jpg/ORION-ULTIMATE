@@ -6,4 +6,5 @@ from pathlib import Path
 DATA_ROOT = (Path.home() / ".orion_runtime" / "data").resolve()
 SECURITY_DIR = DATA_ROOT / "security"
 TASKS_DIR = DATA_ROOT / "task_engine"
+MEMORY_DIR = DATA_ROOT / "memory"
 DOCUMENTS_DIR = DATA_ROOT / "documents"
