@@ -132,7 +132,7 @@ function webResult(item){
  if(!safeUrl)return null;
  const link=document.createElement("a");link.href=safeUrl;link.target="_blank";link.rel="noopener noreferrer";link.textContent=item.title||safeUrl;
  const snippet=document.createElement("p");snippet.textContent=item.snippet||"Aucun résumé fourni.";
- const save=document.createElement("button");save.textContent="Enregistrer dans la mémoire";
+ const save=document.createElement("button");save.textContent="Enregistrer dans les connaissances";
  save.onclick=async()=>{try{const content=[item.title||"",item.snippet||"","Source : "+safeUrl].filter(Boolean).join("\n");await api("/knowledge/save",{title:(item.title||"Référence Web").slice(0,160),content,source_url:safeUrl});toast("Référence enregistrée dans les connaissances")}catch(error){toast(error.message)}};
  node.append(link,snippet,save);return node;
 }
@@ -141,7 +141,10 @@ async function loadKnowledge(query=""){
  $("knowledgeResults").replaceChildren();
  (result.results||result.knowledge||[]).forEach(item=>{
   const node=card("knowledgeResults",item.title||"Référence",item.content||"");
-  const source=document.createElement("a");source.href=item.source_url;source.target="_blank";source.rel="noopener noreferrer";source.textContent=item.source_url||"Source non disponible";
+  const source=document.createElement("a");
+  const safeSource=(()=>{try{const parsed=new URL(item.source_url);return ["http:","https:"].includes(parsed.protocol)?parsed.href:""}catch{return ""}})();
+  if(safeSource){source.href=safeSource;source.target="_blank";source.rel="noopener noreferrer";source.textContent=safeSource}
+  else source.textContent="Source non disponible";
   const remove=document.createElement("button");remove.textContent="Supprimer";
   remove.onclick=async()=>{if(!confirm("Supprimer cette référence de la base de connaissances ?"))return;try{await api("/knowledge/delete",{id:item.id});await loadKnowledge(query)}catch(error){toast(error.message)}};
   node.append(source,remove);
