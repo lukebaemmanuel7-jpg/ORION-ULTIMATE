@@ -15,6 +15,8 @@ from modules.security_gateway.gateway import encrypt_text, decrypt_text
 DB_PATH = MEMORY_DIR / "orion_memory.sqlite3"
 AD_TITLE = b"orion-memory-title-v1"
 AD_CONTENT = b"orion-memory-content-v1"
+AD_CATEGORY = b"orion-memory-category-v1"
+AD_SOURCE = b"orion-memory-source-v1"
 MAX_CONTENT = 5000
 MAX_SCAN = 1000
 STOPWORDS = {
@@ -86,6 +88,8 @@ def memoriser(contenu: str, titre: str = "", categorie: str = "general",
     now = _now()
     encrypted_title = encrypt_text(titre or "Souvenir ORION", AD_TITLE)
     encrypted_content = encrypt_text(contenu, AD_CONTENT)
+    encrypted_category = encrypt_text(categorie, AD_CATEGORY)
+    encrypted_source = encrypt_text(source, AD_SOURCE)
 
     with _db() as db:
         existing = db.execute(
@@ -94,13 +98,13 @@ def memoriser(contenu: str, titre: str = "", categorie: str = "general",
         if existing:
             db.execute(
                 "UPDATE memories SET title=?, content=?, category=?, source=?, updated_at=? WHERE id=?",
-                (encrypted_title, encrypted_content, categorie, source, now, existing["id"]),
+                (encrypted_title, encrypted_content, encrypted_category, encrypted_source, now, existing["id"]),
             )
             return {"status": "success", "id": existing["id"], "updated": True}
         cursor = db.execute(
             "INSERT INTO memories(fingerprint,title,content,category,source,created_at,updated_at) "
             "VALUES(?,?,?,?,?,?,?)",
-            (fingerprint, encrypted_title, encrypted_content, categorie, source, now, now),
+            (fingerprint, encrypted_title, encrypted_content, encrypted_category, encrypted_source, now, now),
         )
         return {"status": "success", "id": cursor.lastrowid, "updated": False}
 
@@ -140,6 +144,8 @@ def rechercher(question: str, limite: int = 5) -> list[dict]:
             item = dict(row)
             item["title"] = title
             item["content"] = content
+            item["category"] = decrypt_text(row["category"], AD_CATEGORY)
+            item["source"] = decrypt_text(row["source"], AD_SOURCE)
             item["score"] = score
             item["coverage"] = coverage
             matches.append(item)
@@ -163,6 +169,8 @@ def lister(limite: int = 50) -> list[dict]:
         item = dict(row)
         item["title"] = decrypt_text(row["title"], AD_TITLE)
         item["content"] = decrypt_text(row["content"], AD_CONTENT)
+        item["category"] = decrypt_text(row["category"], AD_CATEGORY)
+        item["source"] = decrypt_text(row["source"], AD_SOURCE)
         result.append(item)
     return result
 
