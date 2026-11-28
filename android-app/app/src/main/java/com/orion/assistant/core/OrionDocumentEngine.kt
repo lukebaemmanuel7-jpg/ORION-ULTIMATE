@@ -52,8 +52,8 @@ class OrionDocumentEngine(context: Context) {
         val name = queryName(uri) ?: "document_${System.currentTimeMillis()}"
         val mime = resolver.getType(uri) ?: "application/octet-stream"
         val safeName = sanitizeName(name)
-        val input = resolver.openInputStream(uri) ?: return null
         if (querySize(uri) > MAX_DOCUMENT_BYTES) return null
+        val input = resolver.openInputStream(uri) ?: return null
 
         if (!originals.exists() && !originals.mkdirs()) return null
         val target = uniqueFile(safeName)
