@@ -65,13 +65,13 @@ L'import documentaire n'accepte que les fichiers situés dans le HOME Termux ou 
 
 ## Tests locaux, sans GitHub Actions
 
-Depuis Termux :
+Depuis Termux, après le premier démarrage/migration :
 
 ```sh
-cd "$ORION_ROOT/termux/server"
-"$HOME/.orion_runtime/venv/bin/python" -m compileall -q modules api.py migrate_data.py
-"$HOME/.orion_runtime/venv/bin/python" -m unittest discover -s tests -v
+bash "$ORION_ROOT/termux/server/check.sh"
 ```
+
+Le script utilise le venv privé et exécute la vérification syntaxique puis toute la suite de tests.
 
 Ces contrôles peuvent être exécutés directement sur le téléphone sans consommer le quota de compilation GitHub. Ils ne remplacent pas encore un essai complet sur l'Infinix X6725.
 
