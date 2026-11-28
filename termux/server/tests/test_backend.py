@@ -147,7 +147,7 @@ class DocumentTests(unittest.TestCase):
                 )
 
             with patch.object(memory_store, "MEMORY_DIR", memory_dir), \
-                 patch.object(memory_store, "DB_PATH", database), \\
+                 patch.object(memory_store, "DB_PATH", database), \
                  patch.dict(os.environ, {"ORION_DATA_KEY": key}):
                 with ThreadPoolExecutor(max_workers=8) as pool:
                     results = list(pool.map(save_same_memory, range(8)))
