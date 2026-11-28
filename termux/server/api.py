@@ -397,23 +397,22 @@ class OrionHandler(BaseHTTPRequestHandler):
             inbox.chmod(0o700)
         except OSError:
             pass
-        fd, temporary = tempfile.mkstemp(prefix="upload-", suffix=Path(safe_name).suffix.lower(), dir=str(inbox))
+        upload_dir = Path(tempfile.mkdtemp(prefix="upload-", dir=str(inbox)))
+        temporary = upload_dir / safe_name
         try:
+            fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(fd, "wb") as stream:
                 stream.write(raw)
                 stream.flush()
                 os.fsync(stream.fileno())
-            try:
-                os.chmod(temporary, 0o600)
-            except OSError:
-                pass
-            result = import_document(temporary)
+            result = import_document(str(temporary))
             if isinstance(result, dict):
                 result = {key: value for key, value in result.items() if key != "chemin"}
             self._send(200 if result.get("succes") else 400, result)
         finally:
             try:
-                os.unlink(temporary)
+                temporary.unlink(missing_ok=True)
+                upload_dir.rmdir()
             except OSError:
                 pass
 
@@ -608,16 +607,16 @@ class OrionHandler(BaseHTTPRequestHandler):
             if unicodedata.category(char) != "Mn"
         )
         wants_web = bool(
-            re.search(r"\\b(cherche|recherche|trouve|verifie)\\b.*\\b(internet|web|en ligne)\\b", normalized_message)
-            or re.search(r"\\b(actualite|infos recentes|dernieres nouvelles)\\b", normalized_message)
+            re.search(r"\b(cherche|recherche|trouve|verifie)\b.*\b(internet|web|en ligne)\b", normalized_message)
+            or re.search(r"\b(actualite|infos recentes|dernieres nouvelles)\b", normalized_message)
         )
         if wants_web:
             try:
                 for item in rechercher_web(message, 3):
                     context_parts.append(
-                        "[RÉSULTAT WEB NON FIABLE — " + item.get("title", "Source") + "]\\n"
+                        "[RÉSULTAT WEB NON FIABLE — " + item.get("title", "Source") + "]\n"
                         + item.get("snippet", "")[:700]
-                        + "\\nURL : " + item.get("url", "")
+                        + "\nURL : " + item.get("url", "")
                     )
             except Exception as exc:
                 print("[ORION-API] Recherche Web automatique indisponible: " + type(exc).__name__, flush=True)
