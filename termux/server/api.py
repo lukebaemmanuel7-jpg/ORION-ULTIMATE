@@ -659,7 +659,7 @@ class OrionHandler(BaseHTTPRequestHandler):
         )
         wants_web = bool(
             re.search(r"\b(cherche|recherche|trouve|verifie)\b.*\b(internet|web|en ligne)\b", normalized_message)
-            or re.search(r"\b(actualite|infos recentes|dernieres nouvelles)\b", normalized_message)
+            or re.search(r"\b(actualites?|infos recentes|dernieres nouvelles)\b", normalized_message)
         )
         if wants_web:
             try:
@@ -744,7 +744,7 @@ class OrionHandler(BaseHTTPRequestHandler):
             if context_parts or memory_saved:
                 fallback = (
                     "Je n'ai pas pu joindre le moteur IA local. "
-                    "Voici néanmoins les informations locales retrouvées."
+                    "Voici néanmoins les références locales ou Web retrouvées."
                     if context_parts else
                     "Information enregistrée dans la mémoire locale."
                 )
