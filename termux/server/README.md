@@ -58,7 +58,10 @@ Le contexte conversationnel est limité à cinq échanges par session, conservé
 - `POST /auth/logout` avec un jeton Bearer
 - `POST /chat` avec `message` et un jeton Bearer
 - `POST /memory/save`, `/memory/search`, `/memory/list`, `/memory/delete`
+- `POST /documents/import`, `/documents/search`, `/documents/list`, `/documents/delete`
 - `POST /tasks/plan`, `/tasks/list`, `/tasks/confirm`
+
+L'import documentaire n'accepte que les fichiers situés dans le HOME Termux ou dans le stockage partagé autorisé. Les formats autorisés sont PDF, DOCX, TXT, HTML et CSV, avec une limite de 20 Mo. La suppression retire uniquement la copie privée d'ORION et son index ; le fichier source est conservé.
 
 ## Tests locaux, sans GitHub Actions
 
