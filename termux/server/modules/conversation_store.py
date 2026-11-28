@@ -2,6 +2,8 @@
 from __future__ import annotations
 import os
 import sqlite3
+import binascii
+from cryptography.exceptions import InvalidTag
 from datetime import datetime, timezone
 from modules.paths import DATA_ROOT
 from modules.security_gateway.gateway import encrypt_text, decrypt_text
@@ -67,7 +69,7 @@ def historique(username: str, limit: int=100) -> list[dict]:
     for row in reversed(rows):
         try:
             content=decrypt_text(row["content"],b"orion-chat-history-v1")
-        except Exception:
+        except (InvalidTag, ValueError, UnicodeDecodeError, binascii.Error):
             continue
         output.append({"role":row["role"],"content":content,"created_at":row["created_at"]})
     return output
