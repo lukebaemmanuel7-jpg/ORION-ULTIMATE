@@ -57,6 +57,11 @@ from modules.documents.gestionnaire import (  # noqa: E402
     supprimer as delete_document,
 )
 from modules.online_services import rechercher_web, traduire_local  # noqa: E402
+from modules.conversation_store import (  # noqa: E402
+    enregistrer as save_conversation,
+    historique as load_conversation,
+    effacer as clear_conversation,
+)
 
 HOST = os.environ.get("ORION_HOST", "127.0.0.1")
 PORT = int(os.environ.get("ORION_PORT", "8002"))
@@ -159,6 +164,10 @@ class OrionHandler(BaseHTTPRequestHandler):
                 self._logout()
             elif self.path == "/chat":
                 self._chat(payload)
+            elif self.path == "/chat/history":
+                self._chat_history()
+            elif self.path == "/chat/clear":
+                self._chat_clear()
             elif self.path == "/memory/save":
                 self._memory_save(payload)
             elif self.path == "/memory/search":
@@ -248,6 +257,33 @@ class OrionHandler(BaseHTTPRequestHandler):
             self._send(200, {"status": "logged_out"})
         except Exception:
             self._send(503, {"error": "Déconnexion impossible."})
+
+    def _chat_history(self) -> None:
+        token = self._token_payload()
+        if not token:
+            self._send(401, {"error": "Session invalide ou expirée."})
+            return
+        try:
+            self._send(200, {"messages": load_conversation(str(token.get("sub", "")), 100)})
+        except Exception as exc:
+            print("[ORION-API] Historique indisponible: " + type(exc).__name__, flush=True)
+            self._send(503, {"error": "Historique conversationnel indisponible."})
+
+    def _chat_clear(self) -> None:
+        token = self._token_payload()
+        if not token:
+            self._send(401, {"error": "Session invalide ou expirée."})
+            return
+        try:
+            removed = clear_conversation(str(token.get("sub", "")))
+            with CHAT_LOCK:
+                session_id = str(token.get("jti", ""))
+                CHAT_HISTORY.pop(session_id, None)
+                CHAT_EXPIRY.pop(session_id, None)
+            self._send(200, {"status": "cleared", "deleted": removed})
+        except Exception as exc:
+            print("[ORION-API] Effacement historique impossible: " + type(exc).__name__, flush=True)
+            self._send(503, {"error": "Impossible d'effacer l'historique."})
 
     def _memory_save(self, body: dict) -> None:
         if not self._token_payload():
@@ -523,6 +559,12 @@ class OrionHandler(BaseHTTPRequestHandler):
                 _evict_chat_session_locked()
             CHAT_EXPIRY[session_id] = int(token.get("exp", now + 3600))
             previous = list(CHAT_HISTORY.get(session_id, []))[-MAX_HISTORY_MESSAGES:]
+        if not previous:
+            try:
+                previous = load_conversation(str(token.get("sub", "")), 10)
+                previous = [{"role": item["role"], "content": item["content"][:1200]} for item in previous]
+            except Exception as exc:
+                print("[ORION-API] Chargement historique ignoré: " + type(exc).__name__, flush=True)
         memory_saved = False
         memory_result = None
         explicit_memory = self._explicit_memory_content(message)
@@ -615,6 +657,13 @@ class OrionHandler(BaseHTTPRequestHandler):
                     {"role": "assistant", "content": answer[:1200]},
                 ])
                 CHAT_HISTORY[session_id] = history[-MAX_HISTORY_MESSAGES:]
+            try:
+                save_conversation(str(token.get("sub", "")), [
+                    {"role": "user", "content": message[:4000]},
+                    {"role": "assistant", "content": answer[:4000]},
+                ])
+            except Exception as exc:
+                print("[ORION-API] Historique non persisté: " + type(exc).__name__, flush=True)
             self._send(200, {
                 "reply": answer,
                 "model": MODEL,
