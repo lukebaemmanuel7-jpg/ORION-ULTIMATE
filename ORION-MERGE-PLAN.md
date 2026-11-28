@@ -221,3 +221,10 @@ Les workflows du head sont réglés sur `workflow_dispatch` uniquement. GitHub c
 - Ajout de `tests/test_security_storage_permissions.py` pour contrôler les permissions effectives du répertoire et du fichier sur Termux/Linux.
 - Ajout précédent conservé : tests de garde-fous API (loopback uniquement, amont LLM local HTTP, port valide).
 - Ces tests sont présents dans `unittest discover`, mais n'ont pas été exécutés dans cette session. Les phases 7 et 8 restent donc non validées.
+
+## 2026-11-28 — Correction critique du planificateur Termux
+
+- La revue statique a révélé que `_normaliser_securite()` était appelée par `planifier()` et `_split_steps()` sans être définie. Toute création de plan pouvait donc échouer avec `NameError`.
+- Fonction ajoutée : normalisation Unicode NFD, suppression des diacritiques et conversion en minuscules avant les contrôles lexicaux.
+- Ajout de `tests/test_task_engine.py` : création d'un plan normal, demande avec effet externe nécessitant approbation sans exécution, et blocage d'une demande contenant une donnée d'authentification (test accent-insensible).
+- Tests enregistrés mais non exécutés dans cette session. La phase 7 reste en cours ; la phase 8 n'est pas validée.
