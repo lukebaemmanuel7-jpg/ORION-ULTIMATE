@@ -172,8 +172,8 @@ def memoriser(contenu: str, titre: str = "", categorie: str = "general",
             )
             return {"status": "success", "id": existing["id"], "updated": True}
         cursor = db.execute(
-            "INSERT INTO memories(fingerprint,title,content,category,source,created_at,updated_at) "
-            "VALUES(?,?,?,?,?,?,?)",
+            "INSERT INTO memories(fingerprint,title,content,category,source,created_at,updated_at,fingerprint_version) "
+            "VALUES(?,?,?,?,?,?,?,2)",
             (fingerprint, encrypted_title, encrypted_content, encrypted_category, encrypted_source, now, now),
         )
         return {"status": "success", "id": cursor.lastrowid, "updated": False}
