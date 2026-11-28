@@ -33,6 +33,8 @@ jobs:
           python -m pip install -r requirements.txt
       - name: Vérifier la syntaxe Python
         run: python -m compileall -q modules
+      - name: Exécuter les tests de régression
+        run: python -m unittest discover -s tests -v
       - name: Vérifier les imports et les états de santé
         run: |
           python -c "from modules.documents.registre_documents import statistiques; print(statistiques())"
