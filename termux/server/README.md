@@ -59,7 +59,7 @@ Le contexte actif est isolé par jeton de session et limité à cinq échanges. 
 - `POST /auth/login` avec `username` et `password`
 - `POST /auth/logout` avec un jeton Bearer
 - `POST /chat` avec `message` et un jeton Bearer ; `/chat/history` et `/chat/clear` pour consulter/effacer l’historique authentifié
-- `POST /memory/save`, `/memory/search`, `/memory/list`, `/memory/delete`
+- `POST /memory/save`, `/memory/search`, `/memory/list`, `/memory/export`, `/memory/import`, `/memory/delete`
 - `POST /documents/import` (chemin Termux) et `/documents/upload` (fichier base64, 20 Mio maximum), `/documents/search`, `/documents/list`, `/documents/delete`
 - `POST /web/search` : recherche DuckDuckGo à la demande ; le chat déclenche aussi une recherche si l’utilisateur demande explicitement de chercher sur Internet
 - `POST /translate` : traduction français/anglais par le moteur GGUF local
@@ -81,7 +81,7 @@ Ces contrôles peuvent être exécutés directement sur le téléphone sans cons
 
 ## Limites connues
 
-- Le stockage Termux et la mémoire Android ne sont pas encore synchronisés automatiquement.
+- La synchronisation des souvenirs personnels entre APK et Termux est désormais déclenchable depuis l'écran Mémoire de l'APK après authentification. Elle fusionne par lots sans effacer les données existantes ; l'historique conversationnel reste séparé. L'export Termux est plafonné aux 500 souvenirs les plus récents par opération. Le transfert est autorisé uniquement vers une adresse HTTP loopback depuis l'APK et ne passe pas par Internet.
 - Les clés restent privées sur chaque installation ; une migration vers un autre téléphone doit passer par un export logique puis un rechiffrement.
 - Le planificateur prépare et fait approuver des plans, mais n'exécute aucune action externe. Les actions externes ne sont jamais exécutées par l'API.
 - La recherche Web est déclenchée à la demande et les résultats peuvent être enregistrés manuellement dans la mémoire. La collecte périodique automatique de connaissances depuis Internet n’est pas activée.
