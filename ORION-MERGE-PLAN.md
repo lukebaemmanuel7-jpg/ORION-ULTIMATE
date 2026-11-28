@@ -120,3 +120,19 @@ La prochaine action technique est de récupérer/inspecter les sources complète
 - Le workflow backend vient d'être ajouté ; aucun résultat d'exécution n'est encore disponible.
 
 La phase 6 reste donc **en cours**. Les premiers composants Termux sont intégrés dans la branche de travail, mais le système complet n'est pas encore fusionné ni validé sur appareil.
+
+
+## 9. Corrections et tests ajoutés après la première revue (2026-11-28)
+
+- Ajout de tests de régression Python pour le découpage documentaire, la classification accentuée, l'extraction TXT, le rejet des formats non autorisés, le découpage des tâches et le chiffrement authentifié.
+- Le workflow Termux exécute maintenant ces tests avec `unittest`, en plus de la compilation syntaxique et des contrôles d'import.
+- Ajout de `termux/server/.gitignore` pour exclure les bases/runtime, les secrets, les environnements virtuels et les caches Python.
+- Correction de l'import documentaire Android : copie temporaire atomique, limite stricte de 20 Mo, arrêt pendant le flux dès dépassement, synchronisation du fichier et suppression des copies partielles en cas d'erreur.
+- Correction de l'extraction d'arguments du parseur Kotlin : le calcul d'offset tient maintenant compte des accents décomposés et des espaces multiples ; correction du mot-clé normalisé `presente-toi`.
+
+### Validation de ce lot
+
+- Les fichiers ont été écrits sur la branche de travail et relus via l'API GitHub.
+- Le workflow Termux précédent (run 2, commit `30c1bca`) s'est terminé en échec. Les journaux associés ne sont plus disponibles (l'endpoint de logs renvoie BlobNotFound), donc la cause exacte n'est pas établie.
+- Les nouveaux tests n'ont pas encore été exécutés par GitHub Actions ni localement dans cet environnement.
+- Le dernier état de la PR doit être recontrôlé après les commits ci-dessus ; aucun APK ni test sur appareil n'est validé.
