@@ -25,7 +25,7 @@ Dans `orion-chat`, les commandes locales disponibles sont :
 - `orion-voice` — boucle vocale facultative via Termux:API (reconnaissance puis synthèse), si les composants sont installés.
 - `orion-stop` — arrête les processus suivis sans effacer les données.
 
-Les données privées sont dans `$HOME/.orion_runtime/data`; les journaux sont dans `$HOME/.orion_runtime/logs`; les PID dans `$HOME/.orion_runtime/pids`. La configuration privée est dans `$HOME/.config/orion/orion.env`.
+Les données privées sont dans `$HOME/.orion_runtime/data`; les journaux sont dans `$HOME/.orion_runtime/logs`; les PID dans `$HOME/.orion_runtime/pids`. La mémoire personnelle peut être fusionnée à la demande avec la mémoire Android depuis l'écran Mémoire de l'APK, après authentification locale ; l'historique des conversations n'est pas partagé. La configuration privée est dans `$HOME/.config/orion/orion.env`.
 
 ## Installation / mise à jour
 
