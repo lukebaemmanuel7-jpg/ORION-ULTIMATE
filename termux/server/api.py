@@ -64,6 +64,8 @@ from modules.knowledge_store import (  # noqa: E402
     enregistrer as save_knowledge,
     rechercher as search_knowledge,
     lister as list_knowledge,
+    exporter as export_knowledge,
+    fusionner as merge_knowledge,
     supprimer as delete_knowledge,
 )
 from modules.conversation_store import (  # noqa: E402
@@ -195,6 +197,10 @@ class OrionHandler(BaseHTTPRequestHandler):
                 self._knowledge_search(payload)
             elif self.path == "/knowledge/list":
                 self._knowledge_list(payload)
+            elif self.path == "/knowledge/export":
+                self._knowledge_export(payload)
+            elif self.path == "/knowledge/import":
+                self._knowledge_import(payload)
             elif self.path == "/knowledge/delete":
                 self._knowledge_delete(payload)
             elif self.path == "/documents/import":
@@ -512,6 +518,53 @@ class OrionHandler(BaseHTTPRequestHandler):
             self._send(401, {"error": "Session invalide ou expirée."})
             return
         self._send(200, {"knowledge": list_knowledge(body.get("limit", 50))})
+
+    def _knowledge_export(self, body: dict) -> None:
+        if not self._token_payload():
+            self._send(401, {"error": "Session invalide ou expirée."})
+            return
+        try:
+            limit = max(1, min(int(body.get("limit", 500)), 500))
+        except (TypeError, ValueError):
+            self._send(400, {"error": "Limite d'export invalide."})
+            return
+        self._send(200, {"knowledge": export_knowledge(limit)})
+
+    def _knowledge_import(self, body: dict) -> None:
+        if not self._token_payload():
+            self._send(401, {"error": "Session invalide ou expirée."})
+            return
+        items = body.get("knowledge")
+        if not isinstance(items, list) or not 1 <= len(items) <= 8:
+            self._send(400, {"error": "Un lot doit contenir entre 1 et 8 références."})
+            return
+        validated = []
+        for item in items:
+            if not isinstance(item, dict):
+                self._send(400, {"error": "Référence de connaissance invalide."})
+                return
+            title = item.get("title")
+            content = item.get("content")
+            source = item.get("source_url", item.get("source", "local:android-sync"))
+            if (not isinstance(title, str) or not 1 <= len(title.strip()) <= 160
+                    or not isinstance(content, str) or not 5 <= len(content.strip()) <= 20000
+                    or not isinstance(source, str) or len(source) > 2048):
+                self._send(400, {"error": "Titre, contenu ou source de connaissance invalide."})
+                return
+            validated.append((title, content, source))
+        processed = inserted = duplicates = 0
+        for title, content, source in validated:
+            result = merge_knowledge(title, content, source)
+            if result.get("status") != "success":
+                self._send(400, {"error": result.get("error", "Import de connaissances refusé.")})
+                return
+            processed += 1
+            if result.get("already_present"):
+                duplicates += 1
+            else:
+                inserted += 1
+        self._send(200, {"status": "merged", "processed": processed,
+                         "inserted": inserted, "duplicates": duplicates})
 
     def _knowledge_delete(self, body: dict) -> None:
         if not self._token_payload():
