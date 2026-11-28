@@ -84,7 +84,7 @@ command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock || true
 # 3. Localiser le modèle GGUF et le serveur llama.cpp.
 MODEL="${ORION_MODEL_PATH:-}"
 if [ -z "$MODEL" ]; then
-  for d in "$ORION_ROOT/data/models" "$ORION_ROOT/models" "$HOME/models" "$HOME/.cache/orion/models"; do
+  for d in "$HOME/.orion_runtime/data/models" "$HOME/storage/shared/ORION_DATA/models" "$ORION_ROOT/data/models" "$ORION_ROOT/models" "$HOME/models" "$HOME/.cache/orion/models"; do
     if [ -d "$d" ]; then
       MODEL="$(find "$d" -maxdepth 4 -type f -iname '*.gguf' -print 2>/dev/null | head -n 1 || true)"
       [ -n "$MODEL" ] && break
