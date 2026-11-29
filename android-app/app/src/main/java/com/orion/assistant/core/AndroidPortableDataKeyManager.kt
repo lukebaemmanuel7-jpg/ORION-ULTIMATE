@@ -14,6 +14,7 @@ import java.security.KeyStore
 import java.security.PrivateKey
 import java.security.PublicKey
 import java.security.Signature
+import java.security.SecureRandom
 import java.util.UUID
 import javax.crypto.KeyGenerator
 import javax.crypto.Mac
@@ -221,6 +222,33 @@ class AndroidPortableDataKeyManager(context: Context) {
         }
     }
 
+    /** Load an existing decryptor without ever creating a replacement key on a miss. */
+    fun getExistingEncryptionKey(version: Int): EncryptionKeyMaterial? {
+        if (version !in 1..MAX_KEY_VERSION) return null
+        return runCatching {
+            synchronized(LOCK) {
+                val key = keyStore.getKey(encryptionAlias(version), null) as? SecretKey ?: return@synchronized null
+                val info = SecretKeyFactory.getInstance(key.algorithm, ANDROID_KEY_STORE)
+                    .getKeySpec(key, KeyInfo::class.java) as KeyInfo
+                EncryptionKeyMaterial(
+                    version, key, info.isInsideSecureHardware,
+                    if (Build.VERSION.SDK_INT >= 28) runCatching { info.isStrongBoxBacked }.getOrDefault(false) else false
+                )
+            }
+        }.getOrNull()
+    }
+
+    /** Fresh salt for a portable, passphrase-protected archive. Never reused by the caller. */
+    fun newPortableArchiveSalt(): ByteArray =
+        ByteArray(PortableDataPassphraseKeyDerivation.SALT_BYTES).also(SecureRandom()::nextBytes)
+
+    /** Portable cross-device key derivation; passphrase is not retained by ORION. */
+    fun derivePortableArchiveKey(
+        passphrase: CharArray,
+        salt: ByteArray,
+        iterations: Int = PortableDataPassphraseKeyDerivation.DEFAULT_ITERATIONS
+    ): SecretKey = PortableDataPassphraseKeyDerivation.deriveAes256(passphrase, salt, iterations)
+
     fun rotateEncryptionKey(requireStrongBox: Boolean = false): KeyRotationResult =
         synchronized(LOCK) {
             val previous = activeEncryptionVersion
@@ -305,7 +333,8 @@ class AndroidPortableDataKeyManager(context: Context) {
         keyVersion: Int,
         maxPlaintextBytes: Long = PortableDataPathPolicy.MAX_BUNDLE_BYTES
     ): Long {
-        val material = getOrCreateEncryptionKey(keyVersion)
+        val material = getExistingEncryptionKey(keyVersion)
+            ?: throw IllegalStateException("No existing Android Keystore key for encryption version $keyVersion.")
         return PortableDataBundleCrypto.decrypt(
             input, stagingOutput, material.key, payloadAad(bundleId, relativePath, keyVersion),
             maxPlaintextBytes
