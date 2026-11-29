@@ -81,8 +81,10 @@ class PortableDataSnapshotManifestSignatureStore(
                 val envelope = encodeEnvelope(trustDomainId, signature)
                 val target = signaturesRoot.resolve("$snapshotId.sig")
                 if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
-                    return@use safeFile(target, signaturesRoot) &&
-                        Files.readAllBytes(target).contentEquals(envelope) &&
+                    if (!safeFile(target, signaturesRoot)) return@use false
+                    val existingSize = Files.size(target)
+                    if (existingSize !in 1..MAX_SIGNATURE_BYTES.toLong()) return@use false
+                    return@use Files.readAllBytes(target).contentEquals(envelope) &&
                         verify(snapshotId, manifestBytes)
                 }
                 atomicCreate(target, envelope)
