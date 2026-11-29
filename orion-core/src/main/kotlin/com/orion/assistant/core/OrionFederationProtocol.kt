@@ -101,7 +101,7 @@ object OrionPairingProtocol {
         if (challenge.invitationId != invitation.invitationId ||
             !challenge.responder.isValid() ||
             challenge.challengeNonce.size != OrionPairingInvitation.NONCE_BYTES ||
-            challenge.signature.size !in 32..128) {
+            challenge.signature.size != 64) {
             return OrionPairingResult(OrionPairingStatus.REJECTED, "Challenge malformé ou lié à une autre invitation.")
         }
         val payload = runCatching { challengePayload(invitation, challenge.responder, challenge.challengeNonce) }.getOrNull()
@@ -122,6 +122,7 @@ object OrionPairingProtocol {
 
 /** Strict per-session sequence guard. Call only after authenticated decryption succeeds. */
 class OrionReplayGuard(private val maxFutureGap: Long = 64L) {
+    init { require(maxFutureGap in 1L..1024L) }
     private val highestBySession = mutableMapOf<String, Long>()
     @Synchronized fun accept(sessionId: String, sequence: Long): Boolean {
         if (!sessionId.matches(Regex("[a-f0-9-]{16,64}")) || sequence < 0) return false
