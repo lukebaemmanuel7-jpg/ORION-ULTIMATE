@@ -244,6 +244,7 @@ object WebResearchRoutingPolicy {
 
     fun shouldFallback(analysis: ConversationAnalysis, localAnswer: String): Boolean {
         if (analysis.intent == ConversationIntent.WEB_RESEARCH || analysis.intent in excluded ||
+            analysis.normalizedText.contains("de moi") || analysis.normalizedText.contains("about me") ||
             analysis.risk == ConversationRisk.SENSITIVE ||
             analysis.risk == ConversationRisk.EXTERNAL_SIDE_EFFECT ||
             analysis.risk == ConversationRisk.DESTRUCTIVE) return false
