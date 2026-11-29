@@ -11,6 +11,13 @@ Cette version fusionne les composants Android de Open Jarvis et le moteur ORION 
 
 Lire `docs/FUSION_OPEN_JARVIS_ORION_0.7.0.md` avant la compilation. La compilation et les tests sur appareil restent à effectuer; cette archive ne constitue pas un APK validé.
 
+
+## Règle obligatoire — architecture adaptative multiplateforme
+
+ORION doit s'adapter à presque tout environnement compatible : Android, Windows et Linux, sur téléphone, PC portable, PC fixe ou serveur. Il détecte les capacités réelles, sélectionne les modèles et fonctionnalités compatibles, ajuste sa consommation et reste autonome lorsque les autres appareils ou Internet sont indisponibles.
+
+La spécification, les exigences de sécurité et les portes de validation sont définies dans [docs/ADAPTIVE_MULTIPLATFORM_ARCHITECTURE.md](docs/ADAPTIVE_MULTIPLATFORM_ARCHITECTURE.md). Cette règle s'applique à chaque nouvelle fonctionnalité, intégration, modèle et correction. Elle ne signifie pas que toutes les plateformes sont déjà implémentées ou validées : chacune doit réussir ses tests avant d'être annoncée comme prise en charge.
+
 ## Chantier 0.8.0 — mémoire personnelle et contrôle applicatif
 
 La mémoire personnelle conserve les faits explicitement confiés à ORION (« Souviens-toi que… »), dans le stockage local chiffré. La mémorisation personnelle est désactivée par défaut et doit être activée dans l’écran Mémoire. Les mots de passe, codes de validation, clés privées, phrases de récupération, données de paiement/médicales et identifiants personnels sensibles sont refusés. La mémorisation peut être désactivée dans l'écran Mémoire.
