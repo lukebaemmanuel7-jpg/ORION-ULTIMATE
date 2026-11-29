@@ -3,11 +3,8 @@ package com.orion.assistant.core
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
-import android.os.Build
 import androidx.core.app.NotificationManagerCompat
 import com.orion.assistant.ReminderScheduler
-import java.util.Locale
 
 /** Android adapters for the shared typed skill contract. Unsupported capabilities fail closed. */
 class AndroidOrionSkillRuntime(
@@ -96,8 +93,10 @@ class AndroidOrionSkillRuntime(
             OrionSkillCapability.REMINDER_CANCEL -> {
                 val id = args["reminder_id"]?.toIntOrNull()?.takeIf { it > 0 }
                     ?: return OrionSkillExecution.Failure("REMINDER_ID_REQUIRED", "Indique l'identifiant du rappel à annuler.")
+                val existed = ReminderScheduler(context).pending().any { it.first == id }
                 ReminderScheduler(context).cancel(id)
-                OrionSkillExecution.Success("Demande d'annulation du rappel $id traitée.")
+                if (existed) OrionSkillExecution.Success("Rappel $id annulé.")
+                else OrionSkillExecution.Failure("REMINDER_NOT_FOUND", "Aucun rappel actif ne porte l'identifiant $id.")
             }
             OrionSkillCapability.MEMORY_SAVE_EXPLICIT -> {
                 val subject = args["subject"]?.trim()?.takeIf { it.isNotBlank() && it.length <= 300 }
@@ -117,7 +116,11 @@ class AndroidOrionSkillRuntime(
                         nowEpochMillis = System.currentTimeMillis().coerceAtLeast(0L)
                     )
                 )
-                OrionSkillExecution.Success(if (outcome is MemoryWriteResult.Stored) "Information enregistrée dans la mémoire personnelle." else "L'information n'a pas été enregistrée : $outcome")
+                if (outcome is MemoryWriteResult.Stored) {
+                    OrionSkillExecution.Success("Information enregistrée dans la mémoire personnelle.")
+                } else {
+                    OrionSkillExecution.Failure("MEMORY_WRITE_REJECTED", "L'information n'a pas été enregistrée : $outcome")
+                }
             }
             OrionSkillCapability.MODEL_STATUS ->
                 OrionSkillExecution.Success(if (core.isModelLoaded()) "Le moteur GGUF est chargé." else "Aucun modèle GGUF n'est actuellement chargé.")
