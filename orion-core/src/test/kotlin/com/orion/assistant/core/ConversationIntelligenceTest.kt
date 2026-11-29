@@ -80,7 +80,9 @@ class ConversationIntelligenceTest {
     }
 
     @Test fun memoryAndWebIntentsAreNotConfused() {
-        assertEquals(ConversationIntent.MEMORY_RECALL, ConversationUnderstanding.analyze("Que sais-tu de la télécommunication ?").intent)
+        assertEquals(ConversationIntent.MEMORY_RECALL, ConversationUnderstanding.analyze("Que sais-tu de moi ?").intent)
+        assertEquals(ConversationIntent.EXPLANATION, ConversationUnderstanding.analyze("Que sais-tu de la télécommunication ?").intent)
+        assertEquals(ConversationIntent.EXPLANATION, ConversationUnderstanding.analyze("Quelle information possèdes-tu sur la 5G ?").intent)
         assertEquals(ConversationIntent.MEMORY_WRITE, ConversationUnderstanding.analyze("Souviens-toi que je préfère le français").intent)
         assertEquals(ConversationIntent.WEB_RESEARCH, ConversationUnderstanding.analyze("Recherche sur le web la 5G").intent)
     }
