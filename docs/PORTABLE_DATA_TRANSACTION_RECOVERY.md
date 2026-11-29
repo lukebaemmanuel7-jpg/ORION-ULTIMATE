@@ -296,3 +296,23 @@ des anomalies SHA/missing et horodatage négatif. **NOT RUN**.
 Le centre ne modifie, ne supprime, ne met en quarantaine et ne restaure aucun
 fichier. Les audits restent soumis aux limites de cohérence d'un parcours
 filesystem non atomique face aux modifications concurrentes.
+
+## Inspection en lecture seule des sessions de staging orphelines — 29/11/2026
+
+`PortableDataOrphanStagingInspector` ajoute une inspection bornée du dossier
+`.orion-staging`. Elle classe les sessions comme commit en attente de nettoyage,
+journal PREPARED nécessitant récupération, rollback échoué, session incomplète
+sans journal, ou métadonnées dangereuses/incohérentes.
+
+Garanties :
+- aucune suppression, réparation, publication ou mutation de `data/` ;
+- vérification des liens symboliques, types de fichiers, taille du journal et
+  décodage strict du journal transactionnel v2 ;
+- limites configurables sur le nombre de sessions et les entrées par session ;
+- résultat explicitement tronqué si le plafond de sessions est atteint.
+
+Limites : l'inspection ne prend pas le verrou transactionnel racine et ne fournit
+donc pas de snapshot atomique face à un import concurrent. Pour un diagnostic
+stable, exécuter lorsque les imports sont arrêtés. Une classification n'autorise
+jamais à elle seule une restauration ou un nettoyage automatique. Les fichiers
+sont préservés en toutes circonstances.
