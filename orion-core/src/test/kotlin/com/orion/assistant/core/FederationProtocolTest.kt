@@ -54,6 +54,21 @@ class FederationProtocolTest {
             OrionPairingProtocol.verify(invite, challenge, now.plusSeconds(301), OrionSignatureVerifier { _, _, _ -> true }, trust, true).status)
     }
 
+
+    @Test fun pairingRequiresBothInitiatorAndResponderProofs() {
+        val a = device("device-A-0001")
+        val b = device("device-B-0001")
+        val now = Instant.parse("2026-11-29T12:00:00Z")
+        val invite = OrionPairingInvitation.create(a, now)
+        val challenge = OrionPairingChallenge(
+            invite.invitationId, b, ByteArray(32), ByteArray(64), ByteArray(64)
+        )
+        val trust = Trust()
+        val responderOnly = OrionSignatureVerifier { device, _, _ -> device.deviceId == b.deviceId }
+        assertEquals(OrionPairingStatus.REJECTED,
+            OrionPairingProtocol.verify(invite, challenge, now, responderOnly, trust, true).status)
+    }
+
     @Test fun replayGuardRejectsDuplicatesAndLargeGaps() {
         val guard = OrionReplayGuard()
         assertTrue(guard.accept("0123456789abcdef", 0))
