@@ -133,6 +133,11 @@ class OrionTermuxSkillsRuntime:
     def confirm(self, phrase: str) -> SkillResult:
         with self._lock:
             skill_id = self._pending_confirmation_skill
+            if skill_id and not self.configuration.is_granted(skill_id):
+                self.gate.cancel()
+                self._pending_confirmation_skill = None
+                self._audit(skill_id, "rejected")
+                return SkillResult("rejected", "SKILL_PERMISSION_REVOKED")
             result = self.gate.confirm(phrase)
             self._pending_confirmation_skill = None
             if skill_id and result.status in {"failed", "rejected", "cancelled", "expired"}:
@@ -162,6 +167,9 @@ class OrionTermuxSkillsRuntime:
             return SkillResult(result.status, result.message)
 
     def _dispatch_collected(self, skill_id: str, arguments: Mapping[str, str], request_id: str | None) -> SkillResult:
+        if not self.configuration.is_granted(skill_id):
+            self._audit(skill_id, "rejected", arguments=arguments)
+            return SkillResult("rejected", "SKILL_PERMISSION_REQUIRED")
         response = self.gate.request(skill_id, arguments, request_id=request_id)
         self._pending_confirmation_skill = skill_id if response.status == "confirmation_required" else None
         if response.status in {"rejected", "confirmation_required"}:
