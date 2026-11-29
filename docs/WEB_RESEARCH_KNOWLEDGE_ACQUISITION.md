@@ -47,3 +47,31 @@ Ajouter une chaîne de recherche hors ligne par défaut, avec fournisseur interc
 - Le service vocal Android utilise déjà le même chemin OrionCore.respond(); aucune seconde pile de recherche n'est créée pour la voix.
 - Tests source : 7 tests Kotlin/JVM + 7 tests Python Termux, **ADDED / NOT RUN**. Gradle, JUnit, pytest, Android/NDK et Infinix : **NOT RUN / NOT TESTED**.
 - Restent à développer : récupération de pages complètes, extraction de contenu, contrôle robots/conditions d'utilisation par fournisseur, vérification multi-sources, intégration brain.py, et sélection des résultats à conserver individuellement (l'action actuelle conserve les résultats pertinents du lot).
+
+
+## Extension d'intégration et acquisition persistante — 29/11/2026
+
+### Android
+- OrionCore possède désormais un WebSearchClient partagé entre l'écran Web, le chat et le chemin conversationnel commun.
+- Les recherches explicites WEB_RESEARCH sont réellement exécutées; le message de remplacement « aucun fournisseur configuré » a été retiré.
+- Le fallback automatique n'intervient que si la réponse locale indique clairement un manque d'information, ou si la question demande une donnée actuelle (prix, actualité, météo, dernière version, etc.). Les requêtes personnelles, mémoire, documents, traduction, actions, données sensibles et suppressions ne sont pas envoyées au Web par ce fallback.
+- Les résultats restent affichés comme extraits non vérifiés avec URL et fournisseur. Aucune sauvegarde n'est automatique : l'utilisateur choisit « Enregistrer » dans le chat ou l'écran Web.
+- Les trois fournisseurs Android ont un timeout de 8 secondes par tentative; avec les trois chemins de secours, la durée totale peut approcher 24 secondes. La recherche est exécutée sur le dispatcher IO depuis l'interface.
+
+### Termux
+- Ajout de should_fallback_to_web, KnowledgeAcquisitionCoordinator et WebResearchOrchestrator pour harmoniser la politique de fallback, la recherche et la sauvegarde sélective.
+- OrionMemoryService.remember_web_research vérifie le score, l'URL HTTPS canonique, l'empreinte SHA-256, les limites de contenu et la provenance avant d'écrire dans le domaine KNOWLEDGE du dépôt portable .ormem.
+- L'auto-conservation reste désactivée par défaut (knowledge_auto_save_enabled=False). L'activation doit venir d'un réglage explicite; sinon seule une sélection explicite de résultat est acceptée.
+- Le coordinateur limite le lot, déduplique les empreintes et continue après l'échec d'un résultat isolé.
+
+### Sécurité et limites
+- Les URL de résultats sont limitées en longueur, aux schémas HTTPS, sans identifiants, port non standard, IP littérale, hôte local, caractères de contrôle ou paramètres de suivi.
+- Le contrôle IPv4/IPv6 rejette les plages privées, loopback, link-local, multicast et réservées. Les résultats ne sont jamais récupérés comme pages arbitraires.
+- Pas encore de récupération du contenu intégral des pages : seules les métadonnées et extraits des moteurs sont exploités. Cela évite d'introduire un fetcher URL arbitraire non protégé par un véritable DNS pinning et une validation de chaque redirection.
+- Pas encore de vérification factuelle multi-sources, de gestion robots/ToS par domaine ni d'intégration du serveur Termux historique brain.py (raccordement prévu au point 13). L'adaptateur Termux est utilisable séparément mais reste opt-in.
+- Les résultats Web ne sont pas une vérité certifiée; l'utilisateur doit ouvrir et vérifier les sources.
+
+### Tests source et validation
+- Kotlin/JVM : 9 tests dans WebResearchTest (planification, URL, IP, canonicalisation, cache, classement, politique de sauvegarde et fallback).
+- Termux : 12 tests dans test_orion_web_research.py et 5 tests dans test_orion_memory_service.py (dont 2 nouveaux tests de persistance de connaissances).
+- Tous ces tests sont ADDED / NOT RUN. Build Gradle/Android/NDK, pytest et validation Infinix NOT RUN / NOT TESTED.
