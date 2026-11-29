@@ -127,6 +127,8 @@ class WebResearchTests(unittest.TestCase):
         self.assertTrue(should_fallback_to_web(analyze("Quel est le prix actuel ?"), "Réponse locale."))
         self.assertFalse(should_fallback_to_web(analyze("Que sais-tu de moi ?"), "Je ne sais pas."))
         self.assertFalse(should_fallback_to_web(analyze("Envoie ce message"), "Je ne sais pas."))
+        self.assertFalse(should_fallback_to_web(analyze("Résume ce texte"), "Je ne sais pas."))
+        self.assertFalse(should_fallback_to_web(analyze("Quelle est la dernière information sur moi ?"), "Je ne sais pas."))
         self.assertFalse(should_fallback_to_web(analyze("Quelle heure est-il ?"), "Je ne sais pas."))
 
     def test_url_policy_rejects_oversized_and_control_character_urls(self):
