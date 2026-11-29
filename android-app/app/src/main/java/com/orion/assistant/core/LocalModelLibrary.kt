@@ -43,11 +43,6 @@ class LocalModelLibrary(private val context: Context) {
     fun import(uri: Uri): ImportResult {
         val name = displayName(uri)
         require(name.endsWith(".gguf", ignoreCase = true)) { "Sélectionne un fichier GGUF." }
-        val current = scan()
-        require(current.entries.size < MAX_MODELS || current.entries.any { it.fileName == name }) {
-            "La bibliothèque atteint sa limite de $MAX_MODELS modèles."
-        }
-
         val staging = File(root, ".import-${System.nanoTime()}.part")
         try {
             val announcedSize = context.contentResolver.query(
@@ -102,6 +97,12 @@ class LocalModelLibrary(private val context: Context) {
                 }
                 staging.delete()
                 return ImportResult(destination, checksum, copied, true)
+            }
+            val installedCount = root.listFiles()?.count {
+                it.isFile && it.name.matches(Regex("[a-fA-F0-9]{64}\\.gguf"))
+            } ?: 0
+            require(installedCount < MAX_MODELS) {
+                "La bibliothèque atteint sa limite de $MAX_MODELS modèles."
             }
             try {
                 java.nio.file.Files.move(
