@@ -32,6 +32,13 @@ class PortableFileUniversalMemoryRepository(rootDirectory: Path) : UniversalMemo
 
     override fun upsert(record: MemoryRecord): Boolean = withLock {
         if (!validRecord(record)) return@withLock false
+        val sameIdPaths = MemoryDomain.entries.map { domain -> domainDirectory(domain).resolve(record.id + ".ormem") }
+            .filter { Files.exists(it, LinkOption.NOFOLLOW_LINKS) }
+        if (sameIdPaths.any { path ->
+                !safeRegularFile(path) || readRecord(path, MemoryDomain.entries.first { domain -> domainDirectory(domain).resolve(record.id + ".ormem") == path }, record.id) == null
+            }) return@withLock false
+        if (sameIdPaths.isNotEmpty() && sameIdPaths.singleOrNull()?.parent != domainDirectory(record.domain)) return@withLock false
+        if (scanDomain(record.domain).any { it.fingerprint == record.fingerprint && it.id != record.id }) return@withLock false
         val target = recordPath(record)
         ensureParents(target.parent)
         val bytes = encode(record) ?: return@withLock false
