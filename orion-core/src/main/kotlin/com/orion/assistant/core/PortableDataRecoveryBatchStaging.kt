@@ -42,6 +42,10 @@ class PortableDataRecoveryBatchStaging(
                 it.decision == PortableDataRecoveryDecision.NO_REPAIR_REQUIRED
         }) { "Recovery plan contains an unresolved or unavailable target." }
 
+        val candidateKeys = candidates.map { "${it.targetPath}\u0000${it.sourceId}" }
+        require(candidateKeys.distinct().size == candidateKeys.size) {
+            "Recovery candidates contain duplicate source identities."
+        }
         val candidateIndex = candidates.associateBy { "${it.targetPath}\u0000${it.sourceId}" }
         val work = plans
             .filter { it.decision == PortableDataRecoveryDecision.RESTORE_FROM_VERIFIED_COPY }
