@@ -37,6 +37,7 @@ class OrionCommunicationEngine(
     private data class Pending(
         val actionId: String,
         val request: OrionCommunicationRequest,
+        val createdAt: Long,
         val expiresAt: Long
     )
     private var pending: Pending? = null
@@ -60,7 +61,7 @@ class OrionCommunicationEngine(
             return OrionCommunicationResult(OrionCommunicationStatus.REJECTED, message = "Horloge système invalide.")
         }
         val id = UUID.randomUUID().toString()
-        pending = Pending(id, request.copy(recipient = normalizeRecipient(request)), now + confirmationLifetimeMillis)
+        pending = Pending(id, request.copy(recipient = normalizeRecipient(request)), now, now + confirmationLifetimeMillis)
         return OrionCommunicationResult(
             OrionCommunicationStatus.NEEDS_CONFIRMATION,
             id,
@@ -80,7 +81,8 @@ class OrionCommunicationEngine(
         if (!explicitlyConfirmed) return OrionCommunicationResult(
             OrionCommunicationStatus.CANCELLED, message = "Envoi annulé; aucun message n'a été envoyé."
         )
-        if (nowEpochMillis() !in 1L..current.expiresAt) return OrionCommunicationResult(
+        val confirmedAt = nowEpochMillis()
+        if (confirmedAt !in current.createdAt..current.expiresAt) return OrionCommunicationResult(
             OrionCommunicationStatus.REJECTED, message = "Confirmation expirée; aucun message n'a été envoyé."
         )
         if (!runCatching { permission.isGranted(current.request.channel) }.getOrDefault(false)) {
@@ -97,7 +99,7 @@ class OrionCommunicationEngine(
     @Synchronized fun cancel() { pending = null }
 
     @Synchronized
-    fun hasPending(): Boolean = pending?.let { nowEpochMillis() in 1L..it.expiresAt } == true
+    fun hasPending(): Boolean = pending?.let { nowEpochMillis() in it.createdAt..it.expiresAt } == true
 
     private fun validate(request: OrionCommunicationRequest): String? {
         if (request.message.isBlank() || request.message.length > MAX_MESSAGE_CHARS ||
