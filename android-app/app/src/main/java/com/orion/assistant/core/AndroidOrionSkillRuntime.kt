@@ -12,6 +12,12 @@ class AndroidOrionSkillRuntime(
     private val core: OrionCore
 ) {
     private val registry = OrionBuiltinSkills.registry()
+    private val speechOutput = AndroidOrionTtsOutput(context)
+    @Volatile private var selectedDocument: OrionDocumentExtraction? = null
+
+    fun setSelectedDocument(extraction: OrionDocumentExtraction?) {
+        selectedDocument = extraction?.takeIf { it.status == DocumentExtractionStatus.EXTRACTED }
+    }
     private val coordinator = OrionSkillExecutionCoordinator(
         registry = registry,
         permission = OrionSkillPermission(::isGranted),
@@ -43,12 +49,12 @@ class AndroidOrionSkillRuntime(
             OrionSkillCapability.MEMORY_SEARCH -> true
             OrionSkillCapability.WEB_SEARCH ->
                 context.checkSelfPermission(android.Manifest.permission.INTERNET) == PackageManager.PERMISSION_GRANTED
-            OrionSkillCapability.DOCUMENT_READ_SELECTED -> false // Requires an explicit SAF selection adapter.
+            OrionSkillCapability.DOCUMENT_READ_SELECTED -> selectedDocument?.status == DocumentExtractionStatus.EXTRACTED
             OrionSkillCapability.REMINDER_CREATE, OrionSkillCapability.REMINDER_CANCEL ->
                 NotificationManagerCompat.from(context).areNotificationsEnabled()
             OrionSkillCapability.MEMORY_SAVE_EXPLICIT -> core.memory.isPersonalMemoryEnabled()
             OrionSkillCapability.MODEL_STATUS, OrionSkillCapability.DEVICE_STATUS -> true
-            OrionSkillCapability.SPEAK_TEXT -> false // TTS action is not yet connected to this typed adapter.
+            OrionSkillCapability.SPEAK_TEXT -> speechOutput.isReady
             OrionSkillCapability.OPEN_APP -> true
         }
     }.getOrDefault(false)
@@ -140,10 +146,19 @@ class AndroidOrionSkillRuntime(
                 context.startActivity(launch)
                 OrionSkillExecution.Success("Application ouverte.")
             }
-            OrionSkillCapability.DOCUMENT_READ_SELECTED ->
-                OrionSkillExecution.Failure("SELECTION_REQUIRED", "La lecture automatisée nécessite encore le raccordement au sélecteur de documents.")
-            OrionSkillCapability.SPEAK_TEXT ->
-                OrionSkillExecution.Failure("TTS_NOT_CONNECTED", "La synthèse vocale n'est pas encore raccordée à ce point d'entrée.")
+            OrionSkillCapability.DOCUMENT_READ_SELECTED -> {
+                val document = selectedDocument?.takeIf { it.status == DocumentExtractionStatus.EXTRACTED }
+                    ?: return OrionSkillExecution.Failure("SELECTION_REQUIRED", "Sélectionne et analyse d'abord un document dans l'écran Documents.")
+                val excerpt = document.chunks.take(4).joinToString("\\n\\n") { it.text }.take(2800)
+                if (excerpt.isBlank()) OrionSkillExecution.Failure("DOCUMENT_EMPTY", "Aucun texte exploitable dans le document sélectionné.")
+                else OrionSkillExecution.Success("Document : ${document.fileName}\\n${excerpt}")
+            }
+            OrionSkillCapability.SPEAK_TEXT -> {
+                val text = args["text"]?.trim()?.takeIf { it.isNotBlank() && it.length <= 2500 }
+                    ?: return OrionSkillExecution.Failure("TEXT_REQUIRED", "Indique un texte de 1 à 2500 caractères à lire.")
+                if (speechOutput.speak(text)) OrionSkillExecution.Success("Lecture vocale lancée.")
+                else OrionSkillExecution.Failure("TTS_UNAVAILABLE", "La synthèse vocale française n'est pas prête sur cet appareil.")
+            }
         }
     }
 
