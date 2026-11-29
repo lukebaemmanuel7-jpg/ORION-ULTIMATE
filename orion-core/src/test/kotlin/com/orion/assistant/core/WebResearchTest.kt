@@ -72,4 +72,16 @@ class WebResearchTest {
         assertTrue(KnowledgeAcquisitionPolicy.maySave(0.9, false, true))
         assertFalse(KnowledgeAcquisitionPolicy.maySave(0.1, true, true))
     }
+
+    @Test fun webFallbackIsSelectiveAndNeverOverridesPrivateOrActionIntents() {
+        val general = ConversationUnderstanding.analyze("Explique la 5G")
+        assertTrue(WebResearchRoutingPolicy.shouldFallback(general, "Je ne sais pas."))
+        val fresh = ConversationUnderstanding.analyze("Quel est le prix actuel du carburant ?")
+        assertTrue(WebResearchRoutingPolicy.shouldFallback(fresh, "Voici une réponse locale."))
+        val personal = ConversationUnderstanding.analyze("Que sais-tu de moi ?")
+        assertFalse(WebResearchRoutingPolicy.shouldFallback(personal, "Je ne sais pas."))
+        val action = ConversationUnderstanding.analyze("Envoie ce message")
+        assertFalse(WebResearchRoutingPolicy.shouldFallback(action, "Je ne sais pas."))
+    }
+
 }
