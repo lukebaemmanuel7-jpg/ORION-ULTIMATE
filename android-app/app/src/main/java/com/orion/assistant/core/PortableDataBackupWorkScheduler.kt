@@ -347,8 +347,31 @@ class PortableDataBackupWorker(
             )
         }
 
+        // A snapshot is not reported as successful until its complete manifest
+        // chain is signed/verified and the protected anti-rollback anchor advances.
+        val snapshotTrusted = if (snapshot?.created == true) runCatching {
+            val root = context.filesDir.toPath()
+            val store = PortableDataSnapshotStore(root)
+            val keys = AndroidPortableDataKeyManager(context)
+            val history = store.listSnapshots()?.sortedBy { it.generation }
+                ?: error("Snapshot history is unavailable.")
+            check(history.isNotEmpty())
+            val signatures = keys.createSnapshotSignatureStore(root)
+            history.forEach { manifest ->
+                if (!signatures.verifySnapshot(manifest.snapshotId)) {
+                    check(keys.signSnapshot(root, manifest.snapshotId)) {
+                        "Snapshot manifest signature could not be created."
+                    }
+                }
+            }
+            check(keys.recordVerifiedSnapshotHistory(
+                root, history.map { it.snapshotId }, history.last().generation
+            )) { "Protected snapshot history anchor could not be advanced." }
+            true
+        }.getOrDefault(false) else false
+
         val completedAt = System.currentTimeMillis()
-        val updated = if (snapshot?.created == true) {
+        val updated = if (snapshot?.created == true && snapshotTrusted) {
             attempted.copy(
                 lastSuccessEpochMillis = completedAt,
                 consecutiveFailures = 0,
@@ -358,12 +381,14 @@ class PortableDataBackupWorker(
         } else {
             attempted.copy(
                 consecutiveFailures = (attempted.consecutiveFailures + 1).coerceAtMost(30),
-                lastResultCode = snapshot?.status?.name ?: "SNAPSHOT_EXCEPTION"
+                lastResultCode = if (snapshot?.created == true && !snapshotTrusted) {
+                    "SNAPSHOT_SIGNATURE_OR_TRUST_ANCHOR_FAILED"
+                } else snapshot?.status?.name ?: "SNAPSHOT_EXCEPTION"
             )
         }
         val statePersisted = PortableDataBackupWorkScheduler.writeState(context, updated)
         if (!statePersisted) return Result.retry()
-        notifyBackupResult(context, snapshot.created, updated.lastResultCode ?: "UNKNOWN")
+        notifyBackupResult(context, snapshot.created && snapshotTrusted, updated.lastResultCode ?: "UNKNOWN")
         if (!manual && schedule.enabled) {
             PortableDataBackupWorkScheduler.enqueueNext(context, schedule, updated, completedAt)
         } else if (manual && automaticSchedule != null) {
