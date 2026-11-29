@@ -1,7 +1,5 @@
 package com.orion.assistant.core
 
-import java.time.Instant
-
 enum class OrionPeerLifecycle { DISCOVERED, PAIRED, OFFLINE, REVOKED }
 
 data class OrionPeerObservation(
@@ -69,6 +67,7 @@ class OrionMultiDeviceEngine(
         }.getOrDefault(false)
 
         val previous = peers[device.deviceId]
+        if (previous?.lifecycle == OrionPeerLifecycle.REVOKED) return previous
         if (previous != null && observation.observedAtEpochSeconds < previous.lastSeenEpochSeconds) return previous
         // A changed key never inherits the old peer's trust.
         val lifecycle = when {
@@ -81,10 +80,26 @@ class OrionMultiDeviceEngine(
             observation.rttMillis).also { peers[device.deviceId] = it }
     }
 
+    /** Called only after the pairing protocol has completed and the user approved the peer. */
+    @Synchronized
+    fun confirmPaired(device: OrionFederatedDevice, explicitlyApproved: Boolean,
+                      nowEpochSeconds: Long): Boolean {
+        if (!explicitlyApproved || !device.isValid() || device.deviceId == localDeviceId ||
+            nowEpochSeconds <= 0L) return false
+        val trusted = runCatching {
+            trustStore.isTrusted(device.deviceId, device.signingKeyId)
+        }.getOrDefault(false)
+        if (!trusted) return false
+        peers[device.deviceId] = OrionPeerSnapshot(
+            device, OrionPeerLifecycle.PAIRED, nowEpochSeconds, null
+        )
+        return true
+    }
+
     @Synchronized
     fun markOffline(deviceId: String, nowEpochSeconds: Long): Boolean {
         val current = peers[deviceId] ?: return false
-        if (nowEpochSeconds < current.lastSeenEpochSeconds) return false
+        if (current.lifecycle == OrionPeerLifecycle.REVOKED || nowEpochSeconds < current.lastSeenEpochSeconds) return false
         peers[deviceId] = current.copy(lifecycle = OrionPeerLifecycle.OFFLINE)
         return true
     }
