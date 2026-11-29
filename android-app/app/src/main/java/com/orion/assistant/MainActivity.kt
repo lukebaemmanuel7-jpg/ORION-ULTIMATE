@@ -522,8 +522,8 @@ private fun HomeScreen(
                 Text(if (voiceListening) "ARRÊTER L'ÉCOUTE VOCALE" else "ACTIVER L'ASSISTANT VOCAL")
             }
             Text(
-                if (voiceListening) "Microphone actif uniquement avec le service visible et sa notification Android."
-                else "Voix désactivée par défaut. Active-la ici; la conversation reste accessible sans microphone.",
+                if (voiceListening) "Écoute visible · « ORION, réveille-toi » · veille automatique après 60 s sans demande."
+                else "Micro désactivé par défaut. Active-le ici après autorisation; la conversation écrite reste disponible.",
                 color = Color.Gray, fontSize = 10.sp
             )
         }
