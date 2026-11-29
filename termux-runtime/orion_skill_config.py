@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from contextlib import contextmanager
 from pathlib import Path
 from threading import RLock
 from typing import Mapping
@@ -242,8 +243,17 @@ class SkillConfigurationStore:
         os.chmod(self.audit_file, 0o600)
         return db
 
+    @contextmanager
+    def _audit_db(self):
+        db = self._connect_audit()
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
+
     def _ensure_audit(self):
-        with self._connect_audit() as db:
+        with self._audit_db() as db:
             db.execute("""CREATE TABLE IF NOT EXISTS events (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 timestamp_ms INTEGER NOT NULL,
@@ -259,7 +269,7 @@ class SkillConfigurationStore:
         if status not in {"completed", "failed", "rejected", "confirmation_required", "cancelled", "expired"}:
             status = "failed"
         names = sorted(k for k in (arguments or {}) if isinstance(k, str) and re.fullmatch(r"[a-z][a-z0-9_]{0,39}", k))
-        with self._lock, self._connect_audit() as db:
+        with self._lock, self._audit_db() as db:
             db.execute(
                 "INSERT INTO events(timestamp_ms,skill_id,capability,risk,status,duration_ms,argument_names) VALUES(?,?,?,?,?,?,?)",
                 (int(time.time() * 1000), skill.skill_id, skill.capability.value, skill.risk.value,
