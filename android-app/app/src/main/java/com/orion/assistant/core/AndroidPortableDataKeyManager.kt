@@ -541,7 +541,7 @@ class AndroidPortableDataKeyManager(context: Context) {
         val prefix = "orion.data.signing.ed25519.v"
         return store.aliases().toList().mapNotNull { alias ->
             alias.removePrefix(prefix).takeIf { alias.startsWith(prefix) }?.toIntOrNull()
-        }.filter { it > 0 }.maxOrNull()
+        }.filter { it in 1..MAX_KEY_VERSION }.maxOrNull()
     }
 
     private fun loadOrCreateSigningKey(version: Int): SigningKeyMaterial {
