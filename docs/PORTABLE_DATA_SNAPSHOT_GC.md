@@ -1,0 +1,63 @@
+# ORION snapshot storage inspection, retention and garbage collection
+
+## Scope
+
+The snapshot subsystem now separates three operations:
+
+1. **Inspection** — `PortableDataSnapshotObjectInspector` performs a bounded read-only inventory of manifests, history, references and content-addressed objects.
+2. **Planning** — `PortableDataSnapshotObjectGcPlanner` proposes only old, unreferenced objects and enforces a deterministic byte budget. `PortableDataSnapshotPinStore.planRetention` separately proposes snapshot retention while honoring durable pins.
+3. **Execution** — `PortableDataSnapshotGcService` can collect only verified orphan object blobs after an explicit preview-token confirmation.
+
+The executor never deletes a snapshot manifest. The current snapshot format has an immutable linear parent chain; deleting an arbitrary manifest would leave later parent references broken. Safe history compaction/rebasing needs its own authenticated format and migration design, so snapshot retention remains a preview-only proposal in this implementation.
+
+## Preview contract
+
+Call `preview(nowEpochMillis, ...)` to receive:
+
+- the exact eligible object SHA-256 identifiers and byte total;
+- object and referenced-object counts;
+- a snapshot-retention proposal from the durable pin store, when that registry and history are valid;
+- an opaque SHA-256 confirmation token.
+
+The scan refuses to propose cleanup if it finds malformed or temporary entries, symlinks, invalid manifest history, missing/corrupt referenced objects, content-address mismatches, conflicting sizes, excessive entry counts, or a hash-verification budget overrun. Both referenced objects and candidate orphans are content-verified. Hash work is bounded (16 GiB by default, configurable up to 64 GiB).
+
+The confirmation token binds the manifest contents, object names/sizes/last-modified timestamps, and the exact time, minimum age, eligible-byte budget and hash budget. Execution rescans under the shared root lock; any change makes the preview stale and requires a new preview.
+
+## Execution and recovery
+
+Execution requires the exact token from a `READY` preview. A wrong token, stale preview, incomplete scan, integrity problem or unsupported atomic move fails closed.
+
+For each approved object:
+
+1. a bounded transaction journal is durably written before any object move;
+2. the object is rechecked and moved using `ATOMIC_MOVE` into `.orion-snapshots/.gc-quarantine/<transaction>/objects/`;
+3. the quarantined bytes are rechecked against the journaled size and SHA-256;
+4. after every move succeeds, a durable `COMMITTED` marker is written;
+5. only committed quarantine payloads are deleted.
+
+Before commit, recovery restores quarantined objects to their original object-store names. After commit, recovery finishes deleting quarantined payloads. Ambiguous journals, conflicting destinations, unexpected bytes, symlinks or missing copies block recovery and preserve artifacts. Journal-less transaction directories are removed only when their payload directory is demonstrably empty; the journal is always written before the first move.
+
+Call `recoverPendingTransactions()` explicitly after an interrupted operation. New previews are blocked while pending quarantine transactions exist. Recovery is idempotent.
+
+## Snapshot retention and pins
+
+- Durable pins are read through `PortableDataSnapshotPinStore.planRetention`.
+- Pinned snapshots are retained by the existing retention planner.
+- The GC service exposes the retention proposal but does not delete manifests or snapshot records.
+- Objects are considered referenced if any manifest in the complete history names their SHA-256, including snapshots that the retention proposal suggests pruning. This intentionally prevents collection until a future history-compaction workflow safely removes or rewrites those references.
+
+## Non-goals and limitations
+
+- JVM NIO filesystem adapter only; no Android Storage Access Framework adapter.
+- No APK build was added or requested.
+- Root locking coordinates cooperating ORION writers; it is advisory and cannot stop a hostile/non-cooperating process with direct write access. Keep the ORION data root private.
+- Directory fsync is best-effort and filesystem/hardware power-loss guarantees vary.
+- Quarantine is a recovery mechanism, not an independent backup against disk failure.
+- Snapshot manifest deletion, history compaction, cross-device GC coordination and physical-device validation remain out of scope.
+- The inspector may create its root-lock coordination file under `.orion-staging/`; it does not alter data/, manifests or object contents during inspection.
+
+## Tests added
+
+`PortableDataSnapshotGcServiceTest` covers read-only preview, mandatory confirmation, successful orphan cleanup, stale preview rejection after a new snapshot references an object, content-address mismatch, hash-budget exhaustion, pin-aware retention preview without manifest deletion, and idempotent empty recovery.
+
+Tests are added but must not be described as passing until the JVM-only Gradle workflow actually executes them.
