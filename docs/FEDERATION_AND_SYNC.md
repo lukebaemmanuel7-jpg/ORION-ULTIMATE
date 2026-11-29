@@ -37,7 +37,7 @@ Permettre à plusieurs installations ORION de coopérer sans serveur central obl
 
 - Pas de transport réseau concret (Wi-Fi Direct, LAN, Bluetooth, QUIC/TLS ou relais).
 - Pas de protocole cryptographique d'accord de clé de session intégré; l'interface de canal exige un transport externe déjà authentifié et chiffré.
-- L'authentification complète des deux directions, le renouvellement de session, la rotation des clés de session et la révocation en temps réel restent à implémenter dans l'adaptateur.
+- Les deux signatures du transcript sont vérifiées dans le protocole. L'accord cryptographique de clé de session, la confirmation de canal dans les deux directions, le renouvellement/rotation des clés de session et la révocation en temps réel restent à implémenter dans le transport.
 - Pas de découverte automatique, pas de serveur central, pas de synchronisation automatique ni de service en arrière-plan.
 - `AndroidOrionPeerTrustStore.kt` raccorde le contrat partagé au `AndroidPortableDataKeyManager` : clés publiques épinglées dans Keystore et liaison appareil/empreinte persistée en préférences privées. Tests d'instrumentation et validation API 33+ restent nécessaires.
 - `termux-runtime/orion_federation.py` ajoute l'équivalent Termux, dont un registre public de confiance écrit atomiquement sous `data/security/trusted-peers.json`; clés privées exclues.
@@ -47,7 +47,7 @@ Permettre à plusieurs installations ORION de coopérer sans serveur central obl
 
 ## Validation
 
-- Tests ajoutés : 8 Kotlin CORE + 8 Python Termux, **NOT RUN**.
+- Tests ajoutés : 8 Kotlin CORE + 1 Android instrumenté + 8 Python Termux, **NOT RUN**.
 - Compilation Kotlin/Gradle : **NOT RUN**.
 - Tests Android instrumentés : **NOT RUN**.
 - Transport réel et tests réseau adversariaux : **NOT TESTED**.
