@@ -1,6 +1,8 @@
 package com.orion.assistant
 
 import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -13,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.orion.assistant.core.*
@@ -54,6 +57,63 @@ fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, back
     var busy by remember { mutableStateOf(false) }
     val textColor = Color(0xFFEAF5FF)
     val muted = Color(0xFF9EB0C2)
+    var archivePassphrase by remember { mutableStateOf("") }
+    var archiveBusy by remember { mutableStateOf(false) }
+    val exportArchiveLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        if (uri != null) {
+            val secret = archivePassphrase.toCharArray()
+            archiveBusy = true
+            scope.launch {
+                val outcome = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val root = context.filesDir.toPath().resolve("data")
+                        val keys = AndroidPortableDataKeyManager(context)
+                        PortableDataSafBundleAccess(context).exportEncryptedToDocument(
+                            root, uri, keys, secret
+                        )
+                    }
+                }
+                secret.fill(0.toChar())
+                archivePassphrase = ""
+                archiveBusy = false
+                message = outcome.fold(
+                    { "Archive chiffrée exportée : ${it.files} fichier(s)." },
+                    { "Export refusé : ${it.message ?: it.javaClass.simpleName}" }
+                )
+            }
+        }
+    }
+    val importArchiveLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val secret = archivePassphrase.toCharArray()
+            archiveBusy = true
+            scope.launch {
+                val outcome = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val keys = AndroidPortableDataKeyManager(context)
+                        val localSigning = keys.getOrCreateSigningKey()
+                        PortableDataSafBundleAccess(context).importEncryptedFromDocument(
+                            uri, keys, localSigning.version, secret
+                        )
+                    }
+                }
+                secret.fill(0.toChar())
+                archivePassphrase = ""
+                archiveBusy = false
+                message = outcome.fold(
+                    { result -> when (result) {
+                        is PortableDataImportResult.Imported -> "Import terminé : ${result.filesPublished} fichier(s)."
+                        is PortableDataImportResult.Rejected -> "Import refusé : ${result.reason}."
+                    } },
+                    { "Import refusé : ${it.message ?: it.javaClass.simpleName}" }
+                )
+            }
+        }
+    }
 
     fun refresh() { saved = scheduler.currentSchedule(); runState = scheduler.currentState() }
     var snapshotRows by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -145,6 +205,35 @@ fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, back
                             singleLine = true, modifier = Modifier.fillMaxWidth())
                     }
                 }
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = panel), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Import / export portable chiffré", color = accent, fontWeight = FontWeight.SemiBold)
+                Text("Le ZIP est signé et protégé par AES-256-GCM. La phrase secrète n'est pas conservée. Pour cet écran, l'import vérifie la signature locale de cet appareil; l'import d'un autre appareil exige d'abord l'épinglage explicite de sa clé publique.",
+                    color = muted, fontSize = 11.sp)
+                OutlinedTextField(
+                    value = archivePassphrase,
+                    onValueChange = { archivePassphrase = it.take(1024) },
+                    label = { Text("Phrase secrète (12 caractères minimum)") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        enabled = !archiveBusy && archivePassphrase.length >= 12,
+                        onClick = { exportArchiveLauncher.launch("ORION-data-encrypted.orionzip") },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Exporter chiffré") }
+                    OutlinedButton(
+                        enabled = !archiveBusy && archivePassphrase.length >= 12,
+                        onClick = { importArchiveLauncher.launch(arrayOf("application/zip", "application/octet-stream")) },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Importer chiffré") }
+                }
+                if (archiveBusy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = accent)
+                if (message.isNotBlank()) Text(message, color = muted, fontSize = 11.sp)
             }
         }
         Card(colors = CardDefaults.cardColors(containerColor = panel), modifier = Modifier.fillMaxWidth()) {
