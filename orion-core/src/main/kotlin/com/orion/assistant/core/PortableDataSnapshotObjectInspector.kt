@@ -13,6 +13,7 @@ enum class PortableDataSnapshotObjectIssueCode {
     INVALID_OBJECT_NAME,
     UNSAFE_OBJECT_ENTRY,
     TEMPORARY_OBJECT_ARTIFACT,
+    TEMPORARY_MANIFEST_ARTIFACT,
     INVALID_MANIFEST,
     MANIFEST_HISTORY_INVALID,
     SCAN_LIMIT_REACHED,
@@ -98,10 +99,16 @@ class PortableDataSnapshotObjectInspector(rootDirectory: Path) {
                 )
 
                 val manifests = mutableListOf<PortableDataVersionManifest>()
+                var invalidManifest = false
                 for (path in manifestPaths) {
                     val name = path.fileName.toString()
-                    if (name.startsWith(".")) continue
+                    if (name.startsWith(".")) {
+                        issues += issue(PortableDataSnapshotObjectIssueCode.TEMPORARY_MANIFEST_ARTIFACT,
+                            ".orion-snapshots/manifests/$name")
+                        continue
+                    }
                     if (!name.matches(Regex("[a-f0-9]{32}\\.manifest")) || !safeFile(path, manifestsRoot)) {
+                        invalidManifest = true
                         issues += issue(PortableDataSnapshotObjectIssueCode.INVALID_MANIFEST,
                             ".orion-snapshots/manifests/$name")
                         continue
@@ -206,7 +213,7 @@ class PortableDataSnapshotObjectInspector(rootDirectory: Path) {
                         actualBytes = runCatching { Files.size(path) }.getOrNull(), sha256 = hash)
                 }
                 val status = when {
-                    !historyValid -> PortableDataSnapshotInspectionStatus.HISTORY_INVALID
+                    !historyValid || invalidManifest -> PortableDataSnapshotInspectionStatus.HISTORY_INVALID
                     issues.any { it.code == PortableDataSnapshotObjectIssueCode.UNSAFE_OBJECT_ENTRY } ->
                         PortableDataSnapshotInspectionStatus.STORE_UNSAFE
                     else -> PortableDataSnapshotInspectionStatus.COMPLETE
