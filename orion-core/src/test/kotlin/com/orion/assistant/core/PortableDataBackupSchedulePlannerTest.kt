@@ -84,6 +84,12 @@ class PortableDataBackupSchedulePlannerTest {
             result.status == PortableDataBackupScheduleStatus.NOT_DUE)
     }
 
+    @Test fun futureDatedRunStateIsRejected() {
+        val futureState = PortableDataBackupRunState(lastAttemptEpochMillis = now + 60_000)
+        assertEquals(PortableDataBackupScheduleStatus.INVALID_STATE,
+            PortableDataBackupSchedulePlanner.decide(schedule(), futureState, now, environment).status)
+    }
+
     @Test fun weeklyDayMustUseIsoRange() {
         assertEquals(PortableDataBackupScheduleStatus.INVALID_SCHEDULE,
             PortableDataBackupSchedulePlanner.decide(schedule(PortableDataBackupCadence.WEEKLY).copy(dayOfWeekIso = 8),
