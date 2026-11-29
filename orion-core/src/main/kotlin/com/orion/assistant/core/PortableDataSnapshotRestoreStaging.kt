@@ -87,6 +87,7 @@ class PortableDataSnapshotRestoreBatch internal constructor(
 class PortableDataSnapshotRestoreStaging(rootDirectory: Path) {
     private val root: Path
     private val stagingRoot: Path
+    private val restoreStagingRoot: Path
     private val snapshotRoot: Path
     private val objectsRoot: Path
     private val manifestsRoot: Path
@@ -95,11 +96,16 @@ class PortableDataSnapshotRestoreStaging(rootDirectory: Path) {
     init {
         Files.createDirectories(rootDirectory)
         root = rootDirectory.toRealPath()
+        // Restore batches have a distinct lifecycle from import transactions.
+        // PortableDataFileSystemStore recovery owns only .orion-staging and must
+        // never mistake an active, not-yet-published restore batch for an orphan.
         stagingRoot = root.resolve(".orion-staging")
+        restoreStagingRoot = root.resolve(".orion-restore-staging")
         snapshotRoot = root.resolve(".orion-snapshots")
         objectsRoot = snapshotRoot.resolve("objects")
         manifestsRoot = snapshotRoot.resolve("manifests")
         requireSafeDirectory(root, stagingRoot)
+        requireSafeDirectory(root, restoreStagingRoot)
         requireSafeDirectory(root, snapshotRoot)
         requireSafeDirectory(snapshotRoot, objectsRoot)
         requireSafeDirectory(snapshotRoot, manifestsRoot)
@@ -164,9 +170,9 @@ class PortableDataSnapshotRestoreStaging(rootDirectory: Path) {
                 }
             }
 
-            val session = Files.createTempDirectory(stagingRoot, "snapshot-restore-${UUID.randomUUID()}-")
+            val session = Files.createTempDirectory(restoreStagingRoot, "snapshot-restore-${UUID.randomUUID()}-")
             try {
-                require(session.toRealPath().parent == stagingRoot.toRealPath()) {
+                require(session.toRealPath().parent == restoreStagingRoot.toRealPath()) {
                     "Snapshot restore staging session escaped its root."
                 }
                 val payloadRoot = session.resolve("payload")
