@@ -55,7 +55,7 @@ object ConversationUnderstanding {
     private val memoryDelete = listOf("oublie ", "supprime de ma memoire", "efface de ma memoire", "supprime tous mes souvenirs", "efface toute ma memoire", "delete all my memories", "forget ", "delete my memory")
     private val webResearch = listOf("cherche sur internet", "recherche sur internet", "cherche sur le web", "recherche sur le web", "search the web", "look up online", "find online")
     private val documentQuery = listOf("dans mes documents", "dans ce document", "dans le pdf", "in my documents", "in this document", "from this file")
-    private val followUps = setOf("et pourquoi", "pourquoi", "et ensuite", "continue", "continue", "developpe", "developpe davantage", "explique davantage", "plus de details", "et ca", "et cela", "what about that", "and why", "continue", "go on", "explain more", "more details", "do that again", "same for this")
+    private val followUps = setOf("et pourquoi", "pourquoi", "et ensuite", "continue", "continue", "developpe", "developpe davantage", "explique davantage", "plus de details", "et ca", "et cela", "developpe ta reponse", "explique ta reponse", "what about that", "and why", "continue", "go on", "explain more", "what did you mean", "more details", "do that again", "same for this")
 
     fun normalize(text: String): String = Normalizer.normalize(text.lowercase(Locale.ROOT), Normalizer.Form.NFD)
         .replace(Regex("\\p{Mn}+"), "")
@@ -72,6 +72,8 @@ object ConversationUnderstanding {
             when (value) {
                 "pourquoi", "et pourquoi", "and why" -> "Explique pourquoi, en tenant compte de la demande précédente : $previousUserText"
                 "continue", "et ensuite", "go on" -> "Continue la réponse précédente sur : $previousUserText"
+                "developpe ta reponse", "explique ta reponse", "what did you mean" ->
+                    "Développe la dernière réponse ORION sur la demande : $previousUserText. Dernière réponse : ${previousAssistantText.orEmpty().take(800)}"
                 else -> "À propos de la demande précédente ($previousUserText) : $raw"
             }
         } else raw
