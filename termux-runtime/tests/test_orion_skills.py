@@ -67,6 +67,32 @@ class SkillExecutionTests(unittest.TestCase):
         self.assertIsNotNone(registry.get("reminder.create"))
         self.assertEqual(10, len(registry._skills))
 
+    def test_phrase_dispatch_refuses_ambiguity_and_routes_unique_match(self):
+        calls = []
+        registry = SkillRegistry([self.definition()])
+        gate = SkillExecutionGate(registry, lambda skill, args: calls.append(skill.skill_id) or "ok",
+                                  lambda _: True)
+        self.assertEqual("completed", gate.dispatch_phrase("État appareil").status)
+        self.assertEqual(["device.status"], calls)
+
+        ambiguous = SkillRegistry([
+            self.definition(),
+            SkillDefinition("model.status", "État modèle", ("état appareil",),
+                            SkillCapability.MODEL_STATUS, SkillRisk.READ_ONLY)
+        ])
+        gate2 = SkillExecutionGate(ambiguous, lambda *_: self.fail("must not execute"),
+                                   lambda _: True)
+        self.assertEqual("ambiguous", gate2.dispatch_phrase("état appareil").status)
+
+    def test_request_id_is_idempotent(self):
+        calls = []
+        gate = SkillExecutionGate(SkillRegistry([self.definition()]),
+            lambda skill, args: calls.append(skill.skill_id) or "ok",
+            lambda _: True)
+        self.assertEqual("completed", gate.request("device.status", request_id="stable-request-01").status)
+        self.assertEqual("rejected", gate.request("device.status", request_id="stable-request-01").status)
+        self.assertEqual(1, len(calls))
+
 
 if __name__ == "__main__":
     unittest.main()
