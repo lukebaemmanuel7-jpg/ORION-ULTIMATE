@@ -49,6 +49,7 @@ fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, back
 
     fun refresh() { saved = scheduler.currentSchedule(); runState = scheduler.currentState() }
     var snapshotRows by remember { mutableStateOf<List<String>>(emptyList()) }
+    var retentionSummary by remember { mutableStateOf("Aperçu de rétention indisponible.") }
     var dataDirectoryExists by remember {
         mutableStateOf(java.nio.file.Files.isDirectory(context.filesDir.toPath().resolve("data")))
     }
@@ -61,6 +62,7 @@ fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, back
                 val dataExists = java.nio.file.Files.isDirectory(root.resolve("data"),
                     java.nio.file.LinkOption.NOFOLLOW_LINKS) &&
                     !java.nio.file.Files.isSymbolicLink(root.resolve("data"))
+                val config = scheduler.currentSchedule()
                 val summaries = if (java.nio.file.Files.isDirectory(root.resolve(".orion-snapshots"))) {
                     runCatching {
                         val store = PortableDataSnapshotStore(root)
@@ -69,12 +71,24 @@ fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, back
                         }.orEmpty()
                     }.getOrDefault(emptyList())
                 } else emptyList()
-                Triple(scheduler.currentSchedule(), scheduler.currentState(), dataExists to summaries)
+                val retention = if (java.nio.file.Files.isDirectory(root.resolve(".orion-snapshots"))) {
+                    runCatching {
+                        val plan = PortableDataSnapshotPinStore(root).planRetention(
+                            maxSnapshots = config?.retentionMaxSnapshots ?: 20,
+                            maxRetainedBytes = config?.retentionMaxBytes ?: PortableDataPathPolicy.MAX_BUNDLE_BYTES,
+                            keepLatest = config?.retentionKeepLatest ?: 5
+                        )
+                        "${plan.status} • ${plan.pruneCandidates.size} candidat(s) • ${AdaptiveResourcePolicy.formatBytes(plan.retainedBytes)} retenus • aucune suppression"
+                    }.getOrElse { "APERÇU BLOQUÉ : ${it.javaClass.simpleName}" }
+                } else "Aucun historique à planifier."
+                listOf(config, scheduler.currentState(), dataExists, summaries, retention)
             }
-            saved = current.first
-            runState = current.second
-            dataDirectoryExists = current.third.first
-            snapshotRows = current.third.second
+            saved = current[0] as PortableDataBackupSchedule?
+            runState = current[1] as PortableDataBackupRunState
+            dataDirectoryExists = current[2] as Boolean
+            @Suppress("UNCHECKED_CAST")
+            snapshotRows = current[3] as List<String>
+            retentionSummary = current[4] as String
         }
     }
 
@@ -213,6 +227,8 @@ fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, back
                 Text("Échecs consécutifs : ${runState.consecutiveFailures}", color = muted, fontSize = 11.sp)
                 Text("Dernier résultat : ${runState.lastResultCode ?: "AUCUN"}", color = muted, fontSize = 11.sp)
                 Text("Snapshot : ${runState.lastSnapshotId ?: "AUCUN"}", color = muted, fontSize = 10.sp)
+                Text("Aperçu de rétention (sans suppression)", color = accent, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                Text(retentionSummary, color = muted, fontSize = 10.sp)
                 Text("Historique récent", color = accent, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                 if (snapshotRows.isEmpty()) Text("Aucun snapshot local détecté.", color = muted, fontSize = 10.sp)
                 else snapshotRows.forEach { row -> Text(row, color = muted, fontSize = 10.sp) }
