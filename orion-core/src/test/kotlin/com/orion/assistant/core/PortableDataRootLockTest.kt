@@ -93,13 +93,19 @@ class PortableDataRootLockTest {
         val executor = Executors.newSingleThreadExecutor()
         val waiting = CountDownLatch(1)
         try {
+            val workerThread = java.util.concurrent.atomic.AtomicReference<Thread>()
             val future = executor.submit {
+                workerThread.set(Thread.currentThread())
                 waiting.countDown()
                 lock.acquire().use { }
             }
             assertTrue(waiting.await(2, TimeUnit.SECONDS))
-            // Give the worker time to block on the held root lease, then interrupt it.
-            Thread.sleep(100)
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+            while (workerThread.get().state != Thread.State.WAITING &&
+                System.nanoTime() < deadline) {
+                Thread.yield()
+            }
+            assertTrue(workerThread.get().state == Thread.State.WAITING)
             assertTrue(future.cancel(true))
             held.close()
             // The interrupted acquisition must not retain the semaphore permit.
