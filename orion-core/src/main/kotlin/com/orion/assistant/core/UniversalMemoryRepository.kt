@@ -93,8 +93,8 @@ class UniversalMemoryCoordinator(
         val normalized = normalize("$category|$subject|$content")
         val fingerprint = sha256(normalized)
         val existing = repository.findByFingerprint(request.domain, fingerprint)
-        if (existing != null && request.nowEpochMillis < existing.createdAtEpochMillis) {
-            return MemoryWriteResult.Rejected("Horodatage antérieur à la création de cette mémoire.")
+        if (existing != null && request.nowEpochMillis < existing.updatedAtEpochMillis) {
+            return MemoryWriteResult.Rejected("Horodatage antérieur à la dernière mise à jour de cette mémoire.")
         }
         val record = MemoryRecord(
             id = existing?.id ?: sha256(request.domain.name + "|" + fingerprint).take(32),
