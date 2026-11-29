@@ -64,15 +64,22 @@ class GgufModelStore(
                         require(copied <= MAX_MODEL_BYTES) {
                             "Modèle trop volumineux : limite de 2 Go dépassée."
                         }
-                        require(dir.usableSpace > MIN_FREE_BYTES) {
+                        require(dir.usableSpace - count.toLong() >= MIN_FREE_BYTES) {
                             "Import interrompu pour préserver au moins 512 Mo d'espace libre."
                         }
                         digest.update(buffer, 0, count)
                         output.write(buffer, 0, count)
                     }
                     output.fd.sync()
-                    val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
-                    prefs.edit().putString("pending_sha256", sha256).apply()
+                    if (info.size != null) {
+                        require(copied == info.size) {
+                            "Import incomplet : taille reçue (${copied} octets) différente de la taille annoncée (${info.size} octets)."
+                        }
+                    }
+                    val sha256 = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+                    check(prefs.edit().putString("pending_sha256", sha256).commit()) {
+                        "Impossible d'enregistrer l'empreinte temporaire du modèle."
+                    }
                 }
             }
             require(dir.usableSpace >= MIN_FREE_BYTES) {
@@ -116,7 +123,13 @@ class GgufModelStore(
                 temp.delete()
             }
             val sha256 = prefs.getString("pending_sha256", null) ?: throw IllegalStateException("SHA-256 absent.")
-            prefs.edit().putString("active_path", target.absolutePath).putString("active_sha256", sha256).remove("pending_sha256").apply()
+            check(
+                prefs.edit()
+                    .putString("active_path", target.absolutePath)
+                    .putString("active_sha256", sha256)
+                    .remove("pending_sha256")
+                    .commit()
+            ) { "Le modèle a été copié, mais sa référence sécurisée n'a pas pu être enregistrée." }
             return target
         } catch (error: Exception) {
             temp.delete()
