@@ -1151,6 +1151,7 @@ private fun TasksScreen(context:Context, theme:OrionTheme, reminders:List<Triple
     var error by remember { mutableStateOf("") }
     var routineInterval by remember { mutableStateOf("60") }
     var routines by remember { mutableStateOf(runCatching { OrionAutomationScheduler(context).all() }.getOrDefault(emptyList())) }
+    var routineHistory by remember { mutableStateOf("") }
     fun refreshRoutines() {
         runCatching { OrionAutomationScheduler(context).all() }
             .onSuccess { routines = it }
@@ -1221,6 +1222,13 @@ private fun TasksScreen(context:Context, theme:OrionTheme, reminders:List<Triple
             }
         }
         item { Text("Limites Android : WorkManager respecte les fenêtres d'exécution du système et peut différer une vérification si la batterie est faible ou si Android impose des restrictions.", color=Color.Gray, fontSize=10.sp) }
+
+        item { HorizontalDivider(color=theme.accent.copy(alpha=.3f)); Text("HISTORIQUE DES ROUTINES", color=theme.accent, fontWeight=FontWeight.Bold) }
+        item { OutlinedButton(onClick={
+            routineHistory = runCatching { OrionAutomationScheduler(context).exportHistoryJsonl(500) }
+                .getOrElse { "Historique indisponible : ${it.message}" }
+        }, modifier=Modifier.fillMaxWidth()) { Text("EXPORTER LES 500 DERNIÈRES EXÉCUTIONS") } }
+        if (routineHistory.isNotBlank()) item { SelectionContainer { Text(routineHistory, color=Color.LightGray, fontSize=10.sp) } }
     }
 }
 
