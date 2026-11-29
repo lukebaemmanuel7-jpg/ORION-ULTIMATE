@@ -5,6 +5,7 @@ import java.nio.file.Files
 import java.security.MessageDigest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
@@ -240,6 +241,26 @@ class PortableDataFileSystemStoreTest {
 
         assertEquals(listOf(1), read(root, "data/memory/retry.txt").toList())
         assertTrue(!Files.exists(session))
+    }
+
+
+    @Test fun startupRecoveryFailsClosedWhenBackupFingerprintDoesNotMatch() {
+        val root = root()
+        val session = root.resolve(".orion-staging").resolve("${"4".repeat(32)}-tampered")
+        Files.createDirectories(session.resolve("payload/memory"))
+        Files.createDirectories(session.resolve("backup/memory"))
+        Files.createDirectories(root.resolve("data/memory"))
+        Files.write(root.resolve("data/memory/profile.txt"), byteArrayOf(8))
+        Files.write(session.resolve("backup/memory/profile.txt"), byteArrayOf(7))
+        Files.write(session.resolve("transaction.journal"), PortableDataTransactionJournalCodec.encode(listOf(
+            PortableDataTransactionEntry("data/memory/profile.txt", true, 1L, hash(byteArrayOf(1)))
+        ))!!)
+
+        assertFailsWith<IllegalArgumentException> {
+            PortableDataFileSystemStore(root)
+        }
+        assertTrue(Files.exists(session))
+        assertEquals(listOf(8), read(root, "data/memory/profile.txt").toList())
     }
 
 }
