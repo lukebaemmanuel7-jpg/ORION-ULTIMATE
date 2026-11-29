@@ -92,14 +92,17 @@ class OrionMemoryService:
         """Store one selected document chunk with a verifiable content fingerprint."""
         if not explicitly_selected:
             return False
-        name = re.sub(r"[^\\w. -]", "_", Path(str(file_name)).name)[:120].strip()
+        name = re.sub(r"[^\w. -]", "_", Path(str(file_name).replace(chr(92), "/")).name)[:120].strip()
         text = str(getattr(chunk, "text", "")).strip()
         fingerprint = str(getattr(chunk, "fingerprint", ""))
         chunk_id = str(getattr(chunk, "id", ""))
+        chunk_index = getattr(chunk, "index", None)
         if (not name or not text or len(text) > 8_000 or
+                not isinstance(chunk_index, int) or isinstance(chunk_index, bool) or chunk_index < 0 or
                 not re.fullmatch(r"[a-f0-9]{64}", fingerprint) or
                 not hmac.compare_digest(hashlib.sha256(text.encode("utf-8")).hexdigest(), fingerprint) or
-                chunk_id != fingerprint[:32] or language not in {"fr", "en", "mixed", "unknown"}):
+                chunk_id != hashlib.sha256(f"{chunk_index}:{fingerprint}".encode("utf-8")).hexdigest()[:32] or
+                language not in {"fr", "en", "mixed", "unknown"}):
             return False
         record = make_record(
             "DOCUMENT", "document_chunk", f"{name} — extrait {int(getattr(chunk, 'index', 0)) + 1}",
