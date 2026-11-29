@@ -27,6 +27,16 @@ data class OrionSkillDefinition(
         require(description.length <= 400)
         require(triggers.isNotEmpty() && triggers.size <= 24)
         require(triggers.all { VoiceActivationPolicy.normalize(it).isNotBlank() && it.length <= 100 })
+        val minimumRisk = when (capability) {
+            OrionSkillCapability.REMINDER_CREATE,
+            OrionSkillCapability.REMINDER_CANCEL,
+            OrionSkillCapability.MEMORY_SAVE_EXPLICIT,
+            OrionSkillCapability.OPEN_APP -> OrionSkillRisk.LOCAL_CHANGE
+            else -> OrionSkillRisk.READ_ONLY
+        }
+        require(risk.ordinal >= minimumRisk.ordinal) {
+            "Skill risk cannot be lower than the capability's minimum risk."
+        }
     }
 }
 
