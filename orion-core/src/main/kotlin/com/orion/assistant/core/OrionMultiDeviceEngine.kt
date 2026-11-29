@@ -120,19 +120,15 @@ class OrionMultiDeviceEngine(
     fun planDelegation(
         localProfile: RuntimeCapabilityProfile,
         model: ModelRuntimeCandidate,
+        remoteProfiles: Map<String, RuntimeCapabilityProfile>,
         nowEpochSeconds: Long
     ): OrionExecutionPlan {
-        val candidates = peers.values.mapNotNull { snapshot ->
-            val current = peer(snapshot.device.deviceId, nowEpochSeconds) ?: return@mapNotNull null
+        val candidates = remoteProfiles.entries.mapNotNull { (deviceId, profile) ->
+            val current = peer(deviceId, nowEpochSeconds) ?: return@mapNotNull null
             if (current.lifecycle != OrionPeerLifecycle.PAIRED) return@mapNotNull null
-            val profile = current.device.let { snapshotProfile ->
-                // Profiles are supplied by the caller's trusted telemetry adapter, not discovery.
-                null
-            }
-            null
+            OrionNodeCandidate(deviceId, profile, reachable = true, paired = true)
         }
-        // Discovery records contain no resource telemetry. Without separately verified profiles,
-        // remote execution is unavailable; the local planner remains authoritative.
+        // NodeFederationPlanner returns REMOTE_PENDING_APPROVAL; it never executes remotely.
         return NodeFederationPlanner.plan(localProfile, model, candidates)
     }
 
