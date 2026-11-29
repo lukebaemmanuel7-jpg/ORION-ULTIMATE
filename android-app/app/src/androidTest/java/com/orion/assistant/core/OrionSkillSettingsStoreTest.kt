@@ -1,0 +1,81 @@
+package com.orion.assistant.core
+
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+@RunWith(AndroidJUnit4::class)
+class OrionSkillSettingsStoreTest {
+    private fun store(): Pair<OrionSkillSettingsStore, File> {
+        val base = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(base.cacheDir, "orion-skill-settings-test-${System.nanoTime()}")
+        check(root.mkdirs())
+        val wrapper = object : ContextWrapper(base) {
+            override fun getApplicationContext(): Context = this
+            override fun getFilesDir(): File = root
+        }
+        return OrionSkillSettingsStore(wrapper) to root
+    }
+
+    @Test fun skillGrantsAndCustomTriggersPersist() {
+        val (store, root) = store()
+        try {
+            assertFalse(store.isGranted("memory.search"))
+            store.grant("memory.search")
+            store.setEnabled("web.search", false)
+            store.setTriggers("memory.search", listOf("retrouve mes notes"))
+            val restored = OrionSkillSettingsStore(object : ContextWrapper(
+                InstrumentationRegistry.getInstrumentation().targetContext
+            ) {
+                override fun getApplicationContext(): Context = this
+                override fun getFilesDir(): File = root
+            })
+            assertTrue(restored.isGranted("memory.search"))
+            assertNull(restored.buildRegistry().get("web.search"))
+            assertEquals(setOf("retrouve mes notes"), restored.buildRegistry().get("memory.search")!!.triggers)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test fun signedConfigurationRoundTripsAndRejectsTampering() {
+        val (source, sourceRoot) = store()
+        val (destination, destinationRoot) = store()
+        try {
+            source.grant("memory.search")
+            source.setEnabled("web.search", false)
+            val bundle = source.exportSigned("phrase secrète suffisamment longue".toCharArray())
+            destination.importSigned(bundle, "phrase secrète suffisamment longue".toCharArray())
+            assertTrue(destination.isGranted("memory.search"))
+            assertNull(destination.buildRegistry().get("web.search"))
+            val envelope = org.json.JSONObject(bundle)
+            val signature = envelope.getString("signature")
+            envelope.put("signature", (if (signature[0] == 'A') "B" else "A") + signature.substring(1))
+            assertThrows(IllegalArgumentException::class.java) {
+                destination.importSigned(envelope.toString(), "phrase secrète suffisamment longue".toCharArray())
+            }
+        } finally {
+            sourceRoot.deleteRecursively()
+            destinationRoot.deleteRecursively()
+        }
+    }
+
+    @Test fun auditContainsArgumentNamesButNeverArgumentValues() {
+        val (store, root) = store()
+        try {
+            val skill = OrionBuiltinSkills.definitions().first { it.id == "memory.search" }
+            store.record(skill, "completed", 5L, setOf("query"))
+            val exported = store.exportHistoryJsonl()
+            assertTrue(exported.contains("query"))
+            assertFalse(exported.contains("secret content"))
+            assertEquals(1, store.history().size)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+}
