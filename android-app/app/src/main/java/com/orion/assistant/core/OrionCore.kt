@@ -22,6 +22,8 @@ class OrionCore private constructor(context: Context) {
     }
 
     private val appContext = context.applicationContext
+    /** Shared access point for platform engines 23–33; adapters remain explicit and opt-in. */
+    val platformEngines = OrionPlatformEngineHub()
     val memory = NativeOrionEngine(appContext)
     private val skillRuntime: AndroidOrionSkillRuntime by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         AndroidOrionSkillRuntime(appContext, this)
@@ -149,6 +151,9 @@ class OrionCore private constructor(context: Context) {
     val modelLibrary = LocalModelLibrary(appContext)
     val documents = DocumentStore(appContext)
     private val capabilityProvider = AndroidCapabilityProfileProvider(appContext)
+
+    /** Creates a fresh resource budget from current device telemetry; never caches stale RAM/thermal data. */
+    fun createResourceManager(): OrionResourceManager = platformEngines.resourceManager(capabilityProvider.collect())
     private val responseLock = ReentrantLock()
     private val conversationSession = ConversationSession(maxTurns = 12, maxCharsPerTurn = 2_000)
     private val pendingMemoryDeletion = PendingMemoryDeletion()
