@@ -45,6 +45,8 @@ class SkillDefinition:
     enabled: bool = True
 
     def __post_init__(self) -> None:
+        if not isinstance(self.capability, SkillCapability) or not isinstance(self.risk, SkillRisk):
+            raise ValueError("Invalid skill capability or risk")
         if not re.fullmatch(r"[a-z][a-z0-9_.-]{1,63}", self.skill_id):
             raise ValueError("Invalid skill id")
         if not self.name.strip() or len(self.name) > 80:
