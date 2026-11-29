@@ -109,7 +109,7 @@ fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, back
                     runCatching {
                         val keys = AndroidPortableDataKeyManager(context)
                         val saf = PortableDataSafBundleAccess(context)
-                        val peerId = peerFingerprint.trim()
+                        val peerId = peerFingerprint.trim().lowercase(Locale.ROOT)
                         if (peerId.isNotEmpty()) {
                             saf.importEncryptedFromDocument(uri, keys, peerId, secret)
                         } else {
