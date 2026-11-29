@@ -146,7 +146,7 @@ class PortableDataFileSystemStoreTest {
         Files.createDirectories(root.resolve("data/memory"))
         Files.write(root.resolve("data/memory/new.txt"), byteArrayOf(3, 4))
         val journal = PortableDataTransactionJournalCodec.encode(listOf(
-            PortableDataTransactionEntry("data/memory/new.txt", false)
+            PortableDataTransactionEntry("data/memory/new.txt", false, newSize = 2L, newSha256 = hash(byteArrayOf(3, 4)))
         ))!!
         Files.write(session.resolve("transaction.journal"), journal)
 
@@ -166,7 +166,7 @@ class PortableDataFileSystemStoreTest {
         Files.write(root.resolve("data/memory/profile.txt"), byteArrayOf(8, 8))
         Files.write(session.resolve("backup/memory/profile.txt"), byteArrayOf(1, 2))
         val journal = PortableDataTransactionJournalCodec.encode(listOf(
-            PortableDataTransactionEntry("data/memory/profile.txt", true, 2L, hash(byteArrayOf(1, 2)))
+            PortableDataTransactionEntry("data/memory/profile.txt", true, 2L, hash(byteArrayOf(1, 2)), 2L, hash(byteArrayOf(8, 8)))
         ))!!
         Files.write(session.resolve("transaction.journal"), journal)
 
@@ -185,7 +185,7 @@ class PortableDataFileSystemStoreTest {
         Files.createDirectories(root.resolve("data/memory"))
         Files.write(root.resolve("data/memory/profile.txt"), byteArrayOf(5, 6))
         val journal = PortableDataTransactionJournalCodec.encode(listOf(
-            PortableDataTransactionEntry("data/memory/profile.txt", false)
+            PortableDataTransactionEntry("data/memory/profile.txt", false, newSize = 2L, newSha256 = hash(byteArrayOf(5, 6)))
         ))!!
         Files.write(session.resolve("transaction.journal"), journal)
         Files.createFile(session.resolve("COMMITTED"))
@@ -233,7 +233,7 @@ class PortableDataFileSystemStoreTest {
         Files.write(root.resolve("data/memory/retry.txt"), byteArrayOf(9))
         Files.write(session.resolve("backup/memory/retry.txt"), byteArrayOf(1))
         Files.write(session.resolve("transaction.journal"), PortableDataTransactionJournalCodec.encode(listOf(
-            PortableDataTransactionEntry("data/memory/retry.txt", true, 1L, hash(byteArrayOf(1)))
+            PortableDataTransactionEntry("data/memory/retry.txt", true, 1L, hash(byteArrayOf(1)), 1L, hash(byteArrayOf(9)))
         ))!!)
         Files.writeString(session.resolve("rollback.failed"), "retry on startup")
 
@@ -253,7 +253,7 @@ class PortableDataFileSystemStoreTest {
         Files.write(root.resolve("data/memory/profile.txt"), byteArrayOf(8))
         Files.write(session.resolve("backup/memory/profile.txt"), byteArrayOf(7))
         Files.write(session.resolve("transaction.journal"), PortableDataTransactionJournalCodec.encode(listOf(
-            PortableDataTransactionEntry("data/memory/profile.txt", true, 1L, hash(byteArrayOf(1)))
+            PortableDataTransactionEntry("data/memory/profile.txt", true, 1L, hash(byteArrayOf(1)), 1L, hash(byteArrayOf(8)))
         ))!!)
 
         assertFailsWith<IllegalArgumentException> {
@@ -274,7 +274,7 @@ class PortableDataFileSystemStoreTest {
         Files.write(root.resolve("data/memory/profile.txt"), original)
         Files.write(session.resolve("payload/memory/profile.txt"), byteArrayOf(9))
         Files.write(session.resolve("transaction.journal"), PortableDataTransactionJournalCodec.encode(listOf(
-            PortableDataTransactionEntry("data/memory/profile.txt", true, original.size.toLong(), hash(original))
+            PortableDataTransactionEntry("data/memory/profile.txt", true, original.size.toLong(), hash(original), 1L, hash(byteArrayOf(9)))
         ))!!)
 
         PortableDataFileSystemStore(root)
