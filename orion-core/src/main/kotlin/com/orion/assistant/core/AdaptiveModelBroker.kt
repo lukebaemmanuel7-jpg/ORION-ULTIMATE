@@ -6,7 +6,8 @@ data class ModelRuntimeCandidate(
     val fileBytes: Long,
     val contextTokens: Int,
     val qualityRank: Int = 0,
-    val supportedPlatforms: Set<String> = setOf("ANDROID", "WINDOWS", "LINUX")
+    val supportedPlatforms: Set<String> = setOf("ANDROID", "WINDOWS", "LINUX"),
+    val supportedArchitectures: Set<String> = setOf("ANY")
 )
 
 data class ModelBrokerDecision(
@@ -20,8 +21,16 @@ object AdaptiveModelBroker {
     fun choose(profile: RuntimeCapabilityProfile, candidates: List<ModelRuntimeCandidate>): ModelBrokerDecision {
         if (candidates.isEmpty()) return ModelBrokerDecision(null, null, "Aucun modèle candidat n'est enregistré.")
         val platform = profile.platform.uppercase()
-        val compatible = candidates.filter {
-            it.supportedPlatforms.any { supported -> supported.uppercase() == "ANY" || supported.uppercase() == platform }
+        val architecture = normalizeArchitecture(profile.cpuArchitecture)
+        val compatible = candidates.filter { candidate ->
+            val platformMatch = candidate.supportedPlatforms.any { supported ->
+                supported.equals("ANY", ignoreCase = true) || supported.equals(platform, ignoreCase = true)
+            }
+            val architectureMatch = candidate.supportedArchitectures.any { supported ->
+                supported.equals("ANY", ignoreCase = true) ||
+                    normalizeArchitecture(supported) == architecture && architecture.isNotBlank()
+            }
+            platformMatch && architectureMatch
         }
         if (compatible.isEmpty()) return ModelBrokerDecision(null, null, "Aucun modèle n'est compatible avec cette plateforme.")
         val assessed = compatible.map { candidate ->
@@ -36,5 +45,13 @@ object AdaptiveModelBroker {
         } else {
             ModelBrokerDecision(best.first, best.second, "Modèle sélectionné selon la compatibilité et le budget de ressources.")
         }
+    }
+
+    private fun normalizeArchitecture(value: String): String = when (value.trim().lowercase()) {
+        "aarch64", "arm64-v8a", "arm64" -> "arm64"
+        "arm", "armv7", "armeabi-v7a" -> "arm32"
+        "x86_64", "amd64", "x64" -> "x86_64"
+        "x86", "i386", "i686" -> "x86"
+        else -> value.trim().lowercase()
     }
 }
