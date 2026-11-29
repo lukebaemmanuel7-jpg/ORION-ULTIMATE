@@ -20,6 +20,7 @@ Statut : fournisseur Android ajouté et relié au flux SAF; validation instrumen
 - Génération via Android Keystore, paire vérifiée par auto-test de signature.
 - Clé privée non exportable; clé publique récupérable pour l'échange et l'épinglage.
 - Rotation crée une nouvelle identité puis bascule le pointeur actif seulement après génération et auto-test.
+- La version active est recoupée avec les alias réellement présents dans Android Keystore; une valeur SharedPreferences restaurée à un ancien état ne suffit pas à sélectionner une identité plus ancienne.
 - Les anciennes identités sont conservées jusqu'à révocation explicite afin de vérifier les archives précédentes.
 - La révocation supprime l'alias privé; la clé publique de confiance doit être gérée séparément par le mécanisme de confiance du destinataire.
 
