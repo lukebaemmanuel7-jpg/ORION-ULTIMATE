@@ -103,7 +103,7 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
     val webSearchClient = remember { WebSearchClient() }
     var reminders by remember { mutableStateOf(ReminderScheduler(context).pending()) }
     var visibleModules by remember {
-        mutableStateOf(prefs.getStringSet("visible_modules", Page.entries.map { it.name }.toSet())?.toSet() ?: emptySet())
+        mutableStateOf(prefs.getStringSet("visible_modules", Page.entries.map { it.name }.toSet())?.toSet()?.plus(Page.BACKUPS.name) ?: Page.entries.map { it.name }.toSet())
     }
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
