@@ -70,11 +70,18 @@ object ModelManifestCodec {
                 output.fd.sync()
             }
             require(temporary.length() in 1L..MAX_MANIFEST_BYTES)
-            java.nio.file.Files.move(
-                temporary.toPath(), target.toPath(),
-                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                java.nio.file.StandardCopyOption.ATOMIC_MOVE
-            )
+            try {
+                java.nio.file.Files.move(
+                    temporary.toPath(), target.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE
+                )
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                java.nio.file.Files.move(
+                    temporary.toPath(), target.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                )
+            }
             val decoded = decode(model)
             require(decoded != null && decoded.sha256 == checksum)
             decoded
