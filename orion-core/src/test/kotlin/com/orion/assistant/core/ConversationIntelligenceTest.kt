@@ -106,4 +106,29 @@ class ConversationIntelligenceTest {
         assertEquals(ConversationIntent.MEMORY_WRITE, ConversationUnderstanding.analyze("Souviens-toi que je préfère le français").intent)
         assertEquals(ConversationIntent.WEB_RESEARCH, ConversationUnderstanding.analyze("Recherche sur le web la 5G").intent)
     }
+
+    @Test fun shortEnglishWhyIsResolvedAsFollowUpBeforeReasoning() {
+        val result = ConversationUnderstanding.analyze("Why?", "Explain photosynthesis", "Photosynthesis converts light energy.")
+        assertEquals(ConversationIntent.FOLLOW_UP, result.intent)
+        assertTrue(result.resolvedText.contains("Explain photosynthesis"))
+        assertTrue(result.resolvedText.contains("Photosynthesis converts light energy"))
+    }
+
+    @Test fun ordinaryMemoryVocabularyDoesNotExposePersonalMemory() {
+        assertEquals(ConversationIntent.GENERAL, ConversationUnderstanding.analyze("Comment organiser ma mémoire de travail ?").intent)
+        assertEquals(ConversationIntent.MEMORY_RECALL, ConversationUnderstanding.analyze("Montre mes souvenirs").intent)
+        assertEquals(ConversationIntent.MEMORY_DELETE, ConversationUnderstanding.analyze("Oublie mon ancienne préférence").intent)
+        assertEquals(ConversationIntent.GENERAL, ConversationUnderstanding.analyze("Oublie de me prévenir demain").intent)
+    }
+
+    @Test fun translationWithoutTextAsksForMissingInput() {
+        val result = ConversationUnderstanding.analyze("Traduis")
+        assertTrue(result.requiresClarification)
+        assertEquals("Quel texte souhaites-tu traduire ?", result.clarificationQuestion)
+    }
+
+    @Test fun languageDetectionUsesWholeWords() {
+        assertEquals(ConversationLanguage.ENGLISH, ConversationUnderstanding.analyze("The other system works").language)
+        assertEquals(ConversationLanguage.FRENCH, ConversationUnderstanding.analyze("La question est simple").language)
+    }
 }
