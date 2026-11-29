@@ -194,6 +194,12 @@ class OrionTermuxSkillsRuntime:
             if skill_id:
                 self._audit(skill_id, "cancelled")
 
+    def automation_history(self, limit: int = 100):
+        return self.automation.history(limit)
+
+    def export_automation_history(self, limit: int = 500) -> str:
+        return self.automation.export_history_jsonl(limit)
+
     def run_due_automations(self, now_ms: int | None = None) -> tuple[AutomationRun, ...]:
         return self.automation.run_due(
             registry=self.registry,
