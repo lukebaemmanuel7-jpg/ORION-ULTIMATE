@@ -22,6 +22,7 @@ class AndroidOrionSkillRuntime(
     }
     @Volatile private var coordinator = createCoordinator()
     @Volatile private var pendingConfirmationSkill: String? = null
+    @Volatile private var pendingConfirmationSkill: String? = null
 
     private fun createCoordinator() = OrionSkillExecutionCoordinator(
         registry = registry,
@@ -98,6 +99,19 @@ class AndroidOrionSkillRuntime(
         OrionSkillArgumentProgress.Cancelled -> "Demande de compétence annulée. Aucune action n'a été exécutée."
         OrionSkillArgumentProgress.Expired -> "La collecte des paramètres a expiré. Relance la demande."
         is OrionSkillArgumentProgress.Rejected -> "Demande de compétence refusée : ${progress.reason}."
+    }
+
+    private fun dispatch(skillId: String, arguments: Map<String, String>): String {
+        val result = coordinator.request(OrionSkillInvocation(skillId, arguments))
+        pendingConfirmationSkill = if (result is OrionSkillRequestResult.NeedsConfirmation) skillId else null
+        if (result is OrionSkillRequestResult.NeedsConfirmation || result is OrionSkillRequestResult.Rejected) {
+            registry.all().firstOrNull { it.id == skillId }?.let { skill ->
+                runCatching { settings.record(skill,
+                    if (result is OrionSkillRequestResult.NeedsConfirmation) "confirmation_required" else "rejected",
+                    0L, arguments.keys) }
+            }
+        }
+        return render(result)
     }
 
     private fun dispatch(skillId: String, arguments: Map<String, String>): String {
