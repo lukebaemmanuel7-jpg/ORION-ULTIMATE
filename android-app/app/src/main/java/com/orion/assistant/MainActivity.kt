@@ -1237,6 +1237,7 @@ private fun SkillsScreen(
 ) {
     var memoryQuery by remember { mutableStateOf("") }
     var webQuery by remember { mutableStateOf("") }
+    var speechText by remember { mutableStateOf("") }
     var memorySubject by remember { mutableStateOf("") }
     var memoryContent by remember { mutableStateOf("") }
     var reminderTitle by remember { mutableStateOf("") }
@@ -1276,8 +1277,8 @@ private fun SkillsScreen(
         item { Text(selectedDocument?.let { "Document prêt : ${it.fileName} (${it.chunks.size} extrait(s))" } ?: "Aucun document analysé. Utilise d'abord l'écran Documents.", color=Color.LightGray, fontSize=11.sp) }
         item { OutlinedButton(onClick={invoke("document.read_selected", emptyMap())}, enabled=!busy && selectedDocument?.status == DocumentExtractionStatus.EXTRACTED, modifier=Modifier.fillMaxWidth()) { Text("LIRE LE DOCUMENT SÉLECTIONNÉ") } }
         item { HorizontalDivider(color=theme.accent.copy(alpha=.3f)); Text("SYNTHÈSE VOCALE", color=theme.accent, fontWeight=FontWeight.Bold) }
-        item { OutlinedTextField(webQuery, {webQuery=it}, Modifier.fillMaxWidth(), label={Text("Texte à lire (2500 caractères max)")}, minLines=2) }
-        item { OutlinedButton(onClick={invoke("voice.speak", mapOf("text" to webQuery))}, enabled=!busy && webQuery.isNotBlank() && webQuery.length<=2500, modifier=Modifier.fillMaxWidth()) { Text("LIRE À VOIX HAUTE") } }
+        item { OutlinedTextField(speechText, {speechText=it}, Modifier.fillMaxWidth(), label={Text("Texte à lire (2500 caractères max)")}, minLines=2) }
+        item { OutlinedButton(onClick={invoke("voice.speak", mapOf("text" to speechText))}, enabled=!busy && speechText.isNotBlank() && speechText.length<=2500, modifier=Modifier.fillMaxWidth()) { Text("LIRE À VOIX HAUTE") } }
         item { HorizontalDivider(color=theme.accent.copy(alpha=.3f)); Text("RECHERCHE WEB", color=theme.accent, fontWeight=FontWeight.Bold) }
         item { OutlinedTextField(webQuery, {webQuery=it}, Modifier.fillMaxWidth(), label={Text("Sujet de recherche")}) }
         item { Button(onClick={invoke("web.search", mapOf("query" to webQuery))}, enabled=!busy && webQuery.length>=2, modifier=Modifier.fillMaxWidth()) { Text("RECHERCHER SUR LE WEB") } }
