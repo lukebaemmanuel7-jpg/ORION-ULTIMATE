@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 import hashlib
+import hmac
 import math
 import unicodedata
 import time
@@ -48,14 +49,14 @@ class OrionMemoryService:
 
     def remember_web_research(self, result, *, explicitly_selected: bool) -> bool:
         """Save a provenance-bound result only after selection or explicit auto-save opt-in."""
-        from orion_web_research import canonicalize_url, may_save_knowledge
+        from orion_web_research import _clean, canonicalize_url, may_save_knowledge
 
         relevance = getattr(result, "relevance", 0.0)
         if not may_save_knowledge(relevance, explicitly_selected, self.knowledge_auto_save_enabled):
             return False
         canonical = canonicalize_url(getattr(result, "canonical_url", ""))
-        title = str(getattr(result, "title", "")).strip()[:300]
-        snippet = str(getattr(result, "snippet", "")).strip()[:1200]
+        title = _clean(getattr(result, "title", ""), 240)
+        snippet = _clean(getattr(result, "snippet", ""), 1200)
         provider = str(getattr(result, "provider_id", "")).strip()[:48]
         fingerprint = str(getattr(result, "fingerprint", ""))
         collected_at = getattr(result, "collected_at", None)
@@ -64,16 +65,16 @@ class OrionMemoryService:
                 not isinstance(collected_at, (int, float)) or
                 not math.isfinite(collected_at) or collected_at < 0):
             return False
-        expected = hashlib.sha256((title.casefold() + "\\n" + snippet.casefold()).encode("utf-8")).hexdigest()
-        if not __import__("hmac").compare_digest(expected, fingerprint):
+        expected = hashlib.sha256((title.casefold() + "\n" + snippet.casefold()).encode("utf-8")).hexdigest()
+        if not hmac.compare_digest(expected, fingerprint):
             return False
         published = str(getattr(result, "published_at", "") or "").strip()[:100]
         content = (
-            snippet + "\\n\\nSource : " + canonical +
-            "\\nFournisseur : " + provider +
-            "\\nEmpreinte : " + fingerprint +
-            "\\nCollecté (epoch) : " + str(int(collected_at)) +
-            ("\\nPublié le : " + published if published else "")
+            snippet + "\n\nSource : " + canonical +
+            "\nFournisseur : " + provider +
+            "\nEmpreinte : " + fingerprint +
+            "\nCollecté (epoch) : " + str(int(collected_at)) +
+            ("\nPublié le : " + published if published else "")
         )[:10_000]
         record = make_record(
             "KNOWLEDGE", "web_research", title, content,
