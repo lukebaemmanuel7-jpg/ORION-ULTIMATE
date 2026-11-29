@@ -222,7 +222,7 @@ object WebResearchRoutingPolicy {
         ConversationIntent.CODING, ConversationIntent.ACTION_REQUEST, ConversationIntent.STATUS
     )
     private val freshnessTerms = setOf(
-        "actuel", "actuellement", "aujourd hui", "dernier", "derniere", "recent",
+        "actuel", "actuellement", "aujourd", "dernier", "derniere", "recent",
         "recemment", "prix", "meteo", "actualite", "actualites", "today", "current",
         "latest", "recent", "news", "price", "weather"
     )
@@ -235,7 +235,10 @@ object WebResearchRoutingPolicy {
     )
 
     fun shouldFallback(analysis: ConversationAnalysis, localAnswer: String): Boolean {
-        if (analysis.intent == ConversationIntent.WEB_RESEARCH || analysis.intent in excluded) return false
+        if (analysis.intent == ConversationIntent.WEB_RESEARCH || analysis.intent in excluded ||
+            analysis.risk == ConversationRisk.SENSITIVE ||
+            analysis.risk == ConversationRisk.EXTERNAL_SIDE_EFFECT ||
+            analysis.risk == ConversationRisk.DESTRUCTIVE) return false
         val queryTerms = analysis.normalizedText.split(' ').toSet()
         if (queryTerms.any { it in freshnessTerms }) return true
         val answer = ConversationUnderstanding.normalize(localAnswer)
