@@ -34,6 +34,15 @@ class OrionCore private constructor(context: Context) {
     fun resolveSkillConfirmation(phrase: String): String = skillRuntime.confirm(phrase)
     fun cancelPendingSkill() = skillRuntime.cancel()
     fun setSelectedSkillDocument(extraction: OrionDocumentExtraction?) = skillRuntime.setSelectedDocument(extraction)
+    fun skillDefinitions(): List<OrionSkillDefinition> = skillRuntime.skillDefinitions()
+    fun skillHistory(limit: Int = 100): List<OrionSkillAuditEntry> = skillRuntime.skillHistory(limit)
+    fun exportSkillHistory(limit: Int = 500): String = skillRuntime.exportSkillHistory(limit)
+    fun setSkillEnabled(skillId: String, enabled: Boolean) = skillRuntime.setSkillEnabled(skillId, enabled)
+    fun setSkillTriggers(skillId: String, triggers: List<String>) = skillRuntime.setSkillTriggers(skillId, triggers)
+    fun grantSkill(skillId: String) = skillRuntime.grantSkill(skillId)
+    fun revokeSkill(skillId: String) = skillRuntime.revokeSkill(skillId)
+    fun exportSkillConfiguration(passphrase: CharArray): String = skillRuntime.exportSkillConfiguration(passphrase)
+    fun importSkillConfiguration(bundle: String, passphrase: CharArray) = skillRuntime.importSkillConfiguration(bundle, passphrase)
     /** Lazy so a Keystore/database provider failure cannot prevent basic ORION startup. */
     val universalMemoryRepository: AndroidEncryptedUniversalMemoryRepository by lazy {
         AndroidEncryptedUniversalMemoryRepository(appContext)
