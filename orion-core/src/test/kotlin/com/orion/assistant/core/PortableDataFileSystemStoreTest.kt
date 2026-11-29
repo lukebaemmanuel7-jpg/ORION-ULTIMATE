@@ -27,6 +27,31 @@ class PortableDataFileSystemStoreTest {
     private fun read(root: java.nio.file.Path, relative: String) =
         Files.readAllBytes(root.resolve(relative))
 
+    @Test fun stagingMakesProgressWhenInputStreamReturnsZero() {
+        val root = root()
+        val expected = "stream-progress".toByteArray()
+        val store = PortableDataFileSystemStore(root)
+        val session = store.begin("b".repeat(32))
+        val input = object : ByteArrayInputStream(expected) {
+            private var returnZeroOnce = true
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                if (returnZeroOnce) {
+                    returnZeroOnce = false
+                    return 0
+                }
+                return super.read(buffer, offset, length)
+            }
+        }
+
+        try {
+            session.stage("data/memory/progress.txt", input, 128)
+            assertEquals(1, session.commit(PortableDataConflictPolicy.REJECT_EXISTING))
+            assertEquals(expected.toList(), read(root, "data/memory/progress.txt").toList())
+        } finally {
+            session.rollback()
+        }
+    }
+
     @Test fun verifiedPayloadIsPublishedUnderDataRoot() {
         val root = root()
         val bytes = "portable-memory".toByteArray()
