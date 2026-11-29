@@ -34,4 +34,18 @@ class VoiceActivationPolicyTest {
         assertEquals(VoiceActivationPolicy.State.STANDBY,
             VoiceActivationPolicy.evaluate("Bonjour, comment vas-tu ?", VoiceActivationPolicy.State.STANDBY).state)
     }
+    @Test fun customWakePhraseIsNormalizedAndBounded() {
+        assertEquals(VoiceActivationPolicy.Event.WAKE,
+            VoiceActivationPolicy.evaluate("Salut ordinateur", VoiceActivationPolicy.State.STANDBY,
+                listOf("Salut ordinateur")).event)
+        assertEquals(VoiceActivationPolicy.Event.NONE,
+            VoiceActivationPolicy.evaluate("ab", VoiceActivationPolicy.State.STANDBY,
+                listOf("ab")).event)
+    }
+    @Test fun wakePhraseMustStartAtBeginningAndRespectWordBoundary() {
+        assertEquals(VoiceActivationPolicy.Event.NONE,
+            VoiceActivationPolicy.evaluate("Dis bonjour ORION", VoiceActivationPolicy.State.STANDBY).event)
+        assertEquals(VoiceActivationPolicy.Event.NONE,
+            VoiceActivationPolicy.evaluate("orionique", VoiceActivationPolicy.State.STANDBY).event)
+    }
 }
