@@ -124,7 +124,12 @@ object PortableDataBundleCrypto {
 
     private fun validateArguments(key: SecretKey, aad: ByteArray, maxBytes: Long) {
         require(key.algorithm.equals("AES", ignoreCase = true)) { "An AES key is required." }
-        require(key.encoded?.size == 32) { "A 256-bit exportable AES key is required by this API." }
+        // Android Keystore keys are intentionally non-exportable (getEncoded() == null).
+        // Their 256-bit size must be enforced by the platform key provisioner.
+        val encoded = key.encoded
+        require(encoded == null || encoded.size == 32) {
+            "If the AES key is exportable, it must be exactly 256 bits."
+        }
         require(aad.size <= MAX_AAD_BYTES) { "Authenticated context exceeds 4 KiB." }
         require(maxBytes >= 0L && maxBytes <= PortableDataPathPolicy.MAX_BUNDLE_BYTES) {
             "Invalid plaintext quota."
