@@ -46,12 +46,19 @@ object PortableDataEncryptedZipBundleArchive {
         val sourceRoot = dataRoot.toRealPath()
         require(!Files.isSymbolicLink(dataRoot) && Files.isDirectory(sourceRoot, LinkOption.NOFOLLOW_LINKS))
         val target = destination.toAbsolutePath().normalize()
-        require(!target.startsWith(sourceRoot)) { "The archive destination must be outside the data/ source tree." }
         val parent = target.parent ?: error("Archive destination needs a parent.")
         Files.createDirectories(parent)
-        require(!Files.exists(target, LinkOption.NOFOLLOW_LINKS) || !Files.isSymbolicLink(target))
-        val plainZip = Files.createTempFile(parent, ".orion-plain-", ".zip.part")
-        val temporary = parent.resolve(".${target.fileName}.${java.util.UUID.randomUUID()}.part")
+        // A lexical startsWith check is insufficient when a parent component is
+        // a symlink. Resolve it before creating either temporary archive.
+        val realParent = parent.toRealPath()
+        require(!realParent.startsWith(sourceRoot)) {
+            "The archive destination must resolve outside the data/ source tree."
+        }
+        val safeTarget = realParent.resolve(target.fileName)
+        require(!Files.exists(safeTarget, LinkOption.NOFOLLOW_LINKS) ||
+            !Files.isSymbolicLink(safeTarget))
+        val plainZip = Files.createTempFile(realParent, ".orion-plain-", ".zip.part")
+        val temporary = realParent.resolve(".${safeTarget.fileName}.${java.util.UUID.randomUUID()}.part")
         val salt = ByteArray(PortableDataPassphraseKeyDerivation.SALT_BYTES).also(SecureRandom()::nextBytes)
         try {
             val inner = PortableDataZipBundleArchive.export(
