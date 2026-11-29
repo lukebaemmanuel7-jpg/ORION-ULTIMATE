@@ -1,0 +1,252 @@
+# Point 14 — Intégration générale, audit final et validation de livraison
+
+Date de référence : 29 novembre 2026  
+Branche : `architecture/adaptive-multiplatform-core-v2`  
+PR : #12 — ouverte, brouillon, non fusionnée.  
+Portée : intégration du CORE partagé, de l'application Android autonome et du runtime Termux optionnel.
+
+> **Règle de vérité :** un fichier présent, une interface raccordée ou un test écrit ne constitue pas une validation. Seules les commandes réellement exécutées avec un résultat conservé peuvent être marquées PASS. Ce document est le registre de clôture du point 14; il ne transforme pas les validations manquantes des points 1 à 13 en réussites.
+
+## 1. Objectif et résultat attendu
+
+Le point 14 rassemble les composants construits dans les points précédents, recherche les ruptures entre eux et définit les portes de validation avant fusion ou livraison. Il doit garantir :
+
+- une seule identité ORION et un seul CORE partagé, sans moteur concurrent ni mémoire parallèle;
+- une application Android utilisable de manière autonome, sans Termux, serveur Python ou réseau obligatoire;
+- un runtime Termux optionnel qui réutilise les contrats et le même dossier portable `data/`;
+- des frontières explicites entre fonctions opérationnelles, adaptateurs abstraits et fonctions encore indisponibles;
+- des données protégées, portables, vérifiables et non supprimées implicitement;
+- une procédure reproductible de compilation, tests, validation appareil, reprise et publication.
+
+## 2. Architecture cible et sens des dépendances
+
+| Couche | Responsabilité | Dépendance autorisée |
+|---|---|---|
+| CORE Kotlin/JVM | contrats, politiques, conversation, planification, fédération, règles de sécurité | aucune API Android; interfaces injectées |
+| Android | UI, cycle de vie, Keystore, Room/SAF, WorkManager, voix, JNI/llama.cpp | CORE + API Android |
+| Termux | façade Python, CLI, pont historique opt-in, adaptateurs Termux | contrats Python + services locaux |
+| Données `data/` | mémoire, connaissances, documents, réglages, sauvegardes, index | format versionné, migrations explicites |
+| Transport/fédération | appairage, canal sécurisé, synchronisation | confiance épinglée + consentement + transport authentifié |
+
+Les dépendances doivent pointer vers les contrats du CORE et non d'une interface graphique vers une autre. Le CORE ne doit pas importer Android, Termux, JNI ou un service réseau concret. Les adaptateurs doivent être injectés et testables avec des doubles.
+
+**Règles non négociables :**
+1. L'APK ne démarre pas un serveur Termux et ne dépend pas de Python.
+2. Le runtime Termux ne devient pas une seconde identité ORION : il consomme les mêmes contrats et la même racine de données.
+3. Une absence d'adaptateur signifie « indisponible », jamais une simulation de succès ni un repli silencieux vers une action différente.
+4. Une donnée inconnue reste inconnue; aucune capacité matérielle, provenance de modèle ou identité de pair n'est inventée.
+5. Toute action externe ou destructive exige permission explicite, confirmation proportionnée et journalisation sans valeurs privées.
+6. Les migrations sont explicites, réversibles lorsque possible et n'effacent jamais les bases historiques par défaut.
+
+## 3. Audit d'intégration des points 1 à 13
+
+| Domaine | État du code connu | État d'intégration/validation |
+|---|---|---|
+| 1. Restauration transactionnelle | publisher et contrats de staging présents | tests/build complets non exécutés; adaptateurs Android SAF non validés |
+| 2. GC sécurisé | inspection, aperçu, revalidation, quarantaine et garde-fous présents | activation destructive reste conditionnée à la confiance/ancre protégée; tests non exécutés |
+| 3. Planificateur de sauvegardes | planner, worker et WorkManager présents | tests d'intégration WorkManager manquants ou non exécutés; appareil non testé |
+| 4. Import/export `data/` | politique de chemins, manifeste, vérification, signature, chiffrement et stockage JVM présents | lecteur ZIP/SAF et scénarios Android à valider; ne pas assimiler les contrats au parcours complet |
+| 5. Keystore | gestion de clés et primitives Android présentes | compatibilité appareil, rotation, récupération et cas matériels à tester |
+| 6. Mémoire universelle | domaines, stockage Android/Termux et migration non destructive présents | cohérence réelle entre les deux hôtes et migration des anciennes bases non validées |
+| 7. Intelligence conversationnelle | classification, contexte, clarification et collecte d'arguments présents | heuristiques bornées; pas de preuve de raisonnement sémantique général; tests non exécutés |
+| 8. Recherche Web | orchestration, provenance, dates, cache et limites SSRF présentes | transport réel et validation réseau sur appareil à tester; aucune collecte silencieuse |
+| 9. Documents/traduction | pipeline, chunks, adaptateurs PDF/OCR, dictionnaire et traduction présents | PDF/OCR concrets et parcours SAF à valider sur appareil |
+| 10. Voix | politique d'activation, confirmation, service Android et adaptateur Termux présents | microphone, TTS, permissions et restrictions OEM non testés sur Infinix |
+| 11. Compétences/automatisations | permissions, confirmations, audit, éditeurs et routines limitées présents | adaptateurs concrets et exécution périodique Termux à compléter/valider |
+| 12. Fédération | protocole, preuves bilatérales, confiance, consentement, anti-rejeu et horloges présents | pas de transport réel, accord de clé de session ni synchronisation effective |
+| 13. Expérience Termux | façade, CLI, pont opt-in, script de raccourci et racine commune présents | Qwen, Termux:API, Termux:Widget, automatisations et appareil réel non validés |
+
+Ce tableau ne signifie pas que tous les sous-composants sont terminés. Les limites détaillées de chaque point dans ses documents respectifs restent applicables et prévalent sur toute formulation plus optimiste.
+
+## 4. Cohérence du dépôt et de la configuration
+
+Éléments vérifiés par lecture des fichiers de la branche au moment de la revue :
+
+- `settings.gradle.kts` inclut `:orion-core`, `:desktop-runtime-jvm` et `:android-app:app`.
+- Le CORE utilise Kotlin/JVM et Java 17; l'application Android utilise SDK 35, minSdk 26, Java 17 et ABI `arm64-v8a`.
+- L'application Android dépend du projet `:orion-core`; le CORE n'est pas configuré comme module Android.
+- Deux workflows existent : validation Kotlin/JVM du CORE et tests Python Termux. Aucun workflow Android/NDK complet n'est actuellement fourni dans cette branche.
+- Les workflows observés précédemment ont échoué avant l'exécution des étapes (aucun runner/steps/logs accessibles). Cela ne constitue ni un échec de compilation du code ni un résultat de test.
+- Le README décrit encore des validations historiques et des versions antérieures. Les documents de validation datés et ce registre doivent être consultés avant de reprendre des nombres de tests ou des affirmations de réussite.
+
+Aucune incohérence ne doit être corrigée par suppression massive ou réécriture d'historique. Toute correction ultérieure doit être ciblée, avec comparaison de la branche et conservation des sources originales.
+
+## 5. Portes de validation obligatoires
+
+Une livraison ne peut franchir une porte que si toutes les preuves requises sont archivées.
+
+### Gate A — hygiène et intégrité du dépôt
+- Vérifier branche, HEAD, base, état de la PR et liste des fichiers modifiés.
+- Vérifier qu'aucun secret, jeton, clé privée, fichier de données utilisateur, modèle non autorisé ou artefact volumineux n'est commité.
+- Vérifier les licences, notices, attribution et provenance des dépendances et assets.
+- Vérifier les chemins sensibles, liens symboliques, permissions, quotas et absence de fichiers temporaires.
+- Vérifier que les originaux, bases historiques et modèles n'ont pas été supprimés ou remplacés implicitement.
+
+**Acceptation :** inventaire daté, diff relu et aucun secret/donnée personnelle dans le patch.
+
+### Gate B — CORE Kotlin/JVM
+Depuis la racine, avec JDK 17 et Gradle 8.9 disponibles :
+
+```sh
+gradle --no-daemon --stacktrace :orion-core:clean :orion-core:check
+```
+
+Puis vérifier les rapports JUnit, le nombre exact de tests exécutés, les tests ignorés et les erreurs. Une compilation isolée de quelques fichiers ou un test de fumée ne remplace pas cette commande.
+
+**Acceptation :** compilation et tous les tests CORE passent; rapports conservés.
+
+### Gate C — Python/Termux
+Depuis la racine du dépôt :
+
+```sh
+PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$PWD/termux-runtime" \
+  python -m unittest discover -s termux-runtime/tests -p "test_*.py" -v
+```
+
+Contrôler également la syntaxe de tous les modules Python avec `python -m compileall -q termux-runtime` dans un environnement de validation jetable (cette commande peut écrire des fichiers bytecode). Exécuter les tests depuis une copie de travail, jamais contre le dossier personnel `~/ORION_DATA/data`.
+
+**Acceptation :** tous les tests découverts passent; aucun test n'est omis sans justification.
+
+### Gate D — Android/Kotlin/Compose/JNI
+Avec Android SDK 35, JDK 17, NDK 27.0.12077973 et CMake 3.22.1 configurés :
+
+```sh
+gradle --no-daemon --stacktrace :android-app:app:testDebugUnitTest
+gradle --no-daemon --stacktrace :android-app:app:assembleDebug
+```
+
+L'assemblage APK n'est autorisé qu'au stade de validation/livraison expressément approuvé. Il ne prouve pas le fonctionnement du service vocal, de SAF, du Keystore ou du modèle natif. Exécuter les tests instrumentés sur émulateur/appareil séparément; relever les tests non disponibles.
+
+**Acceptation :** compilation Kotlin, ressources, manifeste, CMake/JNI et tests unitaires passent; artefact signé/identifié par SHA-256 et conservé hors des données utilisateur.
+
+### Gate E — intégration Android sur appareil
+Sur l'Infinix X6725/Android 15, avec consentement et jeu de données jetable :
+- installation, lancement à froid, redémarrage et mise à niveau;
+- conversation texte avec et sans réseau, erreur du moteur local, moteur absent et mémoire vide;
+- import/export de petits fichiers, document PDF, sélection d'extraits, espace insuffisant et interruption;
+- permissions microphone/notifications, écoute ponctuelle, arrêt manuel, TTS, refus de permission et restrictions batterie;
+- Keystore, verrouillage/déverrouillage, perte de clé, révocation et restauration;
+- modèle GGUF absent, invalide, trop grand, charge mémoire/thermique, déchargement et reprise;
+- WorkManager, redémarrage, contraintes batterie/réseau et exécutions dupliquées;
+- absence de crash, gel, écran blanc, boucle de redémarrage ou fuite de données.
+
+**Acceptation :** journal de test horodaté, modèle/empreintes identifiés, captures/logs expurgés de secrets et résultats par scénario.
+
+### Gate F — Termux réel
+Sur une copie isolée de la racine de données :
+- lancer `start_orion_termux.py` et vérifier `/status`;
+- vérifier le contrat réel du serveur Qwen sur loopback (`/health`, `/v1/chat/completions`), avec serveur arrêté, délai dépassé et réponse malformée;
+- vérifier conversation, recherche, sélection d'extraits, documents, traduction et mémoire;
+- vérifier Termux:API pour reconnaissance ponctuelle et TTS, puis désactiver la voix;
+- installer le raccourci uniquement après approbation explicite et vérifier Termux:Widget;
+- tester `ORION_RUNTIME_V2=1` puis revenir au mode historique sans migration automatique;
+- vérifier que les automatisations ne tournent pas sans appel explicite de l'hôte et que les grants révoqués sont respectés.
+
+**Acceptation :** procédures et résultats reproductibles sur l'appareil réel; anciennes bases inchangées.
+
+### Gate G — portabilité, fédération et reprise
+- exporter puis importer un bundle de test signé et chiffré;
+- rejeter manifeste altéré, mauvaise clé, mauvais tag, chemin invalide, doublon, quota dépassé, entrée supplémentaire et archive tronquée;
+- interrompre l'import à chaque étape et vérifier la reprise/rollback;
+- appairer deux appareils de test avec vérification d'empreinte indépendante;
+- refuser pair non approuvé, preuve manquante, rejeu, version inconnue, consentement expiré et suppression non autorisée;
+- transférer un lot de test, interrompre le transport et reprendre sans doublon ni écrasement silencieux;
+- révoquer un pair et vérifier le refus des sessions suivantes.
+
+**Acceptation :** transfert réel chiffré et authentifié, reprise vérifiée et journal sans contenu privé. Tant que le transport n'existe pas, la fédération reste **NON OPÉRATIONNELLE**.
+
+### Gate H — performance, stabilité et sécurité
+Mesurer sur l'appareil cible :
+- RAM au repos et pendant chargement GGUF, CPU, stockage libre, température et batterie;
+- latence conversation, temps d'import/export, recherche, indexation et démarrage;
+- durée de tâches périodiques, reprise après arrêt Android et pression mémoire;
+- trafic réseau et destinations, permissions, logs et données persistées.
+
+Effectuer une revue des entrées non fiables (ZIP, JSON, HTML, documents, URL, réponses modèle, synchronisation), des limites de taille, du traitement des erreurs, du stockage des clés et de l'effacement des buffers. Aucun test d'intrusion destructif sur appareil ou réseau réel sans environnement de test autorisé.
+
+**Acceptation :** seuils documentés, aucune fuite/écriture hors racine, aucun crash reproductible bloquant.
+
+## 6. Matrice de validation — état actuel
+
+| Élément | Source présente | Exécution confirmée dans cette revue | Verdict |
+|---|---:|---:|---|
+| Revue de configuration Gradle/Android/CORE | oui | lecture statique | PASS statique seulement |
+| Workflow CORE JVM | oui | non | NOT RUN / CI indisponible avant steps |
+| Workflow Python Termux | oui | non | NOT RUN / CI indisponible avant steps |
+| Tests fédération Kotlin/Python | oui | non | ADDED / NOT RUN |
+| Tests runtime Termux | oui | non | ADDED / NOT RUN |
+| Tests Android instrumentés | oui | non | ADDED / NOT RUN |
+| Build APK / NDK | configuration présente | non | NOT TESTED |
+| Qwen/Termux:API/Widget réels | adaptateurs présents | non | NOT TESTED |
+| Transport fédération réel | contrat seulement | non | NOT IMPLEMENTED |
+| Validation Infinix X6725 | scénario défini | non | NOT TESTED |
+| APK de livraison | aucun nouvel artefact généré | non applicable | NOT GENERATED |
+
+Pour les points 12–13, l'inventaire connu est de 27 tests source (9 Kotlin CORE, 1 Android instrumenté, 11 Python fédération, 6 Python runtime), tous **ADDED / NOT RUN**. Ne pas extrapoler ce nombre au dépôt entier.
+
+## 7. Dépendances bloquantes et travaux hors de portée immédiate
+
+1. **CI/runner** : rétablir une exécution GitHub Actions ou un environnement local contrôlé. Les échecs avant steps ne permettent pas de diagnostiquer le code.
+2. **Android complet** : exécuter les tâches Gradle/SDK/NDK et les tests instrumentés.
+3. **Infinix** : essais physiques indispensables pour les restrictions OEM, le service vocal, la RAM et le comportement thermique.
+4. **SAF/PDF/OCR** : terminer et valider les adaptateurs concrets et les parcours documentaires.
+5. **Termux** : vérifier le serveur Qwen existant, les composants Termux:API/Widget et le lancement réel.
+6. **Fédération** : implémenter le transport chiffré authentifié, l'accord/confirmation de clé de session, les lots, la reprise et la synchronisation métier avant toute annonce de sync active.
+7. **Automatisation Termux** : définir un mécanisme hôte explicite et observable; pas de daemon caché ni d'écoute permanente.
+8. **Migration** : préparer une migration contrôlée des bases historiques vers `ORION_DATA_ROOT`; aucune migration automatique.
+9. **Desktop** : les profileurs/contrats JVM/Python ne sont pas des applications PC livrées. Aucun installateur ni validation desktop n'est revendiqué. Ce chantier n'est pas un substitut à l'objectif prioritaire Android + Termux.
+
+## 8. Politique de correction
+
+Tout défaut démontré doit être corrigé directement dans la branche de travail indépendante si la correction est sûre et localisée. Avant correction :
+- relire le fichier et son historique immédiat;
+- vérifier qu'aucun commit plus récent n'a modifié le même chemin;
+- conserver les originaux et éviter les réécritures globales;
+- ajouter un test de régression ciblé;
+- ne pas élargir les permissions ou supprimer une protection pour faire passer un test.
+
+Après correction : relire le diff, vérifier les appels et contrats voisins, lancer le test ciblé si l'environnement le permet, puis consigner le résultat. Si un SDK, runner, appareil ou adaptateur manque, marquer **BLOCKED** ou **NOT TESTED**, sans simuler le résultat.
+
+## 9. Conditions de fusion et de publication
+
+La PR #12 doit rester en brouillon et non fusionnée tant que :
+- les gates B, C et D n'ont pas passé;
+- les tests instrumentés critiques et les gates E/F n'ont pas été exécutés;
+- les risques des gates G/H ne sont pas fermés ou explicitement exclus du périmètre de la version;
+- les documents d'état, le README et la liste des capacités ne promettent pas de fonctions non opérationnelles;
+- une revue finale du diff, des licences, secrets et artefacts n'a pas été réalisée.
+
+La fédération réelle peut rester une capacité future, mais elle doit être présentée comme non disponible dans cette version. Une livraison Android autonome peut être évaluée indépendamment du transport Termux/fédération, à condition que les fonctions non raccordées soient désactivées et clairement signalées.
+
+## 10. Procédure de clôture et rapport
+
+Chaque exécution doit produire un rapport contenant :
+- date/heure UTC, commit SHA, branche, machine/OS et versions JDK/Gradle/SDK/NDK/Python;
+- commande exacte, code de sortie et durée;
+- tests découverts, exécutés, passés, échoués, ignorés;
+- artefacts générés et SHA-256;
+- scénarios appareil/Termux et logs expurgés;
+- anomalies, sévérité, correction/commit et statut.
+
+Statuts normalisés :
+- **PASS** : contrôle exécuté et réussi;
+- **FAIL** : contrôle exécuté et échoué;
+- **BLOCKED** : contrôle impossible à lancer pour une dépendance identifiée;
+- **NOT RUN** : contrôle disponible mais non exécuté;
+- **NOT TESTED** : validation réelle requise et non effectuée;
+- **NOT IMPLEMENTED** : fonctionnalité absente, contrat seul ou adaptateur manquant.
+
+Aucun « point terminé » ne signifie « version prête à livrer » tant que les gates applicables ne sont pas passées.
+
+## 11. Verdict du point 14
+
+- **Développement documentaire/intégration :** PASS — architecture cible, inventaire des raccordements, gates, commandes et conditions de livraison définis.
+- **Audit statique :** PARTIEL — configuration Gradle, modules, workflows et documents clés relus; audit exhaustif de chaque ligne des 228 fichiers non réalisé.
+- **Corrections de code :** aucune correction source automatique appliquée dans cette étape; aucun défaut de compilation ne peut être affirmé sans exécution.
+- **CORE/Termux/Android tests :** NOT RUN.
+- **Build Android/NDK/APK :** NOT TESTED / NOT GENERATED.
+- **Validation Infinix :** NOT TESTED.
+- **Fédération réseau réelle :** NOT IMPLEMENTED.
+- **PR #12 :** ouverte, brouillon, non fusionnée.
+
+**Conclusion :** le point 14 est développé au niveau de l'intégration documentaire et du protocole de validation. La validation technique finale du projet reste bloquée par l'absence d'exécution CI/build et de tests sur les environnements réels. Il serait incorrect de déclarer ORION entièrement validé ou prêt à installer à ce stade.
