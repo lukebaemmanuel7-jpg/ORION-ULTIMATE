@@ -6,6 +6,7 @@ background processes, cron entries, or Termux jobs by itself.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from contextlib import contextmanager
 from pathlib import Path
 from threading import RLock
 from typing import Callable
@@ -66,8 +67,20 @@ class TermuxAutomationStore:
         os.chmod(self.database, 0o600)
         return connection
 
+    @contextmanager
+    def _database(self):
+        db = self._connect()
+        try:
+            yield db
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+
     def _initialize(self):
-        with self._lock, self._connect() as db:
+        with self._lock, self._database() as db:
             db.execute("""
                 CREATE TABLE IF NOT EXISTS routines (
                     id TEXT PRIMARY KEY,
@@ -89,7 +102,7 @@ class TermuxAutomationStore:
         if now <= 0:
             raise ValueError("Invalid creation time")
         rule_id = os.urandom(16).hex()
-        with self._lock, self._connect() as db:
+        with self._lock, self._database() as db:
             count = db.execute("SELECT COUNT(*) FROM routines").fetchone()[0]
             if count >= self.MAX_RULES:
                 raise ValueError("Maximum routine count reached")
