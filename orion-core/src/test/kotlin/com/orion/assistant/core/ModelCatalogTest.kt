@@ -60,6 +60,23 @@ class ModelCatalogTest {
         assertNotNull(result.assessment)
     }
 
+    @Test fun selectsOnlyModelDeclaringTheRequestedSpecialty() {
+        val catalog = ModelCatalog(listOf(
+            entry(id = "chat-only", tasks = setOf(ModelTask.GENERAL_CHAT), rank = 10),
+            entry(id = "translator", tasks = setOf(ModelTask.TRANSLATION), rank = 2)
+        ))
+        val result = catalog.select(profile(), ModelCatalogRequest(ModelTask.TRANSLATION, 1024, "llama.cpp"))
+        assertEquals("translator", result.entry?.id)
+    }
+
+    @Test fun generalChatModelIsNotMistakenForSpecialist() {
+        val catalog = ModelCatalog(listOf(
+            entry(id = "chat-only", tasks = setOf(ModelTask.GENERAL_CHAT))
+        ))
+        val result = catalog.select(profile(), ModelCatalogRequest(ModelTask.CODING, 1024, "llama.cpp"))
+        assertNull(result.entry)
+    }
+
     @Test fun neverSelectsUninstalledOrUnverifiedEntries() {
         val catalog = ModelCatalog(listOf(
             entry(id = "not-installed", installed = false),
