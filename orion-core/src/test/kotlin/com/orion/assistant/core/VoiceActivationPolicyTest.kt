@@ -1,0 +1,37 @@
+package com.orion.assistant.core
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class VoiceActivationPolicyTest {
+    @Test fun frenchAccentsAndPunctuationAreNormalized() {
+        assertEquals(VoiceActivationPolicy.Event.WAKE,
+            VoiceActivationPolicy.evaluate("ORION, réveille-toi !", VoiceActivationPolicy.State.STANDBY).event)
+    }
+    @Test fun wakePhraseCanOmitOrionPrefix() {
+        assertEquals(VoiceActivationPolicy.Event.WAKE,
+            VoiceActivationPolicy.evaluate("Réveille-toi", VoiceActivationPolicy.State.STANDBY).event)
+    }
+    @Test fun commonAliasesWakeOnlyFromStandby() {
+        listOf("Bonjour ORION", "Démarre ORION", "ORION écoute", "Active-toi ORION").forEach {
+            assertEquals(VoiceActivationPolicy.Event.WAKE,
+                VoiceActivationPolicy.evaluate(it, VoiceActivationPolicy.State.STANDBY).event, it)
+        }
+        assertEquals(VoiceActivationPolicy.Event.NONE,
+            VoiceActivationPolicy.evaluate("Bonjour ORION", VoiceActivationPolicy.State.ACTIVE).event)
+    }
+    @Test fun wakeCommandSuffixIsPreserved() {
+        assertEquals("quelle heure est il",
+            VoiceActivationPolicy.evaluate("ORION réveille-toi, quelle heure est-il ?", VoiceActivationPolicy.State.STANDBY).command)
+    }
+    @Test fun sleepRequiresActiveSession() {
+        assertEquals(VoiceActivationPolicy.Event.NONE,
+            VoiceActivationPolicy.evaluate("ORION veille", VoiceActivationPolicy.State.STANDBY).event)
+        assertEquals(VoiceActivationPolicy.Event.SLEEP,
+            VoiceActivationPolicy.evaluate("ORION, mets-toi en veille", VoiceActivationPolicy.State.ACTIVE).event)
+    }
+    @Test fun unrelatedSpeechDoesNotWake() {
+        assertEquals(VoiceActivationPolicy.State.STANDBY,
+            VoiceActivationPolicy.evaluate("Bonjour, comment vas-tu ?", VoiceActivationPolicy.State.STANDBY).state)
+    }
+}
