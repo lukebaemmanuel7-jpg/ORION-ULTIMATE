@@ -61,6 +61,7 @@ object PortableDataBundleVerifier {
 
         val expected = manifest.entries.associateBy { it.path }
         val seen = HashSet<String>()
+        val seenPaths = HashSet<String>()
         var total = 0L
         var count = 0
 
@@ -73,6 +74,7 @@ object PortableDataBundleVerifier {
             if (!seen.add(key)) return PortableDataVerificationResult.Rejected(
                 PortableDataVerificationResult.Reason.DUPLICATE_ENTRY, entry.path
             )
+            seenPaths.add(entry.path)
             val declared = expected[entry.path]
                 ?: return PortableDataVerificationResult.Rejected(
                     PortableDataVerificationResult.Reason.UNEXPECTED_ENTRY, entry.path
@@ -121,7 +123,7 @@ object PortableDataBundleVerifier {
         }
 
         if (seen.size != expected.size) {
-            val missing = expected.keys.firstOrNull { it !in seen }
+            val missing = expected.keys.firstOrNull { it !in seenPaths }
             return PortableDataVerificationResult.Rejected(
                 PortableDataVerificationResult.Reason.MISSING_ENTRY, missing
             )
