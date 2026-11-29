@@ -22,7 +22,6 @@ class AndroidOrionSkillRuntime(
     }
     @Volatile private var coordinator = createCoordinator()
     @Volatile private var pendingConfirmationSkill: String? = null
-    @Volatile private var pendingConfirmationSkill: String? = null
 
     private fun createCoordinator() = OrionSkillExecutionCoordinator(
         registry = registry,
@@ -71,10 +70,12 @@ class AndroidOrionSkillRuntime(
     @Synchronized fun confirm(phrase: String): String {
         val skillId = pendingConfirmationSkill
         val result = coordinator.resolveConfirmation(phrase)
-        pendingConfirmationSkill = null
-        if (skillId != null && result is OrionSkillRequestResult.Rejected) {
-            registry.all().firstOrNull { it.id == skillId }?.let {
-                runCatching { settings.record(it, result.reason.lowercase(), 0L, emptySet()) }
+        if (!coordinator.hasPendingConfirmation()) {
+            pendingConfirmationSkill = null
+            if (skillId != null && result is OrionSkillRequestResult.Rejected) {
+                registry.all().firstOrNull { it.id == skillId }?.let {
+                    runCatching { settings.record(it, result.reason.lowercase(), 0L, emptySet()) }
+                }
             }
         }
         return render(result)
