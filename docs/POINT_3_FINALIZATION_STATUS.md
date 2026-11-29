@@ -69,3 +69,12 @@ La compilation n'a donc pas commencé. Le message d'annotation du check n'a pas 
 **Point 3 : amélioré et presque complet fonctionnellement, mais NON CERTIFIÉ et NON DÉCLARÉ TERMINÉ.**
 
 La clôture définitive exige une compilation et les 33 tests exécutés, les tests d'intégration Android, puis l'essai matériel lorsque l'utilisateur sera prêt. PR #12 reste en brouillon et non fusionnée.
+
+
+### Nouvelle tentative CI après l'audit
+
+- Relance du job échoué du run #124 via l'API GitHub.
+- Tentative #2 : job `141336267952`, terminé FAILURE en environ 2 secondes.
+- Métadonnées confirmées : `runner_id=0`, `runner_name=""`, `steps=[]`.
+- Aucun runner n'a pris le travail; compilation et JUnit n'ont pas démarré.
+- La relance confirme que le blocage pré-runner persiste; elle ne démontre pas une erreur du code Kotlin.
