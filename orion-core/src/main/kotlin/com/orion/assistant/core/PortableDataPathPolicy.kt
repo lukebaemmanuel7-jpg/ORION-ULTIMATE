@@ -54,7 +54,12 @@ object PortableDataPathPolicy {
         val parts = path.split('/')
         if (parts.size !in 2..MAX_SEGMENTS || parts.any { it.isEmpty() }) return null
         if (parts.any { it == "." || it == ".." || it.startsWith(".") }) return null
-        if (parts.any { !segmentPattern.matches(it) }) return null
+        if (parts.any { segment ->
+            if (!segmentPattern.matches(segment) || segment.endsWith(' ') || segment.endsWith('.')) return null
+            val deviceName = segment.substringBefore('.').uppercase(java.util.Locale.ROOT)
+            deviceName in setOf("CON", "PRN", "AUX", "NUL") ||
+                deviceName.matches(Regex("COM[1-9]")) || deviceName.matches(Regex("LPT[1-9]"))
+        }) return null
 
         val area = PortableDataArea.fromDirectory(parts.first()) ?: return null
         val relative = parts.drop(1).joinToString("/")
