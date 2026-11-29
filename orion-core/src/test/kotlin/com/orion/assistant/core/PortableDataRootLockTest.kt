@@ -84,7 +84,6 @@ class PortableDataRootLockTest {
         lease.close()
         lock.acquire().use { }
     }
-}
 
     @Test fun interruptedWaiterDoesNotLeakTheRootGate() {
         val root = Files.createTempDirectory("orion-root-lock-interrupted-")
@@ -115,3 +114,4 @@ class PortableDataRootLockTest {
             executor.shutdownNow()
         }
     }
+}
