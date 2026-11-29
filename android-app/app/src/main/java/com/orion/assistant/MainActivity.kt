@@ -114,13 +114,7 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                 busy = true
                 val restored = runCatching {
                     withContext(Dispatchers.IO) {
-                        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-                        val memory = ActivityManager.MemoryInfo()
-                        manager.getMemoryInfo(memory)
-                        val safeBudget = (memory.availMem * 0.80).toLong()
-                        if (activeModel.length() > safeBudget) {
-                            throw IllegalStateException("Mémoire disponible insuffisante pour charger automatiquement ce modèle.")
-                        }
+                        // Le Model Broker applique ici le budget mémoire adaptatif complet.
                         core.loadActiveModel()
                     }
                 }.getOrElse {
