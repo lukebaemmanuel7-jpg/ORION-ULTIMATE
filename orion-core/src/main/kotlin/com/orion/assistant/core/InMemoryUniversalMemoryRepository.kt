@@ -38,6 +38,12 @@ class InMemoryUniversalMemoryRepository : UniversalMemoryRepository {
 
     override fun delete(id: String): Boolean = lock.write { records.remove(id) != null }
 
+    override fun deleteDomain(domain: MemoryDomain): Int = lock.write {
+        val ids = records.values.filter { it.domain == domain }.map { it.id }
+        ids.forEach(records::remove)
+        ids.size
+    }
+
     override fun count(domain: MemoryDomain?): Long = lock.read {
         if (domain == null) records.size.toLong() else records.values.count { it.domain == domain }.toLong()
     }
