@@ -167,3 +167,9 @@ Dernière mise à jour : 2026-11-29.
 - Ajout de 3 tests de récupération : rollback d'un nouveau fichier interrompu, restauration d'un ancien fichier sauvegardé et nettoyage d'une transaction déjà validée.
 - **Limites restantes** : la durabilité dépend des garanties du système de fichiers; la synchronisation des répertoires est best-effort. Cela ne garantit pas la résistance à une panne matérielle, à un contrôleur de stockage défaillant ou à une coupure sur tout système. Les courses entre processus concurrents et les attaques TOCTOU exigent un verrouillage interprocessus et des opérations sécurisées spécifiques à la plateforme. L'adaptateur ne convient toujours pas à Android SAF.
 - **NOT RUN** : tests JUnit/Gradle, compilation complète et essais de crash réels. **NOT TESTED** : Android, Windows/Linux réels et Infinix X6725.
+
+
+### Durcissement du rollback après revue du journal — 29/11/2026
+- Correction d'un cas de défaillance : après écriture durable de COMMITTED, un échec de nettoyage ne doit jamais déclencher un rollback des données déjà validées. Le répertoire sera nettoyé au prochain démarrage.
+- Si un rollback d'une transaction PREPARED échoue, le coordinateur ne supprime plus le répertoire de session : le journal et les backups sont conservés pour une nouvelle tentative au démarrage. Cela évite de supprimer la seule copie de sauvegarde après une restauration incomplète.
+- Cette correction est couverte par revue de code uniquement; aucun test de panne simulée n'a encore été exécuté.
