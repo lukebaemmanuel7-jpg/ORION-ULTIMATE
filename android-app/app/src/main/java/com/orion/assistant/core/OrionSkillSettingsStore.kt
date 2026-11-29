@@ -230,7 +230,24 @@ class OrionSkillSettingsStore(context: Context) {
         }
     }
 
-    private fun canonical(root: JSONObject): String = root.toString()
+    /** Same canonical JSON as Termux so signed skill bundles transfer between platforms. */
+    private fun canonical(root: JSONObject): String {
+        val skills = root.getJSONObject("skills")
+        val grants = root.getJSONObject("grants")
+        val grantJson = grants.keys().asSequence().sorted().joinToString(",") { id ->
+            JSONObject.quote(id) + ":" + grants.getBoolean(id).toString()
+        }
+        val skillJson = skills.keys().asSequence().sorted().joinToString(",") { id ->
+            val item = skills.getJSONObject(id)
+            val triggers = item.getJSONArray("triggers")
+            val triggerJson = (0 until triggers.length()).joinToString(",") { index ->
+                JSONObject.quote(triggers.getString(index))
+            }
+            JSONObject.quote(id) + ":{\\"enabled\\":" + item.getBoolean("enabled").toString() +
+                ",\\"triggers\\":[" + triggerJson + "]}"
+        }
+        return "{\\"grants\\":{$grantJson},\\"skills\\":{$skillJson},\\"version\\":$VERSION}"
+    }
 
     private fun readConfig(): JSONObject {
         val file = config.baseFile
