@@ -22,7 +22,7 @@ Dernière mise à jour : 2026-11-29.
 - Un modèle déjà chargé et inchangé n'est pas bloqué par la baisse normale de RAM disponible après son chargement.
 - Le runtime llama.cpp actuel reste CPU-only : détecter un renderer GPU ne signifie pas que l'inférence l'utilise.
 - `LocalModelCatalogFactory` valide maintenant l'en-tête GGUF v2/v3 et recalcule le SHA-256 pour le comparer à l'empreinte fournie avant de produire une entrée de catalogue. Un checksum calculé n'atteste pas la provenance ou la licence du modèle.
-- Le catalogue Android reste relié au chargement du fichier GGUF actif unique. Un premier inventaire local en lecture seule (`LocalModelInventory`) scanne jusqu'à 32 fichiers GGUF privés, avec un budget cumulé de hachage plafonné par défaut à 2 Go, refuse les chemins canoniques hors du dossier, impose une taille maximale configurable, valide magic/version et recalcule SHA-256. Il retourne les entrées validées et les noms rejetés sans charger, déplacer ni supprimer les fichiers. La bibliothèque Android multi-modèles est maintenant ajoutée dans `filesDir/models/library` : imports immuables adressés par SHA-256, doublons détectés, 2 Gio max par fichier, 32 modèles max, plafond de 8 Gio ou 20 % du volume, réserve libre de 512 Mio. L'écran Intelligence liste les modèles et permet leur activation explicite. L'activation recopie et re-vérifie le GGUF dans le slot actif, décharge llama.cpp avant remplacement et conserve l'original. Un seul modèle reste chargé à la fois. L'inventaire lit désormais les sidecars `<modele.gguf>.orion.properties` via `ModelManifestCodec` : schéma v1 strict, liste blanche de clés, champs obligatoires, tâches déclarées, limite 16 Kio et recalcul SHA-256 interne. Sidecar absent = modèle générique; sidecar présent mais invalide = fichier rejeté.
+- Le catalogue Android reste relié au chargement du fichier GGUF actif unique. Un premier inventaire local en lecture seule (`LocalModelInventory`) scanne jusqu'à 32 fichiers GGUF privés, avec un budget cumulé de hachage plafonné par défaut à 2 Go, refuse les chemins canoniques hors du dossier, impose une taille maximale configurable, valide magic/version et recalcule SHA-256. Il retourne les entrées validées et les noms rejetés sans charger, déplacer ni supprimer les fichiers. La bibliothèque Android multi-modèles est maintenant ajoutée dans `filesDir/models/library` : imports immuables adressés par SHA-256, doublons détectés, 2 Gio max par fichier, 32 modèles max, plafond de 8 Gio ou 20 % du volume, réserve libre de 512 Mio. L'écran Intelligence liste les modèles et permet leur activation explicite. L'activation recopie et re-vérifie le GGUF dans le slot actif, décharge llama.cpp avant remplacement et conserve l'original. Un seul modèle reste chargé à la fois. L'inventaire lit désormais les sidecars `<modele.gguf>.orion.properties` via `ModelManifestCodec` : schéma v1 strict, liste blanche de clés, champs obligatoires, tâches déclarées, limite 16 Kio et recalcul SHA-256 interne. Sidecar absent = modèle générique; sidecar présent mais invalide = fichier rejeté. `ModelTaskRouter` classe de façon déterministe les demandes explicites (traduction, résumé, code, raisonnement) et revient au chat général si l'intention est ambiguë. Après un scan vérifié dans l'écran Intelligence, `OrionCore` utilise le catalogue de la bibliothèque et le broker mémoire/thermique pour sélectionner un modèle déclarant la tâche; à défaut, il revient au modèle général ou au slot actif historique. Les imports ne sont pas re-hachés en plein chat : le routage utilise seulement un inventaire déjà vérifié en cache. Les opérations d'activation/chargement/déchargement sont sérialisées par un verrou réentrant.
 
 ### Windows / Linux — JVM
 - Module `desktop-runtime-jvm`, construit sur le même `orion-core`.
@@ -38,7 +38,7 @@ Dernière mise à jour : 2026-11-29.
 - Aucun transfert réseau, appairage, service de fond ou accès aux documents personnels n'est réalisé par ces packages.
 
 ## Tests ajoutés, exécution non confirmée
-- JUnit partagé : tests adaptatifs/broker précédents, 11 tests du catalogue Kotlin (dont les contrôles d'en-tête et de checksum pour les imports locaux), 7 tests d'inventaire local GGUF, 8 tests du codec de manifeste local et 4 tests pour l'utilitaire SHA-256.
+- JUnit partagé : tests adaptatifs/broker précédents, 11 tests du catalogue Kotlin (dont les contrôles d'en-tête et de checksum pour les imports locaux), 7 tests d'inventaire local GGUF, 8 tests du codec de manifeste local, 5 tests du routeur de tâches et 4 tests pour l'utilitaire SHA-256.
 - JUnit desktop JVM : 1 test de profilage.
 - Python unittest : 11 tests précédents, plus 7 tests pour le catalogue Python.
 - **Statut d'exécution : NOT RUN dans cette session.** Aucun résultat de compilation Android/NDK, de test Gradle/JUnit ou de test Python n'est revendiqué.
@@ -48,7 +48,7 @@ Dernière mise à jour : 2026-11-29.
 - Exécution des tests JUnit et Python dans les environnements correspondants.
 - Migration/export de la bibliothèque vers le dossier utilisateur portable `data/models` et import/export de manifestes personnalisés. Le sidecar est lié au hash du fichier, mais il n'est pas signé : les affirmations de licence/provenance ne sont pas authentifiées. Un seul GGUF est encore actif à la fois; le routage automatique par spécialité n'est pas raccordé.
 - Catalogue prérempli : aucune entrée de modèle n'est ajoutée sans fichier ou source inspecté, licence, taille, quantification, compatibilité et tests vérifiés.
-- Routage des demandes par spécialité et politique de chargement/déchargement automatique avec mesure de RAM réelle.
+- Classification sémantique avancée au-delà des mots-clés déterministes, manifeste personnalisé/éditeur de spécialités, et politique de préchargement/déchargement selon la mémoire native réellement mesurée.
 - Installateur, interface et service Windows natifs.
 - Service Linux natif et intégration du package Python au serveur ORION Termux actuellement utilisé.
 - Détection GPU/NPU et accélération d'inférence spécifiques aux appareils; backend llama.cpp GPU.
@@ -66,7 +66,7 @@ Dernière mise à jour : 2026-11-29.
 ## Statut honnête
 - Noyau adaptatif Kotlin/JVM : **IMPLEMENTED — NOT BUILT**
 - Catalogue Kotlin/Python v1 et raccordement du GGUF actif Android : **IMPLEMENTED — TESTS ADDED / NOT RUN**
-- Bibliothèque multi-GGUF Android, inventaire/sidecars et activation explicite : **IMPLEMENTED IN SOURCE — NOT BUILT / NOT TESTED**
+- Bibliothèque multi-GGUF Android, inventaire/sidecars, activation et routage déterministe : **IMPLEMENTED IN SOURCE — NOT BUILT / NOT TESTED**
 - Validation locale GGUF (magic/version + SHA-256) : **IMPLEMENTED — TESTS ADDED / NOT RUN**
 - Profil Android + garde-fou GGUF + empreinte SHA-256 du modèle actif : **IMPLEMENTED — NOT BUILT**
 - Profil desktop JVM Windows/Linux : **IMPLEMENTED — NOT BUILT**
