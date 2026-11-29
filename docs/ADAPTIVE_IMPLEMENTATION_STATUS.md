@@ -217,3 +217,11 @@ Limites restantes : verrou consultatif, valable seulement pour les processus qui
 - Les marqueurs rollback.failed ne bloquent plus systématiquement toute reprise : le démarrage retente d'abord la restauration à partir du journal; si elle réussit, la session est nettoyée. Si elle échoue, l'initialisation échoue fermée et conserve les artefacts.
 - Deux tests supplémentaires couvrent le nettoyage interrompu après suppression du journal et la nouvelle tentative d'un rollback précédemment marqué. **NOT RUN**.
 - Durabilité de la synchronisation des répertoires reste best-effort; tests de panne réelle et validation multi-OS restent à exécuter.
+
+
+### Vérification d'empreinte des anciennes versions pendant la reprise
+- Le journal PREPARED enregistre désormais, pour chaque destination remplacée, la taille et le SHA-256 de l'ancienne version avant le premier déplacement.
+- Pendant la récupération, le backup doit correspondre à cette empreinte avant restauration. Si le backup manque, le fichier encore présent doit lui aussi correspondre exactement à l'ancienne version; sinon l'opération échoue fermée et conserve les artefacts.
+- Cette vérification empêche de supposer qu'un fichier présent est forcément l'original lorsque le backup a disparu ou a été altéré.
+- Le calcul SHA-256 des anciens fichiers remplaçables ajoute un coût I/O proportionnel à leur taille; les remplacements volumineux doivent être mesurés sur appareils réels.
+- Un test de backup altéré ajouté. **NOT RUN**. Le format du journal a évolué en version interne v1 de développement; aucune sauvegarde utilisateur n'utilise encore ce journal.
