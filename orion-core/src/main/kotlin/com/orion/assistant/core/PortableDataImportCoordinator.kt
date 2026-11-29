@@ -33,7 +33,7 @@ interface PortableDataStagingSession {
      * REJECT_EXISTING must check all conflicts before publishing any file.
      * A failed commit must leave the live tree unchanged.
      */
-    fun commit(conflictPolicy: PortableDataConflictPolicy)
+    fun commit(conflictPolicy: PortableDataConflictPolicy): Int
 
     /** Discards all staged bytes; must be safe after any failed operation. */
     fun rollback()
@@ -136,11 +136,12 @@ object PortableDataImportCoordinator {
                     )
                 is PortableDataVerificationResult.Verified -> {
                     try {
-                        session.commit(conflictPolicy)
+                        val publishedCount = session.commit(conflictPolicy)
+                        require(publishedCount in 0..verification.filesVerified) { "Invalid published file count." }
                         committed = true
                         return PortableDataImportResult.Imported(
                             verification.bundleId,
-                            verification.filesVerified,
+                            publishedCount,
                             verification.totalBytesVerified,
                             conflictPolicy
                         )
@@ -163,7 +164,6 @@ object PortableDataImportCoordinator {
         reason: PortableDataImportResult.Reason,
         path: String? = null
     ): PortableDataImportResult.Rejected {
-        runCatching { session.rollback() }
         return PortableDataImportResult.Rejected(reason, path)
     }
 }
