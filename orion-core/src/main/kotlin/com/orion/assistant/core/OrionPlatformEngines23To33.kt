@@ -79,14 +79,14 @@ object OrionUpdateEngine {
 
 // POINT 25 — Backup Engine: plan only; no backup is deleted or overwritten implicitly.
 data class OrionBackupSnapshot(val id: String, val createdAt: Long, val bytes: Long, val verified: Boolean, val pinned: Boolean = false)
-data class OrionBackupPlan(val keepIds: Set<String>, val pruneCandidates: Set<String>, val bytesToFree: Long)
+data class OrionBackupPlan(val keepIds: Set<String>, val pruneCandidates: Set<String>, val quarantineIds: Set<String>, val bytesToFree: Long)
 object OrionBackupEngine {
     fun plan(snapshots: List<OrionBackupSnapshot>, maxCount: Int, maxBytes: Long): OrionBackupPlan {
         require(maxCount in 1..1000 && maxBytes >= 0)
         require(snapshots.size <= 10_000)
         require(snapshots.map { it.id }.distinct().size == snapshots.size)
         require(snapshots.all { it.id.isNotBlank() && it.createdAt > 0 && it.bytes >= 0 })
-        val ordered = snapshots.sortedWith(compareByDescending<OrionBackupSnapshot> { it.pinned }.thenByDescending { it.createdAt })
+        val quarantine = snapshots.filterNot { it.verified }.map { it.id }.toSet()\n        val ordered = snapshots.filter { it.verified }.sortedWith(compareByDescending<OrionBackupSnapshot> { it.pinned }.thenByDescending { it.createdAt })
         val keep = linkedSetOf<String>()
         var bytes = 0L
         for (s in ordered) {
@@ -96,9 +96,9 @@ object OrionBackupEngine {
                 bytes = if (Long.MAX_VALUE - bytes < s.bytes) Long.MAX_VALUE else bytes + s.bytes
             }
         }
-        val prune = snapshots.map { it.id }.filterNot { it in keep }.toSet()
+        val prune = ordered.map { it.id }.filterNot { it in keep }.toSet()
         val freed = snapshots.filter { it.id in prune }.fold(0L) { total, item -> if (Long.MAX_VALUE - total < item.bytes) Long.MAX_VALUE else total + item.bytes }
-        return OrionBackupPlan(keep, prune, freed)
+        return OrionBackupPlan(keep, prune, quarantine, freed)
     }
 }
 
@@ -202,7 +202,7 @@ object OrionWorkflowEngine {
 // POINT 30 — Identity Engine: local identities and scoped roles; no implicit elevation.
 enum class OrionIdentityRole { OWNER, OPERATOR, STANDARD, GUEST }
 enum class OrionIdentityPermission { READ_PUBLIC, READ_PERSONAL, WRITE_PERSONAL_EXPLICIT, MANAGE_PLUGINS, MANAGE_UPDATES, MANAGE_BACKUPS, MANAGE_IDENTITIES, DEVICE_CONTROL }
-data class OrionIdentity(val id: String, val displayName: String, val role: OrionIdentityRole, val enabled: Boolean)
+data class OrionIdentity(val id: String, val displayName: String, val role: OrionIdentityRole, val enabled: Boolean, val authenticated: Boolean = false)
 object OrionIdentityEngine {
     private val grants = mapOf(
         OrionIdentityRole.OWNER to OrionIdentityPermission.entries.toSet(),
@@ -211,7 +211,7 @@ object OrionIdentityEngine {
         OrionIdentityRole.GUEST to setOf(OrionIdentityPermission.READ_PUBLIC)
     )
     fun can(identity: OrionIdentity?, permission: OrionIdentityPermission): Boolean =
-        identity != null && identity.enabled && identity.id.matches(Regex("[A-Za-z0-9_.:-]{8,100}")) &&
+        identity != null && identity.authenticated && identity.enabled && identity.id.matches(Regex("[A-Za-z0-9_.:-]{8,100}")) &&
             identity.displayName.isNotBlank() && identity.displayName.length <= 80 && permission in grants.getValue(identity.role)
 }
 
