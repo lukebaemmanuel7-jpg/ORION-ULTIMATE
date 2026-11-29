@@ -227,6 +227,19 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                                 busy = false
                             }
                         },
+                        { modelId, name, contextTokens, tasks ->
+                            busy = true
+                            scope.launch {
+                                val result = runCatching {
+                                    withContext(Dispatchers.IO) {
+                                        core.declareLibraryModelCapabilities(modelId, name, contextTokens, tasks)
+                                    }
+                                }
+                                result.onSuccess { notice = "Déclaration enregistrée. Les capacités restent des déclarations locales non certifiées." }
+                                    .onFailure { notice = it.message ?: "Déclaration refusée; les anciennes métadonnées sont conservées." }
+                                busy = false
+                            }
+                        },
                         {
                             busy = true
                             scope.launch {
@@ -710,6 +723,7 @@ private fun IntelligenceScreen(
     pick: () -> Unit,
     pickLibrary: () -> Unit,
     activate: (String) -> Unit,
+    declare: (String, String, Int, Set<com.orion.assistant.core.ModelTask>) -> Unit,
     load: () -> Unit,
     unload: () -> Unit
 ) {
@@ -718,6 +732,46 @@ private fun IntelligenceScreen(
     }
     var rejectedCount by remember { mutableIntStateOf(0) }
     var inventoryWarning by remember { mutableStateOf("") }
+    var editingEntry by remember { mutableStateOf<com.orion.assistant.core.ModelCatalogEntry?>(null) }
+    var declaredName by remember { mutableStateOf("") }
+    var declaredContext by remember { mutableStateOf("640") }
+    var declaredTasks by remember { mutableStateOf("GENERAL_CHAT") }
+    var declarationError by remember { mutableStateOf("") }
+
+    if (editingEntry != null) {
+        AlertDialog(
+            onDismissRequest = { editingEntry = null; declarationError = "" },
+            title = { Text("DÉCLARER LES CAPACITÉS DU MODÈLE") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Ces capacités sont des déclarations locales, pas une certification indépendante.", fontSize = 11.sp)
+                    OutlinedTextField(declaredName, { declaredName = it }, label = { Text("Nom d'affichage") }, singleLine = true)
+                    OutlinedTextField(declaredContext, { declaredContext = it.filter(Char::isDigit) }, label = { Text("Contexte maximal (tokens)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                    OutlinedTextField(declaredTasks, { declaredTasks = it.uppercase(Locale.ROOT) }, label = { Text("Tâches séparées par virgules") })
+                    Text("Valeurs : GENERAL_CHAT, REASONING, CODING, TRANSLATION, SUMMARIZATION, VISION, AUDIO, EMBEDDINGS", color = Color.Gray, fontSize = 9.sp)
+                    if (declarationError.isNotBlank()) Text(declarationError, color = Color(0xFFFFB454), fontSize = 10.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val rawTasks = declaredTasks.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                    val parsed = rawTasks.mapNotNull { raw ->
+                        runCatching { com.orion.assistant.core.ModelTask.valueOf(raw) }.getOrNull()
+                    }.toSet()
+                    val contextTokens = declaredContext.toIntOrNull()
+                    if (rawTasks.isEmpty() || parsed.size != rawTasks.size || contextTokens == null || contextTokens !in 256..131072 || declaredName.isBlank()) {
+                        declarationError = "Nom, contexte et tâches valides obligatoires."
+                    } else {
+                        val selected = editingEntry!!
+                        declare(selected.id, declaredName.trim(), contextTokens, parsed)
+                        editingEntry = null
+                        declarationError = ""
+                    }
+                }) { Text("ENREGISTRER") }
+            },
+            dismissButton = { TextButton(onClick = { editingEntry = null; declarationError = "" }) { Text("ANNULER") } }
+        )
+    }
 
     LaunchedEffect(busy) {
         if (!busy) {
@@ -771,6 +825,17 @@ private fun IntelligenceScreen(
                     Text("${entry.fileBytes / (1024 * 1024)} Mo • ${entry.family} • ${entry.quantization}", color=Color.White, fontSize=11.sp)
                     Text("Capacités déclarées : ${entry.tasks.joinToString()} • Licence : ${entry.licenseId}", color=Color.LightGray, fontSize=10.sp)
                     Text("SHA-256 vérifié • ${entry.id}", color=Color.Gray, fontSize=9.sp)
+                    OutlinedButton(
+                        onClick = {
+                            editingEntry = entry
+                            declaredName = entry.displayName
+                            declaredContext = entry.maxContextTokens.toString()
+                            declaredTasks = entry.tasks.joinToString(",")
+                            declarationError = ""
+                        },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("DÉCLARER / MODIFIER LES SPÉCIALITÉS") }
                     Button(
                         onClick = { activate(entry.id) },
                         enabled = !busy && (!loaded || core.models.activeFile()?.name != entry.fileName),
@@ -779,7 +844,7 @@ private fun IntelligenceScreen(
                 }
             }
         }
-        Text("La sélection automatique selon les spécialités sera activée après l'intégration du routage multi-modèles. Pour l'instant, un seul GGUF est chargé à la fois.", color=Color.Gray, fontSize=10.sp)
+        Text("ORION peut sélectionner automatiquement un modèle dont les tâches déclarées correspondent à la demande. Un seul GGUF est chargé à la fois; les déclarations de spécialités ne certifient pas les performances.", color=Color.Gray, fontSize=10.sp)
     }
 }
 
