@@ -109,6 +109,20 @@ class AndroidEncryptedUniversalMemoryRepository(context: Context) : UniversalMem
         }
     }
 
+    /**
+     * Runs a key-revocation action while writes/deletes are excluded, after every
+     * encrypted row has been decrypted and validated. Corrupt rows fail closed.
+     */
+    internal fun revokeKeyIfUnused(version: Int, revoke: () -> Boolean): Boolean = synchronized(monitor) {
+        require(version > 0)
+        scanAll()
+        val referenced = database.rawQuery(
+            "SELECT 1 FROM universal_memory WHERE key_version = ? LIMIT 1",
+            arrayOf(version.toString())
+        ).use { it.moveToFirst() }
+        if (referenced) false else revoke()
+    }
+
     private fun scanAll(): List<MemoryRecord> {
         val records = ArrayList<MemoryRecord>()
         database.rawQuery(
