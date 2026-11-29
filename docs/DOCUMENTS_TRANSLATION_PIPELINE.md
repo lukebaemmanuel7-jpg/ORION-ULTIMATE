@@ -48,3 +48,10 @@ Le point 9 fournit une chaîne d'import documentaire bornée, portable et hors l
 - Android SAF : bridge ajouté, écran/navigation non raccordés.
 - Termux : modules ajoutés, serveur historique non raccordé (point 13).
 - Build, tests, extraction PDF réelle, OCR réel, fournisseur de traduction réel et test appareil : **NOT RUN / NOT TESTED**.
+
+
+## Extension de formats et traduction locale — 29/11/2026
+- Formats de documents étendus : DOCX et ODT en plus de TXT, Markdown, HTML, CSV et JSON (JSON pris en charge par le runtime Termux).
+- DOCX/ODT : lecture en mémoire des seules parties XML autorisées, sans extraction de chemins sur disque; nombre d'entrées limité à 256, partie XML limitée à 4 Mio, expansion totale limitée à 8 Mio. Les macros, relations, pièces jointes et objets incorporés ne sont pas exécutés ni importés.
+- Dictionnaire hors ligne enrichi de quelques expressions FR/EN fréquentes; une correspondance de phrase est renvoyée telle quelle, mais la qualité reste étiquetée comme dictionnaire et ne remplace pas une traduction contextuelle complète.
+- Tests supplémentaires : extraction DOCX bornée et expressions hors ligne. **ADDED / NOT RUN**.
