@@ -82,6 +82,19 @@ class FederationProtocolTest {
             OrionSyncConflictResolver.decide(a, b.copy(clock = OrionVectorClock(mapOf("device-A-0001" to 2)))))
     }
 
+    @Test fun syncRequiresPinnedExactKeyAndPerDomainConsent() {
+        val peer = device("device-B-0001")
+        val trust = Trust()
+        assertTrue(trust.pin(peer))
+        val consent = OrionSyncConsent(setOf(OrionSyncDomain.MEMORY), 100)
+        val request = OrionSyncRequest(peer.deviceId, peer.signingKeyId, setOf(OrionSyncDomain.MEMORY))
+        assertTrue(OrionSyncPolicy.validate(request, "device-A-0001", consent, trust))
+        assertFalse(OrionSyncPolicy.validate(request.copy(peerKeyId = "0".repeat(64)),
+            "device-A-0001", consent, trust))
+        assertFalse(OrionSyncPolicy.validate(request.copy(domains = setOf(OrionSyncDomain.DOCUMENTS)),
+            "device-A-0001", consent, trust))
+    }
+
     @Test fun transportMustBeAuthenticatedEncryptedAndCorrectPeer() {
         val channel = object : OrionSecurePeerChannel {
             override val peerDeviceId = "device-B-0001"
