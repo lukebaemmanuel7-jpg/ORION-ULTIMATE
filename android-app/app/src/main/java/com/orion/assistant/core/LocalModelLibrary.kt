@@ -18,9 +18,11 @@ class LocalModelLibrary(private val context: Context) {
         const val MAX_MODEL_BYTES = 2L * 1024L * 1024L * 1024L
         const val MIN_FREE_BYTES = 512L * 1024L * 1024L
         const val MAX_MODELS = 32
+        const val MAX_LIBRARY_BYTES = 8L * 1024L * 1024L * 1024L
     }
 
     private val root = File(context.filesDir, "models/library").apply { mkdirs() }
+    @Volatile private var cachedScan: LocalModelInventory.ScanResult? = null
 
     data class ImportResult(
         val file: File,
@@ -135,7 +137,8 @@ class LocalModelLibrary(private val context: Context) {
                 require(destination.length() == copied && FileSha256.of(destination) == checksum) {
                     "Collision ou fichier de bibliothèque altéré."
                 }
-                ensureDefaultManifest(destination, checksum, name)
+                runCatching { ensureDefaultManifest(destination, checksum, name) }
+                cachedScan = null
                 staging.delete()
                 return ImportResult(destination, checksum, copied, true)
             }
@@ -144,6 +147,11 @@ class LocalModelLibrary(private val context: Context) {
             } ?: 0
             require(installedCount < MAX_MODELS) {
                 "La bibliothèque atteint sa limite de $MAX_MODELS modèles."
+            }
+            val currentBytes = root.listFiles()?.filter { it.isFile && it.name.endsWith(".gguf", ignoreCase = true) && it.name.length == 69 }?.sumOf { it.length() } ?: 0L
+            val libraryBudget = minOf(MAX_LIBRARY_BYTES, root.totalSpace / 5L)
+            require(copied <= libraryBudget - currentBytes) {
+                "La bibliothèque ORION préservera son plafond de stockage (maximum 8 Gio ou 20 % du volume)."
             }
             try {
                 java.nio.file.Files.move(
@@ -160,16 +168,20 @@ class LocalModelLibrary(private val context: Context) {
                 require(publishing.renameTo(destination)) { "Impossible de publier le modèle dans la bibliothèque." }
                 staging.delete()
             }
-            ensureDefaultManifest(destination, checksum, name)
+            runCatching { ensureDefaultManifest(destination, checksum, name) }
+            cachedScan = null
             return ImportResult(destination, checksum, copied, false)
         } finally {
             staging.delete()
         }
     }
 
+    @Synchronized
     fun scan(): LocalModelInventory.ScanResult {
+        cachedScan?.let { return it }
         val architecture = android.os.Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"
-        return LocalModelInventory.scan(root, architecture, maxModels = MAX_MODELS)
+        return LocalModelInventory.scan(root, architecture, maxModels = MAX_MODELS, maxTotalBytes = MAX_LIBRARY_BYTES)
+            .also { cachedScan = it }
     }
 
     fun findById(modelId: String): File? {
