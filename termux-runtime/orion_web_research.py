@@ -223,7 +223,7 @@ def should_fallback_to_web(analysis, local_answer: str) -> bool:
     risk = getattr(getattr(analysis, "risk", None), "value", getattr(analysis, "risk", ""))
     excluded = {
         "greeting", "identity", "help", "time", "date", "memory_recall",
-        "memory_write", "memory_delete", "document_query", "translation",
+        "memory_write", "memory_delete", "document_query", "translation", "summarization",
         "coding", "action_request", "status", "web_research",
     }
     if (intent in excluded or risk in {"sensitive", "external_side_effect", "destructive"}):
@@ -235,7 +235,7 @@ def should_fallback_to_web(analysis, local_answer: str) -> bool:
         return " ".join(re.sub(r"[^a-z0-9]+", " ", text).split())
 
     query = normalized(getattr(analysis, "normalized", getattr(analysis, "normalized_text", "")))
-    if "de moi" in query or "about me" in query:
+    if "de moi" in query or "sur moi" in query or "about me" in query:
         return False
     freshness = {"actuel", "actuellement", "aujourd", "dernier", "derniere", "recent",
                  "recemment", "prix", "meteo", "actualite", "actualites", "today",
