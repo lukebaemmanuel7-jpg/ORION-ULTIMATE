@@ -115,7 +115,6 @@ class ModelCatalog(entries: Collection<ModelCatalogEntry>) {
                 request.contextTokens <= entry.maxContextTokens &&
                 entry.runtimeBackend.equals(backend, ignoreCase = true) &&
                 entry.supportedPlatforms.any { it.equals(platform, ignoreCase = true) || it.equals("ANY", true) } &&
-                entry.supportedArchitectures.any { it.equals(architecture, ignoreCase = true) || it.equals("ANY", true) } &&
                 (entry.recommendedMinRamBytes == 0L ||
                     (profile.hasKnownRam && profile.totalRamBytes >= entry.recommendedMinRamBytes))
         }
@@ -132,7 +131,8 @@ class ModelCatalog(entries: Collection<ModelCatalogEntry>) {
                 fileBytes = entry.fileBytes,
                 contextTokens = request.contextTokens,
                 qualityRank = entry.qualityRank,
-                supportedPlatforms = entry.supportedPlatforms
+                supportedPlatforms = entry.supportedPlatforms,
+                supportedArchitectures = entry.supportedArchitectures
             )
         }
         val decision = AdaptiveModelBroker.choose(profile, candidates)
