@@ -85,9 +85,8 @@ class AndroidOrionSkillRuntime(
     }
 
     private fun isGranted(capability: OrionSkillCapability): Boolean = runCatching {
-        val skill = registry.all().firstOrNull { it.capability == capability } ?: return false
-        if (!settings.isGranted(skill.id)) return false
-        when (capability) {
+        val skill = registry.all().firstOrNull { it.capability == capability }
+        if (skill == null || !settings.isGranted(skill.id)) false else when (capability) {
             OrionSkillCapability.MEMORY_SEARCH -> true
             OrionSkillCapability.WEB_SEARCH ->
                 context.checkSelfPermission(android.Manifest.permission.INTERNET) == PackageManager.PERMISSION_GRANTED
@@ -106,10 +105,10 @@ class AndroidOrionSkillRuntime(
         return try {
             executeInternal(skill, invocation).also { result ->
                 val status = if (result is OrionSkillExecution.Success) "completed" else "failed"
-                settings.record(skill, status, android.os.SystemClock.elapsedRealtime() - started, invocation.arguments.keys)
+                runCatching { settings.record(skill, status, android.os.SystemClock.elapsedRealtime() - started, invocation.arguments.keys) }
             }
         } catch (error: Exception) {
-            settings.record(skill, "failed", android.os.SystemClock.elapsedRealtime() - started, invocation.arguments.keys)
+            runCatching { settings.record(skill, "failed", android.os.SystemClock.elapsedRealtime() - started, invocation.arguments.keys) }
             throw error
         }
     }
