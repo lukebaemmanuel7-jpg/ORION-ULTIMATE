@@ -66,20 +66,41 @@ def evaluate(text: str, state: VoiceState = VoiceState.STANDBY) -> VoiceDecision
 
 
 class VoicePrivacyPolicy:
-    """Explicit consent and confirmation gate for future Termux audio/action adapters."""
-    def __init__(self) -> None:
+    """Explicit microphone consent and expiring one-shot voice confirmation."""
+    AFFIRMATIVE = {"oui", "confirme", "oui confirme", "je confirme", "valide", "oui valide"}
+    NEGATIVE = {"non", "annule", "annuler", "je refuse", "ne confirme pas"}
+
+    def __init__(self, clock=time.monotonic) -> None:
         self.microphone_enabled = False
-        self.pending_action: str | None = None
+        self.pending_action: tuple[str, str, float] | None = None
+        self._clock = clock
 
     def enable_microphone(self, explicitly_requested: bool) -> bool:
         self.microphone_enabled = bool(explicitly_requested)
         return self.microphone_enabled
 
-    def request_action(self, description: str) -> str:
-        self.pending_action = str(description).strip()[:500] or None
-        return self.pending_action or ""
+    def request_action(self, action_id: str, description: str, timeout_seconds: float = 30.0) -> str:
+        action_id = str(action_id).strip()
+        description = str(description).strip()
+        if not action_id or len(action_id) > 128 or not description or len(description) > 240:
+            raise ValueError("Invalid action metadata")
+        if not 1.0 <= timeout_seconds <= 120.0:
+            raise ValueError("Invalid confirmation timeout")
+        self.pending_action = (action_id, description, self._clock() + timeout_seconds)
+        return description
 
-    def confirm_action(self, confirmed: bool) -> str | None:
+    def confirm_action(self, spoken_confirmation: str) -> tuple[str, str] | None:
         pending = self.pending_action
+        if pending is None:
+            return None
         self.pending_action = None
-        return pending if confirmed else None
+        action_id, description, expires_at = pending
+        if self._clock() >= expires_at:
+            return None
+        phrase = normalize(spoken_confirmation)
+        if phrase in self.AFFIRMATIVE:
+            return action_id, description
+        return None
+
+    def cancel_pending(self) -> None:
+        self.pending_action = None
