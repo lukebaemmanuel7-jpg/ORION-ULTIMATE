@@ -503,4 +503,52 @@ class PortableDataFileSystemStoreTest {
         assertTrue(Files.exists(session.resolve("COMMITTED")))
     }
 
+
+
+    @Test fun startupRecoveryRestoresBackupWhenDestinationIsAbsent() {
+        val root = root()
+        val session = root.resolve(".orion-staging").resolve("${"e".repeat(32)}-destination-absent")
+        Files.createDirectories(session.resolve("payload/memory"))
+        Files.createDirectories(session.resolve("backup/memory"))
+        Files.createDirectories(root.resolve("data/memory"))
+        val original = byteArrayOf(61, 62, 63)
+        Files.write(session.resolve("backup/memory/profile.bin"), original)
+        Files.write(session.resolve("transaction.journal"), PortableDataTransactionJournalCodec.encode(listOf(
+            PortableDataTransactionEntry(
+                "data/memory/profile.bin", true,
+                original.size.toLong(), hash(original),
+                2L, hash(byteArrayOf(71, 72))
+            )
+        ))!!)
+
+        PortableDataFileSystemStore(root)
+
+        assertEquals(original.toList(), read(root, "data/memory/profile.bin").toList())
+        assertTrue(!Files.exists(session))
+    }
+
+    @Test fun startupRecoveryFailsClosedWhenOriginalAndBackupAreBothMissing() {
+        val root = root()
+        val session = root.resolve(".orion-staging").resolve("${"f".repeat(32)}-missing-original")
+        Files.createDirectories(session.resolve("payload/memory"))
+        Files.createDirectories(session.resolve("backup/memory"))
+        Files.createDirectories(root.resolve("data/memory"))
+        Files.write(session.resolve("payload/memory/profile.bin"), byteArrayOf(81, 82))
+        Files.write(session.resolve("transaction.journal"), PortableDataTransactionJournalCodec.encode(listOf(
+            PortableDataTransactionEntry(
+                "data/memory/profile.bin", true,
+                2L, hash(byteArrayOf(1, 2)),
+                2L, hash(byteArrayOf(81, 82))
+            )
+        ))!!)
+
+        assertFailsWith<IllegalArgumentException> {
+            PortableDataFileSystemStore(root)
+        }
+
+        assertTrue(Files.exists(session))
+        assertTrue(!Files.exists(root.resolve("data/memory/profile.bin")))
+        assertEquals(listOf(81, 82), read(root, ".orion-staging/${"f".repeat(32)}-missing-original/payload/memory/profile.bin").toList())
+    }
+
 }
