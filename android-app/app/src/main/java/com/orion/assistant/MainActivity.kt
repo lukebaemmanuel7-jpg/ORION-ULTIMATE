@@ -356,7 +356,7 @@ private fun HomeScreen(
         item {
             val p = adaptiveProfile
             val detail = if (p == null) "Analyse des ressources de l'appareil…" else buildString {
-                append(p.deviceName).append(" • ").append(p.cpuArchitecture).append(" • ")
+                append(p.deviceName).append(" • ").append(p.cpuModel ?: p.cpuArchitecture).append(" • ")
                     .append(p.logicalProcessors).append(" threads\n")
                 append("RAM totale : ").append(AdaptiveResourcePolicy.formatBytes(p.totalRamBytes))
                     .append(" • disponible : ").append(AdaptiveResourcePolicy.formatBytes(p.availableRamBytes)).append("\n")
