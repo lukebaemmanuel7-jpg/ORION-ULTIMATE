@@ -184,7 +184,7 @@ def analyze(text: str, previous_user_text: str | None = None, previous_assistant
         "cherche sur internet", "recherche sur internet", "cherche sur le web", "recherche sur le web", "search the web"
     }:
         question = "Quel sujet dois-je rechercher sur le Web ?"
-    elif intent == Intent.TRANSLATION and value in {"traduis", "traduire", "translate", "translation"}:
+    elif intent == Intent.TRANSLATION and not has_translation_payload(value):
         question = "Quel texte souhaites-tu traduire ?"
     elif intent == Intent.TRANSLATION and not target_language:
         question = "Vers quelle langue souhaites-tu traduire ce texte ?"
@@ -195,6 +195,15 @@ def analyze(text: str, previous_user_text: str | None = None, previous_assistant
 
     confidence = 0.0 if intent == Intent.UNKNOWN else 0.45 if intent == Intent.GENERAL else 0.55 if question else 0.95 if intent in {Intent.GREETING, Intent.TIME, Intent.DATE, Intent.IDENTITY, Intent.HELP} else 0.82
     return Analysis(raw, value, intent, confidence, language, risk, question is not None, question, is_follow_up, resolved[:6000], task)
+
+
+def has_translation_payload(value: str) -> bool:
+    without_verb = re.sub(r"^(traduis|traduire|translate|translation)\\s*", "", value)
+    without_target = re.sub(
+        r"\\b(en anglais|anglais|to english|into english|en francais|francais|to french|into french|en espagnol|espagnol|spanish|en arabe|arabe|arabic|lingala)\\b",
+        "", without_verb,
+    ).strip()
+    return bool(without_target)
 
 
 def decision(analysis: Analysis) -> Decision:
