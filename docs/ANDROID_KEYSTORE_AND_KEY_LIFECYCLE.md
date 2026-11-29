@@ -206,3 +206,23 @@ Tous les tests sont ajoutés au dépôt mais **n'ont pas été exécutés** à c
 ## Tentatives CI antérieures
 
 Le workflow JVM #157 (run 46261405729) et sa relance ont échoué avant la première étape (`steps: null`); les journaux n'étaient pas disponibles (BlobNotFound). Ces événements ne prouvent pas une erreur du code et ne valident pas non plus les nouveaux commits ultérieurs. Une nouvelle exécution de validation sera nécessaire dès que le runner GitHub sera de nouveau disponible.
+
+
+## Évolution après la première rédaction — 29/11/2026
+
+Le fournisseur a été renforcé depuis la première version de ce rapport :
+- politique `requireHardwareBacked` en plus de `requireStrongBox`;
+- révocation Ed25519 avec création/persistance du successeur avant suppression de l'alias actif;
+- autorité donnée aux alias Keystore existants plutôt qu'aux seuls pointeurs SharedPreferences;
+- registre des clés publiques de pairs MAC-protégé, canonique, limité et révocable;
+- prise en charge de plusieurs clés publiques de confiance pour vérifier les signatures historiques après rotation;
+- vérification complète de la chaîne signée et couverture de tous les manifests avant d'avancer l'ancre;
+- chiffrement/déchiffrement avec AAD liée au bundle, chemin et génération de clé;
+- refus de régénérer une clé manquante pendant le déchiffrement;
+- clé portable PBKDF2-HMAC-SHA-256 avec encodage UTF-8 explicite et effacement des buffers intermédiaires;
+- tests ajoutés pour rotation, StrongBox, registre de confiance, dérivation portable et signatures après rotation.
+
+Une correction de revue a aussi ajusté le parseur de l'ancre locale : le nombre de lignes attendu inclut la ligne MAC et la terminaison vide canonique.
+
+### Dernier essai CI observé
+Sur le commit `b06d775cbd7028c774251d2feb0ef5b0a6e770bf`, le workflow JVM #217 (run `46263439775`) a échoué sans aucune étape (`steps: null`). La relance du job `141348070818` a reproduit le même état; les logs renvoient `BlobNotFound`. Les commits de durcissement postérieurs, jusqu'au HEAD actuel, n'ont pas de run CI observé. **Aucune compilation ni aucun test n'est donc déclaré PASS.**
