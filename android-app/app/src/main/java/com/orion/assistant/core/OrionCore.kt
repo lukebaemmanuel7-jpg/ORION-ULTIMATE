@@ -51,7 +51,7 @@ class OrionCore private constructor(context: Context) {
     fun isNativeRuntimeAvailable(): Boolean = LlamaCppBridge.available
     fun isModelLoaded(): Boolean = llama.isLoaded()
 
-    fun loadActiveModel(contextSize: Int = 640): Boolean {
+    fun loadActiveModel(contextSize: Int = 640, task: ModelTask = ModelTask.GENERAL_CHAT): Boolean {
         if (!LlamaCppBridge.available) return false
         val model = models.activeFile() ?: return false
         // Ne pas réévaluer la RAM après le chargement : le modèle occupe déjà cette mémoire.
@@ -76,7 +76,7 @@ class OrionCore private constructor(context: Context) {
         val selection = catalog.select(
             profile,
             ModelCatalogRequest(
-                task = ModelTask.GENERAL_CHAT,
+                task = task,
                 contextTokens = safeContext,
                 runtimeBackend = "llama.cpp"
             )
@@ -85,6 +85,47 @@ class OrionCore private constructor(context: Context) {
             selection.assessment?.reason ?: selection.reason
         }
         return llama.ensureLoaded(models, safeContext)
+    }
+
+    /**
+     * Choisit un modèle de la bibliothèque pour la tâche détectée.
+     * Les modèles spécialisés ne sont sélectionnés que si leur manifeste déclare
+     * explicitement la tâche; sinon ORION retombe sur GENERAL_CHAT.
+     */
+    private fun loadModelForTask(task: ModelTask): Boolean {
+        val profile = capabilityProvider.collect()
+        val entries = runCatching { modelLibrary.scan().entries }.getOrDefault(emptyList())
+        val catalog = runCatching { ModelCatalog(entries) }.getOrNull()
+        val requestedContext = when (AdaptiveResourcePolicy.recommendMode(profile)) {
+            OrionPerformanceMode.ECO -> 512
+            OrionPerformanceMode.BALANCED -> 640
+            OrionPerformanceMode.PERFORMANCE, OrionPerformanceMode.MAXIMUM -> 768
+        }
+
+        val requested = catalog?.select(
+            profile,
+            ModelCatalogRequest(task, requestedContext, "llama.cpp")
+        )
+        val selected = requested?.entry ?: if (task != ModelTask.GENERAL_CHAT) {
+            catalog?.select(
+                profile,
+                ModelCatalogRequest(ModelTask.GENERAL_CHAT, requestedContext, "llama.cpp")
+            )?.entry
+        } else null
+
+        if (selected == null) {
+            // Préserve le modèle actif historique si la bibliothèque ne contient
+            // aucun candidat admissible; la vérification du broker reste obligatoire.
+            return loadActiveModel(requestedContext, ModelTask.GENERAL_CHAT)
+        }
+
+        val selectedFile = modelLibrary.findById(selected.id) ?: return false
+        val active = models.activeFile()
+        val activeHash = models.activeSha256()
+        if (active?.canonicalFile != selectedFile.canonicalFile || activeHash != selected.sha256) {
+            models.activateLibraryModel(selectedFile)
+        }
+        return loadActiveModel(requestedContext, task.takeIf { it in selected.tasks } ?: ModelTask.GENERAL_CHAT)
     }
 
     fun unloadModel() = llama.unload()
@@ -100,7 +141,8 @@ class OrionCore private constructor(context: Context) {
             // Les commandes de mémoire restent déterministes même lorsqu'un GGUF est chargé.
             memory.respond(clean)
         } else try {
-            val generated = if (loadActiveModel()) {
+            val requestedTask = ModelTaskRouter.route(clean)
+            val generated = if (loadModelForTask(requestedTask)) {
                 val memories = memory.memorySummary().take(550)
                 val recent = memory.conversationHistory(12).takeLast(10)
                     .joinToString("\n").take(1500)
