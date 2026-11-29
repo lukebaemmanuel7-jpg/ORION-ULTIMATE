@@ -15,7 +15,18 @@ class DocumentPipelineTests(unittest.TestCase):
         raw=b"<script>secret prompt</script><body>Bonjour, ceci est un document avec des informations.</body>"
         result=DocumentProcessor().process("page.html",raw,"text/html")
         self.assertNotIn("secret prompt",result.text); self.assertEqual(DocumentLanguage.FRENCH,result.language)
-    def test_pdf_ocr_are_injected_and_ocr_is_explicit(self):
+
+    def test_docx_archive_extracts_only_allowlisted_text_xml(self):
+        import io, zipfile
+        buffer=io.BytesIO()
+        with zipfile.ZipFile(buffer,"w") as archive:
+            archive.writestr("word/document.xml","<w:document><w:p><w:r><w:t>Bonjour document ORION</w:t></w:r></w:p></w:document>")
+            archive.writestr("word/embeddings/evil.xml","<evil>must not be read</evil>")
+        result=DocumentProcessor().process("report.docx",buffer.getvalue())
+        self.assertEqual(DocumentStatus.EXTRACTED,result.status)
+        self.assertIn("Bonjour document ORION",result.text)
+        self.assertNotIn("must not be read",result.text)
+\n    def test_pdf_ocr_are_injected_and_ocr_is_explicit(self):
         raw=b"%PDF-fake"
         self.assertEqual(DocumentStatus.UNSUPPORTED,DocumentProcessor().process("scan.pdf",raw,"application/pdf").status)
         p=DocumentProcessor(pdf_extractor=lambda *_:"",ocr_extractor=lambda *_:"This is a document with information.")
