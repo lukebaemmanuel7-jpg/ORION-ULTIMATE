@@ -79,7 +79,7 @@ object PortableDataBackupSchedulePlanner {
         if (schedule.maximumThermalSeverity !in 0..6) errors += "Maximum thermal severity must be between 0 and 6."
         if (schedule.maxEntries !in 1..4096) errors += "Maximum entry count must be between 1 and 4096."
         if (schedule.maxSnapshotBytes !in 1..PortableDataPathPolicy.MAX_BUNDLE_BYTES) errors += "Snapshot byte budget is outside supported bounds."
-        if (schedule.retentionMaxSnapshots !in 1..10_000) errors += "Retention snapshot count is outside supported bounds."
+        if (schedule.retentionMaxSnapshots !in 1..256) errors += "Retention snapshot count is outside supported bounds."
         if (schedule.retentionMaxBytes !in 1..PortableDataPathPolicy.MAX_BUNDLE_BYTES) errors += "Retention byte budget is outside supported bounds."
         if (schedule.retentionKeepLatest !in 0..schedule.retentionMaxSnapshots) errors += "Keep-latest count must fit the retention count."
         return errors
