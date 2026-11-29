@@ -22,7 +22,7 @@ Dernière mise à jour : 2026-11-29.
 - Un modèle déjà chargé et inchangé n'est pas bloqué par la baisse normale de RAM disponible après son chargement.
 - Le runtime llama.cpp actuel reste CPU-only : détecter un renderer GPU ne signifie pas que l'inférence l'utilise.
 - `LocalModelCatalogFactory` valide maintenant l'en-tête GGUF v2/v3 et recalcule le SHA-256 pour le comparer à l'empreinte fournie avant de produire une entrée de catalogue. Un checksum calculé n'atteste pas la provenance ou la licence du modèle.
-- Le catalogue Android reste relié au chargement du fichier GGUF actif unique. Un premier inventaire local en lecture seule (`LocalModelInventory`) scanne jusqu'à 32 fichiers GGUF privés, refuse les chemins canoniques hors du dossier, impose une taille maximale configurable, valide magic/version et recalcule SHA-256. Il retourne les entrées validées et les noms rejetés sans charger, déplacer ni supprimer les fichiers. L'import Android continue toutefois de remplacer le seul fichier actif : import multi-modèles, manifestes vérifiés, sélection/activation et écran de gestion restent à développer.
+- Le catalogue Android reste relié au chargement du fichier GGUF actif unique. Un premier inventaire local en lecture seule (`LocalModelInventory`) scanne jusqu'à 32 fichiers GGUF privés, avec un budget cumulé de hachage plafonné par défaut à 2 Go, refuse les chemins canoniques hors du dossier, impose une taille maximale configurable, valide magic/version et recalcule SHA-256. Il retourne les entrées validées et les noms rejetés sans charger, déplacer ni supprimer les fichiers. L'import Android continue toutefois de remplacer le seul fichier actif : import multi-modèles, manifestes vérifiés, sélection/activation et écran de gestion restent à développer.
 
 ### Windows / Linux — JVM
 - Module `desktop-runtime-jvm`, construit sur le même `orion-core`.
@@ -38,7 +38,7 @@ Dernière mise à jour : 2026-11-29.
 - Aucun transfert réseau, appairage, service de fond ou accès aux documents personnels n'est réalisé par ces packages.
 
 ## Tests ajoutés, exécution non confirmée
-- JUnit partagé : tests adaptatifs/broker précédents, 11 tests du catalogue Kotlin (dont les contrôles d'en-tête et de checksum pour les imports locaux), 5 tests d'inventaire local GGUF et 4 tests pour l'utilitaire SHA-256.
+- JUnit partagé : tests adaptatifs/broker précédents, 11 tests du catalogue Kotlin (dont les contrôles d'en-tête et de checksum pour les imports locaux), 6 tests d'inventaire local GGUF et 4 tests pour l'utilitaire SHA-256.
 - JUnit desktop JVM : 1 test de profilage.
 - Python unittest : 11 tests précédents, plus 7 tests pour le catalogue Python.
 - **Statut d'exécution : NOT RUN dans cette session.** Aucun résultat de compilation Android/NDK, de test Gradle/JUnit ou de test Python n'est revendiqué.
