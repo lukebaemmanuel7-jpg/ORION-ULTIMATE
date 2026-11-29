@@ -35,8 +35,8 @@ class UniversalMemoryRepositoryTest {
         assertTrue(first.created)
         assertFalse(second.created)
         assertEquals(first.record.id, second.record.id)
-        assertEquals(10, second.record.createdAtEpochMillis)
-        assertEquals(1, repo.count())
+        assertEquals(10L, second.record.createdAtEpochMillis)
+        assertEquals(1L, repo.count())
     }
 
     @Test fun searchRanksSubjectAndTagsAboveBodyAndIsDeterministic() {
@@ -58,8 +58,8 @@ class UniversalMemoryRepositoryTest {
         memory.remember(MemoryWriteRequest(MemoryDomain.PERSONAL, "profile", "A", "Private fact", explicitlyRequested = true, nowEpochMillis = 1))
         memory.remember(MemoryWriteRequest(MemoryDomain.KNOWLEDGE, "general", "A", "Public fact", nowEpochMillis = 1))
         assertEquals(1, memory.search(MemorySearchRequest("fact", setOf(MemoryDomain.KNOWLEDGE))).size)
-        assertEquals(2, memory.count())
-        assertEquals(1, memory.count(MemoryDomain.PERSONAL))
+        assertEquals(2L, memory.count())
+        assertEquals(1L, memory.count(MemoryDomain.PERSONAL))
     }
 
     @Test fun rejectsInvalidMetadataAndOversizedContent() {
