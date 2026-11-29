@@ -118,7 +118,11 @@ class PortableDataSnapshotRestoreStaging(rootDirectory: Path) {
                             operation.expectedLiveFile == null) { "CREATE has an invalid live precondition." }
                     PortableDataSnapshotRestoreAction.REPLACE ->
                         require(operation.expectedLiveState == PortableDataSnapshotLiveState.PRESENT &&
-                            operation.expectedLiveFile != null) { "REPLACE has no exact live precondition." }
+                            operation.expectedLiveFile != null &&
+                            operation.expectedLiveFile.sizeBytes >= 0L &&
+                            operation.expectedLiveFile.sha256.matches(Regex("[a-f0-9]{64}"))) {
+                            "REPLACE has no valid exact live precondition."
+                        }
                     PortableDataSnapshotRestoreAction.KEEP_IDENTICAL ->
                         require(operation.expectedLiveState == PortableDataSnapshotLiveState.PRESENT &&
                             operation.expectedLiveFile == expectedPath) { "KEEP_IDENTICAL precondition is invalid." }
