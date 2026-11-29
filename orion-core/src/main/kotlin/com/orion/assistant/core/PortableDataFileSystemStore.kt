@@ -150,21 +150,38 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
                     move(staged.getValue(key), destination)
                     installed += destination
                 }
+                // Once every destination is published, the import is committed.
+                // Cleanup failure must not trigger rollback of committed user data.
                 finished = true
-                deleteTree(sessionDirectory)
+                runCatching { deleteTree(sessionDirectory) }
+                runCatching { rootLease.close() }
                 publish.size
             } catch (failure: Exception) {
-                // Reverse in the opposite order to restore the exact pre-import state.
-                installed.asReversed().forEach { runCatching { Files.deleteIfExists(it) } }
+                // Keep the root lease until the coordinator invokes rollback().
+                // Restore in reverse order and preserve backups if any restoration fails.
+                var rollbackComplete = true
+                installed.asReversed().forEach {
+                    if (runCatching { Files.deleteIfExists(it) }.isFailure) rollbackComplete = false
+                }
                 backedUp.asReversed().forEach { (destination, backup) ->
-                    runCatching {
+                    val restored = runCatching {
                         createSafeParents(dataRoot, destination.parent)
                         move(backup, destination)
+                    }.isSuccess
+                    if (!restored) rollbackComplete = false
+                }
+                if (!rollbackComplete) {
+                    runCatching {
+                        Files.writeString(
+                            sessionDirectory.resolve("rollback.failed"),
+                            "Manual recovery required. Preserve this directory.\\n",
+                            StandardOpenOption.CREATE,
+                            StandardOpenOption.TRUNCATE_EXISTING,
+                            StandardOpenOption.WRITE
+                        )
                     }
                 }
                 throw failure
-            } finally {
-                rootLease.close()
             }
         }
 
