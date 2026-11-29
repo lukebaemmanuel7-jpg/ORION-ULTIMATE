@@ -120,10 +120,16 @@ object OrionPairingProtocol {
         val initiatorPayload = runCatching {
             initiatorProofPayload(invitation, challenge.responder, challenge.challengeNonce)
         }.getOrNull() ?: return OrionPairingResult(OrionPairingStatus.REJECTED, "Transcript initiateur invalide.")
-        if (!verifier.verify(invitation.initiator, initiatorPayload, challenge.initiatorSignature) ||
-            !verifier.verify(challenge.responder, payload, challenge.signature))
+        val proofValid = runCatching {
+            verifier.verify(invitation.initiator, initiatorPayload, challenge.initiatorSignature) &&
+                verifier.verify(challenge.responder, payload, challenge.signature)
+        }.getOrDefault(false)
+        if (!proofValid)
             return OrionPairingResult(OrionPairingStatus.REJECTED, "Preuve de possession d'une des deux clés invalide.")
-        if (trustStore.isTrusted(challenge.responder.deviceId, challenge.responder.signingKeyId))
+        val alreadyTrusted = runCatching {
+            trustStore.isTrusted(challenge.responder.deviceId, challenge.responder.signingKeyId)
+        }.getOrDefault(false)
+        if (alreadyTrusted)
             return OrionPairingResult(OrionPairingStatus.PAIRED, "Cet appareil est déjà approuvé.")
         if (!explicitApproval)
             return OrionPairingResult(OrionPairingStatus.APPROVAL_REQUIRED, "Vérifier l'empreinte par un canal indépendant puis approuver explicitement.")
