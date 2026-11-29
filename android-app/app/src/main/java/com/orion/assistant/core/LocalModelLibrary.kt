@@ -5,7 +5,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import java.io.File
 import java.io.FileOutputStream
-import java.security.MessageDigest
+import java.util.Properties
 import java.util.Locale
 
 /**
@@ -37,6 +37,46 @@ class LocalModelLibrary(private val context: Context) {
         }
         return (fromProvider ?: uri.lastPathSegment ?: "model.gguf")
             .substringAfterLast('/').take(180)
+    }
+
+
+    private fun ensureDefaultManifest(model: File, checksum: String, originalName: String) {
+        val sidecar = ModelManifestCodec.sidecarFor(model)
+        if (sidecar.exists()) return
+        val temporary = File(root, ".\${model.name}.manifest.tmp")
+        val properties = Properties().apply {
+            setProperty("schemaVersion", "1")
+            setProperty("id", "local-\${checksum.take(16)}")
+            setProperty("displayName", originalName.take(180))
+            setProperty("family", "unknown")
+            setProperty("parameterCountBillions", "0")
+            setProperty("quantization", "unknown")
+            setProperty("maxContextTokens", "640")
+            setProperty("recommendedMinRamBytes", "0")
+            setProperty("supportedPlatforms", "ANDROID")
+            setProperty("supportedArchitectures", android.os.Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown")
+            setProperty("runtimeBackend", "llama.cpp")
+            setProperty("tasks", "GENERAL_CHAT")
+            setProperty("qualityRank", "0")
+            setProperty("licenseId", "unknown")
+            setProperty("sourceUri", "local://orion-import")
+        }
+        try {
+            FileOutputStream(temporary, false).use { output ->
+                properties.store(output, "ORION local model metadata; unknown fields are intentionally not inferred")
+                output.fd.sync()
+            }
+            try {
+                java.nio.file.Files.move(
+                    temporary.toPath(), sidecar.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE
+                )
+            } catch (_: Exception) {
+                if (!temporary.renameTo(sidecar)) throw IllegalStateException("Impossible d'enregistrer le manifeste local.")
+            }
+        } finally {
+            temporary.delete()
+        }
     }
 
     @Synchronized
@@ -95,6 +135,7 @@ class LocalModelLibrary(private val context: Context) {
                 require(destination.length() == copied && FileSha256.of(destination) == checksum) {
                     "Collision ou fichier de bibliothèque altéré."
                 }
+                ensureDefaultManifest(destination, checksum, name)
                 staging.delete()
                 return ImportResult(destination, checksum, copied, true)
             }
@@ -119,6 +160,7 @@ class LocalModelLibrary(private val context: Context) {
                 require(publishing.renameTo(destination)) { "Impossible de publier le modèle dans la bibliothèque." }
                 staging.delete()
             }
+            ensureDefaultManifest(destination, checksum, name)
             return ImportResult(destination, checksum, copied, false)
         } finally {
             staging.delete()
