@@ -64,7 +64,7 @@ class OrionSyncJournal(
         val existing = entries[entry.id]
         if (existing != null) {
             return if (existing.peerDeviceId == entry.peerDeviceId &&
-                existing.batchDigest == entry.batchDigest && existing.itemIds == entry.itemIds)
+                existing.batchIndex == entry.batchIndex && existing.batchDigest == entry.batchDigest && existing.itemIds == entry.itemIds)
                 OrionSyncJournalResult.OK else OrionSyncJournalResult.CONFLICT
         }
         if (entries.size >= capacity) return OrionSyncJournalResult.LIMIT_REACHED
