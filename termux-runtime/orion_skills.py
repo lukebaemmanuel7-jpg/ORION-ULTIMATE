@@ -267,6 +267,11 @@ class SkillExecutionGate:
         self._pending = {action_id: (skill.skill_id, args, rid)}
         return SkillResult("confirmation_required", description, action_id)
 
+    @property
+    def has_pending_confirmation(self) -> bool:
+        with self._lock:
+            return bool(self._pending) and self.privacy.pending_action is not None
+
     def confirm(self, phrase: str) -> SkillResult:
         with self._lock:
             return self._confirm_locked(phrase)
