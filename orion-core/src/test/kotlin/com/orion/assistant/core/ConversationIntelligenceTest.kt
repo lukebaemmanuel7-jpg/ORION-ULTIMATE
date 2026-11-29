@@ -81,6 +81,24 @@ class ConversationIntelligenceTest {
         assertTrue(prompt.endsWith("RÉPONSE ORION :"))
     }
 
+
+    @Test fun clarificationExpiresAndCannotCaptureAStaleReply() {
+        val session = ConversationSession(clarificationTtlMillis = 30_000L)
+        session.beginClarification("Recherche Web", "Quel sujet ?", nowEpochMs = 1_000L)
+        assertNotNull(session.pending(nowEpochMs = 20_000L))
+        assertNull(session.pending(nowEpochMs = 32_000L))
+        assertNull(session.appendClarification("La 5G", nowEpochMs = 32_000L))
+    }
+
+    @Test fun memoryDeletionIsClassifiedAsDestructive() {
+        val targeted = ConversationUnderstanding.analyze("Oublie mon ancien numéro")
+        val all = ConversationUnderstanding.analyze("Supprime tous mes souvenirs")
+        assertEquals(ConversationIntent.MEMORY_DELETE, targeted.intent)
+        assertEquals(ConversationRisk.DESTRUCTIVE, targeted.risk)
+        assertEquals(ConversationRisk.DESTRUCTIVE, all.risk)
+        assertEquals(ClarificationDecision.REQUIRE_CONFIRMATION, ConversationClarificationPolicy.decide(targeted))
+    }
+
     @Test fun memoryAndWebIntentsAreNotConfused() {
         assertEquals(ConversationIntent.MEMORY_RECALL, ConversationUnderstanding.analyze("Que sais-tu de moi ?").intent)
         assertEquals(ConversationIntent.EXPLANATION, ConversationUnderstanding.analyze("Que sais-tu de la télécommunication ?").intent)
