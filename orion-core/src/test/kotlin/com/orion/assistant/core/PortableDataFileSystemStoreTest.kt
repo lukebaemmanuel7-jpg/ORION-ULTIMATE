@@ -338,4 +338,65 @@ class PortableDataFileSystemStoreTest {
         assertEquals(original.toList(), read(root, ".orion-staging/${"8".repeat(32)}-unexpected-replace/backup/memory/profile.txt").toList())
     }
 
+
+
+    @Test fun startupRecoveryRestoresBackupWhenCrashHappenedBeforeNewPayloadRename() {
+        val root = root()
+        val session = root.resolve(".orion-staging").resolve("${"9".repeat(32)}-after-backup")
+        Files.createDirectories(session.resolve("payload/memory"))
+        Files.createDirectories(session.resolve("backup/memory"))
+        Files.createDirectories(root.resolve("data/memory"))
+        val original = byteArrayOf(10, 11, 12)
+        // Crash after old destination -> backup, before staged payload -> destination.
+        Files.write(session.resolve("backup/memory/profile.txt"), original)
+        Files.write(session.resolve("payload/memory/profile.txt"), byteArrayOf(20, 21))
+        Files.write(session.resolve("transaction.journal"), PortableDataTransactionJournalCodec.encode(listOf(
+            PortableDataTransactionEntry(
+                "data/memory/profile.txt", true,
+                original.size.toLong(), hash(original),
+                2L, hash(byteArrayOf(20, 21))
+            )
+        ))!!)
+
+        PortableDataFileSystemStore(root)
+
+        assertEquals(original.toList(), read(root, "data/memory/profile.txt").toList())
+        assertTrue(!Files.exists(session))
+    }
+
+    @Test fun startupRecoveryIsIdempotentAfterEarlierEntriesWereAlreadyRestored() {
+        val root = root()
+        val session = root.resolve(".orion-staging").resolve("${"a".repeat(32)}-partial-rollback")
+        Files.createDirectories(session.resolve("payload/memory"))
+        Files.createDirectories(session.resolve("backup/memory"))
+        Files.createDirectories(root.resolve("data/memory"))
+        val firstOriginal = byteArrayOf(1, 3, 5)
+        val secondOriginal = byteArrayOf(2, 4, 6)
+        val firstNew = byteArrayOf(7, 7)
+        val secondNew = byteArrayOf(8, 8)
+        // First entry is already restored; the second still has a live new file and backup.
+        Files.write(root.resolve("data/memory/a.txt"), firstOriginal)
+        Files.write(session.resolve("backup/memory/b.txt"), secondOriginal)
+        Files.write(root.resolve("data/memory/b.txt"), secondNew)
+        Files.write(session.resolve("payload/memory/b.txt"), secondNew)
+        Files.write(session.resolve("transaction.journal"), PortableDataTransactionJournalCodec.encode(listOf(
+            PortableDataTransactionEntry(
+                "data/memory/a.txt", true,
+                firstOriginal.size.toLong(), hash(firstOriginal),
+                firstNew.size.toLong(), hash(firstNew)
+            ),
+            PortableDataTransactionEntry(
+                "data/memory/b.txt", true,
+                secondOriginal.size.toLong(), hash(secondOriginal),
+                secondNew.size.toLong(), hash(secondNew)
+            )
+        ))!!)
+
+        PortableDataFileSystemStore(root)
+
+        assertEquals(firstOriginal.toList(), read(root, "data/memory/a.txt").toList())
+        assertEquals(secondOriginal.toList(), read(root, "data/memory/b.txt").toList())
+        assertTrue(!Files.exists(session))
+    }
+
 }
