@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from orion_skills import (
-    SkillCapability, SkillDefinition, SkillExecutionGate, SkillRegistry, SkillRisk
+    SkillCapability, SkillDefinition, SkillExecutionGate, SkillRegistry, SkillRisk, builtin_skills
 )
 
 
@@ -59,6 +59,13 @@ class SkillExecutionTests(unittest.TestCase):
         gate = SkillExecutionGate(SkillRegistry([self.definition()]), lambda *_: "ok",
                                   lambda _: True)
         self.assertEqual("rejected", gate.request("device.status", {"bad key": "x"}).status)
+        self.assertEqual("rejected", gate.request("device.status", {"BadKey": "x"}).status)
+
+    def test_builtin_catalogue_matches_shared_capability_set(self):
+        registry = builtin_skills()
+        self.assertIsNotNone(registry.get("memory.search"))
+        self.assertIsNotNone(registry.get("reminder.create"))
+        self.assertEqual(10, len(registry._skills))
 
 
 if __name__ == "__main__":
