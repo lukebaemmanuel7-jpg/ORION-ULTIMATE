@@ -48,19 +48,27 @@ class OrionCore private constructor(context: Context) {
             OrionPerformanceMode.BALANCED -> requestedContext.coerceAtMost(640)
             OrionPerformanceMode.PERFORMANCE, OrionPerformanceMode.MAXIMUM -> requestedContext
         }
-        val decision = AdaptiveModelBroker.choose(
+        // Le catalogue ne référence que le GGUF actif dont l'empreinte a été validée.
+        // Les métadonnées non lues dans le fichier restent explicitement "unknown" :
+        // aucun routage vision/audio/coding n'est déduit du seul nom du fichier.
+        val checksum = models.activeSha256() ?: return false
+        val entry = LocalModelCatalogFactory.importedGguf(
+            file = model,
+            sha256 = checksum,
+            architecture = profile.cpuArchitecture
+        ) ?: return false
+        val catalog = ModelCatalog(listOf(entry))
+        val selection = catalog.select(
             profile,
-            listOf(
-                ModelRuntimeCandidate(
-                    id = model.name,
-                    fileBytes = model.length(),
-                    contextTokens = safeContext,
-                    qualityRank = 0,
-                    supportedPlatforms = setOf("ANDROID")
-                )
+            ModelCatalogRequest(
+                task = ModelTask.GENERAL_CHAT,
+                contextTokens = safeContext,
+                runtimeBackend = "llama.cpp"
             )
         )
-        check(decision.selected != null) { decision.assessment?.reason ?: decision.reason }
+        check(selection.entry?.id == entry.id) {
+            selection.assessment?.reason ?: selection.reason
+        }
         return llama.ensureLoaded(models, safeContext)
     }
 
