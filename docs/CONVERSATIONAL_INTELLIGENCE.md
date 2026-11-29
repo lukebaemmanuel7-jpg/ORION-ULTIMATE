@@ -116,3 +116,11 @@ Aucune compilation Gradle, aucun test JUnit, aucune instrumentation Android, auc
 - Les demandes de précision sont conservées temporairement dans une session bornée; la réponse à la clarification est recombinée avec la demande initiale. « Annule » efface la clarification en attente.
 - Le constructeur de prompt distingue la demande utilisateur (tâche à traiter dans les limites des règles) des extraits récupérés non fiables (conversation, mémoire, documents). Les délimiteurs ne sont pas une garantie absolue contre les injections.
 - Tests ajoutés pour cette extension : 9 tests Kotlin/JVM + 12 tests Python. Tous ADDED / NOT RUN.
+
+
+## Correctifs de clôture du point 7 — 29/11/2026
+
+- **Expiration des clarifications** : une demande de précision en attente expire après 10 minutes par défaut (configurable dans une plage bornée de 30 secondes à 1 heure). Une réponse tardive ne peut donc pas être absorbée par une ancienne question.
+- **Suppression mémoire fail-closed** : les demandes « oublie… » / « supprime de ma mémoire… » sont classées destructives. Le chemin conversationnel Android et le moteur natif ne suppriment plus directement un souvenir à partir d'une simple phrase; l'utilisateur doit passer par l'écran Mémoire et sa confirmation explicite. Les demandes de suppression globale conservent également le parcours de confirmation existant.
+- **Tests source supplémentaires** : expiration de clarification et classification destructive des suppressions ciblées. Ces tests sont **ADDED / NOT RUN**.
+- **Limite assumée** : le point 7 ne branche pas encore l'orchestrateur Termux au serveur historique brain.py; cette intégration appartient au point 13. Aucun exécuteur d'action externe n'est ajouté.
