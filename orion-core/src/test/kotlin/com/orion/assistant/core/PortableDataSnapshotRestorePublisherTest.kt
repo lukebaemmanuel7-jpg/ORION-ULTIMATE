@@ -78,6 +78,24 @@ class PortableDataSnapshotRestorePublisherTest {
         } finally { batch.close() }
     }
 
+    @Test fun rejectsForgedCreatePreconditionBeforeOpeningTransaction() = withRoot { root ->
+        val manifest = createSnapshot(root)
+        Files.delete(root.resolve("data/memory/profile.json"))
+        val validPlan = PortableDataSnapshotRestorePlanner.plan(manifest, true, emptyMap())
+        val batch = PortableDataSnapshotRestoreStaging(root).stage(validPlan)
+        val forgedPlan = validPlan.copy(
+            operations = validPlan.operations.map {
+                it.copy(expectedLiveState = PortableDataSnapshotLiveState.PRESENT)
+            }
+        )
+        try {
+            val result = PortableDataSnapshotRestorePublisher(root).publish(forgedPlan, batch)
+            assertEquals(PortableDataSnapshotRestorePublishStatus.REJECTED_PLAN, result.status)
+            assertFalse(Files.exists(root.resolve("data/memory/profile.json")))
+            assertTrue(Files.exists(batch.stagedFiles.single().stagedPath))
+        } finally { batch.close() }
+    }
+
     @Test fun rejectsPayloadOutsideTheBatchOwnedStagingDirectory() = withRoot { root ->
         val manifest = createSnapshot(root)
         Files.delete(root.resolve("data/memory/profile.json"))
