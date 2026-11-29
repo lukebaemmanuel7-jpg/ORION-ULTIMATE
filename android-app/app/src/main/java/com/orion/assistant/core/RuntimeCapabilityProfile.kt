@@ -1,26 +1,32 @@
 package com.orion.assistant.core
 
-/** Contrat de capacités indépendant d'une API système. Les adaptateurs Android, Windows et Linux produisent ce profil. */
+/**
+ * Contrat commun de capacités. Les adaptateurs Android, Windows et Linux
+ * doivent renseigner ce modèle sans inventer les valeurs qu'ils ne peuvent lire.
+ */
 data class RuntimeCapabilityProfile(
     val platform: String,
-    val osVersion: String,
     val deviceName: String,
+    val osVersion: String,
     val cpuArchitecture: String,
     val logicalProcessors: Int,
     val totalRamBytes: Long,
     val availableRamBytes: Long,
+    val lowMemory: Boolean,
     val totalStorageBytes: Long,
     val freeStorageBytes: Long,
-    val gpuRenderer: String? = null,
+    val gpuRenderer: String?,
     val gpuMemoryBytes: Long? = null,
-    val npuStatus: String = "non exposé",
-    val thermalStatus: String = "inconnu",
-    val thermalSeverity: Int? = null,
-    val powerSaveMode: Boolean = false,
-    val batteryPercent: Int? = null,
-    val networkTransport: String = "inconnu",
+    val npuStatus: String,
+    val batteryPercent: Int?,
+    val charging: Boolean?,
+    val thermalStatus: String,
+    /** Valeur Android : -1 si inconnue, 0 à 6 selon la gravité. */
+    val thermalSeverity: Int,
+    val powerSaveMode: Boolean,
+    val networkTransport: String,
     val capturedAtEpochMs: Long = System.currentTimeMillis()
 ) {
-    val hasKnownRam: Boolean get() = totalRamBytes > 0 && availableRamBytes > 0
-    val hasKnownStorage: Boolean get() = totalStorageBytes > 0 && freeStorageBytes >= 0
+    val hasKnownRam: Boolean get() = totalRamBytes > 0L && availableRamBytes > 0L
+    val hasKnownStorage: Boolean get() = totalStorageBytes > 0L && freeStorageBytes >= 0L
 }
