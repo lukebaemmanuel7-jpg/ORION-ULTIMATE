@@ -68,8 +68,8 @@ def assess_model_load(profile: CapabilityProfile, model_bytes: int, context_toke
         return ModelLoadDecision(False, 0, 0, "Pression mémoire élevée ou RAM disponible inconnue.")
     if not 256 <= context_tokens <= 8192:
         return ModelLoadDecision(False, 0, 0, "Contexte hors limites de sécurité (256 à 8192 tokens).")
-    if profile.thermal_celsius is not None and profile.thermal_celsius >= 85.0:
-        return ModelLoadDecision(False, 0, 0, "Température élevée : chargement suspendu.")
+    if profile.thermal_celsius is not None and profile.thermal_celsius >= 80.0:
+        return ModelLoadDecision(False, 0, 0, "Température élevée ou sévère : chargement suspendu.")
 
     available = min(profile.available_memory_bytes, profile.total_memory_bytes)
     reserve = max(384 * MIB, profile.total_memory_bytes * 12 // 100)
