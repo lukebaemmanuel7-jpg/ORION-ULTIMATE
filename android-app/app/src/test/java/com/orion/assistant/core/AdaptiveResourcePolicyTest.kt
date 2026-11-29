@@ -13,7 +13,7 @@ class AdaptiveResourcePolicyTest {
         cpuArchitecture = "arm64-v8a", logicalProcessors = 8,
         totalRamBytes = totalGb * 1024L * 1024L * 1024L,
         availableRamBytes = availableMb * 1024L * 1024L,
-        lowMemory = lowMemory, freeStorageBytes = 8L * 1024L * 1024L * 1024L,
+        lowMemory = lowMemory, totalStorageBytes = 16L * 1024L * 1024L * 1024L, freeStorageBytes = 8L * 1024L * 1024L * 1024L,
         gpuRenderer = null, npuStatus = "unknown", batteryPercent = 80, charging = false,
         thermalStatus = "NORMAL", thermalSeverity = thermal, powerSaveMode = powerSave,
         networkTransport = "WI-FI"
@@ -41,6 +41,17 @@ class AdaptiveResourcePolicyTest {
         val result = AdaptiveResourcePolicy.assessModelLoad(profile(availableMb = 1600),
             480L * 1024L * 1024L, 640)
         assertTrue(result.allowed)
+    }
+
+    @Test fun invalidContextIsRejected() {
+        val result = AdaptiveResourcePolicy.assessModelLoad(profile(), 300L * 1024L * 1024L, 9000)
+        assertFalse(result.allowed)
+    }
+
+    @Test fun unknownRamIsRejected() {
+        val unknown = profile().copy(totalRamBytes = 0L, availableRamBytes = 0L)
+        val result = AdaptiveResourcePolicy.assessModelLoad(unknown, 300L * 1024L * 1024L, 512)
+        assertFalse(result.allowed)
     }
 
     @Test fun criticalThermalStateRejectsModel() {
