@@ -36,7 +36,12 @@ class OrionCore private constructor(context: Context) {
 
     fun loadActiveModel(contextSize: Int = 640): Boolean {
         if (!LlamaCppBridge.available) return false
-        return llama.ensureLoaded(models, contextSize.coerceIn(512, 768))
+        val model = models.activeFile() ?: return false
+        val safeContext = contextSize.coerceIn(512, 768)
+        val profile = AndroidCapabilityProfiler.collect(appContext)
+        val assessment = AdaptiveResourcePolicy.assessModelLoad(profile, model.length(), safeContext)
+        check(assessment.allowed) { assessment.reason }
+        return llama.ensureLoaded(models, safeContext)
     }
 
     fun unloadModel() = llama.unload()
