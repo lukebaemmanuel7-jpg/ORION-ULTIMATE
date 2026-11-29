@@ -30,9 +30,14 @@ class PortableDataSnapshotGcServiceTest {
         val store: PortableDataSnapshotManifestSignatureStore
     )
 
-    private fun trustStore(root: Path): TestTrust {
+    private fun trustStore(root: Path, expectedGeneration: Long? = null): TestTrust {
         val pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
-        return TestTrust(pair, PortableDataSnapshotManifestSignatureStore(root, pair.public))
+        val anchor = object : PortableDataSnapshotHistoryTrustAnchor {
+            override val anchorId: String = "d".repeat(64)
+            override fun verifySnapshotHistory(snapshotIdsInGenerationOrder: List<String>, highestGeneration: Long): Boolean =
+                expectedGeneration == null || highestGeneration == expectedGeneration
+        }
+        return TestTrust(pair, PortableDataSnapshotManifestSignatureStore(root, pair.public, anchor))
     }
 
     private fun signAllSnapshots(root: Path, trust: TestTrust) {
@@ -146,6 +151,24 @@ class PortableDataSnapshotGcServiceTest {
         assertEquals(2L, Files.list(root.resolve(".orion-snapshots/manifests")).use { it.count() })
     }
 
+
+    @Test fun signedHistoryRollbackIsRejectedByIndependentGenerationAnchor() = withRoot { root ->
+        val now = System.currentTimeMillis() + 60L * 24 * 60 * 60 * 1000
+        createSnapshot(root, "generation one", now - 20L * 24 * 60 * 60 * 1000)
+        createSnapshot(root, "generation two", now - 10L * 24 * 60 * 60 * 1000)
+        val trust = trustStore(root, expectedGeneration = 2L)
+        signAllSnapshots(root, trust)
+        val latestManifest = Files.list(root.resolve(".orion-snapshots/manifests")).use { stream ->
+            stream.max(compareBy<Path> { Files.getLastModifiedTime(it).toMillis() }).orElseThrow()
+        }
+        val latestId = latestManifest.fileName.toString().removeSuffix(".manifest")
+        Files.delete(latestManifest)
+        Files.delete(root.resolve(".orion-snapshots/signatures/$latestId.sig"))
+
+        val preview = PortableDataSnapshotGcService(root, trust.store).preview(now)
+        assertEquals(PortableDataSnapshotGcStatus.TRUST_REQUIRED, preview.status)
+        assertEquals(null, preview.confirmationToken)
+    }
 
     @Test fun unsignedManifestAllowsInventoryButBlocksDestructiveCleanup() = withRoot { root ->
         val now = System.currentTimeMillis() + 60L * 24 * 60 * 60 * 1000
