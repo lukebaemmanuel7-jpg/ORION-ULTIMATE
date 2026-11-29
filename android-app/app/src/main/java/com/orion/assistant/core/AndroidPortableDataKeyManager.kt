@@ -10,12 +10,15 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.nio.charset.StandardCharsets
 import java.security.KeyPairGenerator
+import java.security.KeyFactory
 import java.security.KeyStore
 import java.security.PrivateKey
 import java.security.PublicKey
 import java.security.Signature
+import java.security.spec.X509EncodedKeySpec
 import java.security.SecureRandom
 import java.util.UUID
+import java.util.Base64
 import javax.crypto.KeyGenerator
 import javax.crypto.Mac
 import javax.crypto.SecretKey
@@ -152,6 +155,114 @@ class AndroidPortableDataKeyManager(context: Context) {
             additionalTrustedPublicKeys = trustedSigningPublicKeys()
         ).verifySnapshot(snapshotId)
     }
+
+    /** Export only the public half; private signing material never leaves Android Keystore. */
+    fun exportSigningPublicKey(version: Int): ByteArray? =
+        getSigningPublicKey(version)?.encoded?.copyOf()?.takeIf { it.size <= MAX_PUBLIC_KEY_BYTES }
+
+    /**
+     * Pin a peer Ed25519 public key only when the caller supplies its fingerprint
+     * obtained through an independent trusted channel (QR verification, in-person
+     * comparison, or an authenticated pairing protocol).
+     */
+    fun pinTrustedSigningPublicKey(encodedPublicKey: ByteArray, expectedKeyId: String): Boolean {
+        if (Build.VERSION.SDK_INT < 33 || encodedPublicKey.size !in 1..MAX_PUBLIC_KEY_BYTES ||
+            !expectedKeyId.matches(Regex("[a-f0-9]{64}"))) return false
+        val publicKey = runCatching {
+            KeyFactory.getInstance("Ed25519").generatePublic(X509EncodedKeySpec(encodedPublicKey))
+        }.getOrNull() ?: return false
+        val actualId = PortableDataBundleSignature.keyId(publicKey)
+        if (actualId != expectedKeyId) return false
+        return synchronized(LOCK) {
+            runCatching {
+                val current = readPinnedSigningKeys() ?: return@runCatching false
+                val existing = current[actualId]
+                if (existing != null) return@runCatching existing.encoded.contentEquals(encodedPublicKey)
+                val updated = current + (actualId to publicKey)
+                writePinnedSigningKeys(updated)
+            }.getOrDefault(false)
+        }
+    }
+
+    fun getPinnedTrustedSigningPublicKey(keyId: String): PublicKey? {
+        if (Build.VERSION.SDK_INT < 33 || !keyId.matches(Regex("[a-f0-9]{64}"))) return null
+        return synchronized(LOCK) { readPinnedSigningKeys()?.get(keyId) }
+    }
+
+    /** Removing a peer trust pin requires an explicit revocation decision. */
+    fun revokePinnedTrustedSigningPublicKey(keyId: String, explicitlyApproveRevocation: Boolean): Boolean {
+        if (!explicitlyApproveRevocation || !keyId.matches(Regex("[a-f0-9]{64}"))) return false
+        return synchronized(LOCK) {
+            runCatching {
+                val current = readPinnedSigningKeys() ?: return@runCatching false
+                if (keyId !in current) return@runCatching false
+                writePinnedSigningKeys(current - keyId)
+            }.getOrDefault(false)
+        }
+    }
+
+    private fun readPinnedSigningKeys(): Map<String, PublicKey>? {
+        val encoded = prefs.getString(KEY_TRUSTED_SIGNING_KEYS, null) ?: return emptyMap()
+        if (encoded.length !in 1..MAX_TRUST_REGISTRY_BYTES) return null
+        val lines = encoded.split('\\n')
+        if (lines.size < 5 || lines[0] != TRUST_REGISTRY_HEADER || lines[1] != "1" ||
+            lines.last().isNotEmpty()) return null
+        val count = lines[2].toIntOrNull()?.takeIf {
+            it in 0..MAX_TRUSTED_SIGNING_KEYS && it.toString() == lines[2]
+        } ?: return null
+        if (lines.size != count + 5) return null
+        val unsigned = lines.take(3 + count).joinToString("\\n", postfix = "\\n")
+            .toByteArray(StandardCharsets.UTF_8)
+        val suppliedMac = runCatching {
+            Base64.getDecoder().decode(lines[3 + count])
+        }.getOrNull() ?: return null
+        if (!java.security.MessageDigest.isEqual(
+                suppliedMac, registryMac(unsigned)
+            )) return null
+        val result = linkedMapOf<String, PublicKey>()
+        var previous: String? = null
+        for (index in 0 until count) {
+            val fields = lines[3 + index].split('\\t')
+            if (fields.size != 2 || !fields[0].matches(Regex("[a-f0-9]{64}")) ||
+                (previous != null && previous >= fields[0])) return null
+            val keyBytes = runCatching { Base64.getDecoder().decode(fields[1]) }.getOrNull()
+                ?: return null
+            if (keyBytes.size !in 1..MAX_PUBLIC_KEY_BYTES ||
+                Base64.getEncoder().encodeToString(keyBytes) != fields[1]) return null
+            val key = runCatching {
+                KeyFactory.getInstance("Ed25519").generatePublic(X509EncodedKeySpec(keyBytes))
+            }.getOrNull() ?: return null
+            if (PortableDataBundleSignature.keyId(key) != fields[0]) return null
+            result[fields[0]] = key
+            previous = fields[0]
+        }
+        return result
+    }
+
+    private fun writePinnedSigningKeys(keys: Map<String, PublicKey>): Boolean {
+        if (keys.size > MAX_TRUSTED_SIGNING_KEYS) return false
+        val unsigned = buildString {
+            append(TRUST_REGISTRY_HEADER).append('\\n').append("1").append('\\n')
+            append(keys.size).append('\\n')
+            keys.toSortedMap().forEach { (id, key) ->
+                if (!id.matches(Regex("[a-f0-9]{64}")) ||
+                    PortableDataBundleSignature.keyId(key) != id) return false
+                val bytes = key.encoded ?: return false
+                if (bytes.size !in 1..MAX_PUBLIC_KEY_BYTES) return false
+                append(id).append('\\t').append(Base64.getEncoder().encodeToString(bytes)).append('\\n')
+            }
+        }.toByteArray(StandardCharsets.UTF_8)
+        val envelope = unsigned + Base64.getEncoder().encode(registryMac(unsigned)) +
+            byteArrayOf('\\n'.code.toByte())
+        if (envelope.size > MAX_TRUST_REGISTRY_BYTES) return false
+        return prefs.edit().putString(KEY_TRUSTED_SIGNING_KEYS, envelope.toString(StandardCharsets.UTF_8)).commit()
+    }
+
+    private fun registryMac(bytes: ByteArray): ByteArray =
+        Mac.getInstance("HmacSHA256").run {
+            init(getOrCreateAnchorMacKey())
+            doFinal(bytes)
+        }
 
     fun getSigningPublicKey(version: Int): PublicKey? {
         if (Build.VERSION.SDK_INT < 33 || version !in 1..MAX_KEY_VERSION) return null
@@ -401,7 +512,9 @@ class AndroidPortableDataKeyManager(context: Context) {
     }
 
     private fun trustedSigningPublicKeys(): List<PublicKey> =
-        keyInventory().signingVersions.mapNotNull(::getSigningPublicKey)
+        (keyInventory().signingVersions.mapNotNull(::getSigningPublicKey) +
+            synchronized(LOCK) { readPinnedSigningKeys()?.values?.toList().orEmpty() })
+            .distinctBy { PortableDataBundleSignature.keyId(it) }
 
     private fun highestEncryptionVersion(store: KeyStore): Int? =
         store.aliases().toList().mapNotNull { alias ->
@@ -606,6 +719,11 @@ class AndroidPortableDataKeyManager(context: Context) {
         private const val PREFS = "orion_keystore_metadata_v1"
         private const val KEY_SIGNING_VERSION = "active_signing_version"
         private const val KEY_ENCRYPTION_VERSION = "active_encryption_version"
+        private const val KEY_TRUSTED_SIGNING_KEYS = "trusted_signing_keys_v1"
+        private const val TRUST_REGISTRY_HEADER = "ORION-TRUSTED-ED25519"
+        private const val MAX_TRUSTED_SIGNING_KEYS = 64
+        private const val MAX_PUBLIC_KEY_BYTES = 1024
+        private const val MAX_TRUST_REGISTRY_BYTES = 128 * 1024
         private const val SIGNING_ALIAS_PREFIX = "orion.data.signing.ed25519.v"
         private const val ENCRYPTION_ALIAS_PREFIX = "orion.data.encryption.aes256gcm.v"
         private const val ANCHOR_MAC_ALIAS = "orion.data.anchor.hmac.v1"
