@@ -185,11 +185,12 @@ class LocalModelLibrary(private val context: Context) {
     }
 
     fun findById(modelId: String): File? {
-        if (!modelId.matches(Regex("local-[a-fA-F0-9]{16}"))) return null
-        val prefix = modelId.removePrefix("local-").lowercase(Locale.ROOT)
-        return root.listFiles()?.firstOrNull { file ->
-            file.isFile && file.name.matches(Regex("[a-fA-F0-9]{64}\\.gguf")) &&
-                file.name.substring(0, 16).equals(prefix, ignoreCase = true)
-        }?.canonicalFile?.takeIf { it.parentFile == root.canonicalFile }
+        if (modelId.isBlank() || modelId.length > 80) return null
+        val entry = scan().entries.firstOrNull { it.id == modelId } ?: return null
+        val file = File(root, entry.fileName).canonicalFile
+        return file.takeIf {
+            it.parentFile == root.canonicalFile && it.isFile &&
+                it.length() == entry.fileBytes
+        }
     }
 }
