@@ -219,8 +219,7 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                             scope.launch {
                                 val result = runCatching {
                                     withContext(Dispatchers.IO) {
-                                        core.activateLibraryModel(modelId)
-                                        core.loadActiveModel()
+                                        core.activateAndLoadLibraryModel(modelId)
                                     }
                                 }.getOrElse { error -> notice = error.message ?: "Activation impossible."; false }
                                 modelLoaded = result || core.isModelLoaded()
