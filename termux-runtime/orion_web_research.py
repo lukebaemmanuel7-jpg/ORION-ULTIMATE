@@ -7,6 +7,7 @@ from __future__ import annotations
 import hashlib
 import html
 import ipaddress
+import math
 import re
 import socket
 import time
@@ -197,6 +198,9 @@ class WebResearchService:
             title, snippet = _clean(hit.title, 240), _clean(hit.snippet, 1200)
             if not canonical or not title or not snippet:
                 continue
+            provider_id = _clean(hit.provider_id, 80)
+            if not provider_id:
+                continue
             fingerprint = hashlib.sha256((title.casefold() + "\n" + snippet.casefold()).encode("utf-8")).hexdigest()
             if canonical in seen_urls or fingerprint in seen_content:
                 continue
@@ -204,7 +208,7 @@ class WebResearchService:
             seen_content.add(fingerprint)
             results.append(ResearchResult(
                 canonical_url=canonical, original_url=str(hit.url)[:2000],
-                title=title, snippet=snippet, provider_id=str(hit.provider_id)[:80],
+                title=title, snippet=snippet, provider_id=provider_id,
                 relevance=_score(query, title, snippet), fingerprint=fingerprint,
                 collected_at=self.wall_clock(), published_at=hit.published_at
             ))
@@ -255,7 +259,9 @@ def should_fallback_to_web(analysis, local_answer: str) -> bool:
 
 def may_save_knowledge(relevance: float, explicitly_selected: bool,
                        auto_save_enabled: bool) -> bool:
-    return 0.25 <= relevance <= 1.0 and (explicitly_selected or auto_save_enabled)
+    return (not isinstance(relevance, bool) and isinstance(relevance, (int, float))
+            and math.isfinite(relevance) and 0.25 <= relevance <= 1.0
+            and (explicitly_selected or auto_save_enabled))
 
 
 class KnowledgeAcquisitionCoordinator:
@@ -277,10 +283,11 @@ class KnowledgeAcquisitionCoordinator:
             if saved >= self.max_items:
                 break
             fingerprint = getattr(result, "fingerprint", "")
+            relevance = getattr(result, "relevance", 0.0)
+            if not isinstance(fingerprint, str) or not re.fullmatch(r"[a-f0-9]{64}", fingerprint):
+                continue
             explicitly_selected = fingerprint in selected
-            if fingerprint in seen or not may_save_knowledge(
-                getattr(result, "relevance", 0.0), explicitly_selected, auto_save
-            ):
+            if fingerprint in seen or not may_save_knowledge(relevance, explicitly_selected, auto_save):
                 continue
             seen.add(fingerprint)
             try:
