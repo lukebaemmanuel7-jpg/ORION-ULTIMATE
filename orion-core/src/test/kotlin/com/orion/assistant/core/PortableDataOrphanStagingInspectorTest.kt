@@ -22,7 +22,6 @@ class PortableDataOrphanStagingInspectorTest {
         Files.createDirectories(session.resolve("backup"))
         Files.writeString(session.resolve("payload/item.part"), "partial")
         val result = PortableDataOrphanStagingInspector().inspect(root)
-        assertEquals(PortableDataOrphanStagingInspector::class.java, PortableDataOrphanStagingInspector::class.java)
         assertEquals(PortableDataOrphanState.INCOMPLETE_UNJOURNALED, result.findings.single().state)
         assertTrue(Files.exists(session.resolve("payload/item.part")))
     }
