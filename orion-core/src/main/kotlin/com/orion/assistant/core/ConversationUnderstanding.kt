@@ -123,7 +123,7 @@ object ConversationUnderstanding {
         }
         val clarification = when {
             intent == ConversationIntent.UNKNOWN -> "Peux-tu reformuler ta demande ?"
-            intent == ConversationIntent.MEMORY_WRITE && value.removePrefix("souviens toi que").isBlank() -> "Quelle information souhaites-tu que je retienne ?"
+            intent == ConversationIntent.MEMORY_WRITE && memoryWrite.any { value == it } -> "Quelle information souhaites-tu que je retienne ?"
             intent == ConversationIntent.WEB_RESEARCH && value in webResearch -> "Quel sujet dois-je rechercher sur le Web ?"
             intent == ConversationIntent.TRANSLATION && targetLanguage == null -> "Vers quelle langue souhaites-tu traduire ce texte ?"
             intent == ConversationIntent.COMPARISON && subject == null -> "Quels éléments souhaites-tu comparer ?"
