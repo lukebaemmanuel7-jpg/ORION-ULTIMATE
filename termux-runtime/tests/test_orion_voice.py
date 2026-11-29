@@ -4,6 +4,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from orion_voice import VoiceEvent, VoiceState, VoicePrivacyPolicy, evaluate
 from orion_voice_adapter import TermuxVoiceAdapter
+from orion_voice_adapter import TermuxVoiceAdapter
 
 
 class VoiceActivationTests(unittest.TestCase):
@@ -33,13 +34,21 @@ class VoiceActivationTests(unittest.TestCase):
         self.assertFalse(policy.enable_microphone(False))
         self.assertTrue(policy.enable_microphone(True))
 
-    def test_actions_require_confirmation_and_clear_pending(self):
+    def test_actions_require_explicit_spoken_confirmation_and_clear_pending(self):
         policy = VoicePrivacyPolicy()
-        policy.request_action("Envoyer un message")
-        self.assertIsNone(policy.confirm_action(False))
-        policy.request_action("Ouvrir une application")
-        self.assertEqual("Ouvrir une application", policy.confirm_action(True))
-        self.assertIsNone(policy.confirm_action(True))
+        policy.request_action("task-1", "Envoyer un message")
+        self.assertIsNone(policy.confirm_action("peut-être"))
+        self.assertIsNone(policy.confirm_action("non"))
+        policy.request_action("task-2", "Ouvrir une application")
+        self.assertEqual(("task-2", "Ouvrir une application"), policy.confirm_action("Oui, confirme !"))
+        self.assertIsNone(policy.confirm_action("oui"))
+
+    def test_action_confirmation_expires(self):
+        now = [10.0]
+        policy = VoicePrivacyPolicy(clock=lambda: now[0])
+        policy.request_action("task-3", "Valider une tâche", timeout_seconds=5.0)
+        now[0] += 5.0
+        self.assertIsNone(policy.confirm_action("oui"))
 
     def test_termux_adapter_never_listens_without_consent(self):
         adapter = TermuxVoiceAdapter(executable_finder=lambda _: "/fake/speech")
