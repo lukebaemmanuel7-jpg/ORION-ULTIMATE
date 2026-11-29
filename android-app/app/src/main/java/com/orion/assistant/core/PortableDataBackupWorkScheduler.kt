@@ -253,7 +253,12 @@ class PortableDataBackupWorker(
                 }
             }
         }
-        if (manual && recoveredCommit) return Result.success()
+        if (manual && recoveredCommit) {
+            if (automaticSchedule != null) {
+                PortableDataBackupWorkScheduler.enqueueNext(context, automaticSchedule, state, now)
+            }
+            return Result.success()
+        }
         val profile = runCatching { AndroidCapabilityProfiler.collect(context, forceRefresh = true) }.getOrNull()
         val environment = profile?.let {
             PortableDataBackupEnvironment(
@@ -285,7 +290,11 @@ class PortableDataBackupWorker(
 
         val attempted = state.copy(lastAttemptEpochMillis = now, lastResultCode = "RUNNING")
         if (!PortableDataBackupWorkScheduler.writeState(context, attempted)) {
-            PortableDataBackupWorkScheduler.enqueueNext(context, schedule, state, now + 15L * 60L * 1000L)
+            if (!manual) {
+                PortableDataBackupWorkScheduler.enqueueNext(context, schedule, state, now + 15L * 60L * 1000L)
+            } else if (automaticSchedule != null) {
+                PortableDataBackupWorkScheduler.enqueueNext(context, automaticSchedule, state, now + 15L * 60L * 1000L)
+            }
             return Result.success()
         }
 
@@ -334,11 +343,15 @@ class PortableDataBackupWorker(
     private fun estimateDataBytes(root: java.nio.file.Path, maxEntries: Int, maxBytes: Long): Long? {
         var entries = 0
         var total = 0L
+        var invalidTree = false
         return try {
             java.nio.file.Files.walkFileTree(root, object : java.nio.file.SimpleFileVisitor<java.nio.file.Path>() {
                 override fun preVisitDirectory(dir: java.nio.file.Path, attrs: java.nio.file.attribute.BasicFileAttributes):
                     java.nio.file.FileVisitResult {
-                    if (java.nio.file.Files.isSymbolicLink(dir) || !attrs.isDirectory) return java.nio.file.FileVisitResult.TERMINATE
+                    if (java.nio.file.Files.isSymbolicLink(dir) || !attrs.isDirectory) {
+                        invalidTree = true
+                        return java.nio.file.FileVisitResult.TERMINATE
+                    }
                     return java.nio.file.FileVisitResult.CONTINUE
                 }
 
@@ -347,13 +360,20 @@ class PortableDataBackupWorker(
                     entries++
                     if (entries > maxEntries || java.nio.file.Files.isSymbolicLink(file) || !attrs.isRegularFile ||
                         attrs.size() < 0L || total > maxBytes - attrs.size()) {
+                        invalidTree = true
                         return java.nio.file.FileVisitResult.TERMINATE
                     }
                     total += attrs.size()
                     return java.nio.file.FileVisitResult.CONTINUE
                 }
+
+                override fun visitFileFailed(file: java.nio.file.Path, exc: java.io.IOException):
+                    java.nio.file.FileVisitResult {
+                    invalidTree = true
+                    return java.nio.file.FileVisitResult.TERMINATE
+                }
             })
-            if (entries > maxEntries || total > maxBytes) null else total
+            if (invalidTree || entries > maxEntries || total > maxBytes) null else total
         } catch (_: Exception) { null }
     }
 }
