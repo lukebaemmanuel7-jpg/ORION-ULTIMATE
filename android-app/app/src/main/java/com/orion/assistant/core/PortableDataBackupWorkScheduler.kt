@@ -239,14 +239,16 @@ class PortableDataBackupWorker(
         } else automaticSchedule ?: return Result.success()
         var state = PortableDataBackupWorkScheduler.readState(context)
         var recoveredFound = false
-        if (state.lastAttemptEpochMillis != null &&
-            (state.lastSuccessEpochMillis == null || state.lastSuccessEpochMillis < state.lastAttemptEpochMillis)) {
+        val pendingAttemptAt = state.lastAttemptEpochMillis
+        val lastRecordedSuccessAt = state.lastSuccessEpochMillis
+        if (pendingAttemptAt != null &&
+            (lastRecordedSuccessAt == null || lastRecordedSuccessAt < pendingAttemptAt)) {
             val dataRootForRecovery = context.filesDir.toPath().resolve("data")
             if (java.nio.file.Files.isDirectory(dataRootForRecovery, java.nio.file.LinkOption.NOFOLLOW_LINKS) &&
                 !java.nio.file.Files.isSymbolicLink(dataRootForRecovery)) {
                 val store = runCatching { PortableDataSnapshotStore(context.filesDir.toPath()) }.getOrNull()
                 val latest = store?.listSnapshots()?.maxByOrNull { it.createdAtEpochMillis }
-                if (latest != null && latest.createdAtEpochMillis >= state.lastAttemptEpochMillis &&
+                if (latest != null && latest.createdAtEpochMillis >= pendingAttemptAt &&
                     store.verifySnapshot(latest.snapshotId)) {
                     state = state.copy(
                         lastSuccessEpochMillis = latest.createdAtEpochMillis,
