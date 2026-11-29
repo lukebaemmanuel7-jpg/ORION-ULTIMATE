@@ -129,4 +129,24 @@ class PortableDataZipBundleArchiveTest {
             storeRoot.toFile().deleteRecursively()
         }
     }
+    @Test fun importRejectsExcessiveZipEntryCountBeforeBuildingUnboundedList() {
+        val archive = Files.createTempFile("orion-many-entries", ".zip")
+        val storeRoot = Files.createTempDirectory("orion-many-entries-target")
+        try {
+            java.util.zip.ZipOutputStream(Files.newOutputStream(archive)).use { zip ->
+                repeat(PortableDataArchivePolicy.MAX_PAYLOAD_ENTRIES + 3) { index ->
+                    zip.putNextEntry(java.util.zip.ZipEntry("unused/$index"))
+                    zip.closeEntry()
+                }
+            }
+            val result = PortableDataZipBundleArchive.import(
+                archive, PortableDataFileSystemStore(storeRoot), trustedPublicKey = null
+            )
+            assertIs<PortableDataImportResult.Rejected>(result)
+        } finally {
+            archive.toFile().deleteRecursively()
+            storeRoot.toFile().deleteRecursively()
+        }
+    }
+
 }
