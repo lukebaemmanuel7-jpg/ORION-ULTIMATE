@@ -110,7 +110,7 @@ def analyze(text: str, previous_user_text: str | None = None) -> Analysis:
         intent = Intent.DATE
     elif value.startswith(("souviens toi que", "retiens que", "memorise que", "n oublie pas que", "remember that")):
         intent = Intent.MEMORY_WRITE
-    elif value.startswith(("oublie ", "supprime de ma memoire", "efface de ma memoire", "forget ")):
+    elif value.startswith(("oublie ", "supprime de ma memoire", "efface de ma memoire", "supprime tous mes souvenirs", "efface toute ma memoire", "delete all my memories", "forget ")):
         intent = Intent.MEMORY_DELETE
     elif has("que sais tu de", "qu est ce que tu sais de", "what do you know about", "mes souvenirs", "ma memoire"):
         intent = Intent.MEMORY_RECALL
@@ -152,7 +152,7 @@ def analyze(text: str, previous_user_text: str | None = None) -> Analysis:
     else:
         task = "GENERAL_CHAT"
 
-    if intent == Intent.MEMORY_DELETE or has("efface tout", "delete all", "factory reset"):
+    if intent == Intent.MEMORY_DELETE or has("efface tout", "delete all", "factory reset", "supprime tous mes souvenirs"):
         risk = Risk.DESTRUCTIVE
     elif has("envoie", "publie", "appelle", "achete", "send ", "post ", "call ", "purchase", "transfer money"):
         risk = Risk.EXTERNAL_SIDE_EFFECT
