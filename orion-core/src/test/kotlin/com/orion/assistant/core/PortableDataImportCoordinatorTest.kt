@@ -4,6 +4,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.security.MessageDigest
+import java.security.KeyPairGenerator
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -85,7 +86,7 @@ class PortableDataImportCoordinatorTest {
         val actual = byteArrayOf(3, 2, 1)
         val store = FakeStore()
         val result = PortableDataImportCoordinator.import(
-            manifest("memory/a.bin", expected), listOf(importEntry("memory/a.bin", actual)), store
+            manifest("memory/a.bin", expected), listOf(importEntry("memory/a.bin", actual)), store, allowUnsignedLegacy = true
         )
         assertEquals(PortableDataImportResult.Reason.PAYLOAD_VERIFICATION_FAILED,
             assertIs<PortableDataImportResult.Rejected>(result).reason)
@@ -97,7 +98,7 @@ class PortableDataImportCoordinatorTest {
         val bytes = byteArrayOf(8)
         val store = FakeStore(mutableMapOf("data/memory/a.bin" to byteArrayOf(9)))
         val result = PortableDataImportCoordinator.import(
-            manifest("memory/a.bin", bytes), listOf(importEntry("memory/a.bin", bytes)), store
+            manifest("memory/a.bin", bytes), listOf(importEntry("memory/a.bin", bytes)), store, allowUnsignedLegacy = true
         )
         assertEquals(PortableDataImportResult.Reason.COMMIT_FAILED,
             assertIs<PortableDataImportResult.Rejected>(result).reason)
@@ -110,7 +111,7 @@ class PortableDataImportCoordinatorTest {
         val store = FakeStore(mutableMapOf("data/memory/a.bin" to byteArrayOf(9)))
         val result = PortableDataImportCoordinator.import(
             manifest("memory/a.bin", bytes), listOf(importEntry("memory/a.bin", bytes)),
-            store, PortableDataConflictPolicy.KEEP_EXISTING
+            store, PortableDataConflictPolicy.KEEP_EXISTING, allowUnsignedLegacy = true
         )
         assertEquals(0, assertIs<PortableDataImportResult.Imported>(result).filesPublished)
         assertEquals(listOf(9), store.live.getValue("data/memory/a.bin")!!.toList())
@@ -120,7 +121,7 @@ class PortableDataImportCoordinatorTest {
         val bytes = byteArrayOf(8)
         val store = FakeStore(mutableMapOf("data/memory/old.bin" to byteArrayOf(7)), failCommit = true)
         val result = PortableDataImportCoordinator.import(
-            manifest("memory/new.bin", bytes), listOf(importEntry("memory/new.bin", bytes)), store
+            manifest("memory/new.bin", bytes), listOf(importEntry("memory/new.bin", bytes)), store, allowUnsignedLegacy = true
         )
         assertEquals(PortableDataImportResult.Reason.COMMIT_FAILED,
             assertIs<PortableDataImportResult.Rejected>(result).reason)
@@ -133,7 +134,7 @@ class PortableDataImportCoordinatorTest {
         val store = FakeStore()
         val invalid = importEntry("../escape", bytes)
         val result = PortableDataImportCoordinator.import(
-            manifest("memory/a.bin", bytes), listOf(invalid), store
+            manifest("memory/a.bin", bytes), listOf(invalid), store, allowUnsignedLegacy = true
         )
         assertEquals(PortableDataImportResult.Reason.ARCHIVE_POLICY_REJECTED,
             assertIs<PortableDataImportResult.Rejected>(result).reason)
