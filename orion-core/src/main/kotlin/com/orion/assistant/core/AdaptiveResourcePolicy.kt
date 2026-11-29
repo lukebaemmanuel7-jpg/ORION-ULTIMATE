@@ -20,7 +20,7 @@ object AdaptiveResourcePolicy {
 
     fun recommendMode(profile: RuntimeCapabilityProfile): OrionPerformanceMode {
         if (profile.lowMemory || !profile.hasKnownRam || profile.availableRamBytes < 768L * MIB ||
-            profile.thermalSeverity >= 4 || profile.powerSaveMode ||
+            profile.thermalSeverity >= 4 || profile.powerSaveMode == true ||
             (profile.batteryPercent != null && profile.batteryPercent < 18 && profile.charging != true)
         ) return OrionPerformanceMode.ECO
 
