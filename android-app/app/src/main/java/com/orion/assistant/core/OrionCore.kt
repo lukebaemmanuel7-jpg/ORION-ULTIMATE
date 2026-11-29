@@ -80,6 +80,7 @@ class OrionCore private constructor(context: Context) {
     private val capabilityProvider = AndroidCapabilityProfileProvider(appContext)
     private val responseLock = ReentrantLock()
     private val conversationSession = ConversationSession(maxTurns = 12, maxCharsPerTurn = 2_000)
+    private val pendingMemoryDeletion = PendingMemoryDeletion()
     private val modelOperationLock = ReentrantLock()
     private val personaPrompt: String by lazy {
         runCatching { appContext.assets.open("ORION_PERSONA_FR.txt").bufferedReader(Charsets.UTF_8).use { it.readText() } }
@@ -215,7 +216,27 @@ class OrionCore private constructor(context: Context) {
         if (clean.isBlank()) return@withLock "Je n'ai pas reçu de demande."
 
         val normalized = ConversationUnderstanding.normalize(clean)
+        if (normalized == "confirmer la suppression") {
+            val target = pendingMemoryDeletion.confirm(clean)
+            val deleted = if (target == null) 0 else {
+                memory.forgetAfterExplicitConfirmation(target) + forgetUniversalPersonal(target)
+            }
+            val answer = when {
+                target == null -> "Aucune suppression en attente n'a été confirmée; la demande a expiré ou n'existe plus."
+                deleted > 0 -> "$deleted souvenir(s) correspondant(s) supprimé(s) après confirmation."
+                else -> "Confirmation reçue, mais aucun souvenir correspondant n'a été trouvé."
+            }
+            memory.saveConversationEntry("MOI: $clean")
+            memory.saveConversationEntry("ORION: $answer")
+            saveUniversalConversation("user", clean)
+            saveUniversalConversation("assistant", answer)
+            return@withLock answer
+        }
+        if (pendingMemoryDeletion.isPending() && normalized !in setOf("annule", "annuler", "cancel", "stop")) {
+            pendingMemoryDeletion.cancel()
+        }
         if (normalized in setOf("annule", "annuler", "cancel", "stop")) {
+            pendingMemoryDeletion.cancel();
             val cancelled = conversationSession.cancelClarification()
             val answer = if (cancelled) "D'accord, j'annule la demande en attente." else memory.respond(clean)
             memory.saveConversationEntry("MOI: $clean")
@@ -244,7 +265,18 @@ class OrionCore private constructor(context: Context) {
         // Une suppression demandée dans le chat ne contourne jamais la confirmation UI.
         // Le moteur historique exposait auparavant une suppression ciblée immédiate.
         if (analysis.intent == ConversationIntent.MEMORY_DELETE) {
-            val answer = "Pour éviter une suppression accidentelle, ouvre l'écran Mémoire et confirme explicitement la suppression de l'élément concerné. Aucune donnée n'a été supprimée."
+            val globalDelete = analysis.normalizedText in setOf(
+                "supprime tous mes souvenirs", "efface toute ma memoire", "delete all my memories"
+            )
+            val target = if (globalDelete) null else memoryDeletionTarget(clean)
+            val answer = when {
+                globalDelete -> memory.respond(clean)
+                target.isNullOrBlank() -> "Précise quel souvenir tu souhaites supprimer. Aucune donnée n'a été modifiée."
+                else -> {
+                    pendingMemoryDeletion.request(target)
+                    "Tu demandes la suppression du souvenir correspondant à « ${target.take(180)} ». Pour confirmer, envoie exactement « CONFIRMER LA SUPPRESSION » dans les deux minutes. Toute autre demande annulera cette confirmation. Aucune donnée n'a été supprimée pour l'instant."
+                }
+            }
             memory.saveConversationEntry("ORION: $answer")
             saveUniversalConversation("assistant", answer)
             conversationSession.add(ConversationSession.Role.ASSISTANT, answer)
@@ -406,6 +438,26 @@ class OrionCore private constructor(context: Context) {
                 record.content.take(900)
         }.take(2200)
     }.getOrDefault("")
+
+    private fun memoryDeletionTarget(command: String): String? {
+        val normalized = ConversationUnderstanding.normalize(command)
+        val prefix = when {
+            normalized.startsWith("oublie ") && !normalized.startsWith("oublie de ") ->
+                Regex("(?i)^oublie\\s+")
+            normalized.startsWith("supprime de ma memoire ") -> Regex("(?i)^supprime de ma m[eé]moire\\s+")
+            normalized.startsWith("efface de ma memoire ") -> Regex("(?i)^efface de ma m[eé]moire\\s+")
+            else -> return null
+        }
+        return prefix.replaceFirst(command.trim(), "").trim().trimStart(':', '-', ' ').take(300)
+            .takeIf { it.length >= 2 }
+    }
+
+    private fun forgetUniversalPersonal(query: String): Int = runCatching {
+        val matches = universalMemoryCoordinator.search(
+            MemorySearchRequest(query = query, domains = setOf(MemoryDomain.PERSONAL), limit = 20)
+        )
+        matches.count { record -> runCatching { universalMemoryRepository.delete(record.id) }.getOrDefault(false) }
+    }.getOrDefault(0)
 
     private fun isMemoryCommand(text: String): Boolean {
         val normalized = ConversationUnderstanding.normalize(text)
