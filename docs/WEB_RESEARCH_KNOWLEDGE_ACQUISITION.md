@@ -75,3 +75,9 @@ Ajouter une chaîne de recherche hors ligne par défaut, avec fournisseur interc
 - Kotlin/JVM : 9 tests dans WebResearchTest (planification, URL, IP, canonicalisation, cache, classement, politique de sauvegarde et fallback).
 - Termux : 12 tests dans test_orion_web_research.py et 5 tests dans test_orion_memory_service.py (dont 2 nouveaux tests de persistance de connaissances).
 - Tous ces tests sont ADDED / NOT RUN. Build Gradle/Android/NDK, pytest et validation Infinix NOT RUN / NOT TESTED.
+
+
+### État de la branche après intégration CORE — 29/11/2026
+- HEAD actuel : 18a112e1c9aaaa74935995a1c9f407fd58c2fb27. Aucun run CI n'est associé à ce HEAD.
+- Dernier run observé : CI #439 (46274150312) sur le HEAD précédent 8729bb0a4b753b9d2993b80487a282296059a810; job 141381482464, steps=null. Le runner n'a exécuté aucune étape.
+- Les nouveaux tests source du point 8 restent ADDED / NOT RUN. Aucune compilation ni validation Android/Termux/Infinix n'est revendiquée.
