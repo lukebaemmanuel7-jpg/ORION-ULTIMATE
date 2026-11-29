@@ -23,15 +23,17 @@ Ajouter une chaîne de recherche hors ligne par défaut, avec fournisseur interc
 ## Intégration et limites actuelles
 
 - Le noyau Kotlin/JVM et le runtime Python Termux reçoivent des contrats compatibles.
-- Le service Kotlin attend un fournisseur injecté; aucun fournisseur HTTP Android n'est encore activé et aucune clé n'est requise à ce stade.
-- Le module Termux est opt-in et n'est pas encore raccordé au serveur historique brain.py. L'intégration opérationnelle au serveur appartient au point 13.
+- Android réutilise le client existant DuckDuckGo HTML → DuckDuckGo Lite → Bing RSS, désormais enveloppé par le pipeline commun de validation, canonicalisation, déduplication, classement et cache. Les appels restent déclenchés depuis l'écran Web ou le chat sur un dispatcher IO; les redirections HTTP sont refusées et les réponses sont bornées à 3 Mio / 15 secondes.
+- Termux dispose d'un adaptateur DuckDuckGo HTML optionnel sans clé, à origine HTTPS fixe, sans suivi de redirection, avec plafond de 1 Mio, délai de 8 secondes et limitation de débit. Le module reste opt-in et n'est pas encore raccordé au serveur historique brain.py; l'intégration opérationnelle au serveur appartient au point 13.
 - La récupération du contenu intégral des pages, l'analyse HTML, les politiques robots/ToS propres à chaque fournisseur et la vérification factuelle multi-sources restent à développer.
+- Le chat et l'écran Recherche Web Android passent désormais par le pipeline commun; les résultats pertinents peuvent être enregistrés dans le domaine KNOWLEDGE uniquement après pression explicite sur « Enregistrer ».
+- L'auto-enregistrement reste désactivé par défaut. Le chemin vocal historique et le serveur Termux historique n'utilisent pas encore cette intégration; ils seront raccordés dans les points 10 et 13.
 - Le service ne prétend pas que le Web a été consulté lorsque le fournisseur est absent ou indisponible.
 
 ## Tests
 
-- Tests Kotlin ajoutés pour le planificateur, les URL dangereuses, la canonicalisation, la déduplication, le classement, le cache et la politique de sauvegarde.
-- Tests Python Termux à ajouter dans cette première itération.
+- Tests Kotlin : 7 cas ajoutés pour le planificateur, les URL dangereuses, la classification IP, la canonicalisation, la déduplication, le classement, le cache et la politique de sauvegarde.
+- Tests Python Termux : 7 cas ajoutés, dont le parsing HTML du fournisseur et ses limites.
 - État courant : sources ajoutées; tests **NOT RUN**; Gradle/Android/NDK **NOT RUN**; Infinix **NOT TESTED**.
 
 
