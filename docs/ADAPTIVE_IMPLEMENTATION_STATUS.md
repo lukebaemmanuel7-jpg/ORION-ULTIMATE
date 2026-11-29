@@ -133,3 +133,15 @@ Dernière mise à jour : 2026-11-29.
 - Deux tests supplémentaires couvrent l'obligation de signature et l'import avec clé de confiance; quatre tests unitaires dédiés couvrent la vérification, la modification du manifeste, une autre clé et une enveloppe malformée.
 - La signature garantit l'authenticité du manifeste et lie les SHA-256 des fichiers; elle **ne chiffre pas** les documents. La gestion sûre des clés, l'appairage entre appareils, la révocation/rotation et le chiffrement des données restent à implémenter.
 - **NOT RUN** : tests JUnit/Gradle. **NOT TESTED** : intégration Android Keystore, stockage des clés, appairage, restauration Android/desktop et appareil réel.
+
+
+## ORION DATA — chiffrement authentifié des contenus (29/11/2026)
+
+- Ajout de `PortableDataBundleCrypto`, un format de payload versionné `ORION-ENC/1` utilisant AES-256-GCM en flux, avec nonce aléatoire de 96 bits et tag d'authentification de 128 bits.
+- Le contexte authentifié (AAD) est fourni par l'adaptateur et doit lier chaque contenu à son bundle et à son chemin canonique. Une substitution de fichier ou un mauvais contexte fait échouer l'authentification.
+- Les quotas sont contrôlés pendant le chiffrement/déchiffrement; les flux ne sont pas chargés entièrement en mémoire et ne sont pas fermés par le composant.
+- Compatibilité prévue avec une clé AES non exportable Android Keystore : la taille 256 bits doit être imposée lors de la création de la clé par la plateforme. Les clés exportables sont vérifiées à 256 bits.
+- **Règle de sécurité critique** : GCM peut produire du texte clair avant la validation finale du tag. Le déchiffrement doit donc écrire uniquement dans un staging isolé; aucun fichier ne peut être publié avant le retour réussi de `decrypt()`. En cas d'erreur, le staging entier doit être détruit.
+- Ajout de 5 tests JUnit : aller-retour, mauvais contexte AAD, ciphertext modifié, dépassement de quota et en-tête/tag tronqué.
+- **NOT RUN** : tests JUnit/Gradle. **NOT TESTED** : fournisseur cryptographique Android, clé Keystore non exportable, intégration au coordinateur d'import, stockage desktop et appareil Infinix.
+- Le composant ne crée, ne stocke ni ne partage les clés; la génération, sauvegarde sécurisée, appairage, rotation et révocation restent à implémenter.
