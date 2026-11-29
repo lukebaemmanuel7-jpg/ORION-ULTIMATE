@@ -238,3 +238,9 @@ Limites restantes : verrou consultatif, valable seulement pour les processus qui
 - Cette défense en profondeur évite qu'un futur appelant du contrat de stockage contourne les limites globales simplement en n'utilisant pas le coordinateur d'import.
 - Le compteur agrégé n'est incrémenté qu'après l'écriture complète d'un fichier; un échec ne consomme pas le budget logique de la session.
 - Code ajouté; tests/compilation **NOT RUN**.
+
+
+### Tests supplémentaires de reprise sûre
+- Test de reprise lorsque l'ancien fichier est encore présent et correspond à l'empreinte du journal, mais que le déplacement vers backup n'a pas encore eu lieu.
+- Test d'échec fermé lorsqu'un journal de transaction est malformé : le stockage refuse l'initialisation et conserve la session.
+- Ces tests couvrent des états supplémentaires du protocole de reprise; ils sont **NOT RUN**.
