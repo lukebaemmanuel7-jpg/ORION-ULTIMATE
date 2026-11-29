@@ -51,7 +51,7 @@ data class ConversationAnalysis(
 object ConversationUnderstanding {
     private val greetings = setOf("bonjour", "salut", "bonsoir", "coucou", "hello", "hi", "good morning", "good evening")
     private val memoryRecall = listOf("que sais tu de moi", "qu est ce que tu sais de moi", "what do you know about me", "que te rappelles tu de moi", "retrouve dans ma memoire", "what do you remember about me")
-    private val memoryWrite = listOf("souviens toi que", "souviens toi", "retiens que", "memorise que", "n oublie pas que", "remember that", "remember this")
+    private val memoryWrite = listOf("souviens toi que", "retiens que", "memorise que", "n oublie pas que")
     private val memoryDelete = listOf("oublie ", "supprime de ma memoire", "efface de ma memoire", "supprime tous mes souvenirs", "efface toute ma memoire", "delete all my memories", "forget ", "delete my memory")
     private val webResearch = listOf("cherche sur internet", "recherche sur internet", "cherche sur le web", "recherche sur le web", "search the web", "look up online", "find online")
     private val documentQuery = listOf("dans mes documents", "dans ce document", "dans le pdf", "in my documents", "in this document", "from this file")
