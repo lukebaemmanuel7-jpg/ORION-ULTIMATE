@@ -503,6 +503,7 @@ private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBus
     var text by remember { mutableStateOf("") }
     var messages by remember { mutableStateOf(core.memory.conversationHistory(60)) }
     var latestAnswer by remember { mutableStateOf(messages.lastOrNull { it.startsWith("ORION:") }?.removePrefix("ORION: ") ?: "") }
+    var webResults by remember { mutableStateOf(emptyList<WebSearchClient.Result>()) }
     var ttsReady by remember { mutableStateOf(false) }
     var wakeListening by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -619,6 +620,23 @@ private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBus
                 }
             }
         }
+        if (webResults.isNotEmpty()) {
+            OutlinedButton(
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    setBusy(true)
+                    scope.launch {
+                        val count = withContext(Dispatchers.IO) { core.rememberResearchResults(webResults) }
+                        webResults = emptyList()
+                        setBusy(false)
+                        notify(if (count > 0) "${count} résultat(s) Web enregistré(s) dans la mémoire Connaissances." else "Aucun résultat n'a dépassé le seuil de pertinence.")
+                    }
+                }
+            ) {
+                Text("ENREGISTRER ${webResults.size} RÉSULTAT(S) WEB DANS LA MÉMOIRE")
+            }
+        }
         Row(verticalAlignment=Alignment.CenterVertically) {
             IconButton(enabled=!busy, onClick={
                 microphonePermission.launch(android.Manifest.permission.RECORD_AUDIO)
@@ -641,6 +659,7 @@ private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBus
                             if (shouldUseWebForChat(prompt)) {
                                 core.memory.saveConversationEntry("MOI: $prompt")
                                 val found = chatWebSearch.search(prompt)
+                                webResults = found
                                 val reply = if (found.isEmpty()) {
                                     "Je n'ai pas trouvé de résultat Web exploitable pour cette question. Vérifie ta connexion ou reformule la recherche."
                                 } else {
@@ -656,6 +675,7 @@ private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBus
                                 core.memory.saveConversationEntry("ORION: $reply")
                                 reply
                             } else {
+                                webResults = emptyList()
                                 core.respond(prompt)
                             }
                         }
@@ -699,6 +719,8 @@ private fun shouldUseWebForChat(input: String): Boolean {
     ).any { normalized.contains(it) }) return false
 
     return listOf(
+        "cherche sur internet", "recherche sur internet", "cherche sur le web",
+        "recherche sur le web", "search the web", "look up online", "find online",
         "qu est ce que", "c est quoi", "c quoi", "explique",
         "definition de", "definis", "qui est", "quelle est",
         "quel est", "comment fonctionne", "comment marche",
