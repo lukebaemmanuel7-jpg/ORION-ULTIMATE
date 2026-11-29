@@ -616,4 +616,72 @@ class PortableDataFileSystemStoreTest {
         }
     }
 
+
+
+    @Test fun injectedFailureAfterPreparedJournalLeavesLiveTreeUntouched() {
+        val root = root()
+        val bytes = byteArrayOf(31, 32)
+        val store = PortableDataFileSystemStore(root, PortableDataFaultInjector { point ->
+            if (point == PortableDataFaultPoint.AFTER_PREPARED_JOURNAL) {
+                throw IllegalStateException("injected interruption after prepare")
+            }
+        })
+        val session = store.begin("4".repeat(32))
+        try {
+            session.stage("data/memory/not-yet-published.bin", ByteArrayInputStream(bytes), 128)
+            assertFailsWith<IllegalStateException> {
+                session.commit(PortableDataConflictPolicy.REJECT_EXISTING)
+            }
+            session.rollback()
+            assertTrue(!Files.exists(root.resolve("data/memory/not-yet-published.bin")))
+        } finally {
+            session.rollback()
+        }
+    }
+
+    @Test fun injectedFailureBeforeCommittedMarkerRollsBackWholeNewPublication() {
+        val root = root()
+        val bytes = byteArrayOf(41, 42, 43)
+        val store = PortableDataFileSystemStore(root, PortableDataFaultInjector { point ->
+            if (point == PortableDataFaultPoint.BEFORE_COMMITTED_MARKER) {
+                throw IllegalStateException("injected interruption before commit point")
+            }
+        })
+        val session = store.begin("5".repeat(32))
+        try {
+            session.stage("data/memory/uncommitted.bin", ByteArrayInputStream(bytes), 128)
+            assertFailsWith<IllegalStateException> {
+                session.commit(PortableDataConflictPolicy.REJECT_EXISTING)
+            }
+            session.rollback()
+            assertTrue(!Files.exists(root.resolve("data/memory/uncommitted.bin")))
+        } finally {
+            session.rollback()
+        }
+    }
+
+    @Test fun injectedFailureAfterReplacementPublicationRestoresOldVersion() {
+        val root = root()
+        Files.createDirectories(root.resolve("data/memory"))
+        val original = byteArrayOf(51, 52)
+        val replacement = byteArrayOf(61, 62, 63)
+        Files.write(root.resolve("data/memory/replaced.bin"), original)
+        val store = PortableDataFileSystemStore(root, PortableDataFaultInjector { point ->
+            if (point == PortableDataFaultPoint.AFTER_PAYLOAD_PUBLISHED) {
+                throw IllegalStateException("injected interruption after replacement")
+            }
+        })
+        val session = store.begin("6".repeat(32))
+        try {
+            session.stage("data/memory/replaced.bin", ByteArrayInputStream(replacement), 128)
+            assertFailsWith<IllegalStateException> {
+                session.commit(PortableDataConflictPolicy.REPLACE_EXISTING)
+            }
+            session.rollback()
+            assertEquals(original.toList(), read(root, "data/memory/replaced.bin").toList())
+        } finally {
+            session.rollback()
+        }
+    }
+
 }
