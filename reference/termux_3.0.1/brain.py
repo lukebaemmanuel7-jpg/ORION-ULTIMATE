@@ -400,8 +400,39 @@ def generer_reponse_ia(message):
             f"Détail : {erreur}"
         )
 
+_runtime_v2 = None
+
+
+def _repondre_runtime_v2(message):
+    """Opt-in bridge to the new shared Termux runtime; legacy storage is untouched."""
+    global _runtime_v2
+    import sys
+
+    runtime_path = os.path.abspath(os.path.join(BASE, "..", "..", "termux-runtime"))
+    if runtime_path not in sys.path:
+        sys.path.insert(0, runtime_path)
+
+    if _runtime_v2 is None:
+        from orion_termux_runtime import OrionTermuxRuntime, LocalQwenClient
+        endpoint = os.environ.get("ORION_LOCAL_MODEL_URL", "http://127.0.0.1:8080")
+        _runtime_v2 = OrionTermuxRuntime(
+            DATA,
+            model=LocalQwenClient(endpoint),
+            personal_memory_enabled=os.environ.get("ORION_PERSONAL_MEMORY", "0") == "1",
+            conversation_history_enabled=os.environ.get("ORION_SAVE_CONVERSATIONS", "0") == "1",
+        )
+    return _runtime_v2.respond(message)
+
+
 def repondre(message):
     global suppression_en_attente
+
+    if os.environ.get("ORION_RUNTIME_V2", "0") == "1":
+        try:
+            return _repondre_runtime_v2(message)
+        except Exception as erreur:
+            # Do not silently replace a failed v2 turn with legacy writes or actions.
+            return "Le runtime ORION v2 est indisponible : " + type(erreur).__name__
 
     texte = normaliser(message)
 
