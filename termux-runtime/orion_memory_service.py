@@ -52,12 +52,14 @@ class OrionMemoryService:
         from orion_web_research import _clean, canonicalize_url, may_save_knowledge
 
         relevance = getattr(result, "relevance", 0.0)
+        if isinstance(relevance, bool) or not isinstance(relevance, (int, float)) or not math.isfinite(relevance):
+            return False
         if not may_save_knowledge(relevance, explicitly_selected, self.knowledge_auto_save_enabled):
             return False
         canonical = canonicalize_url(getattr(result, "canonical_url", ""))
         title = _clean(getattr(result, "title", ""), 240)
         snippet = _clean(getattr(result, "snippet", ""), 1200)
-        provider = str(getattr(result, "provider_id", "")).strip()[:48]
+        provider = _clean(getattr(result, "provider_id", ""), 48)
         fingerprint = str(getattr(result, "fingerprint", ""))
         collected_at = getattr(result, "collected_at", None)
         if (not canonical or not title or not snippet or not provider or
@@ -68,7 +70,7 @@ class OrionMemoryService:
         expected = hashlib.sha256((title.casefold() + "\n" + snippet.casefold()).encode("utf-8")).hexdigest()
         if not hmac.compare_digest(expected, fingerprint):
             return False
-        published = str(getattr(result, "published_at", "") or "").strip()[:100]
+        published = _clean(getattr(result, "published_at", "") or "", 100)
         content = (
             snippet + "\n\nSource : " + canonical +
             "\nFournisseur : " + provider +
