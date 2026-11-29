@@ -237,3 +237,9 @@ Le point 11 possède maintenant un raccordement Android réel pour le catalogue 
 - Le catalogue ne permet pas de créer du code de compétence personnalisé; seuls les déclencheurs et l'activation des compétences intégrées sont personnalisables. C'est une limite de sécurité volontaire.
 - Les tests de configuration, de transfert signé, d'audit et d'historique ont été ajoutés ou étendus, mais restent **ADDED / NOT RUN** dans cette session.
 - Compilation Android/Gradle, tests instrumentés, exécution Python/Termux sur téléphone et validation sur Infinix X6725 restent **NOT RUN / NOT TESTED**.
+
+### Vérifications supplémentaires ajoutées
+- Le format canonique de bundle est désormais couvert des deux côtés : Android instrumenté et Termux vérifient le même payload JSON ordonné.
+- Le collecteur Termux annule aussi une collecte multi-tour si le droit correspondant est révoqué; les confirmations ambiguës restent en attente au lieu d'être perdues.
+- Le gate Kotlin et le gate Termux ont un test explicite garantissant qu'une réponse ambiguë ne lance rien et conserve la confirmation en attente.
+- Dernier inventaire de tests : **13 Kotlin/JVM CORE + 5 Android instrumentés + 19 Python compétences + 6 Python configuration + 9 Python automatisations = 52 tests ajoutés/présents, tous NOT RUN**.
