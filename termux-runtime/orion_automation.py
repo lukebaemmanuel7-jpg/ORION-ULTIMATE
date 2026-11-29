@@ -113,7 +113,7 @@ class TermuxAutomationStore:
         return self.get(rule_id)
 
     def get(self, rule_id: str) -> AutomationRule | None:
-        with self._lock, self._connect() as db:
+        with self._lock, self._database() as db:
             row = db.execute(
                 "SELECT id,skill_id,interval_minutes,enabled,created_at_ms,last_run_ms,last_result FROM routines WHERE id=?",
                 (rule_id,),
@@ -121,19 +121,19 @@ class TermuxAutomationStore:
         return self._from_row(row) if row else None
 
     def all(self) -> tuple[AutomationRule, ...]:
-        with self._lock, self._connect() as db:
+        with self._lock, self._database() as db:
             rows = db.execute(
                 "SELECT id,skill_id,interval_minutes,enabled,created_at_ms,last_run_ms,last_result FROM routines ORDER BY created_at_ms"
             ).fetchall()
         return tuple(self._from_row(row) for row in rows)
 
     def set_enabled(self, rule_id: str, enabled: bool) -> bool:
-        with self._lock, self._connect() as db:
+        with self._lock, self._database() as db:
             cursor = db.execute("UPDATE routines SET enabled=? WHERE id=?", (1 if enabled else 0, rule_id))
             return cursor.rowcount == 1
 
     def delete(self, rule_id: str) -> bool:
-        with self._lock, self._connect() as db:
+        with self._lock, self._database() as db:
             cursor = db.execute("DELETE FROM routines WHERE id=?", (rule_id,))
             return cursor.rowcount == 1
 
@@ -150,7 +150,7 @@ class TermuxAutomationStore:
             raise ValueError("Run limit must be between 1 and 8")
         claimed: list[AutomationRule] = []
         # Claim due rules transactionally before execution: process crashes cannot replay a run.
-        with self._lock, self._connect() as db:
+        with self._lock, self._database() as db:
             db.execute("BEGIN IMMEDIATE")
             rows = db.execute(
                 "SELECT id,skill_id,interval_minutes,enabled,created_at_ms,last_run_ms,last_result FROM routines WHERE enabled=1 ORDER BY created_at_ms LIMIT ?",
@@ -195,7 +195,7 @@ class TermuxAutomationStore:
                         status, message = "completed", str(executor(skill, {}))[:500]
                     except Exception:
                         status, message = "failed", "Automation execution failed"
-            with self._lock, self._connect() as db:
+            with self._lock, self._database() as db:
                 db.execute(
                     "UPDATE routines SET last_result=? WHERE id=?",
                     (f"{status}: {message}"[:500], rule.rule_id),
