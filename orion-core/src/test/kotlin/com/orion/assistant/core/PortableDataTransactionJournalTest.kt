@@ -12,8 +12,8 @@ class PortableDataTransactionJournalTest {
 
     @Test fun canonicalJournalRoundTripsDeterministically() {
         val entries = listOf(
-            PortableDataTransactionEntry("data/knowledge/facts.txt", false),
-            PortableDataTransactionEntry("data/memory/profile.txt", true, 1L, hash(byteArrayOf(1)))
+            PortableDataTransactionEntry("data/knowledge/facts.txt", false, newSize = 4L, newSha256 = hash("fact".toByteArray())),
+            PortableDataTransactionEntry("data/memory/profile.txt", true, 1L, hash(byteArrayOf(1)), 3L, hash(byteArrayOf(2, 3, 4)))
         )
         val first = PortableDataTransactionJournalCodec.encode(entries)
         val second = PortableDataTransactionJournalCodec.encode(entries.reversed())
@@ -26,8 +26,8 @@ class PortableDataTransactionJournalTest {
 
     @Test fun duplicateAndNonCanonicalPathsAreRejected() {
         assertNull(PortableDataTransactionJournalCodec.encode(listOf(
-            PortableDataTransactionEntry("data/memory/a.txt", false),
-            PortableDataTransactionEntry("data/memory/a.txt", true)
+            PortableDataTransactionEntry("data/memory/a.txt", false, newSize = 0L, newSha256 = hash(byteArrayOf())),
+            PortableDataTransactionEntry("data/memory/a.txt", true, 1L, hash(byteArrayOf(1)), 0L, hash(byteArrayOf()))
         )))
         assertNull(PortableDataTransactionJournalCodec.encode(listOf(
             PortableDataTransactionEntry("data/../outside.txt", false)
@@ -52,7 +52,7 @@ class PortableDataTransactionJournalTest {
         ))
         val two = PortableDataTransactionJournalCodec.encode(listOf(
             PortableDataTransactionEntry("data/memory/a.txt", false),
-            PortableDataTransactionEntry("data/memory/b.txt", false)
+            PortableDataTransactionEntry("data/memory/b.txt", false, newSize = 0L, newSha256 = hash(byteArrayOf()))
         ))!!.toString(Charsets.UTF_8)
         val lines = two.split('\n')
         val reversed = (lines.take(4) + lines[5] + lines[4] + "").joinToString("\n")
