@@ -32,6 +32,23 @@ class AndroidEncryptedUniversalMemoryRepositoryTest {
         repository.close()
     }
 
+    @Test fun keyRevocationIsBlockedWhileEncryptedMemoryStillReferencesVersion() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val keys = AndroidPortableDataKeyManager(context)
+        val repository = AndroidEncryptedUniversalMemoryRepository(context)
+        val stored = UniversalMemoryCoordinator(repository) { true }.remember(MemoryWriteRequest(
+            domain = MemoryDomain.KNOWLEDGE, category = "key-audit",
+            subject = "key-version-reference", content = "encrypted record",
+            nowEpochMillis = System.currentTimeMillis()
+        )) as MemoryWriteResult.Stored
+        val oldVersion = keys.keyInventory().activeEncryptionVersion
+        keys.rotateEncryptionKey()
+        assertTrue(!keys.revokeEncryptionKey(oldVersion, repository, explicitlyApproveRevocation = true))
+        assertTrue(repository.delete(stored.record.id))
+        assertTrue(keys.revokeEncryptionKey(oldVersion, repository, explicitlyApproveRevocation = true))
+        repository.close()
+    }
+
     @Test fun encryptedRecordsSurviveRepositoryRecreation() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val marker = "orion-secret-" + UUID.randomUUID().toString()
