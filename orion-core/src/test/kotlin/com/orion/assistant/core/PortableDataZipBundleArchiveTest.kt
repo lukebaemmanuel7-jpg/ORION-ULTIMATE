@@ -78,15 +78,35 @@ class PortableDataZipBundleArchiveTest {
     }
 
     @Test fun unsignedArchiveRequiresExplicitLegacyMigration() {
-        // A signature-less archive is deliberately not accepted by the normal
-        // public API; legacy creation/import is exercised through a handcrafted ZIP.
-        val result = PortableDataImportResult.Rejected(
-            PortableDataImportResult.Reason.SIGNATURE_REQUIRED_OR_UNTRUSTED
-        )
-        assertIs<PortableDataImportResult.Rejected>(result)
-        assertEquals(
-            PortableDataImportResult.Reason.SIGNATURE_REQUIRED_OR_UNTRUSTED,
-            result.reason
-        )
+        val archive = Files.createTempFile("orion-legacy", ".zip")
+        val storeRoot = Files.createTempDirectory("orion-legacy-target")
+        try {
+            val payload = "legacy".toByteArray()
+            val hash = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(payload).joinToString("") { "%02x".format(it) }
+            val manifest = PortableDataBundleManifest(
+                "d".repeat(32), 1_800_000_000_000L,
+                listOf(PortableDataBundleEntry("memory/legacy.txt", payload.size.toLong(), hash))
+            )
+            java.util.zip.ZipOutputStream(Files.newOutputStream(archive)).use { zip ->
+                zip.putNextEntry(java.util.zip.ZipEntry(PortableDataZipBundleArchive.MANIFEST_ENTRY))
+                zip.write(PortableDataBundleManifestCodec.encode(manifest))
+                zip.closeEntry()
+                zip.putNextEntry(java.util.zip.ZipEntry("memory/legacy.txt"))
+                zip.write(payload)
+                zip.closeEntry()
+            }
+            val result = PortableDataZipBundleArchive.import(
+                archive, PortableDataFileSystemStore(storeRoot), trustedPublicKey = null
+            )
+            val rejected = assertIs<PortableDataImportResult.Rejected>(result)
+            assertEquals(
+                PortableDataImportResult.Reason.SIGNATURE_REQUIRED_OR_UNTRUSTED,
+                rejected.reason
+            )
+        } finally {
+            archive.toFile().deleteRecursively()
+            storeRoot.toFile().deleteRecursively()
+        }
     }
 }
