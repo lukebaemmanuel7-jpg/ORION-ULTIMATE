@@ -27,6 +27,13 @@ Les niveaux d'intégrité :
 
 La famille, le nombre de paramètres, la quantification, la licence et les spécialités restent `unknown` ou limitées au chat général. Une empreinte calculée prouve l'identité du contenu vérifié, pas sa provenance, sa licence ni l'authenticité de l'éditeur.
 
+## Manifeste local version 1
+Un fichier `<modele.gguf>.orion.properties` peut déclarer les métadonnées vérifiées. `ModelManifestCodec` impose le schéma v1, une liste blanche stricte de clés, tous les champs obligatoires, des tâches connues, des valeurs numériques valides et une taille maximale de 16 Kio. Le codec recalcule lui-même le SHA-256 du GGUF avant de produire une entrée `CHECKSUM_VERIFIED`.
+
+Si aucun manifeste n'existe, le fichier reste un modèle générique limité au chat général. Si un manifeste existe mais est invalide, le fichier est rejeté au lieu de masquer l'erreur en le reclassant comme modèle générique. Un manifeste est une déclaration locale, pas une preuve indépendante de licence ou de provenance : ces valeurs ne sont fiables que si elles ont été vérifiées par une source externe.
+
+L'inventaire local lit le sidecar sans modifier le GGUF. Il reste limité à 32 fichiers, 2 Gio par fichier et 2 Gio de hachage cumulé par défaut.
+
 ## Sélection
 La sélection filtre d'abord les modèles selon l'installation, l'intégrité, la tâche, le contexte, le backend, la plateforme et l'architecture. Le broker de ressources vérifie ensuite la RAM réellement disponible et les limites thermiques. Un modèle trop volumineux est refusé même s'il est mieux classé.
 
@@ -35,5 +42,5 @@ Le catalogue ne télécharge, n'installe, ne supprime et ne charge aucun modèle
 ## Limites de cette étape
 - Le contrat partagé et les tests sont ajoutés.
 - Aucun catalogue prérempli n'est fourni : aucun fichier modèle supplémentaire n'a été inspecté dans cette branche.
-- Le runtime Android ne gère encore qu'un seul GGUF actif. Le scan de `data/models`, l'import de plusieurs modèles, les manifestes vérifiés, l'écran de gestion et le routage par spécialité restent à intégrer.
+- Le runtime Android ne gère encore qu'un seul GGUF actif. Le scan du répertoire privé `filesDir/models` sait lire les sidecars, mais l'import de plusieurs modèles, la sélection/activation utilisateur et l'écran de gestion restent à intégrer. Le dossier exportable `data/models` n'est pas encore raccordé.
 - Les tests JUnit ne sont pas exécutés dans cet environnement; build Android et tests sur Infinix restent NOT TESTED.
