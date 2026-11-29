@@ -42,6 +42,23 @@ class OrionDocumentPipelineTest {
         assertEquals(DocumentExtractionStatus.INVALID_ENCODING, invalid.status)
     }
 
+
+    @Test fun documentKnowledgeRequiresExplicitChunkSelection() {
+        val document = OrionDocumentProcessor().process(
+            OrionDocumentInput("notes.txt", "text/plain", "Document content and information.".toByteArray())
+        )
+        val saved = mutableListOf<String>()
+        val coordinator = OrionDocumentKnowledgeCoordinator(
+            OrionDocumentKnowledgeSink { _, _, chunk, selected ->
+                if (selected) saved += chunk.id
+                selected
+            }
+        )
+        assertEquals(0, coordinator.acquire(document, emptySet()))
+        assertEquals(1, coordinator.acquire(document, setOf(document.chunks.first().id)))
+        assertEquals(1, saved.size)
+    }
+
     @Test fun dictionaryTranslationIsExplicitlyMarkedPartialAndProviderRequiresConsent() {
         var calls = 0
         val service = OrionTranslationService(OrionTranslationProvider { value, _, _ -> calls++; "translated:$value" })
