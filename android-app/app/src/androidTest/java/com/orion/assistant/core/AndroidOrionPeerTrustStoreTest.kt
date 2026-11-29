@@ -33,7 +33,7 @@ class AndroidOrionPeerTrustStoreTest {
         assertFalse(store.isTrusted(device.deviceId, "0".repeat(64)))
         val prefs = context.getSharedPreferences("orion_federation_peer_bindings_v1", 0)
         val original = prefs.getString("bindings", null)!!
-        assertTrue(prefs.edit().putString("bindings", original + "tamper").commit())
+        assertTrue(prefs.edit().putString("bindings", original.replace(keyId, "0".repeat(64))).commit())
         assertFalse(store.isTrusted(device.deviceId, keyId))
         assertTrue(prefs.edit().putString("bindings", original).commit())
         assertFalse(store.revoke(device.deviceId, false))
