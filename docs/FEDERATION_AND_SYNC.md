@@ -47,7 +47,7 @@ Permettre à plusieurs installations ORION de coopérer sans serveur central obl
 
 ## Validation
 
-- Tests ajoutés : 8 Kotlin CORE + 1 Android instrumenté + 8 Python Termux, **NOT RUN**.
+- Tests ajoutés : 8 Kotlin CORE + 1 Android instrumenté + 9 Python Termux, **NOT RUN**.
 - Compilation Kotlin/Gradle : **NOT RUN**.
 - Tests Android instrumentés : **NOT RUN**.
 - Transport réel et tests réseau adversariaux : **NOT TESTED**.
