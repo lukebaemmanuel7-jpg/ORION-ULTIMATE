@@ -128,3 +128,9 @@ Aucune mémoire existante, base SQLite ou conversation historique n'a été migr
 - Tests ajoutés au total Point 6 : 24 tests JUnit JVM (20 précédents + 4 politiques/index), 2 tests instrumentés Android et 13 tests Python (7 codec/repository + 3 service + 3 migration), soit 39 cas source présents. Tous ADDED / NOT RUN.
 - Run GitHub Actions #284 (46267050851) sur le commit précédent 5f8a1f0f62f7c1f040272391daf515aa0592dfdc : job 141359246256, échec avec steps=null, donc aucun runner/compilation/test démarré. Les commits suivants n'ont pas de run observé.
 - Le HEAD a évolué après ce run; aucun résultat CI n'est disponible pour le HEAD courant. Compilation, tests, Android/Keystore, Termux et Infinix restent NOT RUN / NOT TESTED.
+
+
+### CI sur le HEAD final de l'itération — 29/11/2026
+- Run #292 (46267285998) associé au HEAD fb259370a5f62e4e9a7e86f42ced5c7c2b6bf2bb : job 141359985610, échec avec steps=null.
+- Le runner n'a exécuté aucune étape. Aucun résultat de compilation Kotlin/JVM ni de tests JUnit n'est disponible.
+- Statut : code source et tests ajoutés, revue statique partielle; validation exécutable BLOCKED / NOT RUN. Android, Keystore, pytest, Termux réel et Infinix NOT TESTED.
