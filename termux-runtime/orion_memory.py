@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import fcntl
 import hashlib
+import hmac
+import unicodedata
 import os
 import re
 import struct
@@ -87,6 +89,37 @@ def _valid(record: MemoryRecord) -> bool:
     )
 
 
+def make_record(domain: str, category: str, subject: str, content: str, *,
+                source: str = "", tags: Iterable[str] = (), importance: int = 50,
+                now_epoch_ms: int) -> MemoryRecord:
+    """Create the same normalized fingerprint and domain-scoped ID as Kotlin."""
+    if domain not in DOMAINS:
+        raise ValueError("unknown memory domain")
+    clean_category = category.strip().lower()
+    clean_subject = subject.strip()
+    clean_content = content.strip()
+    normalized = unicodedata.normalize(
+        "NFD", (clean_category + "|" + clean_subject + "|" + clean_content).lower()
+    )
+    normalized = "".join(ch for ch in normalized if unicodedata.category(ch) != "Mn")
+    normalized = re.sub(r"\\s+", " ", normalized).strip()
+    fingerprint = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+    record_id = hashlib.sha256((domain + "|" + fingerprint).encode("utf-8")).hexdigest()[:32]
+    normalized_tags = tuple(sorted(
+        {tag.strip().lower() for tag in tags},
+        key=lambda item: item.encode("utf-16-be", errors="surrogatepass")
+    ))
+    record = MemoryRecord(
+        id=record_id, domain=domain, category=clean_category, subject=clean_subject,
+        content=clean_content, source=source.strip(), tags=normalized_tags,
+        created_at_ms=now_epoch_ms, updated_at_ms=now_epoch_ms,
+        importance=importance, fingerprint=fingerprint
+    )
+    if not _valid(record):
+        raise ValueError("invalid ORION memory record")
+    return record
+
+
 def encode_record(record: MemoryRecord) -> bytes:
     if not _valid(record):
         raise ValueError("invalid ORION memory record")
@@ -115,7 +148,7 @@ def decode_record(raw: bytes) -> MemoryRecord:
     if not isinstance(raw, bytes) or not (len(MAGIC) + 4 + 32 <= len(raw) <= MAX_RECORD_BYTES):
         raise ValueError("invalid record size")
     body, checksum = raw[:-32], raw[-32:]
-    if not hashlib.compare_digest(hashlib.sha256(body).digest(), checksum):
+    if not hmac.compare_digest(hashlib.sha256(body).digest(), checksum):
         raise ValueError("record checksum mismatch")
     data = memoryview(body)
     if bytes(data[:len(MAGIC)]) != MAGIC:
