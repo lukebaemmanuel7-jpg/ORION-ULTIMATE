@@ -11,6 +11,7 @@ import re
 import socket
 import time
 import unicodedata
+from threading import Lock, RLock
 from html.parser import HTMLParser
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urljoin
@@ -159,8 +160,13 @@ class WebResearchService:
         self.clock = clock
         self.wall_clock = wall_clock
         self._cache: dict[str, tuple[float, ResearchResponse]] = {}
+        self._lock = RLock()
 
     def search(self, raw_query: str) -> ResearchResponse:
+        with self._lock:
+            return self._search_locked(raw_query)
+
+    def _search_locked(self, raw_query: str) -> ResearchResponse:
         query = plan_query(raw_query)
         if query is None:
             return ResearchResponse(str(raw_query)[:240], (), warning="Requête absente ou trop longue.")
@@ -267,8 +273,13 @@ class DuckDuckGoHtmlProvider:
         self.opener = opener or build_opener(_NoRedirect())
         self.clock = clock
         self._last_request = float("-inf")
+        self._lock = Lock()
 
     def search(self, query: str, limit: int) -> list[SearchHit]:
+        with self._lock:
+            return self._search_locked(query, limit)
+
+    def _search_locked(self, query: str, limit: int) -> list[SearchHit]:
         if not 1 <= limit <= 20:
             raise ValueError("Invalid result limit.")
         now = self.clock()
