@@ -81,7 +81,7 @@ private val themes = listOf(
 )
 private enum class Page(val label: String) {
     HOME("ACCUEIL"), CHAT("CONVERSATION"), INTELLIGENCE("INTELLIGENCE"),
-    DOCUMENTS("DOCUMENTS"), WEB("RECHERCHE WEB"), MEMORY("MÉMOIRE"), TASKS("RAPPELS"), BACKUPS("SAUVEGARDES"),
+    DOCUMENTS("DOCUMENTS"), WEB("RECHERCHE WEB"), MEMORY("MÉMOIRE"), TASKS("RAPPELS"), SKILLS("COMPÉTENCES"), BACKUPS("SAUVEGARDES"),
     COMMUNICATIONS("COMMUNICATIONS"), TRANSLATOR("TRADUCTEUR EN/FR"), EDITOR("ÉDITEUR"), SETTINGS("RÉGLAGES")
 }
 
@@ -462,6 +462,7 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                         }
                     })
                     Page.TASKS -> TasksScreen(context, theme, reminders) { reminders = ReminderScheduler(context).pending() }
+                    Page.SKILLS -> SkillsScreen(core, theme, busy, { busy = it }, { notice = it })
                     Page.BACKUPS -> PortableDataBackupScreen(context, theme.accent, theme.panel, theme.bg)
                     Page.COMMUNICATIONS -> CommunicationsScreen(context, theme)
                     Page.EDITOR -> EditorScreen(theme, themes, themeName, { name ->
@@ -1215,6 +1216,88 @@ private fun TasksScreen(context:Context, theme:OrionTheme, reminders:List<Triple
             }
         }
         item { Text("Limites Android : WorkManager respecte les fenêtres d'exécution du système et peut différer une vérification si la batterie est faible ou si Android impose des restrictions.", color=Color.Gray, fontSize=10.sp) }
+    }
+}
+
+
+@Composable
+private fun SkillsScreen(
+    core: OrionCore,
+    theme: OrionTheme,
+    busy: Boolean,
+    setBusy: (Boolean) -> Unit,
+    notify: (String) -> Unit
+) {
+    var memoryQuery by remember { mutableStateOf("") }
+    var webQuery by remember { mutableStateOf("") }
+    var memorySubject by remember { mutableStateOf("") }
+    var memoryContent by remember { mutableStateOf("") }
+    var reminderTitle by remember { mutableStateOf("") }
+    var reminderDelay by remember { mutableStateOf("30") }
+    var reminderId by remember { mutableStateOf("") }
+    var packageName by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
+    var output by remember { mutableStateOf("Les actions de modification demandent une confirmation explicite.") }
+    val scope = rememberCoroutineScope()
+
+    fun invoke(skillId: String, arguments: Map<String, String>) {
+        setBusy(true)
+        scope.launch {
+            output = withContext(Dispatchers.IO) {
+                runCatching { core.requestSkill(skillId, arguments) }
+                    .getOrElse { "Compétence indisponible : ${it.message ?: it.javaClass.simpleName}" }
+            }
+            setBusy(false)
+        }
+    }
+
+    LazyColumn(
+        Modifier.fillMaxSize().padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(bottom = 24.dp)
+    ) {
+        item { Text("CATALOGUE DES COMPÉTENCES", color=theme.accent, fontWeight=FontWeight.Bold, letterSpacing=1.sp) }
+        item { Text("Les recherches sont en lecture seule. Toute modification locale passe par une confirmation. Les capacités non raccordées restent bloquées.", color=Color.LightGray, fontSize=12.sp) }
+        item { Text("MÉMOIRE", color=theme.accent, fontWeight=FontWeight.Bold) }
+        item { OutlinedTextField(memoryQuery, {memoryQuery=it}, Modifier.fillMaxWidth(), label={Text("Mots à rechercher")}) }
+        item { Button(onClick={invoke("memory.search", mapOf("query" to memoryQuery))}, enabled=!busy && memoryQuery.length>=2, modifier=Modifier.fillMaxWidth()) { Text("RECHERCHER DANS LA MÉMOIRE") } }
+        item { OutlinedTextField(memorySubject, {memorySubject=it}, Modifier.fillMaxWidth(), label={Text("Sujet à mémoriser")}) }
+        item { OutlinedTextField(memoryContent, {memoryContent=it}, Modifier.fillMaxWidth(), minLines=2, label={Text("Information à conserver")}) }
+        item { OutlinedButton(onClick={invoke("memory.save_explicit", mapOf("subject" to memorySubject, "content" to memoryContent))}, enabled=!busy && memorySubject.isNotBlank() && memoryContent.isNotBlank(), modifier=Modifier.fillMaxWidth()) { Text("ENREGISTRER APRÈS CONFIRMATION") } }
+        item { HorizontalDivider(color=theme.accent.copy(alpha=.3f)); Text("RECHERCHE WEB", color=theme.accent, fontWeight=FontWeight.Bold) }
+        item { OutlinedTextField(webQuery, {webQuery=it}, Modifier.fillMaxWidth(), label={Text("Sujet de recherche")}) }
+        item { Button(onClick={invoke("web.search", mapOf("query" to webQuery))}, enabled=!busy && webQuery.length>=2, modifier=Modifier.fillMaxWidth()) { Text("RECHERCHER SUR LE WEB") } }
+        item { HorizontalDivider(color=theme.accent.copy(alpha=.3f)); Text("RAPPELS", color=theme.accent, fontWeight=FontWeight.Bold) }
+        item { OutlinedTextField(reminderTitle, {reminderTitle=it}, Modifier.fillMaxWidth(), label={Text("Titre du rappel")}) }
+        item { OutlinedTextField(reminderDelay, {reminderDelay=it.filter(Char::isDigit)}, Modifier.fillMaxWidth(), label={Text("Délai en minutes")}, keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number)) }
+        item { OutlinedButton(onClick={invoke("reminder.create", mapOf("title" to reminderTitle, "delay_minutes" to reminderDelay))}, enabled=!busy && reminderTitle.isNotBlank() && (reminderDelay.toLongOrNull() ?: 0L) in 1L..525600L, modifier=Modifier.fillMaxWidth()) { Text("CRÉER LE RAPPEL") } }
+        item { OutlinedTextField(reminderId, {reminderId=it.filter(Char::isDigit)}, Modifier.fillMaxWidth(), label={Text("Identifiant du rappel à annuler")}, keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number)) }
+        item { OutlinedButton(onClick={invoke("reminder.cancel", mapOf("reminder_id" to reminderId))}, enabled=!busy && (reminderId.toIntOrNull() ?: 0)>0, modifier=Modifier.fillMaxWidth()) { Text("ANNULER LE RAPPEL") } }
+        item { HorizontalDivider(color=theme.accent.copy(alpha=.3f)); Text("APPLICATIONS", color=theme.accent, fontWeight=FontWeight.Bold) }
+        item { OutlinedTextField(packageName, {packageName=it}, Modifier.fillMaxWidth(), label={Text("Nom de paquet Android exact")}, placeholder={Text("com.exemple.application")}) }
+        item { OutlinedButton(onClick={invoke("app.open", mapOf("package_name" to packageName))}, enabled=!busy && packageName.isNotBlank(), modifier=Modifier.fillMaxWidth()) { Text("OUVRIR APRÈS CONFIRMATION") } }
+        item { HorizontalDivider(color=theme.accent.copy(alpha=.3f)); Text("CONFIRMATION EN ATTENTE", color=theme.accent, fontWeight=FontWeight.Bold) }
+        item { OutlinedTextField(confirmation, {confirmation=it}, Modifier.fillMaxWidth(), label={Text("Écris « je confirme » ou « non »")}) }
+        item {
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                Button(onClick={
+                    setBusy(true)
+                    scope.launch {
+                        output = withContext(Dispatchers.IO) { core.resolveSkillConfirmation(confirmation) }
+                        confirmation=""
+                        setBusy(false)
+                    }
+                }, enabled=!busy && confirmation.isNotBlank(), modifier=Modifier.weight(1f)) { Text("VALIDER") }
+                OutlinedButton(onClick={
+                    core.cancelPendingSkill()
+                    confirmation=""
+                    output="Action annulée. Rien n'a été exécuté."
+                }, enabled=!busy, modifier=Modifier.weight(1f)) { Text("ANNULER") }
+            }
+        }
+        item { Text("RÉSULTAT", color=theme.accent, fontWeight=FontWeight.Bold) }
+        item { SelectionContainer { Text(output, color=Color.White, fontSize=12.sp) } }
+        item { Text("La lecture de documents sélectionnés et la synthèse vocale par ce catalogue restent désactivées tant que leurs adaptateurs ne sont pas raccordés.", color=Color.Gray, fontSize=10.sp) }
     }
 }
 
