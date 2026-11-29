@@ -29,6 +29,37 @@ class LocalModelInventoryTest {
         }
     }
 
+    @Test fun readsStrictSidecarMetadataAndPreservesFriendlyDisplayName() {
+        val dir = createTempDir(prefix = "orion-inventory-manifest-")
+        try {
+            val model = gguf(dir, "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.gguf")
+            ModelManifestCodec.sidecarFor(model).writeText(
+                """
+                schemaVersion=1
+                id=local-${FileSha256.of(model).take(16)}
+                displayName=My Local Model
+                family=unknown
+                parameterCountBillions=0
+                quantization=unknown
+                maxContextTokens=640
+                recommendedMinRamBytes=0
+                supportedPlatforms=ANDROID
+                supportedArchitectures=arm64-v8a
+                runtimeBackend=llama.cpp
+                tasks=GENERAL_CHAT
+                qualityRank=0
+                licenseId=unknown
+                sourceUri=local://orion-import
+                """.trimIndent()
+            )
+            val result = LocalModelInventory.scan(dir, "arm64-v8a")
+            assertEquals(1, result.entries.size)
+            assertEquals("My Local Model", result.entries.single().displayName)
+            assertEquals(setOf(ModelTask.GENERAL_CHAT), result.entries.single().tasks)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
     @Test fun rejectsFilesLargerThanConfiguredLimit() {
         val dir = createTempDir(prefix = "orion-inventory-size-")
         try {
