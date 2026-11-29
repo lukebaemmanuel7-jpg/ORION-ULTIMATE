@@ -46,6 +46,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.orion.assistant.core.OrionCore
+import com.orion.assistant.core.AndroidCapabilityProfiler
+import com.orion.assistant.core.AdaptiveResourcePolicy
+import com.orion.assistant.core.RuntimeCapabilityProfile
 import com.orion.assistant.core.ReminderScheduler
 import com.orion.assistant.core.WebSearchClient
 import kotlinx.coroutines.Dispatchers
