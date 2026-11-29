@@ -126,7 +126,10 @@ class OrionReplayGuard(private val maxFutureGap: Long = 64L) {
     @Synchronized fun accept(sessionId: String, sequence: Long): Boolean {
         if (!sessionId.matches(Regex("[a-f0-9-]{16,64}")) || sequence < 0) return false
         val previous = highestBySession[sessionId] ?: -1L
-        if (sequence <= previous || sequence > previous + maxFutureGap) return false
+        if (sequence <= previous) return false
+        val gapTooLarge = if (previous < 0L) sequence >= maxFutureGap
+            else sequence - previous > maxFutureGap
+        if (gapTooLarge) return false
         highestBySession[sessionId] = sequence
         return true
     }
@@ -147,19 +150,21 @@ data class OrionSyncConsent(val approvedDomains: Set<OrionSyncDomain>, val appro
     fun permits(domain: OrionSyncDomain): Boolean = approvedAtEpochSeconds > 0 && domain in approvedDomains
 }
 
-data class OrionSyncRequest(val peerDeviceId: String, val domains: Set<OrionSyncDomain>, val includeDeletes: Boolean = true)
+data class OrionSyncRequest(
+    val peerDeviceId: String,
+    val peerKeyId: String,
+    val domains: Set<OrionSyncDomain>,
+    val includeDeletes: Boolean = true
+)
 
 object OrionSyncPolicy {
     fun validate(request: OrionSyncRequest, localDeviceId: String, consent: OrionSyncConsent,
                  trustStore: OrionPeerTrustStore): Boolean {
         if (request.peerDeviceId == localDeviceId ||
             !request.peerDeviceId.matches(Regex("[a-zA-Z0-9._-]{8,80}")) ||
+            !request.peerKeyId.matches(Regex("[a-f0-9]{64}")) ||
             request.domains.isEmpty() || request.domains.size > OrionSyncDomain.entries.size) return false
-        if (!runCatching { trustStore.isTrusted(request.peerDeviceId, "") }.getOrDefault(false)) {
-            // Trust stores may key by fingerprint; callers must perform the exact-key check
-            // before reaching this policy. This branch intentionally never grants trust.
-            return false
-        }
+        if (!runCatching { trustStore.isTrusted(request.peerDeviceId, request.peerKeyId) }.getOrDefault(false)) return false
         return request.domains.all(consent::permits)
     }
 }
