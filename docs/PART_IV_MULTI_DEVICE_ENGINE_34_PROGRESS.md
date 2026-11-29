@@ -42,7 +42,10 @@ Tests ajoutés : `OrionMultiDeviceEngineTest.kt` couvre découverte sans confian
 - Un contrat CORE de journal/outbox a été ajouté (`OrionSyncJournal.kt`) : états PENDING/IN_FLIGHT/ACKNOWLEDGED/FAILED, idempotence par identifiant + pair + lot + empreinte, accusé de réception lié au pair et au digest, reprises bornées, capacité limitée et restauration fail-closed.
 - Ajout de `FileOrionSyncJournalStore.kt` : adaptateur JVM/Android compatible fondé sur un snapshot binaire versionné, SHA-256, limites strictes, fichier temporaire synchronisé, remplacement atomique obligatoire et restauration fail-closed. Il persiste les métadonnées de l'outbox, jamais les charges utiles.
 - Ajout de `FileOrionSyncJournalStoreTest.kt` : reprise après recréation, transitions persistées, idempotence, corruption du checksum et refus d'un lien symbolique. Tests ajoutés mais non exécutés.
-- Limites du stockage actuel : adaptateur fichier JVM, pas encore Room/SQLite Android, SAF, chiffrement au repos, verrouillage interprocessus garanti ni adaptateur Termux/desktop dédié. Le SHA-256 détecte la corruption accidentelle mais ne fournit pas d'authenticité contre une modification malveillante.
+- Ajout de `AndroidEncryptedOrionSyncJournalStore.kt` : SQLite dans `filesDir/data/sync`, AES-GCM via Android Keystore, identifiant et version de clé comme seules colonnes non chiffrées, transactions SQLite, WAL, `synchronous=FULL`, `secure_delete`, bornes et refus des liens symboliques. Les clés privées ne quittent pas Android Keystore.
+- Ajout de `AndroidEncryptedOrionSyncJournalStoreTest.kt` : restauration après recréation, retrait, contrôle de l'absence d'identifiants/digests en clair et rejet d'un ciphertext altéré. Tests instrumentés ajoutés mais non exécutés.
+- Renforcement du stockage fichier JVM : le chemin racine sélectionné est contrôlé avant canonicalisation afin de refuser une racine redirigée par lien symbolique.
+- Limites restantes : aucun adaptateur Termux/desktop dédié, aucun verrouillage interprocessus explicite du stockage fichier. Le checksum du fichier JVM détecte la corruption accidentelle mais ne fournit pas d'authenticité contre une modification malveillante.
 - Aucun curseur de domaine ni fusion métier n'est encore implémenté.
 - Les profils de ressources distants ne sont pas encore collectés par un adaptateur Android/Termux/desktop.
 - L'exécution distante de tâches reste indisponible; le planificateur ne fait que proposer une cible en attente d'approbation.
@@ -54,9 +57,9 @@ Tests ajoutés : `OrionMultiDeviceEngineTest.kt` couvre découverte sans confian
 | Contrôle | Statut |
 |---|---|
 | Source Kotlin ajoutée | IMPLEMENTED IN SOURCE |
-| Tests ciblés multi-device + journal + adaptateur fichier ajoutés | ADDED / NOT RUN |
+| Tests ciblés multi-device + journal + stockage fichier + Android ajoutés | ADDED / NOT RUN |
 | Persistance durable fichier CORE/JVM | IMPLEMENTED IN SOURCE / TESTS NOT RUN |
-| Persistance Room/SQLite Android et chiffrement au repos | NOT IMPLEMENTED |
+| Persistance Android SQLite + AES-GCM/Keystore | IMPLEMENTED IN SOURCE / INSTRUMENTED TESTS NOT RUN |
 | Outbox raccordée au transport | NOT IMPLEMENTED |
 | Compilation Kotlin/JVM | NOT RUN — runner GitHub Actions précédemment bloqué par quota |
 | Tests Gradle/JUnit | NOT RUN |
