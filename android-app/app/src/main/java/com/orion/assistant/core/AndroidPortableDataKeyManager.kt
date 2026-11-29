@@ -72,7 +72,7 @@ class AndroidPortableDataKeyManager(context: Context) {
         synchronized(LOCK) {
             val store = keyStore
             val version = maxOf(
-                prefs.getInt(KEY_SIGNING_VERSION, 1).coerceAtLeast(1),
+                prefs.getInt(KEY_SIGNING_VERSION, 1).coerceIn(1, MAX_KEY_VERSION),
                 highestSigningVersion(store) ?: 1
             )
             return loadOrCreateSigningKey(version)
@@ -90,10 +90,10 @@ class AndroidPortableDataKeyManager(context: Context) {
         }
         synchronized(LOCK) {
             val oldVersion = maxOf(
-                prefs.getInt(KEY_SIGNING_VERSION, 1).coerceAtLeast(1),
+                prefs.getInt(KEY_SIGNING_VERSION, 1).coerceIn(1, MAX_KEY_VERSION),
                 highestSigningVersion(keyStore) ?: 1
             )
-            check(oldVersion < Int.MAX_VALUE) { "Signing-key version exhausted." }
+            check(oldVersion < MAX_KEY_VERSION) { "Signing-key version exhausted." }
             val next = oldVersion + 1
             val material = loadOrCreateSigningKey(next)
             val saved = prefs.edit().putInt(KEY_SIGNING_VERSION, next).commit()
@@ -115,14 +115,32 @@ class AndroidPortableDataKeyManager(context: Context) {
         )
     }
 
+    /** Sign one existing snapshot manifest using the active non-exportable identity. */
+    fun signSnapshot(rootDirectory: java.nio.file.Path, snapshotId: String): Boolean {
+        val signing = getOrCreateSigningKey()
+        return createSnapshotSignatureStore(rootDirectory).signSnapshot(
+            snapshotId, signing.privateKey, signing.publicKey
+        )
+    }
+
+    /** Verify a snapshot against an explicitly selected local identity version. */
+    fun verifySnapshot(rootDirectory: java.nio.file.Path, snapshotId: String, trustedKeyVersion: Int): Boolean {
+        val trusted = getSigningPublicKey(trustedKeyVersion) ?: return false
+        return PortableDataSnapshotManifestSignatureStore(
+            rootDirectory = rootDirectory,
+            trustedPublicKey = trusted,
+            historyTrustAnchor = SnapshotHistoryAnchor()
+        ).verifySnapshot(snapshotId)
+    }
+
     fun getSigningPublicKey(version: Int): PublicKey? {
-        if (Build.VERSION.SDK_INT < 33 || version < 1) return null
+        if (Build.VERSION.SDK_INT < 33 || version !in 1..MAX_KEY_VERSION) return null
         return runCatching { keyStore.getCertificate(signingAlias(version))?.publicKey }.getOrNull()
     }
 
     /** Revocation deletes the private alias; the public key may be archived separately. */
     fun revokeSigningKey(version: Int): Boolean {
-        if (version < 1 || version == Int.MAX_VALUE) return false
+        if (version !in 1..MAX_KEY_VERSION) return false
         synchronized(LOCK) {
             return runCatching {
                 val alias = signingAlias(version)
@@ -140,7 +158,10 @@ class AndroidPortableDataKeyManager(context: Context) {
     }
 
     val activeEncryptionVersion: Int
-        get() = prefs.getInt(KEY_ENCRYPTION_VERSION, 1).coerceIn(1, MAX_KEY_VERSION)
+        get() = maxOf(
+            prefs.getInt(KEY_ENCRYPTION_VERSION, 1).coerceIn(1, MAX_KEY_VERSION),
+            highestEncryptionVersion(keyStore) ?: 1
+        )
 
     fun keyInventory(): KeyInventory = synchronized(LOCK) {
         val store = keyStore
@@ -291,6 +312,12 @@ class AndroidPortableDataKeyManager(context: Context) {
         )
     }
 
+    private fun highestEncryptionVersion(store: KeyStore): Int? =
+        store.aliases().toList().mapNotNull { alias ->
+            alias.removePrefix(ENCRYPTION_ALIAS_PREFIX)
+                .takeIf { alias.startsWith(ENCRYPTION_ALIAS_PREFIX) }?.toIntOrNull()
+        }.filter { it in 1..MAX_KEY_VERSION }.maxOrNull()
+
     private fun highestSigningVersion(store: KeyStore): Int? {
         val prefix = "orion.data.signing.ed25519.v"
         return store.aliases().toList().mapNotNull { alias ->
@@ -299,6 +326,7 @@ class AndroidPortableDataKeyManager(context: Context) {
     }
 
     private fun loadOrCreateSigningKey(version: Int): SigningKeyMaterial {
+        require(version in 1..MAX_KEY_VERSION)
         val alias = signingAlias(version)
         var store = keyStore
         if (!store.containsAlias(alias)) {
