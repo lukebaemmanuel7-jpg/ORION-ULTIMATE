@@ -292,6 +292,34 @@ class KnowledgeAcquisitionCoordinator:
         return saved
 
 
+@dataclass(frozen=True)
+class ResearchExecution:
+    response: ResearchResponse
+    saved_count: int = 0
+
+
+class WebResearchOrchestrator:
+    """Reusable Termux facade for search, selective persistence and local-answer fallback."""
+
+    def __init__(self, service: WebResearchService, memory_service=None):
+        self.service = service
+        self.memory_service = memory_service
+        self.acquisition = (KnowledgeAcquisitionCoordinator(memory_service)
+                            if memory_service is not None else None)
+
+    def search(self, query: str, selected_fingerprints=()) -> ResearchExecution:
+        response = self.service.search(query)
+        saved = 0
+        if self.acquisition is not None and response.results:
+            saved = self.acquisition.acquire(response.results, selected_fingerprints)
+        return ResearchExecution(response, saved)
+
+    def fallback(self, analysis, local_answer: str) -> ResearchResponse | None:
+        if not should_fallback_to_web(analysis, local_answer):
+            return None
+        return self.service.search(getattr(analysis, "resolved_text", ""))
+
+
 class _DuckDuckGoResultParser(HTMLParser):
     """Small bounded parser for the search-result HTML only; never parses/fetches pages."""
     def __init__(self):
