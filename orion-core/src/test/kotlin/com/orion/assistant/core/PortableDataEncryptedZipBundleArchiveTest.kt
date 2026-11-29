@@ -38,6 +38,28 @@ class PortableDataEncryptedZipBundleArchiveTest {
         }
     }
 
+    @Test fun encryptedExportRejectsSymlinkParentThatResolvesIntoDataRoot() {
+        val root = Files.createTempDirectory("orion-encrypted-source")
+        val outside = Files.createTempDirectory("orion-encrypted-outside")
+        val link = outside.resolve("source-alias")
+        val pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
+        try {
+            Files.createDirectories(root.resolve("memory"))
+            Files.writeString(root.resolve("memory/profile.txt"), "private")
+            Files.createSymbolicLink(link, root)
+            kotlin.test.assertFails {
+                PortableDataEncryptedZipBundleArchive.export(
+                    root, link.resolve("backup.orionzip"), pair.private, pair.public,
+                    "portable-passphrase-2026".toCharArray()
+                )
+            }
+            assertTrue(!Files.exists(root.resolve("backup.orionzip")))
+        } finally {
+            root.toFile().deleteRecursively()
+            outside.toFile().deleteRecursively()
+        }
+    }
+
     @Test fun wrongPassphraseNeverPublishesPlaintext() {
         val root = Files.createTempDirectory("orion-encrypted-source")
         val archive = Files.createTempFile("orion-encrypted", ".orionzip")
