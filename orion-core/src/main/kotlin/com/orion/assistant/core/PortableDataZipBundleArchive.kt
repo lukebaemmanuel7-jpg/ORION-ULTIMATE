@@ -67,6 +67,7 @@ object PortableDataZipBundleArchive {
         createdAtEpochMillis: Long = System.currentTimeMillis()
     ): ExportResult {
         require(createdAtEpochMillis > 0L)
+        require(!Files.isSymbolicLink(dataRoot)) { "The data root must not be a symbolic link." }
         val root = dataRoot.toRealPath()
         require(Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(root))
         val sources = scanSources(root)
