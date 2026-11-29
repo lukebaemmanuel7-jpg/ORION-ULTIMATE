@@ -29,6 +29,7 @@ class AndroidOrionSkillRuntime(
     )
 
     @Synchronized fun skillDefinitions(): List<OrionSkillDefinition> = registry.all()
+    @Synchronized fun isSkillGranted(skillId: String): Boolean = settings.isGranted(skillId)
     @Synchronized fun skillHistory(limit: Int = 100): List<OrionSkillAuditEntry> = settings.history(limit)
     @Synchronized fun exportSkillHistory(limit: Int = 500): String = settings.exportHistoryJsonl(limit)
     @Synchronized fun setSkillEnabled(skillId: String, enabled: Boolean) {
