@@ -449,12 +449,6 @@ class PortableDataSnapshotStore(rootDirectory: Path) {
     private fun failure(status: PortableDataSnapshotStatus, detail: String) =
         PortableDataSnapshotResult(status, detail = detail)
 
-    private fun requireSafeDirectory(parent: Path, directory: Path) {
-        require(!Files.isSymbolicLink(directory) &&
-            Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS) &&
-            directory.toRealPath().startsWith(parent.toRealPath()))
-    }
-
     companion object {
         private const val MAX_HISTORY = 10_000
         private const val MAX_MANIFEST_BYTES = 1_048_576
