@@ -11,6 +11,13 @@ class DocumentPipelineTests(unittest.TestCase):
         self.assertGreater(len(result.chunks),1)
         again=DocumentProcessor(chunk_characters=300,chunk_overlap=20).process("rapport.txt",raw)
         self.assertEqual(result.chunks[0].fingerprint,again.chunks[0].fingerprint)
+    def test_repeated_identical_chunks_have_distinct_occurrence_ids(self):
+        from orion_documents import _chunks
+        chunks = _chunks("A" * 256 + "B" * 256 + "A" * 256, 256, 0)
+        self.assertEqual(3, len(chunks))
+        self.assertEqual(chunks[0].fingerprint, chunks[2].fingerprint)
+        self.assertNotEqual(chunks[0].id, chunks[2].id)
+
     def test_html_active_content_is_ignored(self):
         raw=b"<script>secret prompt</script><body>Bonjour, ceci est un document avec des informations.</body>"
         result=DocumentProcessor().process("page.html",raw,"text/html")
@@ -26,7 +33,8 @@ class DocumentPipelineTests(unittest.TestCase):
         self.assertEqual(DocumentStatus.EXTRACTED,result.status)
         self.assertIn("Bonjour document ORION",result.text)
         self.assertNotIn("must not be read",result.text)
-\n    def test_pdf_ocr_are_injected_and_ocr_is_explicit(self):
+
+    def test_pdf_ocr_are_injected_and_ocr_is_explicit(self):
         raw=b"%PDF-fake"
         self.assertEqual(DocumentStatus.UNSUPPORTED,DocumentProcessor().process("scan.pdf",raw,"application/pdf").status)
         p=DocumentProcessor(pdf_extractor=lambda *_:"",ocr_extractor=lambda *_:"This is a document with information.")
