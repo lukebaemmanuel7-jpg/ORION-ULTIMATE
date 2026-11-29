@@ -9,7 +9,9 @@ internal data class PortableDataTransactionEntry(
     val path: String,
     val hadOriginal: Boolean,
     val originalSize: Long? = null,
-    val originalSha256: String? = null
+    val originalSha256: String? = null,
+    val newSize: Long,
+    val newSha256: String
 )
 
 internal data class PortableDataTransactionJournal(
@@ -17,18 +19,17 @@ internal data class PortableDataTransactionJournal(
 )
 
 /**
- * Strict, bounded write-ahead journal for one filesystem import.
- *
- * The journal is immutable PREPARED intent. A separate durable COMMITTED marker
- * decides whether startup recovery rolls the transaction back or keeps it.
+ * Strict, bounded write-ahead journal. Both the previous and intended file
+ * contents are fingerprinted so recovery never deletes an unexpected object.
  */
 internal object PortableDataTransactionJournalCodec {
     private const val HEADER = "ORION-DATA-TXN"
-    private const val VERSION = "1"
+    private const val VERSION = "2"
     private const val MAX_ENTRIES = 4096
     private const val MAX_BYTES = 1024 * 1024
     private val encoder = Base64.getUrlEncoder().withoutPadding()
     private val decoder = Base64.getUrlDecoder()
+    private val hashPattern = Regex("[a-f0-9]{64}")
 
     fun encode(entries: List<PortableDataTransactionEntry>): ByteArray? {
         if (entries.size > MAX_ENTRIES) return null
@@ -36,20 +37,22 @@ internal object PortableDataTransactionJournalCodec {
         val body = StringBuilder()
         for (entry in entries.sortedBy { it.path }) {
             if (!isCanonicalDataPath(entry.path) || !seen.add(entry.path)) return null
+            if (entry.newSize < 0L || !hashPattern.matches(entry.newSha256)) return null
             val encoded = encoder.encodeToString(entry.path.toByteArray(StandardCharsets.UTF_8))
             val size = entry.originalSize
             val hash = entry.originalSha256
             if (entry.hadOriginal) {
-                if (size == null || size < 0L || hash == null ||
-                    !hash.matches(Regex("[a-f0-9]{64}"))) return null
+                if (size == null || size < 0L || hash == null || !hashPattern.matches(hash)) return null
             } else if (size != null || hash != null) return null
             body.append(encoded).append('\t')
                 .append(if (entry.hadOriginal) '1' else '0').append('\t')
                 .append(size?.toString() ?: "-").append('\t')
-                .append(hash ?: "-").append('\n')
+                .append(hash ?: "-").append('\t')
+                .append(entry.newSize).append('\t')
+                .append(entry.newSha256).append('\n')
         }
-        val text = "$HEADER\n$VERSION\nPREPARED\n${entries.size}\n$body"
-        val bytes = text.toByteArray(StandardCharsets.UTF_8)
+        val bytes = "$HEADER\n$VERSION\nPREPARED\n${entries.size}\n$body"
+            .toByteArray(StandardCharsets.UTF_8)
         return bytes.takeIf { it.size <= MAX_BYTES }
     }
 
@@ -60,9 +63,7 @@ internal object PortableDataTransactionJournalCodec {
                 .onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
                 .decode(ByteBuffer.wrap(bytes)).toString()
-        } catch (_: Exception) {
-            return null
-        }
+        } catch (_: Exception) { return null }
         if (!text.endsWith("\n")) return null
         val lines = text.split('\n')
         if (lines.size < 5 || lines[0] != HEADER || lines[1] != VERSION ||
@@ -74,20 +75,16 @@ internal object PortableDataTransactionJournalCodec {
         val seen = HashSet<String>()
         for (index in 0 until count) {
             val fields = lines[index + 4].split('\t')
-            if (fields.size != 4 || fields[1] !in setOf("0", "1")) return null
+            if (fields.size != 6 || fields[1] !in setOf("0", "1")) return null
             val hadOriginal = fields[1] == "1"
-            val originalSize = if (hadOriginal) {
-                fields[2].toLongOrNull()?.takeIf { it >= 0L && it.toString() == fields[2] } ?: return null
-            } else {
-                if (fields[2] != "-") return null
-                null
-            }
-            val originalSha256 = if (hadOriginal) {
-                fields[3].takeIf { it.matches(Regex("[a-f0-9]{64}")) } ?: return null
-            } else {
-                if (fields[3] != "-") return null
-                null
-            }
+            val oldSize = if (hadOriginal) fields[2].toLongOrNull()
+                ?.takeIf { it >= 0L && it.toString() == fields[2] } ?: return null
+            else { if (fields[2] != "-") return null; null }
+            val oldHash = if (hadOriginal) fields[3].takeIf { hashPattern.matches(it) } ?: return null
+            else { if (fields[3] != "-") return null; null }
+            val newSize = fields[4].toLongOrNull()
+                ?.takeIf { it >= 0L && it.toString() == fields[4] } ?: return null
+            val newHash = fields[5].takeIf { hashPattern.matches(it) } ?: return null
             val raw = try { decoder.decode(fields[0]) } catch (_: Exception) { return null }
             val path = try {
                 StandardCharsets.UTF_8.newDecoder()
@@ -97,7 +94,7 @@ internal object PortableDataTransactionJournalCodec {
             } catch (_: Exception) { return null }
             if (encoder.encodeToString(raw) != fields[0] || !isCanonicalDataPath(path) ||
                 !seen.add(path)) return null
-            entries += PortableDataTransactionEntry(path, hadOriginal, originalSize, originalSha256)
+            entries += PortableDataTransactionEntry(path, hadOriginal, oldSize, oldHash, newSize, newHash)
         }
         val canonical = encode(entries) ?: return null
         if (!canonical.contentEquals(bytes)) return null
