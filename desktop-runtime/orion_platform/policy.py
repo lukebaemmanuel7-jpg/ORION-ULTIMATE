@@ -46,6 +46,7 @@ def recommend_mode(profile: CapabilityProfile) -> ExecutionMode:
     if (
         profile.low_memory
         or profile.available_memory_bytes < 768 * MIB
+        or profile.power_save_mode is True
         or (profile.thermal_celsius is not None and profile.thermal_celsius >= 80.0)
         or (profile.battery_percent is not None and profile.battery_percent < 18 and profile.charging is not True)
     ):
