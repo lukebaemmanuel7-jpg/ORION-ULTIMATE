@@ -46,7 +46,7 @@ Dernière mise à jour : 2026-11-29.
 ## Non implémenté / portes restantes
 - Compilation Gradle/NDK et essais sur Infinix X6725.
 - Exécution des tests JUnit et Python dans les environnements correspondants.
-- Gestion multi-modèles Android, scan du dossier exportable `data/models`, import individuel persistant, sélection/activation et écran de gestion. Le sidecar est validé syntaxiquement et lié au hash du fichier, mais il n'est pas signé : les affirmations de licence/provenance ne sont pas authentifiées. Le catalogue actuellement raccordé ne connaît que le GGUF actif unique et laisse ses métadonnées descriptives inconnues tant qu'elles ne sont pas prouvées.
+- Migration/export de la bibliothèque vers le dossier utilisateur portable `data/models` et import/export de manifestes personnalisés. Le sidecar est lié au hash du fichier, mais il n'est pas signé : les affirmations de licence/provenance ne sont pas authentifiées. Un seul GGUF est encore actif à la fois; le routage automatique par spécialité n'est pas raccordé.
 - Catalogue prérempli : aucune entrée de modèle n'est ajoutée sans fichier ou source inspecté, licence, taille, quantification, compatibilité et tests vérifiés.
 - Routage des demandes par spécialité et politique de chargement/déchargement automatique avec mesure de RAM réelle.
 - Installateur, interface et service Windows natifs.
@@ -66,7 +66,7 @@ Dernière mise à jour : 2026-11-29.
 ## Statut honnête
 - Noyau adaptatif Kotlin/JVM : **IMPLEMENTED — NOT BUILT**
 - Catalogue Kotlin/Python v1 et raccordement du GGUF actif Android : **IMPLEMENTED — TESTS ADDED / NOT RUN**
-- Inventaire privé GGUF en lecture seule + sidecars stricts + exposition via ORION Core : **IMPLEMENTED — TESTS ADDED / NOT RUN**
+- Bibliothèque multi-GGUF Android, inventaire/sidecars et activation explicite : **IMPLEMENTED IN SOURCE — NOT BUILT / NOT TESTED**
 - Validation locale GGUF (magic/version + SHA-256) : **IMPLEMENTED — TESTS ADDED / NOT RUN**
 - Profil Android + garde-fou GGUF + empreinte SHA-256 du modèle actif : **IMPLEMENTED — NOT BUILT**
 - Profil desktop JVM Windows/Linux : **IMPLEMENTED — NOT BUILT**
