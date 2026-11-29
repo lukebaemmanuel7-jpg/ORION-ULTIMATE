@@ -415,7 +415,7 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
     private fun decodeAudit(bytes: ByteArray): PortableDataSnapshotGcAuditRecord? = runCatching {
         require(bytes.isNotEmpty() && bytes.size <= MAX_AUDIT_BYTES)
         val text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
-        require(text.endsWith("\\n"))
+        require(text.endsWith("\n"))
         val lines = text.split('\n')
         require(lines.size >= 6 && lines[0] == AUDIT_HEADER && lines[1] == "1")
         val id = lines[2]
