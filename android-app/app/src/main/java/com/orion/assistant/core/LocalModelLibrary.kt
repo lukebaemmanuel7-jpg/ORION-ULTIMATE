@@ -82,10 +82,18 @@ class LocalModelLibrary(private val context: Context) {
                 "Import incomplet ou taille incohérente."
             }
             val checksum = FileSha256.of(staging)
-            val validated = LocalModelCatalogFactory.importedGguf(staging.apply {
-                // Le nom temporaire n'est pas utilisé comme identifiant du modèle.
-            }, checksum, android.os.Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown")
-            require(validated != null) { "En-tête GGUF ou empreinte invalide." }
+            val headerValid = staging.inputStream().use { input ->
+                val header = ByteArray(8)
+                if (input.read(header) != 8 || String(header, 0, 4, Charsets.US_ASCII) != "GGUF") false
+                else {
+                    val version = (header[4].toInt() and 0xff) or
+                        ((header[5].toInt() and 0xff) shl 8) or
+                        ((header[6].toInt() and 0xff) shl 16) or
+                        ((header[7].toInt() and 0xff) shl 24)
+                    version in 2..3
+                }
+            }
+            require(headerValid) { "En-tête GGUF ou version non pris en charge." }
 
             val destination = File(root, "$checksum.gguf")
             if (destination.exists()) {
