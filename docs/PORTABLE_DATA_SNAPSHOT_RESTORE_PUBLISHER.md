@@ -7,6 +7,14 @@ The JVM snapshot restore pipeline now has four explicit phases:
 3. `PortableDataSnapshotRestorePublisher` checks that the plan and batch identities match, obtains a `PortableDataStagingStore` session, and rechecks every live compare-and-swap precondition while the filesystem store holds the shared root lease.
 4. `PortableDataFileSystemStore` publishes the staged set through its PREPARED journal, backups, atomic file moves, COMMITTED marker, rollback and startup recovery.
 
+## Staging lifecycle isolation
+
+Restore batches are stored under the dedicated root `.orion-restore-staging/`, not the import transaction root `.orion-staging/`. This separation is required because `PortableDataFileSystemStore` performs startup recovery over its own transaction root and removes abandoned sessions that have no transaction journal. A live restore batch has not yet entered that journaled transaction lifecycle and must never be treated as an abandoned import session.
+
+The snapshot stager still acquires the shared root lock while verifying the snapshot and creating the batch. The publisher later acquires the same lock through the filesystem store before checking live compare-and-swap preconditions and publishing. Closing the batch removes only its dedicated restore staging directory.
+
+A regression test constructs the filesystem store after staging, confirms the staged payload remains present, and then completes publication.
+
 ## Safety properties
 
 - A plan that is not READY, has unresolved conflicts, duplicates targets, contains non-canonical paths or invalid fingerprints, or does not match the staged batch is rejected.
@@ -31,4 +39,4 @@ The JVM snapshot restore pipeline now has four explicit phases:
 
 ## Tests added
 
-Focused tests cover CREATE publication, explicit REPLACE, stale live-state rejection without overwriting newer bytes, malformed CAS preconditions, payloads outside the batch-owned staging directory, staged-payload tampering, and rollback after an injected mid-publication failure. These tests are added but have not been executed in the current environment.
+Focused tests cover CREATE publication, explicit REPLACE, stale live-state rejection without overwriting newer bytes, malformed CAS preconditions, payloads outside the batch-owned staging directory, staged-payload tampering, rollback after an injected mid-publication failure, and preservation of a live restore batch across filesystem-store startup recovery. Eight tests are added but have not been executed in the current environment.
