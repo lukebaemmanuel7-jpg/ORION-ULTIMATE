@@ -263,6 +263,8 @@ object PortableDataZipBundleArchive {
                         options.allowUnsignedLegacy
                 )
             }
+        } catch (cancelled: java.util.concurrent.CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             PortableDataImportResult.Rejected(
                 PortableDataImportResult.Reason.ARCHIVE_POLICY_REJECTED
