@@ -216,6 +216,26 @@ fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, back
                 Text("Historique récent", color = accent, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                 if (snapshotRows.isEmpty()) Text("Aucun snapshot local détecté.", color = muted, fontSize = 10.sp)
                 else snapshotRows.forEach { row -> Text(row, color = muted, fontSize = 10.sp) }
+                TextButton(enabled = !busy, onClick = {
+                    busy = true
+                    scope.launch {
+                        val verification = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val store = PortableDataSnapshotStore(context.filesDir.toPath())
+                                val recent = store.listSnapshots()?.takeLast(5).orEmpty()
+                                recent.map { manifest ->
+                                    val valid = store.verifySnapshot(manifest.snapshotId)
+                                    "${manifest.snapshotId.take(8)} • ${if (valid) "INTÉGRITÉ OK" else "INTÉGRITÉ EN ÉCHEC"}"
+                                }
+                            }
+                        }
+                        verification.onSuccess { rows ->
+                            snapshotRows = rows
+                            message = if (rows.isEmpty()) "Aucun snapshot à vérifier." else "Vérification terminée pour les ${rows.size} derniers snapshots."
+                        }.onFailure { message = "Vérification impossible : ${it.message}" }
+                        busy = false
+                    }
+                }) { Text("Vérifier les 5 derniers", color = accent) }
                 TextButton(onClick = { refresh(); message = "État actualisé." }) { Text("Actualiser", color = accent) }
             }
         }
