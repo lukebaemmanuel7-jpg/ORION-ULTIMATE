@@ -23,10 +23,11 @@ object LocalModelInventory {
         directory: File,
         architecture: String,
         maxModels: Int = DEFAULT_MAX_MODELS,
-        maxFileBytes: Long = DEFAULT_MAX_FILE_BYTES
+        maxFileBytes: Long = DEFAULT_MAX_FILE_BYTES,
+        maxTotalBytes: Long = DEFAULT_MAX_FILE_BYTES
     ): ScanResult {
         require(maxModels in 1..256) { "Limite d'inventaire hors bornes." }
-        require(maxFileBytes >= 8L) { "Taille maximale invalide." }
+        require(maxFileBytes >= 8L && maxTotalBytes >= 8L) { "Taille maximale invalide." }
         require(architecture.isNotBlank()) { "Architecture obligatoire." }
 
         val root = runCatching { directory.canonicalFile }.getOrNull()
@@ -38,9 +39,10 @@ object LocalModelInventory {
             ?.sortedBy { it.name.lowercase() }
             ?: return ScanResult(emptyList(), emptyList(), false)
 
-        val truncated = files.size > maxModels
+        var truncated = files.size > maxModels
         val entries = mutableListOf<ModelCatalogEntry>()
         val rejected = mutableListOf<String>()
+        var bytesHashed = 0L
 
         files.take(maxModels).forEach { candidate ->
             val canonical = runCatching { candidate.canonicalFile }.getOrNull()
@@ -50,6 +52,12 @@ object LocalModelInventory {
                 return@forEach
             }
 
+            if (canonical.length() > maxTotalBytes - bytesHashed) {
+                rejected += candidate.name
+                truncated = true
+                return@forEach
+            }
+            bytesHashed += canonical.length()
             val checksum = runCatching { FileSha256.of(canonical) }.getOrNull()
             val entry = checksum?.let {
                 LocalModelCatalogFactory.importedGguf(canonical, it, architecture)
