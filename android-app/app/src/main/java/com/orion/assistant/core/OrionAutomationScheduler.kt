@@ -19,8 +19,13 @@ class OrionAutomationScheduler(context: Context) {
 
     fun create(skillId: String, intervalMinutes: Long): OrionStoredAutomation {
         val rule = store.create(skillId, intervalMinutes)
-        enqueue(rule)
-        return rule
+        try {
+            enqueue(rule)
+            return rule
+        } catch (error: Exception) {
+            store.delete(rule.id)
+            throw error
+        }
     }
 
     fun setEnabled(id: String, enabled: Boolean): Boolean {
