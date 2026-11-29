@@ -33,7 +33,8 @@ data class WebResearchResponse(
     val query: String,
     val results: List<RankedResearchResult>,
     val fromCache: Boolean,
-    val warning: String? = null
+    val warning: String? = null,
+    val evidence: ResearchEvidenceAssessment? = null
 )
 
 fun interface WebSearchProvider {
@@ -188,8 +189,10 @@ class WebResearchService(
                 publishedAtEpochMillis = hit.publishedAtEpochMillis?.takeIf { it >= 0L }
             )
         }.sortedByDescending { it.relevance }.take(maxResults)
+        val evidence = ResearchEvidencePolicy.assess(query, results, now)
         val response = WebResearchResponse(query, results, false,
-            if (results.isEmpty()) "Aucun résultat exploitable et sûr n'a été retourné." else null)
+            if (results.isEmpty()) "Aucun résultat exploitable et sûr n'a été retourné." else null,
+            evidence)
         cache[key] = CacheEntry(now, response)
         while (cache.size > 64) cache.remove(cache.keys.first())
         return response
