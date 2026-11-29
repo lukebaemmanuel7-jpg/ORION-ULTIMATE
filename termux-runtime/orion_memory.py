@@ -106,7 +106,7 @@ def make_record(domain: str, category: str, subject: str, content: str, *,
         "NFD", (clean_category + "|" + clean_subject + "|" + clean_content).lower()
     )
     normalized = "".join(ch for ch in normalized if unicodedata.category(ch) != "Mn")
-    normalized = re.sub(r"\\s+", " ", normalized).strip()
+    normalized = re.sub(r"[ \\t\\n\\x0b\\f\\r]+", " ", normalized).strip()
     fingerprint = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
     record_id = hashlib.sha256((domain + "|" + fingerprint).encode("utf-8")).hexdigest()[:32]
     normalized_tags = tuple(sorted(
