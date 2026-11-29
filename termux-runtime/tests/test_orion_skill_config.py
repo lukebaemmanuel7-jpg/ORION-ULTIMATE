@@ -36,7 +36,7 @@ class SkillConfigurationTests(unittest.TestCase):
             bundle = origin.export_signed("phrase secrète suffisamment longue")
             payload = base64.b64decode(json.loads(bundle)["payload"]).decode("utf-8")
             self.assertEqual(
-                '{"grants":{"memory.search":true},"skills":{"memory.search":{"enabled":true,"triggers":["retrouve mes notes"]}},"version":1}',
+                '{"grants":{"memory.search":true},"skills":{"memory.search":{"enabled":true,"triggers":["retrouve mes notes"]},"web.search":{"enabled":false,"triggers":["recherche sur le web","cherche sur internet"]}},"version":1}',
                 payload,
             )
             destination = SkillConfigurationStore(target)
