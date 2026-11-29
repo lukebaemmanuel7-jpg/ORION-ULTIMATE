@@ -63,3 +63,10 @@ Call `recoverPendingTransactions()` explicitly after an interrupted operation. N
 `PortableDataSnapshotGcServiceTest` covers read-only preview, mandatory confirmation, successful orphan cleanup and durable audit, stale preview rejection after a new snapshot references an object, content-address mismatch, hash-budget exhaustion, pin-aware retention preview without manifest deletion, unsigned-manifest deletion blocking, signed-history rollback rejection, interrupted pre-commit rollback, post-commit recovery, durable audit outcomes and idempotent empty recovery. Six signature-store tests cover signing, mismatched keys, alternate trust keys, tampering, replacement refusal and the requirement for an external history anchor.
 
 Tests are added but must not be described as passing until the JVM-only Gradle workflow actually executes them.
+
+
+## Raccordement Android — 29/11/2026
+
+Le worker WorkManager signe désormais les snapshots nouveaux et complète les signatures manquantes sur les snapshots historiques lorsque la clé active ou une clé de confiance antérieure permet de vérifier la chaîne. Il n'avance l'ancre anti-rollback qu'après vérification de la séquence complète et de ses générations. Le centre de sauvegarde propose un aperçu GC, une étape de confirmation séparée et la récupération explicite des transactions en quarantaine. L'exécution reste fail-closed si l'historique n'est pas signé/confié. Les manifestes ne sont toujours jamais supprimés par le GC.
+
+Le contrôle UI et l'intégration sont source seulement : compilation, tests et exécution Android non effectués.
