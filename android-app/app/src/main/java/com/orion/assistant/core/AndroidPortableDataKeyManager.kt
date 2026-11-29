@@ -174,7 +174,7 @@ class AndroidPortableDataKeyManager(context: Context) {
             runCatching {
                 val current = readPinnedSigningKeys() ?: return@runCatching false
                 val existing = current[actualId]
-                if (existing != null) return@runCatching existing.encoded.contentEquals(encodedPublicKey)
+                if (existing != null) return@runCatching existing.encoded?.contentEquals(encodedPublicKey) == true
                 val updated = current + (actualId to publicKey)
                 writePinnedSigningKeys(updated)
             }.getOrDefault(false)
@@ -230,7 +230,8 @@ class AndroidPortableDataKeyManager(context: Context) {
             val key = runCatching {
                 KeyFactory.getInstance("Ed25519").generatePublic(X509EncodedKeySpec(keyBytes))
             }.getOrNull() ?: return null
-            if (!key.encoded.contentEquals(keyBytes) ||
+            val canonicalKeyBytes = key.encoded ?: return null
+            if (!canonicalKeyBytes.contentEquals(keyBytes) ||
                 PortableDataBundleSignature.keyId(key) != fields[0]) return null
             result[fields[0]] = key
             previous = fields[0]
