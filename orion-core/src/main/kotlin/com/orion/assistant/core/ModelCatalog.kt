@@ -104,7 +104,6 @@ class ModelCatalog(entries: Collection<ModelCatalogEntry>) {
     fun find(id: String): ModelCatalogEntry? = entriesById[id]
 
     fun select(profile: RuntimeCapabilityProfile, request: ModelCatalogRequest): ModelCatalogSelection {
-        val architecture = profile.cpuArchitecture.trim().lowercase()
         val platform = profile.platform.trim().uppercase()
         val backend = request.runtimeBackend.trim().lowercase()
 
