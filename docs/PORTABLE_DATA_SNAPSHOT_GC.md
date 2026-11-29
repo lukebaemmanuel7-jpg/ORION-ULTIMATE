@@ -19,7 +19,7 @@ Call `preview(nowEpochMillis, ...)` to receive:
 - a snapshot-retention proposal from the durable pin store, when that registry and history are valid;
 - an opaque SHA-256 confirmation token.
 
-The scan refuses to propose cleanup if it finds malformed or temporary entries, symlinks, invalid manifest history, missing/corrupt referenced objects, content-address mismatches, conflicting sizes, excessive entry counts, or a hash-verification budget overrun. Both referenced objects and candidate orphans are content-verified. Hash work is bounded (16 GiB by default, configurable up to 64 GiB).
+The scan refuses to propose cleanup if it finds malformed or temporary entries, symlinks, invalid manifest history, missing/corrupt referenced objects, content-address mismatches, conflicting sizes, excessive entry counts, or a hash-verification budget overrun. Both referenced objects and candidate orphans are content-verified. Hash work is bounded (16 GiB by default, configurable up to 64 GiB). Manifest inventory is bounded to 10,000 manifests, 1 MiB per manifest, 64 MiB total manifest bytes, and 100,000 aggregate manifest entries; object inventory is bounded to 100,000 entries. The durable audit ledger is bounded to 100,000 transaction records and 8 MiB per record.
 
 The confirmation token binds the manifest contents, object names/sizes/last-modified timestamps, and the exact time, minimum age, eligible-byte budget and hash budget. Execution rescans under the shared root lock; any change makes the preview stale and requires a new preview.
 
