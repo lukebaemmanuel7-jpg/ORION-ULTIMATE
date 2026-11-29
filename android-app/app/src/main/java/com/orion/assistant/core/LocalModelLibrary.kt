@@ -45,10 +45,10 @@ class LocalModelLibrary(private val context: Context) {
     private fun ensureDefaultManifest(model: File, checksum: String, originalName: String) {
         val sidecar = ModelManifestCodec.sidecarFor(model)
         if (sidecar.exists()) return
-        val temporary = File(root, ".\${model.name}.manifest.tmp")
+        val temporary = File(root, ".${model.name}.manifest.tmp")
         val properties = Properties().apply {
             setProperty("schemaVersion", "1")
-            setProperty("id", "local-\${checksum.take(16)}")
+            setProperty("id", "local-${checksum.take(16)}")
             setProperty("displayName", originalName.take(180))
             setProperty("family", "unknown")
             setProperty("parameterCountBillions", "0")
