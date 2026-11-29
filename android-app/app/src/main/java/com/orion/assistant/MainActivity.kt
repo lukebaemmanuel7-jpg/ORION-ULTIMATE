@@ -789,6 +789,29 @@ private fun TranslatorScreen(theme: OrionTheme, busy: Boolean, setBusy: (Boolean
                 notify(status)
             }
         }, enabled = sourceText.isNotBlank() && !busy, modifier = Modifier.fillMaxWidth()) { Text("TRADUIRE") }
+        OutlinedButton(onClick = {
+            setBusy(true)
+            status = "Traduction lexicale hors ligne…"
+            scope.launch {
+                val source = if (direction == com.orion.assistant.core.OfflineTranslator.Direction.EN_TO_FR)
+                    TranslationLanguage.ENGLISH else TranslationLanguage.FRENCH
+                val target = if (source == TranslationLanguage.ENGLISH)
+                    TranslationLanguage.FRENCH else TranslationLanguage.ENGLISH
+                val result = withContext(Dispatchers.IO) {
+                    runCatching { OrionTranslationService().translate(sourceText, source, target) }
+                }
+                result.onSuccess {
+                    translatedText = it.text
+                    status = if (it.quality == com.orion.assistant.core.TranslationQuality.DICTIONARY_PARTIAL)
+                        "Dictionnaire local partiel · couverture ${(it.coverage * 100).toInt()} % · vérifie le contexte."
+                    else "Aucune correspondance hors ligne suffisante. Utilise le traducteur neuronal."
+                }.onFailure { status = "Traduction locale impossible : ${it.message}" }
+                setBusy(false)
+                notify(status)
+            }
+        }, enabled = sourceText.isNotBlank() && !busy, modifier = Modifier.fillMaxWidth()) {
+            Text("TRADUCTION LEXICALE SANS INTERNET")
+        }
         Text("RÉSULTAT", color = theme.accent, fontWeight = FontWeight.Bold, fontSize = 11.sp)
         SelectionContainer {
             Text(translatedText.ifBlank { "La traduction apparaîtra ici." },
