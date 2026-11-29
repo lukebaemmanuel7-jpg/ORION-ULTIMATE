@@ -1,8 +1,12 @@
 package com.orion.assistant.core
 
 import android.content.Context
+import android.util.AtomicFile
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.util.UUID
 
 data class OrionStoredAutomation(
@@ -15,9 +19,29 @@ data class OrionStoredAutomation(
     val lastResult: String = ""
 )
 
-/** Small durable local store. Only the two built-in, read-only status skills are schedulable. */
+/** Portable local routine metadata under the app's data/ tree, written atomically. */
 class OrionAutomationStore(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val app = context.applicationContext
+    private val directory: File
+    private val atomicFile: AtomicFile
+
+    init {
+        val data = File(app.filesDir, "data")
+        require(data.exists() || data.mkdir()) { "Impossible de créer data/." }
+        require(Files.isDirectory(data.toPath(), LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(data.toPath())) {
+            "data/ n'est pas un répertoire sûr."
+        }
+        directory = File(data, "automation")
+        require(directory.exists() || directory.mkdir()) { "Impossible de créer data/automation/." }
+        require(Files.isDirectory(directory.toPath(), LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(directory.toPath())) {
+            "data/automation/ n'est pas un répertoire sûr."
+        }
+        val file = File(directory, "automation-rules.json")
+        require(!file.exists() || (Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(file.toPath()))) {
+            "Fichier de routines non sûr."
+        }
+        atomicFile = AtomicFile(file)
+    }
 
     @Synchronized fun all(): List<OrionStoredAutomation> = readAll().sortedBy { it.createdAtEpochMillis }
 
@@ -54,6 +78,7 @@ class OrionAutomationStore(context: Context) {
     }
 
     @Synchronized fun recordRun(id: String, at: Long, result: String): Boolean {
+        require(at > 0L)
         val current = readAll()
         if (current.none { it.id == id }) return false
         write(current.map {
@@ -64,7 +89,10 @@ class OrionAutomationStore(context: Context) {
     }
 
     private fun readAll(): List<OrionStoredAutomation> = runCatching {
-        val array = JSONArray(prefs.getString(KEY_RULES, "[]") ?: "[]")
+        val text = if (atomicFile.baseFile.exists()) {
+            atomicFile.openRead().bufferedReader(Charsets.UTF_8).use { it.readText().take(MAX_FILE_CHARS) }
+        } else "[]"
+        val array = JSONArray(text)
         buildList {
             for (index in 0 until array.length()) {
                 val item = array.optJSONObject(index) ?: continue
@@ -77,9 +105,10 @@ class OrionAutomationStore(context: Context) {
                     lastRunEpochMillis = if (item.isNull("lastRun")) null else item.optLong("lastRun"),
                     lastResult = item.optString("lastResult").take(500)
                 )
-                if (rule.id.isNotBlank() && rule.skillId in SCHEDULABLE_SKILLS &&
+                if (rule.id.matches(Regex("[a-f0-9-]{36}")) && rule.skillId in SCHEDULABLE_SKILLS &&
                     rule.intervalMinutes in 15L..(365L * 24L * 60L) &&
-                    rule.createdAtEpochMillis > 0L
+                    rule.createdAtEpochMillis > 0L &&
+                    (rule.lastRunEpochMillis == null || rule.lastRunEpochMillis >= rule.createdAtEpochMillis)
                 ) add(rule)
             }
         }.distinctBy { it.id }.take(MAX_RULES)
@@ -99,15 +128,19 @@ class OrionAutomationStore(context: Context) {
                 put("lastResult", rule.lastResult.take(500))
             })
         }
-        check(prefs.edit().putString(KEY_RULES, array.toString()).commit()) {
-            "Impossible d'enregistrer les routines ORION."
+        val output = atomicFile.startWrite()
+        try {
+            output.write(array.toString().toByteArray(Charsets.UTF_8))
+            atomicFile.finishWrite(output)
+        } catch (error: Exception) {
+            atomicFile.failWrite(output)
+            throw error
         }
     }
 
     companion object {
-        const val PREFS = "orion_automation_store"
-        const val KEY_RULES = "rules"
         const val MAX_RULES = 32
+        private const val MAX_FILE_CHARS = 64 * 1024
         val SCHEDULABLE_SKILLS = setOf("device.status", "model.status")
     }
 }
