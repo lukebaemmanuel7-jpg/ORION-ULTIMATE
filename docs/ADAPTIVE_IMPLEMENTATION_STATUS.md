@@ -244,3 +244,11 @@ Limites restantes : verrou consultatif, valable seulement pour les processus qui
 - Test de reprise lorsque l'ancien fichier est encore présent et correspond à l'empreinte du journal, mais que le déplacement vers backup n'a pas encore eu lieu.
 - Test d'échec fermé lorsqu'un journal de transaction est malformé : le stockage refuse l'initialisation et conserve la session.
 - Ces tests couvrent des états supplémentaires du protocole de reprise; ils sont **NOT RUN**.
+
+
+### Journal PREPARED v2 — empreinte du payload à publier (29/11/2026)
+- Le journal transactionnel enregistre désormais, pour chaque destination, la taille et le SHA-256 du nouveau contenu staged, en plus de l'empreinte de l'ancien fichier éventuellement remplacé.
+- Pendant la reprise, ORION ne supprime plus aveuglément un fichier trouvé à la destination : il doit correspondre exactement au payload prévu par le journal. Sinon, récupération fail-closed et conservation des artefacts.
+- Pour un remplacement, la destination publiée est vérifiée avant suppression/restauration du backup. Cela évite d'effacer un fichier inattendu apparu ou modifié après PREPARED.
+- Format interne du journal incrémenté en version 2; les anciens journaux v1 sont volontairement refusés par le décodeur strict. Les sessions v1 interrompues nécessitent donc une migration manuelle/traitement par une version compatible antérieure avant mise à jour.
+- Ajout de scénarios de reprise mis à jour et tests de codec adaptés. Tests **NOT RUN**; compilation JVM/Gradle, Android/NDK et appareils physiques **NOT TESTED**.
