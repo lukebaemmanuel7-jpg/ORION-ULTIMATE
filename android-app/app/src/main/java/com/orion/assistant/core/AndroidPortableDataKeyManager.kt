@@ -2,9 +2,12 @@ package com.orion.assistant.core
 
 import android.content.Context
 import android.os.Build
+import android.security.keystore.KeyInfo
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
 import java.nio.charset.StandardCharsets
 import java.security.KeyPairGenerator
 import java.security.KeyStore
@@ -15,6 +18,7 @@ import java.util.UUID
 import javax.crypto.KeyGenerator
 import javax.crypto.Mac
 import javax.crypto.SecretKey
+import javax.crypto.SecretKeyFactory
 
 /**
  * Android Keystore-backed key lifecycle for portable ORION data.
@@ -40,7 +44,26 @@ class AndroidPortableDataKeyManager(context: Context) {
         val publicKey: PublicKey
     )
 
-    data class EncryptionKeyMaterial(val version: Int, val key: SecretKey)
+    data class EncryptionKeyMaterial(
+        val version: Int,
+        val key: SecretKey,
+        val hardwareBacked: Boolean,
+        val strongBoxBacked: Boolean
+    )
+
+    data class KeyInventory(
+        val activeSigningVersion: Int?,
+        val signingVersions: List<Int>,
+        val activeEncryptionVersion: Int,
+        val encryptionVersions: List<Int>,
+        val anchorKeyPresent: Boolean
+    )
+
+    data class KeyRotationResult(
+        val previousVersion: Int,
+        val activeVersion: Int,
+        val keyId: String
+    )
 
     fun getOrCreateSigningKey(): SigningKeyMaterial {
         check(Build.VERSION.SDK_INT >= 33) {
@@ -105,7 +128,7 @@ class AndroidPortableDataKeyManager(context: Context) {
                 val alias = signingAlias(version)
                 if (keyStore.containsAlias(alias)) keyStore.deleteEntry(alias)
                 if (prefs.getInt(KEY_SIGNING_VERSION, 1) == version) {
-                    val prefix = "orion.data.signing.ed25519.v"
+                    val prefix = SIGNING_ALIAS_PREFIX
                     val remaining = keyStore.aliases().toList().mapNotNull { candidate ->
                         candidate.removePrefix(prefix).takeIf { candidate.startsWith(prefix) }?.toIntOrNull()
                     }.filter { it != version }
@@ -116,38 +139,156 @@ class AndroidPortableDataKeyManager(context: Context) {
         }
     }
 
-    fun getOrCreateEncryptionKey(version: Int = 1): EncryptionKeyMaterial {
+    val activeEncryptionVersion: Int
+        get() = prefs.getInt(KEY_ENCRYPTION_VERSION, 1).coerceIn(1, MAX_KEY_VERSION)
+
+    fun keyInventory(): KeyInventory = synchronized(LOCK) {
+        val store = keyStore
+        fun versions(prefix: String): List<Int> = store.aliases().toList()
+            .mapNotNull { alias ->
+                alias.removePrefix(prefix).takeIf { alias.startsWith(prefix) }?.toIntOrNull()
+            }.filter { it in 1..MAX_KEY_VERSION }.distinct().sorted()
+        val signing = versions(SIGNING_ALIAS_PREFIX)
+        val encryption = versions(ENCRYPTION_ALIAS_PREFIX)
+        KeyInventory(
+            activeSigningVersion = signing.maxOrNull(),
+            signingVersions = signing,
+            activeEncryptionVersion = activeEncryptionVersion,
+            encryptionVersions = encryption,
+            anchorKeyPresent = store.containsAlias(ANCHOR_MAC_ALIAS)
+        )
+    }
+
+    fun getOrCreateEncryptionKey(
+        version: Int = activeEncryptionVersion,
+        requireStrongBox: Boolean = false
+    ): EncryptionKeyMaterial {
         require(version in 1..MAX_KEY_VERSION)
         synchronized(LOCK) {
             val alias = encryptionAlias(version)
-            var key = keyStore.getKey(alias, null) as? SecretKey
+            val store = keyStore
+            var key = store.getKey(alias, null) as? SecretKey
             if (key == null) {
                 val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEY_STORE)
-                generator.init(
-                    KeyGenParameterSpec.Builder(
-                        alias,
-                        KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-                    )
-                        .setKeySize(256)
-                        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                        .setRandomizedEncryptionRequired(true)
-                        .build()
+                val builder = KeyGenParameterSpec.Builder(
+                    alias,
+                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
                 )
+                    .setKeySize(256)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setRandomizedEncryptionRequired(true)
+                if (requireStrongBox) {
+                    check(Build.VERSION.SDK_INT >= 28) { "StrongBox nécessite Android 9 (API 28+)." }
+                    builder.setIsStrongBoxBacked(true)
+                }
+                generator.init(builder.build())
                 key = generator.generateKey()
             }
             check(key.algorithm.equals("AES", ignoreCase = true))
             check(key.encoded == null) { "AES key unexpectedly became exportable." }
-            return EncryptionKeyMaterial(version, key)
+            val info = SecretKeyFactory.getInstance(key.algorithm, ANDROID_KEY_STORE)
+                .getKeySpec(key, KeyInfo::class.java) as KeyInfo
+            val hardwareBacked = info.isInsideSecureHardware
+            val strongBoxBacked = if (Build.VERSION.SDK_INT >= 28) {
+                runCatching { info.isStrongBoxBacked }.getOrDefault(false)
+            } else false
+            check(!requireStrongBox || strongBoxBacked) {
+                "La clé demandée StrongBox n'est pas réellement protégée par StrongBox."
+            }
+            return EncryptionKeyMaterial(version, key, hardwareBacked, strongBoxBacked)
         }
     }
 
-    /** Old AES keys must remain until all payloads encrypted with that version are migrated. */
-    fun revokeEncryptionKey(version: Int): Boolean {
-        if (version !in 1..MAX_KEY_VERSION) return false
+    fun rotateEncryptionKey(requireStrongBox: Boolean = false): KeyRotationResult =
+        synchronized(LOCK) {
+            val previous = activeEncryptionVersion
+            check(previous < MAX_KEY_VERSION) { "Encryption-key version exhausted." }
+            val next = previous + 1
+            val material = getOrCreateEncryptionKey(next, requireStrongBox)
+            val committed = prefs.edit().putInt(KEY_ENCRYPTION_VERSION, next).commit()
+            if (!committed) {
+                runCatching { keyStore.deleteEntry(encryptionAlias(next)) }
+                throw IllegalStateException("Impossible d'enregistrer la nouvelle clé AES active.")
+            }
+            KeyRotationResult(previous, next, "aes256gcm-v$next")
+        }
+
+    /**
+     * Revocation is intentionally blocked for the active key. The caller must
+     * explicitly attest that every payload encrypted with this version has been
+     * re-encrypted and independently verified before removing its only decryptor.
+     */
+    fun revokeEncryptionKey(
+        version: Int,
+        allPayloadsMigratedAndVerified: Boolean
+    ): Boolean {
+        if (version !in 1..MAX_KEY_VERSION || !allPayloadsMigratedAndVerified ||
+            version == activeEncryptionVersion) return false
         return runCatching {
-            synchronized(LOCK) { keyStore.deleteEntry(encryptionAlias(version)); true }
+            synchronized(LOCK) {
+                if (version == activeEncryptionVersion) return@synchronized false
+                if (keyStore.containsAlias(encryptionAlias(version))) {
+                    keyStore.deleteEntry(encryptionAlias(version))
+                }
+                true
+            }
         }.getOrDefault(false)
+    }
+
+    /**
+     * Canonical AAD binds a payload to its bundle, key generation and exact
+     * relative data/ path. It prevents ciphertext swapping between files/bundles.
+     */
+    fun payloadAad(bundleId: String, relativePath: String, keyVersion: Int): ByteArray {
+        require(bundleId.matches(Regex("[a-f0-9]{32}"))) { "Invalid bundle identifier." }
+        require(keyVersion in 1..MAX_KEY_VERSION)
+        require(relativePath.isNotBlank() && relativePath.length <= 1024)
+        require(relativePath.matches(Regex("[A-Za-z0-9._/-]+")))
+        require(!relativePath.startsWith("/") && !relativePath.endsWith("/") &&
+            !relativePath.contains("//") && !relativePath.contains("\\"))
+        val segments = relativePath.split('/')
+        require(segments.all { it.isNotEmpty() && it != "." && it != ".." && !it.startsWith(".") }) {
+            "Non-canonical or hidden payload path."
+        }
+        return "ORION-PAYLOAD-AAD\\n1\\n$keyVersion\\n$bundleId\\n$relativePath\\n"
+            .toByteArray(StandardCharsets.UTF_8)
+            .also { require(it.size <= PortableDataBundleCrypto.MAX_AAD_BYTES) }
+    }
+
+    fun encryptPayload(
+        input: InputStream,
+        output: OutputStream,
+        bundleId: String,
+        relativePath: String,
+        keyVersion: Int = activeEncryptionVersion,
+        maxPlaintextBytes: Long = PortableDataPathPolicy.MAX_BUNDLE_BYTES
+    ): Long {
+        val material = getOrCreateEncryptionKey(keyVersion)
+        return PortableDataBundleCrypto.encrypt(
+            input, output, material.key, payloadAad(bundleId, relativePath, keyVersion),
+            maxPlaintextBytes
+        )
+    }
+
+    /**
+     * The destination must be a private temporary staging stream/file. On any
+     * exception (especially a failed GCM tag), the caller MUST discard all bytes
+     * written to that destination and must never publish them.
+     */
+    fun decryptPayloadToStaging(
+        input: InputStream,
+        stagingOutput: OutputStream,
+        bundleId: String,
+        relativePath: String,
+        keyVersion: Int,
+        maxPlaintextBytes: Long = PortableDataPathPolicy.MAX_BUNDLE_BYTES
+    ): Long {
+        val material = getOrCreateEncryptionKey(keyVersion)
+        return PortableDataBundleCrypto.decrypt(
+            input, stagingOutput, material.key, payloadAad(bundleId, relativePath, keyVersion),
+            maxPlaintextBytes
+        )
     }
 
     private fun highestSigningVersion(store: KeyStore): Int? {
@@ -345,13 +486,16 @@ class AndroidPortableDataKeyManager(context: Context) {
         private const val ANDROID_KEY_STORE = "AndroidKeyStore"
         private const val PREFS = "orion_keystore_metadata_v1"
         private const val KEY_SIGNING_VERSION = "active_signing_version"
+        private const val KEY_ENCRYPTION_VERSION = "active_encryption_version"
+        private const val SIGNING_ALIAS_PREFIX = "orion.data.signing.ed25519.v"
+        private const val ENCRYPTION_ALIAS_PREFIX = "orion.data.encryption.aes256gcm.v"
         private const val ANCHOR_MAC_ALIAS = "orion.data.anchor.hmac.v1"
         private const val ANCHOR_HEADER = "ORION-SNAPSHOT-HISTORY"
         private const val MAX_HISTORY = 10_000
         private const val MAX_ANCHOR_BYTES = 512 * 1024
         private const val MAX_KEY_VERSION = 10_000
         private val LOCK = Any()
-        private fun signingAlias(version: Int) = "orion.data.signing.ed25519.v$version"
-        private fun encryptionAlias(version: Int) = "orion.data.encryption.aes256gcm.v$version"
+        private fun signingAlias(version: Int) = "$SIGNING_ALIAS_PREFIX$version"
+        private fun encryptionAlias(version: Int) = "$ENCRYPTION_ALIAS_PREFIX$version"
     }
 }
