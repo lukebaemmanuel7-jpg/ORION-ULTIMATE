@@ -9,10 +9,13 @@ The JVM snapshot restore pipeline now has four explicit phases:
 
 ## Safety properties
 
-- A plan that is not READY, has unresolved conflicts, duplicates targets, or does not match the staged batch is rejected.
+- A plan that is not READY, has unresolved conflicts, duplicates targets, contains non-canonical paths or invalid fingerprints, or does not match the staged batch is rejected.
+- The publisher freezes the caller-provided operation list before validation so later mutation of a mutable list cannot change the checked transaction.
+- Each action must carry its matching CAS shape: CREATE = ABSENT/no prior fingerprint; REPLACE = PRESENT/exact prior fingerprint; KEEP_IDENTICAL = PRESENT/fingerprint identical to the snapshot.
 - CREATE requires the target to remain absent.
 - REPLACE requires the exact previously observed live size and SHA-256 to remain unchanged.
 - KEEP_IDENTICAL is rechecked against the snapshot fingerprint and requires no staged payload.
+- Staged payloads must be the exact canonical file paths owned by the batch's private payload directory; symlinks and external payload paths are rejected.
 - Staged payloads are checked again immediately before they are copied into the transaction session.
 - Publication uses the existing write-ahead transaction journal. A failed commit requests rollback; incomplete rollback is preserved by the store's existing recovery safeguards.
 - The publisher does not own or close the caller's restore batch. The caller closes it after the result is handled.
@@ -28,4 +31,4 @@ The JVM snapshot restore pipeline now has four explicit phases:
 
 ## Tests added
 
-Focused tests cover CREATE publication, explicit REPLACE, stale live-state rejection without overwriting newer bytes, and staged-payload tampering. These tests are added but have not been executed in the current environment.
+Focused tests cover CREATE publication, explicit REPLACE, stale live-state rejection without overwriting newer bytes, malformed CAS preconditions, payloads outside the batch-owned staging directory, staged-payload tampering, and rollback after an injected mid-publication failure. These tests are added but have not been executed in the current environment.
