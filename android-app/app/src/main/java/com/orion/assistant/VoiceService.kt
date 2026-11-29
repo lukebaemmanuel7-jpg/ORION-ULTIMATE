@@ -13,9 +13,9 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import com.orion.assistant.core.OrionCore
 import com.orion.assistant.core.VoiceActivationPolicy
-import java.text.Normalizer
 import java.util.Locale
 import kotlin.concurrent.thread
+import android.speech.tts.UtteranceProgressListener
 
 class VoiceService : Service() {
     companion object {
@@ -39,6 +39,7 @@ class VoiceService : Service() {
     private var serviceRunning = false
     private var tts: android.speech.tts.TextToSpeech? = null
     private var ttsReady = false
+    private var responding = false
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private lateinit var orionCore: OrionCore
 
@@ -47,9 +48,17 @@ class VoiceService : Service() {
         createChannel()
         orionCore = OrionCore.get(applicationContext)
         tts = android.speech.tts.TextToSpeech(this) { result ->
-            ttsReady = result == android.speech.tts.TextToSpeech.SUCCESS
-            if (ttsReady) tts?.language = Locale.FRENCH
+            if (result == android.speech.tts.TextToSpeech.SUCCESS) {
+                val language = tts?.setLanguage(Locale.FRENCH)
+                ttsReady = language != android.speech.tts.TextToSpeech.LANG_MISSING_DATA &&
+                    language != android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED
+            } else ttsReady = false
         }
+        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {}
+            override fun onDone(utteranceId: String?) { finishResponseSpeech() }
+            override fun onError(utteranceId: String?) { finishResponseSpeech() }
+        })
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -132,7 +141,8 @@ class VoiceService : Service() {
                 override fun onResults(results: android.os.Bundle?) {
                     listening = false
                     val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                    handleSpeech(text); restartSoon()
+                    handleSpeech(text)
+                    if (!responding) restartSoon()
                 }
                 override fun onPartialResults(partialResults: android.os.Bundle?) {}
                 override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
@@ -180,6 +190,8 @@ class VoiceService : Service() {
     }
 
     private fun sendToOrion(message: String) {
+        if (responding || message.isBlank()) return
+        responding = true
         thread {
             val reply = try {
                 orionCore.respond(message)
@@ -187,15 +199,36 @@ class VoiceService : Service() {
                 "Une erreur du moteur ORION est survenue. Réessaie depuis l'application."
             }
             mainHandler.post {
-                if (!active) return@post
+                if (!active) {
+                    finishResponseSpeech()
+                    return@post
+                }
                 updateNotification("ORION : ${reply.take(100)}")
-                if (ttsReady) tts?.speak(reply.take(1200), android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "orion_reply")
+                if (ttsReady && tts != null) {
+                    val result = tts?.speak(
+                        reply.take(1200),
+                        android.speech.tts.TextToSpeech.QUEUE_FLUSH,
+                        null,
+                        "orion_reply"
+                    )
+                    if (result == android.speech.tts.TextToSpeech.ERROR) finishResponseSpeech()
+                } else {
+                    finishResponseSpeech()
+                }
             }
         }
     }
 
+    private fun finishResponseSpeech() {
+        mainHandler.post {
+            if (!responding) return@post
+            responding = false
+            if (isForegroundServiceActive()) restartSoon()
+        }
+    }
+
     private fun restartSoon() {
-        if (restarting || !isForegroundServiceActive()) return
+        if (restarting || responding || !isForegroundServiceActive()) return
         restarting = true
         retryCount = (retryCount + 1).coerceAtMost(6)
         val delay = (700L shl (retryCount - 1)).coerceAtMost(30_000L)
@@ -218,6 +251,7 @@ class VoiceService : Service() {
         listening = false
         restarting = false
         active = false
+        responding = false
         mainHandler.removeCallbacks(sessionTimeout)
         serviceRunning = false
     }
@@ -227,6 +261,7 @@ class VoiceService : Service() {
         tts?.shutdown()
         tts = null
         ttsReady = false
+        responding = false
         super.onDestroy()
     }
     override fun onBind(intent: Intent?): IBinder? = null
