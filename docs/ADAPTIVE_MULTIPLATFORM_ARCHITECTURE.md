@@ -76,3 +76,18 @@ Chaque version doit rapporter PASS / FAIL / BLOCKED / NOT TESTED pour :
 Tout module, modèle, framework ou outil doit être audité pour sa compatibilité Android/Windows/Linux, ses dépendances et empreintes, sa licence/provenance, ses permissions et risques, son isolation possible, sa valeur par rapport à l'existant et ses tests reproductibles. Garder l'implémentation équivalente déjà stable; sinon fusionner le meilleur sans perdre de capacités. Protéger les sources originales. Toute migration commence par une sauvegarde et une simulation.
 
 **Règle finale : ORION s'adapte à l'appareil; l'appareil n'a pas à se conformer à ORION.**
+
+## 12. État d'implémentation — première tranche adaptative
+
+La branche contient maintenant un module Kotlin/JVM partagé `orion-core` :
+- `RuntimeCapabilityProfile` : contrat de capacités commun ;
+- `AdaptiveResourcePolicy` : modes et garde-fous de chargement ;
+- `AdaptiveModelBroker` : sélection d'un candidat compatible avec le profil et le budget ;
+- `CapabilityProfileProvider` : contrat d'adaptateur de plateforme ;
+- `DesktopCapabilityProfiler` : détection JVM en lecture seule pour Windows/Linux (CPU logique, RAM quand l'OS/JVM l'expose, stockage et connectivité).
+
+L'application Android dépend de ce module partagé. Son adaptateur `AndroidCapabilityProfiler` relève les informations Android, dont RAM, stockage, batterie, économie d'énergie, état thermique et renderer GPU via EGL lorsqu'il est disponible. La mémoire VRAM et le NPU restent inconnus si l'appareil ne les expose pas. Le chargement GGUF Android passe par le Broker avant d'appeler llama.cpp.
+
+**Limites à ne pas masquer :** le profilage Windows/Linux via JVM est une première base, pas une intégration complète de l'application de bureau. Les API GPU/VRAM, NPU, batterie et température spécifiques aux fabricants ne sont pas encore implémentées. Le runtime GGUF Android de cette branche reste CPU-only. Les profils et estimations mémoire sont des garde-fous initiaux à calibrer par des tests sur appareils réels.
+
+Les tests unitaires du module partagé sont écrits mais doivent encore être exécutés dans un environnement Gradle/JDK 17. La compilation Android, les essais Infinix, Windows et Linux restent NOT TESTED jusqu'à leur exécution effective.
