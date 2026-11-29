@@ -450,4 +450,57 @@ class PortableDataFileSystemStoreTest {
         assertEquals(listOf(42), Files.readAllBytes(sentinel).toList())
         assertTrue(!Files.exists(link, java.nio.file.LinkOption.NOFOLLOW_LINKS))
     }
+
+
+    @Test fun startupRecoveryRollsBackMixedBatchAfterPartialPublication() {
+        val root = root()
+        val session = root.resolve(".orion-staging").resolve("${"c".repeat(32)}-mixed-partial")
+        Files.createDirectories(session.resolve("payload/memory"))
+        Files.createDirectories(session.resolve("backup/memory"))
+        Files.createDirectories(root.resolve("data/memory"))
+
+        val newPayload = byteArrayOf(31, 32, 33)
+        val original = byteArrayOf(41, 42)
+        val replacement = byteArrayOf(51, 52, 53, 54)
+
+        // First journal entry was a new file and has already been published.
+        Files.write(root.resolve("data/memory/new-item.bin"), newPayload)
+        // Second entry was a replacement: old bytes are backed up and new bytes are live.
+        Files.write(session.resolve("backup/memory/profile.bin"), original)
+        Files.write(root.resolve("data/memory/profile.bin"), replacement)
+
+        Files.write(session.resolve("transaction.journal"), PortableDataTransactionJournalCodec.encode(listOf(
+            PortableDataTransactionEntry(
+                "data/memory/new-item.bin", false,
+                newSize = newPayload.size.toLong(), newSha256 = hash(newPayload)
+            ),
+            PortableDataTransactionEntry(
+                "data/memory/profile.bin", true,
+                original.size.toLong(), hash(original),
+                replacement.size.toLong(), hash(replacement)
+            )
+        ))!!)
+
+        PortableDataFileSystemStore(root)
+
+        assertTrue(!Files.exists(root.resolve("data/memory/new-item.bin")))
+        assertEquals(original.toList(), read(root, "data/memory/profile.bin").toList())
+        assertTrue(!Files.exists(session))
+    }
+
+    @Test fun startupRecoveryRejectsMalformedCommittedMarkerWithoutCleaningSession() {
+        val root = root()
+        val session = root.resolve(".orion-staging").resolve("${"d".repeat(32)}-bad-commit")
+        Files.createDirectories(session.resolve("payload"))
+        Files.createDirectories(session.resolve("backup"))
+        Files.writeString(session.resolve("COMMITTED"), "not-a-valid-empty-marker")
+
+        assertFailsWith<IllegalArgumentException> {
+            PortableDataFileSystemStore(root)
+        }
+
+        assertTrue(Files.exists(session))
+        assertTrue(Files.exists(session.resolve("COMMITTED")))
+    }
+
 }
