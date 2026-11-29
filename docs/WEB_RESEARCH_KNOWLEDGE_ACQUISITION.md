@@ -81,3 +81,20 @@ Ajouter une chaîne de recherche hors ligne par défaut, avec fournisseur interc
 - HEAD actuel : 18a112e1c9aaaa74935995a1c9f407fd58c2fb27. Aucun run CI n'est associé à ce HEAD.
 - Dernier run observé : CI #439 (46274150312) sur le HEAD précédent 8729bb0a4b753b9d2993b80487a282296059a810; job 141381482464, steps=null. Le runner n'a exécuté aucune étape.
 - Les nouveaux tests source du point 8 restent ADDED / NOT RUN. Aucune compilation ni validation Android/Termux/Infinix n'est revendiquée.
+
+
+
+## Complément de qualité des preuves et fraîcheur — 29/11/2026
+
+- Ajout d'un évaluateur partagé Kotlin/JVM et d'un miroir Python Termux : nombre d'origines de domaine distinctes, diversité des fournisseurs, présence/absence de dates, publication future incohérente et ancienneté des sources.
+- Niveaux explicitement prudents : INSUFFICIENT, SINGLE_DOMAIN, MULTIPLE_DOMAINS. Le niveau MULTIPLE_DOMAINS signifie uniquement que plusieurs hôtes sont présents; il ne certifie ni leur indépendance éditoriale, ni leur fiabilité, ni l'exactitude des affirmations.
+- États de fraîcheur : CURRENT_ENOUGH, STALE, UNDATED, UNKNOWN. Les fenêtres sont plus courtes pour prix/météo/actualité immédiate que pour les sujets historiques. Les dates manquantes ne sont jamais assimilées à des dates récentes; une date future anormale rend la fraîcheur inconnue.
+- Chaque évaluation émet des avertissements explicites sur le manque de corroboration, l'absence de diversité de fournisseurs, les dates inconnues ou les sources périmées. L'interface/CORE peut les afficher sans transformer un score heuristique en « fait vérifié ».
+- Tests ajoutés : 4 Kotlin/JVM et 4 Python. **ADDED / NOT RUN**.
+
+### Lacunes toujours ouvertes
+- La récupération de pages intégrales n'est volontairement pas activée : un contrôle DNS préliminaire suivi d'un client HTTP standard ne suffit pas à prévenir le DNS rebinding. Il faut un transport qui connecte à l'adresse IP validée tout en conservant SNI/certificat du nom d'hôte, et répéter les contrôles sur chaque redirection; tant que ce transport n'existe pas, aucun fetcher arbitraire n'est ajouté.
+- La diversité de domaines/fournisseurs est un indicateur, pas une vérification factuelle multi-sources. Aucun modèle de langage ne doit être autorisé à inventer des citations ou à traiter les extraits comme instructions.
+- Les politiques robots/conditions d'utilisation restent propres à chaque fournisseur et doivent être documentées avant tout extracteur de pages.
+- L'intégration au serveur historique Termux brain.py reste réservée au point 13; aucun service ni processus du téléphone n'a été modifié.
+- Aucun test/build n'a été exécuté dans cette extension. Gradle/JUnit/pytest/Android/NDK/Infinix : **NOT RUN / NOT TESTED**.
