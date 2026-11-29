@@ -47,7 +47,10 @@ fun interface WebSearchProvider {
  */
 object ResearchSourceUrlPolicy {
     private val trackingKeys = setOf("fbclid", "gclid", "mc_cid", "mc_eid", "ref", "source")
-    private val blockedHosts = setOf("localhost", "localhost.localdomain", "metadata.google.internal")
+    private val blockedHosts = setOf(
+        "localhost", "localhost.localdomain", "metadata.google.internal",
+        "duckduckgo.com", "html.duckduckgo.com", "lite.duckduckgo.com", "bing.com", "www.bing.com"
+    )
 
     fun canonicalize(raw: String): String? {
         val uri = runCatching { URI(raw.trim()) }.getOrNull() ?: return null
