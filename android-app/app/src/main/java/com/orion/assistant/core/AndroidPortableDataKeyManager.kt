@@ -219,6 +219,18 @@ class AndroidPortableDataKeyManager(context: Context) {
     ): EncryptionKeyMaterial {
         require(version in 1..MAX_KEY_VERSION)
         synchronized(LOCK) {
+            val active = activeEncryptionVersion
+            require(version <= active + 1) {
+                "A new encryption key may only be created for the active or immediately next generation."
+            }
+            if (version < active) {
+                val existing = getExistingEncryptionKey(version)
+                    ?: throw IllegalStateException("Encryption key version $version does not exist.")
+                check(!requireStrongBox || existing.strongBoxBacked) {
+                    "The requested historical key is not StrongBox-backed."
+                }
+                return existing
+            }
             val alias = encryptionAlias(version)
             val store = keyStore
             var key = store.getKey(alias, null) as? SecretKey
@@ -357,6 +369,9 @@ class AndroidPortableDataKeyManager(context: Context) {
         keyVersion: Int = activeEncryptionVersion,
         maxPlaintextBytes: Long = PortableDataPathPolicy.MAX_BUNDLE_BYTES
     ): Long {
+        require(keyVersion == activeEncryptionVersion) {
+            "New payloads must use the current active encryption-key generation."
+        }
         val material = getOrCreateEncryptionKey(keyVersion)
         return PortableDataBundleCrypto.encrypt(
             input, output, material.key, payloadAad(bundleId, relativePath, keyVersion),
