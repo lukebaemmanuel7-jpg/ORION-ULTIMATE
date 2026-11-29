@@ -241,7 +241,7 @@ class OrionCore private constructor(context: Context) {
         val universalContext = universalMemoryContext(analysis.resolvedText)
         val response = try {
             val generated = if (loadModelForTask(analysis.modelTask)) {
-                val memories = memory.memorySummary().take(550)
+                // Le résumé de l'ancien magasin peut contenir des souvenirs personnels : ne l'injecte jamais si la mémoire personnelle est désactivée.\n                val memories = if (memory.isPersonalMemoryEnabled()) memory.memorySummary().take(550) else ""
                 val recent = conversationSession.context(1500)
                 val documentContext = documentMatches.joinToString("\n\n") {
                     "DOCUMENT ${it.first.name}:\n${it.second}"
