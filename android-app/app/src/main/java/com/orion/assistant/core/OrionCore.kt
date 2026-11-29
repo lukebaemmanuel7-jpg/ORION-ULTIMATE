@@ -393,8 +393,9 @@ class OrionCore private constructor(context: Context) {
             "Une erreur du moteur local est survenue. Vérifie le modèle GGUF et réessaie."
         }
         val finalResponse = if (WebResearchRoutingPolicy.shouldFallback(analysis, response)) {
-            val found = runCatching { searchWeb(analysis.resolvedText) }.getOrDefault(emptyList())
-            if (found.isNotEmpty()) formatWebAnswer(analysis.resolvedText, found)
+            val query = ResearchQueryPlanner.plan(analysis.resolvedText) ?: analysis.resolvedText.take(240)
+            val found = runCatching { searchWeb(query) }.getOrDefault(emptyList())
+            if (found.isNotEmpty()) formatWebAnswer(query, found)
             else "$response\n\nLa recherche Web de secours n'a fourni aucun résultat exploitable."
         } else response
         memory.saveConversationEntry("ORION: $finalResponse")
