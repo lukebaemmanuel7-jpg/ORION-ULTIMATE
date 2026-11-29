@@ -55,6 +55,20 @@ class LocalModelInventoryTest {
         }
     }
 
+    @Test fun enforcesAggregateHashingBudget() {
+        val dir = createTempDir(prefix = "orion-inventory-budget-")
+        try {
+            gguf(dir, "a.gguf", "payload-one")
+            gguf(dir, "b.gguf", "payload-two")
+            val result = LocalModelInventory.scan(dir, "arm64-v8a", maxTotalBytes = 20)
+            assertEquals(1, result.entries.size)
+            assertTrue(result.truncated)
+            assertEquals(listOf("b.gguf"), result.rejectedFiles)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     @Test fun emptyOrMissingDirectoryReturnsEmptyInventory() {
         val dir = File(createTempDir(prefix = "orion-inventory-empty-"), "missing")
         val result = LocalModelInventory.scan(dir, "arm64-v8a")
