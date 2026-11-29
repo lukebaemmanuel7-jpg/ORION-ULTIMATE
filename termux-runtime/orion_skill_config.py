@@ -18,6 +18,7 @@ import time
 
 from orion_skills import SkillCapability, SkillDefinition, SkillRegistry, builtin_skills
 from orion_voice import normalize
+from orion_voice import normalize
 
 
 @dataclass(frozen=True)
@@ -96,6 +97,8 @@ class SkillConfigurationStore:
                 raise ValueError("Invalid skill settings")
             if any(not isinstance(t, str) or not t.strip() or len(t) > 100 for t in triggers):
                 raise ValueError("Invalid skill trigger")
+            if len({normalize(t) for t in triggers}) != len(triggers):
+                raise ValueError("Duplicate normalized skill triggers")
             normalized = [normalize(" ".join(t.strip().split())) for t in triggers]
             if len(normalized) != len(set(normalized)):
                 raise ValueError("Duplicate normalized skill triggers")
@@ -151,7 +154,7 @@ class SkillConfigurationStore:
             if not item or len(item) > 100:
                 raise ValueError("Trigger length out of range")
             cleaned.append(item)
-        if len({item.casefold() for item in cleaned}) != len(cleaned):
+        if len({normalize(item) for item in cleaned}) != len(cleaned):
             raise ValueError("Duplicate triggers")
         with self._lock:
             value = self._read()
