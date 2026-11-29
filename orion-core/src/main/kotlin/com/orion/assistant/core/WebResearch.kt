@@ -117,7 +117,6 @@ object ResearchQueryPlanner {
     fun plan(raw: String): String? {
         val clean = raw.replace(Regex("(?i)\\bPrécision utilisateur\\s*:\\s*"), " ")
             .replace(Regex("\\s+"), " ").trim().take(1_000)
-            .replace(Regex("\s+"), " ").trim().take(1_000)
         val lower = clean.lowercase(Locale.ROOT)
         val query = prefixes.firstOrNull { lower.startsWith(it) }
             ?.let { clean.drop(it.length).trim().trimStart(':', '-', ' ') } ?: clean
