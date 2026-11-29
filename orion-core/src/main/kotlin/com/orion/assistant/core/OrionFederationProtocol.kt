@@ -61,7 +61,8 @@ data class OrionPairingChallenge(
     val invitationId: String,
     val responder: OrionFederatedDevice,
     val challengeNonce: ByteArray,
-    val signature: ByteArray
+    val signature: ByteArray,
+    val initiatorSignature: ByteArray
 )
 
 fun interface OrionSignatureVerifier {
@@ -94,6 +95,16 @@ object OrionPairingProtocol {
         return text.toByteArray(StandardCharsets.UTF_8)
     }
 
+    fun initiatorProofPayload(invitation: OrionPairingInvitation, responder: OrionFederatedDevice,
+                              challengeNonce: ByteArray): ByteArray {
+        require(invitation.initiator.isValid() && responder.isValid())
+        require(challengeNonce.size == OrionPairingInvitation.NONCE_BYTES)
+        return listOf("ORION-PAIR-INIT-V1", invitation.invitationId,
+            invitation.initiator.deviceId, invitation.initiator.signingKeyId,
+            responder.deviceId, responder.signingKeyId, hex(invitation.nonce),
+            hex(challengeNonce)).joinToString("\\n").toByteArray(StandardCharsets.UTF_8)
+    }
+
     fun verify(invitation: OrionPairingInvitation, challenge: OrionPairingChallenge,
                now: Instant, verifier: OrionSignatureVerifier, trustStore: OrionPeerTrustStore,
                explicitApproval: Boolean): OrionPairingResult {
@@ -101,13 +112,17 @@ object OrionPairingProtocol {
         if (challenge.invitationId != invitation.invitationId ||
             !challenge.responder.isValid() ||
             challenge.challengeNonce.size != OrionPairingInvitation.NONCE_BYTES ||
-            challenge.signature.size != 64) {
+            challenge.signature.size != 64 || challenge.initiatorSignature.size != 64) {
             return OrionPairingResult(OrionPairingStatus.REJECTED, "Challenge malformé ou lié à une autre invitation.")
         }
         val payload = runCatching { challengePayload(invitation, challenge.responder, challenge.challengeNonce) }.getOrNull()
             ?: return OrionPairingResult(OrionPairingStatus.REJECTED, "Identité invalide.")
-        if (!verifier.verify(challenge.responder, payload, challenge.signature))
-            return OrionPairingResult(OrionPairingStatus.REJECTED, "Preuve de possession de la clé invalide.")
+        val initiatorPayload = runCatching {
+            initiatorProofPayload(invitation, challenge.responder, challenge.challengeNonce)
+        }.getOrNull() ?: return OrionPairingResult(OrionPairingStatus.REJECTED, "Transcript initiateur invalide.")
+        if (!verifier.verify(challenge.initiator, initiatorPayload, challenge.initiatorSignature) ||
+            !verifier.verify(challenge.responder, payload, challenge.signature))
+            return OrionPairingResult(OrionPairingStatus.REJECTED, "Preuve de possession d'une des deux clés invalide.")
         if (trustStore.isTrusted(challenge.responder.deviceId, challenge.responder.signingKeyId))
             return OrionPairingResult(OrionPairingStatus.PAIRED, "Cet appareil est déjà approuvé.")
         if (!explicitApproval)
