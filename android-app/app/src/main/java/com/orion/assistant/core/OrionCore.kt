@@ -94,7 +94,9 @@ class OrionCore private constructor(context: Context) {
      */
     private fun loadModelForTask(task: ModelTask): Boolean {
         val profile = capabilityProvider.collect()
-        val entries = runCatching { modelLibrary.scan().entries }.getOrDefault(emptyList())
+        // Ne lance pas un hachage de plusieurs Gio au milieu d'une conversation.
+        // L'écran Intelligence peuple ce cache sur Dispatchers.IO; sinon le slot actif reste disponible.
+        val entries = modelLibrary.cachedEntries() ?: return loadActiveModel(requestedContext)
         val catalog = runCatching { ModelCatalog(entries) }.getOrNull()
         val requestedContext = when (AdaptiveResourcePolicy.recommendMode(profile)) {
             OrionPerformanceMode.ECO -> 512
