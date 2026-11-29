@@ -62,8 +62,8 @@ Livré dans cette itération :
 - format de fichier documenté pour permettre un lecteur Python/Termux indépendant.
 
 Pas encore livré :
-- intégration fonctionnelle de la nouvelle mémoire dans le flux conversationnel et les commandes vocales (l'ancien stockage chiffré reste la source active pour le moment);
-- adaptateur Termux SQLite/migration de la base historique et intégration à `brain.py` restent à faire; le nouvel adaptateur Python portable est livré séparément et n'altère pas la base historique;
+- raccordement complet de la mémoire universelle au flux vocal historique et remplacement progressif de toutes les commandes legacy (les échanges Android sont déjà enregistrés dans CONVERSATION et les souvenirs explicites dans PERSONAL);
+- l'intégration du service Python portable au `brain.py` historique et l'application réelle du plan de migration restent à faire au point 13; les sources historiques restent intactes;
 - pont d'interopérabilité Python lisant/écrivant le format `.ormem`;
 - chiffrement au repos de l'adaptateur fichier;
 - index plein texte/hybride et index inversé persistant;
