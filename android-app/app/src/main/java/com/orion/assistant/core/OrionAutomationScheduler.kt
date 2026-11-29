@@ -18,6 +18,9 @@ class OrionAutomationScheduler(context: Context) {
     fun all(): List<OrionStoredAutomation> = store.all()
 
     fun create(skillId: String, intervalMinutes: Long): OrionStoredAutomation {
+        require(OrionSkillSettingsStore(app).isGranted(skillId)) {
+            "Accorde d'abord l'autorisation de cette compétence dans l'écran COMPÉTENCES."
+        }
         val rule = store.create(skillId, intervalMinutes)
         try {
             enqueue(rule)
@@ -30,6 +33,7 @@ class OrionAutomationScheduler(context: Context) {
 
     fun setEnabled(id: String, enabled: Boolean): Boolean {
         val rule = store.get(id) ?: return false
+        if (enabled && !OrionSkillSettingsStore(app).isGranted(rule.skillId)) return false
         if (!store.setEnabled(id, enabled)) return false
         if (enabled) store.get(id)?.let(::enqueue) else cancelWork(id)
         return true
