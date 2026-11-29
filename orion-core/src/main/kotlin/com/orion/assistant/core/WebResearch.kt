@@ -61,9 +61,9 @@ object ResearchSourceUrlPolicy {
             val key = part.substringBefore('=').lowercase(Locale.ROOT)
             !key.startsWith("utm_") && key !in trackingKeys
         }.sorted().joinToString("&").ifBlank { null }
-        return runCatching {
-            URI("https", null, host, -1, uri.rawPath.orEmpty().ifBlank { "/" }, query, null).toASCIIString()
-        }.getOrNull()
+        val path = uri.rawPath.orEmpty().ifBlank { "/" }
+        val normalized = "https://$host$path" + (query?.let { "?$it" } ?: "")
+        return runCatching { URI(normalized).toASCIIString() }.getOrNull()
     }
 
     /** Used by a future fetcher after DNS resolution; all answers must be globally routable. */
@@ -139,7 +139,7 @@ class WebResearchService(
                 title = title,
                 snippet = snippet,
                 providerId = hit.providerId.take(80),
-                relevance = relevance(query, title + " " + snippet),
+                relevance = relevance(query, title, snippet),
                 contentFingerprint = contentHash,
                 publishedAtEpochMillis = hit.publishedAtEpochMillis?.takeIf { it >= 0L }
             )
@@ -151,13 +151,14 @@ class WebResearchService(
         return response
     }
 
-    private fun relevance(query: String, content: String): Double {
+    private fun relevance(query: String, title: String, snippet: String): Double {
         val terms = tokens(query)
         if (terms.isEmpty()) return 0.0
-        val body = tokens(content)
+        val body = tokens(title + " " + snippet)
+        val titleTerms = tokens(title)
         val overlap = terms.count { it in body }.toDouble() / terms.size
-        val titleBoost = terms.count { it in tokens(content.substringBefore(' ')) }.toDouble() / terms.size
-        return (overlap * 0.85 + titleBoost * 0.15).coerceIn(0.0, 1.0)
+        val titleBoost = terms.count { it in titleTerms }.toDouble() / terms.size
+        return (overlap * 0.70 + titleBoost * 0.30).coerceIn(0.0, 1.0)
     }
 
     private fun tokens(value: String): Set<String> =
