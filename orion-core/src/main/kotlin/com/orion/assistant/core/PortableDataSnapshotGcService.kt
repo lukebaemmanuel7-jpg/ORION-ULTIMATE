@@ -383,11 +383,10 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
         val auditRoot = snapshotRoot.resolve(".gc-audit")
         if (!Files.exists(auditRoot, LinkOption.NOFOLLOW_LINKS)) Files.createDirectory(auditRoot)
         require(safeDirectory(auditRoot, snapshotRoot))
-        Files.list(auditRoot).use { stream ->
-            stream.toList().filter { it.fileName.toString().startsWith(".gc-audit-") }.forEach { temporary ->
-                require(safeFile(temporary, auditRoot))
-                Files.delete(temporary)
-            }
+        val auditPaths = Files.list(auditRoot).use { it.toList() }
+        auditPaths.filter { it.fileName.toString().startsWith(".gc-audit-") }.forEach { temporary ->
+            require(safeFile(temporary, auditRoot))
+            Files.delete(temporary)
         }
         val target = auditRoot.resolve("$id.audit")
         val bytes = encodeAudit(id, outcome, entries)
@@ -395,6 +394,8 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
             require(safeFile(target, auditRoot) && Files.readAllBytes(target).contentEquals(bytes))
             return@runCatching true
         }
+        val auditCount = auditPaths.count { it.fileName.toString().matches(Regex("[a-f0-9]{32}\\.audit")) }
+        require(auditCount < MAX_AUDIT_RECORDS) { "GC audit record capacity reached." }
         val temporary = Files.createTempFile(auditRoot, ".gc-audit-", ".tmp")
         try {
             FileChannel.open(temporary, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING).use { channel ->
@@ -472,11 +473,17 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
             PortableDataSnapshotGcStatus.SCAN_INCOMPLETE, "Manifest scan limit reached.")
         val manifests = mutableListOf<PortableDataVersionManifest>()
         val manifestFingerprints = mutableListOf<String>()
+        var totalManifestBytes = 0L
+        var totalManifestEntries = 0
         for (path in manifestPaths) {
             val name = path.fileName.toString()
             if (!name.matches(Regex("[a-f0-9]{32}\\.manifest")) || !safeFile(path, manifestsRoot))
                 return ScanResult.failure(PortableDataSnapshotGcStatus.INVALID_HISTORY,
                     "Manifest directory contains a temporary, symbolic or non-canonical entry.")
+            val manifestSize = Files.size(path)
+            if (manifestSize > MAX_TOTAL_MANIFEST_BYTES - totalManifestBytes) return ScanResult.failure(
+                PortableDataSnapshotGcStatus.SCAN_INCOMPLETE, "Total manifest byte budget reached.")
+            totalManifestBytes += manifestSize
             val bytes = readBounded(path, MAX_MANIFEST_BYTES)
                 ?: return ScanResult.failure(PortableDataSnapshotGcStatus.INVALID_HISTORY,
                     "Snapshot manifest is unreadable or oversized.")
@@ -485,6 +492,9 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
                     "Snapshot manifest is malformed.")
             if (name != "${manifest.snapshotId}.manifest") return ScanResult.failure(
                 PortableDataSnapshotGcStatus.INVALID_HISTORY, "Manifest filename and identifier differ.")
+            totalManifestEntries += manifest.files.size
+            if (totalManifestEntries > MAX_OBJECTS) return ScanResult.failure(
+                PortableDataSnapshotGcStatus.SCAN_INCOMPLETE, "Aggregate manifest entry limit reached.")
             manifests += manifest
             manifestFingerprints += "${manifest.snapshotId}:${sha256(bytes)}"
         }
@@ -691,6 +701,7 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
         private const val MAX_OBJECTS = 100_000
         private const val MAX_TRANSACTIONS = 128
         private const val MAX_MANIFEST_BYTES = 1_048_576
+        private const val MAX_TOTAL_MANIFEST_BYTES = 64L * 1024 * 1024
         private const val MAX_JOURNAL_BYTES = 8 * 1024 * 1024
         private const val MAX_AUDIT_BYTES = 8 * 1024 * 1024
         private const val MAX_AUDIT_RECORDS = 100_000
