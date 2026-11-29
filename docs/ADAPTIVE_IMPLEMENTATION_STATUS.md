@@ -252,3 +252,10 @@ Limites restantes : verrou consultatif, valable seulement pour les processus qui
 - Pour un remplacement, la destination publiée est vérifiée avant suppression/restauration du backup. Cela évite d'effacer un fichier inattendu apparu ou modifié après PREPARED.
 - Format interne du journal incrémenté en version 2; les anciens journaux v1 sont volontairement refusés par le décodeur strict. Les sessions v1 interrompues nécessitent donc une migration manuelle/traitement par une version compatible antérieure avant mise à jour.
 - Ajout de scénarios de reprise mis à jour et tests de codec adaptés. Tests **NOT RUN**; compilation JVM/Gradle, Android/NDK et appareils physiques **NOT TESTED**.
+
+
+### Rollback immédiat fingerprinté — 29/11/2026
+- Le même contrôle d'empreinte est appliqué au rollback dans le processus courant, pas seulement à la reprise au démarrage.
+- Avant de supprimer un fichier publié, le stockage vérifie qu'il correspond encore au payload transactionnel attendu. Avant de restaurer un backup, il vérifie sa taille et son SHA-256; une destination inattendue bloque la restauration.
+- En cas d'écart, le rollback est considéré incomplet, la session et ses backups sont préservés et le marqueur de récupération bloque les nouvelles écritures.
+- Code ajouté; scénario de panne injectée et tests JUnit **NOT RUN**. Compilation JVM/Gradle et tests réels **NOT TESTED**.
