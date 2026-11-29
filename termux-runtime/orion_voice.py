@@ -69,7 +69,7 @@ def evaluate(text: str, state: VoiceState = VoiceState.STANDBY) -> VoiceDecision
 class VoicePrivacyPolicy:
     """Explicit microphone consent and expiring one-shot voice confirmation."""
     AFFIRMATIVE = {"oui", "confirme", "oui confirme", "je confirme", "valide", "oui valide"}
-    NEGATIVE = {"non", "annule", "annuler", "je refuse", "ne confirme pas"}
+    NEGATIVE = {"non", "non annule", "annule", "annuler", "je refuse", "ne confirme pas", "pas maintenant"}
 
     def __init__(self, clock=time.monotonic) -> None:
         self.microphone_enabled = False
@@ -94,13 +94,16 @@ class VoicePrivacyPolicy:
         pending = self.pending_action
         if pending is None:
             return None
-        self.pending_action = None
         action_id, description, expires_at = pending
         if self._clock() >= expires_at:
+            self.pending_action = None
             return None
         phrase = normalize(spoken_confirmation)
         if phrase in self.AFFIRMATIVE:
+            self.pending_action = None
             return action_id, description
+        if phrase in self.NEGATIVE:
+            self.pending_action = None
         return None
 
     def cancel_pending(self) -> None:
