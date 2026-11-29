@@ -207,6 +207,42 @@ class WebResearchService(
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 }
 
+/**
+ * Fallback policy: explicit web requests are handled directly; otherwise the
+ * Web is consulted only when the local answer clearly signals missing knowledge
+ * or the question explicitly asks for current information. Personal, destructive,
+ * action, translation and document requests never trigger this fallback.
+ */
+object WebResearchRoutingPolicy {
+    private val excluded = setOf(
+        ConversationIntent.GREETING, ConversationIntent.IDENTITY, ConversationIntent.HELP,
+        ConversationIntent.TIME, ConversationIntent.DATE, ConversationIntent.MEMORY_RECALL,
+        ConversationIntent.MEMORY_WRITE, ConversationIntent.MEMORY_DELETE,
+        ConversationIntent.DOCUMENT_QUERY, ConversationIntent.TRANSLATION,
+        ConversationIntent.CODING, ConversationIntent.ACTION_REQUEST, ConversationIntent.STATUS
+    )
+    private val freshnessTerms = setOf(
+        "actuel", "actuellement", "aujourd hui", "dernier", "derniere", "recent",
+        "recemment", "prix", "meteo", "actualite", "actualites", "today", "current",
+        "latest", "recent", "news", "price", "weather"
+    )
+    private val missingKnowledgeSignals = listOf(
+        "je ne sais pas", "je n ai pas trouve", "aucune information fiable",
+        "je ne dispose pas d information", "informations insuffisantes",
+        "je manque d informations", "aucun modele ia conversationnel avance n est charge",
+        "i do not know", "i don t know", "i couldn t find", "not enough information",
+        "no reliable information", "i don t have information"
+    )
+
+    fun shouldFallback(analysis: ConversationAnalysis, localAnswer: String): Boolean {
+        if (analysis.intent == ConversationIntent.WEB_RESEARCH || analysis.intent in excluded) return false
+        val queryTerms = analysis.normalizedText.split(' ').toSet()
+        if (queryTerms.any { it in freshnessTerms }) return true
+        val answer = ConversationUnderstanding.normalize(localAnswer)
+        return missingKnowledgeSignals.any(answer::contains)
+    }
+}
+
 /** No knowledge is persisted unless the user selected the result or enabled auto-save. */
 object KnowledgeAcquisitionPolicy {
     fun maySave(relevance: Double, explicitlySelected: Boolean, autoSaveEnabled: Boolean): Boolean =
