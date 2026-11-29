@@ -72,7 +72,7 @@ class PortableDataImportCoordinatorTest {
         val store = FakeStore()
         val result = PortableDataImportCoordinator.import(
             manifest("memory/profile.txt", bytes),
-            listOf(importEntry("memory/profile.txt", bytes)), store
+            listOf(importEntry("memory/profile.txt", bytes)), store, allowUnsignedLegacy = true
         )
         assertIs<PortableDataImportResult.Imported>(result)
         assertEquals(bytes.toList(), store.live.getValue("data/memory/profile.txt").toList())
