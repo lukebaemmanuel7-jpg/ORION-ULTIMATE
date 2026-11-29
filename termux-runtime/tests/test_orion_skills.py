@@ -1,0 +1,65 @@
+import sys
+import unittest
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from orion_skills import (
+    SkillCapability, SkillDefinition, SkillExecutionGate, SkillRegistry, SkillRisk
+)
+
+
+class SkillExecutionTests(unittest.TestCase):
+    def definition(self, risk=SkillRisk.READ_ONLY):
+        return SkillDefinition(
+            "device.status", "État appareil", ("état appareil",),
+            SkillCapability.DEVICE_STATUS, risk
+        )
+
+    def test_exact_trigger_and_ambiguity(self):
+        registry = SkillRegistry([
+            self.definition(),
+            SkillDefinition("model.status", "État modèle", ("état appareil",),
+                            SkillCapability.MODEL_STATUS, SkillRisk.READ_ONLY)
+        ])
+        self.assertEqual(2, len(registry.match("État appareil")))
+        self.assertEqual(0, len(registry.match("état des appareils")))
+
+    def test_read_only_executes_with_permission(self):
+        calls = []
+        gate = SkillExecutionGate(SkillRegistry([self.definition()]),
+            lambda skill, args: calls.append(skill.skill_id) or "ok",
+            lambda capability: True)
+        result = gate.request("device.status")
+        self.assertEqual("completed", result.status)
+        self.assertEqual(["device.status"], calls)
+
+    def test_mutation_requires_confirmation(self):
+        calls = []
+        skill = self.definition(SkillRisk.LOCAL_CHANGE)
+        gate = SkillExecutionGate(SkillRegistry([skill]),
+            lambda skill, args: calls.append(skill.skill_id) or "done",
+            lambda capability: True)
+        pending = gate.request(skill.skill_id)
+        self.assertEqual("confirmation_required", pending.status)
+        self.assertEqual([], calls)
+        self.assertEqual("rejected", gate.confirm("peut-être").status)
+        self.assertEqual([], calls)
+        self.assertEqual("completed", gate.confirm("je confirme").status)
+        self.assertEqual([skill.skill_id], calls)
+
+    def test_permission_is_rechecked_after_confirmation(self):
+        granted = [True]
+        skill = self.definition(SkillRisk.LOCAL_CHANGE)
+        gate = SkillExecutionGate(SkillRegistry([skill]), lambda *_: "done",
+                                  lambda _: granted[0])
+        gate.request(skill.skill_id)
+        granted[0] = False
+        self.assertEqual("rejected", gate.confirm("oui").status)
+
+    def test_invalid_arguments_are_rejected(self):
+        gate = SkillExecutionGate(SkillRegistry([self.definition()]), lambda *_: "ok",
+                                  lambda _: True)
+        self.assertEqual("rejected", gate.request("device.status", {"bad key": "x"}).status)
+
+
+if __name__ == "__main__":
+    unittest.main()
