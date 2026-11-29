@@ -72,6 +72,34 @@ class OrionCore private constructor(context: Context) {
         }
         return stored
     }
+    private val webSearchClient by lazy { WebSearchClient() }
+    @Volatile private var latestWebResults: List<WebSearchClient.Result> = emptyList()
+
+    /** Recherche bornée partagée par le chat, la voix et l'écran Web. */
+    fun searchWeb(query: String, limit: Int = 6): List<WebSearchClient.Result> {
+        val found = webSearchClient.search(query, limit)
+        latestWebResults = found.toList()
+        return latestWebResults
+    }
+
+    fun latestResearchResults(): List<WebSearchClient.Result> = latestWebResults.toList()
+
+    private fun formatWebAnswer(query: String, results: List<WebSearchClient.Result>): String =
+        if (results.isEmpty()) {
+            "Je n'ai trouvé aucun résultat Web exploitable pour « $query ». Vérifie ta connexion ou reformule la recherche."
+        } else {
+            "Voici les informations trouvées sur le Web pour « $query ». Les extraits sont des résumés de résultats et doivent être vérifiés auprès des sources :\n\n" +
+                results.take(5).joinToString("\n\n") { result ->
+                    buildString {
+                        append("• ").append(result.title)
+                        if (result.snippet.isNotBlank()) append("\n").append(result.snippet)
+                        append("\nSource : ").append(result.url)
+                        append("\nFournisseur : ").append(result.providerId)
+                        append(" · Pertinence : ").append((result.relevance * 100).toInt()).append("%")
+                    }
+                }
+        }
+
     private val llama = LlamaCppBridge.shared
     // Un remplacement de modèle doit libérer le contexte llama.cpp avant l'échange du fichier.
     val models = GgufModelStore(appContext) { llama.unload() }
@@ -320,7 +348,8 @@ class OrionCore private constructor(context: Context) {
             val answer = if (query == null) {
                 "Quel sujet souhaites-tu que je recherche sur le Web ?"
             } else {
-                "J'ai identifié la recherche « $query », mais aucun fournisseur Web n'est encore configuré dans cette version d'ORION. Je ne prétends donc pas avoir consulté Internet. La couche de recherche et ses règles de sécurité sont en cours d'intégration."
+                val found = runCatching { searchWeb(query) }.getOrElse { emptyList() }
+                formatWebAnswer(query, found)
             }
             memory.saveConversationEntry("ORION: $answer")
             saveUniversalConversation("assistant", answer)
@@ -360,10 +389,14 @@ class OrionCore private constructor(context: Context) {
         } catch (_: Exception) {
             "Une erreur du moteur local est survenue. Vérifie le modèle GGUF et réessaie."
         }
-        memory.saveConversationEntry("ORION: $response")
-        saveUniversalConversation("assistant", response)
-        conversationSession.add(ConversationSession.Role.ASSISTANT, response)
-        response
+        val finalResponse = if (WebResearchRoutingPolicy.shouldFallback(analysis, response)) {
+            val found = runCatching { searchWeb(analysis.resolvedText) }.getOrDefault(emptyList())
+            if (found.isNotEmpty()) formatWebAnswer(analysis.resolvedText, found) else response
+        } else response
+        memory.saveConversationEntry("ORION: $finalResponse")
+        saveUniversalConversation("assistant", finalResponse)
+        conversationSession.add(ConversationSession.Role.ASSISTANT, finalResponse)
+        finalResponse
     }
 
     /**
