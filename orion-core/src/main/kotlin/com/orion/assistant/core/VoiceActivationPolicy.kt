@@ -39,6 +39,7 @@ object VoiceActivationPolicy {
         if (sleep != null && current == State.ACTIVE) return Decision(Event.SLEEP, State.STANDBY)
         if (current == State.STANDBY) {
             val custom = additionalWakePhrases.asSequence()
+                .take(32)
                 .map(::normalize)
                 .filter { it.length in 3..64 && it.split(" ").size <= 8 }
                 .distinct()
