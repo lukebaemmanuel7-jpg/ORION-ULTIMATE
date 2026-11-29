@@ -130,7 +130,7 @@ def analyze(text: str, previous_user_text: str | None = None) -> Analysis:
         intent = Intent.PLANNING
     elif has("raisonne", "raisonnement", "preuve", "demontrer", "etape par etape", "reason step by step"):
         intent = Intent.REASONING
-    elif has("explique", "definition", "qu est ce que", "que sais tu de", "quelle info possedes tu", "quelles informations possedes tu", "quelle information as tu sur", "what information do you have about", "comment fonctionne", "how does", "explain", "what is"):
+    elif has("explique", "definition", "qu est ce que", "que sais tu de", "quelle info possedes tu", "quelles informations possedes tu", "quelle information possedes tu", "quelle information as tu sur", "what information do you have about", "comment fonctionne", "how does", "explain", "what is"):
         intent = Intent.EXPLANATION
     elif has("etat du systeme", "diagnostic", "system status"):
         intent = Intent.STATUS
