@@ -91,7 +91,7 @@ class UniversalMemoryCoordinator(
         val fingerprint = sha256(normalized)
         val existing = repository.findByFingerprint(request.domain, fingerprint)
         val record = MemoryRecord(
-            id = existing?.id ?: fingerprint.take(32),
+            id = existing?.id ?: sha256(request.domain.name + "|" + fingerprint).take(32),
             domain = request.domain,
             category = category,
             subject = subject,
