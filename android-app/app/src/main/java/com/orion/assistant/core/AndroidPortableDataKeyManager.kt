@@ -67,7 +67,7 @@ class AndroidPortableDataKeyManager(context: Context) {
     data class KeyRotationResult(
         val previousVersion: Int,
         val activeVersion: Int,
-        val keyId: String
+        val keyReference: String
     )
 
     fun getOrCreateSigningKey(): SigningKeyMaterial {
@@ -426,7 +426,7 @@ class AndroidPortableDataKeyManager(context: Context) {
             val previous = activeEncryptionVersion
             check(previous < MAX_KEY_VERSION) { "Encryption-key version exhausted." }
             val next = previous + 1
-            val material = getOrCreateEncryptionKey(next, requireStrongBox)
+            getOrCreateEncryptionKey(next, requireStrongBox)
             val committed = prefs.edit().putInt(KEY_ENCRYPTION_VERSION, next).commit()
             if (!committed) {
                 runCatching { keyStore.deleteEntry(encryptionAlias(next)) }
