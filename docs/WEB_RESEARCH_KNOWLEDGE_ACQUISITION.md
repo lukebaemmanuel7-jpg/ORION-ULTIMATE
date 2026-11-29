@@ -33,7 +33,7 @@ Ajouter une chaîne de recherche hors ligne par défaut, avec fournisseur interc
 ## Tests
 
 - Tests Kotlin : 7 cas ajoutés pour le planificateur, les URL dangereuses, la classification IP, la canonicalisation, la déduplication, le classement, le cache et la politique de sauvegarde.
-- Tests Python Termux : 7 cas ajoutés, dont le parsing HTML du fournisseur et ses limites.
+- Tests Python Termux : 8 cas ajoutés, dont le parsing HTML, les limites du fournisseur et la politique de fallback sélectif.
 - État courant : sources ajoutées; tests **NOT RUN**; Gradle/Android/NDK **NOT RUN**; Infinix **NOT TESTED**.
 
 
@@ -41,7 +41,7 @@ Ajouter une chaîne de recherche hors ligne par défaut, avec fournisseur interc
 
 - Android : le client préexistant DuckDuckGo HTML → DuckDuckGo Lite → Bing RSS est conservé, mais ses résultats passent maintenant par le service commun : validation HTTPS, suppression des trackers, rejet des hôtes de moteurs comme sources finales, déduplication URL/contenu, score lexical, cache de cinq minutes et provenance.
 - Les recherches sont déclenchées dans l'écran Web ou depuis les questions factuelles du chat sur Dispatchers.IO. Les redirections HTTP sont refusées; les réponses sont limitées à 3 Mio et 8 secondes.
-- Termux : adaptateur DuckDuckGo HTML optionnel sans clé, HTTPS fixe, sans redirection, 1 Mio maximum, délai de 8 secondes, limitation de débit et verrouillage contre les appels concurrents. Il n'est pas encore branché à brain.py (point 13).
+- Termux : adaptateur DuckDuckGo HTML optionnel sans clé, HTTPS fixe, sans redirection, 1 Mio maximum, délai de 8 secondes, limitation de débit et verrouillage contre les appels concurrents. Une politique de fallback sélectif FR/EN est ajoutée en miroir d'Android, mais elle n'est pas encore branchée à brain.py (point 13).
 - La conversation peut enregistrer les résultats pertinents dans KNOWLEDGE uniquement après action explicite « Enregistrer ». La provenance, l'empreinte, le fournisseur, le score et l'horodatage de collecte sont conservés. Aucun enregistrement automatique par défaut.
 - Le rappel personnel et les suivis courts (« pourquoi ? », « continue », « développe ta réponse ») restent dans le CORE conversationnel et ne sont pas détournés vers la recherche Web.
 - Le service vocal Android utilise déjà le même chemin OrionCore.respond(); aucune seconde pile de recherche n'est créée pour la voix.
