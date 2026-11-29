@@ -92,8 +92,19 @@ class PortableMemorySearchIndexStore(rootDirectory: Path) {
     fun sourceDigest(records: Collection<MemoryRecord>): String = sourceDigestInternal(records)
 
     private fun sourceDigestInternal(records: Collection<MemoryRecord>): String {
-        val canonical = records.sortedBy { it.id }.joinToString("\n") { "${it.id}:${it.fingerprint}" }
-        return sha256(canonical.toByteArray(StandardCharsets.UTF_8))
+        val digest = MessageDigest.getInstance("SHA-256")
+        records.sortedBy { it.id }.forEach { record ->
+            val fields = listOf(
+                record.id, record.fingerprint, record.subject, record.content,
+                record.tags.sorted().joinToString("\u0000")
+            )
+            fields.forEach { field ->
+                val raw = field.toByteArray(StandardCharsets.UTF_8)
+                digest.update(ByteBuffer.allocate(4).putInt(raw.size).array())
+                digest.update(raw)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun publish(snapshot: PortableMemorySearchIndexSnapshot) {
