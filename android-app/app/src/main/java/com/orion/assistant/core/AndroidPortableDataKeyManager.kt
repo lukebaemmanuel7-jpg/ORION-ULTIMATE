@@ -77,6 +77,16 @@ class AndroidPortableDataKeyManager(context: Context) {
         }
     }
 
+    /** Creates the snapshot signature verifier with this device's active key and local history anchor. */
+    fun createSnapshotSignatureStore(rootDirectory: java.nio.file.Path): PortableDataSnapshotManifestSignatureStore {
+        val signing = getOrCreateSigningKey()
+        return PortableDataSnapshotManifestSignatureStore(
+            rootDirectory = rootDirectory,
+            trustedPublicKey = signing.publicKey,
+            historyTrustAnchor = SnapshotHistoryAnchor()
+        )
+    }
+
     fun getSigningPublicKey(version: Int): PublicKey? {
         if (Build.VERSION.SDK_INT < 33 || version < 1) return null
         return runCatching { keyStore.getCertificate(signingAlias(version))?.publicKey }.getOrNull()
