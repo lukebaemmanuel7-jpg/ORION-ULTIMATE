@@ -411,3 +411,19 @@ Tests ajoutés : round-trip déterministe et validation stricte du manifeste ; c
 **Frontière fonctionnelle :** un identifiant SHA-256 est un identifiant de contenu, pas une signature. Le format de version doit être authentifié séparément avant de servir de référence fiable. Le composant est pur : il ne crée pas de copie de fichiers, ne prend pas de snapshot physique, ne supprime rien, ne déplace rien et n'exécute pas les propositions de rétention. Les éléments `eligibleForPruning` sont uniquement des suggestions qui exigent un futur moteur transactionnel et une autorisation explicite. Les snapshots ne garantissent pas à eux seuls une cohérence atomique si des fichiers changent pendant leur collecte ; le futur Snapshot Engine devra utiliser un verrou ou une stratégie de snapshot cohérente et revalider les empreintes.
 
 Tests ajoutés : round-trip et identité stable, refus de corruption/chemins/empreintes invalides, diff ajouté-modifié-supprimé-inchangé, rétention avec versions épinglées et récentes, historique désordonné/politique invalide, historique vide. **NOT RUN** : compilation Kotlin/JVM, JUnit/Gradle et tests sur appareils.
+
+
+## Planification des sauvegardes incrémentales
+
+`PortableDataIncrementalBackupPlanner` compare un index courant de taille/SHA-256 avec un manifeste de snapshot précédent déjà validé :
+
+- `COPY_NEW` : fichier absent de la version précédente ;
+- `COPY_CHANGED` : taille ou empreinte différente ;
+- `REUSE_PREVIOUS_VERSION` : contenu identique, référence possible à l'objet immuable du snapshot antérieur ;
+- `RECORD_REMOVAL` : tombstone logique pour un fichier qui n'existe plus dans l'index courant.
+
+Le plan est trié de façon déterministe et calcule séparément les octets à copier, les octets réutilisables et les suppressions logiques. Il contrôle les chemins canoniques, empreintes, tailles, quotas par fichier, maximum 4 096 entrées et budget total configurable. Sans baseline précédente, il produit un plan de sauvegarde complète.
+
+**Sécurité et limites :** le planner ne lit ni ne copie les fichiers. L'index courant doit provenir d'un audit effectué avec une référence fiable, et le manifeste précédent doit être authentifié avant utilisation. Le futur exécuteur devra re-lire et re-hasher chaque fichier à copier, puis vérifier que les objets réutilisés existent toujours et correspondent à leurs empreintes. Les tombstones ne suppriment aucun fichier ni objet historique. Aucun stockage content-addressed, garbage collector, snapshot physique ou restauration n'est implémenté ici.
+
+Cinq tests ajoutés : différentiel new/changed/reuse/removal, sauvegarde complète sans baseline, index courant invalide, baseline invalide, quotas/limites et déterminisme. **NOT RUN** : compilation Kotlin/JVM, JUnit/Gradle, Android/NDK et validation Infinix.
