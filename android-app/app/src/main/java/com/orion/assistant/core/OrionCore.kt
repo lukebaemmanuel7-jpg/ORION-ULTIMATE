@@ -263,6 +263,15 @@ class OrionCore private constructor(context: Context) {
         if (clean.isBlank()) return@withLock "Je n'ai pas reçu de demande."
         // Les résultats Web sont propres à chaque requête, y compris les commandes de compétence.
         latestWebResults = emptyList()
+        // Les paramètres d'une compétence sont recueillis avant toute nouvelle interprétation.
+        if (skillRuntime.hasPendingArgumentCollection()) {
+            val argumentAnswer = skillRuntime.continueArguments(clean)
+            memory.saveConversationEntry("MOI: $clean")
+            memory.saveConversationEntry("ORION: $argumentAnswer")
+            saveUniversalConversation("user", clean)
+            saveUniversalConversation("assistant", argumentAnswer)
+            return@withLock argumentAnswer
+        }
         // Les confirmations de compétences sont traitées avant toute autre interprétation.
         if (skillRuntime.hasPendingConfirmation()) {
             val confirmationAnswer = skillRuntime.confirm(clean)
