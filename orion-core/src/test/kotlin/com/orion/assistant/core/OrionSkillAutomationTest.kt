@@ -122,4 +122,44 @@ class OrionSkillAutomationTest {
         assertFalse(OrionAutomationPolicy.isDue(rule, readOnly, 1_000 + 14 * 60_000))
         assertTrue(OrionAutomationPolicy.isDue(rule, readOnly, 1_000 + 15 * 60_000))
     }
+    @Test fun skillArgumentCollectorGathersReminderParametersInOrder() {
+        val collector = OrionSkillArgumentCollector()
+        assertEquals("title", assertIs<OrionSkillArgumentProgress.NeedInput>(collector.begin("reminder.create")).field)
+        assertEquals("delay_minutes", assertIs<OrionSkillArgumentProgress.NeedInput>(collector.accept("Réviser les cours")).field)
+        val ready = assertIs<OrionSkillArgumentProgress.Ready>(collector.accept("45"))
+        assertEquals("Réviser les cours", ready.arguments["title"])
+        assertEquals("45", ready.arguments["delay_minutes"])
+        assertFalse(collector.hasPending())
+    }
+
+    @Test fun skillArgumentCollectorRejectsInvalidValuesAndAllowsRetry() {
+        val collector = OrionSkillArgumentCollector()
+        collector.begin("reminder.create")
+        collector.accept("Rappel")
+        assertIs<OrionSkillArgumentProgress.NeedInput>(collector.accept("demain"))
+        val ready = assertIs<OrionSkillArgumentProgress.Ready>(collector.accept("1440"))
+        assertEquals("1440", ready.arguments["delay_minutes"])
+    }
+
+    @Test fun skillArgumentCollectorSupportsExplicitCancellationAndTimeout() {
+        var now = 10_000L
+        val collector = OrionSkillArgumentCollector(nowMillis = { now }, timeoutMillis = 1_000L)
+        collector.begin("web.search")
+        assertEquals(OrionSkillArgumentProgress.Cancelled, collector.accept("annule"))
+        collector.begin("web.search")
+        now += 1_001L
+        assertEquals(OrionSkillArgumentProgress.Expired, collector.accept("télécommunications"))
+    }
+
+    @Test fun skillArgumentCollectorValidatesExactPackageAndMemoryContent() {
+        val collector = OrionSkillArgumentCollector()
+        collector.begin("app.open")
+        assertIs<OrionSkillArgumentProgress.NeedInput>(collector.accept("application inconnue"))
+        val ready = assertIs<OrionSkillArgumentProgress.Ready>(collector.accept("com.example.reader"))
+        assertEquals("com.example.reader", ready.arguments["package_name"])
+        collector.begin("memory.save_explicit")
+        collector.accept("Projet ORION")
+        val saved = assertIs<OrionSkillArgumentProgress.Ready>(collector.accept("Conserver la mémoire portable."))
+        assertEquals("Conserver la mémoire portable.", saved.arguments["content"])
+    }
 }
