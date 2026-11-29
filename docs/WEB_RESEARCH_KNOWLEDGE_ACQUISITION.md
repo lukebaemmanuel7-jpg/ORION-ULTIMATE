@@ -33,3 +33,10 @@ Ajouter une chaîne de recherche hors ligne par défaut, avec fournisseur interc
 - Tests Kotlin ajoutés pour le planificateur, les URL dangereuses, la canonicalisation, la déduplication, le classement, le cache et la politique de sauvegarde.
 - Tests Python Termux à ajouter dans cette première itération.
 - État courant : sources ajoutées; tests **NOT RUN**; Gradle/Android/NDK **NOT RUN**; Infinix **NOT TESTED**.
+
+
+## Routage conversationnel — état d'intégration
+
+- Android reconnaît désormais explicitement une demande WEB_RESEARCH et ne la transmet plus au modèle local comme si une recherche avait été faite. En l'absence de fournisseur configuré, ORION l'indique clairement et ne fabrique aucune source.
+- Le score de pertinence donne un poids distinct au titre et à l'extrait; la canonicalisation conserve les chemins/paramètres utiles sans doubler les encodages URL.
+- Tests Kotlin : 5 cas ajoutés. Tests Python : 5 cas ajoutés. Tous **NOT RUN**.
