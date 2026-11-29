@@ -216,6 +216,40 @@ def may_save_knowledge(relevance: float, explicitly_selected: bool,
     return 0.25 <= relevance <= 1.0 and (explicitly_selected or auto_save_enabled)
 
 
+class KnowledgeAcquisitionCoordinator:
+    """Persists only selected or explicitly auto-save-eligible results via a memory adapter."""
+
+    def __init__(self, memory_service, max_items: int = 10):
+        if not 1 <= max_items <= 20:
+            raise ValueError("Invalid knowledge acquisition bound.")
+        self.memory_service = memory_service
+        self.max_items = max_items
+
+    def acquire(self, results, selected_fingerprints=()) -> int:
+        selected = {item for item in selected_fingerprints
+                    if isinstance(item, str) and re.fullmatch(r"[a-f0-9]{64}", item)}
+        auto_save = bool(getattr(self.memory_service, "knowledge_auto_save_enabled", False))
+        saved = 0
+        seen = set()
+        for result in tuple(results)[:self.max_items * 2]:
+            fingerprint = getattr(result, "fingerprint", "")
+            explicitly_selected = fingerprint in selected
+            if fingerprint in seen or not may_save_knowledge(
+                getattr(result, "relevance", 0.0), explicitly_selected, auto_save
+            ):
+                continue
+            seen.add(fingerprint)
+            try:
+                if self.memory_service.remember_web_research(
+                    result, explicitly_selected=explicitly_selected
+                ):
+                    saved += 1
+            except Exception:
+                # One malformed item must not prevent other selected results.
+                continue
+        return saved
+
+
 class _DuckDuckGoResultParser(HTMLParser):
     """Small bounded parser for the search-result HTML only; never parses/fetches pages."""
     def __init__(self):
