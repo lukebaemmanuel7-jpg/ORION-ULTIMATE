@@ -155,7 +155,7 @@ Cinq tests ciblés ont été ajoutés : enregistrement conforme, SHA divergent, 
 - si une seule source échoue, toutes les sessions déjà préparées sont fermées et supprimées; aucun lot partiel n'est retourné;
 - le lot prêt reste temporaire et doit être fermé par l'appelant après usage.
 
-Dix tests supplémentaires sont présents : cinq tests du staging unitaire (read-back, non-modification de data/, divergence, taille, source interrompue et nettoyage) et trois tests du staging par lot (ordre déterministe, nettoyage global sur échec, refus d'un plan non résolu). Les tests de lot couvrent trois scénarios; le total des tests de ces deux composants est **8**. Ils sont **AJOUTÉS / NOT RUN**.
+Huit tests supplémentaires sont présents : cinq tests du staging unitaire (read-back, non-modification de data/, divergence, taille, source interrompue et nettoyage) et trois tests du staging par lot (ordre déterministe, nettoyage global sur échec, refus d'un plan non résolu). Les tests de lot couvrent trois scénarios; le total des tests de ces deux composants est **8**. Ils sont **AJOUTÉS / NOT RUN**.
 
 ### Limites explicites
 - Le lecteur source doit garantir que l'identifiant opaque résout la source voulue; ce composant ne prouve pas la provenance cryptographique.
