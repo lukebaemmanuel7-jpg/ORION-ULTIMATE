@@ -14,7 +14,7 @@ from orion_termux_runtime import OrionTermuxRuntime
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="ORION — assistant Termux")
-    parser.add_argument("--data", default=str(Path.home() / "ORION_DATA" / "data"))
+    parser.add_argument("--data", default=os.environ.get("ORION_DATA_ROOT", str(Path.home() / "ORION_DATA" / "data")))
     parser.add_argument("--model-url", default="http://127.0.0.1:8080")
     parser.add_argument("--no-web", action="store_true")
     args = parser.parse_args()
