@@ -147,6 +147,8 @@ class TermuxAutomationStore:
         return tuple(self._from_row(row) for row in rows)
 
     def set_enabled(self, rule_id: str, enabled: bool) -> bool:
+        if not isinstance(enabled, bool):
+            raise ValueError("Enabled must be a boolean")
         with self._lock, self._database() as db:
             cursor = db.execute("UPDATE routines SET enabled=? WHERE id=?", (1 if enabled else 0, rule_id))
             return cursor.rowcount == 1
@@ -164,8 +166,15 @@ class TermuxAutomationStore:
                 "SELECT timestamp_ms,rule_id,skill_id,status,message FROM run_events ORDER BY id DESC LIMIT ?",
                 (limit,),
             ).fetchall()
-        return tuple(AutomationAuditEvent(int(row[0]), str(row[1]), str(row[2]), str(row[3]), str(row[4])[:500])
-                     for row in rows)
+        events = []
+        for row in rows:
+            event = AutomationAuditEvent(int(row[0]), str(row[1]), str(row[2]), str(row[3]), str(row[4])[:500])
+            if (event.timestamp_ms <= 0 or not re.fullmatch(r"[a-f0-9]{32}", event.rule_id)
+                    or event.skill_id not in self.ALLOWED_SKILLS
+                    or event.status not in {"completed", "failed", "blocked", "skipped"}):
+                raise ValueError("Invalid persisted automation history event")
+            events.append(event)
+        return tuple(events)
 
     def export_history_jsonl(self, limit: int = 500) -> str:
         import json
