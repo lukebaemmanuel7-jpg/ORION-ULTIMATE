@@ -80,6 +80,43 @@ class PortableDataSafBundleAccess(private val context: Context) {
         }
     }
 
+    /** Cross-device encrypted import using a peer Ed25519 key pinned out-of-band. */
+    fun importEncryptedFromDocument(
+        source: Uri,
+        keyManager: AndroidPortableDataKeyManager,
+        trustedSigningKeyId: String,
+        passphrase: CharArray,
+        options: PortableDataZipBundleArchive.ImportOptions = PortableDataZipBundleArchive.ImportOptions()
+    ): PortableDataImportResult {
+        val trusted = keyManager.getPinnedTrustedSigningPublicKey(trustedSigningKeyId)
+            ?: return PortableDataImportResult.Rejected(
+                PortableDataImportResult.Reason.SIGNATURE_REQUIRED_OR_UNTRUSTED
+            )
+        val cache = createPrivateTemp("orion-encrypted-peer-import")
+        return try {
+            val input = context.contentResolver.openInputStream(source)
+                ?: return PortableDataImportResult.Rejected(
+                    PortableDataImportResult.Reason.ARCHIVE_POLICY_REJECTED
+                )
+            input.use { stream ->
+                FileOutputStream(cache, false).use { output ->
+                    stream.copyBoundedTo(output, MAX_ARCHIVE_BYTES)
+                    output.fd.sync()
+                }
+            }
+            PortableDataEncryptedZipBundleArchive.import(
+                cache.toPath(), PortableDataFileSystemStore(context.filesDir.toPath()),
+                trusted, passphrase, options
+            )
+        } catch (_: SecurityException) {
+            PortableDataImportResult.Rejected(
+                PortableDataImportResult.Reason.ARCHIVE_POLICY_REJECTED
+            )
+        } finally {
+            cache.delete()
+        }
+    }
+
     /** Import a passphrase-encrypted archive, trusting only a locally pinned signing key version. */
     fun importEncryptedFromDocument(
         source: Uri,
