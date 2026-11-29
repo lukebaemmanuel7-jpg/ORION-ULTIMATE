@@ -20,15 +20,28 @@ class CapabilityProfile:
     logical_cpus: int
     total_memory_bytes: int
     available_memory_bytes: int
+    total_storage_bytes: int
     free_storage_bytes: int
     gpu_name: Optional[str]
+    gpu_memory_bytes: Optional[int]
     npu_status: str
     battery_percent: Optional[int]
     charging: Optional[bool]
     thermal_celsius: Optional[float]
+    thermal_status: str
+    thermal_severity: int
+    power_save_mode: Optional[bool]
     network_state: str
     low_memory: bool
-    collected_at: float
+    captured_at_epoch_ms: int
+
+    @property
+    def has_known_ram(self) -> bool:
+        return self.total_memory_bytes > 0 and self.available_memory_bytes > 0
+
+    @property
+    def has_known_storage(self) -> bool:
+        return self.total_storage_bytes > 0 and self.free_storage_bytes >= 0
 
     def to_public_dict(self) -> dict:
         """Return a serializable profile without paths, usernames or hardware IDs."""
@@ -40,15 +53,20 @@ class CapabilityProfile:
             "logical_cpus": self.logical_cpus,
             "total_memory_bytes": self.total_memory_bytes,
             "available_memory_bytes": self.available_memory_bytes,
+            "total_storage_bytes": self.total_storage_bytes,
             "free_storage_bytes": self.free_storage_bytes,
             "gpu_name": self.gpu_name,
+            "gpu_memory_bytes": self.gpu_memory_bytes,
             "npu_status": self.npu_status,
             "battery_percent": self.battery_percent,
             "charging": self.charging,
             "thermal_celsius": self.thermal_celsius,
+            "thermal_status": self.thermal_status,
+            "thermal_severity": self.thermal_severity,
+            "power_save_mode": self.power_save_mode,
             "network_state": self.network_state,
             "low_memory": self.low_memory,
-            "collected_at": self.collected_at,
+            "captured_at_epoch_ms": self.captured_at_epoch_ms,
         }
 
 
@@ -199,14 +217,50 @@ def _thermal_celsius() -> Optional[float]:
     return max(readings) if readings else None
 
 
-def _free_storage(data_dir: Optional[Path]) -> int:
+def _storage_info(data_dir: Optional[Path]) -> tuple[int, int]:
     target = data_dir or (Path.home() / ".orion_runtime" / "data")
     while not target.exists() and target != target.parent:
         target = target.parent
     try:
-        return int(shutil.disk_usage(target).free)
+        usage = shutil.disk_usage(target)
+        return int(usage.total), int(usage.free)
     except OSError:
-        return 0
+        return 0, 0
+
+
+def _thermal_status(temperature: Optional[float]) -> str:
+    if temperature is None:
+        return "UNKNOWN"
+    if temperature >= 85.0:
+        return "CRITICAL (heuristic)"
+    if temperature >= 80.0:
+        return "HOT (heuristic)"
+    if temperature >= 70.0:
+        return "WARM (heuristic)"
+    return "NORMAL (heuristic)"
+
+
+def _power_save_mode() -> Optional[bool]:
+    if sys.platform == "win32":
+        try:
+            import ctypes
+
+            class SYSTEM_POWER_STATUS(ctypes.Structure):
+                _fields_ = [
+                    ("ACLineStatus", ctypes.c_ubyte),
+                    ("BatteryFlag", ctypes.c_ubyte),
+                    ("BatteryLifePercent", ctypes.c_ubyte),
+                    ("SystemStatusFlag", ctypes.c_ubyte),
+                    ("BatteryLifeTime", ctypes.c_ulong),
+                    ("BatteryFullLifeTime", ctypes.c_ulong),
+                ]
+
+            status = SYSTEM_POWER_STATUS()
+            if ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(status)):
+                return bool(status.SystemStatusFlag & 1)
+        except Exception:
+            pass
+    return None
 
 
 def collect_profile(data_dir: Optional[str | Path] = None) -> CapabilityProfile:
@@ -220,6 +274,8 @@ def collect_profile(data_dir: Optional[str | Path] = None) -> CapabilityProfile:
         network = "état réseau inconnu"
 
     data_path = Path(data_dir).expanduser() if data_dir is not None else None
+    total_storage, free_storage = _storage_info(data_path)
+    thermal = _thermal_celsius()
     low_memory = total <= 0 or available <= 0 or available < 768 * 1024 * 1024 or available < total // 10
     return CapabilityProfile(
         os_name=platform.system() or "unknown",
@@ -229,13 +285,18 @@ def collect_profile(data_dir: Optional[str | Path] = None) -> CapabilityProfile:
         logical_cpus=max(1, os.cpu_count() or 1),
         total_memory_bytes=total,
         available_memory_bytes=available,
-        free_storage_bytes=_free_storage(data_path),
+        total_storage_bytes=total_storage,
+        free_storage_bytes=free_storage,
         gpu_name=_gpu_name(),
+        gpu_memory_bytes=None,
         npu_status="non détectable de façon portable par la bibliothèque standard",
         battery_percent=battery_percent,
         charging=charging,
-        thermal_celsius=_thermal_celsius(),
+        thermal_celsius=thermal,
+        thermal_status=_thermal_status(thermal),
+        thermal_severity=-1,
+        power_save_mode=_power_save_mode(),
         network_state=network,
         low_memory=low_memory,
-        collected_at=time.time(),
+        captured_at_epoch_ms=int(time.time() * 1000),
     )
