@@ -14,8 +14,8 @@ class ResearchEvidencePolicyTest {
     @Test fun reportsUndatedStaleAndFuturePublicationDates() {
         val base = RankedResearchResult("https://example.org/a", "https://example.org/a", "A", "snippet", "provider", .8, "a", 10_000, null)
         assertEquals(ResearchFreshness.UNDATED, ResearchEvidencePolicy.assess("today price", listOf(base), 10_000).freshness)
-        assertEquals(ResearchFreshness.STALE, ResearchEvidencePolicy.assess("today price", listOf(base.copy(publishedAtEpochMillis = 1)), 10_000).freshness)
-        assertEquals(ResearchFreshness.UNKNOWN, ResearchEvidencePolicy.assess("topic", listOf(base.copy(publishedAtEpochMillis = 99_999)), 10_000).freshness)
+        assertEquals(ResearchFreshness.STALE, ResearchEvidencePolicy.assess("today price", listOf(base.copy(publishedAtEpochMillis = 1)), 10_000, 100).freshness)
+        assertEquals(ResearchFreshness.UNKNOWN, ResearchEvidencePolicy.assess("topic", listOf(base.copy(publishedAtEpochMillis = 400_000)), 10_000).freshness)
     }
 
     @Test fun emptyEvidenceIsNeverPresentedAsVerified() {
