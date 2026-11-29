@@ -52,6 +52,14 @@ class AdaptiveModelBrokerTest {
         assertNull(result.selected)
     }
 
+    @Test fun wildcardPlatformIsCaseInsensitive() {
+        val portable = ModelRuntimeCandidate(
+            "portable", 200L * 1024L * 1024L, 512,
+            supportedPlatforms = setOf("any")
+        )
+        assertEquals("portable", AdaptiveModelBroker.choose(profile("Android"), listOf(portable)).selected?.id)
+    }
+
     @Test fun emptyCatalogReturnsExplicitDecision() {
         val result = AdaptiveModelBroker.choose(profile(), emptyList())
         assertNull(result.selected)
