@@ -104,7 +104,9 @@ def _chunks(text,size,overlap):
         part=text[start:end].strip()
         if part:
             digest=hashlib.sha256(part.encode()).hexdigest()
-            out.append(DocumentChunk(digest[:32],len(out),part,digest))
+            index=len(out)
+            occurrence_id=hashlib.sha256(f"{index}:{digest}".encode("utf-8")).hexdigest()[:32]
+            out.append(DocumentChunk(occurrence_id,index,part,digest))
         if end>=len(text): break
         start=max(start+1,end-overlap)
     return tuple(out)
