@@ -109,4 +109,30 @@ class PortableDataFileSystemStoreTest {
     }
 
 
+    @Test fun rootLeaseCoversTheEntireImportSessionAcrossStoreInstances() {
+        val root = root()
+        val firstStore = PortableDataFileSystemStore(root)
+        val secondStore = PortableDataFileSystemStore(root)
+        val firstSession = firstStore.begin("b".repeat(32))
+        val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val waiting = java.util.concurrent.CountDownLatch(1)
+        val acquired = java.util.concurrent.CountDownLatch(1)
+        try {
+            val future = executor.submit {
+                waiting.countDown()
+                val secondSession = secondStore.begin("c".repeat(32))
+                acquired.countDown()
+                secondSession.rollback()
+            }
+            assertTrue(waiting.await(2, java.util.concurrent.TimeUnit.SECONDS))
+            assertTrue(!acquired.await(150, java.util.concurrent.TimeUnit.MILLISECONDS))
+            firstSession.rollback()
+            assertTrue(acquired.await(2, java.util.concurrent.TimeUnit.SECONDS))
+            future.get(2, java.util.concurrent.TimeUnit.SECONDS)
+        } finally {
+            firstSession.rollback()
+            executor.shutdownNow()
+        }
+    }
+
 }
