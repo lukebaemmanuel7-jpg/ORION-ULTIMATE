@@ -260,6 +260,8 @@ class OrionCore private constructor(context: Context) {
     fun respond(message: String): String = responseLock.withLock {
         val clean = message.trim().take(1600)
         if (clean.isBlank()) return@withLock "Je n'ai pas reçu de demande."
+        // Les résultats Web sont propres à chaque requête, y compris les commandes de compétence.
+        latestWebResults = emptyList()
         // Les confirmations de compétences sont traitées avant toute autre interprétation.
         if (skillRuntime.hasPendingConfirmation()) {
             val confirmationAnswer = skillRuntime.confirm(clean)
@@ -278,9 +280,6 @@ class OrionCore private constructor(context: Context) {
             saveUniversalConversation("assistant", skillAnswer)
             return@withLock skillAnswer
         }
-        // Les résultats exposés à l'interface appartiennent à la requête courante seulement.
-        latestWebResults = emptyList()
-
         val normalized = ConversationUnderstanding.normalize(clean)
         if (normalized == "confirmer la suppression") {
             val target = pendingMemoryDeletion.confirm(clean)
