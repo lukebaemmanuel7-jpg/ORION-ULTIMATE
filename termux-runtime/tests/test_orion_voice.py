@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from orion_voice import VoiceEvent, VoiceState, VoicePrivacyPolicy, evaluate
+from orion_voice_adapter import TermuxVoiceAdapter
 
 
 class VoiceActivationTests(unittest.TestCase):
@@ -39,6 +40,29 @@ class VoiceActivationTests(unittest.TestCase):
         policy.request_action("Ouvrir une application")
         self.assertEqual("Ouvrir une application", policy.confirm_action(True))
         self.assertIsNone(policy.confirm_action(True))
+
+    def test_termux_adapter_never_listens_without_consent(self):
+        adapter = TermuxVoiceAdapter(executable_finder=lambda _: "/fake/speech")
+        with self.assertRaises(PermissionError):
+            adapter.listen_once()
+
+    def test_termux_adapter_uses_argument_array_and_bounded_output(self):
+        calls = []
+        class Result:
+            stdout = "bonjour ORION"
+        def runner(args, **kwargs):
+            calls.append((args, kwargs))
+            return Result()
+        adapter = TermuxVoiceAdapter(
+            command_runner=runner,
+            executable_finder=lambda name: "/fake/" + name,
+        )
+        adapter.set_microphone_enabled(True)
+        self.assertEqual("bonjour ORION", adapter.listen_once())
+        self.assertEqual(["/fake/termux-speech-to-text"], calls[0][0])
+        self.assertNotIn("shell", calls[0][1])
+        self.assertTrue(adapter.speak("Bonjour"))
+        self.assertEqual("/fake/termux-tts-speak", calls[1][0][0])
 
 
 if __name__ == "__main__":
