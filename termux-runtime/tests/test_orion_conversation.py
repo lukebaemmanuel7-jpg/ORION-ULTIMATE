@@ -95,5 +95,33 @@ class ConversationUnderstandingTests(unittest.TestCase):
         self.assertEqual(Intent.EXPLANATION, analyze("Quelle information possèdes-tu sur la 5G ?").intent)
 
 
+
+    def test_english_why_uses_previous_assistant_context(self):
+        result = analyze("Why?", "Explain photosynthesis", "Photosynthesis converts light energy.")
+        self.assertEqual(Intent.FOLLOW_UP, result.intent)
+        self.assertIn("Explain photosynthesis", result.resolved_text)
+        self.assertIn("Photosynthesis converts light energy", result.resolved_text)
+
+    def test_memory_words_do_not_overclassify_ordinary_language(self):
+        self.assertEqual(Intent.GENERAL, analyze("Comment organiser ma mémoire de travail ?").intent)
+        self.assertEqual(Intent.MEMORY_RECALL, analyze("Montre mes souvenirs").intent)
+        self.assertEqual(Intent.MEMORY_DELETE, analyze("Oublie mon ancienne préférence").intent)
+        self.assertEqual(Intent.GENERAL, analyze("Oublie de me prévenir demain").intent)
+
+    def test_clarification_expires_after_ttl(self):
+        session = ConversationSession(clarification_ttl_seconds=60.0)
+        session.begin_clarification("Recherche Web", "Quel sujet ?", now=100.0)
+        self.assertIsNone(session.answer_clarification("La 5G", now=161.0))
+        self.assertIsNone(session.pending_request)
+
+    def test_language_detection_uses_whole_words(self):
+        self.assertEqual("en", analyze("The other system works").language)
+        self.assertEqual("fr", analyze("La question est simple").language)
+
+    def test_translation_without_source_requests_missing_text(self):
+        result = analyze("Traduis")
+        self.assertTrue(result.requires_clarification)
+        self.assertEqual("Quel texte souhaites-tu traduire ?", result.clarification_question)
+
 if __name__ == "__main__":
     unittest.main()
