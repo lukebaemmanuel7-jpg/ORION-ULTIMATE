@@ -9,6 +9,14 @@ import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.util.UUID
 
+data class OrionAutomationRunEvent(
+    val timestampEpochMillis: Long,
+    val ruleId: String,
+    val skillId: String,
+    val status: String,
+    val message: String
+)
+
 data class OrionStoredAutomation(
     val id: String,
     val skillId: String,
@@ -24,6 +32,7 @@ class OrionAutomationStore(context: Context) {
     private val app = context.applicationContext
     private val directory: File
     private val atomicFile: AtomicFile
+    private val historyFile: AtomicFile
 
     init {
         val data = File(app.filesDir, "data")
@@ -41,6 +50,12 @@ class OrionAutomationStore(context: Context) {
             "Fichier de routines non sûr."
         }
         atomicFile = AtomicFile(file)
+        val history = File(directory, "automation-history.json")
+        require(!history.exists() || (Files.isRegularFile(history.toPath(), LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(history.toPath()))) {
+            "Historique de routines non sûr."
+        }
+        historyFile = AtomicFile(history)
+        if (!history.exists()) writeHistory(JSONArray()) else readHistory()
     }
 
     @Synchronized fun all(): List<OrionStoredAutomation> = readAll().sortedBy { it.createdAtEpochMillis }
@@ -77,15 +92,75 @@ class OrionAutomationStore(context: Context) {
         return true
     }
 
-    @Synchronized fun recordRun(id: String, at: Long, result: String): Boolean {
-        require(at > 0L)
+    @Synchronized fun recordRun(id: String, at: Long, status: String, message: String): Boolean {
+        require(at > 0L && status in setOf("completed", "failed", "blocked", "skipped"))
         val current = readAll()
-        if (current.none { it.id == id }) return false
+        val rule = current.firstOrNull { it.id == id } ?: return false
         write(current.map {
-            if (it.id == id) it.copy(lastRunEpochMillis = at, lastResult = result.take(500))
+            if (it.id == id) it.copy(lastRunEpochMillis = at, lastResult = "$status: ${message.take(450)}")
             else it
         })
+        val events = readHistory()
+        events.put(JSONObject().put("at", at).put("ruleId", rule.id).put("skillId", rule.skillId)
+            .put("status", status).put("message", message.take(500)))
+        while (events.length() > MAX_HISTORY_ROWS) events.remove(0)
+        val cutoff = at - HISTORY_RETENTION_MILLIS
+        val retained = JSONArray()
+        for (index in 0 until events.length()) {
+            val event = events.getJSONObject(index)
+            if (event.optLong("at") >= cutoff) retained.put(event)
+        }
+        writeHistory(retained)
         return true
+    }
+
+    @Synchronized fun history(limit: Int = 100): List<OrionAutomationRunEvent> {
+        require(limit in 1..500)
+        val events = readHistory()
+        return (maxOf(0, events.length() - limit) until events.length()).map { index ->
+            val item = events.getJSONObject(index)
+            OrionAutomationRunEvent(item.getLong("at"), item.getString("ruleId"), item.getString("skillId"),
+                item.getString("status"), item.getString("message").take(500))
+        }.reversed()
+    }
+
+    @Synchronized fun exportHistoryJsonl(limit: Int = 500): String =
+        history(limit).joinToString("\\n", postfix = if (history(limit).isEmpty()) "" else "\\n") { event ->
+            JSONObject().put("timestamp_ms", event.timestampEpochMillis).put("rule_id", event.ruleId)
+                .put("skill_id", event.skillId).put("status", event.status).put("message", event.message).toString()
+        }
+
+    private fun readHistory(): JSONArray {
+        val file = historyFile.baseFile
+        if (!file.exists() && !File(file.path + ".bak").exists()) return JSONArray()
+        listOf(file, File(file.path + ".bak")).filter { it.exists() }.forEach { candidate ->
+            require(Files.isRegularFile(candidate.toPath(), LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(candidate.toPath()))
+        }
+        val text = historyFile.openRead().bufferedReader(Charsets.UTF_8).use { it.readText() }
+        require(text.length <= MAX_HISTORY_CHARS)
+        val events = JSONArray(text)
+        require(events.length() <= MAX_HISTORY_ROWS)
+        for (index in 0 until events.length()) {
+            val item = events.getJSONObject(index)
+            require(item.getLong("at") > 0L)
+            require(item.getString("ruleId").matches(Regex("[a-f0-9-]{36}")))
+            require(item.getString("skillId") in SCHEDULABLE_SKILLS)
+            require(item.getString("status") in setOf("completed", "failed", "blocked", "skipped"))
+            require(item.getString("message").length <= 500)
+        }
+        return events
+    }
+
+    private fun writeHistory(events: JSONArray) {
+        require(events.length() <= MAX_HISTORY_ROWS)
+        val output = historyFile.startWrite()
+        try {
+            output.write(events.toString().toByteArray(Charsets.UTF_8))
+            historyFile.finishWrite(output)
+        } catch (error: Exception) {
+            historyFile.failWrite(output)
+            throw error
+        }
     }
 
     private fun readAll(): List<OrionStoredAutomation> {
@@ -154,6 +229,9 @@ class OrionAutomationStore(context: Context) {
     companion object {
         const val MAX_RULES = 32
         private const val MAX_FILE_CHARS = 64 * 1024
+        private const val MAX_HISTORY_CHARS = 1024 * 1024
+        private const val MAX_HISTORY_ROWS = 5000
+        private const val HISTORY_RETENTION_MILLIS = 180L * 24 * 60 * 60 * 1000
         val SCHEDULABLE_SKILLS = setOf("device.status", "model.status")
     }
 }
