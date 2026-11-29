@@ -63,13 +63,13 @@ class PortableDataBackupWorkScheduler private constructor(private val context: C
             .addTag(WORK_NAME)
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(
-            MANUAL_WORK_NAME, ExistingWorkPolicy.KEEP, request
+            WORK_NAME, ExistingWorkPolicy.REPLACE, request
         )
         true
     }.getOrDefault(false)
 
     fun cancelManualBackup() {
-        WorkManager.getInstance(context).cancelUniqueWork(MANUAL_WORK_NAME)
+        WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
     }
 
     companion object {
@@ -77,7 +77,6 @@ class PortableDataBackupWorkScheduler private constructor(private val context: C
         private const val KEY_SCHEDULE = "schedule_v1"
         private const val KEY_STATE = "run_state_v1"
         private const val WORK_NAME = "orion.portable-data.backup.v1"
-        private const val MANUAL_WORK_NAME = "orion.portable-data.backup.manual.v1"
         private const val KEY_MANUAL_RUN = "manual_run"
         private const val MAX_DELAY_MINUTES = 365L * 24L * 60L
 
@@ -191,8 +190,9 @@ class PortableDataBackupWorkScheduler private constructor(private val context: C
             val delay = (target - now).coerceIn(0L, TimeUnit.MINUTES.toMillis(MAX_DELAY_MINUTES))
             val constraints = Constraints.Builder()
                 .apply {
-                    // CONNECTED permits metered Wi-Fi; the CORE re-check distinguishes Wi-Fi from mobile data.
-                    if (schedule.wifiOnly) setRequiredNetworkType(NetworkType.CONNECTED)
+                    // UNMETERED avoids waking every 15 minutes on mobile data.
+                    // The CORE still verifies the actual transport before capture.
+                    if (schedule.wifiOnly) setRequiredNetworkType(NetworkType.UNMETERED)
                     if (schedule.chargingOnly) setRequiresCharging(true)
                     if (schedule.minimumBatteryPercent >= 15) setRequiresBatteryNotLow(true)
                 }
@@ -238,7 +238,7 @@ class PortableDataBackupWorker(
             )
         } else automaticSchedule ?: return Result.success()
         var state = PortableDataBackupWorkScheduler.readState(context)
-        var recoveredCommit = false
+        var recoveredFound = false
         if (state.lastAttemptEpochMillis != null &&
             (state.lastSuccessEpochMillis == null || state.lastSuccessEpochMillis < state.lastAttemptEpochMillis)) {
             val dataRootForRecovery = context.filesDir.toPath().resolve("data")
@@ -254,11 +254,12 @@ class PortableDataBackupWorker(
                         lastSnapshotId = latest.snapshotId,
                         lastResultCode = "RECOVERED_COMMITTED_SNAPSHOT"
                     )
-                    recoveredCommit = PortableDataBackupWorkScheduler.writeState(context, state)
+                    recoveredFound = true
+                    if (!PortableDataBackupWorkScheduler.writeState(context, state)) return Result.retry()
                 }
             }
         }
-        if (manual && recoveredCommit) {
+        if (manual && recoveredFound) {
             if (automaticSchedule != null) {
                 PortableDataBackupWorkScheduler.enqueueNext(context, automaticSchedule, state, now)
             }
