@@ -112,7 +112,8 @@ class AndroidPortableDataKeyManager(context: Context) {
         return PortableDataSnapshotManifestSignatureStore(
             rootDirectory = rootDirectory,
             trustedPublicKey = signing.publicKey,
-            historyTrustAnchor = SnapshotHistoryAnchor()
+            historyTrustAnchor = SnapshotHistoryAnchor(),
+            additionalTrustedPublicKeys = trustedSigningPublicKeys()
         )
     }
 
@@ -126,7 +127,8 @@ class AndroidPortableDataKeyManager(context: Context) {
         val store = PortableDataSnapshotManifestSignatureStore(
             rootDirectory = rootDirectory,
             trustedPublicKey = signing.publicKey,
-            historyTrustAnchor = SnapshotHistoryAnchor()
+            historyTrustAnchor = SnapshotHistoryAnchor(),
+            additionalTrustedPublicKeys = trustedSigningPublicKeys()
         )
         return store.recordVerifiedSnapshotHistory(snapshotIdsInGenerationOrder, highestGeneration)
     }
@@ -145,7 +147,8 @@ class AndroidPortableDataKeyManager(context: Context) {
         return PortableDataSnapshotManifestSignatureStore(
             rootDirectory = rootDirectory,
             trustedPublicKey = trusted,
-            historyTrustAnchor = SnapshotHistoryAnchor()
+            historyTrustAnchor = SnapshotHistoryAnchor(),
+            additionalTrustedPublicKeys = trustedSigningPublicKeys()
         ).verifySnapshot(snapshotId)
     }
 
@@ -355,6 +358,9 @@ class AndroidPortableDataKeyManager(context: Context) {
             maxPlaintextBytes
         )
     }
+
+    private fun trustedSigningPublicKeys(): List<PublicKey> =
+        keyInventory().signingVersions.mapNotNull(::getSigningPublicKey)
 
     private fun highestEncryptionVersion(store: KeyStore): Int? =
         store.aliases().toList().mapNotNull { alias ->
