@@ -25,7 +25,7 @@ object AdaptiveResourcePolicy {
         ) return OrionPerformanceMode.ECO
 
         if (profile.totalRamBytes >= 8L * GIB && profile.availableRamBytes >= 2L * GIB &&
-            profile.logicalProcessors >= 6 && profile.thermalSeverity in -1..2
+            profile.logicalProcessors >= 6 && profile.thermalSeverity in 0..2
         ) return OrionPerformanceMode.PERFORMANCE
 
         // MAXIMUM reste une sélection manuelle et n'est jamais choisi automatiquement.
