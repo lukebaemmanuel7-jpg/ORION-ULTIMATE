@@ -63,7 +63,7 @@ class FileOrionSyncJournalStore(
             val batchIndex = input.readInt()
             val digest = input.readBoundedString(64)
             val itemCount = input.readInt()
-            require(itemCount in 1..OrionSyncJournal.DEFAULT_MAX_ITEMS)
+            require(itemCount in 1..OrionSyncJournal.MAX_ITEMS_HARD_LIMIT)
             val itemIds = List(itemCount) { input.readBoundedString(128) }
             val state = OrionSyncJournalState.valueOf(input.readBoundedString(24))
             val attempts = input.readInt()
@@ -142,7 +142,7 @@ class FileOrionSyncJournalStore(
             e.itemIds.isNotEmpty() && e.itemIds.size <= OrionSyncJournal.DEFAULT_MAX_ITEMS &&
             e.itemIds.distinct().size == e.itemIds.size &&
             e.itemIds.all { it.matches(Regex("[A-Za-z0-9_.:-]{1,128}")) } &&
-            e.attempts in 0..OrionSyncJournal.DEFAULT_MAX_ATTEMPTS &&
+            e.attempts in 0..OrionSyncJournal.MAX_ATTEMPTS_HARD_LIMIT &&
             e.createdAtEpochSeconds > 0 && e.updatedAtEpochSeconds >= e.createdAtEpochSeconds &&
             e.nextAttemptAtEpochSeconds >= e.createdAtEpochSeconds &&
             (e.lastErrorCode == null || e.lastErrorCode.matches(Regex("[A-Z][A-Z0-9_]{1,63}")))
