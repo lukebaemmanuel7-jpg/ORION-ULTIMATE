@@ -3,6 +3,7 @@ package com.orion.assistant.core
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Rect
+import android.os.Looper
 import androidx.annotation.WorkerThread
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
@@ -25,6 +26,7 @@ class AndroidOrionVisionOcrProvider(
 
     @WorkerThread
     override fun recognize(image: OrionVisionInput): OrionVisionOcrOutput {
+        check(Looper.myLooper() != Looper.getMainLooper()) { "L'OCR doit être exécuté hors du thread principal." }
         require(image.bytes.size in 1..OrionVisionEngine.MAX_IMAGE_BYTES)
         require(image.mimeType.lowercase().substringBefore(';').trim() in setOf("image/jpeg", "image/png", "image/webp"))
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
