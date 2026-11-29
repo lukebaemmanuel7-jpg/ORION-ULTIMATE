@@ -31,6 +31,37 @@ class PortableDataSnapshotRestoreBatch internal constructor(
     val stagedFiles: List<PortableDataSnapshotStagedFile> = stagedFiles.toList()
     private var closed = false
 
+    /**
+     * Confirms that a staged payload is the exact canonical path owned by this
+     * batch, rather than an arbitrary regular file supplied by a forged batch.
+     * This is defense in depth for internal callers; the publisher still
+     * rechecks the payload fingerprint immediately before transaction staging.
+     */
+    internal fun ownsStagedFile(file: PortableDataSnapshotStagedFile): Boolean {
+        if (!file.targetPath.startsWith("data/")) return false
+        val parsed = PortableDataPathPolicy.parse(file.targetPath.removePrefix("data/"))
+            ?: return false
+        if (parsed.normalizedPath != file.targetPath.removePrefix("data/")) return false
+        return runCatching {
+            val session = sessionDirectory.toRealPath()
+            val payloadRoot = session.resolve("payload").toRealPath()
+            if (Files.isSymbolicLink(sessionDirectory) ||
+                Files.isSymbolicLink(session.resolve("payload")) ||
+                !payloadRoot.startsWith(session)) return@runCatching false
+            val expected = payloadRoot.resolve(parsed.relativePath).normalize()
+            val candidate = file.stagedPath.toAbsolutePath().normalize()
+            if (candidate != expected.toAbsolutePath().normalize() ||
+                !candidate.startsWith(payloadRoot)) return@runCatching false
+            var current = payloadRoot
+            for (part in payloadRoot.relativize(candidate)) {
+                current = current.resolve(part)
+                if (Files.isSymbolicLink(current)) return@runCatching false
+            }
+            Files.isRegularFile(candidate, LinkOption.NOFOLLOW_LINKS) &&
+                candidate.toRealPath().startsWith(payloadRoot)
+        }.getOrDefault(false)
+    }
+
     @Synchronized
     override fun close() {
         if (closed) return
