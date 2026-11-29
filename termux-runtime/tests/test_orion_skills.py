@@ -14,6 +14,11 @@ class SkillExecutionTests(unittest.TestCase):
             SkillCapability.DEVICE_STATUS, risk
         )
 
+    def test_mutating_capability_cannot_claim_readonly_risk(self):
+        with self.assertRaises(ValueError):
+            SkillDefinition("memory.save", "Save memory", ("save memory",),
+                            SkillCapability.MEMORY_SAVE_EXPLICIT, SkillRisk.READ_ONLY)
+
     def test_exact_trigger_and_ambiguity(self):
         registry = SkillRegistry([
             self.definition(),
