@@ -38,7 +38,7 @@ object AdaptiveResourcePolicy {
         if (contextTokens !in 256..8192) return denied("Contexte hors limites de sécurité (256 à 8192 tokens).")
         if (!profile.hasKnownRam) return denied("RAM disponible inconnue : chargement refusé par prudence.")
         if (profile.lowMemory) return denied("Pression mémoire élevée : chargement suspendu.")
-        if (profile.thermalSeverity >= 4) return denied("Température système critique : attends le refroidissement.")
+        if (profile.thermalSeverity >= 3) return denied("Température système sévère ou critique : attends le refroidissement.")
 
         val reserve = max(384L * MIB, profile.totalRamBytes / 100L * 12L)
         val available = profile.availableRamBytes.coerceAtMost(profile.totalRamBytes)
