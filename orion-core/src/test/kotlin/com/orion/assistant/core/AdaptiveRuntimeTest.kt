@@ -83,6 +83,31 @@ class AdaptiveRuntimeTest {
         assertTrue(AdaptiveModelBroker.choose(profile(platform = "WINDOWS"), listOf(candidate)).selected == null)
     }
 
+    @Test fun localNodeIsPreferredWhenItFits() {
+        val model = ModelRuntimeCandidate("tiny", 200L * 1024 * 1024, 512)
+        val remote = OrionNodeCandidate("pc", profile(platform = "WINDOWS", totalGb = 32, availableMb = 12000), true, true)
+        val plan = NodeFederationPlanner.plan(profile(availableMb = 1800), model, listOf(remote))
+        assertEquals(OrionExecutionTarget.LOCAL, plan.target)
+        assertFalse(plan.requiresUserApproval)
+    }
+
+    @Test fun remoteNodeRequiresPairingAndExplicitApproval() {
+        val model = ModelRuntimeCandidate("medium", 900L * 1024 * 1024, 640)
+        val local = profile(availableMb = 700)
+        val remoteProfile = profile(platform = "WINDOWS", totalGb = 32, availableMb = 12000)
+        val unpaired = NodeFederationPlanner.plan(local, model, listOf(
+            OrionNodeCandidate("unpaired-pc", remoteProfile, reachable = true, paired = false)
+        ))
+        assertEquals(OrionExecutionTarget.UNAVAILABLE, unpaired.target)
+
+        val paired = NodeFederationPlanner.plan(local, model, listOf(
+            OrionNodeCandidate("paired-pc", remoteProfile, reachable = true, paired = true)
+        ))
+        assertEquals(OrionExecutionTarget.REMOTE_PENDING_APPROVAL, paired.target)
+        assertEquals("paired-pc", paired.nodeId)
+        assertTrue(paired.requiresUserApproval)
+    }
+
     @Test fun desktopProfilerReturnsExplicitJvmProfile() {
         val profile = DesktopCapabilityProfiler.collect(Paths.get(System.getProperty("user.home")))
         assertTrue(profile.platform in setOf("WINDOWS", "LINUX", "OTHER"))
