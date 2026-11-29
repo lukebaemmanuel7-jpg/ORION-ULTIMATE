@@ -33,6 +33,12 @@ class OrionCore private constructor(context: Context) {
             .getOrElse { "Tu es ORION, assistant personnel francophone. Réponds avec calme, précision et honnêteté." }
     }
 
+    /** Liste les modèles GGUF privés validés; à appeler depuis l'écran de gestion, pas à chaque message. */
+    fun scanInstalledModels(): LocalModelInventory.ScanResult {
+        val profile = capabilityProvider.collect()
+        return models.scanInstalledModels(profile.cpuArchitecture)
+    }
+
     fun isNativeRuntimeAvailable(): Boolean = LlamaCppBridge.available
     fun isModelLoaded(): Boolean = llama.isLoaded()
 
