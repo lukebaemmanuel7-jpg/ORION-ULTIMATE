@@ -414,7 +414,9 @@ class OrionCore private constructor(context: Context) {
             "souviens toi que", "retiens que", "memorise que", "n oublie pas que",
             "supprime de ma memoire", "efface de ma memoire", "efface toute ma memoire",
             "supprime tous mes souvenirs", "qu est ce que tu sais de moi", "que sais tu de moi",
-            "retrouve dans ma memoire", "montre mes souvenirs", "qu est ce que tu te rappelles de moi", "combien de souvenirs"
+            "retrouve dans ma memoire", "montre mes souvenirs", "qu est ce que tu te rappelles de moi",
+            "que te rappelles tu de moi", "what do you know about me", "what do you remember about me",
+            "show my memories", "combien de souvenirs"
         ).any { normalized.contains(it) }
     }
 
