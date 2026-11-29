@@ -74,9 +74,9 @@ class SkillConfigurationStore:
     def _read(self) -> dict:
         if self.config_file.is_symlink() or not self.config_file.is_file():
             raise ValueError("Unsafe skill configuration")
-        raw = self.config_file.read_bytes()
-        if len(raw) > self.MAX_FILE_BYTES:
+        if self.config_file.stat().st_size > self.MAX_FILE_BYTES:
             raise ValueError("Skill configuration too large")
+        raw = self.config_file.read_bytes()
         value = json.loads(raw.decode("utf-8"))
         self._validate(value)
         return value
