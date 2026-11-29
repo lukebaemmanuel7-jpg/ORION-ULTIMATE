@@ -231,3 +231,8 @@ Sur le commit `b06d775cbd7028c774251d2feb0ef5b0a6e770bf`, le workflow JVM #217 (
 ### Nouvelle tentative CI sur le HEAD intermédiaire
 
 Le workflow JVM #223 (run `46263702517`) a lui aussi échoué avant la première étape (`steps: null`). La relance du job `141348918256` a reproduit le même résultat et les journaux sont indisponibles (`BlobNotFound`). Ce run ne correspond pas aux derniers commits de documentation/PR et n'a jamais commencé une compilation. Les commits ultérieurs ne disposent pas d'un résultat CI observé.
+
+
+### Dernier essai CI sur le HEAD `9387efbc3390b35de3395b6661cefb9a4194d71d`
+
+Workflow JVM #226 (`46263834069`) : job `141349242850` échoué avant étapes (`steps: null`). Relance `141349337206` : même résultat; téléchargement des logs renvoie `BlobNotFound`. Il n'y a donc toujours aucun résultat de compilation ou de tests pour ce HEAD. La compilation Android et les tests instrumentés ne sont pas couverts par ce workflow JVM.
