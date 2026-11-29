@@ -65,3 +65,7 @@ Tests JUnit ajoutés pour export/import signé, restauration sélective et refus
 - Pas de synchronisation réseau ni de transfert entre appareils dans ce point.
 
 **Verdict :** les 11 axes sont traités dans le code, les contrats existants ou les limites documentées. Le pipeline ZIP JVM et le pont SAF sont ajoutés; ce point n'est pas certifié tant que compilation, tests et essais appareils ne passent pas.
+
+## Tentative de validation CI — HEAD f8dea440
+
+Le workflow JVM #145 (run 46260534753) a été déclenché sur le HEAD de cette itération. Le job `Compile and test shared Kotlin/JVM core` a échoué; une relance du job a également échoué immédiatement. Dans les deux tentatives, GitHub ne fournit aucune étape (`steps: null`), aucun log exploitable (BlobNotFound). Il n'est donc pas possible d'affirmer que la compilation Kotlin ou JUnit a commencé. **Compilation/JUnit : BLOCKED / NOT RUN**, et non échec de test démontré.
