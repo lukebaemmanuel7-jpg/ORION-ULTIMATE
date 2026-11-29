@@ -51,13 +51,18 @@ class OrionLearningEngine(private val sink: OrionLearningSink) {
         nowEpochMillis: Long
     ): OrionLearningResult {
         val source = ResearchSourceUrlPolicy.canonicalize(candidate.sourceUrl)
+        val latestAllowedPublication = if (nowEpochMillis > Long.MAX_VALUE - FUTURE_DATE_TOLERANCE_MS)
+            Long.MAX_VALUE else nowEpochMillis + FUTURE_DATE_TOLERANCE_MS
         if (candidate.title.isBlank() || candidate.title.length > 240 ||
             candidate.summary.isBlank() || candidate.summary.length > MAX_SUMMARY_CHARS ||
             source == null || candidate.providerId.isBlank() || candidate.providerId.length > 80 ||
             !candidate.relevance.isFinite() || candidate.relevance !in 0.25..1.0 ||
             candidate.collectedAtEpochMillis <= 0L || candidate.collectedAtEpochMillis > nowEpochMillis ||
-            candidate.publishedAtEpochMillis?.let { it < 0L || it > nowEpochMillis + FUTURE_DATE_TOLERANCE_MS } == true ||
-            evidence.resultCount <= 0 || evidence.distinctHosts <= 0 || evidence.distinctProviders <= 0
+            candidate.publishedAtEpochMillis?.let { it < 0L || it > latestAllowedPublication } == true ||
+            evidence.resultCount !in 1..20 || evidence.distinctHosts !in 1..evidence.resultCount ||
+            evidence.distinctProviders !in 1..evidence.resultCount ||
+            (evidence.level == ResearchEvidenceLevel.MULTIPLE_DOMAINS && evidence.distinctHosts < 2) ||
+            (evidence.level == ResearchEvidenceLevel.INSUFFICIENT && evidence.distinctHosts != 0)
         ) {
             return OrionLearningResult(OrionLearningStatus.REJECTED, null, "Candidat ou provenance invalide.")
         }
