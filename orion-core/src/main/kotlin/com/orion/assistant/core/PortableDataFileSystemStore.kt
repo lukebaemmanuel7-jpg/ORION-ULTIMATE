@@ -15,9 +15,9 @@ import java.util.UUID
  *
  * The supplied root is ORION-owned storage. Imports are staged below that root,
  * verified before commit, and never extracted directly into data/. This adapter
- * rejects symlinks in every traversed component. It provides rollback for
- * ordinary process/runtime failures; it is not a crash-consistent multi-file
- * database transaction and must not be used as an Android SAF adapter.
+ * rejects symlinks in every traversed component. A bounded write-ahead journal
+ * supports startup rollback of interrupted publication; directory durability is
+ * best-effort and this is not an Android SAF adapter.
  */
 class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStore {
     private val root: Path
@@ -235,12 +235,16 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
                 val journalPath = session.resolve("transaction.journal")
                 val committedPath = session.resolve("COMMITTED")
                 val failedPath = session.resolve("rollback.failed")
-                require(!Files.exists(failedPath, LinkOption.NOFOLLOW_LINKS)) {
-                    "A previous rollback requires manual recovery."
+                if (Files.exists(failedPath, LinkOption.NOFOLLOW_LINKS)) {
+                    require(!Files.isSymbolicLink(failedPath) &&
+                        Files.isRegularFile(failedPath, LinkOption.NOFOLLOW_LINKS)) {
+                        "Unsafe rollback failure marker."
+                    }
                 }
                 if (!Files.exists(journalPath, LinkOption.NOFOLLOW_LINKS)) {
-                    require(!Files.exists(committedPath, LinkOption.NOFOLLOW_LINKS)) {
-                        "Commit marker exists without a transaction journal."
+                    require(!Files.exists(committedPath, LinkOption.NOFOLLOW_LINKS) &&
+                        !Files.exists(failedPath, LinkOption.NOFOLLOW_LINKS)) {
+                        "Transaction marker exists without a transaction journal."
                     }
                     deleteTree(session)
                     return@forEach
@@ -249,8 +253,11 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
                     Files.isRegularFile(journalPath, LinkOption.NOFOLLOW_LINKS)) {
                     "Unsafe transaction journal."
                 }
+                require(Files.size(journalPath) <= 1_048_576L) {
+                    "Transaction journal exceeds its maximum size."
+                }
                 val journal = PortableDataTransactionJournalCodec.decode(Files.readAllBytes(journalPath))
-                    ?: error("Invalid transaction journal; manual recovery required.")
+                    ?: error("Invalid transaction journal; refusing unsafe recovery.")
                 if (Files.exists(committedPath, LinkOption.NOFOLLOW_LINKS)) {
                     require(!Files.isSymbolicLink(committedPath) &&
                         Files.isRegularFile(committedPath, LinkOption.NOFOLLOW_LINKS) &&
