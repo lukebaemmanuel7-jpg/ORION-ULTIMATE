@@ -86,6 +86,29 @@ class OrionMemoryService:
         )
         return self.repository.upsert(record)
 
+
+    def remember_document_chunk(self, file_name: str, language: str, chunk, *,
+                                explicitly_selected: bool) -> bool:
+        """Store one selected document chunk with a verifiable content fingerprint."""
+        if not explicitly_selected:
+            return False
+        name = re.sub(r"[^\\w. -]", "_", Path(str(file_name)).name)[:120].strip()
+        text = str(getattr(chunk, "text", "")).strip()
+        fingerprint = str(getattr(chunk, "fingerprint", ""))
+        chunk_id = str(getattr(chunk, "id", ""))
+        if (not name or not text or len(text) > 8_000 or
+                not re.fullmatch(r"[a-f0-9]{64}", fingerprint) or
+                not hmac.compare_digest(hashlib.sha256(text.encode("utf-8")).hexdigest(), fingerprint) or
+                chunk_id != fingerprint[:32] or language not in {"fr", "en", "mixed", "unknown"}):
+            return False
+        record = make_record(
+            "DOCUMENT", "document_chunk", f"{name} — extrait {int(getattr(chunk, 'index', 0)) + 1}",
+            text, source="orion://document/" + fingerprint,
+            tags=("document", "imported", language), importance=60,
+            now_epoch_ms=max(0, int(time.time() * 1000))
+        )
+        return self.repository.upsert(record)
+
     def save_conversation_turn(self, role: str, content: str, *, now_epoch_ms: int | None = None) -> bool:
         if role not in {"user", "assistant"}:
             return False
