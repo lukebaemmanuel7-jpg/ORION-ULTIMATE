@@ -81,3 +81,22 @@ The Kotlin/JVM compilation and JUnit/Gradle suites have not been executed in the
 current environment. Android/NDK builds and Infinix device validation have not
 been performed. Treat all of those as NOT RUN / NOT TESTED until actual results
 are recorded.
+
+## Deterministic fault-injection seam
+
+The JVM NIO store now exposes an internal test-only injection seam. The ordinary public constructor still uses a no-op injector; production callers cannot configure the internal hook through the public API. Tests in the core module can inject a controlled exception at these transaction boundaries:
+
+- AFTER_PREPARED_JOURNAL: after the PREPARED journal has been published, before live data changes;
+- AFTER_ORIGINAL_BACKUP: immediately after an existing destination has been moved into backup;
+- AFTER_PAYLOAD_PUBLISHED: immediately after a staged payload has been moved into the live data tree;
+- BEFORE_COMMITTED_MARKER: after all file publications, before the commit marker;
+- AFTER_COMMITTED_MARKER: after the commit marker exists.
+
+This seam tests the synchronous error/rollback path deterministically. It is not equivalent to killing the process, removing power, or simulating storage-controller failure: those require process-level integration tests and device/filesystem testing.
+
+Three regression tests currently exercise:
+1. injected failure after backup move restores the original bytes;
+2. injected failure after a new payload publication removes only the exact transaction payload;
+3. injected failure after COMMITTED preserves the published file because the durable marker defines the commit point.
+
+The seam is internal and deliberately narrow. Do not add callbacks that can mutate paths, journal bytes, or transaction entries; fault injection should only interrupt at named boundaries.
