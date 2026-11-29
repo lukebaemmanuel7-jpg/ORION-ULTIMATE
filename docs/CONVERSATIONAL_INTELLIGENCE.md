@@ -170,3 +170,10 @@ Aucune compilation Gradle, aucun test JUnit, aucune instrumentation Android, auc
 - Après confirmation, la suppression ciblée est appliquée au magasin local historique et aux enregistrements PERSONAL universels correspondants. Limite résiduelle : le bouton de suppression globale de l'écran Mémoire purge encore uniquement le magasin historique; l'effacement global du domaine PERSONAL universel reste à finaliser dans l'intégration des dépôts (point 14).
 - Les formulations ordinaires comme « oublie de me prévenir » ne sont pas classées comme une suppression mémoire.
 - Tests de confirmation à usage unique et expiration ajoutés; tous ADDED / NOT RUN.
+
+
+## Clôture des lacunes antérieures au point 8 — 29/11/2026
+
+Le bouton de suppression globale du panneau Mémoire passe maintenant par `OrionCore.clearAllPersonalMemoryAfterConfirmation()`, qui supprime le domaine PERSONAL du dépôt universel en plus du magasin historique. Le dépôt universel expose une suppression de domaine explicite; les autres partitions sont conservées. Les implémentations Android chiffrée, portable fichier et mémoire de test sont couvertes par des tests source d'isolation. Tous ADDED / NOT RUN.
+
+La suppression ciblée reste protégée par confirmation à usage unique. La suppression globale depuis l'écran Mémoire reste protégée par le dialogue existant. Les limites de l'analyse heuristique et l'absence d'exécuteur d'actions externes restent intentionnelles.
