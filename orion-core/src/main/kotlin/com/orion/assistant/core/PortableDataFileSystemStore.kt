@@ -169,7 +169,7 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
                 writeCommittedMarker(sessionDirectory)
                 finished = true
                 // Cleanup failure must not undo committed user data.
-                runCatching { deleteTree(sessionDirectory) }
+                runCatching { cleanupCommittedSession(sessionDirectory) }
                 runCatching { rootLease.close() }
                 publish.size
             } catch (failure: Exception) {
@@ -241,10 +241,19 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
                         "Unsafe rollback failure marker."
                     }
                 }
+                if (Files.exists(committedPath, LinkOption.NOFOLLOW_LINKS)) {
+                    // COMMITTED is created only after every destination is published.
+                    // It is deliberately checked before the journal because cleanup
+                    // removes the journal before removing this marker.
+                    require(!Files.isSymbolicLink(committedPath) &&
+                        Files.isRegularFile(committedPath, LinkOption.NOFOLLOW_LINKS) &&
+                        Files.size(committedPath) == 0L) { "Invalid commit marker." }
+                    cleanupCommittedSession(session)
+                    return@forEach
+                }
                 if (!Files.exists(journalPath, LinkOption.NOFOLLOW_LINKS)) {
-                    require(!Files.exists(committedPath, LinkOption.NOFOLLOW_LINKS) &&
-                        !Files.exists(failedPath, LinkOption.NOFOLLOW_LINKS)) {
-                        "Transaction marker exists without a transaction journal."
+                    require(!Files.exists(failedPath, LinkOption.NOFOLLOW_LINKS)) {
+                        "Rollback failure marker exists without a transaction journal."
                     }
                     deleteTree(session)
                     return@forEach
@@ -258,17 +267,27 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
                 }
                 val journal = PortableDataTransactionJournalCodec.decode(Files.readAllBytes(journalPath))
                     ?: error("Invalid transaction journal; refusing unsafe recovery.")
-                if (Files.exists(committedPath, LinkOption.NOFOLLOW_LINKS)) {
-                    require(!Files.isSymbolicLink(committedPath) &&
-                        Files.isRegularFile(committedPath, LinkOption.NOFOLLOW_LINKS) &&
-                        Files.size(committedPath) == 0L) { "Invalid commit marker." }
-                    deleteTree(session)
-                    return@forEach
-                }
                 rollbackPreparedSession(session, journal)
                 deleteTree(session)
             }
         }
+    }
+
+    /**
+     * Remove a committed session in an order that leaves COMMITTED present until
+     * every rollback-capable artifact is gone. If cleanup is interrupted, startup
+     * can still distinguish a completed publication from a PREPARED transaction.
+     */
+    private fun cleanupCommittedSession(session: Path) {
+        deleteTree(session.resolve("payload"))
+        deleteTree(session.resolve("backup"))
+        Files.deleteIfExists(session.resolve("transaction.journal.tmp"))
+        Files.deleteIfExists(session.resolve("transaction.journal"))
+        Files.deleteIfExists(session.resolve("rollback.failed"))
+        forceDirectory(session)
+        Files.deleteIfExists(session.resolve("COMMITTED"))
+        forceDirectory(session)
+        Files.deleteIfExists(session)
     }
 
     private fun rollbackPreparedSession(
