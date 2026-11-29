@@ -1,5 +1,6 @@
 import sys
 import unittest
+import tempfile
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from orion_skills import (
@@ -127,6 +128,21 @@ class SkillExecutionTests(unittest.TestCase):
         result = collector.accept("com.example.reader")
         self.assertEqual("ready", result.status)
         self.assertEqual("com.example.reader", result.arguments["package_name"])
+
+
+    def test_termux_runtime_collects_arguments_before_dispatch(self):
+        from orion_skills_runtime import OrionTermuxSkillsRuntime
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxSkillsRuntime(
+                root,
+                {SkillCapability.MEMORY_SEARCH: lambda args: args["query"]},
+                lambda _: True,
+            )
+            first = runtime.request("memory.search")
+            self.assertEqual("need_input", first.status)
+            completed = runtime.continue_arguments("projet ORION")
+            self.assertEqual("completed", completed.status)
+            self.assertEqual("projet ORION", completed.message)
 
 
 if __name__ == "__main__":
