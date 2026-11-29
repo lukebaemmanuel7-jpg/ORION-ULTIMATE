@@ -166,8 +166,11 @@ object PortableDataZipBundleArchive {
         }
         return try {
             ZipFile(archive.toFile()).use { zip ->
-                val all = zip.entries().asSequence().toList()
-                if (all.size > PortableDataArchivePolicy.MAX_PAYLOAD_ENTRIES + 2) {
+                // Bound enumeration itself; checking size only after toList() would
+                // let an archive with millions of empty entries exhaust heap first.
+                val maximumArchiveEntries = PortableDataArchivePolicy.MAX_PAYLOAD_ENTRIES + 2
+                val all = zip.entries().asSequence().take(maximumArchiveEntries + 1).toList()
+                if (all.size > maximumArchiveEntries) {
                     return PortableDataImportResult.Rejected(
                         PortableDataImportResult.Reason.ARCHIVE_POLICY_REJECTED
                     )
