@@ -80,6 +80,31 @@ class ModelManifestCodecTest {
         manifest.writeText(manifest.readText().replace("tasks=GENERAL_CHAT", "tasks=GENERAL_CHAT,"))
         assertNull(ModelManifestCodec.decode(model))
     }
+    @Test fun userDeclarationWritesOnlyExplicitTasksAndKeepsUnknownClaims() {
+        val (model, manifest) = fixture()
+        manifest.delete()
+        val entry = ModelManifestCodec.writeLocalDeclaration(
+            model, "Declared local model", 4096,
+            setOf(ModelTask.GENERAL_CHAT, ModelTask.CODING), "arm64-v8a"
+        )
+        assertNotNull(entry)
+        assertEquals(setOf(ModelTask.GENERAL_CHAT, ModelTask.CODING), entry?.tasks)
+        assertEquals("unknown", entry?.family)
+        assertEquals("unknown", entry?.quantization)
+        assertEquals("unknown", entry?.licenseId)
+        assertEquals("local://orion-import", entry?.sourceUri)
+        assertEquals(FileSha256.of(model), entry?.sha256)
+    }
+
+    @Test fun emptyUserDeclarationIsRejected() {
+        val (model, manifest) = fixture()
+        manifest.delete()
+        assertNull(ModelManifestCodec.writeLocalDeclaration(
+            model, "No capability", 1024, emptySet(), "arm64-v8a"
+        ))
+        assertFalse(manifest.exists())
+    }
+
     @Test fun oversizedManifestIsRejected() {
         val (model, manifest) = fixture()
         manifest.writeText("x".repeat((ModelManifestCodec.MAX_MANIFEST_BYTES + 1).toInt()))
