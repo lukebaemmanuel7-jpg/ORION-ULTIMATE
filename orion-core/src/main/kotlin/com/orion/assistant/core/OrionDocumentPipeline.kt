@@ -196,6 +196,34 @@ class OrionDocumentProcessor(
     }
 }
 
+
+fun interface OrionDocumentKnowledgeSink {
+    fun rememberChunk(fileName: String, language: OrionDocumentLanguage, chunk: OrionDocumentChunk,
+                      explicitlySelected: Boolean): Boolean
+}
+
+/** Persists only individually selected chunks; a whole-document auto-save is never implied. */
+class OrionDocumentKnowledgeCoordinator(
+    private val sink: OrionDocumentKnowledgeSink,
+    private val maxChunks: Int = 100
+) {
+    init { require(maxChunks in 1..500) }
+
+    fun acquire(document: OrionDocumentExtraction, selectedChunkIds: Set<String>): Int {
+        if (document.status != DocumentExtractionStatus.EXTRACTED) return 0
+        val selected = selectedChunkIds.take(maxChunks).toSet()
+        var saved = 0
+        document.chunks.take(maxChunks).forEach { chunk ->
+            if (chunk.id in selected) {
+                if (runCatching { sink.rememberChunk(document.fileName, document.language, chunk, true) }.getOrDefault(false)) {
+                    saved++
+                }
+            }
+        }
+        return saved
+    }
+}
+
 enum class TranslationLanguage(val code: String) { FRENCH("fr"), ENGLISH("en") }
 enum class TranslationQuality { PROVIDER_TRANSLATION, DICTIONARY_PARTIAL, UNSUPPORTED, REJECTED }
 
@@ -289,7 +317,7 @@ object OfflineBilingualDictionary {
                 val replacement = dictionary[key]
                 if (replacement != null) {
                     translated++
-                    if (token.first().isUpperCase()) replacement.replaceFirstChar { it.uppercase(Locale.ROOT) } else replacement
+                    if (token.first().isUpperCase()) replacement.replaceFirstChar { it.uppercase() } else replacement
                 } else token
             } else token
         }.joinToString("")
