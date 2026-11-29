@@ -117,6 +117,18 @@ class PortableDataBackupSchedulePlannerTest {
             PortableDataBackupSchedulePlanner.decide(schedule(), futureState, now, environment).status)
     }
 
+    @Test fun inconsistentPersistedRunStateIsRejected() {
+        val failuresWithoutAttempt = PortableDataBackupRunState(consecutiveFailures = 2)
+        assertEquals(PortableDataBackupScheduleStatus.INVALID_STATE,
+            PortableDataBackupSchedulePlanner.decide(schedule(), failuresWithoutAttempt, now, environment).status)
+        val snapshotWithoutSuccess = PortableDataBackupRunState(
+            lastAttemptEpochMillis = now - 10_000,
+            lastSnapshotId = "0123456789abcdef0123456789abcdef"
+        )
+        assertEquals(PortableDataBackupScheduleStatus.INVALID_STATE,
+            PortableDataBackupSchedulePlanner.decide(schedule(), snapshotWithoutSuccess, now, environment).status)
+    }
+
     @Test fun retentionLimitsMatchSupportedPlannerCapacity() {
         val invalid = schedule().copy(retentionMaxSnapshots = 257, retentionKeepLatest = 5)
         assertEquals(PortableDataBackupScheduleStatus.INVALID_SCHEDULE,
