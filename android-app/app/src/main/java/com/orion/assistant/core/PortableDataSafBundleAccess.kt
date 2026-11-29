@@ -254,9 +254,16 @@ class PortableDataSafBundleAccess(private val context: Context) {
         val buffer = ByteArray(64 * 1024)
         var total = 0L
         while (true) {
-            val read = read(buffer)
+            var read = read(buffer)
             if (read < 0) break
-            if (read == 0) continue
+            if (read == 0) {
+                // SAF providers are external stream implementations. Force progress
+                // rather than allowing a broken provider to spin the import worker.
+                val single = read()
+                if (single < 0) break
+                buffer[0] = single.toByte()
+                read = 1
+            }
             require(total <= maximumBytes - read.toLong()) {
                 "L'archive dépasse le quota de transfert."
             }
