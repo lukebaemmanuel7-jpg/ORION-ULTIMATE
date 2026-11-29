@@ -118,4 +118,17 @@ class OrionSkillSettingsStoreTest {
         }
     }
 
+
+    @Test fun importsPythonPbkdf2HmacBundleVector() {
+        val (store, root) = store()
+        try {
+            val bundle = """{"format":"orion-skill-config","kdf":"PBKDF2-HMAC-SHA256","payload":"eyJncmFudHMiOnsibWVtb3J5LnNlYXJjaCI6dHJ1ZX0sInNraWxscyI6eyJtZW1vcnkuc2VhcmNoIjp7ImVuYWJsZWQiOnRydWUsInRyaWdnZXJzIjpbInJldHJvdXZlIG1lcyBub3RlcyJdfX0sInZlcnNpb24iOjF9","rounds":310000,"salt":"AAECAwQFBgcICQoLDA0ODw==","signature":"St3hVsAPcFTTFLwTuIyqHhz18K6rY1XYvoRVGM12Nco=","version":1}"""
+            store.importSigned(bundle, "phrase secrète suffisamment longue".toCharArray())
+            assertTrue(store.isGranted("memory.search"))
+            assertEquals(setOf("retrouve mes notes"), store.buildRegistry().get("memory.search")!!.triggers)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
 }
