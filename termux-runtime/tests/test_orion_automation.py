@@ -105,5 +105,25 @@ class TermuxAutomationTests(unittest.TestCase):
             TermuxAutomationStore(data)
 
 
+    def test_run_history_persists_and_exports_without_sensitive_arguments(self):
+        rule = self.store.create("device.status", 15, now_ms=1000)
+        self.store.run_due(
+            builtin_skills(),
+            lambda skill, args: "device status ok",
+            lambda capability: True,
+            now_ms=901000,
+        )
+        reopened = TermuxAutomationStore(Path(self.temp.name) / "data")
+        events = reopened.history()
+        self.assertEqual(1, len(events))
+        self.assertEqual(rule.rule_id, events[0].rule_id)
+        self.assertEqual("completed", events[0].status)
+        exported = reopened.export_history_jsonl()
+        self.assertIn('"skill_id": "device.status"', exported)
+        self.assertNotIn("private", exported)
+        with self.assertRaises(ValueError):
+            reopened.history(501)
+
+
 if __name__ == "__main__":
     unittest.main()
