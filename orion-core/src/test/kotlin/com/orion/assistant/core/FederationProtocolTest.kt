@@ -1,0 +1,97 @@
+package com.orion.assistant.core
+
+import java.security.MessageDigest
+import java.time.Instant
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class FederationProtocolTest {
+    private fun device(id: String): OrionFederatedDevice {
+        val key = ("public-key-" + id).toByteArray()
+        val hash = MessageDigest.getInstance("SHA-256").digest(key).joinToString("") { "%02x".format(it) }
+        return OrionFederatedDevice(id, id, hash, key)
+    }
+    private class Trust : OrionPeerTrustStore {
+        val peers = mutableMapOf<String, String>()
+        override fun isTrusted(deviceId: String, keyId: String) =
+            peers[deviceId]?.let { keyId.isEmpty() || it == keyId } == true
+        override fun pin(device: OrionFederatedDevice): Boolean {
+            if (device.deviceId in peers) return false
+            peers[device.deviceId] = device.signingKeyId
+            return true
+        }
+        override fun revoke(deviceId: String, explicitlyApproved: Boolean): Boolean =
+            explicitlyApproved && peers.remove(deviceId) != null
+    }
+
+    @Test fun pairingRequiresValidProofAndExplicitApproval() {
+        val a = device("device-A-0001")
+        val b = device("device-B-0001")
+        val now = Instant.parse("2026-11-29T12:00:00Z")
+        val invite = OrionPairingInvitation.create(a, now)
+        val challenge = OrionPairingChallenge(invite.invitationId, b, ByteArray(32) { 7 }, byteArrayOf(1, 2, 3) + ByteArray(61))
+        val trust = Trust()
+        val verifier = OrionSignatureVerifier { _, _, signature -> signature.size == 64 }
+        assertEquals(OrionPairingStatus.APPROVAL_REQUIRED,
+            OrionPairingProtocol.verify(invite, challenge, now, verifier, trust, false).status)
+        assertEquals(OrionPairingStatus.PAIRED,
+            OrionPairingProtocol.verify(invite, challenge, now, verifier, trust, true).status)
+        assertTrue(trust.isTrusted(b.deviceId, b.signingKeyId))
+    }
+
+    @Test fun invalidProofAndExpiredInvitationAreRejected() {
+        val a = device("device-A-0001")
+        val b = device("device-B-0001")
+        val now = Instant.parse("2026-11-29T12:00:00Z")
+        val invite = OrionPairingInvitation.create(a, now)
+        val challenge = OrionPairingChallenge(invite.invitationId, b, ByteArray(32), ByteArray(64))
+        val trust = Trust()
+        assertEquals(OrionPairingStatus.REJECTED,
+            OrionPairingProtocol.verify(invite, challenge, now, OrionSignatureVerifier { _, _, _ -> false }, trust, true).status)
+        assertEquals(OrionPairingStatus.EXPIRED,
+            OrionPairingProtocol.verify(invite, challenge, now.plusSeconds(301), OrionSignatureVerifier { _, _, _ -> true }, trust, true).status)
+    }
+
+    @Test fun replayGuardRejectsDuplicatesAndLargeGaps() {
+        val guard = OrionReplayGuard()
+        assertTrue(guard.accept("0123456789abcdef", 0))
+        assertFalse(guard.accept("0123456789abcdef", 0))
+        assertFalse(guard.accept("0123456789abcdef", 100))
+        assertTrue(guard.accept("0123456789abcdef", 2))
+        assertFalse(guard.accept("0123456789abcdef", 1))
+    }
+
+    @Test fun vectorClockDistinguishesCausalityAndConcurrency() {
+        val a = OrionVectorClock(mapOf("device-A-0001" to 2))
+        val b = OrionVectorClock(mapOf("device-A-0001" to 3))
+        val c = OrionVectorClock(mapOf("device-B-0001" to 1))
+        assertEquals(CausalOrder.BEFORE, a.compare(b))
+        assertEquals(CausalOrder.CONCURRENT, a.compare(c))
+        assertEquals(3L, a.merge(b).counters["device-A-0001"])
+    }
+
+    @Test fun conflictResolverNeverSilentlyChoosesConcurrentContent() {
+        val hashA = "a".repeat(64)
+        val hashB = "b".repeat(64)
+        val a = OrionSyncRecordVersion("memory-1", hashA, OrionVectorClock(mapOf("device-A-0001" to 1)))
+        val b = OrionSyncRecordVersion("memory-1", hashB, OrionVectorClock(mapOf("device-B-0001" to 1)))
+        assertEquals(OrionConflictDecision.MERGE_REQUIRED, OrionSyncConflictResolver.decide(a, b))
+        assertEquals(OrionConflictDecision.ACCEPT_REMOTE,
+            OrionSyncConflictResolver.decide(a, b.copy(clock = OrionVectorClock(mapOf("device-A-0001" to 2)))))
+    }
+
+    @Test fun transportMustBeAuthenticatedEncryptedAndCorrectPeer() {
+        val channel = object : OrionSecurePeerChannel {
+            override val peerDeviceId = "device-B-0001"
+            override val isAuthenticated = true
+            override val isEncrypted = true
+            override fun send(frame: ByteArray) {}
+            override fun receive(maxBytes: Int): ByteArray? = null
+            override fun close() {}
+        }
+        assertTrue(OrionFederationChannelPolicy.mayExchange(channel, "device-B-0001"))
+        assertFalse(OrionFederationChannelPolicy.mayExchange(channel, "device-C-0001"))
+    }
+}
