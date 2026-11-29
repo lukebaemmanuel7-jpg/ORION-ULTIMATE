@@ -42,5 +42,42 @@ class OrionMemoryServiceTests(unittest.TestCase):
         self.assertEqual(["PERSONAL"], [record.domain for record in private])
 
 
+
+    def test_web_knowledge_requires_selection_or_explicit_auto_save_and_keeps_provenance(self):
+        import hashlib
+        from types import SimpleNamespace
+
+        title = "5G mobile networks"
+        snippet = "Deployment of mobile 5G networks and coverage."
+        fingerprint = hashlib.sha256((title.casefold() + "\\n" + snippet.casefold()).encode("utf-8")).hexdigest()
+        result = SimpleNamespace(
+            canonical_url="https://example.org/5g?utm_source=tracker",
+            title=title, snippet=snippet, provider_id="duckduckgo-html",
+            relevance=0.9, fingerprint=fingerprint, collected_at=100.0, published_at=None,
+        )
+        disabled = OrionMemoryService(self.root)
+        self.assertFalse(disabled.remember_web_research(result, explicitly_selected=False))
+        self.assertTrue(disabled.remember_web_research(result, explicitly_selected=True))
+        record = disabled.repository.search(domains=("KNOWLEDGE",), limit=5)[0]
+        self.assertEqual("https://example.org/5g", record.source)
+        self.assertIn("Fournisseur : duckduckgo-html", record.content)
+        self.assertIn(fingerprint, record.content)
+
+    def test_auto_save_is_off_by_default_and_requires_relevance(self):
+        import hashlib
+        from types import SimpleNamespace
+
+        title, snippet = "Research", "A relevant research snippet."
+        fingerprint = hashlib.sha256((title.casefold() + "\\n" + snippet.casefold()).encode("utf-8")).hexdigest()
+        result = SimpleNamespace(
+            canonical_url="https://example.org/research", title=title, snippet=snippet,
+            provider_id="test", relevance=0.9, fingerprint=fingerprint,
+            collected_at=10.0, published_at=None,
+        )
+        opted_in = OrionMemoryService(self.root, knowledge_auto_save_enabled=True)
+        self.assertTrue(opted_in.remember_web_research(result, explicitly_selected=False))
+        low = SimpleNamespace(**{**result.__dict__, "relevance": 0.1})
+        self.assertFalse(opted_in.remember_web_research(low, explicitly_selected=False))
+
 if __name__ == "__main__":
     unittest.main()
