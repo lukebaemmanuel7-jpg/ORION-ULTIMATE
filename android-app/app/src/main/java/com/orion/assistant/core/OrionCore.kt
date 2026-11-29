@@ -1,6 +1,7 @@
 package com.orion.assistant.core
 
 import android.content.Context
+import java.io.File
 import java.text.Normalizer
 import java.util.Locale
 import java.util.concurrent.locks.ReentrantLock
@@ -25,6 +26,7 @@ class OrionCore private constructor(context: Context) {
     private val llama = LlamaCppBridge.shared
     // Un remplacement de modèle doit libérer le contexte llama.cpp avant l'échange du fichier.
     val models = GgufModelStore(appContext) { llama.unload() }
+    val modelLibrary = LocalModelLibrary(appContext)
     val documents = DocumentStore(appContext)
     private val capabilityProvider = AndroidCapabilityProfileProvider(appContext)
     private val responseLock = ReentrantLock()
@@ -37,6 +39,13 @@ class OrionCore private constructor(context: Context) {
     fun scanInstalledModels(): LocalModelInventory.ScanResult {
         val profile = capabilityProvider.collect()
         return models.scanInstalledModels(profile.cpuArchitecture)
+    }
+
+    /** Active un modèle de la bibliothèque par son identifiant dérivé du SHA-256. */
+    fun activateLibraryModel(modelId: String): File {
+        val file = modelLibrary.findById(modelId)
+            ?: throw IllegalArgumentException("Modèle absent de la bibliothèque locale.")
+        return models.activateLibraryModel(file)
     }
 
     fun isNativeRuntimeAvailable(): Boolean = LlamaCppBridge.available
