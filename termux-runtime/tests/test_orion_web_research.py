@@ -1,0 +1,63 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from orion_web_research import (
+    SearchHit, WebResearchService, canonicalize_url, may_save_knowledge, plan_query,
+)
+
+
+class WebResearchTests(unittest.TestCase):
+    def test_query_planner_bounds_and_extracts_query(self):
+        self.assertEqual("la 5G en Afrique", plan_query("Recherche sur le web : la 5G en Afrique"))
+        self.assertIsNone(plan_query("Cherche sur internet"))
+        self.assertIsNone(plan_query("x" * 500))
+
+    def test_url_policy_rejects_unsafe_targets(self):
+        self.assertIsNotNone(canonicalize_url("https://example.org/page?utm_source=x"))
+        for url in ("http://example.org", "file:///etc/passwd",
+                    "https://user:pass@example.org", "https://127.0.0.1/admin",
+                    "https://localhost/admin", "https://example.org:8443/"):
+            self.assertIsNone(canonicalize_url(url))
+        self.assertIsNone(canonicalize_url("https://example.org/", ["8.8.8.8", "127.0.0.1"]))
+
+    def test_canonicalization_removes_trackers_and_fragment(self):
+        self.assertEqual(
+            "https://example.org/path?id=2",
+            canonicalize_url("https://Example.org/path?utm_campaign=a&id=2#section"),
+        )
+
+    def test_results_are_ranked_deduplicated_bounded_and_cached(self):
+        now = [100.0]
+
+        class Provider:
+            provider_id = "test"
+
+            def search(self, query, limit):
+                return [
+                    SearchHit("https://example.org/5g?utm_source=x", "5G mobile networks",
+                              "5G network deployment and mobile connectivity.", "test"),
+                    SearchHit("https://example.org/5g", "5G mobile networks",
+                              "5G network deployment and mobile connectivity.", "test"),
+                    SearchHit("https://example.net/food", "Cooking", "Vegetable recipe.", "test"),
+                ]
+
+        service = WebResearchService(Provider(), clock=lambda: now[0])
+        first = service.search("5G mobile network")
+        self.assertEqual(2, len(first.results))
+        self.assertGreaterEqual(first.results[0].relevance, first.results[-1].relevance)
+        self.assertFalse(first.from_cache)
+        self.assertTrue(service.search("5G mobile network").from_cache)
+        now[0] += 400
+        self.assertFalse(service.search("5G mobile network").from_cache)
+
+    def test_save_requires_opt_in_or_selection_and_relevance(self):
+        self.assertFalse(may_save_knowledge(0.9, False, False))
+        self.assertTrue(may_save_knowledge(0.9, True, False))
+        self.assertTrue(may_save_knowledge(0.9, False, True))
+        self.assertFalse(may_save_knowledge(0.1, True, True))
+
+
+if __name__ == "__main__":
+    unittest.main()
