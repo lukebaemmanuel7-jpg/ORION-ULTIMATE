@@ -97,6 +97,7 @@ class ConversationIntelligenceTest {
         assertEquals(ConversationRisk.DESTRUCTIVE, targeted.risk)
         assertEquals(ConversationRisk.DESTRUCTIVE, all.risk)
         assertEquals(ClarificationDecision.REQUIRE_CONFIRMATION, ConversationClarificationPolicy.decide(targeted))
+        assertEquals(ConversationIntent.GENERAL, ConversationUnderstanding.analyze("Oublie de me prévenir demain").intent)
     }
 
     @Test fun memoryAndWebIntentsAreNotConfused() {
