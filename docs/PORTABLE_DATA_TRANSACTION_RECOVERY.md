@@ -556,3 +556,17 @@ Le registre est local au système de fichiers JVM et n'est pas encore relié
 automatiquement aux planners de rétention/GC. La suppression effective des
 snapshots reste absente et non automatique. Android Keystore, SAF, tests
 Gradle/JUnit et validation Infinix : **NOT RUN / NOT TESTED**.
+
+
+### Raccordement des épingles au planificateur de rétention
+- `PortableDataSnapshotPinStore.planRetention` lit le registre des épingles et
+  l'historique des manifestes sous un seul verrou racine, puis injecte le statut
+  pinned dans `PortableDataVersionRetentionPlanner`.
+- Refuse un manifeste temporaire/malformé, une chaîne parentale incohérente ou
+  une épingle orpheline; aucun plan ne doit ignorer silencieusement une épingle.
+- Deux tests supplémentaires ajoutés : une ancienne version épinglée reste
+  conservée même si elle n'est pas récente, et une épingle vers un manifeste
+  absent bloque le plan. **ADDED / NOT RUN**.
+- Le résultat reste une proposition non destructive. Aucun manifeste ni objet
+  n'est supprimé; une future purge devra revalider les références et obtenir
+  une autorisation distincte.
