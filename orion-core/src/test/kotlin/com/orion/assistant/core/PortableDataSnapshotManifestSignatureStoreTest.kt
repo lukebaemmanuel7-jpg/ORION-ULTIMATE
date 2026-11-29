@@ -60,6 +60,14 @@ class PortableDataSnapshotManifestSignatureStoreTest {
         assertFalse(store.verifySnapshot(snapshotId))
     }
 
+    @Test fun signedManifestAloneDoesNotProveHistoryCompleteness() = withRoot { root ->
+        val snapshotId = createSnapshot(root)
+        val pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
+        val store = PortableDataSnapshotManifestSignatureStore(root, pair.public)
+        assertTrue(store.signSnapshot(snapshotId, pair.private, pair.public))
+        assertFalse(store.verifyHistory(listOf(snapshotId), 1L))
+    }
+
     @Test fun existingSignatureCannotBeSilentlyReplaced() = withRoot { root ->
         val snapshotId = createSnapshot(root)
         val first = KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
