@@ -424,7 +424,6 @@ class PortableDataFileSystemStoreTest {
         assertTrue(!Files.exists(session))
     }
 
-}
 
     @Test fun rollbackDeletesStagingSymlinkWithoutFollowingItsTarget() {
         val root = root()
@@ -451,3 +450,4 @@ class PortableDataFileSystemStoreTest {
         assertEquals(listOf(42), Files.readAllBytes(sentinel).toList())
         assertTrue(!Files.exists(link, java.nio.file.LinkOption.NOFOLLOW_LINKS))
     }
+}
