@@ -79,15 +79,19 @@ Tout module, modèle, framework ou outil doit être audité pour sa compatibilit
 
 ## 12. État d'implémentation — première tranche adaptative
 
-La branche contient maintenant un module Kotlin/JVM partagé `orion-core` :
-- `RuntimeCapabilityProfile` : contrat de capacités commun ;
-- `AdaptiveResourcePolicy` : modes et garde-fous de chargement ;
-- `AdaptiveModelBroker` : sélection d'un candidat compatible avec le profil et le budget ;
-- `CapabilityProfileProvider` : contrat d'adaptateur de plateforme ;
-- `DesktopCapabilityProfiler` : détection JVM en lecture seule pour Windows/Linux (CPU logique, RAM quand l'OS/JVM l'expose, stockage et connectivité).
+La branche contient un noyau Kotlin/JVM partagé `orion-core`, consommé par l'application Android et le module `desktop-runtime-jvm` :
+- `RuntimeCapabilityProfile` : contrat commun de capacités ;
+- `AdaptiveResourcePolicy` : modes et garde-fous mémoire ;
+- `AdaptiveModelBroker` : évaluation des modèles candidats selon plateforme et ressources ;
+- `NodeFederationPlanner` : préfère le traitement local et ne propose un nœud distant que s'il est joignable et appairé; toute proposition distante exige une approbation. Le planificateur ne connecte et ne transfère rien ;
+- `CapabilityProfileProvider` : contrat d'adaptateur de plateforme.
 
-L'application Android dépend de ce module partagé. Son adaptateur `AndroidCapabilityProfiler` relève les informations Android, dont RAM, stockage, batterie, économie d'énergie, état thermique et renderer GPU via EGL lorsqu'il est disponible. La mémoire VRAM et le NPU restent inconnus si l'appareil ne les expose pas. Le chargement GGUF Android passe par le Broker avant d'appeler llama.cpp.
+L'adaptateur Android relève RAM, stockage, batterie, charge, économie d'énergie, état thermique, réseau et renderer GPU via EGL lorsque disponible. Le chargement du GGUF actif passe par le Broker. À ce stade, le Broker évalue le modèle actif unique : le catalogue multi-modèles et le basculement entre plusieurs GGUF restent à construire. llama.cpp est encore CPU-only.
 
-**Limites à ne pas masquer :** le profilage Windows/Linux via JVM est une première base, pas une intégration complète de l'application de bureau. Les API GPU/VRAM, NPU, batterie et température spécifiques aux fabricants ne sont pas encore implémentées. Le runtime GGUF Android de cette branche reste CPU-only. Les profils et estimations mémoire sont des garde-fous initiaux à calibrer par des tests sur appareils réels.
+Le module `desktop-runtime-jvm` fournit un profilage en lecture seule Windows/Linux via la JVM : OS, architecture, cœurs logiques, RAM quand l'OS/JVM l'expose, stockage et interfaces réseau. GPU/VRAM, NPU, batterie et température restent inconnus avec cet adaptateur générique.
 
-Les tests unitaires du module partagé sont écrits mais doivent encore être exécutés dans un environnement Gradle/JDK 17. La compilation Android, les essais Infinix, Windows et Linux restent NOT TESTED jusqu'à leur exécution effective.
+Le package Python `desktop-runtime/orion_platform` reste une base de compatibilité Windows/Linux/Termux avec profilage et planification locale/distante; il n'effectue aucun transfert réseau. Les règles Kotlin et Python doivent conserver une parité de comportement vérifiée par des tests.
+
+**Limites à ne pas masquer :** ces modules constituent des fondations techniques, pas des applications Windows/Linux complètes. Les API GPU/NPU spécifiques, les installateurs, services de bureau, appairage sécurisé, transport chiffré et synchronisation réelle ne sont pas encore livrés. Les estimations de mémoire doivent être calibrées sur les appareils et runtimes réels.
+
+Les tests JUnit et Python sont présents mais non exécutés dans cette session. La compilation Android/NDK et les essais sur Infinix, Windows et Linux restent NOT TESTED jusqu'à leur exécution effective.
