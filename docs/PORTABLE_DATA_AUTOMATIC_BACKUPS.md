@@ -44,7 +44,8 @@ Nouvelle page « SAUVEGARDES » :
 - déclenchement manuel immédiat;
 - état de la dernière tentative, réussite, erreurs et identifiant du snapshot;
 - historique récent des manifestes;
-- vérification explicite de l'intégrité des cinq derniers snapshots.
+- vérification explicite de l'intégrité des cinq derniers snapshots;
+- aperçu de rétention calculé avec les pins persistants, sans suppression.
 
 L'historique affiché automatiquement ne re-hashe pas les objets toutes les dix secondes : il affiche les métadonnées des manifestes. Le contrôle cryptographique complet des cinq derniers snapshots est déclenché seulement par l'action explicite de l'utilisateur.
 
@@ -53,7 +54,7 @@ L'historique affiché automatiquement ne re-hashe pas les objets toutes les dix 
 1. Le snapshot store Android utilisé ici travaille actuellement à partir de `context.filesDir/data/`, donc dans le stockage privé de l'application. Le dossier `data/` doit déjà exister; le worker ne fabrique pas un dossier vide pour simuler une sauvegarde. Le choix d'un emplacement portable/externe et SAF appartient au pipeline du point 4.
 2. Les manifestes de snapshots ne sont pas encore signés par une clé Android Keystore. La confiance de signature et l'ancre anti-retour arrière dépendent du point 5.
 3. Le moteur de snapshot effectue un scan complet des fichiers à chaque capture. Les objets identiques sont réutilisés par SHA-256, mais le planificateur incrémental n'est pas encore connecté comme pipeline explicite.
-4. La politique de rétention est enregistrée dans les paramètres, mais aucun effacement automatique n'est lancé. Le GC reste soumis aux exigences du point 2 et à la confiance cryptographique du point 5.
+4. La politique de rétention est enregistrée et son aperçu est affiché, mais aucun effacement automatique n'est lancé. Le GC reste soumis aux exigences du point 2 et à la confiance cryptographique du point 5.
 5. Aucun export ZIP, import de sauvegarde, synchronisation multi-appareil ou copie vers un emplacement choisi n'est encore déclenché par ce worker.
 6. Les garanties de reprise sont renforcées par la réconciliation des snapshots publiés, mais les scénarios d'arrêt brutal, de stockage saturé et de panne matérielle doivent encore être éprouvés sur Android.
 7. WorkManager n'est pas une horloge exacte : Doze, économie d'énergie et politiques du constructeur peuvent retarder l'exécution.
