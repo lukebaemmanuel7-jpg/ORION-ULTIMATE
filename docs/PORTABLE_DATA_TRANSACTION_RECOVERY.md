@@ -530,3 +530,29 @@ preconditions under the root lock and use the durable PREPARED/COMMITTED
 journal transaction. This staging component alone is not a restore operation.
 It is JVM NIO only; Android SAF, compilation, JUnit/Gradle and Infinix
 validation remain **NOT RUN / NOT TESTED**.
+
+
+## Persistance des épingles de snapshots — 29/11/2026
+
+`PortableDataSnapshotPinStore` ajoute un registre local durable des snapshots
+protégés par l'utilisateur ou par une future politique de rétention :
+
+- Format `ORION-SNAPSHOT-PINS` v1 canonique, trié, UTF-8 strict, maximum
+  10 000 identifiants et 256 Kio.
+- Lecture et mise à jour sous le verrou racine partagé.
+- Une épingle ne peut être ajoutée que si le manifeste du snapshot et tous ses
+  objets référencés passent une vérification réelle taille/SHA-256.
+- Écriture dans un temporaire du même répertoire, `force(true)`, puis
+  renommage atomique obligatoire; aucun repli non atomique.
+- Les registres malformés, chemins symboliques, fichiers inattendus et
+  identifiants invalides bloquent la lecture ou la mutation.
+- `pin` et `unpin` sont idempotents et `listPinned` retourne un ordre stable.
+
+Cinq tests ciblés ajoutés : persistance entre instances, idempotence,
+désépinglage, refus d'un snapshot corrompu, registre malformé et lien
+symbolique. **ADDED / NOT RUN**.
+
+Le registre est local au système de fichiers JVM et n'est pas encore relié
+automatiquement aux planners de rétention/GC. La suppression effective des
+snapshots reste absente et non automatique. Android Keystore, SAF, tests
+Gradle/JUnit et validation Infinix : **NOT RUN / NOT TESTED**.
