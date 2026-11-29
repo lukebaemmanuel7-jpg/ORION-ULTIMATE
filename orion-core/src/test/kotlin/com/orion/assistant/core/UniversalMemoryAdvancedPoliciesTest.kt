@@ -65,7 +65,7 @@ class UniversalMemoryAdvancedPoliciesTest {
         val root = Files.createTempDirectory("orion-memory-index")
         val store = PortableMemorySearchIndexStore(root)
         val a = record("a".repeat(32))
-        val b = record("b".repeat(32)).copy(subject = "Autre sujet", content = "Autre texte")
+        val b = record("b".repeat(32)).copy(subject = "Autre sujet")
         val first = store.rebuild(listOf(a, b))
         assertEquals(1L, first.generation)
         assertEquals(listOf(a.id, b.id).sorted(), store.candidateIds("ORION mémoire"))
