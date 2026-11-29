@@ -91,6 +91,10 @@ class WebResearchTest {
         assertFalse(WebResearchRoutingPolicy.shouldFallback(personal, "Je ne sais pas."))
         val action = ConversationUnderstanding.analyze("Envoie ce message")
         assertFalse(WebResearchRoutingPolicy.shouldFallback(action, "Je ne sais pas."))
+        val summary = ConversationUnderstanding.analyze("Résume ce texte")
+        assertFalse(WebResearchRoutingPolicy.shouldFallback(summary, "Je ne sais pas."))
+        val personalTopic = ConversationUnderstanding.analyze("Quelle est la dernière information sur moi ?")
+        assertFalse(WebResearchRoutingPolicy.shouldFallback(personalTopic, "Je ne sais pas."))
     }
 
 
