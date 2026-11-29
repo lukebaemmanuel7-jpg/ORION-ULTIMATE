@@ -44,7 +44,7 @@ object OrionPlanningEngine {
         if (ids.distinct().size != ids.size) errors += "Identifiants de tâches dupliqués."
         tasks.forEach { task ->
             if (!task.id.matches(Regex("[A-Za-z0-9_.-]{1,64}"))) errors += "Identifiant invalide : ${task.id.take(64)}."
-            if (task.title.isBlank() || task.title.length > 160 || task.title.any { it.code < 0x20 && it != '\\t' }) {
+            if (task.title.isBlank() || task.title.length > 160 || task.title.any { it.code < 0x20 && it != '\t' }) {
                 errors += "Titre invalide pour la tâche ${task.id.take(64)}."
             }
             if (task.estimateMinutes !in 1..MAX_ESTIMATE_MINUTES) errors += "Durée invalide pour ${task.id.take(64)}."
