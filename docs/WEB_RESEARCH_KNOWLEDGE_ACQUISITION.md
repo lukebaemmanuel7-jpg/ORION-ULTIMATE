@@ -98,3 +98,5 @@ Ajouter une chaîne de recherche hors ligne par défaut, avec fournisseur interc
 - Les politiques robots/conditions d'utilisation restent propres à chaque fournisseur et doivent être documentées avant tout extracteur de pages.
 - L'intégration au serveur historique Termux brain.py reste réservée au point 13; aucun service ni processus du téléphone n'a été modifié.
 - Aucun test/build n'a été exécuté dans cette extension. Gradle/JUnit/pytest/Android/NDK/Infinix : **NOT RUN / NOT TESTED**.
+
+- Le client Android agrège maintenant les résultats de DuckDuckGo HTML, DuckDuckGo Lite et Bing RSS au lieu de s'arrêter au premier fournisseur non vide; la déduplication commune conserve la provenance de chaque résultat et permet d'évaluer la diversité des fournisseurs. Coût possible : jusqu'à trois délais réseau successifs (environ 24 secondes au plafond actuel), sur dispatcher IO uniquement.
