@@ -81,9 +81,10 @@ class OrionLearningEngine(private val sink: OrionLearningSink) {
             !candidate.relevance.isFinite() || candidate.relevance !in 0.25..1.0 ||
             candidate.collectedAtEpochMillis <= 0L || candidate.collectedAtEpochMillis > nowEpochMillis ||
             candidate.publishedAtEpochMillis?.let { it < 0L || it > latestAllowedPublication } == true ||
-            evidence.resultCount !in 1..20 || evidence.distinctHosts !in 1..evidence.resultCount ||
+            evidence.resultCount !in 1..20 ||
             evidence.distinctProviders !in 1..evidence.resultCount ||
-            (evidence.level == ResearchEvidenceLevel.MULTIPLE_DOMAINS && evidence.distinctHosts < 2) ||
+            (evidence.level == ResearchEvidenceLevel.MULTIPLE_DOMAINS &&
+                evidence.distinctHosts !in 2..evidence.resultCount) ||
             (evidence.level == ResearchEvidenceLevel.SINGLE_DOMAIN && evidence.distinctHosts != 1) ||
             (evidence.level == ResearchEvidenceLevel.INSUFFICIENT && evidence.distinctHosts != 0)
         ) {
