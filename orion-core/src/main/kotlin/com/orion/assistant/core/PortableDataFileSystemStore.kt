@@ -24,6 +24,7 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
     private val stagingRoot: Path
     private val dataRoot: Path
     private val commitLock = Any()
+    private val rootLock: PortableDataRootLock
 
     init {
         Files.createDirectories(rootDirectory)
@@ -32,23 +33,31 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
         dataRoot = root.resolve("data")
         ensureSafeDirectory(root, stagingRoot)
         ensureSafeDirectory(root, dataRoot)
+        rootLock = PortableDataRootLock(root, stagingRoot)
     }
 
     override fun begin(bundleId: String): PortableDataStagingSession {
         require(bundleId.matches(Regex("[a-f0-9]{32}"))) { "Invalid bundle id." }
-        val sessionDirectory = stagingRoot.resolve("$bundleId-${UUID.randomUUID()}")
-        Files.createDirectory(sessionDirectory)
-        val payloadDirectory = sessionDirectory.resolve("payload")
-        val backupDirectory = sessionDirectory.resolve("backup")
-        Files.createDirectory(payloadDirectory)
-        Files.createDirectory(backupDirectory)
-        return Session(sessionDirectory, payloadDirectory, backupDirectory)
+        val lease = rootLock.acquire()
+        try {
+            val sessionDirectory = stagingRoot.resolve("$bundleId-${UUID.randomUUID()}")
+            Files.createDirectory(sessionDirectory)
+            val payloadDirectory = sessionDirectory.resolve("payload")
+            val backupDirectory = sessionDirectory.resolve("backup")
+            Files.createDirectory(payloadDirectory)
+            Files.createDirectory(backupDirectory)
+            return Session(sessionDirectory, payloadDirectory, backupDirectory, lease)
+        } catch (failure: Exception) {
+            lease.close()
+            throw failure
+        }
     }
 
     private inner class Session(
         private val sessionDirectory: Path,
         private val payloadDirectory: Path,
-        private val backupDirectory: Path
+        private val backupDirectory: Path,
+        private val rootLease: PortableDataRootLock.Lease
     ) : PortableDataStagingSession {
         private val staged = linkedMapOf<String, Path>()
         private var finished = false
@@ -147,6 +156,8 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
                     }
                 }
                 throw failure
+            } finally {
+                rootLease.close()
             }
         }
 
@@ -159,7 +170,11 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
                 return
             }
             finished = true
-            deleteTree(sessionDirectory)
+            try {
+                deleteTree(sessionDirectory)
+            } finally {
+                rootLease.close()
+            }
         }
     }
 
