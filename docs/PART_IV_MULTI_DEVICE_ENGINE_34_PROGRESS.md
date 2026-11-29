@@ -17,7 +17,7 @@ Fichier : `orion-core/src/main/kotlin/com/orion/assistant/core/OrionMultiDeviceE
 - Appairage reconnu uniquement si l'identité et l'empreinte exacte sont déjà approuvées dans `OrionPeerTrustStore`.
 - Rotation/changement de clé : le nouvel identifiant de clé redevient DISCOVERED; l'ancienne approbation n'est pas héritée.
 - Expiration de présence après 180 secondes par défaut, refus des observations hors ordre et conservation de l'état REVOKED.
-- Révocation exigeant un indicateur d'approbation explicite et la réussite du magasin de confiance.
+- Révocation exigeant un indicateur d'approbation explicite et la réussite du magasin de confiance; l'état REVOKED reste terminal face à la simple redécouverte. Le retour à PAIRED passe par `confirmPaired()`, après réappairage explicite et vérification de la clé épinglée.
 - Planification d'une délégation via `NodeFederationPlanner`; les profils de ressources distants doivent venir d'un adaptateur de télémétrie distinct. La décision distante reste REMOTE_PENDING_APPROVAL.
 - Plan de synchronisation filtré par pair épinglé, consentement par domaine, consentement séparé aux suppressions et résolution causale des conflits existante.
 - Lots déterministes : 64 éléments / 4 Mio par défaut, 1 Mio maximum par élément, 16 Mio maximum par plan et 4 096 éléments maximum.
@@ -30,7 +30,7 @@ Tests ajoutés : `OrionMultiDeviceEngineTest.kt` couvre découverte sans confian
 
 1. Un appareil découvert avec une nouvelle clé ne peut pas hériter de l'approbation de l'ancienne clé.
 2. Une observation plus ancienne ne peut pas écraser l'état et la date de dernière présence plus récents.
-3. L'état REVOKED reste terminal dans le registre local; une simple découverte ne le réactive pas.
+3. L'état REVOKED reste terminal dans le registre local; une simple découverte ne le réactive pas. Le réappairage doit repasser par une confirmation explicite.
 4. Une entrée de suppression/tombstone ne peut pas passer dans un lot sans double consentement (`includeDeletes` + `allowDeletes`).
 5. Les profils matériels distants ne sont jamais déduits des annonces de découverte; ils doivent être fournis séparément par un adaptateur.
 6. Aucun plan n'exécute du code distant, n'ouvre de socket ou ne transfère de contenu.
