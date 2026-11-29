@@ -197,8 +197,8 @@ class OrionCore private constructor(context: Context) {
         val model = models.activeFile() ?: return@withLock false
         val profile = capabilityProvider.collect()
         // Ne pas réévaluer la RAM après le chargement : le modèle occupe déjà cette mémoire.
-        // En revanche, une pression mémoire explicite ou une température critique impose l'arrêt.
-        if (profile.lowMemory || profile.thermalSeverity >= 4) {
+        // Une pression mémoire ou une température sévère/critique impose l'arrêt.
+        if (profile.lowMemory || profile.thermalSeverity >= 3) {
             if (llama.isLoaded()) llama.unload()
             return@withLock false
         }
@@ -227,8 +227,10 @@ class OrionCore private constructor(context: Context) {
                 runtimeBackend = "llama.cpp"
             )
         )
-        check(selection.entry?.id == entry.id) {
-            selection.assessment?.reason ?: selection.reason
+        if (selection.entry?.id != entry.id) {
+            // A model rejected by the broker is an ordinary unavailable state, not an app crash.
+            if (llama.isLoaded()) llama.unload()
+            return@withLock false
         }
         llama.ensureLoaded(models, safeContext)
     }
