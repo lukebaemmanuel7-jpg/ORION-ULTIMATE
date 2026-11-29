@@ -246,9 +246,9 @@ class OrionCore private constructor(context: Context) {
         val normalized = ConversationUnderstanding.normalize(clean)
         if (normalized == "confirmer la suppression") {
             val target = pendingMemoryDeletion.confirm(clean)
-            val deleted = if (target == null) 0 else {
+            val deleted = if (target == null) 0 else runCatching {
                 memory.forgetAfterExplicitConfirmation(target) + forgetUniversalPersonal(target)
-            }
+            }.getOrDefault(0)
             val answer = when {
                 target == null -> "Aucune suppression en attente n'a été confirmée; la demande a expiré ou n'existe plus."
                 deleted > 0 -> "$deleted souvenir(s) correspondant(s) supprimé(s) après confirmation."
@@ -486,10 +486,15 @@ class OrionCore private constructor(context: Context) {
     }
 
     private fun forgetUniversalPersonal(query: String): Int = runCatching {
+        val tokens = ConversationUnderstanding.normalize(query).split(" ").filter { it.length >= 3 }
+        if (tokens.isEmpty()) return@runCatching 0
         val matches = universalMemoryCoordinator.search(
             MemorySearchRequest(query = query, domains = setOf(MemoryDomain.PERSONAL), limit = 20)
         )
-        matches.count { record -> runCatching { universalMemoryRepository.delete(record.id) }.getOrDefault(false) }
+        matches.filter { record ->
+            val searchable = ConversationUnderstanding.normalize(record.subject + " " + record.content)
+            tokens.all { token -> searchable.contains(token) }
+        }.count { record -> runCatching { universalMemoryRepository.delete(record.id) }.getOrDefault(false) }
     }.getOrDefault(0)
 
     private fun isMemoryCommand(text: String): Boolean {
