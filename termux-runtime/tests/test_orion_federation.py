@@ -1,11 +1,12 @@
 import hashlib
 import unittest
-from datetime import datetime
+import tempfile
+from pathlib import Path
 
 from orion_federation import (
     FederatedDevice, PairingInvitation, PairingChallenge, PairingStatus,
     PeerTrustStore, verify_pairing, ReplayGuard, VectorClock, CausalOrder,
-    SyncRecordVersion, ConflictDecision, resolve_conflict, sync_permitted,
+    SyncRecordVersion, ConflictDecision, resolve_conflict, sync_permitted, JsonPeerTrustStore,
 )
 
 
@@ -80,6 +81,28 @@ class FederationTests(unittest.TestCase):
                                         {"MEMORY"}, {"MEMORY"}, trust))
         self.assertFalse(sync_permitted(b.device_id, b.signing_key_id, "device-A-001",
                                         {"DOCUMENT"}, {"MEMORY"}, trust))
+
+
+    def test_trust_store_persists_and_requires_explicit_revocation(self):
+        peer = device("device-C-001")
+        with tempfile.TemporaryDirectory() as root:
+            store = JsonPeerTrustStore(Path(root) / "data")
+            self.assertTrue(store.pin(peer))
+            self.assertTrue(store.is_trusted(peer.device_id, peer.signing_key_id))
+            self.assertFalse(store.revoke(peer.device_id, False))
+            reopened = JsonPeerTrustStore(Path(root) / "data")
+            self.assertTrue(reopened.is_trusted(peer.device_id, peer.signing_key_id))
+            self.assertTrue(reopened.revoke(peer.device_id, True))
+            self.assertFalse(reopened.is_trusted(peer.device_id, peer.signing_key_id))
+
+    def test_pairing_rejects_missing_initiator_proof(self):
+        a, b, trust = device("device-A-001"), device("device-B-001"), Trust()
+        invite = PairingInvitation.create(a, 1000)
+        challenge = PairingChallenge(invite.invitation_id, b, b"x" * 32, b"s" * 64, b"i" * 64)
+        verifier = lambda peer, *_: peer.device_id == b.device_id
+        self.assertEqual(PairingStatus.REJECTED,
+                         verify_pairing(invite, challenge, verifier=verifier,
+                                        trust_store=trust, explicit_approval=True, now=1001).status)
 
 
 if __name__ == "__main__":
