@@ -96,7 +96,7 @@ class WebResearchTest {
 
     @Test fun urlCanonicalizationRejectsOversizedAndControlCharacterInputs() {
         assertNull(ResearchSourceUrlPolicy.canonicalize("https://example.org/" + "a".repeat(5_000)))
-        assertNull(ResearchSourceUrlPolicy.canonicalize("https://example.org/path\\nInjected: true"))
+        assertNull(ResearchSourceUrlPolicy.canonicalize("https://example.org/path\nInjected: true"))
     }
 
 }
