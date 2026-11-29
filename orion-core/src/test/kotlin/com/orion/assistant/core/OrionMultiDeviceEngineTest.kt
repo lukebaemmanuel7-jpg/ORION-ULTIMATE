@@ -42,6 +42,15 @@ class OrionMultiDeviceEngineTest {
         assertEquals(OrionPeerLifecycle.PAIRED, engine.peer(peer.deviceId, 101)?.lifecycle)
     }
 
+    @Test fun staleDiscoveryCannotOverwriteFreshPeerState() {
+        val (engine, trust, peer) = setup()
+        trust.pin(peer)
+        engine.observe(OrionPeerObservation(peer, 200))
+        val stale = engine.observe(OrionPeerObservation(peer, 150))
+        assertEquals(200L, stale?.lastSeenEpochSeconds)
+        assertEquals(OrionPeerLifecycle.PAIRED, stale?.lifecycle)
+    }
+
     @Test fun changedPublicKeyDoesNotInheritPriorTrust() {
         val (engine, trust, peer) = setup()
         assertTrue(trust.pin(peer))
@@ -103,6 +112,26 @@ class OrionMultiDeviceEngineTest {
         assertEquals(OrionMultiDeviceStatus.READY, result.status)
         assertEquals(listOf(64, 6), result.batches.map { it.items.size })
         assertEquals(result.batches, engine.planSync(request, consent, items, emptyMap(), 150).batches)
+    }
+
+    @Test fun tombstonesRequireSeparateDeleteConsent() {
+        val (engine, trust, peer) = setup()
+        trust.pin(peer)
+        engine.observe(OrionPeerObservation(peer, 150))
+        val hash = "a".repeat(64)
+        val tombstone = OrionSyncItemMetadata(
+            OrionSyncDomain.MEMORY, "record-delete", hash, 64,
+            OrionSyncRecordVersion("record-delete", hash,
+                OrionVectorClock(mapOf("device-B-0001" to 2)), tombstone = true)
+        )
+        val consent = OrionSyncConsent(setOf(OrionSyncDomain.MEMORY), 100, 200)
+        val request = OrionSyncRequest(peer.deviceId, peer.signingKeyId, setOf(OrionSyncDomain.MEMORY))
+        assertEquals(OrionMultiDeviceStatus.DENIED,
+            engine.planSync(request, consent, listOf(tombstone), emptyMap(), 150).status)
+        val approved = consent.copy(allowDeletes = true)
+        val deleteRequest = request.copy(includeDeletes = true)
+        assertEquals(OrionMultiDeviceStatus.READY,
+            engine.planSync(deleteRequest, approved, listOf(tombstone), emptyMap(), 150).status)
     }
 
     @Test fun malformedOrOversizedMetadataFailsClosed() {
