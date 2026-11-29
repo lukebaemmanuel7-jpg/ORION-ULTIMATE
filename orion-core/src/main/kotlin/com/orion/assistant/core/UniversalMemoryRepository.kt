@@ -61,6 +61,8 @@ interface UniversalMemoryRepository {
     fun count(domain: MemoryDomain? = null): Long
     /** Deletes one exact record; implementations must never broaden this to a domain wipe. */
     fun delete(id: String): Boolean
+    /** Deletes exactly one logical partition. Callers must obtain explicit user confirmation. */
+    fun deleteDomain(domain: MemoryDomain): Int
 }
 
 /**
@@ -132,6 +134,9 @@ class UniversalMemoryCoordinator(
     }
 
     fun count(domain: MemoryDomain? = null): Long = repository.count(domain)
+
+    /** Explicitly confirmed partition deletion; no cascading to other domains. */
+    fun deleteDomain(domain: MemoryDomain): Int = repository.deleteDomain(domain)
 
     private fun score(record: MemoryRecord, tokens: Set<String>): Int {
         val subject = tokenize(record.subject).toSet()
