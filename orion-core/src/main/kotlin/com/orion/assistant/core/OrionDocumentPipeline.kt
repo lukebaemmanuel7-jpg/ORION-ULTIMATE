@@ -1,5 +1,6 @@
 package com.orion.assistant.core
 
+import java.io.ByteArrayInputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.nio.charset.CharacterCodingException
@@ -7,8 +8,9 @@ import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.text.Normalizer
 import java.util.Locale
+import java.util.zip.ZipInputStream
 
-enum class OrionDocumentFormat { TXT, MARKDOWN, HTML, CSV, PDF, UNKNOWN }
+enum class OrionDocumentFormat { TXT, MARKDOWN, HTML, CSV, DOCX, ODT, PDF, UNKNOWN }
 enum class OrionDocumentLanguage { FRENCH, ENGLISH, MIXED, UNKNOWN }
 enum class DocumentExtractionStatus { EXTRACTED, EMPTY, UNSUPPORTED, LIMIT_EXCEEDED, INVALID_ENCODING, EXTRACTION_FAILED }
 
@@ -74,6 +76,7 @@ class OrionDocumentProcessor(
                 OrionDocumentFormat.TXT, OrionDocumentFormat.MARKDOWN, OrionDocumentFormat.CSV ->
                     decodeUtf8(input.bytes)
                 OrionDocumentFormat.HTML -> stripHtml(decodeUtf8(input.bytes))
+                OrionDocumentFormat.DOCX, OrionDocumentFormat.ODT -> extractOfficeText(input.bytes, format)
                 OrionDocumentFormat.PDF -> pdfExtractor?.extract(input.bytes, maxCharacters)
                     ?: return result(DocumentExtractionStatus.UNSUPPORTED, safeName, format, "",
                         listOf("Aucun extracteur PDF de plateforme n'est configuré."))
@@ -119,8 +122,55 @@ class OrionDocumentProcessor(
             ext in setOf("md", "markdown") -> OrionDocumentFormat.MARKDOWN
             ext in setOf("html", "htm") || mime.equals("text/html", true) -> OrionDocumentFormat.HTML
             ext == "csv" || mime.equals("text/csv", true) -> OrionDocumentFormat.CSV
+            ext == "docx" || mime.equals("application/vnd.openxmlformats-officedocument.wordprocessingml.document", true) -> OrionDocumentFormat.DOCX
+            ext == "odt" || mime.equals("application/vnd.oasis.opendocument.text", true) -> OrionDocumentFormat.ODT
             else -> OrionDocumentFormat.UNKNOWN
         }
+    }
+
+    /**
+     * Reads only known text XML entries from office ZIP containers. No entry is
+     * extracted to disk; macro projects, relationships and embedded objects are ignored.
+     */
+    private fun extractOfficeText(bytes: ByteArray, format: OrionDocumentFormat): String {
+        val allowed = if (format == OrionDocumentFormat.DOCX) {
+            Regex("word/(document|header[0-9]*|footer[0-9]*)\\.xml")
+        } else Regex("content\\.xml")
+        val seen = HashSet<String>()
+        val output = StringBuilder()
+        var entries = 0
+        var expanded = 0
+        ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                entries++
+                if (entries > 256) throw IllegalArgumentException("Too many office archive entries.")
+                if (!entry.isDirectory && allowed.matches(entry.name)) {
+                    if (!seen.add(entry.name)) throw IllegalArgumentException("Duplicate office XML entry.")
+                    val buffer = ByteArrayOutputStream()
+                    val chunk = ByteArray(8 * 1024)
+                    var entryBytes = 0
+                    while (true) {
+                        val count = zip.read(chunk)
+                        if (count < 0) break
+                        entryBytes += count
+                        expanded += count
+                        if (entryBytes > 4 * 1024 * 1024 || expanded > 8 * 1024 * 1024) {
+                            throw IllegalArgumentException("Office XML expansion limit exceeded.")
+                        }
+                        buffer.write(chunk, 0, count)
+                    }
+                    val xml = decodeUtf8(buffer.toByteArray())
+                    val plain = xml.replace(Regex("<[^>]{1,2048}>"), " ")
+                        .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+                        .replace("&quot;", "\"").replace("&apos;", "'").replace("&#39;", "'")
+                    output.append(plain).append('\n')
+                }
+                zip.closeEntry()
+            }
+        }
+        if (seen.isEmpty()) throw IllegalArgumentException("No supported office text part found.")
+        return output.toString()
     }
 
     private fun decodeUtf8(bytes: ByteArray): String {
