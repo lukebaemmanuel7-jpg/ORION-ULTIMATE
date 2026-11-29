@@ -230,4 +230,22 @@ class AndroidPortableDataKeyManagerTest {
             manager.revokePinnedTrustedSigningPublicKey(id, true)
         }
     }
+    @Test fun strongBoxRequestNeverSilentlyFallsBackToOrdinaryKeystore() {
+        val manager = AndroidPortableDataKeyManager(
+            InstrumentationRegistry.getInstrumentation().targetContext
+        )
+        val previous = manager.activeEncryptionVersion
+        val next = previous + 1
+        try {
+            manager.rotateEncryptionKey(requireStrongBox = true)
+            val created = manager.getExistingEncryptionKey(next)
+            assertNotNull(created)
+            assertTrue(created!!.strongBoxBacked)
+            assertEquals("STRONGBOX", created.securityLevel)
+        } catch (_: Exception) {
+            assertEquals(previous, manager.activeEncryptionVersion)
+            assertNull(manager.getExistingEncryptionKey(next))
+        }
+    }
+
 }
