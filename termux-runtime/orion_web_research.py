@@ -100,6 +100,8 @@ def canonicalize_url(raw: str, resolved_addresses: list[str] | None = None) -> s
         host = parts.hostname.encode("idna").decode("ascii").lower().rstrip(".")
         if not host or len(host) > 253 or host in _BLOCKED_HOSTS:
             return None
+        if re.fullmatch(r"[0-9.]+", host) or host.startswith("0x"):
+            return None
         if host.endswith((".localhost", ".local")):
             return None
         try:
