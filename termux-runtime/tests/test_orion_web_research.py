@@ -13,6 +13,10 @@ class WebResearchTests(unittest.TestCase):
         self.assertEqual("la 5G en Afrique", plan_query("Recherche sur le web : la 5G en Afrique"))
         self.assertIsNone(plan_query("Cherche sur internet"))
         self.assertIsNone(plan_query("x" * 500))
+        self.assertEqual(
+            "La 5G en Afrique",
+            plan_query("Cherche sur internet\\nPrécision utilisateur : La 5G en Afrique"),
+        )
 
     def test_url_policy_rejects_unsafe_targets(self):
         self.assertIsNotNone(canonicalize_url("https://example.org/page?utm_source=x"))
