@@ -142,7 +142,10 @@ object PortableDataBackupSchedulePlanner {
         val created = Instant.ofEpochMilli(schedule.createdAtEpochMillis)
         val lastSuccess = state.lastSuccessEpochMillis?.let(Instant::ofEpochMilli)
         if (schedule.cadence == PortableDataBackupCadence.INTERVAL) {
-            val anchor = lastSuccess ?: created
+            // A newly configured schedule must not inherit an older schedule's
+            // overdue timestamp and fire immediately. The newest of creation
+            // and last successful completion is the interval anchor.
+            val anchor = maxOf(created, lastSuccess ?: created)
             return safePlus(anchor.toEpochMilli(), schedule.intervalMinutes * 60_000L)
         }
 
@@ -169,12 +172,15 @@ object PortableDataBackupSchedulePlanner {
             } else first.toInstant().toEpochMilli()
         }
         if (lastSuccess != null) {
-            val lastSuccessDate = lastSuccess.atZone(zone).toLocalDate()
+            // Preserve a prior successful run when it belongs to this schedule,
+            // but never let a success from an older schedule predate createdAt.
+            val anchor = maxOf(created, lastSuccess)
+            val anchorDate = anchor.atZone(zone).toLocalDate()
             val daysToConfiguredDay = if (schedule.cadence == PortableDataBackupCadence.DAILY) 0L
-                else ((schedule.dayOfWeekIso - lastSuccessDate.dayOfWeek.value + 7) % 7).toLong()
-            var nextDate = lastSuccessDate.plusDays(daysToConfiguredDay)
+                else ((schedule.dayOfWeekIso - anchorDate.dayOfWeek.value + 7) % 7).toLong()
+            var nextDate = anchorDate.plusDays(daysToConfiguredDay)
             var next = resolveLocal(nextDate, localTime, zone).toInstant()
-            if (next <= lastSuccess) {
+            if (next <= anchor) {
                 nextDate = nextDate.plusDays(if (schedule.cadence == PortableDataBackupCadence.DAILY) 1 else 7)
                 next = resolveLocal(nextDate, localTime, zone).toInstant()
             }
