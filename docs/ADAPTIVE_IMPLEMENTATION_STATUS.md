@@ -21,7 +21,8 @@ Dernière mise à jour : 2026-11-29.
 - L'import calcule une empreinte SHA-256 en flux via l'utilitaire JVM partagé `FileSha256`, vérifie la taille annoncée du document, préserve la réserve de stockage à chaque écriture et enregistre les métadonnées de façon synchrone. Le bridge recalcule l'empreinte avant le chargement natif; un écart bloque le chargement et décharge le runtime.
 - Un modèle déjà chargé et inchangé n'est pas bloqué par la baisse normale de RAM disponible après son chargement.
 - Le runtime llama.cpp actuel reste CPU-only : détecter un renderer GPU ne signifie pas que l'inférence l'utilise.
-- Le catalogue Android est maintenant relié au chargement du fichier GGUF actif unique. Il ne constitue pas encore un gestionnaire multi-modèles : scan de `data/models`, manifestes vérifiés, import de plusieurs modèles et écran de gestion restent à développer.
+- `LocalModelCatalogFactory` valide maintenant l'en-tête GGUF v2/v3 et recalcule le SHA-256 pour le comparer à l'empreinte fournie avant de produire une entrée de catalogue. Un checksum calculé n'atteste pas la provenance ou la licence du modèle.
+- Le catalogue Android est relié au chargement du fichier GGUF actif unique. Il ne constitue pas encore un gestionnaire multi-modèles : scan de `data/models`, manifestes vérifiés, import de plusieurs modèles et écran de gestion restent à développer.
 
 ### Windows / Linux — JVM
 - Module `desktop-runtime-jvm`, construit sur le même `orion-core`.
@@ -37,7 +38,7 @@ Dernière mise à jour : 2026-11-29.
 - Aucun transfert réseau, appairage, service de fond ou accès aux documents personnels n'est réalisé par ces packages.
 
 ## Tests ajoutés, exécution non confirmée
-- JUnit partagé : tests adaptatifs/broker précédents, 9 tests du catalogue Kotlin (dont 2 pour les imports locaux conservateurs) et 4 tests pour l'utilitaire SHA-256.
+- JUnit partagé : tests adaptatifs/broker précédents, 11 tests du catalogue Kotlin (dont les contrôles d'en-tête et de checksum pour les imports locaux) et 4 tests pour l'utilitaire SHA-256.
 - JUnit desktop JVM : 1 test de profilage.
 - Python unittest : 11 tests précédents, plus 7 tests pour le catalogue Python.
 - **Statut d'exécution : NOT RUN dans cette session.** Aucun résultat de compilation Android/NDK, de test Gradle/JUnit ou de test Python n'est revendiqué.
@@ -65,7 +66,8 @@ Dernière mise à jour : 2026-11-29.
 ## Statut honnête
 - Noyau adaptatif Kotlin/JVM : **IMPLEMENTED — NOT BUILT**
 - Catalogue Kotlin/Python v1 et raccordement du GGUF actif Android : **IMPLEMENTED — TESTS ADDED / NOT RUN**
-- Profil Android + garde-fou GGUF + empreinte SHA-256 du modèle actif (utilitaire partagé, tests ajoutés) : **IMPLEMENTED — NOT BUILT**
+- Validation locale GGUF (magic/version + SHA-256) : **IMPLEMENTED — TESTS ADDED / NOT RUN**
+- Profil Android + garde-fou GGUF + empreinte SHA-256 du modèle actif : **IMPLEMENTED — NOT BUILT**
 - Profil desktop JVM Windows/Linux : **IMPLEMENTED — NOT BUILT**
 - Package Python Windows/Linux/Termux : **IMPLEMENTED — NOT EXECUTED**
 - Tests automatisés : **ADDED — NOT RUN**
