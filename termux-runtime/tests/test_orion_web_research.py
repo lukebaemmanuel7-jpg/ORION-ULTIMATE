@@ -133,5 +133,37 @@ class WebResearchTests(unittest.TestCase):
         self.assertIsNone(canonicalize_url("https://example.org/" + "a" * 5000))
         self.assertIsNone(canonicalize_url("https://example.org/path\nInjected: true"))
 
+
+    def test_web_orchestrator_combines_search_and_explicit_knowledge_selection(self):
+        from orion_web_research import WebResearchOrchestrator
+
+        class Provider:
+            provider_id = "test"
+
+            def search(self, query, limit):
+                return [SearchHit("https://example.org/5g", "5G networks",
+                                  "Mobile 5G deployment and coverage.", "test")]
+
+        class MemorySink:
+            knowledge_auto_save_enabled = False
+
+            def __init__(self):
+                self.saved = []
+
+            def remember_web_research(self, result, *, explicitly_selected):
+                if explicitly_selected:
+                    self.saved.append(result.fingerprint)
+                    return True
+                return False
+
+        sink = MemorySink()
+        orchestrator = WebResearchOrchestrator(WebResearchService(Provider()), sink)
+        first = orchestrator.search("5G networks")
+        self.assertEqual(0, first.saved_count)
+        selected = {first.response.results[0].fingerprint}
+        second = orchestrator.search("5G networks", selected)
+        self.assertEqual(1, second.saved_count)
+        self.assertEqual(1, len(sink.saved))
+
 if __name__ == "__main__":
     unittest.main()
