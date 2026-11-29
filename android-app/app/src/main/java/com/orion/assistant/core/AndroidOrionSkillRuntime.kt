@@ -74,7 +74,12 @@ class AndroidOrionSkillRuntime(
             pendingConfirmationSkill = null
             if (skillId != null && result is OrionSkillRequestResult.Rejected) {
                 registry.all().firstOrNull { it.id == skillId }?.let {
-                    runCatching { settings.record(it, result.reason.lowercase(), 0L, emptySet()) }
+                    val auditStatus = when (result.reason) {
+                        "CONFIRMATION_CANCELLED" -> "cancelled"
+                        "CONFIRMATION_EXPIRED" -> "expired"
+                        else -> "rejected"
+                    }
+                    runCatching { settings.record(it, auditStatus, 0L, emptySet()) }
                 }
             }
         }
