@@ -159,6 +159,9 @@ class OrionSkillExecutionCoordinator(
     }
 
     @Synchronized
+    fun hasPendingConfirmation(): Boolean = confirmationGate.hasPending() && pending.isNotEmpty()
+
+    @Synchronized
     fun cancelPending() {
         pending.clear()
         confirmationGate.cancelAll()
