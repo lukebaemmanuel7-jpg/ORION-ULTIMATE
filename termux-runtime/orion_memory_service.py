@@ -62,7 +62,7 @@ class OrionMemoryService:
         provider = _clean(getattr(result, "provider_id", ""), 48)
         fingerprint = str(getattr(result, "fingerprint", ""))
         collected_at = getattr(result, "collected_at", None)
-        if (not canonical or not title or not snippet or not provider or
+        if (not canonical or len(canonical) > 1_000 or not title or not snippet or not provider or
                 not re.fullmatch(r"[a-f0-9]{64}", fingerprint) or
                 not isinstance(collected_at, (int, float)) or
                 not math.isfinite(collected_at) or collected_at < 0):
