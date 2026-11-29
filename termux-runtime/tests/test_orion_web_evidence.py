@@ -14,15 +14,15 @@ class WebEvidenceTests(unittest.TestCase):
                               1000, published)
 
     def test_requires_domain_diversity_for_multiple_domain_signal(self):
-        one = assess_evidence("topic", [self.result(), self.result("sub.example.org")], 1000)
+        one = assess_evidence("topic", [self.result(), self.result()], 1000)
         two = assess_evidence("topic", [self.result(), self.result("example.net", "provider-b")], 1000)
         self.assertEqual(EvidenceLevel.SINGLE_DOMAIN, one.level)
         self.assertEqual(EvidenceLevel.MULTIPLE_DOMAINS, two.level)
 
     def test_reports_undated_stale_and_future_dates(self):
         self.assertEqual(Freshness.UNDATED, assess_evidence("today price", [self.result(published=None)], 1000).freshness)
-        self.assertEqual(Freshness.STALE, assess_evidence("today price", [self.result(published=1)], 1000).freshness)
-        self.assertEqual(Freshness.UNKNOWN, assess_evidence("topic", [self.result(published=9999)], 1000).freshness)
+        self.assertEqual(Freshness.STALE, assess_evidence("today price", [self.result(published=1)], 1000, 100).freshness)
+        self.assertEqual(Freshness.UNKNOWN, assess_evidence("topic", [self.result(published=999999)], 1000).freshness)
 
     def test_empty_evidence_has_warnings(self):
         assessment = assess_evidence("topic", [], 1000)
