@@ -1311,14 +1311,24 @@ private fun SkillsScreen(
         item { HorizontalDivider(color=theme.accent.copy(alpha=.3f)); Text("CONFIGURATION SIGNÉE", color=theme.accent, fontWeight=FontWeight.Bold) }
         item { OutlinedTextField(configPassphrase, { configPassphrase=it }, Modifier.fillMaxWidth(), label={ Text("Phrase secrète (12 caractères minimum)") }, visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation()) }
         item { OutlinedButton(onClick={
-            runCatching { configBundle = core.exportSkillConfiguration(configPassphrase.toCharArray()); output = "Configuration exportée et signée. Copie le bundle ci-dessous." }
-                .onFailure { output = "Export refusé : " + (it.message ?: "erreur") }
-        }, enabled=configPassphrase.length >= 12, modifier=Modifier.fillMaxWidth()) { Text("EXPORTER LA CONFIGURATION SIGNÉE") } }
+            setBusy(true)
+            scope.launch {
+                val result = withContext(Dispatchers.IO) { runCatching { core.exportSkillConfiguration(configPassphrase.toCharArray()) } }
+                result.onSuccess { configBundle = it; output = "Configuration exportée et signée. Copie le bundle ci-dessous." }
+                    .onFailure { output = "Export refusé : " + (it.message ?: "erreur") }
+                setBusy(false)
+            }
+        }, enabled=!busy && configPassphrase.length >= 12, modifier=Modifier.fillMaxWidth()) { Text("EXPORTER LA CONFIGURATION SIGNÉE") } }
         item { OutlinedTextField(configBundle, { configBundle=it }, Modifier.fillMaxWidth(), label={ Text("Bundle à importer / exporter") }, minLines=3) }
         item { OutlinedButton(onClick={
-            runCatching { core.importSkillConfiguration(configBundle, configPassphrase.toCharArray()); refreshSkills(); output = "Configuration importée après vérification de signature." }
-                .onFailure { output = "Import refusé : " + (it.message ?: "erreur") }
-        }, enabled=configPassphrase.length >= 12 && configBundle.isNotBlank(), modifier=Modifier.fillMaxWidth()) { Text("VÉRIFIER ET IMPORTER") } }
+            setBusy(true)
+            scope.launch {
+                val result = withContext(Dispatchers.IO) { runCatching { core.importSkillConfiguration(configBundle, configPassphrase.toCharArray()) } }
+                result.onSuccess { refreshSkills(); output = "Configuration importée après vérification de signature." }
+                    .onFailure { output = "Import refusé : " + (it.message ?: "erreur") }
+                setBusy(false)
+            }
+        }, enabled=!busy && configPassphrase.length >= 12 && configBundle.isNotBlank(), modifier=Modifier.fillMaxWidth()) { Text("VÉRIFIER ET IMPORTER") } }
         item { HorizontalDivider(color=theme.accent.copy(alpha=.3f)); Text("HISTORIQUE DES COMPÉTENCES", color=theme.accent, fontWeight=FontWeight.Bold) }
         item { OutlinedButton(onClick={ auditExport = core.exportSkillHistory(100) }, modifier=Modifier.fillMaxWidth()) { Text("CHARGER LES 100 DERNIÈRES EXÉCUTIONS") } }
         item { SelectionContainer { Text(auditExport.ifBlank { "Aucun historique chargé. Les journaux ne conservent pas les valeurs des arguments, uniquement leurs noms." }, color=Color.LightGray, fontSize=10.sp) } }
