@@ -155,6 +155,13 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
         voiceListening = false
         notice = "Écoute vocale arrêtée."
     }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            voiceListening = prefs.getBoolean("voice_service_running", false)
+            delay(1_000L)
+        }
+    }
     val documentBridge = remember(core) {
         val processor = OrionDocumentProcessor(
             pdfExtractor = OrionPdfTextExtractor { bytes, maxChars ->
@@ -683,9 +690,9 @@ private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBus
         if (messages.isEmpty()) {
             Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement=Arrangement.Center, horizontalAlignment=Alignment.CenterHorizontally) {
                 Text("ORION est prêt.", color=theme.accent, fontSize=20.sp, fontWeight=FontWeight.Bold)
-                Text("Écris ou dicte une demande. Les réponses et l'historique apparaîtront ici.", color=Color.LightGray, textAlign=TextAlign.Center, fontSize=12.sp)
+                Text("Écris une demande ici. Pour parler, active l'assistant vocal depuis l'écran d'accueil.", color=Color.LightGray, textAlign=TextAlign.Center, fontSize=12.sp)
                 Spacer(Modifier.height(8.dp))
-                Text("Exemples : « Bonjour ORION », « Quelle heure est-il ? », « Souviens-toi que… »", color=Color.Gray, textAlign=TextAlign.Center, fontSize=11.sp)
+                Text("Exemples : « Quelle heure est-il ? », « Explique la télécommunication », « Souviens-toi que… »", color=Color.Gray, textAlign=TextAlign.Center, fontSize=11.sp)
             }
         } else {
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), reverseLayout=false, contentPadding=PaddingValues(vertical=8.dp)) {
