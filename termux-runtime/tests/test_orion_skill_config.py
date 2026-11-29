@@ -1,6 +1,9 @@
 import sys
 import tempfile
 import json
+import base64
+import hashlib
+import hmac
 import unittest
 from pathlib import Path
 
@@ -63,6 +66,28 @@ class SkillConfigurationTests(unittest.TestCase):
             exported = store.export_history_jsonl()
             self.assertIn('"argument_names": ["query"]', exported)
             self.assertNotIn("secret private text", exported)
+
+
+    def test_import_rejects_noncanonical_signed_payload(self):
+        with tempfile.TemporaryDirectory() as root:
+            source = SkillConfigurationStore(Path(root) / "source")
+            bundle = json.loads(source.export_signed("phrase secrète suffisamment longue"))
+            raw = base64.b64decode(bundle["payload"]).decode("utf-8")
+            noncanonical = json.dumps(json.loads(raw), ensure_ascii=False, indent=2).encode("utf-8")
+            salt = base64.b64decode(bundle["salt"])
+            key = hashlib.pbkdf2_hmac("sha256", "phrase secrète suffisamment longue".encode("utf-8"),
+                                      salt, SkillConfigurationStore.PBKDF2_ROUNDS, dklen=32)
+            bundle["payload"] = base64.b64encode(noncanonical).decode("ascii")
+            bundle["signature"] = base64.b64encode(hmac.new(key, noncanonical, hashlib.sha256).digest()).decode("ascii")
+            target = SkillConfigurationStore(Path(root) / "target")
+            with self.assertRaises(ValueError):
+                target.import_signed(json.dumps(bundle), "phrase secrète suffisamment longue")
+
+    def test_normalized_duplicate_triggers_are_rejected(self):
+        with tempfile.TemporaryDirectory() as root:
+            store = SkillConfigurationStore(root)
+            with self.assertRaises(ValueError):
+                store.set_triggers("memory.search", ["Cherche mes notes", "cherche   mes notes"])
 
 
 if __name__ == "__main__":
