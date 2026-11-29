@@ -78,6 +78,35 @@ class PortableDataSnapshotRestorePublisherTest {
         } finally { batch.close() }
     }
 
+    @Test fun rejectsPayloadOutsideTheBatchOwnedStagingDirectory() = withRoot { root ->
+        val manifest = createSnapshot(root)
+        Files.delete(root.resolve("data/memory/profile.json"))
+        val plan = PortableDataSnapshotRestorePlanner.plan(manifest, true, emptyMap())
+        val batchRoot = Files.createTempDirectory(root.resolve(".orion-staging"), "forged-batch-")
+        val externalPayload = root.resolve("outside-payload.bin")
+        Files.writeString(externalPayload, "snapshot value")
+        val forged = PortableDataSnapshotRestoreBatch(
+            manifest.snapshotId,
+            manifest.generation,
+            listOf(PortableDataSnapshotStagedFile(
+                "data/memory/profile.json",
+                Files.size(externalPayload),
+                fingerprint("snapshot value").sha256,
+                externalPayload
+            )),
+            batchRoot
+        )
+        try {
+            val result = PortableDataSnapshotRestorePublisher(root).publish(plan, forged)
+            assertEquals(PortableDataSnapshotRestorePublishStatus.STAGED_CONTENT_INVALID, result.status)
+            assertFalse(Files.exists(root.resolve("data/memory/profile.json")))
+            assertTrue(Files.exists(externalPayload))
+        } finally {
+            forged.close()
+            Files.deleteIfExists(externalPayload)
+        }
+    }
+
     @Test fun rejectsTamperedStagedPayloadBeforePublication() = withRoot { root ->
         val manifest = createSnapshot(root)
         Files.delete(root.resolve("data/memory/profile.json"))
