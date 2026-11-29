@@ -7,7 +7,8 @@ package com.orion.assistant.core
  */
 class ConversationSession(
     private val maxTurns: Int = 12,
-    private val maxCharsPerTurn: Int = 2_000
+    private val maxCharsPerTurn: Int = 2_000,
+    private val clarificationTtlMillis: Long = 10 * 60 * 1_000L
 ) {
     data class Turn(val role: Role, val text: String, val timestampEpochMs: Long)
     enum class Role { USER, ASSISTANT }
@@ -22,7 +23,10 @@ class ConversationSession(
         val attempts: Int = 0
     )
 
-    init { require(maxTurns in 2..40 && maxCharsPerTurn in 100..8_000) }
+    init {
+        require(maxTurns in 2..40 && maxCharsPerTurn in 100..8_000)
+        require(clarificationTtlMillis in 30_000L..3_600_000L)
+    }
 
     @Synchronized fun add(role: Role, text: String, nowEpochMs: Long = System.currentTimeMillis()) {
         val clean = text.trim().take(maxCharsPerTurn)
@@ -44,10 +48,18 @@ class ConversationSession(
         pendingClarification = PendingClarification(request.take(maxCharsPerTurn), question.take(500), nowEpochMs.coerceAtLeast(0))
     }
 
-    @Synchronized fun pending(): PendingClarification? = pendingClarification
+    @Synchronized fun pending(nowEpochMs: Long = System.currentTimeMillis()): PendingClarification? {
+        val current = pendingClarification ?: return null
+        val now = nowEpochMs.coerceAtLeast(0L)
+        if (now < current.createdAtEpochMs || now - current.createdAtEpochMs > clarificationTtlMillis) {
+            pendingClarification = null
+            return null
+        }
+        return current
+    }
 
     @Synchronized fun appendClarification(answer: String, nowEpochMs: Long = System.currentTimeMillis()): String? {
-        val pending = pendingClarification ?: return null
+        val pending = pending(nowEpochMs) ?: return null
         val clean = answer.trim().take(1_000)
         if (clean.isBlank()) return pending.question
         val combined = (pending.originalRequest + "\nPrécision utilisateur : " + clean).take(maxCharsPerTurn * 2)
