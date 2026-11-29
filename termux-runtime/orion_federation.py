@@ -132,7 +132,7 @@ def verify_pairing(invitation: PairingInvitation, challenge: PairingChallenge, *
         len(challenge.signature) != 64 or len(challenge.initiator_signature) != 64):
         return PairingResult(PairingStatus.REJECTED, "Challenge malformé.")
     payload = pairing_payload(invitation, challenge.responder, challenge.challenge_nonce)
-    initiator_payload = "\\n".join((
+    initiator_payload = "\n".join((
         "ORION-PAIR-INIT-V1", invitation.invitation_id,
         invitation.initiator.device_id, invitation.initiator.signing_key_id,
         challenge.responder.device_id, challenge.responder.signing_key_id,
