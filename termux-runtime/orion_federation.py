@@ -263,11 +263,14 @@ SYNC_DOMAINS = frozenset({"MEMORY", "KNOWLEDGE", "DOCUMENT", "CONVERSATION", "TA
 def sync_permitted(peer_device_id: str, peer_key_id: str, local_device_id: str,
                    requested_domains: set[str], approved_domains: set[str],
                    trust_store: PeerTrustStore, *, consent_approved_at: int | None = None,
-                   consent_expires_at: int | None = None, now: int | None = None) -> bool:
+                   consent_expires_at: int | None = None, now: int | None = None,
+                   include_deletes: bool = False, allow_deletes: bool = False) -> bool:
     if now is not None and (isinstance(now, bool) or not isinstance(now, int)):
         return False
     timestamp = int(time.time()) if now is None else now
-    if (not isinstance(requested_domains, set) or not isinstance(approved_domains, set)
+    if (not isinstance(include_deletes, bool) or not isinstance(allow_deletes, bool)
+        or (include_deletes and not allow_deletes)
+        or not isinstance(requested_domains, set) or not isinstance(approved_domains, set)
         or not all(isinstance(domain, str) for domain in requested_domains | approved_domains)
         or not isinstance(peer_device_id, str) or not isinstance(local_device_id, str)
         or not isinstance(peer_key_id, str)
