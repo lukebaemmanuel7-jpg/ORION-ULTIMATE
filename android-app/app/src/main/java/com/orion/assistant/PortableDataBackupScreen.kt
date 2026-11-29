@@ -105,6 +105,7 @@ fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, back
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("CENTRE DE SAUVEGARDE", color = accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth(), color = accent)
         Text("Planification locale des snapshots de data/. Aucun transfert réseau n'est effectué par cette fonction.",
             color = muted, fontSize = 12.sp)
         Card(colors = CardDefaults.cardColors(containerColor = panel), modifier = Modifier.fillMaxWidth()) {
