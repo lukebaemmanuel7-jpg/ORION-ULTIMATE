@@ -82,5 +82,37 @@ class WebResearchTests(unittest.TestCase):
         self.assertFalse(may_save_knowledge(0.1, True, True))
 
 
+
+    def test_knowledge_acquisition_persists_only_selected_results(self):
+        from orion_web_research import KnowledgeAcquisitionCoordinator
+
+        class MemorySink:
+            knowledge_auto_save_enabled = False
+
+            def __init__(self):
+                self.saved = []
+
+            def remember_web_research(self, result, *, explicitly_selected):
+                if explicitly_selected:
+                    self.saved.append(result.fingerprint)
+                    return True
+                return False
+
+        class Provider:
+            provider_id = "test"
+
+            def search(self, query, limit):
+                return [
+                    SearchHit("https://example.org/a", "5G networks", "Mobile 5G deployment.", "test"),
+                    SearchHit("https://example.net/b", "Other topic", "Different subject.", "test"),
+                ]
+
+        response = WebResearchService(Provider()).search("5G networks")
+        sink = MemorySink()
+        coordinator = KnowledgeAcquisitionCoordinator(sink)
+        selected = {response.results[0].fingerprint}
+        self.assertEqual(1, coordinator.acquire(response.results, selected))
+        self.assertEqual([response.results[0].fingerprint], sink.saved)
+
 if __name__ == "__main__":
     unittest.main()
