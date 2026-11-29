@@ -3,9 +3,10 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from orion_conversation import analyze
 from orion_web_research import (
     DuckDuckGoHtmlProvider, SearchHit, WebResearchService, _DuckDuckGoResultParser,
-    canonicalize_url, may_save_knowledge, plan_query,
+    canonicalize_url, may_save_knowledge, plan_query, should_fallback_to_web,
 )
 
 
@@ -74,6 +75,12 @@ class WebResearchTests(unittest.TestCase):
         self.assertEqual("https://html.duckduckgo.com/html/", provider.ENDPOINT)
         with self.assertRaises(ValueError):
             DuckDuckGoHtmlProvider(timeout_seconds=99)
+
+    def test_fallback_is_selective_and_protects_personal_or_action_intents(self):
+        self.assertTrue(should_fallback_to_web(analyze("Explique la 5G"), "Je ne sais pas."))
+        self.assertTrue(should_fallback_to_web(analyze("Quel est le prix actuel du carburant ?"), "Réponse locale."))
+        self.assertFalse(should_fallback_to_web(analyze("Que sais-tu de moi ?"), "Je ne sais pas."))
+        self.assertFalse(should_fallback_to_web(analyze("Envoie ce message"), "Je ne sais pas."))
 
     def test_save_requires_opt_in_or_selection_and_relevance(self):
         self.assertFalse(may_save_knowledge(0.9, False, False))
