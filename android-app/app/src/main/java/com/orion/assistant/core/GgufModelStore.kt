@@ -136,6 +136,13 @@ class GgufModelStore(
     }
 
     /**
+     * Inventorie les GGUF présents dans le répertoire privé ORION.
+     * Le scan est en lecture seule et recalcule les empreintes; il ne charge aucun modèle.
+     */
+    fun scanInstalledModels(architecture: String): LocalModelInventory.ScanResult =
+        LocalModelInventory.scan(dir, architecture)
+
+    /**
      * Retourne uniquement le fichier actif attendu dans le répertoire privé ORION.
      * Une ancienne préférence ou un chemin altéré ne peut pas faire charger un fichier arbitraire.
      */
