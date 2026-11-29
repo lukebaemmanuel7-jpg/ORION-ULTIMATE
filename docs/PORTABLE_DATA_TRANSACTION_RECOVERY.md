@@ -427,3 +427,23 @@ Le plan est trié de façon déterministe et calcule séparément les octets à 
 **Sécurité et limites :** le planner ne lit ni ne copie les fichiers. L'index courant doit provenir d'un audit effectué avec une référence fiable, et le manifeste précédent doit être authentifié avant utilisation. Le futur exécuteur devra re-lire et re-hasher chaque fichier à copier, puis vérifier que les objets réutilisés existent toujours et correspondent à leurs empreintes. Les tombstones ne suppriment aucun fichier ni objet historique. Aucun stockage content-addressed, garbage collector, snapshot physique ou restauration n'est implémenté ici.
 
 Cinq tests ajoutés : différentiel new/changed/reuse/removal, sauvegarde complète sans baseline, index courant invalide, baseline invalide, quotas/limites et déterminisme. **NOT RUN** : compilation Kotlin/JVM, JUnit/Gradle, Android/NDK et validation Infinix.
+
+
+## Moteur de snapshots physiques et objets immuables
+
+`PortableDataSnapshotStore` ajoute un premier adaptateur JVM opérationnel pour matérialiser les snapshots sur disque :
+
+- capture sous le verrou racine partagé avec les transactions d'import ;
+- parcours de `data/` limité aux fichiers réguliers et chemins canoniques, refus des liens symboliques et entrées non régulières ;
+- respect des quotas par zone, du maximum de 4 096 fichiers et du budget total configurable ;
+- calcul SHA-256 en flux pendant la copie vers un fichier temporaire, synchronisation du contenu, puis publication atomique sous `.orion-snapshots/objects/<sha256>.blob` ;
+- déduplication : un objet déjà présent n'est réutilisé qu'après relecture et vérification réelle de sa taille et de son SHA-256 ;
+- manifeste `ORION-DATA-SNAPSHOT` publié en dernier sous `.orion-snapshots/manifests/<snapshotId>.manifest`, avec génération monotone et lien vers le parent précédent ;
+- refus d'étendre l'historique si un manifeste existant est malformé, si la chaîne parent/génération est incohérente ou si un objet réutilisé est corrompu ;
+- méthode `verifySnapshot` qui revalide chaque objet référencé ; `listSnapshots` ne retourne pas d'historique si la chaîne des manifestes est incohérente.
+
+**Comportement en cas d'échec :** les objets nouvellement publiés avant l'échec du manifeste peuvent rester orphelins. Ils ne sont jamais effacés automatiquement. La liste `orphanObjectIds` les signale dans le résultat lorsque l'opération échoue après leur publication. La publication du manifeste exige `ATOMIC_MOVE` ; aucun repli silencieux non atomique n'est effectué.
+
+**Limites :** adaptateur Java NIO/JVM uniquement, pas Android SAF ni intégration UI. Le verrou protège les écrivains ORION coopératifs ; un processus externe qui modifie directement `data/` peut encore créer une course, même si taille, date de modification et identité de fichier sont contrôlées après copie. Le stockage doit rester privé. Les manifestes locaux ne sont pas signés par ce composant : l'authentification et l'anti-rollback nécessitent les mécanismes de confiance existants et un compteur protégé indépendant. La durabilité des répertoires dépend du système de fichiers. Aucun garbage collector, restauration, chiffrement ou synchronisation distante n'est exécuté.
+
+Six tests ajoutés : création/vérification, réutilisation d'objets et lien parent, détection d'objet corrompu, rejet des liens symboliques, refus d'historique corrompu et snapshot vide. **NOT RUN** : compilation Kotlin/JVM, JUnit/Gradle, tests Android/NDK et validation matérielle.
