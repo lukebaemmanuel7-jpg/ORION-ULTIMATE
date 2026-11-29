@@ -28,13 +28,23 @@ object VoiceActivationPolicy {
         .replace(Regex("[^a-z0-9 ]+"), " ")
         .trim().replace(Regex("\\s+"), " ")
 
-    fun evaluate(input: String, current: State): Decision {
+    fun evaluate(
+        input: String,
+        current: State,
+        additionalWakePhrases: Collection<String> = emptyList()
+    ): Decision {
         val value = normalize(input)
         if (value.isBlank()) return Decision(Event.NONE, current)
         val sleep = matchingPrefix(value, sleepPhrases)
         if (sleep != null && current == State.ACTIVE) return Decision(Event.SLEEP, State.STANDBY)
         if (current == State.STANDBY) {
-            val wake = matchingPrefix(value, wakePhrases) ?: return Decision(Event.NONE, current)
+            val custom = additionalWakePhrases.asSequence()
+                .map(::normalize)
+                .filter { it.length in 3..64 && it.split(" ").size <= 8 }
+                .distinct()
+                .toList()
+            val wake = matchingPrefix(value, (wakePhrases + custom).distinct().sortedByDescending { it.length })
+                ?: return Decision(Event.NONE, current)
             return Decision(Event.WAKE, State.ACTIVE, value.removePrefix(wake).trim())
         }
         return Decision(Event.NONE, current)
