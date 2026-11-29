@@ -20,12 +20,12 @@ object AdaptiveResourcePolicy {
 
     fun recommendMode(profile: RuntimeCapabilityProfile): OrionPerformanceMode {
         if (profile.lowMemory || !profile.hasKnownRam || profile.availableRamBytes < 768L * MIB ||
-            profile.thermalSeverity >= 4 || profile.powerSaveMode == true ||
+            profile.thermalSeverity >= 3 || profile.powerSaveMode == true ||
             (profile.batteryPercent != null && profile.batteryPercent < 18 && profile.charging != true)
         ) return OrionPerformanceMode.ECO
 
         if (profile.totalRamBytes >= 8L * GIB && profile.availableRamBytes >= 2L * GIB &&
-            profile.logicalProcessors >= 6 && profile.thermalSeverity in 0..2
+            profile.logicalProcessors >= 6 && profile.thermalSeverity in -1..2
         ) return OrionPerformanceMode.PERFORMANCE
 
         // MAXIMUM reste une sélection manuelle et n'est jamais choisi automatiquement.
