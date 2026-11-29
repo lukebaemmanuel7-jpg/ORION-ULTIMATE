@@ -373,9 +373,10 @@ class OrionCore private constructor(context: Context) {
 
     private fun isMemoryCommand(text: String): Boolean {
         val normalized = ConversationUnderstanding.normalize(text)
-        return listOf(
+        val explicitForget = normalized.startsWith("oublie ") && !normalized.startsWith("oublie de ")
+        return explicitForget || listOf(
             "souviens toi que", "retiens que", "memorise que", "n oublie pas que",
-            "oublie ", "supprime de ma memoire", "efface de ma memoire", "efface toute ma memoire",
+            "supprime de ma memoire", "efface de ma memoire", "efface toute ma memoire",
             "supprime tous mes souvenirs", "qu est ce que tu sais de moi", "que sais tu de moi",
             "retrouve dans ma memoire", "montre mes souvenirs", "qu est ce que tu te rappelles de moi", "combien de souvenirs"
         ).any { normalized.contains(it) }
