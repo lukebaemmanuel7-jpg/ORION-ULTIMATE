@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from orion_skills import (
-    SkillCapability, SkillDefinition, SkillExecutionGate, SkillRegistry, SkillRisk, builtin_skills
+    SkillArgumentCollector, SkillCapability, SkillDefinition, SkillExecutionGate, SkillRegistry, SkillRisk, builtin_skills
 )
 
 
@@ -97,6 +97,36 @@ class SkillExecutionTests(unittest.TestCase):
         self.assertEqual("completed", gate.request("device.status", request_id="stable-request-01").status)
         self.assertEqual("rejected", gate.request("device.status", request_id="stable-request-01").status)
         self.assertEqual(1, len(calls))
+
+
+    def test_argument_collector_gathers_reminder_fields_and_validates_retry(self):
+        collector = SkillArgumentCollector()
+        first = collector.begin("reminder.create")
+        self.assertEqual("need_input", first.status)
+        self.assertEqual("need_input", collector.accept("Réviser les cours").status)
+        self.assertEqual("need_input", collector.accept("demain").status)
+        ready = collector.accept("60")
+        self.assertEqual("ready", ready.status)
+        self.assertEqual("Réviser les cours", ready.arguments["title"])
+        self.assertEqual("60", ready.arguments["delay_minutes"])
+        self.assertFalse(collector.has_pending)
+
+    def test_argument_collector_cancels_and_expires(self):
+        now = [10.0]
+        collector = SkillArgumentCollector(clock=lambda: now[0])
+        collector.begin("web.search")
+        self.assertEqual("cancelled", collector.accept("annule").status)
+        collector.begin("web.search")
+        now[0] += 121.0
+        self.assertEqual("expired", collector.accept("télécommunications").status)
+
+    def test_argument_collector_validates_package_names(self):
+        collector = SkillArgumentCollector()
+        collector.begin("app.open")
+        self.assertEqual("need_input", collector.accept("application inconnue").status)
+        result = collector.accept("com.example.reader")
+        self.assertEqual("ready", result.status)
+        self.assertEqual("com.example.reader", result.arguments["package_name"])
 
 
 if __name__ == "__main__":
