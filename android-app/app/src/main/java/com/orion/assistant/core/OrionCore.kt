@@ -49,6 +49,14 @@ class OrionCore private constructor(context: Context) {
         models.activateLibraryModel(file)
     }
 
+    /** Activation et chargement indivisibles vis-à-vis des autres opérations du moteur. */
+    fun activateAndLoadLibraryModel(modelId: String): Boolean = modelOperationLock.withLock {
+        val file = modelLibrary.findById(modelId)
+            ?: throw IllegalArgumentException("Modèle absent de la bibliothèque locale.")
+        models.activateLibraryModel(file)
+        loadActiveModel()
+    }
+
     fun isNativeRuntimeAvailable(): Boolean = LlamaCppBridge.available
     fun isModelLoaded(): Boolean = llama.isLoaded()
 
