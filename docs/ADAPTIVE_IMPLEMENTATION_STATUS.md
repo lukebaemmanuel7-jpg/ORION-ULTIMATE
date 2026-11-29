@@ -123,3 +123,13 @@ Dernière mise à jour : 2026-11-29.
 - Six tests JUnit avec faux stockage couvrent import valide, altération SHA, refus de conflit par défaut, conservation des données avec KEEP_EXISTING, commit échoué et refus avant staging.
 - **Limite importante** : aucun adaptateur concret de stockage Android SAF/fichiers privés ou desktop n'est encore implémenté. La garantie atomique est un contrat exigé des futurs adaptateurs, pas une preuve que le stockage réel l'applique déjà.
 - **NOT RUN** : JUnit/Gradle; **NOT TESTED** : lecteur ZIP réel, Android SAF, crash/reprise, stockage externe et appareil Infinix. Manifeste non signé et non chiffré.
+
+
+## ORION DATA — authenticité Ed25519 des manifestes (29/11/2026)
+
+- Ajout de `PortableDataBundleSignature` : signature Ed25519 des octets exacts du manifeste canonique, enveloppe versionnée, Base64 URL sans padding canonique, empreinte SHA-256 de la clé publique comme identifiant et rejet des enveloppes malformées.
+- La création de signature vérifie aussi que la clé privée correspond à la clé publique annoncée. La vérification exige une clé publique déjà approuvée par l'utilisateur/l'appareil; une clé fournie uniquement dans l'archive n'est jamais considérée comme fiable.
+- Le coordinateur d'import exige désormais une signature approuvée par défaut. Le mode sans signature existe uniquement via le paramètre explicite `allowUnsignedLegacy=true`, réservé à la migration volontaire d'anciennes archives.
+- Deux tests supplémentaires couvrent l'obligation de signature et l'import avec clé de confiance; quatre tests unitaires dédiés couvrent la vérification, la modification du manifeste, une autre clé et une enveloppe malformée.
+- La signature garantit l'authenticité du manifeste et lie les SHA-256 des fichiers; elle **ne chiffre pas** les documents. La gestion sûre des clés, l'appairage entre appareils, la révocation/rotation et le chiffrement des données restent à implémenter.
+- **NOT RUN** : tests JUnit/Gradle. **NOT TESTED** : intégration Android Keystore, stockage des clés, appairage, restauration Android/desktop et appareil réel.
