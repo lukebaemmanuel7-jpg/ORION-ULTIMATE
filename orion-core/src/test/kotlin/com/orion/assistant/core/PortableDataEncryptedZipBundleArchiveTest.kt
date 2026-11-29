@@ -31,7 +31,7 @@ class PortableDataEncryptedZipBundleArchiveTest {
             assertIs<PortableDataImportResult.Imported>(imported)
             assertEquals(secret, Files.readString(target.resolve("data/memory/profile.txt")))
         } finally {
-            passphrase.fill('\\u0000')
+            passphrase.fill(0.toChar())
             root.toFile().deleteRecursively()
             archive.toFile().deleteRecursively()
             target.toFile().deleteRecursively()
