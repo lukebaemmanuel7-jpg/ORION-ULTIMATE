@@ -210,18 +210,7 @@ class OrionSkillSettingsStore(context: Context) {
         }
     }
 
-    private fun canonical(root: JSONObject): String = root.toString().toSortedMapString()
-
-    private fun JSONObject.toSortedMapString(): String {
-        val keys = keys().asSequence().toList().sorted()
-        val out = JSONObject()
-        keys.forEach { key ->
-            val value = opt(key)
-            if (value is JSONObject) out.put(key, JSONObject(value.toString()).toSortedMapString())
-            else out.put(key, value)
-        }
-        return out.toString()
-    }
+    private fun canonical(root: JSONObject): String = root.toString()
 
     private fun readConfig(): JSONObject {
         val file = config.baseFile
