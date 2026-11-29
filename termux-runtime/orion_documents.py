@@ -74,7 +74,9 @@ def _format(name,mime):
         ({"md","markdown"},set(),"markdown"),
         ({"html","htm"},{"text/html"},"html"),
         ({"csv"},{"text/csv"},"csv"),
-        ({"json"},{"application/json"},"json")]:
+        ({"json"},{"application/json"},"json"),
+        ({"docx"},{"application/vnd.openxmlformats-officedocument.wordprocessingml.document"},"docx"),
+        ({"odt"},{"application/vnd.oasis.opendocument.text"},"odt")]:
         if ext in exts or mime in mt: return fmt
     return "unknown"
 def _normalize(text):
