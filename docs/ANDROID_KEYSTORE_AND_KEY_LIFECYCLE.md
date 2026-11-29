@@ -182,11 +182,11 @@ Tous les tests sont ajoutés au dépôt mais **n'ont pas été exécutés** à c
 
 ## 10. Limites restantes et dépendances
 
-- Le chiffrement AES-GCM n'est pas encore branché au ZIP v1 du point 4.
+- Le ZIP v1 historique reste en clair; le nouveau format enveloppe chiffré du point 4 utilise PBKDF2 + AES-GCM avec une phrase secrète portable.
 - Le flux SAF n'a pas encore d'écran de gestion des clés ni de confirmation UI pour les empreintes.
 - La clé portable PBKDF2 est disponible, mais l'en-tête ZIP et l'intégration complète chiffrement/déchiffrement sont à terminer au point 4.
 - Le pairing réseau, la distribution authentifiée des empreintes et la révocation entre appareils relèvent du point 12.
-- Le gestionnaire de révocation AES exige une confirmation de l'appelant; il ne dispose pas encore d'un vérificateur automatique qui scanne toutes les archives et tous les payloads avant d'autoriser cette confirmation.
+- La révocation AES exige une confirmation explicite et un audit complet du dépôt SQLite de mémoire Android; toute nouvelle famille de payloads Keystore devra être ajoutée à cet audit. Les archives ZIP chiffrées portables sont dérivées d'une phrase secrète et n'utilisent pas ces clés.
 - Android Keystore peut être invalidé après reset, verrouillage, changement de sécurité ou défaillance matérielle; la récupération nécessite la sauvegarde protégée ou la phrase secrète portable, pas l'export de la clé locale.
 - Le niveau TEE/StrongBox et la disponibilité Ed25519 dépendent du fabricant/ROM.
 
