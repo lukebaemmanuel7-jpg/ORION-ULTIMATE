@@ -48,7 +48,7 @@ Dernière mise à jour : 2026-11-29.
 - Exécution des tests JUnit et Python dans les environnements correspondants.
 - Export/import portable vers le dossier utilisateur `data/models` (actuellement absent) et migration multi-appareils. Le sidecar est lié au hash du fichier, mais il n'est pas signé : les affirmations de licence/provenance ne sont pas authentifiées. Un seul GGUF est encore actif à la fois; le routage actuel est déterministe par mots-clés, sans classification sémantique avancée.
 - Catalogue prérempli : aucune entrée de modèle n'est ajoutée sans fichier ou source inspecté, licence, taille, quantification, compatibilité et tests vérifiés.
-- Classification sémantique avancée au-delà des mots-clés déterministes, interface visuelle d'édition des déclarations de spécialités, et politique de préchargement/déchargement selon la mémoire native réellement mesurée.
+- Classification sémantique avancée au-delà des mots-clés déterministes, export/import portable de la bibliothèque vers le dossier utilisateur `data/models`, et politique de préchargement/déchargement selon la mémoire native réellement mesurée.
 - Installateur, interface et service Windows natifs.
 - Service Linux natif et intégration du package Python au serveur ORION Termux actuellement utilisé.
 - Détection GPU/NPU et accélération d'inférence spécifiques aux appareils; backend llama.cpp GPU.
@@ -66,7 +66,7 @@ Dernière mise à jour : 2026-11-29.
 ## Statut honnête
 - Noyau adaptatif Kotlin/JVM : **IMPLEMENTED — NOT BUILT**
 - Catalogue Kotlin/Python v1 et raccordement du GGUF actif Android : **IMPLEMENTED — TESTS ADDED / NOT RUN**
-- Bibliothèque multi-GGUF Android, inventaire/sidecars, activation et routage déterministe : **IMPLEMENTED IN SOURCE — NOT BUILT / NOT TESTED**
+- Bibliothèque multi-GGUF Android, inventaire/sidecars, activation, routage déterministe et édition locale des capacités déclarées : **IMPLEMENTED IN SOURCE — NOT BUILT / NOT TESTED**
 - Validation locale GGUF (magic/version + SHA-256) : **IMPLEMENTED — TESTS ADDED / NOT RUN**
 - Profil Android + garde-fou GGUF + empreinte SHA-256 du modèle actif : **IMPLEMENTED — NOT BUILT**
 - Profil desktop JVM Windows/Linux : **IMPLEMENTED — NOT BUILT**
