@@ -32,7 +32,7 @@ Un fichier `<modele.gguf>.orion.properties` peut déclarer les métadonnées vé
 
 Si aucun manifeste n'existe, le fichier reste un modèle générique limité au chat général. Si un manifeste existe mais est invalide, le fichier est rejeté au lieu de masquer l'erreur en le reclassant comme modèle générique. Un manifeste est une déclaration locale, pas une preuve indépendante de licence ou de provenance : ces valeurs ne sont fiables que si elles ont été vérifiées par une source externe.
 
-L'inventaire local lit le sidecar sans modifier le GGUF. Il reste limité à 32 fichiers, 2 Gio par fichier et 2 Gio de hachage cumulé par défaut.
+L'inventaire local lit le sidecar sans modifier le GGUF. Limites génériques : 32 fichiers, 2 Gio par fichier et 2 Gio de hachage cumulé par défaut. La bibliothèque Android passe un budget de hachage de 8 Gio, mais applique aussi un plafond de stockage de 8 Gio ou 20 % du volume, avec 512 Mio de réserve libre.
 
 ## Sélection
 La sélection filtre d'abord les modèles selon l'installation, l'intégrité, la tâche, le contexte, le backend, la plateforme et l'architecture. Le broker de ressources vérifie ensuite la RAM réellement disponible et les limites thermiques. Un modèle trop volumineux est refusé même s'il est mieux classé.
@@ -42,5 +42,5 @@ Le catalogue ne télécharge, n'installe, ne supprime et ne charge aucun modèle
 ## Limites de cette étape
 - Le contrat partagé et les tests sont ajoutés.
 - Aucun catalogue prérempli n'est fourni : aucun fichier modèle supplémentaire n'a été inspecté dans cette branche.
-- Le runtime Android ne gère encore qu'un seul GGUF actif. Le scan du répertoire privé `filesDir/models` sait lire les sidecars, mais l'import de plusieurs modèles, la sélection/activation utilisateur et l'écran de gestion restent à intégrer. Le dossier exportable `data/models` n'est pas encore raccordé.
+- Android possède désormais une bibliothèque multi-modèles séparée dans `filesDir/models/library`, un import non destructif, une liste et une activation explicite vers le slot actif historique. Un seul modèle peut être chargé à la fois. Le dossier exportable `data/models`, les manifestes personnalisés et le routage automatique par spécialité restent à intégrer.
 - Les tests JUnit ne sont pas exécutés dans cet environnement; build Android et tests sur Infinix restent NOT TESTED.
