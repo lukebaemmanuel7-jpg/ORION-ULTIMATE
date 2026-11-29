@@ -9,6 +9,8 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.security.MessageDigest
 
 /**
@@ -30,12 +32,12 @@ class AndroidEncryptedUniversalMemoryRepository(context: Context) : UniversalMem
     init {
         val root = File(app.filesDir, "data")
         require(root.exists() || root.mkdirs()) { "Impossible de créer data/." }
-        require(!root.isSymbolicLink()) { "data/ ne doit pas être un lien symbolique." }
+        require(!Files.isSymbolicLink(root.toPath())) { "data/ ne doit pas être un lien symbolique." }
         val memory = File(root, "memory")
         require(memory.exists() || memory.mkdir()) { "Impossible de créer data/memory/." }
-        require(!memory.isSymbolicLink() && memory.isDirectory) { "Répertoire mémoire non sûr." }
+        require(!Files.isSymbolicLink(memory.toPath()) && Files.isDirectory(memory.toPath(), LinkOption.NOFOLLOW_LINKS)) { "Répertoire mémoire non sûr." }
         databaseFile = File(memory, "android-universal-memory.db")
-        require(!databaseFile.exists() || (databaseFile.isFile && !databaseFile.isSymbolicLink()))
+        require(!databaseFile.exists() || (Files.isRegularFile(databaseFile.toPath(), LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(databaseFile.toPath())))
         database = SQLiteDatabase.openOrCreateDatabase(databaseFile, null)
         database.execSQL(
             "CREATE TABLE IF NOT EXISTS universal_memory (" +
