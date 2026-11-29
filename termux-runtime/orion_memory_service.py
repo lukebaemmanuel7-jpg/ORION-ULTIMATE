@@ -7,6 +7,8 @@ records later through an explicit, reviewed import plan.
 from __future__ import annotations
 
 import re
+import hashlib
+import math
 import unicodedata
 import time
 from pathlib import Path
@@ -16,9 +18,12 @@ from orion_memory import MemoryRecord, PortableMemoryRepository, make_record
 
 
 class OrionMemoryService:
-    def __init__(self, root: str | Path, *, personal_memory_enabled: bool = False):
+    def __init__(self, root: str | Path, *, personal_memory_enabled: bool = False,
+                 knowledge_auto_save_enabled: bool = False):
         self.repository = PortableMemoryRepository(root)
         self.personal_memory_enabled = personal_memory_enabled
+        # Désactivé par défaut; l'appelant doit exposer un réglage explicite à l'utilisateur.
+        self.knowledge_auto_save_enabled = bool(knowledge_auto_save_enabled)
 
     @staticmethod
     def _tokens(value: str) -> set[str]:
@@ -37,6 +42,43 @@ class OrionMemoryService:
             "PERSONAL", "user_fact", clean[:300], clean[:10_000],
             source="orion://explicit-user-request",
             tags=("explicit", "personal", "user"), importance=85,
+            now_epoch_ms=max(0, int(time.time() * 1000))
+        )
+        return self.repository.upsert(record)
+
+    def remember_web_research(self, result, *, explicitly_selected: bool) -> bool:
+        """Save a provenance-bound result only after selection or explicit auto-save opt-in."""
+        from orion_web_research import canonicalize_url, may_save_knowledge
+
+        relevance = getattr(result, "relevance", 0.0)
+        if not may_save_knowledge(relevance, explicitly_selected, self.knowledge_auto_save_enabled):
+            return False
+        canonical = canonicalize_url(getattr(result, "canonical_url", ""))
+        title = str(getattr(result, "title", "")).strip()[:300]
+        snippet = str(getattr(result, "snippet", "")).strip()[:1200]
+        provider = str(getattr(result, "provider_id", "")).strip()[:48]
+        fingerprint = str(getattr(result, "fingerprint", ""))
+        collected_at = getattr(result, "collected_at", None)
+        if (not canonical or not title or not snippet or not provider or
+                not re.fullmatch(r"[a-f0-9]{64}", fingerprint) or
+                not isinstance(collected_at, (int, float)) or
+                not math.isfinite(collected_at) or collected_at < 0):
+            return False
+        expected = hashlib.sha256((title.casefold() + "\\n" + snippet.casefold()).encode("utf-8")).hexdigest()
+        if not __import__("hmac").compare_digest(expected, fingerprint):
+            return False
+        published = str(getattr(result, "published_at", "") or "").strip()[:100]
+        content = (
+            snippet + "\\n\\nSource : " + canonical +
+            "\\nFournisseur : " + provider +
+            "\\nEmpreinte : " + fingerprint +
+            "\\nCollecté (epoch) : " + str(int(collected_at)) +
+            ("\\nPublié le : " + published if published else "")
+        )[:10_000]
+        record = make_record(
+            "KNOWLEDGE", "web_research", title, content,
+            source=canonical, tags=("web", "research", provider),
+            importance=max(35, min(85, int(35 + 50 * float(relevance)))),
             now_epoch_ms=max(0, int(time.time() * 1000))
         )
         return self.repository.upsert(record)
