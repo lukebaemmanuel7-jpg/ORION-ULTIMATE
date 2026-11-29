@@ -46,6 +46,8 @@ class ConversationIntelligenceTest {
         assertNotNull(web.clarificationQuestion)
         val translate = ConversationUnderstanding.analyze("Traduis ce texte")
         assertTrue(translate.requiresClarification)
+        val remember = ConversationUnderstanding.analyze("Retiens que")
+        assertTrue(remember.requiresClarification)
     }
 
     @Test fun routesModelTasksWithoutChangingUnknownToSpecialized() {
