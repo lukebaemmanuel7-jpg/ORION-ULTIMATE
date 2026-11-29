@@ -63,14 +63,17 @@ def recommend_mode(profile: CapabilityProfile) -> ExecutionMode:
 def assess_model_load(profile: CapabilityProfile, model_bytes: int, context_tokens: int = 640) -> ModelLoadDecision:
     if model_bytes < 8:
         return ModelLoadDecision(False, 0, 0, "Fichier modèle absent ou incomplet.")
-    if profile.low_memory or profile.available_memory_bytes <= 0:
-        return ModelLoadDecision(False, 0, 0, "Pression mémoire élevée ou mémoire disponible inconnue.")
+    if not profile.has_known_ram or profile.low_memory:
+        return ModelLoadDecision(False, 0, 0, "Pression mémoire élevée ou RAM disponible inconnue.")
+    if not 256 <= context_tokens <= 8192:
+        return ModelLoadDecision(False, 0, 0, "Contexte hors limites de sécurité (256 à 8192 tokens).")
     if profile.thermal_celsius is not None and profile.thermal_celsius >= 85.0:
         return ModelLoadDecision(False, 0, 0, "Température élevée : chargement suspendu.")
 
+    available = min(profile.available_memory_bytes, profile.total_memory_bytes)
     reserve = max(384 * MIB, profile.total_memory_bytes * 12 // 100)
-    safe_budget = max(0, profile.available_memory_bytes - reserve)
-    context_blocks = (max(128, min(4096, context_tokens)) + 127) // 128
+    safe_budget = max(0, available - reserve)
+    context_blocks = (context_tokens + 127) // 128
     estimated = model_bytes + model_bytes // 5 + 96 * MIB + context_blocks * 4 * MIB
     allowed = estimated <= safe_budget
     if allowed:
