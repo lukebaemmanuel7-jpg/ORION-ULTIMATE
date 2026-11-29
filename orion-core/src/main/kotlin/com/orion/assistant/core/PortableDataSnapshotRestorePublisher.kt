@@ -40,13 +40,47 @@ class PortableDataSnapshotRestorePublisher(
         plan: PortableDataSnapshotRestorePlan,
         batch: PortableDataSnapshotRestoreBatch
     ): PortableDataSnapshotRestorePublishResult {
+        // Freeze caller-provided collections before validation/publication so a
+        // mutable list cannot change the transaction after its CAS checks begin.
+        val operations = plan.operations.toList()
         if (!plan.canExecute || plan.snapshotId != batch.snapshotId ||
-            plan.generation != batch.generation || plan.operations.isEmpty() ||
-            plan.operations.any { it.action == PortableDataSnapshotRestoreAction.CONFLICT } ||
-            plan.operations.map { it.targetPath }.distinct().size != plan.operations.size
+            plan.generation != batch.generation || operations.isEmpty() ||
+            operations.any { it.action == PortableDataSnapshotRestoreAction.CONFLICT } ||
+            operations.map { it.targetPath }.distinct().size != operations.size
         ) return rejected("PLAN_OR_BATCH_IDENTITY_INVALID")
 
-        val expectedPayloads = plan.operations.filter {
+        val hashPattern = Regex("[a-f0-9]{64}")
+        for (operation in operations) {
+            val path = operation.targetPath
+            val parsed = if (path.startsWith("data/"))
+                PortableDataPathPolicy.parse(path.removePrefix("data/")) else null
+            if (parsed == null || parsed.normalizedPath != path.removePrefix("data/") ||
+                operation.snapshotFile.sizeBytes < 0L ||
+                !hashPattern.matches(operation.snapshotFile.sha256)
+            ) return rejected("PLAN_CONTAINS_INVALID_TARGET_OR_SNAPSHOT_FINGERPRINT")
+            when (operation.action) {
+                PortableDataSnapshotRestoreAction.CREATE -> {
+                    if (operation.expectedLiveState != PortableDataSnapshotLiveState.ABSENT ||
+                        operation.expectedLiveFile != null
+                    ) return rejected("CREATE_PRECONDITION_INVALID")
+                }
+                PortableDataSnapshotRestoreAction.REPLACE -> {
+                    val live = operation.expectedLiveFile
+                    if (operation.expectedLiveState != PortableDataSnapshotLiveState.PRESENT ||
+                        live == null || live.sizeBytes < 0L || !hashPattern.matches(live.sha256)
+                    ) return rejected("REPLACE_PRECONDITION_INVALID")
+                }
+                PortableDataSnapshotRestoreAction.KEEP_IDENTICAL -> {
+                    if (operation.expectedLiveState != PortableDataSnapshotLiveState.PRESENT ||
+                        operation.expectedLiveFile != operation.snapshotFile
+                    ) return rejected("KEEP_IDENTICAL_PRECONDITION_INVALID")
+                }
+                PortableDataSnapshotRestoreAction.CONFLICT ->
+                    return rejected("UNRESOLVED_CONFLICT")
+            }
+        }
+
+        val expectedPayloads = operations.filter {
             it.action == PortableDataSnapshotRestoreAction.CREATE ||
                 it.action == PortableDataSnapshotRestoreAction.REPLACE
         }.associateBy { it.targetPath }
@@ -76,7 +110,7 @@ class PortableDataSnapshotRestorePublisher(
         try {
             // The store session holds the root-wide lock from begin() through
             // commit()/rollback(). Recheck every live precondition under it.
-            for (operation in plan.operations.sortedBy { it.targetPath }) {
+            for (operation in operations.sortedBy { it.targetPath }) {
                 val relative = operation.targetPath.removePrefix("data/")
                 val target = dataRoot.resolve(relative).normalize()
                 if (!target.startsWith(dataRoot.normalize()) || hasSymlinkComponent(dataRoot, target)) {
