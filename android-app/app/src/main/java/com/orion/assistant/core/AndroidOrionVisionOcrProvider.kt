@@ -25,6 +25,8 @@ class AndroidOrionVisionOcrProvider(
 
     @WorkerThread
     override fun recognize(image: OrionVisionInput): OrionVisionOcrOutput {
+        require(image.bytes.size in 1..OrionVisionEngine.MAX_IMAGE_BYTES)
+        require(image.mimeType.lowercase().substringBefore(';').trim() in setOf("image/jpeg", "image/png", "image/webp"))
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(image.bytes, 0, image.bytes.size, bounds)
         val width = bounds.outWidth
@@ -54,8 +56,9 @@ class AndroidOrionVisionOcrProvider(
                     timeoutSeconds,
                     TimeUnit.SECONDS
                 )
-                val blocks = result.textBlocks.mapNotNull { block ->
-                    val text = block.text.trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                val blocks = result.textBlocks.take(OrionVisionEngine.MAX_BLOCKS + 1).mapNotNull { block ->
+                    val text = block.text.trim().take(OrionVisionEngine.MAX_BLOCK_CHARS + 1)
+                        .takeIf { it.isNotEmpty() } ?: return@mapNotNull null
                     val rect = block.boundingBox ?: Rect(0, 0, bitmap.width, bitmap.height)
                     OrionVisionTextBlock(
                         text = text,
