@@ -51,6 +51,14 @@ import com.orion.assistant.core.AdaptiveResourcePolicy
 import com.orion.assistant.core.RuntimeCapabilityProfile
 import com.orion.assistant.core.ReminderScheduler
 import com.orion.assistant.core.WebSearchClient
+import com.orion.assistant.core.AndroidDocumentImportBridge
+import com.orion.assistant.core.OrionDocumentProcessor
+import com.orion.assistant.core.OrionPdfTextExtractor
+import com.orion.assistant.core.OrionOcrExtractor
+import com.orion.assistant.core.OrionDocumentExtraction
+import com.orion.assistant.core.DocumentExtractionStatus
+import com.orion.assistant.core.OrionTranslationService
+import com.orion.assistant.core.TranslationLanguage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -95,7 +103,10 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
     var modelLoaded by remember { mutableStateOf(core.isModelLoaded()) }
-    var documentCount by remember { mutableIntStateOf(0) }
+    var documentCount by remember { mutableIntStateOf(core.documents.list().size) }
+    var documentExtraction by remember { mutableStateOf<OrionDocumentExtraction?>(null) }
+    var selectedDocumentChunks by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var documentOcrEnabled by remember { mutableStateOf(false) }
     var memoryText by remember { mutableStateOf("") }
     var webResults by remember { mutableStateOf<List<WebSearchClient.Result>>(emptyList()) }
     var webQuery by remember { mutableStateOf("") }
@@ -106,6 +117,17 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
     }
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
+    val documentBridge = remember(core) {
+        val processor = OrionDocumentProcessor(
+            pdfExtractor = OrionPdfTextExtractor { bytes, maxChars ->
+                core.documents.extractPdfTextForPipeline(bytes, maxChars, allowOcr = false)
+            },
+            ocrExtractor = OrionOcrExtractor { input, maxChars ->
+                core.documents.extractPdfTextForPipeline(input.bytes, maxChars, allowOcr = true)
+            }
+        )
+        AndroidDocumentImportBridge(context.contentResolver, processor, core.universalMemoryCoordinator)
+    }
 
     // Restaure le moteur GGUF après une fermeture ou un redémarrage de l'application.
     // Le chargement se fait hors du thread UI et seulement si un modèle existe.
@@ -191,10 +213,29 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
         if (uri != null) {
             busy = true
             scope.launch {
-                notice = runCatching {
-                    val file = withContext(Dispatchers.IO) { core.documents.importDocument(uri) }
-                    "Document importé : ${file.name}"
-                }.getOrElse { "Import impossible : ${it.message}" }
+                val result = withContext(Dispatchers.IO) {
+                    runCatching { documentBridge.importSelected(uri, allowOcr = documentOcrEnabled) }
+                }
+                result.onSuccess { imported ->
+                    when (imported) {
+                        is com.orion.assistant.core.AndroidDocumentImportResult.Rejected ->
+                            notice = imported.reason
+                        is com.orion.assistant.core.AndroidDocumentImportResult.Processed -> {
+                            documentExtraction = imported.extraction
+                            selectedDocumentChunks = emptySet()
+                            if (imported.extraction.status == DocumentExtractionStatus.EXTRACTED) {
+                                val stored = withContext(Dispatchers.IO) {
+                                    core.documents.importExtractedText(imported.extraction.fileName, imported.extraction.text)
+                                }
+                                documentCount = core.documents.list().size
+                                notice = "Document analysé et indexé : ${stored.name} · ${imported.extraction.chunks.size} extrait(s)."
+                            } else {
+                                notice = imported.extraction.warnings.firstOrNull()
+                                    ?: "Document non exploitable : ${imported.extraction.status}."
+                            }
+                        }
+                    }
+                }.onFailure { notice = "Import impossible : ${it.message ?: "erreur inconnue"}" }
                 busy = false
             }
         }
@@ -288,7 +329,26 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                             core.unloadModel(); modelLoaded = false
                             notice = "Modèle déchargé. Il sera rechargé à la prochaine ouverture d'ORION."
                         })
-                    Page.DOCUMENTS -> DocumentsScreen(theme, busy, { documentPicker.launch(arrayOf("*/*")) }, { page = Page.CHAT })
+                    Page.DOCUMENTS -> DocumentsScreen(
+                        theme, busy, documentExtraction, selectedDocumentChunks, documentOcrEnabled,
+                        onOcrChange = { documentOcrEnabled = it },
+                        pick = { documentPicker.launch(arrayOf("application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.oasis.opendocument.text", "text/plain", "text/markdown", "text/csv", "text/html", "application/json", "*/*")) },
+                        toggleChunk = { id -> selectedDocumentChunks = if (id in selectedDocumentChunks) selectedDocumentChunks - id else selectedDocumentChunks + id },
+                        saveSelected = {
+                            val extraction = documentExtraction
+                            if (extraction != null && selectedDocumentChunks.isNotEmpty()) {
+                                busy = true
+                                scope.launch {
+                                    val saved = withContext(Dispatchers.IO) {
+                                        documentBridge.saveSelectedChunks(extraction, selectedDocumentChunks)
+                                    }
+                                    notice = "$saved extrait(s) ajouté(s) à la mémoire documentaire."
+                                    busy = false
+                                }
+                            }
+                        },
+                        chat = { page = Page.CHAT }
+                    )
                     Page.WEB -> WebSearchScreen(theme, webQuery, { webQuery = it }, webResults, webError, busy, {
                         val query = webQuery.trim()
                         if (query.length < 2) { webError = "Saisis au moins deux caractères." }
