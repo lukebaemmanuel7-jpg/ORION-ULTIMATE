@@ -156,3 +156,41 @@ class AndroidPortableDataKeyManagerTest {
         assertTrue(!anchor.recordSnapshotHistory(priorIds + additions.take(1), generation + 1L))
     }
 }
+    @Test fun signingKeyRotationKeepsOldVerifierUntilExplicitRevocation() {
+        assumeTrue("Ed25519 Android Keystore requires API 33+", Build.VERSION.SDK_INT >= 33)
+        val manager = AndroidPortableDataKeyManager(
+            InstrumentationRegistry.getInstrumentation().targetContext
+        )
+        val old = manager.getOrCreateSigningKey()
+        val next = manager.rotateSigningKey()
+        assertTrue(next.version > old.version)
+        assertNotNull(manager.getSigningPublicKey(old.version))
+        assertNotNull(manager.getSigningPublicKey(next.version))
+        assertTrue(manager.revokeSigningKey(old.version))
+        assertNull(manager.getSigningPublicKey(old.version))
+        assertNotNull(manager.getSigningPublicKey(next.version))
+    }
+
+    @Test fun missingEncryptionKeyIsNotSilentlyRegeneratedDuringDecrypt() {
+        val manager = AndroidPortableDataKeyManager(
+            InstrumentationRegistry.getInstrumentation().targetContext
+        )
+        val inventory = manager.keyInventory()
+        val missingVersion = (10_000 downTo 1)
+            .firstOrNull { it !in inventory.encryptionVersions }
+            ?: return
+        assertNull(manager.getExistingEncryptionKey(missingVersion))
+        var rejected = false
+        try {
+            manager.decryptPayloadToStaging(
+                ByteArrayInputStream(byteArrayOf()), ByteArrayOutputStream(),
+                java.util.UUID.randomUUID().toString().replace("-", ""),
+                "memory/missing.json", missingVersion, 128
+            )
+        } catch (_: IllegalStateException) {
+            rejected = true
+        }
+        assertTrue(rejected)
+        assertNull(manager.getExistingEncryptionKey(missingVersion))
+    }
+
