@@ -34,6 +34,8 @@ class InMemoryUniversalMemoryRepository : UniversalMemoryRepository {
             .toList()
     }
 
+    override fun delete(id: String): Boolean = lock.write { records.remove(id) != null }
+
     override fun count(domain: MemoryDomain?): Long = lock.read {
         if (domain == null) records.size.toLong() else records.values.count { it.domain == domain }.toLong()
     }
