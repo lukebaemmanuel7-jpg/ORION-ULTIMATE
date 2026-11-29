@@ -27,6 +27,8 @@ import java.util.UUID
  * never modified. Import publication remains protected by the core transaction.
  */
 class PortableDataSafBundleAccess(private val context: Context) {
+    data class SafExportResult(val bundleId: String, val files: Int, val bytes: Long)
+
     companion object {
         const val MAX_ARCHIVE_BYTES = PortableDataPathPolicy.MAX_BUNDLE_BYTES + 2L * 1024L * 1024L
 
@@ -49,7 +51,7 @@ class PortableDataSafBundleAccess(private val context: Context) {
         destination: Uri,
         privateKey: PrivateKey,
         publicKey: PublicKey
-    ): PortableDataZipBundleArchive.ExportResult {
+    ): SafExportResult {
         val cache = createPrivateTemp("orion-export")
         try {
             val result = PortableDataZipBundleArchive.export(dataRoot, cache.toPath(), privateKey, publicKey)
@@ -59,7 +61,7 @@ class PortableDataSafBundleAccess(private val context: Context) {
                 FileInputStream(cache).use { source -> source.copyBoundedTo(target, MAX_ARCHIVE_BYTES) }
                 target.flush()
             }
-            return result
+            return SafExportResult(result.bundleId, result.files, result.bytes)
         } finally {
             cache.delete()
         }
