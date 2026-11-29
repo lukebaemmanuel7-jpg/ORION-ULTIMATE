@@ -38,6 +38,8 @@ class ConversationUnderstandingTests(unittest.TestCase):
         result = analyze("Traduis ce texte")
         self.assertTrue(result.requires_clarification)
         self.assertIn("quelle langue", result.clarification_question.lower())
+        remember = analyze("Retiens que")
+        self.assertTrue(remember.requires_clarification)
 
     def test_session_bounds_and_cancel(self):
         session = ConversationSession(max_turns=3)
