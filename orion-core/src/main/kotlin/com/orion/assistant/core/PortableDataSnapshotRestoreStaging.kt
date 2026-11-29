@@ -206,6 +206,7 @@ class PortableDataSnapshotRestoreStaging(rootDirectory: Path) {
 
     private fun verifyDirectories() {
         requireSafeDirectory(root, stagingRoot)
+        requireSafeDirectory(root, restoreStagingRoot)
         requireSafeDirectory(root, snapshotRoot)
         requireSafeDirectory(snapshotRoot, objectsRoot)
         requireSafeDirectory(snapshotRoot, manifestsRoot)
