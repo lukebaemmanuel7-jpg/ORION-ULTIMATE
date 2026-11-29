@@ -144,18 +144,20 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
                     !Files.exists(destination, LinkOption.NOFOLLOW_LINKS)
             }
             val transactionEntries = publish.map { (key, destination) ->
+                val stagedFile = staged.getValue(key)
+                require(Files.isRegularFile(stagedFile, LinkOption.NOFOLLOW_LINKS) &&
+                    !Files.isSymbolicLink(stagedFile)) { "Staged payload is not a regular file." }
+                val newSize = Files.size(stagedFile)
+                val newHash = sha256File(stagedFile)
                 if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
                     require(Files.isRegularFile(destination, LinkOption.NOFOLLOW_LINKS)) {
                         "Only regular files can be replaced."
                     }
                     PortableDataTransactionEntry(
-                        key,
-                        true,
-                        Files.size(destination),
-                        sha256File(destination)
+                        key, true, Files.size(destination), sha256File(destination), newSize, newHash
                     )
                 } else {
-                    PortableDataTransactionEntry(key, false)
+                    PortableDataTransactionEntry(key, false, newSize = newSize, newSha256 = newHash)
                 }
             }
             val journalBytes = PortableDataTransactionJournalCodec.encode(transactionEntries)
@@ -346,8 +348,8 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
                     "Transaction backup is missing, unsafe or does not match the original file."
                 }
                 if (destinationExists) {
-                    require(Files.isRegularFile(destination, LinkOption.NOFOLLOW_LINKS)) {
-                        "Unsafe destination during recovery."
+                    require(matchesNewPayload(destination, entry)) {
+                        "Published destination differs from the transaction payload; refusing destructive recovery."
                     }
                     Files.delete(destination)
                 }
@@ -355,15 +357,15 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
                 move(backup, destination)
                 forceDirectory(destination.parent)
             } else if (entry.hadOriginal) {
-                // The old file was never moved to backup; it must still be live.
+                // If the backup rename never happened, the exact original must remain live.
                 require(destinationExists && Files.isRegularFile(destination, LinkOption.NOFOLLOW_LINKS) &&
                     matchesOriginal(destination, entry)) {
                     "Original file and its backup are both missing or altered; refusing destructive recovery."
                 }
             } else if (!stagedExists && destinationExists) {
-                // New payload was moved into place before interruption.
-                require(Files.isRegularFile(destination, LinkOption.NOFOLLOW_LINKS)) {
-                    "Unsafe newly published destination."
+                // Delete only the exact payload that this transaction intended to publish.
+                require(matchesNewPayload(destination, entry)) {
+                    "Unexpected destination at a new-file path; refusing destructive recovery."
                 }
                 Files.delete(destination)
                 forceDirectory(destination.parent)
@@ -373,6 +375,13 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
                 }
             }
         }
+    }
+
+    private fun matchesNewPayload(path: Path, entry: PortableDataTransactionEntry): Boolean {
+        return Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) &&
+            !Files.isSymbolicLink(path) &&
+            Files.size(path) == entry.newSize &&
+            sha256File(path) == entry.newSha256
     }
 
     private fun matchesOriginal(path: Path, entry: PortableDataTransactionEntry): Boolean {
