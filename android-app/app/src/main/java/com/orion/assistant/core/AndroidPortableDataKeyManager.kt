@@ -116,6 +116,21 @@ class AndroidPortableDataKeyManager(context: Context) {
         )
     }
 
+    /** Bootstrap/advance anti-rollback state only after the full signed chain is verified. */
+    fun recordVerifiedSnapshotHistory(
+        rootDirectory: java.nio.file.Path,
+        snapshotIdsInGenerationOrder: List<String>,
+        highestGeneration: Long
+    ): Boolean {
+        val signing = getOrCreateSigningKey()
+        val store = PortableDataSnapshotManifestSignatureStore(
+            rootDirectory = rootDirectory,
+            trustedPublicKey = signing.publicKey,
+            historyTrustAnchor = SnapshotHistoryAnchor()
+        )
+        return store.recordVerifiedSnapshotHistory(snapshotIdsInGenerationOrder, highestGeneration)
+    }
+
     /** Sign one existing snapshot manifest using the active non-exportable identity. */
     fun signSnapshot(rootDirectory: java.nio.file.Path, snapshotId: String): Boolean {
         val signing = getOrCreateSigningKey()
@@ -409,7 +424,7 @@ class AndroidPortableDataKeyManager(context: Context) {
         return generator.generateKey()
     }
 
-    inner class SnapshotHistoryAnchor : PortableDataSnapshotHistoryTrustAnchor {
+    inner class SnapshotHistoryAnchor : PortableDataSnapshotHistoryRecorder {
         private val anchorFile: File
             get() = File(File(app.noBackupFilesDir, "orion-trust"), "snapshot-history.v1")
 
@@ -425,7 +440,7 @@ class AndroidPortableDataKeyManager(context: Context) {
          * generations must increase. Call only after validating the new snapshot
          * chain and obtaining the user's authorization for a trust-anchor update.
          */
-        fun recordSnapshotHistory(snapshotIdsInGenerationOrder: List<String>, highestGeneration: Long): Boolean {
+        override fun recordSnapshotHistory(snapshotIdsInGenerationOrder: List<String>, highestGeneration: Long): Boolean {
             if (!validHistory(snapshotIdsInGenerationOrder, highestGeneration)) return false
             return synchronized(LOCK) {
                 runCatching {
