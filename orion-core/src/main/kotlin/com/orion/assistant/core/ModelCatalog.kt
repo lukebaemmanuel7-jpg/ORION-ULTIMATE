@@ -38,7 +38,10 @@ data class ModelCatalogEntry(
     init {
         require(ID_PATTERN.matches(id)) { "Identifiant de modèle invalide." }
         require(displayName.isNotBlank() && family.isNotBlank()) { "Nom et famille du modèle obligatoires." }
-        require(parameterCountBillions > 0.0 && parameterCountBillions.isFinite()) { "Nombre de paramètres invalide." }
+        require(parameterCountBillions >= 0.0 && parameterCountBillions.isFinite() &&
+            (parameterCountBillions > 0.0 || family.equals("unknown", ignoreCase = true))) {
+            "Nombre de paramètres invalide ou inconnu sans famille unknown."
+        }
         require(quantization.isNotBlank()) { "Quantification inconnue." }
         require(fileName.isNotBlank() && !fileName.contains('/') && !fileName.contains('\\')) {
             "Le nom du fichier doit être un nom simple, sans chemin."
@@ -50,8 +53,9 @@ data class ModelCatalogEntry(
             "Plateformes et architectures prises en charge obligatoires."
         }
         require(runtimeBackend.isNotBlank() && tasks.isNotEmpty()) { "Backend et spécialités obligatoires." }
-        require(licenseId.isNotBlank() && sourceUri.startsWith("https://")) {
-            "Licence et provenance HTTPS obligatoires."
+        require(licenseId.isNotBlank() &&
+            (sourceUri.startsWith("https://") || sourceUri == "local://orion-import")) {
+            "Licence et provenance HTTPS (ou import local explicitement identifié) obligatoires."
         }
         if (sha256 != null) require(SHA256_PATTERN.matches(sha256)) { "Empreinte SHA-256 invalide." }
         if (integrity == ModelIntegrity.CHECKSUM_VERIFIED) {
