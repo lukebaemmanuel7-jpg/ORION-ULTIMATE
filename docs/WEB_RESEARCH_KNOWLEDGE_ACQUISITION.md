@@ -108,3 +108,11 @@ Ajouter une chaîne de recherche hors ligne par défaut, avec fournisseur interc
 - Les réponses mises en cache Termux conservent désormais leur évaluation de preuve au lieu de la perdre lors du cache hit.
 - Les dates manquantes ne sont pas converties artificiellement en « aujourd'hui ». Les niveaux de preuve restent des signaux heuristiques, pas des attestations d'exactitude.
 - Tests ajoutés pour les lots à fraîcheur mixte, les dates ISO et la conservation des métadonnées d'évidence dans le cache. **ADDED / NOT RUN**.
+
+
+## Finalisation de l'évaluation de fraîcheur — 29/11/2026
+- Ajout de l'état MIXED : un lot dont les sources sont à la fois récentes et périmées, ou dont certaines dates manquent, n'est plus présenté comme uniformément récent.
+- Le miroir Termux parse les dates ISO-8601/RFC et les timestamps en secondes/millisecondes. Le cache Termux préserve l'évaluation de preuve lors des lectures suivantes.
+- Les résultats de recherche demeurent des extraits non vérifiés. Les sources doivent rester visibles; l'évaluation ne remplace pas la vérification éditoriale ou factuelle.
+- Le téléchargement arbitraire des pages n'est pas activé. Tant qu'un transport capable d'épingler l'adresse IP réellement utilisée, de conserver la validation TLS/SNI et de revérifier chaque redirection n'est pas disponible, l'absence de fetcher est une protection voulue contre SSRF et DNS rebinding.
+- Tests de lots mixtes, dates ISO et cache ajoutés. **ADDED / NOT RUN**.
