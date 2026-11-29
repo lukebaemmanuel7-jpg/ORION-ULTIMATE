@@ -248,4 +248,17 @@ class AndroidPortableDataKeyManagerTest {
         }
     }
 
+    @Test fun revokingActiveSigningIdentityPreparesSuccessorBeforeRemoval() {
+        assumeTrue("Ed25519 Android Keystore requires API 33+", Build.VERSION.SDK_INT >= 33)
+        val manager = AndroidPortableDataKeyManager(
+            InstrumentationRegistry.getInstrumentation().targetContext
+        )
+        val current = manager.getOrCreateSigningKey()
+        assertTrue(manager.revokeSigningKey(current.version, true))
+        val successor = manager.getOrCreateSigningKey()
+        assertTrue(successor.version > current.version)
+        assertNotNull(manager.getSigningPublicKey(successor.version))
+        assertNull(manager.getSigningPublicKey(current.version))
+    }
+
 }
