@@ -25,6 +25,7 @@ Termux doit ouvrir une expérience ORION utilisable, pas seulement démarrer un 
 
 - `termux-runtime/orion_termux_runtime.py`
 - `termux-runtime/start_orion_termux.py`
+- `termux-runtime/install_orion_shortcut.sh`
 - `termux-runtime/tests/test_orion_termux_runtime.py`
 - `docs/ORION_TERMUX_EXPERIENCE.md`
 
@@ -52,13 +53,13 @@ Options disponibles : `--data`, `--model-url`, `--no-web`. Le dossier de donnée
 
 ## Points de raccordement non prétendus comme terminés
 
-- Le lanceur ne remplace pas encore l'ancien `reference/termux_3.0.1/brain.py`; il constitue une façade nouvelle et non destructive. Le remplacement progressif nécessite une migration contrôlée de ses fonctions, de ses anciennes bases et de ses dépendances.
+- Le fichier historique `reference/termux_3.0.1/brain.py` possède maintenant un pont opt-in via `ORION_RUNTIME_V2=1`. Par défaut, le chemin historique reste inchangé. En mode v2, une erreur renvoie un état d'indisponibilité et ne retombe pas silencieusement sur des écritures/actions de l'ancien moteur. Les anciennes bases restent intactes; leur migration nécessite le plan de migration explicite existant.
 - Le serveur Qwen doit réellement exposer `/health` et `/v1/chat/completions`; ce contrat doit être vérifié sur la configuration Termux existante.
 - Le fournisseur Web utilise l'implémentation existante; validation réseau/SSRF sur Termux nécessaire.
 - Les adaptateurs de compétences concrets (applications Android, état appareil, accès fichiers, etc.) doivent être fournis par le host et ne sont pas activés par défaut.
 - Les automatisations périodiques ne se déclenchent pas automatiquement. Leur ordonnanceur Android/Termux et contraintes de batterie doivent être validés séparément.
 - L'import de document est manuel; pas de surveillance automatique des fichiers.
-- Le menu de sélection visuel des extraits, la configuration complète par écran et le raccourci Android sont encore à réaliser/tester.
+- Le menu visuel de sélection des extraits et l'écran de configuration complet restent à réaliser. Le script `install_orion_shortcut.sh` crée le lanceur `~/.shortcuts/ORION.sh` pour Termux:Widget; l'installation/activation du widget et le test sur téléphone restent à faire.
 - La fédération Termux est couverte par `orion_federation.py` pour les primitives; aucun transport réseau ni synchronisation automatique n'est activé.
 - Aucun script d'installation ne modifie le Termux déjà présent; les dépendances et permissions doivent être vérifiées avant toute installation.
 
