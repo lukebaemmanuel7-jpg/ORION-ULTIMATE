@@ -247,6 +247,19 @@ class OrionCore private constructor(context: Context) {
             ClarificationDecision.PROCEED -> Unit
         }
 
+        if (analysis.intent == ConversationIntent.WEB_RESEARCH) {
+            val query = ResearchQueryPlanner.plan(analysis.resolvedText)
+            val answer = if (query == null) {
+                "Quel sujet souhaites-tu que je recherche sur le Web ?"
+            } else {
+                "J'ai identifié la recherche « $query », mais aucun fournisseur Web n'est encore configuré dans cette version d'ORION. Je ne prétends donc pas avoir consulté Internet. La couche de recherche et ses règles de sécurité sont en cours d'intégration."
+            }
+            memory.saveConversationEntry("ORION: $answer")
+            saveUniversalConversation("assistant", answer)
+            conversationSession.add(ConversationSession.Role.ASSISTANT, answer)
+            return@withLock answer
+        }
+
         val documentMatches = runCatching { documents.search(analysis.resolvedText) }.getOrDefault(emptyList())
         val universalContext = universalMemoryContext(analysis.resolvedText)
         val response = try {
