@@ -53,9 +53,14 @@ class NativeOrionEngine(context: Context) {
             return "La suppression directe depuis le moteur conversationnel est désactivée. Ouvre l'écran Mémoire pour examiner l'élément et confirmer sa suppression. Aucune donnée n'a été supprimée."
         }
 
-        if (text.contains("qu est ce que tu sais de moi") || text.contains("que sais tu de moi") || text.contains("retrouve dans ma memoire")) {
+        if (text.contains("qu est ce que tu sais de moi") || text.contains("que sais tu de moi") ||
+            text.contains("que te rappelles tu de moi") || text.contains("qu est ce que tu te rappelles de moi") ||
+            text.contains("what do you know about me") || text.contains("what do you remember about me") ||
+            text.contains("show my memories") || text.contains("montre mes souvenirs") ||
+            text.contains("retrouve dans ma memoire")) {
             val query = when {
-                text.contains("de moi") -> ""
+                text.contains("de moi") || text.contains("about me") ||
+                    text.contains("montre mes souvenirs") || text.contains("show my memories") -> ""
                 text.contains("retrouve dans ma memoire") -> raw.substringAfter("mémoire", "").trim()
                 else -> raw.substringAfterLast("de", "").trim()
             }
