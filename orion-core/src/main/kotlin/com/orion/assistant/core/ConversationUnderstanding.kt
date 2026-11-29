@@ -84,7 +84,7 @@ object ConversationUnderstanding {
         val followUp = value in followUps || isShortReference(value)
         val resolved = if (followUp && !previousUserText.isNullOrBlank()) {
             when (value) {
-                "pourquoi", "et pourquoi", "and why" -> "Explique pourquoi, en tenant compte de la demande précédente : $previousUserText"
+                "pourquoi", "et pourquoi", "why", "and why" -> "Explique pourquoi, en tenant compte de la demande précédente : $previousUserText"
                 "continue", "et ensuite", "go on" -> "Continue la réponse précédente sur : $previousUserText"
                 "developpe ta reponse", "explique ta reponse", "what did you mean" ->
                     "Développe la dernière réponse ORION sur la demande : $previousUserText. Dernière réponse : ${previousAssistantText.orEmpty().take(800)}"
