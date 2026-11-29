@@ -147,8 +147,7 @@ class AndroidPortableDataKeyManager(context: Context) {
         return PortableDataSnapshotManifestSignatureStore(
             rootDirectory = rootDirectory,
             trustedPublicKey = trusted,
-            historyTrustAnchor = SnapshotHistoryAnchor(),
-            additionalTrustedPublicKeys = trustedSigningPublicKeys()
+            historyTrustAnchor = SnapshotHistoryAnchor()
         ).verifySnapshot(snapshotId)
     }
 
