@@ -87,3 +87,16 @@ Le scheduler local et le worker de capture forment une première chaîne opérat
 - WorkManager reste volontairement inexact : Android/Doze et les politiques constructeur peuvent retarder une tâche. Aucun mécanisme ne peut promettre une heure exacte sur un téléphone en veille.
 
 **Décision honnête :** la logique CORE du planning a été renforcée et dispose de 20 tests source; la chaîne Android est implémentée mais non certifiée. Le point 3 reste dépendant des points 4/5 et de l'exécution des tests avant d'être marqué « terminé ».
+
+
+## Correctif incrémental — 29/11/2026
+
+Le pipeline de `PortableDataSnapshotStore.createSnapshot()` est maintenant raccordé à `PortableDataIncrementalBackupPlanner` :
+- vérification SHA-256 de tous les objets du dernier snapshot avant de l'accepter comme base;
+- plan path-level exécuté avant la publication du nouveau manifeste;
+- nouveau snapshot refusé si la base ou le plan est invalide;
+- plan inclus dans `PortableDataSnapshotResult.incrementalPlan`;
+- réutilisation des objets adressés par contenu sans réécriture dans un fichier temporaire lorsque le hash existe déjà;
+- tests ajoutés pour la réutilisation, les suppressions logiques et le refus d'une base corrompue.
+
+Le manifeste de chaque version reste complet; la déduplication concerne les objets immuables. Aucun objet n'est supprimé par ce pipeline. Les tests Gradle restent NOT RUN tant que le runner GitHub Actions ne démarre pas.
