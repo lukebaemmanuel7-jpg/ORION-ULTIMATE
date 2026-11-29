@@ -6,7 +6,6 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ModelManifestCodecTest {
-    private val checksum = "a".repeat(64)
 
     private fun fixture(): Pair<File, File> {
         val directory = Files.createTempDirectory("orion-manifest-test").toFile()
@@ -43,35 +42,36 @@ class ModelManifestCodecTest {
         assertEquals(setOf(ModelTask.GENERAL_CHAT), entry!!.tasks)
         assertEquals("unknown", entry.family)
         assertEquals("unknown", entry.licenseId)
-        assertEquals(checksum, entry.sha256)
+        assertEquals(FileSha256.of(model), entry.sha256)
     }
 
     @Test fun missingRequiredFieldIsRejected() {
         val (model, manifest) = fixture()
         manifest.writeText(manifest.readText().replace("qualityRank=1\n", ""))
-        assertNull(ModelManifestCodec.decode(model, checksum))
+        assertNull(ModelManifestCodec.decode(model))
     }
 
     @Test fun unknownFieldIsRejected() {
         val (model, manifest) = fixture()
         manifest.appendText("\nvision=true\n")
-        assertNull(ModelManifestCodec.decode(model, checksum))
+        assertNull(ModelManifestCodec.decode(model))
     }
 
     @Test fun undeclaredTaskIsRejected() {
         val (model, manifest) = fixture()
         manifest.writeText(manifest.readText().replace("tasks=GENERAL_CHAT", "tasks=GENERAL_CHAT,MADE_UP"))
-        assertNull(ModelManifestCodec.decode(model, checksum))
+        assertNull(ModelManifestCodec.decode(model))
     }
 
-    @Test fun invalidChecksumIsRejected() {
-        val (model, _) = fixture()
-        assertNull(ModelManifestCodec.decode(model, "not-a-checksum"))
+    @Test fun invalidNumericMetadataIsRejected() {
+        val (model, manifest) = fixture()
+        manifest.writeText(manifest.readText().replace("qualityRank=1", "qualityRank=not-a-number"))
+        assertNull(ModelManifestCodec.decode(model))
     }
 
     @Test fun oversizedManifestIsRejected() {
         val (model, manifest) = fixture()
         manifest.writeText("x".repeat((ModelManifestCodec.MAX_MANIFEST_BYTES + 1).toInt()))
-        assertNull(ModelManifestCodec.decode(model, checksum))
+        assertNull(ModelManifestCodec.decode(model))
     }
 }
