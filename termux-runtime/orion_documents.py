@@ -3,7 +3,7 @@
 PDF/OCR and network translators are injected adapters. Documents are never executed.
 """
 from __future__ import annotations
-import hashlib, html, json, re, unicodedata
+import hashlib, html, json, re, unicodedata, io, zipfile
 from dataclasses import dataclass
 from enum import Enum
 from html.parser import HTMLParser
@@ -118,6 +118,27 @@ class DocumentProcessor:
         self.pdf_extractor=pdf_extractor; self.ocr_extractor=ocr_extractor
         self.max_input_bytes=max_input_bytes; self.max_characters=max_characters
         self.chunk_characters=chunk_characters; self.chunk_overlap=chunk_overlap
+    def _office_text(self, data, fmt):
+        """Read allowlisted XML members only; never extract archive paths to disk."""
+        allowed = (re.compile(r"word/(document|header[0-9]*|footer[0-9]*)\\.xml")
+                   if fmt == "docx" else re.compile(r"content\\.xml"))
+        parts=[]; seen=set(); expanded=0
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            infos=archive.infolist()
+            if len(infos)>256: raise ValueError("Too many office archive entries.")
+            for info in infos:
+                if info.is_dir() or not allowed.fullmatch(info.filename): continue
+                if info.filename in seen: raise ValueError("Duplicate office XML entry.")
+                seen.add(info.filename)
+                if info.file_size>4*1024*1024: raise ValueError("Office XML part too large.")
+                expanded+=info.file_size
+                if expanded>8*1024*1024: raise ValueError("Office archive expansion limit exceeded.")
+                raw=archive.read(info)
+                xml=raw.decode("utf-8-sig","strict")
+                parts.append(html.unescape(re.sub(r"<[^>]{1,2048}>"," ",xml)))
+        if not seen: raise ValueError("No supported office text part found.")
+        return "\\n".join(parts)
+
     def process(self,file_name,data,mime_type=None,*,allow_ocr=False):
         name=_clean_name(file_name); fmt=_format(name,mime_type)
         def result(status,text="",warnings=()):
@@ -130,6 +151,8 @@ class DocumentProcessor:
             elif fmt=="html":
                 parser=_VisibleHtml(); parser.feed(data.decode("utf-8-sig","strict")); parser.close()
                 text="".join(parser.parts)
+            elif fmt in {"docx","odt"}:
+                text=self._office_text(data,fmt)
             elif fmt=="pdf":
                 if self.pdf_extractor is None: return result(DocumentStatus.UNSUPPORTED,warnings=("Aucun extracteur PDF configuré.",))
                 text=self.pdf_extractor(data,self.max_characters)
