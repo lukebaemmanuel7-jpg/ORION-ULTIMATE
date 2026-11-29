@@ -33,6 +33,13 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
         dataRoot = root.resolve("data")
         ensureSafeDirectory(root, stagingRoot)
         ensureSafeDirectory(root, dataRoot)
+        // A failed rollback is preserved for manual recovery. Never start a new
+        // import while such a session exists: that could compound partial state.
+        Files.list(stagingRoot).use { sessions ->
+            require(sessions.noneMatch { Files.exists(it.resolve("rollback.failed"), LinkOption.NOFOLLOW_LINKS) }) {
+                "A previous import needs recovery; refusing new writes."
+            }
+        }
         rootLock = PortableDataRootLock(root, stagingRoot)
     }
 
@@ -164,9 +171,10 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
         override fun rollback() {
             if (finished) return
             val journal = sessionDirectory.resolve("transaction.journal")
-            if (Files.exists(journal, LinkOption.NOFOLLOW_LINKS)) {
-                // A PREPARED journal may still own the only backup of a live file.
-                // Never erase it here; startup recovery must finish or fail closed.
+            if (Files.exists(journal, LinkOption.NOFOLLOW_LINKS) ||
+                Files.exists(sessionDirectory.resolve("rollback.failed"), LinkOption.NOFOLLOW_LINKS)) {
+                // Preserve backups and block later imports if rollback was incomplete.
+                rootLease.close()
                 return
             }
             finished = true
