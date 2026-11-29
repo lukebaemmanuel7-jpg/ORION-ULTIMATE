@@ -69,6 +69,7 @@ class OrionMultiDeviceEngine(
         }.getOrDefault(false)
 
         val previous = peers[device.deviceId]
+        if (previous != null && observation.observedAtEpochSeconds < previous.lastSeenEpochSeconds) return previous
         // A changed key never inherits the old peer's trust.
         val lifecycle = when {
             previous != null && previous.device.signingKeyId != device.signingKeyId ->
@@ -161,6 +162,7 @@ class OrionMultiDeviceEngine(
                 item.recordId.isBlank() || item.recordId.length > 128 ||
                 !HASH_PATTERN.matches(item.contentHash) ||
                 item.estimatedBytes !in 1L..MAX_ITEM_BYTES ||
+                (item.version.tombstone && (!request.includeDeletes || !consent.allowDeletes)) ||
                 item.version.recordId != item.recordId ||
                 item.version.contentHash != item.contentHash ||
                 !item.version.clock.isValid()) {
