@@ -17,6 +17,7 @@ enum class PortableDataSnapshotGcStatus {
     READY,
     INVALID_STORE,
     INVALID_HISTORY,
+    TRUST_REQUIRED,
     INTEGRITY_FAILURE,
     SCAN_INCOMPLETE,
     STALE_PREVIEW,
@@ -27,6 +28,13 @@ enum class PortableDataSnapshotGcStatus {
     RECOVERY_COMPLETED,
     RECOVERY_BLOCKED,
     IO_FAILURE
+}
+
+/** A verifier must use a public key already trusted independently by the device/user. */
+interface PortableDataSnapshotManifestTrustVerifier {
+    val trustDomainId: String
+    /** Called while the GC service holds the shared root lock; implementation must be read-only and non-locking. */
+    fun verify(snapshotId: String, canonicalManifestBytes: ByteArray): Boolean
 }
 
 data class PortableDataSnapshotGcPreview(
@@ -67,7 +75,10 @@ data class PortableDataSnapshotGcAuditRecord(
  * This is not an Android SAF adapter. The ORION root must be private and all
  * writers must cooperate with PortableDataRootLock.
  */
-class PortableDataSnapshotGcService(rootDirectory: Path) {
+class PortableDataSnapshotGcService(
+    rootDirectory: Path,
+    private val manifestTrustVerifier: PortableDataSnapshotManifestTrustVerifier? = null
+) {
     private val root: Path
     private val snapshotRoot: Path
     private val objectsRoot: Path
@@ -146,21 +157,30 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
                 maxSnapshots, maxRetainedSnapshotBytes, keepLatest
             )
         }.getOrNull()
-        val token = fingerprint(scanned.manifestFingerprints, scanned.candidates, nowEpochMillis, minimumAgeMillis, maxEligibleBytes, maxHashBytes)
         val eligible = objectPlan.eligibleObjectIds.toList()
+        val trusted = scanned.manifestsTrusted
+        val token = if (trusted) fingerprint(
+            scanned.manifestFingerprints, scanned.candidates, nowEpochMillis,
+            minimumAgeMillis, maxEligibleBytes, maxHashBytes,
+            manifestTrustVerifier?.trustDomainId ?: "EMPTY_HISTORY"
+        ) else null
         return PortableDataSnapshotGcPreview(
-            if (eligible.isEmpty()) PortableDataSnapshotGcStatus.NOTHING_TO_CLEAN
-            else PortableDataSnapshotGcStatus.READY,
+            when {
+                eligible.isEmpty() -> PortableDataSnapshotGcStatus.NOTHING_TO_CLEAN
+                !trusted -> PortableDataSnapshotGcStatus.TRUST_REQUIRED
+                else -> PortableDataSnapshotGcStatus.READY
+            },
             eligible,
             objectPlan.eligibleBytes,
             scanned.candidates.size,
             scanned.references.size,
             retention,
             token,
-            if (eligible.isEmpty())
-                "No orphan object currently satisfies the age and byte-budget policy. Snapshot manifests were not modified."
-            else
-                "Preview only. Explicit confirmation is required. Snapshot manifests are retained; only verified orphan objects can be collected."
+            when {
+                eligible.isEmpty() -> "No orphan object currently satisfies the age and byte-budget policy. Snapshot manifests were not modified."
+                !trusted -> "Read-only candidate inventory only. Destructive cleanup is disabled because snapshot manifests are unsigned or no independently pinned trust verifier was supplied."
+                else -> "Preview only. Explicit confirmation is required. Snapshot manifests are retained; only signature-verified, content-verified orphan objects can be collected."
+            }
         )
     }
 
@@ -193,7 +213,11 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
                 if (current.status != PortableDataSnapshotGcStatus.READY) {
                     return@use result(current.status, current.detail)
                 }
-                val currentToken = fingerprint(current.manifestFingerprints, current.candidates, nowEpochMillis, minimumAgeMillis, maxEligibleBytes, maxHashBytes)
+                val currentToken = fingerprint(
+                    current.manifestFingerprints, current.candidates, nowEpochMillis,
+                    minimumAgeMillis, maxEligibleBytes, maxHashBytes,
+                    manifestTrustVerifier?.trustDomainId ?: "EMPTY_HISTORY"
+                )
                 if (!constantTimeEquals(preview.confirmationToken, currentToken)) {
                     return@use result(PortableDataSnapshotGcStatus.STALE_PREVIEW,
                         "Snapshot history or object metadata changed after preview. Generate a new preview.")
@@ -473,6 +497,7 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
             PortableDataSnapshotGcStatus.SCAN_INCOMPLETE, "Manifest scan limit reached.")
         val manifests = mutableListOf<PortableDataVersionManifest>()
         val manifestFingerprints = mutableListOf<String>()
+        var manifestsTrusted = manifestPaths.isEmpty() || manifestTrustVerifier != null
         var totalManifestBytes = 0L
         var totalManifestEntries = 0
         for (path in manifestPaths) {
@@ -492,6 +517,11 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
                     "Snapshot manifest is malformed.")
             if (name != "${manifest.snapshotId}.manifest") return ScanResult.failure(
                 PortableDataSnapshotGcStatus.INVALID_HISTORY, "Manifest filename and identifier differ.")
+            if (manifestTrustVerifier != null &&
+                !manifestTrustVerifier.verify(manifest.snapshotId, bytes)) {
+                return ScanResult.failure(PortableDataSnapshotGcStatus.TRUST_REQUIRED,
+                    "A snapshot manifest lacks a valid signature from the independently pinned trust key.")
+            }
             totalManifestEntries += manifest.files.size
             if (totalManifestEntries > MAX_OBJECTS) return ScanResult.failure(
                 PortableDataSnapshotGcStatus.SCAN_INCOMPLETE, "Aggregate manifest entry limit reached.")
@@ -548,7 +578,9 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
         }
         return ScanResult(
             PortableDataSnapshotGcStatus.READY, references, candidates,
-            manifestFingerprints.sorted(), "Snapshot and object inventory verified."
+            manifestFingerprints.sorted(), manifestsTrusted,
+            if (manifestsTrusted) "Snapshot and object inventory verified against the configured trust policy."
+            else "Snapshot and object inventory inspected, but manifest authenticity is not established."
         )
     }
 
@@ -654,11 +686,13 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
         nowEpochMillis: Long,
         minimumAgeMillis: Long,
         maxEligibleBytes: Long,
-        maxHashBytes: Long
+        maxHashBytes: Long,
+        trustDomainId: String
     ): String {
         val canonical = buildString {
             append("P:").append(nowEpochMillis).append(':').append(minimumAgeMillis)
-                .append(':').append(maxEligibleBytes).append(':').append(maxHashBytes).append('\n')
+                .append(':').append(maxEligibleBytes).append(':').append(maxHashBytes)
+                .append(':').append(trustDomainId).append('\n')
             manifests.sorted().forEach { append("M:").append(it).append('\n') }
             candidates.sortedBy { it.sha256 }.forEach {
                 append("O:").append(it.sha256).append(':').append(it.sizeBytes).append(':')
@@ -686,11 +720,12 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
         val references: Map<String, Long>,
         val candidates: List<PortableDataSnapshotObjectCandidate>,
         val manifestFingerprints: List<String>,
+        val manifestsTrusted: Boolean,
         val detail: String
     ) {
         companion object {
             fun failure(status: PortableDataSnapshotGcStatus, detail: String) =
-                ScanResult(status, emptyMap(), emptyList(), emptyList(), detail)
+                ScanResult(status, emptyMap(), emptyList(), emptyList(), false, detail)
         }
     }
 
