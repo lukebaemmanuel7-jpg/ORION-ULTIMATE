@@ -278,3 +278,37 @@ object OrionEvaluationEngine {
         return OrionEvaluationResult(score, label, !e.provenancePresent || e.contradictionCount > 0 || score < 55)
     }
 }
+
+
+/** Single integration surface for the CORE. Platform adapters supply real profiles, routes and approved plugin manifests. */
+class OrionPlatformEngineHub(
+    pluginManifests: List<OrionPluginManifest> = emptyList(),
+    apiRoutes: List<OrionApiRoute> = emptyList(),
+    maxNotifications: Int = 256,
+    now: () -> Long = System::currentTimeMillis
+) {
+    val plugins = OrionPluginRegistry(pluginManifests)
+    val notifications = OrionNotificationEngine(now, maxNotifications)
+    val events = OrionEventEngine()
+    private val apiGateway = OrionApiGateway(apiRoutes, now = now)
+
+    fun authorizeApi(method: String, path: String, bodyBytes: Int, identity: OrionIdentity?, correlationId: String): OrionApiDecision =
+        apiGateway.authorize(method, path, bodyBytes, identity, correlationId)
+
+    fun planWorkflow(steps: List<OrionWorkflowStep>, allowedCapabilities: Set<String>): OrionWorkflowPlan =
+        OrionWorkflowEngine.plan(steps, allowedCapabilities)
+
+    fun assessUpdate(currentVersion: String, coreVersion: String, platform: String, manifest: OrionUpdateManifest): OrionUpdateDecision =
+        OrionUpdateEngine.assess(currentVersion, coreVersion, platform, manifest)
+
+    fun planBackup(snapshots: List<OrionBackupSnapshot>, maxCount: Int, maxBytes: Long): OrionBackupPlan =
+        OrionBackupEngine.plan(snapshots, maxCount, maxBytes)
+
+    fun resourceManager(profile: RuntimeCapabilityProfile): OrionResourceManager = OrionResourceManager(profile, now)
+
+    fun recoveryPlan(kind: OrionFailureKind, retryCount: Int): OrionRecoveryPlan =
+        OrionRecoveryEngine.plan(kind, retryCount)
+
+    fun evaluate(evidence: OrionEvaluationEvidence): OrionEvaluationResult =
+        OrionEvaluationEngine.evaluate(evidence)
+}
