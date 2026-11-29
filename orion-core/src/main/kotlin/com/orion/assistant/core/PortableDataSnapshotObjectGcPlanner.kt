@@ -6,6 +6,7 @@ enum class PortableDataSnapshotObjectRetentionReason {
     EXPLICITLY_PINNED,
     TOO_RECENT,
     UNKNOWN_TIMESTAMP,
+    ELIGIBLE_BYTE_BUDGET_EXCEEDED,
     NOT_CONFIRMED_ORPHAN
 }
 
@@ -66,13 +67,9 @@ object PortableDataSnapshotObjectGcPlanner {
             val eligible = reason == PortableDataSnapshotObjectRetentionReason.NOT_CONFIRMED_ORPHAN &&
                 item.sizeBytes <= maxEligibleBytes - budget
             if (eligible) budget += item.sizeBytes
-            PortableDataSnapshotObjectGcDecision(
-                item.sha256, item.sizeBytes, eligible,
-                if (eligible) PortableDataSnapshotObjectRetentionReason.NOT_CONFIRMED_ORPHAN
-                else if (reason == PortableDataSnapshotObjectRetentionReason.NOT_CONFIRMED_ORPHAN)
-                    PortableDataSnapshotObjectRetentionReason.TOO_RECENT
-                else reason
-            )
+            val finalReason = if (reason == PortableDataSnapshotObjectRetentionReason.NOT_CONFIRMED_ORPHAN && !eligible)
+                PortableDataSnapshotObjectRetentionReason.ELIGIBLE_BYTE_BUDGET_EXCEEDED else reason
+            PortableDataSnapshotObjectGcDecision(item.sha256, item.sizeBytes, eligible, finalReason)
         }
         return PortableDataSnapshotObjectGcPlan(
             decisions, decisions.filter { it.eligible }.map { it.sha256 }, budget, false
