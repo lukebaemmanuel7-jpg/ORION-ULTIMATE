@@ -88,31 +88,41 @@ class OrionAutomationStore(context: Context) {
         return true
     }
 
-    private fun readAll(): List<OrionStoredAutomation> = runCatching {
-        val text = if (atomicFile.baseFile.exists()) {
-            atomicFile.openRead().bufferedReader(Charsets.UTF_8).use { it.readText().take(MAX_FILE_CHARS) }
-        } else "[]"
+    private fun readAll(): List<OrionStoredAutomation> {
+        val file = atomicFile.baseFile
+        if (!file.exists()) return emptyList()
+        require(Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(file.toPath())) {
+            "Fichier de routines non sûr."
+        }
+        val text = atomicFile.openRead().bufferedReader(Charsets.UTF_8).use { reader ->
+            val value = reader.readText()
+            require(value.length <= MAX_FILE_CHARS) { "Fichier de routines trop volumineux." }
+            value
+        }
         val array = JSONArray(text)
-        buildList {
+        require(array.length() <= MAX_RULES) { "Trop de routines enregistrées." }
+        return buildList {
             for (index in 0 until array.length()) {
-                val item = array.optJSONObject(index) ?: continue
+                val item = array.getJSONObject(index)
                 val rule = OrionStoredAutomation(
-                    id = item.optString("id"),
-                    skillId = item.optString("skill"),
-                    intervalMinutes = item.optLong("interval"),
-                    enabled = item.optBoolean("enabled"),
-                    createdAtEpochMillis = item.optLong("created"),
-                    lastRunEpochMillis = if (item.isNull("lastRun")) null else item.optLong("lastRun"),
+                    id = item.getString("id"),
+                    skillId = item.getString("skill"),
+                    intervalMinutes = item.getLong("interval"),
+                    enabled = item.getBoolean("enabled"),
+                    createdAtEpochMillis = item.getLong("created"),
+                    lastRunEpochMillis = if (item.isNull("lastRun")) null else item.getLong("lastRun"),
                     lastResult = item.optString("lastResult").take(500)
                 )
-                if (rule.id.matches(Regex("[a-f0-9-]{36}")) && rule.skillId in SCHEDULABLE_SKILLS &&
-                    rule.intervalMinutes in 15L..(365L * 24L * 60L) &&
-                    rule.createdAtEpochMillis > 0L &&
-                    (rule.lastRunEpochMillis == null || rule.lastRunEpochMillis >= rule.createdAtEpochMillis)
-                ) add(rule)
+                require(rule.id.matches(Regex("[a-f0-9-]{36}")) && rule.skillId in SCHEDULABLE_SKILLS)
+                require(rule.intervalMinutes in 15L..(365L * 24L * 60L))
+                require(rule.createdAtEpochMillis > 0L)
+                require(rule.lastRunEpochMillis == null || rule.lastRunEpochMillis >= rule.createdAtEpochMillis)
+                add(rule)
             }
-        }.distinctBy { it.id }.take(MAX_RULES)
-    }.getOrDefault(emptyList())
+        }.also { rules ->
+            require(rules.map { it.id }.distinct().size == rules.size) { "Identifiants de routines dupliqués." }
+        }
+    }
 
     private fun write(rules: List<OrionStoredAutomation>) {
         require(rules.size <= MAX_RULES) { "Nombre maximal de routines atteint." }
