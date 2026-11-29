@@ -194,3 +194,41 @@ class AndroidPortableDataKeyManagerTest {
         assertNull(manager.getExistingEncryptionKey(missingVersion))
     }
 
+    @Test fun peerSigningKeysRequireIndependentFingerprintAndMacProtectedPin() {
+        assumeTrue("Ed25519 public-key parsing requires API 33+", Build.VERSION.SDK_INT >= 33)
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val manager = AndroidPortableDataKeyManager(context)
+        val pair = java.security.KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
+        val publicBytes = pair.public.encoded
+        val fingerprint = PortableDataBundleSignature.keyId(pair.public)
+
+        assertTrue(manager.pinTrustedSigningPublicKey(publicBytes, fingerprint))
+        assertTrue(manager.getPinnedTrustedSigningPublicKey(fingerprint) != null)
+        assertTrue(!manager.pinTrustedSigningPublicKey(publicBytes, "0".repeat(64)))
+        assertTrue(!manager.revokePinnedTrustedSigningPublicKey(fingerprint, false))
+        assertTrue(manager.revokePinnedTrustedSigningPublicKey(fingerprint, true))
+        assertNull(manager.getPinnedTrustedSigningPublicKey(fingerprint))
+    }
+
+    @Test fun tamperedPeerTrustRegistryFailsClosed() {
+        assumeTrue("Ed25519 public-key parsing requires API 33+", Build.VERSION.SDK_INT >= 33)
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val manager = AndroidPortableDataKeyManager(context)
+        val pair = java.security.KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
+        val bytes = pair.public.encoded
+        val id = PortableDataBundleSignature.keyId(pair.public)
+        assertTrue(manager.pinTrustedSigningPublicKey(bytes, id))
+
+        val prefs = context.getSharedPreferences("orion_keystore_metadata_v1", android.content.Context.MODE_PRIVATE)
+        val original = prefs.getString("trusted_signing_keys_v1", null)
+        assertTrue(original != null)
+        try {
+            prefs.edit().putString("trusted_signing_keys_v1", original!!.replace(id, "0".repeat(64))).commit()
+            assertNull(manager.getPinnedTrustedSigningPublicKey(id))
+            assertTrue(!manager.pinTrustedSigningPublicKey(bytes, id))
+        } finally {
+            prefs.edit().putString("trusted_signing_keys_v1", original).commit()
+            manager.revokePinnedTrustedSigningPublicKey(id, true)
+        }
+    }
+
