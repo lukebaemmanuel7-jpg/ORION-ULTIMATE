@@ -116,7 +116,8 @@ class PeerTrustStore:
 
 def pairing_payload(invitation: PairingInvitation, responder: FederatedDevice,
                     challenge_nonce: bytes) -> bytes:
-    if not invitation.initiator.valid() or not responder.valid() or len(challenge_nonce) != NONCE_BYTES:
+    if (not invitation.initiator.valid() or not responder.valid()
+        or not isinstance(challenge_nonce, bytes) or len(challenge_nonce) != NONCE_BYTES):
         raise ValueError("Invalid pairing material")
     fields = (
         "ORION-PAIR-V1", invitation.invitation_id,
@@ -134,8 +135,10 @@ def verify_pairing(invitation: PairingInvitation, challenge: PairingChallenge, *
     if not invitation.valid(now):
         return PairingResult(PairingStatus.EXPIRED, "Invitation expirée ou invalide.")
     if (challenge.invitation_id != invitation.invitation_id or
-        not challenge.responder.valid() or len(challenge.challenge_nonce) != NONCE_BYTES or
-        len(challenge.signature) != 64 or len(challenge.initiator_signature) != 64):
+        not challenge.responder.valid() or
+        not isinstance(challenge.challenge_nonce, bytes) or len(challenge.challenge_nonce) != NONCE_BYTES or
+        not isinstance(challenge.signature, bytes) or len(challenge.signature) != 64 or
+        not isinstance(challenge.initiator_signature, bytes) or len(challenge.initiator_signature) != 64):
         return PairingResult(PairingStatus.REJECTED, "Challenge malformé.")
     payload = pairing_payload(invitation, challenge.responder, challenge.challenge_nonce)
     initiator_payload = "\n".join((
@@ -261,6 +264,8 @@ def sync_permitted(peer_device_id: str, peer_key_id: str, local_device_id: str,
                    requested_domains: set[str], approved_domains: set[str],
                    trust_store: PeerTrustStore, *, consent_approved_at: int | None = None,
                    consent_expires_at: int | None = None, now: int | None = None) -> bool:
+    if now is not None and (isinstance(now, bool) or not isinstance(now, int)):
+        return False
     timestamp = int(time.time()) if now is None else now
     if (not isinstance(requested_domains, set) or not isinstance(approved_domains, set)
         or not all(isinstance(domain, str) for domain in requested_domains | approved_domains)
