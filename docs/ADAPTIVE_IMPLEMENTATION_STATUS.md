@@ -225,3 +225,9 @@ Limites restantes : verrou consultatif, valable seulement pour les processus qui
 - Cette vérification empêche de supposer qu'un fichier présent est forcément l'original lorsque le backup a disparu ou a été altéré.
 - Le calcul SHA-256 des anciens fichiers remplaçables ajoute un coût I/O proportionnel à leur taille; les remplacements volumineux doivent être mesurés sur appareils réels.
 - Un test de backup altéré ajouté. **NOT RUN**. Le format du journal a évolué en version interne v1 de développement; aucune sauvegarde utilisateur n'utilise encore ce journal.
+
+
+### Gestion de l'ambiguïté à la création du marqueur COMMITTED
+- Si la création/fermeture du marqueur COMMITTED signale une erreur après que le fichier vide a effectivement été créé, le commit vérifie le marqueur. Comme toutes les publications précèdent cette étape, un marqueur valide signifie que les données sont déjà entièrement publiées : le commit est conservé et n'est pas annulé.
+- Cela évite qu'une erreur de fermeture du canal déclenche un rollback alors qu'un marqueur de commit visible pourrait conduire la reprise au prochain démarrage à conserver les nouvelles données.
+- Correctif source ajouté; **NOT TESTED** par exécution.
