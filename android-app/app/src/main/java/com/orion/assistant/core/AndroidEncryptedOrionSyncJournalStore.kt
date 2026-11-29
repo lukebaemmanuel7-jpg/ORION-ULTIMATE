@@ -46,7 +46,7 @@ class AndroidEncryptedOrionSyncJournalStore(
         val dbFile = java.io.File(syncRoot, databaseName)
         require(!dbFile.exists() || (Files.isRegularFile(dbFile.toPath(), LinkOption.NOFOLLOW_LINKS) &&
             !Files.isSymbolicLink(dbFile.toPath())))
-        database = SQLiteDatabase.openOrCreateDatabase(dbFile, null)
+        database = SQLiteDatabase.openOrCreateDatabase(dbFile.absolutePath, null)
         database.execSQL("PRAGMA journal_mode=WAL")
         database.execSQL("PRAGMA synchronous=FULL")
         database.execSQL("PRAGMA secure_delete=ON")
