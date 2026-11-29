@@ -51,6 +51,7 @@ class ResearchResponse:
     results: tuple[ResearchResult, ...]
     from_cache: bool = False
     warning: str | None = None
+    evidence: object | None = None
 
 
 class SearchProvider(Protocol):
@@ -215,8 +216,12 @@ class WebResearchService:
                 collected_at=self.wall_clock(), published_at=hit.published_at
             ))
         results.sort(key=lambda item: item.relevance, reverse=True)
-        response = ResearchResponse(query, tuple(results[:self.max_results]),
-                                    warning=None if results else "Aucun résultat exploitable et sûr n'a été retourné.")
+        from orion_web_evidence import assess_evidence
+        bounded_results = tuple(results[:self.max_results])
+        evidence = assess_evidence(query, bounded_results, self.wall_clock())
+        response = ResearchResponse(query, bounded_results,
+                                    warning=None if results else "Aucun résultat exploitable et sûr n'a été retourné.",
+                                    evidence=evidence)
         self._cache[key] = (now, response)
         while len(self._cache) > 64:
             self._cache.pop(next(iter(self._cache)))
