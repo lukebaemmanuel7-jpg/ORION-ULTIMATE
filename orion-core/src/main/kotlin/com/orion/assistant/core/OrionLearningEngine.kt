@@ -44,6 +44,28 @@ fun interface OrionLearningSink {
  */
 class OrionLearningEngine(private val sink: OrionLearningSink) {
     fun acquire(
+        result: RankedResearchResult,
+        evidence: ResearchEvidenceAssessment,
+        explicitlySelected: Boolean,
+        autoSaveEnabled: Boolean,
+        nowEpochMillis: Long
+    ): OrionLearningResult = acquire(
+        OrionLearningCandidate(
+            title = result.title,
+            summary = result.snippet,
+            sourceUrl = result.canonicalUrl,
+            providerId = result.providerId,
+            relevance = result.relevance,
+            collectedAtEpochMillis = result.collectedAtEpochMillis,
+            publishedAtEpochMillis = result.publishedAtEpochMillis
+        ),
+        evidence,
+        explicitlySelected,
+        autoSaveEnabled,
+        nowEpochMillis
+    )
+
+    fun acquire(
         candidate: OrionLearningCandidate,
         evidence: ResearchEvidenceAssessment,
         explicitlySelected: Boolean,
@@ -62,6 +84,7 @@ class OrionLearningEngine(private val sink: OrionLearningSink) {
             evidence.resultCount !in 1..20 || evidence.distinctHosts !in 1..evidence.resultCount ||
             evidence.distinctProviders !in 1..evidence.resultCount ||
             (evidence.level == ResearchEvidenceLevel.MULTIPLE_DOMAINS && evidence.distinctHosts < 2) ||
+            (evidence.level == ResearchEvidenceLevel.SINGLE_DOMAIN && evidence.distinctHosts != 1) ||
             (evidence.level == ResearchEvidenceLevel.INSUFFICIENT && evidence.distinctHosts != 0)
         ) {
             return OrionLearningResult(OrionLearningStatus.REJECTED, null, "Candidat ou provenance invalide.")
