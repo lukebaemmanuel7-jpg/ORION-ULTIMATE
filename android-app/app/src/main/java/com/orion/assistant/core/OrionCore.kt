@@ -183,6 +183,7 @@ class OrionCore private constructor(context: Context) {
         val universalContext = universalMemoryContext(clean)
         val response = if (isMemoryCommand(clean)) {
             // Les commandes de mémoire restent déterministes même lorsqu'un GGUF est chargé.
+            persistExplicitPersonalMemory(clean)
             memory.respond(clean)
         } else try {
             val requestedTask = ModelTaskRouter.route(clean)
@@ -219,6 +220,38 @@ class OrionCore private constructor(context: Context) {
         memory.saveConversationEntry("ORION: $response")
         saveUniversalConversation("assistant", response)
         response
+    }
+
+    /**
+     * Seules les formulations explicites de mémorisation créent un souvenir personnel.
+     * Les questions générales du type « que sais-tu de… » ne déclenchent jamais d'écriture.
+     */
+    private fun persistExplicitPersonalMemory(command: String) {
+        val normalized = Normalizer.normalize(command.lowercase(Locale.FRENCH), Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+        val prefixes = listOf(
+            "souviens-toi que", "souviens toi que", "retiens que",
+            "memorise que", "n'oublie pas que"
+        )
+        val prefix = prefixes.firstOrNull { normalized.startsWith(it) } ?: return
+        val fact = command.drop(prefix.length).trim().trimStart(':', '-', ' ')
+        if (fact.isBlank()) return
+        runCatching {
+            val subject = fact.take(300)
+            universalMemoryCoordinator.remember(
+                MemoryWriteRequest(
+                    domain = MemoryDomain.PERSONAL,
+                    category = "user_fact",
+                    subject = subject,
+                    content = fact.take(10_000),
+                    source = "orion://explicit-user-request",
+                    tags = setOf("user", "explicit", "personal"),
+                    importance = 85,
+                    explicitlyRequested = true,
+                    nowEpochMillis = System.currentTimeMillis().coerceAtLeast(0L)
+                )
+            )
+        }
     }
 
     /**
