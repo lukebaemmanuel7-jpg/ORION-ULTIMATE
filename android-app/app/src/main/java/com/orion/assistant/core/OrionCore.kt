@@ -25,6 +25,7 @@ class OrionCore private constructor(context: Context) {
     val models = GgufModelStore(appContext)
     val documents = DocumentStore(appContext)
     private val llama = LlamaCppBridge.shared
+    private val capabilityProvider = AndroidCapabilityProfileProvider(appContext)
     private val responseLock = ReentrantLock()
     private val personaPrompt: String by lazy {
         runCatching { appContext.assets.open("ORION_PERSONA_FR.txt").bufferedReader(Charsets.UTF_8).use { it.readText() } }
@@ -39,7 +40,7 @@ class OrionCore private constructor(context: Context) {
         val model = models.activeFile() ?: return false
         // Ne pas réévaluer la RAM après le chargement : le modèle occupe déjà cette mémoire.
         if (llama.isLoadedFrom(model)) return true
-        val profile = AndroidCapabilityProfiler.collect(appContext, forceRefresh = true)
+        val profile = capabilityProvider.collect()
         val requestedContext = contextSize.coerceIn(512, 768)
         val safeContext = when (AdaptiveResourcePolicy.recommendMode(profile)) {
             OrionPerformanceMode.ECO -> 512
