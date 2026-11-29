@@ -10,8 +10,8 @@ internal data class PortableDataTransactionEntry(
     val hadOriginal: Boolean,
     val originalSize: Long? = null,
     val originalSha256: String? = null,
-    val newSize: Long,
-    val newSha256: String
+    val newSize: Long = 0L,
+    val newSha256: String = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 )
 
 internal data class PortableDataTransactionJournal(
