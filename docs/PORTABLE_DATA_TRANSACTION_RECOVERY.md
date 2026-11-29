@@ -1,0 +1,83 @@
+# ORION portable-data transaction recovery
+
+Status: implementation note for the JVM NIO adapter. This document does not claim
+Android SAF support, hostile multi-user filesystem isolation, or power-loss
+atomicity across multiple files.
+
+## Publication protocol
+
+The storage adapter uses one root-wide lease from session creation through
+commit/rollback. A session lives under `.orion-staging/<bundle-id>-<random-id>/`
+and contains:
+
+- `payload/`: verified staged bytes;
+- `backup/`: previous files moved aside during REPLACE;
+- `transaction.journal`: bounded, canonical PREPARED write-ahead record;
+- `COMMITTED`: zero-byte commit marker, created only after every publication
+  rename has completed.
+
+The journal records each canonical `data/<area>/...` destination, whether an
+original existed, the original size/SHA-256 when applicable, and the intended
+new size/SHA-256. It is not an authenticity mechanism; integrity/authenticity
+of the bundle is handled by the higher-level manifest/signature verifier.
+
+## Recovery decision table
+
+Recovery processes entries in reverse publication order and refuses ambiguous
+states rather than deleting an object based only on its path.
+
+| Journal says | Backup | Staged payload | Live destination | Action |
+| --- | --- | --- | --- | --- |
+| Original existed | verified backup exists | either | absent or exact new payload | Remove exact new payload if present, restore verified backup |
+| Original existed | absent | either | exact original fingerprint | Keep original; rename had not displaced it |
+| Original existed | absent | either | missing or different bytes | Fail closed; preserve session |
+| No original | absent | absent | exact intended new fingerprint | Remove exact published payload |
+| No original | absent | present | absent | Keep staged payload; publication had not occurred |
+| No original | absent | present | destination exists | Fail closed; preserve session |
+| Any | malformed/unsafe | any | any | Fail closed; preserve session |
+| Any | COMMITTED marker valid | any | published files | Keep live data; cleanup staging only |
+
+An unexpected destination, symbolic link, missing original and backup, altered
+backup, or mismatched payload fingerprint blocks recovery. A valid COMMITTED
+marker takes precedence over a partially cleaned journal because cleanup removes
+the journal before removing the marker.
+
+## Immediate rollback correction
+
+The commit error path now reconciles the filesystem from the durable PREPARED
+journal rather than relying on in-memory lists populated after each rename.
+This matters for the narrow sequence where a filesystem rename succeeds but an
+exception occurs before the process can record that rename in memory. The same
+fingerprint-checked recovery routine is used for immediate rollback and startup
+recovery. If the journal was never published, no live-tree mutation could have
+started and the unprepared staging session can be discarded by the coordinator.
+
+## Filesystem trust boundary and residual risks
+
+- The supplied root must be private ORION-owned storage, not a directory writable
+  by unrelated users or processes. The OS file lock is advisory and only
+  coordinates cooperating processes.
+- Symlinks are checked with NOFOLLOW_LINKS and path components are checked
+  before operations, but Java NIO path-based operations are not an atomic
+  openat/renameat-style capability boundary. A hostile process able to mutate
+  the root concurrently can still race checks (TOCTOU). Do not use this adapter
+  for attacker-writable shared directories.
+- The adapter uses same-root staging and rename operations; atomic rename is
+  attempted and falls back when unsupported. A multi-file transaction is not
+  made globally atomic to external readers.
+- Directory fsync is best-effort and platform/provider dependent. Sudden power
+  loss, storage-controller failure, filesystem corruption, or provider-specific
+  rename semantics can exceed the guarantees of this implementation.
+- Empty parent directories created during an interrupted publication may remain.
+  They do not contain published file content and are intentionally not removed
+  recursively during rollback.
+- ZIP parsing, Android Storage Access Framework, Android Keystore integration,
+  and physical-device validation remain separate work items.
+
+## Validation status
+
+The source and existing regression tests are present on the development branch.
+The Kotlin/JVM compilation and JUnit/Gradle suites have not been executed in the
+current environment. Android/NDK builds and Infinix device validation have not
+been performed. Treat all of those as NOT RUN / NOT TESTED until actual results
+are recorded.
