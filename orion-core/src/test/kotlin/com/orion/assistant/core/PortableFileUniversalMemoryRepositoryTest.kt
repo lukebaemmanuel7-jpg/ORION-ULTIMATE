@@ -23,6 +23,16 @@ class PortableFileUniversalMemoryRepositoryTest {
         )) as MemoryWriteResult.Stored).record
     }
 
+    @Test fun domainDeletionQuarantinesOnlySelectedPortablePartition() {
+        val root = Files.createTempDirectory("orion-memory-domain-delete")
+        val repository = PortableFileUniversalMemoryRepository(root)
+        remember(repository, MemoryDomain.PERSONAL, "Private")
+        remember(repository, MemoryDomain.KNOWLEDGE, "Public")
+        assertEquals(1, repository.deleteDomain(MemoryDomain.PERSONAL))
+        assertEquals(0L, repository.count(MemoryDomain.PERSONAL))
+        assertEquals(1L, repository.count(MemoryDomain.KNOWLEDGE))
+    }
+
     @Test fun recordsSurviveRepositoryRecreation() {
         val root = Files.createTempDirectory("orion-memory-persist")
         val first = PortableFileUniversalMemoryRepository(root)
