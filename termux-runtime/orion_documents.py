@@ -135,7 +135,12 @@ class DocumentProcessor:
                 if info.file_size>4*1024*1024: raise ValueError("Office XML part too large.")
                 expanded+=info.file_size
                 if expanded>8*1024*1024: raise ValueError("Office archive expansion limit exceeded.")
-                raw=archive.read(info)
+                with archive.open(info, "r") as source:
+                    raw=source.read(4*1024*1024+1)
+                    if len(raw)>4*1024*1024 or source.read(1):
+                        raise ValueError("Office XML expansion limit exceeded.")
+                expanded+=len(raw)
+                if expanded>8*1024*1024: raise ValueError("Office archive expansion limit exceeded.")
                 xml=raw.decode("utf-8-sig","strict")
                 parts.append(html.unescape(re.sub(r"<[^>]{1,2048}>"," ",xml)))
         if not seen: raise ValueError("No supported office text part found.")
