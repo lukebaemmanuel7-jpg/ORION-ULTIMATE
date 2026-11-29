@@ -405,10 +405,10 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
     }.getOrDefault(false)
 
     private fun encodeAudit(id: String, outcome: String, entries: List<GcEntry>): ByteArray = buildString {
-        append(AUDIT_HEADER).append('\\n').append("1").append('\\n')
-        append(id).append('\\n').append(outcome).append('\\n').append(entries.size).append('\\n')
+        append(AUDIT_HEADER).append('\n').append("1").append('\n')
+        append(id).append('\n').append(outcome).append('\n').append(entries.size).append('\n')
         entries.sortedBy { it.sha256 }.forEach {
-            append(it.sha256).append('\\t').append(it.sizeBytes).append('\\n')
+            append(it.sha256).append('\t').append(it.sizeBytes).append('\n')
         }
     }.toByteArray(StandardCharsets.UTF_8)
 
@@ -416,7 +416,7 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
         require(bytes.isNotEmpty() && bytes.size <= MAX_AUDIT_BYTES)
         val text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
         require(text.endsWith("\\n"))
-        val lines = text.split('\\n')
+        val lines = text.split('\n')
         require(lines.size >= 6 && lines[0] == AUDIT_HEADER && lines[1] == "1")
         val id = lines[2]
         require(id.matches(Regex("[a-f0-9]{32}")))
@@ -425,7 +425,7 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
         val count = lines[4].toInt()
         require(count in 1..MAX_OBJECTS && lines.size == count + 6)
         val entries = lines.subList(5, 5 + count).map { line ->
-            val fields = line.split('\\t')
+            val fields = line.split('\t')
             require(fields.size == 2 && HASH.matches(fields[0]))
             val size = fields[1].toLong()
             require(size >= 0L && size.toString() == fields[1])
