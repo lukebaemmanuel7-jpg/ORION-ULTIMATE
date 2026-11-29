@@ -78,9 +78,11 @@ class PortableDataSnapshotRestoreBatch internal constructor(
  * private session, bounded by the manifest size, SHA-256 checked in flight and
  * checked again after persistence. KEEP_IDENTICAL operations need no payload.
  *
- * This class deliberately has no publish method. A future publisher must
- * re-check each operation's live compare-and-swap precondition and commit all
- * files through PortableDataFileSystemStore's journal under the same root lock.
+ * This class deliberately has no publish method. The companion
+ * PortableDataSnapshotRestorePublisher consumes its batch, verifies that each
+ * payload remains inside the batch-owned staging directory, re-checks every
+ * live compare-and-swap precondition under the shared root lock, and commits
+ * through PortableDataFileSystemStore's transaction journal.
  */
 class PortableDataSnapshotRestoreStaging(rootDirectory: Path) {
     private val root: Path
