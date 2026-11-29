@@ -3,7 +3,7 @@ package com.orion.assistant.core
 import org.junit.Assert.assertFalse
 import kotlin.test.assertFailsWith
 import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
 import java.security.MessageDigest
 
 class PortableDataPassphraseKeyDerivationTest {
