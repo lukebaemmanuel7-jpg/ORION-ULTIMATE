@@ -78,3 +78,52 @@ class PortableDataSnapshotManifestSignatureStoreTest {
         assertTrue(store.verifySnapshot(snapshotId))
     }
 }
+    @Test fun verifiesHistoricalSignaturesAcrossKeyRotationAndAnchorsCompleteChain() = withRoot { root ->
+        val data = root.resolve("data/memory")
+        Files.createDirectories(data)
+        Files.writeString(data.resolve("profile.json"), "generation one")
+        val first = PortableDataSnapshotStore(root)
+            .createSnapshot(System.currentTimeMillis()).manifest ?: error("First snapshot failed.")
+        Files.writeString(data.resolve("profile.json"), "generation two")
+        val second = PortableDataSnapshotStore(root)
+            .createSnapshot(System.currentTimeMillis() + 1).manifest ?: error("Second snapshot failed.")
+
+        val oldSigner = KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
+        val newSigner = KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
+        assertTrue(PortableDataSnapshotManifestSignatureStore(root, oldSigner.public)
+            .signSnapshot(first.snapshotId, oldSigner.private, oldSigner.public))
+        assertTrue(PortableDataSnapshotManifestSignatureStore(root, newSigner.public)
+            .signSnapshot(second.snapshotId, newSigner.private, newSigner.public))
+
+        val anchor = TestHistoryAnchor()
+        val verifier = PortableDataSnapshotManifestSignatureStore(
+            root, newSigner.public, anchor, listOf(oldSigner.public)
+        )
+        assertTrue(verifier.verifySnapshot(first.snapshotId))
+        assertTrue(verifier.verifySnapshot(second.snapshotId))
+        assertTrue(verifier.recordVerifiedSnapshotHistory(
+            listOf(first.snapshotId, second.snapshotId), 2L
+        ))
+        assertTrue(verifier.verifyHistory(listOf(first.snapshotId, second.snapshotId), 2L))
+        assertFalse(verifier.recordVerifiedSnapshotHistory(listOf(second.snapshotId), 2L))
+    }
+
+    private class TestHistoryAnchor : PortableDataSnapshotHistoryRecorder {
+        private var ids: List<String>? = null
+        private var generation: Long? = null
+        override val anchorId: String = "a".repeat(64)
+
+        override fun verifySnapshotHistory(snapshotIdsInGenerationOrder: List<String>, highestGeneration: Long): Boolean =
+            ids == snapshotIdsInGenerationOrder && generation == highestGeneration
+
+        override fun recordSnapshotHistory(snapshotIdsInGenerationOrder: List<String>, highestGeneration: Long): Boolean {
+            val old = ids
+            val oldGeneration = generation
+            if (old != null && (highestGeneration <= (oldGeneration ?: 0L) ||
+                snapshotIdsInGenerationOrder.take(old.size) != old)) return false
+            ids = snapshotIdsInGenerationOrder.toList()
+            generation = highestGeneration
+            return true
+        }
+    }
+
