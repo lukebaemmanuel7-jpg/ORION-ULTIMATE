@@ -30,7 +30,8 @@ class PortableDataBackupWorkScheduler private constructor(private val context: C
             WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
             return true
         }
-        enqueueNext(context, schedule, readState(context), System.currentTimeMillis())
+        WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
+        enqueueNext(context, schedule, readState(context), System.currentTimeMillis(), appendToRunningWork = false)
         return true
     }
 
@@ -136,7 +137,8 @@ class PortableDataBackupWorkScheduler private constructor(private val context: C
             context: Context,
             schedule: PortableDataBackupSchedule,
             state: PortableDataBackupRunState,
-            now: Long
+            now: Long,
+            appendToRunningWork: Boolean = true
         ) {
             if (!schedule.enabled) return
             val profile = runCatching { AndroidCapabilityProfiler.collect(context, forceRefresh = true) }.getOrNull()
@@ -172,7 +174,11 @@ class PortableDataBackupWorkScheduler private constructor(private val context: C
                 .setConstraints(constraints)
                 .addTag(WORK_NAME)
                 .build()
-            WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.REPLACE, request)
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                WORK_NAME,
+                if (appendToRunningWork) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.REPLACE,
+                request
+            )
         }
     }
 }
