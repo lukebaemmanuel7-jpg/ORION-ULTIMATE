@@ -85,7 +85,7 @@ class WebSearchClient {
             .timeout(TIMEOUT_MS)
             .maxBodySize(MAX_BODY_BYTES)
             .get()
-        return parseHtmlResults(doc, limit)
+        return parseHtmlResults(doc, limit, "duckduckgo-html")
     }
 
     private fun searchDuckDuckGoLite(query: String, limit: Int): List<Result> {
@@ -96,10 +96,10 @@ class WebSearchClient {
             .timeout(TIMEOUT_MS)
             .maxBodySize(MAX_BODY_BYTES)
             .get()
-        return parseHtmlResults(doc, limit)
+        return parseHtmlResults(doc, limit, "duckduckgo-lite")
     }
 
-    private fun parseHtmlResults(document: org.jsoup.nodes.Document, limit: Int): List<Result> {
+    private fun parseHtmlResults(document: org.jsoup.nodes.Document, limit: Int, providerId: String): List<Result> {
         val candidates = document.select(
             "a.result__a, a.result-link, .result__title a, .web-result a[href], a[href*='uddg=']"
         )
@@ -109,7 +109,7 @@ class WebSearchClient {
             val container = anchor.closest(".result, .web-result, tr") ?: anchor.parent()
             val snippet = container?.selectFirst(".result__snippet, .result-snippet, .snippet, td")?.text()
                 ?.trim()?.take(360).orEmpty()
-            if (title.length < 2) null else Result(title, url, snippet)
+            if (title.length < 2) null else Result(title, url, snippet, providerId = providerId)
         }
         return parsed.distinctBy { it.url }.take(limit)
     }
@@ -130,7 +130,7 @@ class WebSearchClient {
             val title = item.selectFirst("title")?.text()?.trim()?.take(180).orEmpty()
             val url = normalizeResultUrl(item.selectFirst("link")?.text()?.trim().orEmpty()) ?: return@mapNotNull null
             val snippet = item.selectFirst("description")?.text()?.trim()?.take(360).orEmpty()
-            if (title.length < 2) null else Result(title, url, snippet)
+            if (title.length < 2) null else Result(title, url, snippet, providerId = "bing-rss")
         }.distinctBy { it.url }.take(limit)
     }
 
