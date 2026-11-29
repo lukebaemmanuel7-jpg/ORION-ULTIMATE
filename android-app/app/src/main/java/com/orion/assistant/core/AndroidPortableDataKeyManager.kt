@@ -204,14 +204,14 @@ class AndroidPortableDataKeyManager(context: Context) {
     private fun readPinnedSigningKeys(): Map<String, PublicKey>? {
         val encoded = prefs.getString(KEY_TRUSTED_SIGNING_KEYS, null) ?: return emptyMap()
         if (encoded.length !in 1..MAX_TRUST_REGISTRY_BYTES) return null
-        val lines = encoded.split('\\n')
+        val lines = encoded.split('\n')
         if (lines.size < 5 || lines[0] != TRUST_REGISTRY_HEADER || lines[1] != "1" ||
             lines.last().isNotEmpty()) return null
         val count = lines[2].toIntOrNull()?.takeIf {
             it in 0..MAX_TRUSTED_SIGNING_KEYS && it.toString() == lines[2]
         } ?: return null
         if (lines.size != count + 5) return null
-        val unsigned = lines.take(3 + count).joinToString("\\n", postfix = "\\n")
+        val unsigned = lines.take(3 + count).joinToString("\n", postfix = "\n")
             .toByteArray(StandardCharsets.UTF_8)
         val suppliedMac = runCatching {
             Base64.getDecoder().decode(lines[3 + count])
@@ -222,7 +222,7 @@ class AndroidPortableDataKeyManager(context: Context) {
         val result = linkedMapOf<String, PublicKey>()
         var previous: String? = null
         for (index in 0 until count) {
-            val fields = lines[3 + index].split('\\t')
+            val fields = lines[3 + index].split('\t')
             if (fields.size != 2 || !fields[0].matches(Regex("[a-f0-9]{64}")) ||
                 (previous != null && previous >= fields[0])) return null
             val keyBytes = runCatching { Base64.getDecoder().decode(fields[1]) }.getOrNull()
@@ -242,18 +242,18 @@ class AndroidPortableDataKeyManager(context: Context) {
     private fun writePinnedSigningKeys(keys: Map<String, PublicKey>): Boolean {
         if (keys.size > MAX_TRUSTED_SIGNING_KEYS) return false
         val unsigned = buildString {
-            append(TRUST_REGISTRY_HEADER).append('\\n').append("1").append('\\n')
-            append(keys.size).append('\\n')
+            append(TRUST_REGISTRY_HEADER).append('\n').append("1").append('\n')
+            append(keys.size).append('\n')
             keys.toSortedMap().forEach { (id, key) ->
                 if (!id.matches(Regex("[a-f0-9]{64}")) ||
                     PortableDataBundleSignature.keyId(key) != id) return false
                 val bytes = key.encoded ?: return false
                 if (bytes.size !in 1..MAX_PUBLIC_KEY_BYTES) return false
-                append(id).append('\\t').append(Base64.getEncoder().encodeToString(bytes)).append('\\n')
+                append(id).append('\t').append(Base64.getEncoder().encodeToString(bytes)).append('\n')
             }
         }.toByteArray(StandardCharsets.UTF_8)
         val envelope = unsigned + Base64.getEncoder().encode(registryMac(unsigned)) +
-            byteArrayOf('\\n'.code.toByte())
+            byteArrayOf('\n'.code.toByte())
         if (envelope.size > MAX_TRUST_REGISTRY_BYTES) return false
         return prefs.edit().putString(KEY_TRUSTED_SIGNING_KEYS, envelope.toString(StandardCharsets.UTF_8)).commit()
     }
@@ -467,7 +467,7 @@ class AndroidPortableDataKeyManager(context: Context) {
         require(segments.all { it.isNotEmpty() && it != "." && it != ".." && !it.startsWith(".") }) {
             "Non-canonical or hidden payload path."
         }
-        return "ORION-PAYLOAD-AAD\\n1\\n$keyVersion\\n$bundleId\\n$relativePath\\n"
+        return "ORION-PAYLOAD-AAD\n1\n$keyVersion\n$bundleId\n$relativePath\n"
             .toByteArray(StandardCharsets.UTF_8)
             .also { require(it.size <= PortableDataBundleCrypto.MAX_AAD_BYTES) }
     }
