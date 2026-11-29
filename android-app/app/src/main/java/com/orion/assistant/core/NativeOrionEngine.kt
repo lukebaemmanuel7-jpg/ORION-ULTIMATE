@@ -48,7 +48,8 @@ class NativeOrionEngine(context: Context) {
         if (text == "efface toute ma memoire" || text == "supprime tous mes souvenirs") {
             return "Pour protéger tes données, confirme cette suppression dans le bouton Mémoire de l'application."
         }
-        if (text.startsWith("oublie") || text.startsWith("supprime de ma memoire") || text.startsWith("efface de ma memoire")) {
+        if ((text.startsWith("oublie ") && !text.startsWith("oublie de ")) ||
+            text.startsWith("supprime de ma memoire") || text.startsWith("efface de ma memoire")) {
             return "La suppression directe depuis le moteur conversationnel est désactivée. Ouvre l'écran Mémoire pour examiner l'élément et confirmer sa suppression. Aucune donnée n'a été supprimée."
         }
 
