@@ -16,7 +16,8 @@ class OrionAutomationWorker(
         if (!rule.enabled || rule.skillId !in OrionAutomationStore.SCHEDULABLE_SKILLS) return Result.success()
 
         val now = System.currentTimeMillis().coerceAtLeast(1L)
-        val skill = OrionBuiltinSkills.registry().get(rule.skillId)
+        val skillSettings = OrionSkillSettingsStore(applicationContext)
+        val skill = skillSettings.buildRegistry().get(rule.skillId)
         val policyRule = OrionAutomationRule(
             id = rule.id,
             skillId = rule.skillId,
@@ -26,6 +27,11 @@ class OrionAutomationWorker(
             lastRunEpochMillis = rule.lastRunEpochMillis
         )
         if (!OrionAutomationPolicy.isDue(policyRule, skill, now)) return Result.success()
+        // Recheck the explicit per-skill grant immediately before the background read.
+        if (!skillSettings.isGranted(rule.skillId)) {
+            store.recordRun(id, now, "blocked", "Autorisation de compétence retirée.")
+            return Result.success()
+        }
 
         val outcome = runCatching {
             when (rule.skillId) {
