@@ -173,6 +173,8 @@ def analyze(text: str, previous_user_text: str | None = None) -> Analysis:
         question = "Quel sujet dois-je rechercher sur le Web ?"
     elif intent == Intent.TRANSLATION and not target_language:
         question = "Vers quelle langue souhaites-tu traduire ce texte ?"
+    elif intent == Intent.MEMORY_WRITE and value in {"souviens toi que", "retiens que", "memorise que", "n oublie pas que", "remember that"}:
+        question = "Quelle information souhaites-tu que je retienne ?"
     elif is_follow_up and not previous_user_text:
         question = "À quelle demande précédente fais-tu référence ?"
 
