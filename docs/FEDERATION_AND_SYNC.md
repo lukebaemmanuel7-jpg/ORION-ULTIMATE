@@ -12,7 +12,7 @@ Permettre à plusieurs installations ORION de coopérer sans serveur central obl
 
 1. **Identité d'appareil** — identifiant stable, nom d'affichage borné, clé publique Ed25519 et empreinte SHA-256 cohérente. La clé privée reste dans le Keystore local.
 2. **Invitation d'appairage** — nonce aléatoire 256 bits, identifiant d'invitation, expiration maximale de cinq minutes et liaison cryptographique des deux identités.
-3. **Authentification mutuelle** — preuve de possession de la clé du répondant via vérificateur de signature injecté; le futur transport devra aussi faire signer le challenge initiateur et confirmer les deux côtés.
+3. **Authentification mutuelle** — preuve de possession bilatérale : l'initiateur et le répondant signent chacun le même transcript de session via un vérificateur Ed25519 injecté; toute preuve manquante ou invalide est rejetée.
 4. **Confiance explicite** — aucune confiance TOFU; aucune clé reçue n'est épinglée automatiquement. L'empreinte doit être vérifiée par canal indépendant puis l'utilisateur approuve.
 5. **Révocation** — interface de révocation explicite via le magasin de confiance; la persistance concrète doit être raccordée au registre Keystore déjà présent.
 6. **Anti-rejeu** — garde de séquence monotone par session, rejette doublons, retours en arrière et sauts excessifs. L'adaptateur doit appeler cette garde après authentification/déchiffrement.
@@ -29,7 +29,8 @@ Permettre à plusieurs installations ORION de coopérer sans serveur central obl
 ## Fichiers ajoutés
 
 - `OrionFederationProtocol.kt` : identité, invitation, challenge, vérification de preuve, consentement, garde anti-rejeu, horloges vectorielles, résolution des conflits et contrat de canal sécurisé.
-- `FederationProtocolTest.kt` : sept tests ciblés.
+- `FederationProtocolTest.kt` : huit tests ciblés.
+- `termux-runtime/tests/test_orion_federation.py` : huit tests ciblés.
 - `FEDERATION_AND_SYNC.md` : ce document.
 
 ## Limites non masquées
@@ -38,14 +39,15 @@ Permettre à plusieurs installations ORION de coopérer sans serveur central obl
 - Pas de protocole cryptographique d'accord de clé de session intégré; l'interface de canal exige un transport externe déjà authentifié et chiffré.
 - L'authentification complète des deux directions, le renouvellement de session, la rotation des clés de session et la révocation en temps réel restent à implémenter dans l'adaptateur.
 - Pas de découverte automatique, pas de serveur central, pas de synchronisation automatique ni de service en arrière-plan.
-- Le magasin de confiance Android doit être raccordé à `AndroidPortableDataKeyManager`; le module partagé expose le contrat.
+- `AndroidOrionPeerTrustStore.kt` raccorde le contrat partagé au `AndroidPortableDataKeyManager` : clés publiques épinglées dans Keystore et liaison appareil/empreinte persistée en préférences privées. Tests d'instrumentation et validation API 33+ restent nécessaires.
+- `termux-runtime/orion_federation.py` ajoute l'équivalent Termux, dont un registre public de confiance écrit atomiquement sous `data/security/trusted-peers.json`; clés privées exclues.
 - Le moteur de fusion métier pour chaque domaine, le journal de sync durable et la reprise par lots restent à intégrer.
 - Les API Android/Termux n'appellent pas encore ce protocole.
 - La politique de synchronisation ne transfère aucune donnée à elle seule.
 
 ## Validation
 
-- Tests ajoutés : 6, **NOT RUN**.
+- Tests ajoutés : 8 Kotlin CORE + 8 Python Termux, **NOT RUN**.
 - Compilation Kotlin/Gradle : **NOT RUN**.
 - Tests Android instrumentés : **NOT RUN**.
 - Transport réel et tests réseau adversariaux : **NOT TESTED**.
