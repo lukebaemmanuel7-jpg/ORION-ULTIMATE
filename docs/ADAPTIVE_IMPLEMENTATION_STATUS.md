@@ -5,7 +5,7 @@ Dernière mise à jour de cette branche : 2026-11-29.
 ## Implémenté dans les sources
 
 ### Android
-- Profil local en lecture seule : modèle de l'appareil, version Android/API, ABI, processeurs logiques, RAM totale/disponible, indicateur de pression mémoire, espace libre du volume applicatif, batterie, charge, mode économie d'énergie, état thermique et type de réseau.
+- Profil local en lecture seule : modèle de l'appareil, version Android/API, ABI, processeurs logiques, RAM totale/disponible, indicateur de pression mémoire, capacité totale et espace libre du volume applicatif, batterie, charge, mode économie d'énergie, état thermique et type de réseau.
 - Détection informative du renderer GPU via un contexte EGL temporaire. Si la détection échoue, la valeur reste inconnue.
 - Le statut NPU est explicitement « non exposé par une API Android universelle » ; aucune présence NPU n'est inventée.
 - Le HUD actualise le profil à intervalle régulier et affiche le mode conseillé.
@@ -23,8 +23,8 @@ Dernière mise à jour de cette branche : 2026-11-29.
 
 ## Tests ajoutés, exécution non confirmée
 
-- JUnit : six tests de politique Android (mode ECO, économie d'énergie, ressources élevées, modèle trop volumineux, petit modèle, température critique).
-- Python unittest : huit tests (collecte locale du profil, modes, garde mémoire, refus des nœuds non appairés et approbation d'un nœud distant).
+- JUnit : huit tests de politique Android (mode ECO, économie d'énergie, ressources élevées, modèle trop volumineux, petit modèle, température critique).
+- Python unittest : dix tests (collecte locale du profil, modes, garde mémoire, refus des nœuds non appairés et approbation d'un nœud distant).
 - **Statut d'exécution : NOT RUN dans cette session.** Aucun résultat de compilation Android, d'exécution JUnit ou de test Python n'est revendiqué.
 
 ## Non implémenté / portes restantes
