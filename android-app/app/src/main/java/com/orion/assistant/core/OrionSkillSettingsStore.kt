@@ -241,9 +241,7 @@ class OrionSkillSettingsStore(context: Context) {
     private fun readConfig(): JSONObject {
         val file = config.baseFile
         require(!file.exists() || (Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(file.toPath())))
-        val text = config.openRead().bufferedReader(Charsets.UTF_8).use { it.readText() }
-        require(text.length <= MAX_CONFIG_BYTES)
-        return JSONObject(text).also(::validate)
+        return JSONObject(readBounded(config, MAX_CONFIG_BYTES)).also(::validate)
     }
 
     private fun writeConfig(root: JSONObject) {
@@ -256,14 +254,40 @@ class OrionSkillSettingsStore(context: Context) {
     private fun readAudit(): JSONArray {
         val file = audit.baseFile
         require(!file.exists() || (Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(file.toPath())))
-        val text = audit.openRead().bufferedReader(Charsets.UTF_8).use { it.readText() }
-        require(text.length <= MAX_AUDIT_BYTES)
-        val rows = JSONArray(text)
+        val rows = JSONArray(readBounded(audit, MAX_AUDIT_BYTES))
         require(rows.length() <= MAX_AUDIT_ROWS)
+        for (index in 0 until rows.length()) {
+            val row = rows.getJSONObject(index)
+            require(row.keys().asSequence().toSet() == setOf("at", "skill", "capability", "risk", "status", "duration", "argumentNames"))
+            require(row.getLong("at") > 0L && row.getString("skill") in builtinIds())
+            require(row.getString("capability") in OrionSkillCapability.entries.map { it.name })
+            require(row.getString("risk") in OrionSkillRisk.entries.map { it.name })
+            require(row.getString("status") in setOf("completed", "failed", "rejected", "confirmation_required", "cancelled", "expired"))
+            require(row.getLong("duration") in 0L..86_400_000L)
+            val names = row.getJSONArray("argumentNames")
+            require(names.length() <= 16)
+            for (nameIndex in 0 until names.length()) {
+                require(names.getString(nameIndex).matches(Regex("[a-z][a-z0-9_]{0,39}")))
+            }
+        }
         return rows
     }
 
     private fun writeAudit(rows: JSONArray) = writeAtomic(audit, rows.toString().toByteArray(Charsets.UTF_8))
+
+    private fun readBounded(file: AtomicFile, maximumBytes: Int): String {
+        val output = java.io.ByteArrayOutputStream()
+        file.openRead().use { input ->
+            val buffer = ByteArray(4096)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                require(output.size() + count <= maximumBytes) { "Fichier de compétences trop volumineux." }
+                output.write(buffer, 0, count)
+            }
+        }
+        return output.toByteArray().toString(Charsets.UTF_8)
+    }
 
     private fun writeAtomic(file: AtomicFile, bytes: ByteArray) {
         val output = file.startWrite()
