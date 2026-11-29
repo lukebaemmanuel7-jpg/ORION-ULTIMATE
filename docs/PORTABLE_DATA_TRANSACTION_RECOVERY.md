@@ -121,3 +121,16 @@ This planner is not yet a repair executor. A future executor must re-open the ch
 The integrity auditor's path parsing was aligned with the on-disk convention: filesystem-relative names are `data/<area>/...`, while the shared path policy accepts `<area>/...` after the `data/` prefix is removed.
 
 Four planner tests cover deterministic source priority, rejection of unverified/mismatching copies, missing trusted metadata, and the no-op clean-audit case. Together with five auditor tests, nine tests are now present for integrity/recovery planning. Runtime execution remains pending.
+
+## Registre de sources de récupération vérifiées — 29/11/2026
+
+`PortableDataRecoverySourceRegistry` ajoute une première barrière concrète entre les sources candidates et le planificateur :
+
+- L'enregistrement d'une sauvegarde locale consomme le flux fourni et calcule la taille + SHA-256 des octets réellement lus; il ne se contente pas des métadonnées annoncées par la source.
+- L'enregistrement exige une référence attendue indépendante, un chemin `data/<area>/...` canonique, un identifiant source borné et un volume inférieur au quota de la zone.
+- Toute source trop longue, tronquée, altérée, mal nommée ou interrompue pendant la lecture est rejetée et n'entre pas dans le registre.
+- Les instantanés du registre sont déterministes et immuables côté appelant (liste triée, objets de données immuables); le registre ne conserve ni flux ni contenu de fichier.
+- Le registre n'élève que des copies locales contrôlées au niveau des octets vers `TRUSTED_LOCAL_BACKUP`. Il ne fabrique aucune preuve `SIGNATURE_VERIFIED_ARCHIVE` : cette provenance doit venir du vérificateur Ed25519 déjà approuvé.
+- Le registre en mémoire ne garantit pas que la source restera identique après son enregistrement. Un futur exécuteur devra rouvrir la source et recalculer la taille/SHA pendant la copie vers staging, puis vérifier à nouveau avant publication.
+
+Cinq tests ciblés ont été ajoutés : enregistrement conforme, SHA divergent, flux trop long/tronqué, identifiant/chemin non canonique et erreur de lecture. Ils sont **AJOUTÉS / NOT RUN**. Aucun exécuteur de restauration ni mutation automatique de `data/` n'est introduit.
