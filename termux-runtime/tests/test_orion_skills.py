@@ -139,6 +139,7 @@ class SkillExecutionTests(unittest.TestCase):
                 lambda _: True,
             )
             runtime.grant_skill("memory.search")
+            runtime.grant_skill("memory.search")
             first = runtime.request("memory.search", request_id="multi-turn-0001")
             self.assertEqual("need_input", first.status)
             completed = runtime.continue_arguments("projet ORION")
@@ -146,6 +147,35 @@ class SkillExecutionTests(unittest.TestCase):
             self.assertEqual("projet ORION", completed.message)
             duplicate = runtime.request("memory.search", {"query": "autre"}, request_id="multi-turn-0001")
             self.assertEqual("rejected", duplicate.status)
+
+
+    def test_runtime_configuration_reloads_aliases_and_revokes_grants(self):
+        from orion_skills_runtime import OrionTermuxSkillsRuntime
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxSkillsRuntime(
+                root,
+                {SkillCapability.MEMORY_SEARCH: lambda args: args["query"]},
+                lambda _: True,
+            )
+            runtime.grant_skill("memory.search")
+            runtime.set_skill_triggers("memory.search", ["retrouve mes notes"])
+            self.assertEqual("completed", runtime.handle_phrase("retrouve mes notes", {"query": "cours"}).status)
+            runtime.revoke_skill("memory.search")
+            self.assertEqual("rejected", runtime.request("memory.search", {"query": "cours"}).status)
+
+    def test_runtime_audit_does_not_store_search_text(self):
+        from orion_skills_runtime import OrionTermuxSkillsRuntime
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxSkillsRuntime(
+                root,
+                {SkillCapability.MEMORY_SEARCH: lambda args: args["query"]},
+                lambda _: True,
+            )
+            runtime.grant_skill("memory.search")
+            runtime.request("memory.search", {"query": "phrase confidentielle"})
+            history = runtime.export_skill_history()
+            self.assertIn('"query"', history)
+            self.assertNotIn("phrase confidentielle", history)
 
 
 if __name__ == "__main__":
