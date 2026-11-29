@@ -59,6 +59,8 @@ interface UniversalMemoryRepository {
     fun findByFingerprint(domain: MemoryDomain, fingerprint: String): MemoryRecord?
     fun search(request: MemorySearchRequest): List<MemoryRecord>
     fun count(domain: MemoryDomain? = null): Long
+    /** Deletes one exact record; implementations must never broaden this to a domain wipe. */
+    fun delete(id: String): Boolean
 }
 
 /**
@@ -78,8 +80,9 @@ class UniversalMemoryCoordinator(
         if (subject.length > 300 || content.length > 10_000 || request.source.length > 1_000) {
             return MemoryWriteResult.Rejected("Limite de taille dépassée.")
         }
-        if (category.isBlank() || category.length > 50 || request.tags.size > 32 ||
-            request.tags.any { it.isBlank() || it.length > 48 } ||
+        val normalizedTags = request.tags.map { it.trim().lowercase(Locale.ROOT) }.toSortedSet()
+        if (category.isBlank() || category.length > 50 || normalizedTags.size > 32 ||
+            normalizedTags.any { it.isBlank() || it.length > 48 } ||
             request.importance !in 0..100 || request.nowEpochMillis < 0L) {
             return MemoryWriteResult.Rejected("Métadonnées de mémoire invalides.")
         }
@@ -90,6 +93,9 @@ class UniversalMemoryCoordinator(
         val normalized = normalize("$category|$subject|$content")
         val fingerprint = sha256(normalized)
         val existing = repository.findByFingerprint(request.domain, fingerprint)
+        if (existing != null && request.nowEpochMillis < existing.createdAtEpochMillis) {
+            return MemoryWriteResult.Rejected("Horodatage antérieur à la création de cette mémoire.")
+        }
         val record = MemoryRecord(
             id = existing?.id ?: sha256(request.domain.name + "|" + fingerprint).take(32),
             domain = request.domain,
@@ -97,7 +103,7 @@ class UniversalMemoryCoordinator(
             subject = subject,
             content = content,
             source = request.source.trim(),
-            tags = request.tags.map { it.trim().lowercase(Locale.ROOT) }.toSortedSet(),
+            tags = normalizedTags,
             createdAtEpochMillis = existing?.createdAtEpochMillis ?: request.nowEpochMillis,
             updatedAtEpochMillis = request.nowEpochMillis,
             importance = request.importance,
@@ -112,7 +118,7 @@ class UniversalMemoryCoordinator(
         if (query.isBlank() || request.limit !in 1..100 || request.domains.isEmpty()) return emptyList()
         val tokens = tokenize(query).toSet()
         if (tokens.isEmpty()) return emptyList()
-        return repository.search(request.copy(limit = 100)).asSequence()
+        return repository.search(request.copy(limit = 10_000)).asSequence()
             .filter { it.domain in request.domains }
             .map { it to score(it, tokens) }
             .filter { it.second > 0 }
