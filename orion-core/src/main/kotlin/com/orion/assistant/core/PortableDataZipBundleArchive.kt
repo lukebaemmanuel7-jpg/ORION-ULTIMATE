@@ -174,6 +174,11 @@ object PortableDataZipBundleArchive {
                     ?: return PortableDataImportResult.Rejected(
                         PortableDataImportResult.Reason.INVALID_MANIFEST
                     )
+                if (!PortableDataBundleManifestCodec.encode(originalManifest).contentEquals(manifestBytes)) {
+                    return PortableDataImportResult.Rejected(
+                        PortableDataImportResult.Reason.INVALID_MANIFEST
+                    )
+                }
                 val signatureBytes = signatures.singleOrNull()?.let { entry ->
                     zip.getInputStream(entry).use {
                         it.readBounded(PortableDataBundleSignature.MAX_SIGNATURE_BYTES.toLong())
@@ -204,6 +209,17 @@ object PortableDataZipBundleArchive {
                         isSymbolicLink = false, // Not exposed by java.util.zip.ZipEntry.
                         isEncrypted = false // ZipFile rejects unsupported encrypted entries on stream open.
                     )
+                }
+
+                // Validate the complete archive before honoring a selective restore.
+                // Unselected payloads must still be declared, unique and within quotas.
+                when (val fullPolicy = PortableDataArchivePolicy.validate(originalManifest, metadata)) {
+                    is PortableDataArchivePolicyResult.Rejected ->
+                        return PortableDataImportResult.Rejected(
+                            PortableDataImportResult.Reason.ARCHIVE_POLICY_REJECTED,
+                            fullPolicy.entryName
+                        )
+                    is PortableDataArchivePolicyResult.Accepted -> Unit
                 }
 
                 val selected = if (options.selectedPaths.isEmpty()) {
