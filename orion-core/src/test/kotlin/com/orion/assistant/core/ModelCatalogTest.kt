@@ -6,6 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class ModelCatalogTest {
     private val gib = 1024L * 1024L * 1024L
@@ -43,6 +44,11 @@ class ModelCatalogTest {
         sourceUri = "https://example.org/model", installed = installed,
         integrity = integrity
     )
+
+    private fun validGguf(): File = File.createTempFile("orion-local-model", ".gguf").apply {
+        // GGUF v3 magic + little-endian version, followed by test payload.
+        writeBytes(byteArrayOf(0x47, 0x47, 0x55, 0x46, 0x03, 0x00, 0x00, 0x00) + "test".toByteArray())
+    }
 
     @Test fun selectsInstalledValidatedModelForRequestedTask() {
         val catalog = ModelCatalog(listOf(
@@ -94,9 +100,8 @@ class ModelCatalogTest {
     }
 
     @Test fun localImportedGgufKeepsUnknownMetadataAndOnlyGeneralChatCapability() {
-        val file = java.io.File.createTempFile("orion-local-model", ".gguf")
+        val file = validGguf()
         try {
-            file.writeBytes("GGUF-local-test".toByteArray(Charsets.UTF_8))
             val checksum = FileSha256.of(file)
             val imported = LocalModelCatalogFactory.importedGguf(file, checksum, "arm64-v8a")
             assertNotNull(imported)
@@ -111,10 +116,29 @@ class ModelCatalogTest {
         }
     }
 
-    @Test fun localImportedGgufCannotEnterCatalogWithoutVerifiedChecksum() {
-        val file = java.io.File.createTempFile("orion-local-model", ".gguf")
+    @Test fun localImportedGgufRejectsMismatchedChecksum() {
+        val file = validGguf()
         try {
-            file.writeBytes("GGUF-local-test".toByteArray(Charsets.UTF_8))
+            val wrongChecksum = "0".repeat(64)
+            assertNull(LocalModelCatalogFactory.importedGguf(file, wrongChecksum, "arm64-v8a"))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun localImportedGgufRejectsInvalidHeader() {
+        val file = File.createTempFile("orion-invalid-model", ".gguf")
+        try {
+            file.writeBytes("not-a-gguf".toByteArray())
+            assertNull(LocalModelCatalogFactory.importedGguf(file, FileSha256.of(file), "arm64-v8a"))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun localImportedGgufCannotEnterCatalogWithoutVerifiedChecksum() {
+        val file = validGguf()
+        try {
             assertNull(LocalModelCatalogFactory.importedGguf(file, null, "arm64-v8a"))
         } finally {
             file.delete()
