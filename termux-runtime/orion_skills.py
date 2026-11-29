@@ -10,6 +10,7 @@ from enum import Enum
 from typing import Callable, Mapping
 import uuid
 import re
+from threading import RLock
 
 from orion_voice import normalize, VoicePrivacyPolicy
 
@@ -99,10 +100,32 @@ class SkillExecutionGate:
         self.executor = executor
         self.permission_check = permission_check
         self.privacy = privacy_policy or VoicePrivacyPolicy()
-        self._pending: dict[str, tuple[str, dict[str, str]]] = {}
+        self._pending: dict[str, tuple[str, dict[str, str], str]] = {}
         self._completed: set[str] = set()
+        self._lock = RLock()
 
-    def request(self, skill_id: str, arguments: Mapping[str, str] | None = None) -> SkillResult:
+    def dispatch_phrase(
+        self, phrase: str, arguments: Mapping[str, str] | None = None,
+        request_id: str | None = None
+    ) -> SkillResult:
+        matches = self.registry.match(phrase)
+        if not matches:
+            return SkillResult("not_matched", "NO_SKILL_MATCH")
+        if len(matches) != 1:
+            return SkillResult("ambiguous", "CLARIFICATION_REQUIRED")
+        return self.request(matches[0].skill_id, arguments, request_id=request_id)
+
+    def request(
+        self, skill_id: str, arguments: Mapping[str, str] | None = None,
+        *, request_id: str | None = None
+    ) -> SkillResult:
+        with self._lock:
+            return self._request_locked(skill_id, arguments, request_id)
+
+    def _request_locked(
+        self, skill_id: str, arguments: Mapping[str, str] | None,
+        request_id: str | None
+    ) -> SkillResult:
         skill = self.registry.get(skill_id)
         if skill is None:
             return SkillResult("rejected", "SKILL_UNAVAILABLE")
@@ -112,18 +135,26 @@ class SkillExecutionGate:
             or not isinstance(v, str) or len(v) > 1200 for k, v in args.items()
         ):
             return SkillResult("rejected", "INVALID_ARGUMENTS")
-        if not self.permission_check(skill.capability):
+        rid = request_id or str(uuid.uuid4())
+        if not re.fullmatch(r"[A-Za-z0-9_.:-]{8,100}", rid):
+            return SkillResult("rejected", "INVALID_REQUEST_ID")
+        if rid in self._completed or any(item[2] == rid for item in self._pending.values()):
+            return SkillResult("rejected", "DUPLICATE_REQUEST")
+        if not self._has_permission(skill.capability):
             return SkillResult("rejected", "PERMISSION_REQUIRED")
-        request_id = str(uuid.uuid4())
         if skill.risk == SkillRisk.READ_ONLY:
-            return self._execute(skill, args, request_id)
+            return self._execute(skill, args, rid)
         action_id = str(uuid.uuid4())
         description = f"Autoriser « {skill.name} » ?"
         self.privacy.request_action(action_id, description)
-        self._pending = {action_id: (skill.skill_id, args)}
+        self._pending = {action_id: (skill.skill_id, args, rid)}
         return SkillResult("confirmation_required", description, action_id)
 
     def confirm(self, phrase: str) -> SkillResult:
+        with self._lock:
+            return self._confirm_locked(phrase)
+
+    def _confirm_locked(self, phrase: str) -> SkillResult:
         approved = self.privacy.confirm_action(phrase)
         if approved is None:
             if self.privacy.pending_action is None:
@@ -133,17 +164,24 @@ class SkillExecutionGate:
         pending = self._pending.pop(action_id, None)
         if pending is None:
             return SkillResult("rejected", "PENDING_ACTION_NOT_FOUND")
-        skill_id, args = pending
+        skill_id, args, request_id = pending
         skill = self.registry.get(skill_id)
         if skill is None:
             return SkillResult("rejected", "SKILL_UNAVAILABLE")
-        if not self.permission_check(skill.capability):
+        if not self._has_permission(skill.capability):
             return SkillResult("rejected", "PERMISSION_REVOKED")
-        return self._execute(skill, args, action_id)
+        return self._execute(skill, args, request_id)
 
     def cancel(self) -> None:
-        self._pending.clear()
-        self.privacy.cancel_pending()
+        with self._lock:
+            self._pending.clear()
+            self.privacy.cancel_pending()
+
+    def _has_permission(self, capability: SkillCapability) -> bool:
+        try:
+            return self.permission_check(capability) is True
+        except Exception:
+            return False
 
     def _execute(self, skill: SkillDefinition, args: Mapping[str, str], request_id: str) -> SkillResult:
         if request_id in self._completed:
