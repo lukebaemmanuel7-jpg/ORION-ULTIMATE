@@ -261,7 +261,7 @@ fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, back
                 Text("Source attendue : ${context.filesDir.absolutePath}/data/", color = muted, fontSize = 10.sp)
                 Text(if (dataDirectoryExists) "Dossier data/ : DISPONIBLE" else "Dossier data/ : ABSENT — les captures seront refusées.",
                     color = if (dataDirectoryExists) accent else Color(0xFFFFB36B), fontSize = 11.sp)
-                Text("Le stockage utilisé est actuellement le stockage privé de l'application. L'export portable vers un emplacement choisi sera raccordé au pipeline du point 4.",
+                Text("Le stockage courant est privé à l'application. L'import/export vers un emplacement choisi est maintenant disponible via SAF sous forme de ZIP signé et chiffré; l'import inter-appareils nécessite une clé publique de pair préalablement épinglée.",
                     color = muted, fontSize = 10.sp)
             }
         }
