@@ -134,3 +134,12 @@ Aucune mémoire existante, base SQLite ou conversation historique n'a été migr
 - Run #292 (46267285998) associé au HEAD fb259370a5f62e4e9a7e86f42ced5c7c2b6bf2bb : job 141359985610, échec avec steps=null.
 - Le runner n'a exécuté aucune étape. Aucun résultat de compilation Kotlin/JVM ni de tests JUnit n'est disponible.
 - Statut : code source et tests ajoutés, revue statique partielle; validation exécutable BLOCKED / NOT RUN. Android, Keystore, pytest, Termux réel et Infinix NOT TESTED.
+
+
+## Correctifs d'intégration et de suppression globale — 29/11/2026
+
+- Le bouton de suppression globale de l'écran Mémoire appelle désormais le CORE pour purger le dépôt historique et le domaine universel PERSONAL; KNOWLEDGE, DOCUMENT, CONVERSATION, TASK et SYSTEM sont conservés.
+- Le contrat du dépôt expose une suppression par domaine distincte de la suppression par ID. Le dépôt Android effectue un scan/déchiffrement complet puis une transaction SQLite; le dépôt portable déplace d'abord tous les fichiers validés vers une quarantaine sous verrou, avec tentative de rollback si le déplacement échoue; l'adaptateur mémoire et les tests possèdent aussi l'opération.
+- Tests ajoutés pour l'isolation entre domaines et l'effacement ciblé : ADDED / NOT RUN; Android instrumentation NOT RUN.
+- Les conversations Android écrivent déjà les tours dans CONVERSATION et les requêtes utilisent KNOWLEDGE/DOCUMENT/TASK plus PERSONAL seulement si le réglage personnel est activé. Le nouvel index inversé persistant reste rebuildable et n'est pas encore utilisé par le moteur de recherche de production; le graphe de relations et le moteur de rétention ne sont pas encore persistés/intégrés.
+- Le service Termux et le planificateur de migration existent en modules opt-in; le raccordement à brain.py et la migration réelle depuis les bases du téléphone restent réservés au point 13 et exigent une sauvegarde/confirmation sur appareil.
