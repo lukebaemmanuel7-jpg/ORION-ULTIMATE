@@ -69,6 +69,7 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
         private val rootLease: PortableDataRootLock.Lease
     ) : PortableDataStagingSession {
         private val staged = linkedMapOf<String, Path>()
+        private var stagedBytes = 0L
         private var finished = false
         private var preserveSession = false
 
@@ -78,6 +79,7 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
             require(maxBytes >= 0L && maxBytes <= parsed.area.maxEntryBytes)
             require(path == parsed.normalizedPath) { "Path is not canonical." }
             require(!staged.containsKey(path)) { "Duplicate staged path." }
+            require(staged.size < MAX_STAGED_ENTRIES) { "Too many staged files." }
 
             val destination = resolveUnder(payloadDirectory, parsed.relativePath)
             createSafeParents(payloadDirectory, destination.parent)
@@ -96,8 +98,9 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
                             if (read < 0) break
                             if (read == 0) continue
                             val next = count + read.toLong()
-                            if (next < count || next > maxBytes) {
-                                throw IllegalArgumentException("Entry exceeds its streaming quota.")
+                            if (next < count || next > maxBytes ||
+                                next > MAX_STAGED_BYTES || stagedBytes > MAX_STAGED_BYTES - next) {
+                                throw IllegalArgumentException("Entry or bundle exceeds its streaming quota.")
                             }
                             var byteBuffer = java.nio.ByteBuffer.wrap(buffer, 0, read)
                             while (byteBuffer.hasRemaining()) channel.write(byteBuffer)
@@ -108,6 +111,7 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
                 }
                 move(temporary, destination)
                 staged[path] = destination
+                stagedBytes += count
             } catch (failure: Throwable) {
                 runCatching { Files.deleteIfExists(temporary) }
                 throw failure
@@ -422,6 +426,11 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
         runCatching {
             FileChannel.open(directory, StandardOpenOption.READ).use { it.force(true) }
         }
+    }
+
+    private companion object {
+        const val MAX_STAGED_ENTRIES = 4096
+        const val MAX_STAGED_BYTES = 4L * 1024L * 1024L * 1024L
     }
 
     private fun parseStoredPath(path: String): PortableDataPath? {
