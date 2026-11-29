@@ -165,7 +165,7 @@ class PortableDataFileSystemStoreTest {
         Files.write(root.resolve("data/memory/profile.txt"), byteArrayOf(8, 8))
         Files.write(session.resolve("backup/memory/profile.txt"), byteArrayOf(1, 2))
         val journal = PortableDataTransactionJournalCodec.encode(listOf(
-            PortableDataTransactionEntry("data/memory/profile.txt", true)
+            PortableDataTransactionEntry("data/memory/profile.txt", true, 2L, hash(byteArrayOf(1, 2)))
         ))!!
         Files.write(session.resolve("transaction.journal"), journal)
 
@@ -232,7 +232,7 @@ class PortableDataFileSystemStoreTest {
         Files.write(root.resolve("data/memory/retry.txt"), byteArrayOf(9))
         Files.write(session.resolve("backup/memory/retry.txt"), byteArrayOf(1))
         Files.write(session.resolve("transaction.journal"), PortableDataTransactionJournalCodec.encode(listOf(
-            PortableDataTransactionEntry("data/memory/retry.txt", true)
+            PortableDataTransactionEntry("data/memory/retry.txt", true, 1L, hash(byteArrayOf(1)))
         ))!!)
         Files.writeString(session.resolve("rollback.failed"), "retry on startup")
 
