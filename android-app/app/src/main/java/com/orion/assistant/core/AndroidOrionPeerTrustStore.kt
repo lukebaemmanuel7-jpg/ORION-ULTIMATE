@@ -62,7 +62,7 @@ class AndroidOrionPeerTrustStore(
         if (lines.size < 3 || lines[0] != HEADER || lines[1] != VERSION || lines.last().isNotEmpty())
             throw IllegalStateException("Trust map header invalid")
         val count = lines[2].toIntOrNull()?.takeIf { it in 0..MAX_PEERS } ?: throw IllegalStateException("Trust map count invalid")
-        if (lines.size != count + 4 || lines[count + 3] != END) throw IllegalStateException("Trust map length invalid")
+        if (lines.size != count + 5 || lines[count + 3] != END) throw IllegalStateException("Trust map length invalid")
         val result = linkedMapOf<String, String>()
         var previous: String? = null
         for (line in lines.subList(3, 3 + count)) {
