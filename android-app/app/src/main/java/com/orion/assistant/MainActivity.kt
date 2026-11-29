@@ -324,8 +324,13 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                         scope.launch { memoryText = withContext(Dispatchers.IO) { core.memory.memorySummary() } }
                     }, {
                         scope.launch {
-                            val result = withContext(Dispatchers.IO) { core.clearAllPersonalMemoryAfterConfirmation() }
-                            memoryText = "Souvenirs personnels effacés : $result élément(s). Les connaissances, documents et conversations sont conservés."
+                            val result = withContext(Dispatchers.IO) {
+                                runCatching { core.clearAllPersonalMemoryAfterConfirmation() }
+                            }
+                            memoryText = result.fold(
+                                { "Souvenirs personnels effacés : $it élément(s). Les connaissances, documents et conversations sont conservés." },
+                                { "Suppression interrompue : ${it.message ?: it.javaClass.simpleName}. Aucune confirmation de purge complète n'est annoncée." }
+                            )
                         }
                     })
                     Page.TASKS -> TasksScreen(context, theme, reminders) { reminders = ReminderScheduler(context).pending() }
