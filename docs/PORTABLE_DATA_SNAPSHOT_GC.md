@@ -19,9 +19,9 @@ Call `preview(nowEpochMillis, ...)` to receive:
 - a snapshot-retention proposal from the durable pin store, when that registry and history are valid;
 - an opaque SHA-256 confirmation token.
 
-The scan refuses to propose cleanup if it finds malformed or temporary entries, symlinks, invalid manifest history, missing/corrupt referenced objects, content-address mismatches, conflicting sizes, excessive entry counts, or a hash-verification budget overrun. Both referenced objects and candidate orphans are content-verified. Hash work is bounded (16 GiB by default, configurable up to 64 GiB). Manifest inventory is bounded to 10,000 manifests, 1 MiB per manifest, 64 MiB total manifest bytes, and 100,000 aggregate manifest entries; object inventory is bounded to 100,000 entries. The durable audit ledger is bounded to 100,000 transaction records and 8 MiB per record.
+The scan refuses to propose cleanup if it finds malformed or temporary entries, symlinks, invalid manifest history, missing/corrupt referenced objects, content-address mismatches, conflicting sizes, excessive entry counts, or a hash-verification budget overrun. Destructive cleanup also requires every existing manifest to verify against an independently pinned Ed25519 public key through `PortableDataSnapshotManifestTrustVerifier`. Without that verifier, the service can show a read-only candidate inventory with status `TRUST_REQUIRED`, but it issues no confirmation token and cannot delete anything. Both referenced objects and candidate orphans are content-verified. Hash work is bounded (16 GiB by default, configurable up to 64 GiB). Manifest inventory is bounded to 10,000 manifests, 1 MiB per manifest, 64 MiB total manifest bytes, and 100,000 aggregate manifest entries; object inventory is bounded to 100,000 entries. The durable audit ledger is bounded to 100,000 transaction records and 8 MiB per record.
 
-The confirmation token binds the manifest contents, object names/sizes/last-modified timestamps, and the exact time, minimum age, eligible-byte budget and hash budget. Execution rescans under the shared root lock; any change makes the preview stale and requires a new preview.
+The new `PortableDataSnapshotManifestSignatureStore` signs the exact canonical snapshot-manifest bytes into `.orion-snapshots/signatures/<snapshotId>.sig`, verifies with a caller-supplied pinned Ed25519 public key, and refuses silent sidecar replacement. Private-key generation and protected storage are intentionally delegated to the future platform key provider (Android Keystore in point 5). The confirmation token binds the manifest contents, object names/sizes/last-modified timestamps, the trust-domain fingerprint, and the exact time, minimum age, eligible-byte budget and hash budget. Execution rescans under the shared root lock; any change makes the preview stale and requires a new preview.
 
 ## Execution and recovery
 
@@ -54,10 +54,11 @@ Call `recoverPendingTransactions()` explicitly after an interrupted operation. N
 - Directory fsync is best-effort and filesystem/hardware power-loss guarantees vary.
 - Quarantine is a recovery mechanism, not an independent backup against disk failure.
 - Snapshot manifest deletion, history compaction, cross-device GC coordination and physical-device validation remain out of scope.
+- The GC's trust verifier must be backed by a public key pinned independently of the snapshot directory. A key or signature shipped only inside the same untrusted data root is not a trust anchor.
 - The inspector may create its root-lock coordination file under `.orion-staging/`; it does not alter data/, manifests or object contents during inspection.
 
 ## Tests added
 
-`PortableDataSnapshotGcServiceTest` covers read-only preview, mandatory confirmation, successful orphan cleanup and durable audit, stale preview rejection after a new snapshot references an object, content-address mismatch, hash-budget exhaustion, pin-aware retention preview without manifest deletion, interrupted pre-commit rollback, post-commit recovery, durable audit outcomes and idempotent empty recovery.
+`PortableDataSnapshotGcServiceTest` covers read-only preview, mandatory confirmation, successful orphan cleanup and durable audit, stale preview rejection after a new snapshot references an object, content-address mismatch, hash-budget exhaustion, pin-aware retention preview without manifest deletion, unsigned-manifest deletion blocking, interrupted pre-commit rollback, post-commit recovery, durable audit outcomes and idempotent empty recovery. Signature-store tests are added separately.
 
 Tests are added but must not be described as passing until the JVM-only Gradle workflow actually executes them.
