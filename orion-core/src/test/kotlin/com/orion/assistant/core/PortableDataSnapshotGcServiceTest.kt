@@ -113,6 +113,49 @@ class PortableDataSnapshotGcServiceTest {
         assertEquals(2L, Files.list(root.resolve(".orion-snapshots/manifests")).use { it.count() })
     }
 
+
+    @Test fun recoveryRollsBackAnInterruptedPreCommitMove() = withRoot { root ->
+        val now = System.currentTimeMillis() + 60L * 24 * 60 * 60 * 1000
+        createSnapshot(root, "stable snapshot", now - 10L * 24 * 60 * 60 * 1000)
+        val original = addOrphan(root, "interrupted move", now - 30L * 24 * 60 * 60 * 1000)
+        val bytes = Files.readAllBytes(original)
+        val hash = sha256(bytes)
+        val transactionId = "b".repeat(32)
+        val transaction = root.resolve(".orion-snapshots/.gc-quarantine/$transactionId")
+        val payload = transaction.resolve("objects")
+        Files.createDirectories(payload)
+        val quarantined = payload.resolve("$hash.blob")
+        Files.move(original, quarantined)
+        Files.writeString(transaction.resolve("journal.orion"),
+            "ORION-SNAPSHOT-GC\\n1\\n$transactionId\\n1\\n$hash\\t${bytes.size}\\t$hash\\n")
+
+        val recovered = PortableDataSnapshotGcService(root).recoverPendingTransactions()
+        assertEquals(PortableDataSnapshotGcStatus.RECOVERY_COMPLETED, recovered.status)
+        assertTrue(Files.exists(original))
+        assertFalse(Files.exists(transaction))
+    }
+
+    @Test fun recoveryFinalizesAnAlreadyCommittedQuarantine() = withRoot { root ->
+        val now = System.currentTimeMillis() + 60L * 24 * 60 * 60 * 1000
+        createSnapshot(root, "stable snapshot", now - 10L * 24 * 60 * 60 * 1000)
+        val original = addOrphan(root, "committed move", now - 30L * 24 * 60 * 60 * 1000)
+        val bytes = Files.readAllBytes(original)
+        val hash = sha256(bytes)
+        val transactionId = "c".repeat(32)
+        val transaction = root.resolve(".orion-snapshots/.gc-quarantine/$transactionId")
+        val payload = transaction.resolve("objects")
+        Files.createDirectories(payload)
+        Files.move(original, payload.resolve("$hash.blob"))
+        Files.writeString(transaction.resolve("journal.orion"),
+            "ORION-SNAPSHOT-GC\\n1\\n$transactionId\\n1\\n$hash\\t${bytes.size}\\t$hash\\n")
+        Files.writeString(transaction.resolve("COMMITTED"), "ORION-GC-COMMITTED\\n")
+
+        val recovered = PortableDataSnapshotGcService(root).recoverPendingTransactions()
+        assertEquals(PortableDataSnapshotGcStatus.RECOVERY_COMPLETED, recovered.status)
+        assertFalse(Files.exists(original))
+        assertFalse(Files.exists(transaction))
+    }
+
     @Test fun recoveryWithNoPendingTransactionIsSafeAndIdempotent() = withRoot { root ->
         createSnapshot(root, "stable", System.currentTimeMillis())
         val service = PortableDataSnapshotGcService(root)
