@@ -243,3 +243,7 @@ Workflow JVM #226 (`46263834069`) : job `141349242850` échoué avant étapes (`
 La révocation d'une ancienne clé AES ne repose plus sur un simple booléen déclaratif. L'appel exige maintenant le dépôt Android chiffré; celui-ci déchiffre et valide l'ensemble des enregistrements puis, sous son verrou d'écriture, vérifie qu'aucune ligne SQLite ne référence la génération ciblée avant d'autoriser la suppression de l'alias. Les écritures/suppressions concurrentes sont exclues pendant cette vérification. Un test instrumenté vérifie qu'une génération encore référencée ne peut pas être révoquée, puis qu'elle le peut après retrait du dernier enregistrement.
 
 Portée de l'audit : dépôt SQLite de mémoire universelle Android, seul consommateur Keystore AES de cette livraison. Les archives ZIP exportables utilisent PBKDF2 et une phrase secrète, pas les clés Keystore. Toute nouvelle catégorie de payload Keystore devra être ajoutée à l'audit avant d'être autorisée. Test ADDED / NOT RUN. Aucun compteur matériel monotone générique Android n'est revendiqué.
+
+
+### Échange de clés de signature via l'écran Sauvegardes
+L'écran expose la clé publique X.509 Base64 et l'empreinte SHA-256 locale sélectionnée, permet de saisir une clé de pair et son empreinte vérifiée hors bande, puis appelle le registre de confiance protégé par MAC. La clé jointe à une archive n'est jamais épinglée automatiquement. La vérification humaine du canal indépendant reste indispensable; l'interface ne prétend pas authentifier à elle seule l'identité de l'autre appareil.
