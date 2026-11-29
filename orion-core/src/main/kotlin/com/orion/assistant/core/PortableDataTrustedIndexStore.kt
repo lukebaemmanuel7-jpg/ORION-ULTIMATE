@@ -62,8 +62,11 @@ class PortableDataTrustedIndexStore(rootDirectory: Path) {
     ): PortableDataTrustedIndexSnapshot? {
         if (minimumGeneration < 0L || envelopeBytes.isEmpty() ||
             envelopeBytes.size > MAX_ENVELOPE_BYTES) return null
+        // Snapshot caller-owned bytes once: verification and persistence must
+        // operate on the exact same immutable byte sequence.
+        val snapshotBytes = envelopeBytes.copyOf()
         val candidate = PortableDataTrustedIndexEnvelope.decodeAndVerify(
-            envelopeBytes.copyOf(), trustedPublicKey, minimumGeneration
+            snapshotBytes, trustedPublicKey, minimumGeneration
         ) ?: return null
 
         return rootLock.acquire().use {
@@ -75,7 +78,7 @@ class PortableDataTrustedIndexStore(rootDirectory: Path) {
                 ) ?: return@use null
                 if (candidate.generation <= current.generation) return@use null
             }
-            if (!atomicReplace(envelopeBytes)) return@use null
+            if (!atomicReplace(snapshotBytes)) return@use null
             candidate
         }
     }
