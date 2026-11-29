@@ -1,0 +1,161 @@
+package com.orion.assistant.core
+
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import androidx.core.app.NotificationManagerCompat
+import com.orion.assistant.ReminderScheduler
+import java.util.Locale
+
+/** Android adapters for the shared typed skill contract. Unsupported capabilities fail closed. */
+class AndroidOrionSkillRuntime(
+    private val context: Context,
+    private val core: OrionCore
+) {
+    private val registry = OrionBuiltinSkills.registry()
+    private val coordinator = OrionSkillExecutionCoordinator(
+        registry = registry,
+        permission = OrionSkillPermission(::isGranted),
+        executor = OrionSkillExecutor(::execute)
+    )
+
+    fun hasPendingConfirmation(): Boolean = coordinator.hasPendingConfirmation()
+
+    fun dispatchExactPhrase(phrase: String): String? {
+        return when (val match = registry.match(phrase)) {
+            OrionSkillMatch.None -> null
+            is OrionSkillMatch.Ambiguous -> "Plusieurs compétences correspondent à cette demande. Précise ce que tu souhaites faire; aucune action n'a été exécutée."
+            is OrionSkillMatch.Unique -> when (match.skill.id) {
+                "device.status", "model.status" -> render(coordinator.request(OrionSkillInvocation(match.skill.id)))
+                else -> null
+            }
+        }
+    }
+
+    fun request(skillId: String, arguments: Map<String, String> = emptyMap()): String =
+        render(coordinator.request(OrionSkillInvocation(skillId, arguments)))
+
+    fun confirm(phrase: String): String = render(coordinator.resolveConfirmation(phrase))
+
+    fun cancel() = coordinator.cancelPending()
+
+    private fun isGranted(capability: OrionSkillCapability): Boolean = runCatching {
+        when (capability) {
+            OrionSkillCapability.MEMORY_SEARCH -> true
+            OrionSkillCapability.WEB_SEARCH ->
+                context.checkSelfPermission(android.Manifest.permission.INTERNET) == PackageManager.PERMISSION_GRANTED
+            OrionSkillCapability.DOCUMENT_READ_SELECTED -> false // Requires an explicit SAF selection adapter.
+            OrionSkillCapability.REMINDER_CREATE, OrionSkillCapability.REMINDER_CANCEL ->
+                NotificationManagerCompat.from(context).areNotificationsEnabled()
+            OrionSkillCapability.MEMORY_SAVE_EXPLICIT -> core.memory.isPersonalMemoryEnabled()
+            OrionSkillCapability.MODEL_STATUS, OrionSkillCapability.DEVICE_STATUS -> true
+            OrionSkillCapability.SPEAK_TEXT -> false // TTS action is not yet connected to this typed adapter.
+            OrionSkillCapability.OPEN_APP -> true
+        }
+    }.getOrDefault(false)
+
+    private fun execute(skill: OrionSkillDefinition, invocation: OrionSkillInvocation): OrionSkillExecution {
+        val args = invocation.arguments
+        return when (skill.capability) {
+            OrionSkillCapability.MEMORY_SEARCH -> {
+                val query = args["query"]?.trim()?.takeIf { it.length in 2..240 }
+                    ?: return OrionSkillExecution.Failure("QUERY_REQUIRED", "Précise les mots à rechercher dans la mémoire.")
+                val records = core.searchUniversalMemory(
+                    MemorySearchRequest(
+                        query = query,
+                        domains = setOf(MemoryDomain.PERSONAL, MemoryDomain.KNOWLEDGE, MemoryDomain.CONVERSATION, MemoryDomain.DOCUMENT, MemoryDomain.TASK),
+                        limit = 6
+                    )
+                )
+                OrionSkillExecution.Success(
+                    if (records.isEmpty()) "Aucun souvenir correspondant dans les domaines autorisés."
+                    else records.joinToString("\n\n") { "• ${it.subject}: ${it.content.take(500)}" }.take(3000)
+                )
+            }
+            OrionSkillCapability.WEB_SEARCH -> {
+                val query = args["query"]?.trim()?.takeIf { it.length in 2..240 }
+                    ?: return OrionSkillExecution.Failure("QUERY_REQUIRED", "Précise le sujet à rechercher sur le Web.")
+                val results = core.searchWeb(query, 5)
+                OrionSkillExecution.Success(
+                    if (results.isEmpty()) "Aucun résultat Web exploitable."
+                    else results.joinToString("\n\n") { "• ${it.title}\n${it.snippet}\nSource : ${it.url}" }.take(3500)
+                )
+            }
+            OrionSkillCapability.REMINDER_CREATE -> {
+                val title = args["title"]?.trim()?.takeIf { it.length in 1..180 }
+                    ?: return OrionSkillExecution.Failure("TITLE_REQUIRED", "Il faut un titre de rappel.")
+                val delay = args["delay_minutes"]?.toLongOrNull()?.takeIf { it in 1L..525_600L }
+                    ?: return OrionSkillExecution.Failure("DELAY_REQUIRED", "Indique un délai entre 1 et 525600 minutes.")
+                val id = (System.currentTimeMillis() % Int.MAX_VALUE).toInt().coerceAtLeast(1)
+                ReminderScheduler(context).schedule(id, title, delay)
+                OrionSkillExecution.Success("Rappel « $title » programmé.")
+            }
+            OrionSkillCapability.REMINDER_CANCEL -> {
+                val id = args["reminder_id"]?.toIntOrNull()?.takeIf { it > 0 }
+                    ?: return OrionSkillExecution.Failure("REMINDER_ID_REQUIRED", "Indique l'identifiant du rappel à annuler.")
+                ReminderScheduler(context).cancel(id)
+                OrionSkillExecution.Success("Demande d'annulation du rappel $id traitée.")
+            }
+            OrionSkillCapability.MEMORY_SAVE_EXPLICIT -> {
+                val subject = args["subject"]?.trim()?.takeIf { it.isNotBlank() && it.length <= 300 }
+                    ?: return OrionSkillExecution.Failure("SUBJECT_REQUIRED", "Précise le sujet à mémoriser.")
+                val content = args["content"]?.trim()?.takeIf { it.isNotBlank() && it.length <= 10_000 }
+                    ?: return OrionSkillExecution.Failure("CONTENT_REQUIRED", "Précise le contenu à mémoriser.")
+                val outcome = core.rememberUniversal(
+                    MemoryWriteRequest(
+                        domain = MemoryDomain.PERSONAL,
+                        category = "explicit_skill",
+                        subject = subject,
+                        content = content,
+                        source = "orion://explicit-skill-request",
+                        tags = setOf("user", "explicit", "skill"),
+                        importance = 80,
+                        explicitlyRequested = true,
+                        nowEpochMillis = System.currentTimeMillis().coerceAtLeast(0L)
+                    )
+                )
+                OrionSkillExecution.Success(if (outcome is MemoryWriteResult.Stored) "Information enregistrée dans la mémoire personnelle." else "L'information n'a pas été enregistrée : $outcome")
+            }
+            OrionSkillCapability.MODEL_STATUS ->
+                OrionSkillExecution.Success(if (core.isModelLoaded()) "Le moteur GGUF est chargé." else "Aucun modèle GGUF n'est actuellement chargé.")
+            OrionSkillCapability.DEVICE_STATUS -> {
+                val profile = AndroidCapabilityProfiler.collect(context, forceRefresh = true)
+                OrionSkillExecution.Success(
+                    "Appareil : ${profile.deviceName}; ${profile.osVersion}; CPU : ${profile.cpuArchitecture}; RAM libre : ${profile.availableRamBytes / (1024 * 1024)} Mio; stockage libre : ${profile.freeStorageBytes / (1024 * 1024)} Mio; batterie : ${profile.batteryPercent?.let { "$it %" } ?: "indisponible"}; réseau : ${profile.networkTransport}; température : ${profile.thermalStatus}."
+                )
+            }
+            OrionSkillCapability.OPEN_APP -> {
+                val packageName = args["package_name"]?.trim()?.takeIf {
+                    it.matches(Regex("[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+")) && it.length <= 180
+                } ?: return OrionSkillExecution.Failure("PACKAGE_REQUIRED", "Indique le nom de paquet exact de l'application.")
+                val launch = context.packageManager.getLaunchIntentForPackage(packageName)
+                    ?: return OrionSkillExecution.Failure("APP_NOT_FOUND", "Aucune application ouvrable ne correspond à ce paquet.")
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(launch)
+                OrionSkillExecution.Success("Application ouverte.")
+            }
+            OrionSkillCapability.DOCUMENT_READ_SELECTED ->
+                OrionSkillExecution.Failure("SELECTION_REQUIRED", "La lecture automatisée nécessite encore le raccordement au sélecteur de documents.")
+            OrionSkillCapability.SPEAK_TEXT ->
+                OrionSkillExecution.Failure("TTS_NOT_CONNECTED", "La synthèse vocale n'est pas encore raccordée à ce point d'entrée.")
+        }
+    }
+
+    private fun render(result: OrionSkillRequestResult): String = when (result) {
+        is OrionSkillRequestResult.NeedsConfirmation -> "${result.description} Réponds « je confirme » pour continuer ou « non » pour annuler."
+        is OrionSkillRequestResult.Completed -> when (val value = result.result) {
+            is OrionSkillExecution.Success -> value.message
+            is OrionSkillExecution.Failure -> value.message
+        }
+        is OrionSkillRequestResult.Rejected -> when (result.reason) {
+            "PERMISSION_REQUIRED" -> "Cette compétence nécessite une autorisation qui n'est pas accordée."
+            "PERMISSION_REVOKED" -> "L'autorisation a été retirée avant l'exécution. Aucune action n'a été effectuée."
+            "CONFIRMATION_IGNORED" -> "Je n'ai pas reconnu de confirmation explicite. Réponds « je confirme » ou « non »."
+            "CONFIRMATION_CANCELLED" -> "Action annulée. Rien n'a été exécuté."
+            "CONFIRMATION_EXPIRED" -> "La confirmation a expiré. Relance la demande si nécessaire."
+            else -> "Compétence refusée : ${result.reason}."
+        }
+    }
+}
