@@ -18,6 +18,7 @@ Dernière mise à jour : 2026-11-29.
 - GPU/VRAM et NPU restent inconnus lorsqu'ils ne sont pas exposés de façon fiable.
 - Le HUD actualise le profil périodiquement et affiche le mode conseillé.
 - Le chargement du GGUF actif passe par `AdaptiveModelBroker` avant llama.cpp; le contexte est réduit en mode ECO.
+- L'import calcule une empreinte SHA-256 en flux, la conserve avec la référence du modèle actif et le bridge la recalcule avant le chargement natif; un écart bloque le chargement et décharge le runtime.
 - Un modèle déjà chargé et inchangé n'est pas bloqué par la baisse normale de RAM disponible après son chargement.
 - Le runtime llama.cpp actuel reste CPU-only : détecter un renderer GPU ne signifie pas que l'inférence l'utilise.
 - Le catalogue v1 est un contrat partagé et testé par des tests ajoutés; il n'est pas encore branché au stockage GGUF Android ni à l'écran de gestion des modèles. Le runtime Android continue d'utiliser le fichier actif unique.
@@ -44,7 +45,7 @@ Dernière mise à jour : 2026-11-29.
 ## Non implémenté / portes restantes
 - Compilation Gradle/NDK et essais sur Infinix X6725.
 - Exécution des tests JUnit et Python dans les environnements correspondants.
-- Branchement du catalogue au stockage GGUF Android, calcul/validation SHA-256 à l'import et gestion de plusieurs modèles locaux.
+- Branchement complet du catalogue au stockage GGUF Android, métadonnées vérifiées extraites du GGUF/manifest et gestion de plusieurs modèles locaux. Le SHA-256 du fichier actif est désormais calculé à l'import et contrôlé avant chargement natif.
 - Catalogue prérempli : aucune entrée de modèle n'est ajoutée sans fichier ou source inspecté, licence, taille, quantification, compatibilité et tests vérifiés.
 - Routage des demandes par spécialité et politique de chargement/déchargement automatique avec mesure de RAM réelle.
 - Installateur, interface et service Windows natifs.
@@ -64,7 +65,7 @@ Dernière mise à jour : 2026-11-29.
 ## Statut honnête
 - Noyau adaptatif Kotlin/JVM : **IMPLEMENTED — NOT BUILT**
 - Catalogue de modèles Kotlin/Python v1 : **IMPLEMENTED — TESTS ADDED / NOT RUN**
-- Profil Android + garde-fou GGUF : **IMPLEMENTED — NOT BUILT**
+- Profil Android + garde-fou GGUF + empreinte SHA-256 du modèle actif : **IMPLEMENTED — NOT BUILT**
 - Profil desktop JVM Windows/Linux : **IMPLEMENTED — NOT BUILT**
 - Package Python Windows/Linux/Termux : **IMPLEMENTED — NOT EXECUTED**
 - Tests automatisés : **ADDED — NOT RUN**
