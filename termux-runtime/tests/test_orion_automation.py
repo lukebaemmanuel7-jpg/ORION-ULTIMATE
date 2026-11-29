@@ -83,6 +83,7 @@ class TermuxAutomationTests(unittest.TestCase):
             },
             permission_check=lambda _: True,
         )
+        runtime.grant_skill("device.status")
         response = runtime.handle_phrase("état de l'appareil")
         self.assertEqual("completed", response.status)
         self.assertEqual("device ok", response.message)
