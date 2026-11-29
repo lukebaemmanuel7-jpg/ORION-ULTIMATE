@@ -139,9 +139,13 @@ class OrionTermuxSkillsRuntime:
                 self._audit(skill_id, "rejected")
                 return SkillResult("rejected", "SKILL_PERMISSION_REVOKED")
             result = self.gate.confirm(phrase)
-            self._pending_confirmation_skill = None
-            if skill_id and result.status in {"failed", "rejected", "cancelled", "expired"}:
-                self._audit(skill_id, result.status)
+            # An ambiguous answer leaves the privacy gate pending; preserve the skill id
+            # so the next answer is still checked against the same persistent grant.
+            still_pending = self.gate.privacy.pending_action is not None
+            if not still_pending:
+                self._pending_confirmation_skill = None
+                if skill_id and result.status in {"failed", "rejected", "cancelled", "expired"}:
+                    self._audit(skill_id, result.status)
             return result
 
     def continue_arguments(self, answer: str) -> SkillResult:
