@@ -138,6 +138,7 @@ class SkillExecutionTests(unittest.TestCase):
                 {SkillCapability.MEMORY_SEARCH: lambda args: args["query"]},
                 lambda _: True,
             )
+            runtime.grant_skill("memory.search")
             first = runtime.request("memory.search", request_id="multi-turn-0001")
             self.assertEqual("need_input", first.status)
             completed = runtime.continue_arguments("projet ORION")
