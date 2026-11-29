@@ -38,7 +38,7 @@ class ModelManifestCodecTest {
 
     @Test fun validManifestCreatesOnlyDeclaredCapabilities() {
         val (model, _) = fixture()
-        val entry = ModelManifestCodec.decode(model, checksum)
+        val entry = ModelManifestCodec.decode(model)
         assertNotNull(entry)
         assertEquals(setOf(ModelTask.GENERAL_CHAT), entry!!.tasks)
         assertEquals("unknown", entry.family)
