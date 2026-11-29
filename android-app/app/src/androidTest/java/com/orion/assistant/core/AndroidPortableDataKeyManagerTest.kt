@@ -90,9 +90,9 @@ class AndroidPortableDataKeyManagerTest {
         )
         manager.rotateEncryptionKey() // Isolate this generation from all older persisted memory rows.
         val oldVersion = manager.activeEncryptionVersion
-        val repository = AndroidEncryptedUniversalMemoryRepository(
-            InstrumentationRegistry.getInstrumentation().targetContext
-        )
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val testDatabase = "android-universal-memory-" + java.util.UUID.randomUUID().toString().replace("-", "") + ".db"
+        val repository = AndroidEncryptedUniversalMemoryRepository(context, testDatabase)
         val bundle = java.util.UUID.randomUUID().toString().replace("-", "")
         val clear = "rotation continuity".toByteArray()
         val ciphertext = ByteArrayOutputStream()
