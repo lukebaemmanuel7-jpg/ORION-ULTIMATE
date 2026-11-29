@@ -186,7 +186,9 @@ class AndroidPortableDataKeyManager(context: Context) {
 
     fun getPinnedTrustedSigningPublicKey(keyId: String): PublicKey? {
         if (Build.VERSION.SDK_INT < 33 || !keyId.matches(Regex("[a-f0-9]{64}"))) return null
-        return synchronized(LOCK) { readPinnedSigningKeys()?.get(keyId) }
+        return runCatching {
+            synchronized(LOCK) { readPinnedSigningKeys()?.get(keyId) }
+        }.getOrNull()
     }
 
     /** Removing a peer trust pin requires an explicit revocation decision. */
@@ -216,9 +218,8 @@ class AndroidPortableDataKeyManager(context: Context) {
         val suppliedMac = runCatching {
             Base64.getDecoder().decode(lines[3 + count])
         }.getOrNull() ?: return null
-        if (!java.security.MessageDigest.isEqual(
-                suppliedMac, registryMac(unsigned)
-            )) return null
+        val expectedMac = runCatching { registryMac(unsigned) }.getOrNull() ?: return null
+        if (!java.security.MessageDigest.isEqual(suppliedMac, expectedMac)) return null
         val result = linkedMapOf<String, PublicKey>()
         var previous: String? = null
         for (index in 0 until count) {
@@ -240,16 +241,16 @@ class AndroidPortableDataKeyManager(context: Context) {
     }
 
     private fun writePinnedSigningKeys(keys: Map<String, PublicKey>): Boolean {
-        if (keys.size > MAX_TRUSTED_SIGNING_KEYS) return false
+        if (keys.size > MAX_TRUSTED_SIGNING_KEYS || keys.any { (id, key) ->
+                !id.matches(Regex("[a-f0-9]{64}")) ||
+                    PortableDataBundleSignature.keyId(key) != id ||
+                    key.encoded == null || key.encoded.size !in 1..MAX_PUBLIC_KEY_BYTES
+            }) return false
         val unsigned = buildString {
             append(TRUST_REGISTRY_HEADER).append('\n').append("1").append('\n')
             append(keys.size).append('\n')
             keys.toSortedMap().forEach { (id, key) ->
-                if (!id.matches(Regex("[a-f0-9]{64}")) ||
-                    PortableDataBundleSignature.keyId(key) != id) return false
-                val bytes = key.encoded ?: return false
-                if (bytes.size !in 1..MAX_PUBLIC_KEY_BYTES) return false
-                append(id).append('\t').append(Base64.getEncoder().encodeToString(bytes)).append('\n')
+                append(id).append('\t').append(Base64.getEncoder().encodeToString(key.encoded)).append('\n')
             }
         }.toByteArray(StandardCharsets.UTF_8)
         val envelope = unsigned + Base64.getEncoder().encode(registryMac(unsigned)) +
