@@ -122,6 +122,10 @@ class SkillArgumentCollector:
     def has_pending(self) -> bool:
         return self._pending is not None
 
+    @property
+    def pending_skill_id(self) -> str | None:
+        return self._pending[0] if self._pending is not None else None
+
     def cancel(self) -> None:
         self._pending = None
 
