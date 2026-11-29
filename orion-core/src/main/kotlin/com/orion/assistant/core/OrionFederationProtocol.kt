@@ -34,7 +34,8 @@ data class OrionPairingInvitation(
     val invitationId: String,
     val nonce: ByteArray,
     val createdAtEpochSeconds: Long,
-    val expiresAtEpochSeconds: Long
+    val expiresAtEpochSeconds: Long,
+    val allowDeletes: Boolean = false
 ) {
     fun isValid(nowEpochSeconds: Long): Boolean =
         initiator.isValid() &&
@@ -187,14 +188,15 @@ data class OrionSyncRequest(
     val peerDeviceId: String,
     val peerKeyId: String,
     val domains: Set<OrionSyncDomain>,
-    val includeDeletes: Boolean = true
+    val includeDeletes: Boolean = false
 )
 
 object OrionSyncPolicy {
     fun validate(request: OrionSyncRequest, localDeviceId: String, consent: OrionSyncConsent,
                  trustStore: OrionPeerTrustStore,
                  nowEpochSeconds: Long = Instant.now().epochSecond): Boolean {
-        if (request.peerDeviceId == localDeviceId ||
+        if ((request.includeDeletes && !consent.allowDeletes) ||
+            request.peerDeviceId == localDeviceId ||
             !request.peerDeviceId.matches(Regex("[a-zA-Z0-9._-]{8,80}")) ||
             !request.peerKeyId.matches(Regex("[a-f0-9]{64}")) ||
             request.domains.isEmpty() || request.domains.size > OrionSyncDomain.entries.size) return false
