@@ -110,8 +110,11 @@ class PortableFileUniversalMemoryRepository(rootDirectory: Path) : UniversalMemo
             runCatching { Files.deleteIfExists(quarantine) }
             throw failure
         }
-        // Logical deletion is complete once every entry is quarantined. Residual
-        // quarantine files are harmless and can be cleaned by the staging auditor.
+        // Remove the quarantined payloads after the whole partition has been
+        // detached. Flash storage cannot promise forensic erasure, but no live
+        // repository path or reusable staging copy is intentionally retained.
+        moved.forEach { (_, target) -> Files.delete(target) }
+        Files.delete(quarantine)
         moved.size
     }
 
