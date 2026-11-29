@@ -5,7 +5,7 @@
 Le point 9 fournit une chaîne d'import documentaire bornée, portable et hors ligne par défaut, ainsi qu'une traduction FR/EN qui distingue explicitement la traduction lexicale locale d'une traduction fluide produite par un fournisseur.
 
 ### Noyau Kotlin/JVM
-- `OrionDocumentProcessor` : TXT, Markdown, HTML, CSV; détection du format, décodage UTF-8 strict, normalisation, limites d'octets/caractères et découpage avec chevauchement.
+- `OrionDocumentProcessor` : TXT, Markdown, HTML, CSV et JSON (contenu JSON conservé comme texte UTF-8, sans exécution); détection du format, décodage UTF-8 strict, normalisation, limites d'octets/caractères et découpage avec chevauchement.
 - HTML : les blocs script/style/noscript/iframe ne sont pas importés comme texte. Les documents ne sont jamais exécutés.
 - PDF : `OrionPdfTextExtractor` est un adaptateur injectable; le CORE ne prétend pas extraire un PDF lorsqu'aucun moteur n'est configuré.
 - OCR : `OrionOcrExtractor` est optionnel et appelé uniquement si `allowOcr=true`. Aucun modèle n'est téléchargé en arrière-plan.
@@ -18,11 +18,11 @@ Le point 9 fournit une chaîne d'import documentaire bornée, portable et hors l
 - `AndroidDocumentImportBridge` ouvre uniquement l'URI SAF choisie explicitement par l'utilisateur; aucune exploration globale du stockage.
 - Lecture bornée à 12 Mio par défaut, fermeture systématique des flux et traitement des erreurs de permission.
 - Le bridge connecte les chunks sélectionnés au `UniversalMemoryCoordinator`, dans le domaine DOCUMENT, avec provenance et empreinte.
-- Le bridge ne fournit pas encore un extracteur PDF/OCR concret : il faut un adaptateur de plateforme configuré. Le code ne simule pas une extraction PDF.
-- L'interface Compose et son entrée de navigation restent à raccorder au parcours principal; le bridge est prêt mais n'est pas encore exposé par un écran final.
+- L'écran Android configure les adaptateurs de plateforme réutilisant PDFBox pour le texte PDF et ML Kit pour l'OCR local. L'OCR reste désactivé par défaut et exige l'activation explicite.
+- L'écran Compose DOCUMENTS est raccordé au parcours principal : sélection SAF, aperçu des extraits, sélection individuelle, OCR optionnel et sauvegarde chiffrée.
 
 ### Termux/Python
-- `orion_documents.py` fournit les mêmes limites et états, le parsing HTML sans exécuter scripts, TXT/MD/CSV/JSON, chunking déterministe, détection linguistique heuristique et interfaces PDF/OCR injectables.
+- `orion_documents.py` fournit les mêmes limites et états, le parsing HTML sans exécuter scripts, TXT/MD/CSV/HTML/JSON/DOCX/ODT, chunking déterministe, détection linguistique heuristique et interfaces PDF/OCR injectables.
 - `TranslationService` est hors ligne par défaut; un fournisseur externe n'est appelé qu'avec `allow_external_provider=True`.
 - `DocumentKnowledgeCoordinator` exige la sélection explicite des identifiants de chunks.
 - `OrionMemoryService.remember_document_chunk` vérifie le SHA-256, l'identifiant dérivé, la taille et la langue avant d'enregistrer dans le domaine DOCUMENT. Les chunks altérés sont rejetés.
@@ -45,8 +45,8 @@ Le point 9 fournit une chaîne d'import documentaire bornée, portable et hors l
 
 ## État d'intégration
 - CORE Kotlin/JVM : API prête.
-- Android SAF : bridge ajouté, écran/navigation non raccordés.
-- Termux : modules ajoutés, serveur historique non raccordé (point 13).
+- Android SAF : bridge et écran DOCUMENTS raccordés; sauvegarde des extraits sélectionnés dans le domaine DOCUMENT chiffré.
+- Termux : modules d'extraction/traduction et service mémoire disponibles; raccordement au serveur historique `brain.py` conservé pour le point 13.
 - Build, tests, extraction PDF réelle, OCR réel, fournisseur de traduction réel et test appareil : **NOT RUN / NOT TESTED**.
 
 
@@ -64,3 +64,11 @@ Le point 9 fournit une chaîne d'import documentaire bornée, portable et hors l
 - Les anciens documents importés restent dans le magasin documentaire existant; le nouveau parcours ne duplique pas le document complet dans ce magasin non-chiffré, il conserve seulement les extraits explicitement sélectionnés dans la mémoire universelle.
 - L'écran TRADUCTEUR conserve le traducteur neuronal ML Kit existant (téléchargement initial à la demande de l'utilisateur) et expose en plus le dictionnaire FR/EN hors ligne, sans accès réseau; le résultat lexical affiche le taux de couverture et son caractère partiel.
 - L'interface Android est donc raccordée pour l'import, l'aperçu, la sélection et la mémorisation; la vérification sur appareil et l'intégration du serveur Termux historique restent à faire.
+
+
+## État consolidé du point 9
+- Import Android : parcours SAF effectivement raccordé; JSON, TXT, Markdown, CSV, HTML, DOCX, ODT et PDF avec adaptateurs Android. OCR explicitement opt-in.
+- Persistance : seuls les extraits sélectionnés sont transmis au domaine DOCUMENT de la mémoire universelle chiffrée; aucune sauvegarde intégrale automatique.
+- Termux : processeur, traduction lexicale, adaptateurs PDF/OCR injectables et sink de mémoire; `brain.py` sera raccordé dans le point 13 pour éviter une intégration parallèle prématurée.
+- Identifiants : chaque occurrence de chunk a un ID distinct même si deux passages ont le même SHA-256 de contenu; l'empreinte de contenu reste la preuve d'intégrité.
+- Les tests Kotlin et Python sont présents mais **NOT RUN**; compilation Android, exécution sur Infinix et essais Termux restent **NOT TESTED** faute de runner de build disponible.
