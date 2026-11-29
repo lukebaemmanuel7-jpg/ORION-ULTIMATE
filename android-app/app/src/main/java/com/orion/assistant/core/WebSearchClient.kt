@@ -19,7 +19,10 @@ class WebSearchClient {
         val providerId: String = "web-search",
         val fingerprint: String = "",
         val collectedAtEpochMillis: Long = 0L,
-        val publishedAtEpochMillis: Long? = null
+        val publishedAtEpochMillis: Long? = null,
+        val evidenceLevel: String? = null,
+        val evidenceFreshness: String? = null,
+        val evidenceWarnings: List<String> = emptyList()
     )
 
     private val researchService by lazy {
@@ -44,7 +47,10 @@ class WebSearchClient {
                 providerId = result.providerId,
                 fingerprint = result.contentFingerprint,
                 collectedAtEpochMillis = result.collectedAtEpochMillis,
-                publishedAtEpochMillis = result.publishedAtEpochMillis
+                publishedAtEpochMillis = result.publishedAtEpochMillis,
+                evidenceLevel = response.evidence?.level?.name,
+                evidenceFreshness = response.evidence?.freshness?.name,
+                evidenceWarnings = response.evidence?.warnings.orEmpty()
             )
         }
     }
