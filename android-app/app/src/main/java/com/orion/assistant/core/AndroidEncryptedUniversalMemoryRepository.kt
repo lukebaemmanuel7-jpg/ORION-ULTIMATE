@@ -48,6 +48,10 @@ class AndroidEncryptedUniversalMemoryRepository(context: Context) : UniversalMem
 
     override fun upsert(record: MemoryRecord): Boolean = synchronized(monitor) {
         if (!valid(record)) return@synchronized false
+        val existing = queryOne("SELECT record_id, key_version, payload_cipher FROM universal_memory WHERE record_id = ?", arrayOf(record.id))
+        val idExists = database.rawQuery("SELECT 1 FROM universal_memory WHERE record_id = ? LIMIT 1", arrayOf(record.id)).use { it.moveToFirst() }
+        if (idExists && (existing == null || existing.domain != record.domain || existing.fingerprint != record.fingerprint)) return@synchronized false
+        if (scanAll().any { it.domain == record.domain && it.fingerprint == record.fingerprint && it.id != record.id }) return@synchronized false
         runCatching {
             val encrypted = encrypt(record)
             val values = ContentValues().apply {
