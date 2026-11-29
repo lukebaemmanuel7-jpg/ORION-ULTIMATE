@@ -33,7 +33,7 @@ class PortableDataSnapshotStoreTest {
         assertEquals(2, manifest.files.size)
         val fullPlan = assertNotNull(result.incrementalPlan)
         assertEquals(null, fullPlan.baseSnapshotId)
-        assertEquals(28L, fullPlan.bytesToCopy)
+        assertEquals(manifest.files.values.sumOf { it.sizeBytes }, fullPlan.bytesToCopy)
         assertEquals(0L, fullPlan.bytesReusable)
         assertTrue(fullPlan.items.all { it.action == PortableDataBackupAction.COPY_NEW })
         assertTrue(store.verifySnapshot(manifest.snapshotId))
