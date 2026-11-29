@@ -178,5 +178,38 @@ class SkillExecutionTests(unittest.TestCase):
             self.assertNotIn("phrase confidentielle", history)
 
 
+    def test_persistent_per_skill_grant_and_revocation_block_confirmation(self):
+        from orion_skills_runtime import OrionTermuxSkillsRuntime
+        with tempfile.TemporaryDirectory() as root:
+            calls = []
+            runtime = OrionTermuxSkillsRuntime(
+                root,
+                {SkillCapability.REMINDER_CREATE: lambda args: calls.append(dict(args)) or "created"},
+                lambda _: True,
+            )
+            denied = runtime.request("reminder.create", {"title": "Test", "delay_minutes": "15"})
+            self.assertEqual("rejected", denied.status)
+            runtime.grant_skill("reminder.create")
+            pending = runtime.request("reminder.create", {"title": "Test", "delay_minutes": "15"})
+            self.assertEqual("confirmation_required", pending.status)
+            self.assertEqual("rejected", runtime.confirm("peut-être").status)
+            runtime.revoke_skill("reminder.create")
+            self.assertEqual("rejected", runtime.confirm("je confirme").status)
+            self.assertEqual([], calls)
+
+    def test_skill_audit_redacts_argument_values(self):
+        from orion_skills_runtime import OrionTermuxSkillsRuntime
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxSkillsRuntime(
+                root, {SkillCapability.MEMORY_SEARCH: lambda args: "ok"}, lambda _: True
+            )
+            runtime.grant_skill("memory.search")
+            result = runtime.request("memory.search", {"query": "secret private text"})
+            self.assertEqual("completed", result.status)
+            history = runtime.export_skill_history()
+            self.assertIn("query", history)
+            self.assertNotIn("secret private text", history)
+
+
 if __name__ == "__main__":
     unittest.main()
