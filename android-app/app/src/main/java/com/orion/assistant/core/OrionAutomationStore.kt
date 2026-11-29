@@ -125,7 +125,7 @@ class OrionAutomationStore(context: Context) {
     }
 
     @Synchronized fun exportHistoryJsonl(limit: Int = 500): String =
-        history(limit).joinToString("\\n", postfix = if (history(limit).isEmpty()) "" else "\\n") { event ->
+        history(limit).joinToString("\n", postfix = if (history(limit).isEmpty()) "" else "\n") { event ->
             JSONObject().put("timestamp_ms", event.timestampEpochMillis).put("rule_id", event.ruleId)
                 .put("skill_id", event.skillId).put("status", event.status).put("message", event.message).toString()
         }
