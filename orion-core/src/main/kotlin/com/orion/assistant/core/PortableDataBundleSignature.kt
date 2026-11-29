@@ -39,6 +39,10 @@ object PortableDataBundleSignature {
         signature.initSign(privateKey)
         signature.update(manifestBytes)
         val signed = signature.sign()
+        val selfCheck = Signature.getInstance("Ed25519")
+        selfCheck.initVerify(publicKey)
+        selfCheck.update(manifestBytes)
+        require(selfCheck.verify(signed)) { "Signing key pair does not match." }
         val text = buildString {
             append(HEADER).append('\n')
             append(VERSION).append('\n')
