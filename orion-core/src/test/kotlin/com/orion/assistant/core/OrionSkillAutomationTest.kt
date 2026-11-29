@@ -1,0 +1,116 @@
+package com.orion.assistant.core
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+class OrionSkillAutomationTest {
+    private fun skill(
+        id: String = "status.device",
+        trigger: String = "état appareil",
+        risk: OrionSkillRisk = OrionSkillRisk.READ_ONLY,
+        capability: OrionSkillCapability = OrionSkillCapability.DEVICE_STATUS
+    ) = OrionSkillDefinition(id, 1, id, "Test skill", setOf(trigger), capability, risk)
+
+    @Test fun exactTriggerMatchesAndUnknownDoesNotGuess() {
+        val registry = OrionSkillRegistry(listOf(skill()))
+        assertIs<OrionSkillMatch.Unique>(registry.match("état appareil"))
+        assertEquals(OrionSkillMatch.None, registry.match("quelque chose de proche"))
+    }
+
+    @Test fun duplicateTriggersAreAmbiguous() {
+        val registry = OrionSkillRegistry(listOf(
+            skill(id = "status.device"),
+            skill(id = "status.model", capability = OrionSkillCapability.MODEL_STATUS)
+        ))
+        assertIs<OrionSkillMatch.Ambiguous>(registry.match("état appareil"))
+    }
+
+    @Test fun readOnlySkillRunsImmediatelyWithPermission() {
+        var calls = 0
+        val coordinator = OrionSkillExecutionCoordinator(
+            OrionSkillRegistry(listOf(skill())),
+            OrionSkillExecutor { _, _ -> calls++; OrionSkillExecution.Success("ok") },
+            OrionSkillPermission { true }
+        )
+        val result = coordinator.request(OrionSkillInvocation("status.device"))
+        assertIs<OrionSkillRequestResult.Completed>(result)
+        assertEquals(1, calls)
+    }
+
+    @Test fun localChangeRequiresConfirmationAndExecutesOnlyAfterYes() {
+        var calls = 0
+        val coordinator = OrionSkillExecutionCoordinator(
+            OrionSkillRegistry(listOf(skill(
+                id = "reminder.create",
+                trigger = "créer un rappel",
+                risk = OrionSkillRisk.LOCAL_CHANGE,
+                capability = OrionSkillCapability.REMINDER_CREATE
+            ))),
+            OrionSkillExecutor { _, _ -> calls++; OrionSkillExecution.Success("created") },
+            OrionSkillPermission { true }
+        )
+        val pending = assertIs<OrionSkillRequestResult.NeedsConfirmation>(
+            coordinator.request(OrionSkillInvocation("reminder.create"))
+        )
+        assertEquals(0, calls)
+        assertIs<OrionSkillRequestResult.Rejected>(coordinator.resolveConfirmation("peut-être"))
+        assertEquals(0, calls)
+        assertIs<OrionSkillRequestResult.Completed>(coordinator.resolveConfirmation("oui, je confirme"))
+        assertEquals(1, calls)
+        assertTrue(pending.description.isNotBlank())
+    }
+
+    @Test fun permissionIsCheckedBeforeAndAfterConfirmation() {
+        var granted = true
+        var calls = 0
+        val coordinator = OrionSkillExecutionCoordinator(
+            OrionSkillRegistry(listOf(skill(
+                id = "reminder.create",
+                trigger = "créer un rappel",
+                risk = OrionSkillRisk.LOCAL_CHANGE,
+                capability = OrionSkillCapability.REMINDER_CREATE
+            ))),
+            OrionSkillExecutor { _, _ -> calls++; OrionSkillExecution.Success("ok") },
+            OrionSkillPermission { granted }
+        )
+        coordinator.request(OrionSkillInvocation("reminder.create"))
+        granted = false
+        assertIs<OrionSkillRequestResult.Rejected>(coordinator.resolveConfirmation("oui"))
+        assertEquals(0, calls)
+    }
+
+    @Test fun duplicateRequestIdCannotExecuteTwice() {
+        var calls = 0
+        val coordinator = OrionSkillExecutionCoordinator(
+            OrionSkillRegistry(listOf(skill())),
+            OrionSkillExecutor { _, _ -> calls++; OrionSkillExecution.Success("ok") },
+            OrionSkillPermission { true }
+        )
+        val invocation = OrionSkillInvocation("status.device", requestId = "request-0001")
+        coordinator.request(invocation)
+        assertIs<OrionSkillRequestResult.Rejected>(coordinator.request(invocation))
+        assertEquals(1, calls)
+    }
+
+    @Test fun automaticRoutineRejectsMutatingSkills() {
+        val mutating = skill(
+            id = "reminder.create",
+            trigger = "créer un rappel",
+            risk = OrionSkillRisk.LOCAL_CHANGE,
+            capability = OrionSkillCapability.REMINDER_CREATE
+        )
+        val rule = OrionAutomationRule("routine-1", mutating.id, true, 60, 1_000)
+        assertTrue(OrionAutomationPolicy.validate(rule, mutating, 100_000).isNotEmpty())
+        assertFalse(OrionAutomationPolicy.isDue(rule, mutating, 100_000))
+    }
+
+    @Test fun readOnlyRoutineBecomesDueAtBoundedInterval() {
+        val readOnly = skill()
+        val rule = OrionAutomationRule("routine-1", readOnly.id, true, 15, 1_000)
+        assertFalse(OrionAutomationPolicy.isDue(rule, readOnly, 1_000 + 14 * 60_000))
+        assertTrue(OrionAutomationPolicy.isDue(rule, readOnly, 1_000 + 15 * 60_000))
+    }
+}
