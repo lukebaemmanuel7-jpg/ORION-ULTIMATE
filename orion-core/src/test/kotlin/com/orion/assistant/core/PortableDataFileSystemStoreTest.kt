@@ -206,4 +206,40 @@ class PortableDataFileSystemStoreTest {
         assertTrue(!Files.exists(session))
     }
 
+
+    @Test fun committedMarkerSurvivesInterruptedCleanupAfterJournalRemoval() {
+        val root = root()
+        val session = root.resolve(".orion-staging").resolve("${"2".repeat(32)}-cleanup")
+        Files.createDirectories(session.resolve("payload"))
+        Files.createDirectories(session.resolve("backup"))
+        Files.createDirectories(root.resolve("data/memory"))
+        Files.write(root.resolve("data/memory/committed.txt"), byteArrayOf(6, 7))
+        // Simulates cleanup that already removed the journal but not COMMITTED.
+        Files.createFile(session.resolve("COMMITTED"))
+
+        PortableDataFileSystemStore(root)
+
+        assertEquals(listOf(6, 7), read(root, "data/memory/committed.txt").toList())
+        assertTrue(!Files.exists(session))
+    }
+
+    @Test fun startupRetriesRollbackMarkedAsPreviouslyFailed() {
+        val root = root()
+        val session = root.resolve(".orion-staging").resolve("${"3".repeat(32)}-retry")
+        Files.createDirectories(session.resolve("payload/memory"))
+        Files.createDirectories(session.resolve("backup/memory"))
+        Files.createDirectories(root.resolve("data/memory"))
+        Files.write(root.resolve("data/memory/retry.txt"), byteArrayOf(9))
+        Files.write(session.resolve("backup/memory/retry.txt"), byteArrayOf(1))
+        Files.write(session.resolve("transaction.journal"), PortableDataTransactionJournalCodec.encode(listOf(
+            PortableDataTransactionEntry("data/memory/retry.txt", true)
+        ))!!)
+        Files.writeString(session.resolve("rollback.failed"), "retry on startup")
+
+        PortableDataFileSystemStore(root)
+
+        assertEquals(listOf(1), read(root, "data/memory/retry.txt").toList())
+        assertTrue(!Files.exists(session))
+    }
+
 }
