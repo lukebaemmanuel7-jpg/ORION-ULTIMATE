@@ -28,15 +28,18 @@ import java.util.Base64
 class PortableDataSnapshotManifestSignatureStore(
     rootDirectory: Path,
     private val trustedPublicKey: PublicKey,
-    private val historyTrustAnchor: PortableDataSnapshotHistoryTrustAnchor? = null
+    private val historyTrustAnchor: PortableDataSnapshotHistoryTrustAnchor? = null,
+    additionalTrustedPublicKeys: Collection<PublicKey> = emptyList()
 ) : PortableDataSnapshotManifestTrustVerifier {
     private val root: Path
     private val snapshotRoot: Path
     private val manifestsRoot: Path
     private val signaturesRoot: Path
     private val lock: PortableDataRootLock
+    private val trustedKeysById: Map<String, PublicKey> =
+        (listOf(trustedPublicKey) + additionalTrustedPublicKeys).associateBy(::keyId)
 
-    override val trustDomainId: String = trustFingerprint(trustedPublicKey, historyTrustAnchor)
+    override val trustDomainId: String = trustFingerprint(trustedKeysById.keys, historyTrustAnchor)
 
     init {
         Files.createDirectories(rootDirectory)
@@ -104,11 +107,12 @@ class PortableDataSnapshotManifestSignatureStore(
             val size = Files.size(path)
             if (size !in 1..MAX_SIGNATURE_BYTES.toLong()) return false
             val envelope = Files.readAllBytes(path).takeIf { it.size.toLong() == size } ?: return false
-            val signature = decodeEnvelope(envelope) ?: return false
+            val decoded = decodeEnvelope(envelope) ?: return false
+            val signingKey = trustedKeysById[decoded.keyId] ?: return false
             Signature.getInstance("Ed25519").run {
-                initVerify(trustedPublicKey)
+                initVerify(signingKey)
                 update(canonicalManifestBytes)
-                verify(signature)
+                verify(decoded.signature)
             }
         }.getOrDefault(false)
     }
@@ -190,7 +194,9 @@ class PortableDataSnapshotManifestSignatureStore(
         return text.toByteArray(StandardCharsets.UTF_8)
     }
 
-    private fun decodeEnvelope(bytes: ByteArray): ByteArray? {
+    private data class DecodedSignatureEnvelope(val keyId: String, val signature: ByteArray)
+
+    private fun decodeEnvelope(bytes: ByteArray): DecodedSignatureEnvelope? {
         if (bytes.isEmpty() || bytes.size > MAX_SIGNATURE_BYTES) return null
         val text = try {
             StandardCharsets.UTF_8.newDecoder()
@@ -201,9 +207,10 @@ class PortableDataSnapshotManifestSignatureStore(
         if (!text.endsWith("\n")) return null
         val lines = text.split('\n')
         if (lines.size != 5 || lines[0] != HEADER || lines[1] != VERSION ||
-            lines[2] != keyId(trustedPublicKey) || lines.last().isNotEmpty()) return null
+            !lines[2].matches(Regex("[a-f0-9]{64}")) || lines.last().isNotEmpty()) return null
         val signature = try { decoder.decode(lines[3]) } catch (_: Exception) { return null }
-        return signature.takeIf { it.size == 64 && encoder.encodeToString(it) == lines[3] }
+        if (signature.size != 64 || encoder.encodeToString(signature) != lines[3]) return null
+        return DecodedSignatureEnvelope(lines[2], signature)
     }
 
     private fun atomicCreate(target: Path, bytes: ByteArray): Boolean {
@@ -265,10 +272,10 @@ class PortableDataSnapshotManifestSignatureStore(
                 .joinToString("") { "%02x".format(it) }
 
         private fun trustFingerprint(
-            publicKey: PublicKey,
+            trustedKeyIds: Set<String>,
             anchor: PortableDataSnapshotHistoryTrustAnchor?
         ): String {
-            val canonical = "ORION-SNAPSHOT-TRUST\\n1\\n${keyId(publicKey)}\\n${anchor?.anchorId ?: "NO-ANCHOR"}\\n"
+            val canonical = "ORION-SNAPSHOT-TRUST\\n1\\n${trustedKeyIds.sorted().joinToString("\\n")}\\n${anchor?.anchorId ?: "NO-ANCHOR"}\\n"
             return MessageDigest.getInstance("SHA-256")
                 .digest(canonical.toByteArray(StandardCharsets.UTF_8))
                 .joinToString("") { "%02x".format(it) }
