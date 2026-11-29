@@ -18,6 +18,7 @@ class WebSearchClient {
         val relevance: Double = 0.0,
         val providerId: String = "web-search",
         val fingerprint: String = "",
+        val collectedAtEpochMillis: Long = 0L,
         val publishedAtEpochMillis: Long? = null
     )
 
@@ -42,6 +43,7 @@ class WebSearchClient {
                 relevance = result.relevance,
                 providerId = result.providerId,
                 fingerprint = result.contentFingerprint,
+                collectedAtEpochMillis = result.collectedAtEpochMillis,
                 publishedAtEpochMillis = result.publishedAtEpochMillis
             )
         }
