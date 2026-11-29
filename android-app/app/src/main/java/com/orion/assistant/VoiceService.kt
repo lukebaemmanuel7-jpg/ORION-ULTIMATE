@@ -65,12 +65,14 @@ class VoiceService : Service() {
         when (intent?.action) {
             ACTION_START -> {
                 if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    setVoiceRunning(false)
                     stopSelf()
                     return START_NOT_STICKY
                 }
                 try {
                     startForeground(NOTIFICATION_ID, notification("Initialisation du microphone…"))
                 } catch (_: SecurityException) {
+                    setVoiceRunning(false)
                     stopSelf()
                     return START_NOT_STICKY
                 }
@@ -92,8 +94,11 @@ class VoiceService : Service() {
             }
             ACTION_SLEEP -> {
                 active = false
+                responding = false
+                tts?.stop()
                 mainHandler.removeCallbacks(sessionTimeout)
                 updateNotification("Veille — dites « ORION, réveille-toi » pour activer")
+                restartSoon()
             }
             ACTION_STOP -> { stopRecognition(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
         }
