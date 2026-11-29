@@ -33,6 +33,7 @@ class OrionCore private constructor(context: Context) {
 
     fun resolveSkillConfirmation(phrase: String): String = skillRuntime.confirm(phrase)
     fun cancelPendingSkill() = skillRuntime.cancel()
+    fun setSelectedSkillDocument(extraction: OrionDocumentExtraction?) = skillRuntime.setSelectedDocument(extraction)
     /** Lazy so a Keystore/database provider failure cannot prevent basic ORION startup. */
     val universalMemoryRepository: AndroidEncryptedUniversalMemoryRepository by lazy {
         AndroidEncryptedUniversalMemoryRepository(appContext)
