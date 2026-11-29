@@ -54,10 +54,18 @@ class AndroidPortableDataKeyManagerTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val manager = AndroidPortableDataKeyManager(context)
         val anchor = manager.SnapshotHistoryAnchor()
-        val ids = listOf("a".repeat(32), "b".repeat(32))
-        assertTrue(anchor.recordSnapshotHistory(ids, 2L))
-        assertTrue(anchor.verifySnapshotHistory(ids, 2L))
-        assertTrue(!anchor.verifySnapshotHistory(ids.take(1), 1L))
-        assertTrue(!anchor.recordSnapshotHistory(ids.take(1), 3L))
+        val previous = anchor.currentSnapshotHistory()
+        val priorIds = previous?.first.orEmpty()
+        val priorGeneration = previous?.second ?: 0L
+        val additions = listOf(
+            java.util.UUID.randomUUID().toString().replace("-", ""),
+            java.util.UUID.randomUUID().toString().replace("-", "")
+        )
+        val ids = priorIds + additions
+        val generation = priorGeneration + additions.size
+        assertTrue(anchor.recordSnapshotHistory(ids, generation))
+        assertTrue(anchor.verifySnapshotHistory(ids, generation))
+        assertTrue(!anchor.verifySnapshotHistory(priorIds, priorGeneration))
+        assertTrue(!anchor.recordSnapshotHistory(priorIds + additions.take(1), generation + 1L))
     }
 }
