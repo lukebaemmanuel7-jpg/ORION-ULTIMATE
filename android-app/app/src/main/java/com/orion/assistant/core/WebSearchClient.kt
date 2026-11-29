@@ -158,7 +158,7 @@ class WebSearchClient {
     }
 
     private companion object {
-        const val TIMEOUT_MS = 15_000
+        const val TIMEOUT_MS = 8_000
         const val MAX_BODY_BYTES = 3 * 1024 * 1024
         const val USER_AGENT = "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36"
     }
