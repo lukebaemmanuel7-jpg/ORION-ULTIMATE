@@ -135,3 +135,10 @@ Aucune compilation Gradle, aucun test JUnit, aucune instrumentation Android, auc
 - Termux applique maintenant aussi une expiration des clarifications (10 minutes par défaut, limites de 30 secondes à 1 heure) et conserve le contexte de la réponse précédente pour les suivis.
 - Une traduction sans langue cible demande la langue; une traduction sans texte demande le texte. Les deux cas sont distincts.
 - Les tests source ont été étendus. Leur présence ne signifie pas qu'ils ont été exécutés : **Kotlin/JUnit NOT RUN, Python NOT RUN, Gradle BUILD NOT RUN, appareil NOT TESTED**.
+
+
+### Audit de clôture supplémentaire — routage réel des alias mémoire
+- Les alias « montre mes souvenirs », « que te rappelles-tu de moi », « what do you know about me », « what do you remember about me » et « show my memories » sont maintenant cohérents entre classification Android, routage CORE et moteur natif de rappel.
+- Les formulations de langage courant « oublie de me prévenir… » ne passent plus dans le chemin de suppression personnelle.
+- Les tests source Kotlin sont maintenant 15 et les tests Python 17. Aucun test n'a été exécuté.
+- Le workflow #377 (46272298228) associé au HEAD d6382d7d8ce895c43fa8db4e88bafe66d79d3753 a échoué avant le démarrage du job : steps=null; les logs retournent BlobNotFound. Le code n'a donc été ni compilé ni testé par ce run.
