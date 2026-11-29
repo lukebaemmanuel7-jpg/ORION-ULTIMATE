@@ -184,6 +184,9 @@ class LocalModelLibrary(private val context: Context) {
             .also { cachedScan = it }
     }
 
+    /** Retourne uniquement un inventaire déjà vérifié; ne déclenche jamais un hash massif en arrière-plan. */
+    fun cachedEntries(): List<ModelCatalogEntry>? = cachedScan?.entries
+
     fun findById(modelId: String): File? {
         if (modelId.isBlank() || modelId.length > 80) return null
         val entry = scan().entries.firstOrNull { it.id == modelId } ?: return null
