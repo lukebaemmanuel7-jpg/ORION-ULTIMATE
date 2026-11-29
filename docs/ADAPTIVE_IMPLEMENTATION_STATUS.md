@@ -4,6 +4,10 @@ Dernière mise à jour de cette branche : 2026-11-29.
 
 ## Implémenté dans les sources
 
+### CORE partagé (Kotlin/JVM)
+- Contrat unique `RuntimeCapabilityProfile`, interface `CapabilityProfileProvider`, politique adaptative et `AdaptiveModelBroker` sans API Android/Windows/Linux dans le cœur.
+- Le broker filtre les modèles par plateforme et budget mémoire/thermique; le mode MAXIMUM n'est jamais sélectionné automatiquement.
+
 ### Android
 - Profil local en lecture seule : modèle de l'appareil, version Android/API, ABI, processeurs logiques, RAM totale/disponible, indicateur de pression mémoire, capacité totale et espace libre du volume applicatif, batterie, charge, mode économie d'énergie, état thermique et type de réseau.
 - Détection informative du renderer GPU via un contexte EGL temporaire. Si la détection échoue, la valeur reste inconnue.
@@ -15,7 +19,8 @@ Dernière mise à jour de cette branche : 2026-11-29.
 - Le runtime llama.cpp actuel reste CPU-only. La détection d'un GPU ne signifie pas que l'inférence l'utilise.
 
 ### Windows / Linux / Termux
-- Nouveau package Python standard-library dans `desktop-runtime/orion_platform/`.
+- Adaptateur JVM Windows/Linux isolé dans `desktop-runtime-jvm/`, hors du module partagé pour ne pas introduire les API JDK desktop dans l'APK Android.
+- Package Python standard-library dans `desktop-runtime/orion_platform/` pour Termux et les environnements Python Windows/Linux.
 - Profil en lecture seule : OS, version, architecture, processeur, cœurs logiques, RAM, stockage libre, GPU détectable via sysfs Linux, batterie/température lorsque l'OS expose ces informations.
 - Le profil n'effectue aucun test Internet et ne transmet aucune donnée.
 - Politique portable de sélection du mode et d'estimation mémoire.
