@@ -29,5 +29,7 @@ jobs:
           python-version: "3.11"
       - name: Compile Python sources
         run: python -m compileall -q termux-runtime
+      - name: Run read-only repository integration audit
+        run: python scripts/orion_integration_audit.py
       - name: Run Termux runtime tests
         run: python -m unittest discover -s termux-runtime/tests -p "test_*.py" -v
