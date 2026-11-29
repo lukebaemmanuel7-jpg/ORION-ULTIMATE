@@ -65,7 +65,7 @@ Ce tableau ne signifie pas que tous les sous-composants sont terminés. Les limi
 - `settings.gradle.kts` inclut `:orion-core`, `:desktop-runtime-jvm` et `:android-app:app`.
 - Le CORE utilise Kotlin/JVM et Java 17; l'application Android utilise SDK 35, minSdk 26, Java 17 et ABI `arm64-v8a`.
 - L'application Android dépend du projet `:orion-core`; le CORE n'est pas configuré comme module Android.
-- Deux workflows existent : validation Kotlin/JVM du CORE et tests Python Termux. Aucun workflow Android/NDK complet n'est actuellement fourni dans cette branche.
+- Trois workflows sont maintenant définis : validation Kotlin/JVM du CORE, tests Python Termux avec audit structurel, et compilation Kotlin Android/tests unitaires/CMake-JNI sans livraison APK. Leur présence ne signifie pas que les runners les ont exécutés; les résultats CI du commit courant restent la preuve nécessaire. Voir `docs/POINT_14_CI_AND_STATIC_AUDIT.md`.
 - Les workflows observés précédemment ont échoué avant l'exécution des étapes (aucun runner/steps/logs accessibles). Cela ne constitue ni un échec de compilation du code ni un résultat de test.
 - Le README décrit encore des validations historiques et des versions antérieures. Les documents de validation datés et ce registre doivent être consultés avant de reprendre des nombres de tests ou des affirmations de réussite.
 
@@ -242,7 +242,7 @@ Aucun « point terminé » ne signifie « version prête à livrer » tant que l
 
 - **Développement documentaire/intégration :** PASS — architecture cible, inventaire des raccordements, gates, commandes et conditions de livraison définis.
 - **Audit statique :** PARTIEL — configuration Gradle, modules, workflows et documents clés relus; audit exhaustif de chaque ligne des 228 fichiers non réalisé.
-- **Corrections de code :** aucune correction source automatique appliquée dans cette étape; aucun défaut de compilation ne peut être affirmé sans exécution.
+- **Corrections et compléments :** ajout d’un audit structurel en lecture seule, d’un workflow Android sans génération/livraison APK et d’un complément documentaire CI. Aucun défaut de compilation ne peut être affirmé sans exécution.
 - **CORE/Termux/Android tests :** NOT RUN.
 - **Build Android/NDK/APK :** NOT TESTED / NOT GENERATED.
 - **Validation Infinix :** NOT TESTED.
