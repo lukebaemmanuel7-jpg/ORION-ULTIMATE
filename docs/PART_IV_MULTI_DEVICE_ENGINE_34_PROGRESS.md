@@ -1,0 +1,62 @@
+# ORION — Point 34 : Multi-device Engine
+
+Date : 29 novembre 2026  
+Branche : `architecture/adaptive-multiplatform-core-v2`  
+Portée : orchestration multi-appareils au-dessus des contrats de fédération existants.
+
+## Objectif
+
+Permettre à plusieurs installations ORION de coopérer sans serveur central obligatoire, tout en gardant chaque appareil autonome. Le téléphone, le PC et les environnements Termux restent des nœuds du même système ORION : le moteur n'introduit ni second CORE, ni mémoire parallèle, ni identité globale copiée.
+
+## Implémentation ajoutée
+
+Fichier : `orion-core/src/main/kotlin/com/orion/assistant/core/OrionMultiDeviceEngine.kt`
+
+- Registre borné des appareils observés et états explicites DISCOVERED, PAIRED, OFFLINE et REVOKED.
+- Découverte non privilégiée : voir un appareil ne l'ajoute jamais au magasin de confiance et ne permet aucun échange.
+- Appairage reconnu uniquement si l'identité et l'empreinte exacte sont déjà approuvées dans `OrionPeerTrustStore`.
+- Rotation/changement de clé : le nouvel identifiant de clé redevient DISCOVERED; l'ancienne approbation n'est pas héritée.
+- Expiration de présence après 180 secondes par défaut, refus des observations hors ordre et conservation de l'état REVOKED.
+- Révocation exigeant un indicateur d'approbation explicite et la réussite du magasin de confiance.
+- Planification d'une délégation via `NodeFederationPlanner`; les profils de ressources distants doivent venir d'un adaptateur de télémétrie distinct. La décision distante reste REMOTE_PENDING_APPROVAL.
+- Plan de synchronisation filtré par pair épinglé, consentement par domaine, consentement séparé aux suppressions et résolution causale des conflits existante.
+- Lots déterministes : 64 éléments / 4 Mio par défaut, 1 Mio maximum par élément, 16 Mio maximum par plan et 4 096 éléments maximum.
+- Les conflits concurrents sont bloqués pour arbitrage; les données identiques ou plus anciennes sont écartées selon les horloges vectorielles.
+- Les tombstones sont refusés sans autorisation distincte de synchroniser les suppressions.
+
+Tests ajoutés : `OrionMultiDeviceEngineTest.kt` couvre découverte sans confiance implicite, changement de clé, expiration, révocation, consentement, conflit, limites, ordre des lots et tombstones.
+
+## Corrections issues de l'examen
+
+1. Un appareil découvert avec une nouvelle clé ne peut pas hériter de l'approbation de l'ancienne clé.
+2. Une observation plus ancienne ne peut pas écraser l'état et la date de dernière présence plus récents.
+3. L'état REVOKED reste terminal dans le registre local; une simple découverte ne le réactive pas.
+4. Une entrée de suppression/tombstone ne peut pas passer dans un lot sans double consentement (`includeDeletes` + `allowDeletes`).
+5. Les profils matériels distants ne sont jamais déduits des annonces de découverte; ils doivent être fournis séparément par un adaptateur.
+6. Aucun plan n'exécute du code distant, n'ouvre de socket ou ne transfère de contenu.
+
+## Limites non masquées
+
+- Le moteur est un orchestrateur et un planificateur, pas un transport réseau.
+- Découverte LAN/Bluetooth/Wi-Fi Direct, négociation de canal, échange de clés de session, chiffrement en transit, confirmation bilatérale du canal et reprise après reconnexion restent à implémenter.
+- Le journal durable des lots, curseurs, accusés de réception, reprise idempotente et fusion métier par domaine ne sont pas encore livrés.
+- Les profils de ressources distants ne sont pas encore collectés par un adaptateur Android/Termux/desktop.
+- L'exécution distante de tâches reste indisponible; le planificateur ne fait que proposer une cible en attente d'approbation.
+- Les interfaces Android et Termux ne sont pas encore raccordées à ce moteur.
+- Aucune synchronisation réelle n'a été déclenchée.
+
+## Validation
+
+| Contrôle | Statut |
+|---|---|
+| Source Kotlin ajoutée | IMPLEMENTED IN SOURCE |
+| Tests ciblés ajoutés | ADDED / NOT RUN |
+| Compilation Kotlin/JVM | NOT RUN — runner GitHub Actions précédemment bloqué par quota |
+| Tests Gradle/JUnit | NOT RUN |
+| Compilation Android/NDK | NOT TESTED |
+| Parité Termux/Python | NOT IMPLEMENTED pour ce nouvel orchestrateur |
+| Transport réseau / synchronisation réelle | NOT IMPLEMENTED |
+| Windows/Linux/Android réels | NOT TESTED |
+| Infinix X6725 / Android 15 | NOT TESTED |
+
+Le point 34 est donc implémenté au niveau orchestration/politiques dans le CORE partagé. Il ne doit pas être présenté comme une coopération multi-appareils opérationnelle tant que transport, journal de synchronisation, adaptateurs et tests réels ne sont pas passés.
