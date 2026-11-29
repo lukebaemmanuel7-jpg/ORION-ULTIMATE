@@ -93,6 +93,18 @@ class OrionSkillAutomationTest {
         assertEquals(0, calls)
     }
 
+    @Test fun permissionAdapterFailureFailsClosed() {
+        var calls = 0
+        val coordinator = OrionSkillExecutionCoordinator(
+            OrionSkillRegistry(listOf(skill())),
+            OrionSkillExecutor { _, _ -> calls++; OrionSkillExecution.Success("unexpected") },
+            OrionSkillPermission { throw IllegalStateException("permission adapter failed") }
+        )
+        val result = coordinator.request(OrionSkillInvocation("status.device"))
+        assertEquals(0, calls)
+        assertEquals("PERMISSION_REQUIRED", assertIs<OrionSkillRequestResult.Rejected>(result).reason)
+    }
+
     @Test fun duplicateRequestIdCannotExecuteTwice() {
         var calls = 0
         val coordinator = OrionSkillExecutionCoordinator(
