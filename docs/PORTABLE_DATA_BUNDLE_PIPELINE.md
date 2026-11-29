@@ -60,7 +60,7 @@ Tests JUnit ajoutés pour export/import signé, restauration sélective et refus
 - Aucun test sur Infinix X6725.
 - `java.util.zip.ZipEntry` n'expose pas les attributs Unix externes : l'adaptateur JVM ne peut pas identifier toutes les représentations de liens symboliques dans le répertoire central. Il n'extrait jamais les chemins, mais un parseur ZIP exposant ces attributs est requis avant de traiter des archives hostiles provenant de sources inconnues.
 - Le ZIP v1 historique reste en clair; l'export chiffré utilise l'enveloppe v2 dédiée. Les archives v1 ne doivent pas contenir de données sensibles.
-- Le pont SAF et les commandes d'import/export chiffré sont maintenant présents dans l'écran Sauvegardes. L'écran importe avec la clé locale; les clés de pairs doivent être épinglées hors bande avant un import inter-appareils.
+- Le pont SAF et les commandes d'import/export chiffré sont maintenant présents dans l'écran Sauvegardes. L'écran affiche la clé publique locale et son empreinte, permet l'épinglage explicite d'une clé de pair après comparaison indépendante du SHA-256, puis permet l'import chiffré en utilisant cette identité approuvée.
 - La migration de l'emplacement historique privé `filesDir/data/` vers un répertoire portable externe sélectionnable n'est pas faite ici; l'export prend un `dataRoot` explicite et l'import Android actuel cible le stockage privé ORION.
 - Pas de synchronisation réseau ni de transfert entre appareils dans ce point.
 
