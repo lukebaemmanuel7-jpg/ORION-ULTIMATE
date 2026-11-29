@@ -38,6 +38,11 @@ interface PortableDataSnapshotHistoryTrustAnchor {
     fun verifySnapshotHistory(snapshotIdsInGenerationOrder: List<String>, highestGeneration: Long): Boolean
 }
 
+/** A protected local anchor that can only advance after a caller verifies the full signed chain. */
+interface PortableDataSnapshotHistoryRecorder : PortableDataSnapshotHistoryTrustAnchor {
+    fun recordSnapshotHistory(snapshotIdsInGenerationOrder: List<String>, highestGeneration: Long): Boolean
+}
+
 interface PortableDataSnapshotManifestTrustVerifier {
     val trustDomainId: String
     /** Called while the GC service holds the shared root lock; implementation must be read-only and non-locking. */
