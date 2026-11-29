@@ -128,7 +128,7 @@ fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, back
         Card(colors = CardDefaults.cardColors(containerColor = panel), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Conditions d'exécution", color = accent, fontWeight = FontWeight.SemiBold)
-                SettingSwitch("Wi-Fi uniquement", "Évite les réseaux mobiles. Le type réel est recontrôlé au démarrage.", wifiOnly) { wifiOnly = it }
+                SettingSwitch("Wi-Fi non facturé uniquement", "WorkManager attend un réseau non mesuré; le CORE vérifie ensuite que le transport est bien Wi-Fi.", wifiOnly) { wifiOnly = it }
                 SettingSwitch("Téléphone en charge", "Attend que l'état de charge soit confirmé.", chargingOnly) { chargingOnly = it }
                 OutlinedTextField(minimumBattery, { minimumBattery = it }, label = { Text("Batterie minimale (%)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true,
