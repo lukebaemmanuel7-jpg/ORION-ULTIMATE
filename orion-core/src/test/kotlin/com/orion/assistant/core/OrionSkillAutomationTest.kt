@@ -66,8 +66,10 @@ class OrionSkillAutomationTest {
         )
         assertEquals(0, calls)
         assertIs<OrionSkillRequestResult.Rejected>(coordinator.resolveConfirmation("peut-être"))
+        assertTrue(coordinator.hasPendingConfirmation())
         assertEquals(0, calls)
         assertIs<OrionSkillRequestResult.Completed>(coordinator.resolveConfirmation("je confirme"))
+        assertFalse(coordinator.hasPendingConfirmation())
         assertEquals(1, calls)
         assertTrue(pending.description.isNotBlank())
     }
