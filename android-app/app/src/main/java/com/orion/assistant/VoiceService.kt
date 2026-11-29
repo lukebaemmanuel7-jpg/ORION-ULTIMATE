@@ -12,6 +12,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import com.orion.assistant.core.OrionCore
+import com.orion.assistant.core.VoiceActivationPolicy
 import java.text.Normalizer
 import java.util.Locale
 import kotlin.concurrent.thread
@@ -26,6 +27,12 @@ class VoiceService : Service() {
     }
     private var recognizer: SpeechRecognizer? = null
     private var active = false
+    private val sessionTimeout = Runnable {
+        if (active) {
+            active = false
+            updateNotification("Session vocale terminée — veille")
+        }
+    }
     private var listening = false
     private var restarting = false
     private var retryCount = 0
@@ -141,24 +148,35 @@ class VoiceService : Service() {
         } catch (_: Exception) { listening = false; restartSoon() }
     }
 
-    private fun normalize(value: String): String = Normalizer.normalize(value.lowercase(Locale.FRENCH), Normalizer.Form.NFD)
-        .replace(Regex("\\p{Mn}+"), "").trim()
-
     private fun handleSpeech(raw: String) {
-        val text = normalize(raw)
-        if (text.isBlank()) return
-        if (text.contains("orion veille") || text.contains("orion endors-toi") || text.contains("orion mets-toi en veille") || text == "veille") {
-            active = false; updateNotification("Veille — dites « ORION, réveille-toi » pour activer"); return
+        val decision = VoiceActivationPolicy.evaluate(
+            raw,
+            if (active) VoiceActivationPolicy.State.ACTIVE else VoiceActivationPolicy.State.STANDBY
+        )
+        when (decision.event) {
+            VoiceActivationPolicy.Event.SLEEP -> {
+                active = false
+                mainHandler.removeCallbacks(sessionTimeout)
+                updateNotification("Veille — dites « ORION, réveille-toi » pour activer")
+            }
+            VoiceActivationPolicy.Event.WAKE -> {
+                active = true
+                renewSessionTimeout()
+                updateNotification("Actif — écoute de votre demande")
+                if (decision.command.length >= 3) sendToOrion(decision.command)
+            }
+            VoiceActivationPolicy.Event.NONE -> {
+                if (active && raw.isNotBlank()) {
+                    renewSessionTimeout()
+                    sendToOrion(raw)
+                }
+            }
         }
-        val wake = text.contains("orion reveille-toi") || text.contains("orion reveille toi")
-        if (!active && wake) {
-            active = true
-            updateNotification("Actif — écoute de votre demande")
-            val request = text.replace(Regex(".*?orion\\s+reveille[- ]?toi"), "").trim()
-            if (request.length >= 3) sendToOrion(request)
-            return
-        }
-        if (active) sendToOrion(raw)
+    }
+
+    private fun renewSessionTimeout() {
+        mainHandler.removeCallbacks(sessionTimeout)
+        mainHandler.postDelayed(sessionTimeout, 60_000L)
     }
 
     private fun sendToOrion(message: String) {
@@ -200,6 +218,7 @@ class VoiceService : Service() {
         listening = false
         restarting = false
         active = false
+        mainHandler.removeCallbacks(sessionTimeout)
         serviceRunning = false
     }
     override fun onDestroy() {
