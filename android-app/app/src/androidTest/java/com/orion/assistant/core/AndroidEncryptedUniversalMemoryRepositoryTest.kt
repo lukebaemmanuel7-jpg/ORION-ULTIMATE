@@ -14,7 +14,8 @@ import java.util.UUID
 class AndroidEncryptedUniversalMemoryRepositoryTest {
     @Test fun deletingPersonalDomainKeepsKnowledgeRecords() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val repository = AndroidEncryptedUniversalMemoryRepository(context)
+        val testDatabase = "android-universal-memory-" + UUID.randomUUID().toString().replace("-", "") + ".db"
+        val repository = AndroidEncryptedUniversalMemoryRepository(context, testDatabase)
         val coordinator = UniversalMemoryCoordinator(repository) { true }
         val personal = coordinator.remember(MemoryWriteRequest(
             domain = MemoryDomain.PERSONAL, category = "profile", subject = "delete-probe",
@@ -37,7 +38,8 @@ class AndroidEncryptedUniversalMemoryRepositoryTest {
         val keys = AndroidPortableDataKeyManager(context)
         keys.rotateEncryptionKey() // New generation is guaranteed not to be referenced by older rows.
         val referencedVersion = keys.keyInventory().activeEncryptionVersion
-        val repository = AndroidEncryptedUniversalMemoryRepository(context)
+        val testDatabase = "android-universal-memory-" + UUID.randomUUID().toString().replace("-", "") + ".db"
+        val repository = AndroidEncryptedUniversalMemoryRepository(context, testDatabase)
         val stored = UniversalMemoryCoordinator(repository) { true }.remember(MemoryWriteRequest(
             domain = MemoryDomain.KNOWLEDGE, category = "key-audit",
             subject = "key-version-reference", content = "encrypted record",
