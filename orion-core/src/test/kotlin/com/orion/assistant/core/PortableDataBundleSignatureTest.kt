@@ -27,7 +27,9 @@ class PortableDataBundleSignatureTest {
         val pair = keyPair()
         val manifest = manifestBytes()
         val envelope = PortableDataBundleSignature.sign(manifest, pair.private, pair.public)
-        val altered = manifest.copyOf().also { it[it.lastIndex - 1] = '1'.code.toByte() }
+        val altered = manifest.toString(Charsets.UTF_8)
+            .replace("1800000000000", "1800000000001")
+            .toByteArray(Charsets.UTF_8)
         assertFalse(PortableDataBundleSignature.verify(altered, envelope, pair.public))
     }
 
