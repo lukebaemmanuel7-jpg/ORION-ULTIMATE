@@ -1,0 +1,80 @@
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from orion_automation import TermuxAutomationStore
+from orion_skills import builtin_skills, SkillCapability, SkillDefinition, SkillRegistry, SkillRisk
+
+
+class TermuxAutomationTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.store = TermuxAutomationStore(Path(self.temp.name) / "data")
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_persists_only_allowlisted_readonly_status_skills(self):
+        rule = self.store.create("device.status", 15, now_ms=1000)
+        reopened = TermuxAutomationStore(Path(self.temp.name) / "data")
+        self.assertEqual(rule, reopened.get(rule.rule_id))
+        with self.assertRaises(ValueError):
+            self.store.create("reminder.create", 15, now_ms=1000)
+
+    def test_interval_bounds_and_maximum_rule_count(self):
+        with self.assertRaises(ValueError):
+            self.store.create("device.status", 14, now_ms=1000)
+        for _ in range(TermuxAutomationStore.MAX_RULES):
+            self.store.create("model.status", 15, now_ms=1000)
+        with self.assertRaises(ValueError):
+            self.store.create("device.status", 15, now_ms=1000)
+
+    def test_due_rule_executes_once_and_persists_result(self):
+        rule = self.store.create("device.status", 15, now_ms=1000)
+        calls = []
+        runs = self.store.run_due(
+            builtin_skills(),
+            lambda skill, args: calls.append(skill.skill_id) or "status ok",
+            lambda capability: True,
+            now_ms=901000,
+        )
+        self.assertEqual(1, len(runs))
+        self.assertEqual("completed", runs[0].status)
+        self.assertEqual(["device.status"], calls)
+        self.assertIn("status ok", self.store.get(rule.rule_id).last_result)
+        self.assertEqual((), self.store.run_due(
+            builtin_skills(), lambda *_: self.fail("must not repeat"),
+            lambda _: True, now_ms=901001
+        ))
+
+    def test_permission_failure_blocks_execution(self):
+        self.store.create("model.status", 15, now_ms=1000)
+        runs = self.store.run_due(
+            builtin_skills(), lambda *_: self.fail("must not execute"),
+            lambda _: False, now_ms=901000
+        )
+        self.assertEqual("blocked", runs[0].status)
+
+    def test_disabled_rule_is_not_run(self):
+        rule = self.store.create("device.status", 15, now_ms=1000)
+        self.assertTrue(self.store.set_enabled(rule.rule_id, False))
+        self.assertEqual((), self.store.run_due(
+            builtin_skills(), lambda *_: "ok", lambda _: True, now_ms=901000
+        ))
+
+    def test_symlink_database_is_rejected(self):
+        root = Path(self.temp.name) / "other"
+        root.mkdir()
+        target = root / "target.db"
+        target.write_text("not a database")
+        data = Path(self.temp.name) / "symlink-data"
+        automation = data / "automation"
+        automation.mkdir(parents=True)
+        (automation / "orion_automation.sqlite3").symlink_to(target)
+        with self.assertRaises(ValueError):
+            TermuxAutomationStore(data)
+
+
+if __name__ == "__main__":
+    unittest.main()
