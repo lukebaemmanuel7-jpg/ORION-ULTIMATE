@@ -68,7 +68,7 @@ Options disponibles : `--data`, `--model-url`, `--no-web`. Le dossier de donnée
 ## Validation
 
 - Tests ajoutés : 6, **ADDED / NOT RUN**.
-- Tests de fédération Termux : 9, **ADDED / NOT RUN**.
+- Tests de fédération Termux : 10, **ADDED / NOT RUN**.
 - Syntaxe Python, tests unitaires, exécution Termux réelle : **NOT RUN**.
 - API Qwen réelle, Termux:API, accès fichiers Android et raccourci écran d'accueil : **NOT TESTED**.
 - Infinix X6725 / Android 15 : **NOT TESTED**.
