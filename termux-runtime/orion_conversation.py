@@ -86,12 +86,12 @@ def analyze(text: str, previous_user_text: str | None = None, previous_assistant
 
     followups = {
         "et pourquoi", "pourquoi", "why", "et ensuite", "continue", "encore", "developpe",
-        "explique davantage", "plus de details", "and why", "go on", "explain more",
+        "explique davantage", "plus de details", "developpe ta reponse", "explique ta reponse", "what did you mean", "and why", "go on", "explain more",
     }
     is_follow_up = value in followups or (len(value.split()) <= 5 and value.startswith(("et ", "ce ", "cela", "ca ")))
     resolved = raw
     if is_follow_up and previous_user_text:
-        if value in {"pourquoi", "et pourquoi", "and why"}:
+        if value in {"pourquoi", "et pourquoi", "why", "and why"}:
             resolved = f"Explique pourquoi, en tenant compte de la demande précédente : {previous_user_text}"
         elif value in {"developpe ta reponse", "explique ta reponse", "what did you mean"}:
             resolved = (f"Développe la dernière réponse ORION sur la demande : {previous_user_text}. "
