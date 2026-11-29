@@ -36,6 +36,42 @@ class OrionCore private constructor(context: Context) {
 
     fun searchUniversalMemory(request: MemorySearchRequest): List<MemoryRecord> =
         universalMemoryCoordinator.search(request)
+
+    /** Enregistre uniquement les résultats Web que l'utilisateur a explicitement choisi de conserver. */
+    fun rememberResearchResults(results: List<WebSearchClient.Result>): Int {
+        var stored = 0
+        results.take(10).forEach { result ->
+            if (!KnowledgeAcquisitionPolicy.maySave(result.relevance, explicitlySelected = true, autoSaveEnabled = false)) {
+                return@forEach
+            }
+            val now = System.currentTimeMillis().coerceAtLeast(0L)
+            val content = buildString {
+                append(result.snippet.take(1_200))
+                append("\\n\\nSource : ").append(result.url.take(1_200))
+                append("\\nFournisseur : ").append(result.providerId.take(80))
+                append("\\nEmpreinte : ").append(result.fingerprint.take(64))
+                append("\\nCollecté le : ").append(result.collectedAtEpochMillis)
+                result.publishedAtEpochMillis?.let { append("\\nPublié le : ").append(it) }
+            }.take(10_000)
+            val outcome = runCatching {
+                universalMemoryCoordinator.remember(
+                    MemoryWriteRequest(
+                        domain = MemoryDomain.KNOWLEDGE,
+                        category = "web_research",
+                        subject = result.title.take(300),
+                        content = content,
+                        source = result.url.take(1_000),
+                        tags = setOf("web", "research", result.providerId.take(48)),
+                        importance = 55,
+                        explicitlyRequested = true,
+                        nowEpochMillis = now
+                    )
+                )
+            }.getOrNull()
+            if (outcome is MemoryWriteResult.Stored) stored++
+        }
+        return stored
+    }
     private val llama = LlamaCppBridge.shared
     // Un remplacement de modèle doit libérer le contexte llama.cpp avant l'échange du fichier.
     val models = GgufModelStore(appContext) { llama.unload() }
