@@ -100,7 +100,12 @@ class AndroidPortableDataKeyManager(context: Context) {
                 val alias = signingAlias(version)
                 if (keyStore.containsAlias(alias)) keyStore.deleteEntry(alias)
                 if (prefs.getInt(KEY_SIGNING_VERSION, 1) == version) {
-                    prefs.edit().remove(KEY_SIGNING_VERSION).commit()
+                    val prefix = "orion.data.signing.ed25519.v"
+                    val remaining = keyStore.aliases().toList().mapNotNull { candidate ->
+                        candidate.removePrefix(prefix).takeIf { candidate.startsWith(prefix) }?.toIntOrNull()
+                    }.filter { it != version }
+                    val nextActive = remaining.maxOrNull() ?: (version + 1)
+                    prefs.edit().putInt(KEY_SIGNING_VERSION, nextActive).commit()
                 } else true
             }.getOrDefault(false)
         }
@@ -254,7 +259,8 @@ class AndroidPortableDataKeyManager(context: Context) {
         private fun readAnchor(): Pair<List<String>, Long>? {
             val file = anchorFile
             if (!file.exists()) return null
-            if (!file.isFile || file.length() !in 1..MAX_ANCHOR_BYTES.toLong()) return null
+            if (java.nio.file.Files.isSymbolicLink(file.toPath()) ||
+                !file.isFile || file.length() !in 1..MAX_ANCHOR_BYTES.toLong()) return null
             val bytes = file.readBytes()
             val text = bytes.toString(StandardCharsets.UTF_8)
             val lines = text.split('\n')
@@ -278,7 +284,10 @@ class AndroidPortableDataKeyManager(context: Context) {
         private fun writeAnchor(ids: List<String>, generation: Long): Boolean {
             val directory = anchorFile.parentFile ?: return false
             if (!directory.exists() && !directory.mkdirs()) return false
-            if (!directory.isDirectory) return false
+            if (!directory.isDirectory || java.nio.file.Files.isSymbolicLink(directory.toPath())) return false
+            val noBackupRoot = app.noBackupFilesDir.canonicalFile.toPath()
+            if (!directory.canonicalFile.toPath().startsWith(noBackupRoot)) return false
+            if (java.nio.file.Files.isSymbolicLink(anchorFile.toPath())) return false
             val unsigned = buildString {
                 append(ANCHOR_HEADER).append('\n').append("1").append('\n')
                 append(generation).append('\n').append(ids.size).append('\n')
