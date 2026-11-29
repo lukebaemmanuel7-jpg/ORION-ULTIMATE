@@ -296,4 +296,46 @@ class PortableDataFileSystemStoreTest {
         assertTrue(Files.exists(session))
     }
 
+
+    @Test fun startupRecoveryPreservesUnexpectedFileAtNewDestination() {
+        val root = root()
+        val session = root.resolve(".orion-staging").resolve("${"7".repeat(32)}-unexpected")
+        Files.createDirectories(session.resolve("payload/memory"))
+        Files.createDirectories(session.resolve("backup/memory"))
+        Files.createDirectories(root.resolve("data/memory"))
+        val unexpected = byteArrayOf(99, 98)
+        Files.write(root.resolve("data/memory/unexpected.txt"), unexpected)
+        Files.write(session.resolve("transaction.journal"), PortableDataTransactionJournalCodec.encode(listOf(
+            PortableDataTransactionEntry("data/memory/unexpected.txt", false, newSize = 2L, newSha256 = hash(byteArrayOf(1, 2)))
+        ))!!)
+
+        assertFailsWith<IllegalArgumentException> { PortableDataFileSystemStore(root) }
+
+        assertEquals(unexpected.toList(), read(root, "data/memory/unexpected.txt").toList())
+        assertTrue(Files.exists(session))
+    }
+
+    @Test fun startupRecoveryPreservesUnexpectedReplacementDestination() {
+        val root = root()
+        val session = root.resolve(".orion-staging").resolve("${"8".repeat(32)}-unexpected-replace")
+        Files.createDirectories(session.resolve("payload/memory"))
+        Files.createDirectories(session.resolve("backup/memory"))
+        Files.createDirectories(root.resolve("data/memory"))
+        val original = byteArrayOf(1, 1)
+        val unexpected = byteArrayOf(77, 78)
+        Files.write(root.resolve("data/memory/profile.txt"), unexpected)
+        Files.write(session.resolve("backup/memory/profile.txt"), original)
+        Files.write(session.resolve("transaction.journal"), PortableDataTransactionJournalCodec.encode(listOf(
+            PortableDataTransactionEntry(
+                "data/memory/profile.txt", true, original.size.toLong(), hash(original),
+                2L, hash(byteArrayOf(2, 2))
+            )
+        ))!!)
+
+        assertFailsWith<IllegalArgumentException> { PortableDataFileSystemStore(root) }
+
+        assertEquals(unexpected.toList(), read(root, "data/memory/profile.txt").toList())
+        assertEquals(original.toList(), read(root, ".orion-staging/".concat("8".repeat(32), "-unexpected-replace/backup/memory/profile.txt")).toList())
+    }
+
 }
