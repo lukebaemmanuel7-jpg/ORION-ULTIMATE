@@ -32,6 +32,8 @@ data class PortableDataCapacityRequest(
     val safetyReserveBytes: Long,
     val currentDataBytes: Long,
     val additionalBytesByArea: Map<PortableDataArea, Long>,
+    /** Largest single incoming file per area, used for per-entry (not area-total) quotas. */
+    val largestEntryBytesByArea: Map<PortableDataArea, Long> = emptyMap(),
     val observedAtMillis: Long,
     val nowMillis: Long,
     val maxSnapshotAgeMillis: Long = 60_000L,
@@ -75,7 +77,8 @@ object PortableDataStorageCapacityPlanner {
             request.currentDataBytes < 0L || request.observedAtMillis < 0L ||
             request.nowMillis < 0L || request.maxSnapshotAgeMillis < 0L ||
             request.dataBudgetBytes !in 1..PortableDataPathPolicy.MAX_BUNDLE_BYTES ||
-            request.additionalBytesByArea.values.any { it < 0L }) {
+            request.additionalBytesByArea.values.any { it < 0L } ||
+            request.largestEntryBytesByArea.values.any { it < 0L }) {
             return result(PortableDataCapacityStatus.INVALID_REQUEST,
                 listOf("Les capacités, quotas et volumes doivent être non négatifs et cohérents."))
         }
@@ -97,9 +100,10 @@ object PortableDataStorageCapacityPlanner {
             val total = safeAdd(addition, 0L)
                 ?: return result(PortableDataCapacityStatus.INVALID_REQUEST,
                     listOf("Volume invalide pour la zone ${area.directory}."))
-            if (total > area.maxEntryBytes) {
+            val largestEntry = request.largestEntryBytesByArea[area] ?: 0L
+            if (largestEntry > area.maxEntryBytes) {
                 return result(PortableDataCapacityStatus.AREA_QUOTA_EXCEEDED,
-                    listOf("Le volume ajouté à ${area.directory} dépasse son quota de zone."),
+                    listOf("Un fichier entrant dans ${area.directory} dépasse le quota par entrée."),
                     limiting = area, areas = areaTotals, required = required, available = available)
             }
             areaTotals[area] = total
