@@ -1,6 +1,7 @@
 package com.orion.assistant.core
 
 import java.io.InputStream
+import java.security.PublicKey
 
 /**
  * One payload as exposed by a ZIP reader. The metadata must come from the same
@@ -57,7 +58,7 @@ sealed interface PortableDataImportResult {
     ) : PortableDataImportResult
 
     enum class Reason {
-        INVALID_MANIFEST, ARCHIVE_POLICY_REJECTED, STAGING_FAILED,
+        INVALID_MANIFEST, SIGNATURE_REQUIRED_OR_UNTRUSTED, ARCHIVE_POLICY_REJECTED, STAGING_FAILED,
         PAYLOAD_VERIFICATION_FAILED, COMMIT_FAILED
     }
 }
@@ -72,7 +73,10 @@ object PortableDataImportCoordinator {
         manifest: PortableDataBundleManifest,
         entries: List<PortableDataImportEntry>,
         store: PortableDataStagingStore,
-        conflictPolicy: PortableDataConflictPolicy = PortableDataConflictPolicy.REJECT_EXISTING
+        conflictPolicy: PortableDataConflictPolicy = PortableDataConflictPolicy.REJECT_EXISTING,
+        signatureEnvelope: ByteArray? = null,
+        trustedPublicKey: PublicKey? = null,
+        allowUnsignedLegacy: Boolean = false
     ): PortableDataImportResult {
         val manifestBytes = runCatching {
             PortableDataBundleManifestCodec.encode(manifest)
@@ -84,6 +88,18 @@ object PortableDataImportCoordinator {
                 PortableDataImportResult.Reason.INVALID_MANIFEST
             )
         }
+        val hasSignature = signatureEnvelope != null
+        val hasTrustedKey = trustedPublicKey != null
+        val trusted = when {
+            hasSignature && hasTrustedKey -> PortableDataBundleSignature.verify(
+                manifestBytes, signatureEnvelope!!, trustedPublicKey!!
+            )
+            !hasSignature && !hasTrustedKey -> allowUnsignedLegacy
+            else -> false
+        }
+        if (!trusted) return PortableDataImportResult.Rejected(
+            PortableDataImportResult.Reason.SIGNATURE_REQUIRED_OR_UNTRUSTED
+        )
 
         when (val preflight = PortableDataArchivePolicy.validate(
             manifest, entries.map { it.metadata }
