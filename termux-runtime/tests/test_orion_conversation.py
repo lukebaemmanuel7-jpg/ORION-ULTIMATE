@@ -123,5 +123,11 @@ class ConversationUnderstandingTests(unittest.TestCase):
         self.assertTrue(result.requires_clarification)
         self.assertEqual("Quel texte souhaites-tu traduire ?", result.clarification_question)
 
+
+    def test_explicit_memory_recall_aliases_are_recognized(self):
+        for phrase in ("Montre mes souvenirs", "Que te rappelles-tu de moi ?", "What do you know about me", "Show my memories"):
+            with self.subTest(phrase=phrase):
+                self.assertEqual(Intent.MEMORY_RECALL, analyze(phrase).intent)
+
 if __name__ == "__main__":
     unittest.main()
