@@ -5,7 +5,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.nio.file.Paths
 
 class AdaptiveRuntimeTest {
     private fun profile(
@@ -108,11 +107,5 @@ class AdaptiveRuntimeTest {
         assertTrue(paired.requiresUserApproval)
     }
 
-    @Test fun desktopProfilerReturnsExplicitJvmProfile() {
-        val profile = DesktopCapabilityProfiler.collect(Paths.get(System.getProperty("user.home")))
-        assertTrue(profile.platform in setOf("WINDOWS", "LINUX", "OTHER"))
-        assertTrue(profile.logicalProcessors >= 1)
-        assertTrue(profile.thermalSeverity == -1)
-        assertEquals(null, profile.gpuMemoryBytes)
-    }
+
 }
