@@ -40,7 +40,7 @@ class VoiceActionConfirmationGate(
         }
         val phrase = VoiceActivationPolicy.normalize(spokenConfirmation)
         val affirmative = setOf("oui", "confirme", "oui confirme", "je confirme", "valide", "oui valide")
-        val negative = setOf("non", "annule", "annuler", "je refuse", "ne confirme pas")
+        val negative = setOf("non", "non annule", "annule", "annuler", "je refuse", "ne confirme pas", "pas maintenant")
         return when {
             phrase in affirmative -> {
                 pending = null
