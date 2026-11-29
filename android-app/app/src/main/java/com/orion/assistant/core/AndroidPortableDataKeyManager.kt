@@ -262,6 +262,18 @@ class AndroidPortableDataKeyManager(context: Context) {
         return prefs.edit().putString(KEY_TRUSTED_SIGNING_KEYS, envelope.toString(StandardCharsets.UTF_8)).commit()
     }
 
+    /** HMAC for bounded app-private federation metadata; never export the MAC key. */
+    fun computeLocalMetadataMac(payload: ByteArray): ByteArray? {
+        if (payload.size !in 1..MAX_TRUST_REGISTRY_BYTES) return null
+        return runCatching { registryMac(payload) }.getOrNull()
+    }
+
+    fun verifyLocalMetadataMac(payload: ByteArray, suppliedMac: ByteArray): Boolean {
+        if (payload.size !in 1..MAX_TRUST_REGISTRY_BYTES || suppliedMac.size != 32) return false
+        val expected = computeLocalMetadataMac(payload) ?: return false
+        return java.security.MessageDigest.isEqual(expected, suppliedMac)
+    }
+
     private fun registryMac(bytes: ByteArray): ByteArray =
         Mac.getInstance("HmacSHA256").run {
             init(getOrCreateAnchorMacKey())
