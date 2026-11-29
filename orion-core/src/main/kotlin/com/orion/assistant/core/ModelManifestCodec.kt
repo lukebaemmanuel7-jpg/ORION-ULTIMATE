@@ -24,6 +24,68 @@ object ModelManifestCodec {
     fun sidecarFor(modelFile: File): File =
         File(modelFile.parentFile ?: File("."), modelFile.name + ".orion.properties")
 
+    /**
+     * Enregistre une déclaration locale explicite de capacités.
+     * Ce mécanisme ne certifie ni les performances, ni la licence, ni la provenance :
+     * les champs correspondants restent volontairement inconnus.
+     */
+    fun writeLocalDeclaration(
+        modelFile: File,
+        displayName: String,
+        maxContextTokens: Int,
+        tasks: Set<ModelTask>,
+        architecture: String
+    ): ModelCatalogEntry? = runCatching {
+        val model = modelFile.canonicalFile
+        require(model.isFile && model.extension.equals("gguf", ignoreCase = true))
+        require(displayName.isNotBlank() && displayName.length <= 180)
+        require(maxContextTokens in 256..131072)
+        require(tasks.isNotEmpty() && tasks.size <= ModelTask.entries.size)
+        require(architecture.matches(Regex("[A-Za-z0-9._-]{2,40}")))
+        val checksum = FileSha256.of(model)
+        val target = sidecarFor(model).canonicalFile
+        require(target.parentFile == model.parentFile)
+        val backup = if (target.isFile) target.readBytes() else null
+        val temporary = File(target.parentFile, ".${target.name}.${System.nanoTime()}.tmp")
+        try {
+            val properties = Properties().apply {
+                setProperty("schemaVersion", "1")
+                setProperty("id", "local-${checksum.take(16)}")
+                setProperty("displayName", displayName.trim())
+                setProperty("family", "unknown")
+                setProperty("parameterCountBillions", "0")
+                setProperty("quantization", "unknown")
+                setProperty("maxContextTokens", maxContextTokens.toString())
+                setProperty("recommendedMinRamBytes", "0")
+                setProperty("supportedPlatforms", "ANDROID")
+                setProperty("supportedArchitectures", architecture)
+                setProperty("runtimeBackend", "llama.cpp")
+                setProperty("tasks", tasks.map { it.name }.sorted().joinToString(","))
+                setProperty("qualityRank", "0")
+                setProperty("licenseId", "unknown")
+                setProperty("sourceUri", "local://orion-import")
+            }
+            java.io.FileOutputStream(temporary, false).use { output ->
+                properties.store(output, "ORION user-declared capabilities; not independently verified")
+                output.fd.sync()
+            }
+            require(temporary.length() in 1L..MAX_MANIFEST_BYTES)
+            java.nio.file.Files.move(
+                temporary.toPath(), target.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE
+            )
+            val decoded = decode(model)
+            require(decoded != null && decoded.sha256 == checksum)
+            decoded
+        } catch (error: Throwable) {
+            if (backup != null) target.writeBytes(backup) else target.delete()
+            throw error
+        } finally {
+            temporary.delete()
+        }
+    }.getOrNull()
+
     fun decode(modelFile: File): ModelCatalogEntry? = runCatching {
         val model = modelFile.canonicalFile
         require(model.isFile && model.extension.equals("gguf", ignoreCase = true))
