@@ -27,8 +27,23 @@ object ModelManifestCodec {
     fun decode(modelFile: File): ModelCatalogEntry? = runCatching {
         val model = modelFile.canonicalFile
         require(model.isFile && model.extension.equals("gguf", ignoreCase = true))
-        val sha256 = FileSha256.of(model)
-        require(sha256.matches(Regex("[a-fA-F0-9]{64}")))
+        decodeWithVerifiedChecksum(model, FileSha256.of(model))
+    }.getOrNull()
+
+    internal fun decodeWithVerifiedChecksum(modelFile: File, verifiedSha256: String): ModelCatalogEntry? = runCatching {
+        val model = modelFile.canonicalFile
+        require(model.isFile && model.extension.equals("gguf", ignoreCase = true))
+        require(verifiedSha256.matches(Regex("[a-fA-F0-9]{64}")))
+        FileInputStream(model).use { input ->
+            val header = ByteArray(8)
+            require(input.read(header) == 8 && String(header, 0, 4, Charsets.US_ASCII) == "GGUF")
+            val version = (header[4].toInt() and 0xff) or
+                ((header[5].toInt() and 0xff) shl 8) or
+                ((header[6].toInt() and 0xff) shl 16) or
+                ((header[7].toInt() and 0xff) shl 24)
+            require(version in 2..3)
+        }
+        val sha256 = verifiedSha256
         val sidecar = sidecarFor(model).canonicalFile
         require(sidecar.parentFile == model.parentFile && sidecar.isFile)
         require(sidecar.length() in 1L..MAX_MANIFEST_BYTES)
