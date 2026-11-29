@@ -107,4 +107,4 @@ The seam is internal and deliberately narrow. Do not add callbacks that can muta
 
 The expected-file map is meaningful only when its metadata comes from a trusted local index or a signature-verified manifest. A digest calculated during the scan without a trusted prior value is merely an observation; it cannot prove authenticity or detect historical modification. The auditor does not repair, delete, quarantine, or rewrite files. It also does not yet provide a race-free snapshot against a hostile process modifying the tree during the scan; the root must remain private ORION-owned storage.
 
-Four JVM tests cover a clean trusted-index audit, size/digest mismatch, invalid area paths, and symlink rejection without modifying the target. Runtime execution remains pending.
+Five JVM tests cover a clean trusted-index audit, size/digest mismatch, invalid area paths, symlink rejection, and missing/unexpected file detection without modifying the target. Runtime execution remains pending.
