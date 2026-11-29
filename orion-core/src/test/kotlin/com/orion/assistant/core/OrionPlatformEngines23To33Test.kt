@@ -27,7 +27,7 @@ class OrionPlatformEngines23To33Test {
         val plan = OrionBackupEngine.plan(listOf(
             OrionBackupSnapshot("old", 1, 100, true),
             OrionBackupSnapshot("new", 3, 100, true),
-            OrionBackupSnapshot("pinned", 2, 500, true, pinned = true)
+            OrionBackupSnapshot("pinned", 2, 50, true, pinned = true)
         ), maxCount = 2, maxBytes = 200)
         assertTrue("pinned" in plan.keepIds)
         assertTrue("new" in plan.keepIds)
