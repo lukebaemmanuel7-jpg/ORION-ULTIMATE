@@ -74,15 +74,18 @@ def normalize(text: str) -> str:
     return " ".join(re.sub(r"[^a-z0-9+#.]+", " ", value).split())
 
 
-def analyze(text: str, previous_user_text: str | None = None) -> Analysis:
+def analyze(text: str, previous_user_text: str | None = None, previous_assistant_text: str | None = None) -> Analysis:
     raw = str(text).strip()[:4000]
     value = normalize(raw)
-    fr = sum(word in value for word in ("bonjour", "salut", "pourquoi", "comment", "explique", "avec", "dans", "quelle"))
-    en = sum(word in value for word in ("hello", "what", "why", "how", "explain", "with", "the", "and", "please"))
+    words = set(value.split())
+    french_words = {"bonjour", "salut", "pourquoi", "comment", "explique", "avec", "dans", "quelle", "que", "les", "des", "est", "une", "pour"}
+    english_words = {"hello", "what", "why", "how", "explain", "with", "the", "and", "please", "this", "that", "are", "you", "for"}
+    fr = len(words & french_words)
+    en = len(words & english_words)
     language = "mixed" if fr and en else "fr" if fr else "en" if en else "unknown"
 
     followups = {
-        "et pourquoi", "pourquoi", "et ensuite", "continue", "developpe",
+        "et pourquoi", "pourquoi", "why", "et ensuite", "continue", "encore", "developpe",
         "explique davantage", "plus de details", "and why", "go on", "explain more",
     }
     is_follow_up = value in followups or (len(value.split()) <= 5 and value.startswith(("et ", "ce ", "cela", "ca ")))
@@ -90,6 +93,9 @@ def analyze(text: str, previous_user_text: str | None = None) -> Analysis:
     if is_follow_up and previous_user_text:
         if value in {"pourquoi", "et pourquoi", "and why"}:
             resolved = f"Explique pourquoi, en tenant compte de la demande précédente : {previous_user_text}"
+        elif value in {"developpe ta reponse", "explique ta reponse", "what did you mean"}:
+            resolved = (f"Développe la dernière réponse ORION sur la demande : {previous_user_text}. "
+                        f"Dernière réponse : {(previous_assistant_text or '')[:800]}")
         else:
             resolved = f"À propos de la demande précédente ({previous_user_text}) : {raw}"
 
@@ -110,9 +116,15 @@ def analyze(text: str, previous_user_text: str | None = None) -> Analysis:
         intent = Intent.DATE
     elif value.startswith(("souviens toi que", "retiens que", "memorise que", "n oublie pas que", "remember that")):
         intent = Intent.MEMORY_WRITE
-    elif value.startswith(("oublie ", "supprime de ma memoire", "efface de ma memoire", "supprime tous mes souvenirs", "efface toute ma memoire", "delete all my memories", "forget ")):
+    elif value.startswith(("supprime de ma memoire", "efface de ma memoire", "supprime tous mes souvenirs",
+                           "efface toute ma memoire", "delete all my memories", "delete my memory")) or (
+        value.startswith(("oublie ", "forget ")) and not value.startswith(("oublie de ", "forget to "))
+    ):
         intent = Intent.MEMORY_DELETE
-    elif has("que sais tu de moi", "qu est ce que tu sais de moi", "what do you know about me", "mes souvenirs", "ma memoire"):
+    elif has("que sais tu de moi", "qu est ce que tu sais de moi", "what do you know about me",
+              "que te rappelles tu de moi", "qu est ce que tu te rappelles de moi",
+              "retrouve dans ma memoire", "montre mes souvenirs", "what do you remember about me",
+              "show my memories"):
         intent = Intent.MEMORY_RECALL
     elif value.startswith(("cherche sur internet", "recherche sur internet", "cherche sur le web", "recherche sur le web", "search the web", "look up online")):
         intent = Intent.WEB_RESEARCH
@@ -128,14 +140,14 @@ def analyze(text: str, previous_user_text: str | None = None) -> Analysis:
         intent = Intent.COMPARISON
     elif has("planifie", "organise", "prepare un plan", "make a plan"):
         intent = Intent.PLANNING
-    elif has("raisonne", "raisonnement", "preuve", "demontrer", "etape par etape", "reason step by step"):
-        intent = Intent.REASONING
-    elif has("explique", "definition", "qu est ce que", "que sais tu de", "quelle info possedes tu", "quelles informations possedes tu", "quelle information possedes tu", "quelle information as tu sur", "what information do you have about", "comment fonctionne", "how does", "explain", "what is"):
-        intent = Intent.EXPLANATION
     elif has("etat du systeme", "diagnostic", "system status"):
         intent = Intent.STATUS
     elif is_follow_up:
         intent = Intent.FOLLOW_UP
+    elif has("raisonne", "raisonnement", "preuve", "demontrer", "etape par etape", "reason step by step", "why"):
+        intent = Intent.REASONING
+    elif has("explique", "definition", "qu est ce que", "que sais tu de", "quelle info possedes tu", "quelles informations possedes tu", "quelle information possedes tu", "quelle information as tu sur", "what information do you have about", "comment fonctionne", "how does", "explain", "what is"):
+        intent = Intent.EXPLANATION
     elif has("envoie", "publie", "appelle", "achete", "send ", "post ", "call ", "purchase", "transfer money"):
         intent = Intent.ACTION_REQUEST
     else:
@@ -173,6 +185,8 @@ def analyze(text: str, previous_user_text: str | None = None) -> Analysis:
         question = "Quel sujet dois-je rechercher sur le Web ?"
     elif intent == Intent.TRANSLATION and not target_language:
         question = "Vers quelle langue souhaites-tu traduire ce texte ?"
+    elif intent == Intent.TRANSLATION and value in {"traduis", "traduire", "translate", "translation"}:
+        question = "Quel texte souhaites-tu traduire ?"
     elif intent == Intent.MEMORY_WRITE and value in {"souviens toi que", "retiens que", "memorise que", "n oublie pas que", "remember that"}:
         question = "Quelle information souhaites-tu que je retienne ?"
     elif is_follow_up and not previous_user_text:
@@ -197,10 +211,14 @@ class ConversationSession:
     turns: list[tuple[str, str]] = field(default_factory=list)
     pending_request: str | None = None
     pending_question: str | None = None
+    pending_created_at: float | None = None
+    clarification_ttl_seconds: float = 600.0
 
     def __post_init__(self):
         if not 2 <= self.max_turns <= 40 or not 100 <= self.max_chars_per_turn <= 8000:
             raise ValueError("Invalid conversation session bounds.")
+        if not 30.0 <= self.clarification_ttl_seconds <= 3600.0:
+            raise ValueError("Invalid clarification TTL.")
 
     def add(self, role: str, text: str) -> None:
         if role not in {"user", "assistant"}:
@@ -213,12 +231,21 @@ class ConversationSession:
     def previous_user_text(self) -> str | None:
         return next((text for role, text in reversed(self.turns) if role == "user"), None)
 
-    def begin_clarification(self, request: str, question: str) -> None:
+    def previous_assistant_text(self) -> str | None:
+        return next((text for role, text in reversed(self.turns) if role == "assistant"), None)
+
+    def begin_clarification(self, request: str, question: str, now: float | None = None) -> None:
         self.pending_request = request[:self.max_chars_per_turn]
         self.pending_question = question[:500]
+        self.pending_created_at = time.monotonic() if now is None else now
 
-    def answer_clarification(self, answer: str) -> str | None:
+    def answer_clarification(self, answer: str, now: float | None = None) -> str | None:
         if self.pending_request is None:
+            return None
+        current = time.monotonic() if now is None else now
+        created = self.pending_created_at
+        if created is None or current < created or current - created > self.clarification_ttl_seconds:
+            self.cancel()
             return None
         clean = answer.strip()[:1000]
         if not clean:
@@ -226,6 +253,7 @@ class ConversationSession:
         combined = (self.pending_request + "\nPrécision utilisateur : " + clean)[:self.max_chars_per_turn * 2]
         self.pending_request = None
         self.pending_question = None
+        self.pending_created_at = None
         self.add("user", clean)
         return combined
 
@@ -233,6 +261,7 @@ class ConversationSession:
         existed = self.pending_request is not None
         self.pending_request = None
         self.pending_question = None
+        self.pending_created_at = None
         return existed
 
     def context(self, max_chars: int = 2000) -> str:
@@ -292,10 +321,11 @@ class OfflineConversationOrchestrator:
             return TurnPreparation(None, Decision.PROCEED, "D'accord, demande en attente annulée.")
 
         previous = self.session.previous_user_text()
+        previous_assistant = self.session.previous_assistant_text()
         pending = self.session.pending_request is not None
         resolved = self.session.answer_clarification(clean) if pending else clean
         resolved = resolved or clean
-        analysis = analyze(resolved, previous_user_text=previous)
+        analysis = analyze(resolved, previous_user_text=previous, previous_assistant_text=previous_assistant)
         if not pending:
             self.session.add("user", clean)
 
