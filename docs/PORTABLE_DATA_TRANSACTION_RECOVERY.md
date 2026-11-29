@@ -199,3 +199,44 @@ Ils sont **AJOUTÉS / NOT RUN**.
   racine et publier par le protocole journalisé existant.
 - Les tests JUnit/Gradle, compilation Kotlin complète, Android/NDK, SAF et
   validation sur Infinix restent **NOT RUN / NOT TESTED**.
+
+
+## Planification préalable de capacité de stockage — 29/11/2026
+
+`PortableDataStorageCapacityPlanner` fournit un préflight pur et déterministe
+pour les imports, sauvegardes, staging de récupération, importations de modèles
+et migrations :
+
+- Entrées explicites : espace libre observé, volume utile attendu, surcoût
+  temporaire, réserve de sécurité, volume data/ actuel, ajouts par zone et
+  horodatage de la mesure.
+- Refus d'une mesure trop ancienne afin d'éviter de décider sur un espace libre
+  devenu obsolète.
+- Calcul protégé contre les valeurs négatives et les débordements de `Long`.
+- Distingue le quota par fichier (taille du plus grand fichier entrant dans
+  chaque zone) du volume total ajouté à cette zone; les deux notions ne sont
+  pas interchangeables.
+- États de résultat stables : `READY`, `INSUFFICIENT_FREE_SPACE`,
+  `DATA_BUDGET_EXCEEDED`, `AREA_QUOTA_EXCEEDED`, `INVALID_REQUEST`,
+  `STALE_SNAPSHOT`.
+- Rapport explicite : capacité disponible après réserve, volume estimé,
+  volume projeté, budget restant, zone limitante et raisons lisibles.
+
+Sept tests ciblés ont été ajoutés pour capacité suffisante, réserve insuffisante,
+quota par fichier, mesure obsolète, débordement, entrée négative et budget global.
+Ils sont **AJOUTÉS / NOT RUN**.
+
+### Limites et garde-fous
+
+- Le planificateur n'interroge pas le système de fichiers, ne réserve pas
+  l'espace et ne démarre aucune écriture.
+- Le résultat `READY` est une estimation, pas une garantie : un autre processus
+  peut consommer l'espace après le relevé. L'adaptateur concret doit refaire
+  une mesure immédiatement avant l'écriture et gérer proprement un échec
+  d'espace disque en cours d'opération.
+- Les volumes par zone représentent des ajouts agrégés; le contrôle du quota
+  par entrée utilise séparément la taille du plus grand fichier entrant.
+- Aucun branchement Android Storage Access Framework, Windows ou Termux n'est
+  encore revendiqué.
+- Compilation Kotlin/JVM, JUnit/Gradle, Android/NDK et validation Infinix :
+  **NOT RUN / NOT TESTED**.
