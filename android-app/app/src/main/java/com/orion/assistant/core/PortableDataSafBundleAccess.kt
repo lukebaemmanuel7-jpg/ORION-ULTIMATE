@@ -66,6 +66,20 @@ class PortableDataSafBundleAccess(private val context: Context) {
         return importFromDocument(source, trusted, options)
     }
 
+    /** Import signed by a peer key pinned through the independent trust-confirmation flow. */
+    fun importFromDocument(
+        source: Uri,
+        keyManager: AndroidPortableDataKeyManager,
+        trustedSigningKeyId: String,
+        options: PortableDataZipBundleArchive.ImportOptions = PortableDataZipBundleArchive.ImportOptions()
+    ): PortableDataImportResult {
+        val trusted = keyManager.getPinnedTrustedSigningPublicKey(trustedSigningKeyId)
+            ?: return PortableDataImportResult.Rejected(
+                PortableDataImportResult.Reason.SIGNATURE_REQUIRED_OR_UNTRUSTED
+            )
+        return importFromDocument(source, trusted, options)
+    }
+
     fun exportToDocument(
         dataRoot: Path,
         destination: Uri,
