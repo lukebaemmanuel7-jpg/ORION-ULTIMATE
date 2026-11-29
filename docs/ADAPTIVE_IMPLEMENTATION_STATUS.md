@@ -173,3 +173,20 @@ Dernière mise à jour : 2026-11-29.
 - Correction d'un cas de défaillance : après écriture durable de COMMITTED, un échec de nettoyage ne doit jamais déclencher un rollback des données déjà validées. Le répertoire sera nettoyé au prochain démarrage.
 - Si un rollback d'une transaction PREPARED échoue, le coordinateur ne supprime plus le répertoire de session : le journal et les backups sont conservés pour une nouvelle tentative au démarrage. Cela évite de supprimer la seule copie de sauvegarde après une restauration incomplète.
 - Cette correction est couverte par revue de code uniquement; aucun test de panne simulée n'a encore été exécuté.
+
+
+
+## Correctif de revue — verrouillage du stockage et état réel du journal (29/11/2026)
+
+Une vérification directe des fichiers présents sur la branche a révélé que les descriptions antérieures de journal PREPARED/COMMITTED et de récupération automatique ne correspondaient pas au code effectivement présent. Ces affirmations sont donc **retirées** : aucun journal transactionnel durable ni récupération automatique au démarrage ne sont actuellement implémentés dans `PortableDataFileSystemStore`. Les anciens tests de récupération associés ont été retirés afin de ne pas conserver des tests qui décrivaient une fonctionnalité absente.
+
+Évolutions réellement présentes après correction :
+- Nouveau `PortableDataRootLock` : sémaphore partagé entre instances dans le même processus + verrou exclusif `FileChannel.lock()` sur `.orion-staging/.root.lock` pour coordonner les processus utilisant le même système de fichiers.
+- Le verrou est détenu de `begin()` jusqu'au commit ou rollback, et non uniquement pendant les déplacements finaux. Cela empêche deux instances coopérantes de publier simultanément et évite qu'une autre instance démarre une importation pendant une session active.
+- Le commit traite le nettoyage post-publication comme best-effort : une suppression temporaire échouée ne doit pas transformer un lot déjà publié en rollback.
+- Si la restauration après un échec de commit ne peut pas être entièrement terminée, le stockage conserve la session avec `rollback.failed` et refuse les nouvelles écritures au prochain démarrage. La récupération automatique de ce cas n'est pas encore disponible : intervention/revue manuelle nécessaire.
+- Tests ajoutés pour le verrouillage entre deux instances et l'idempotence de fermeture. Tests JUnit/Gradle **NOT RUN**.
+
+Limites restantes : verrou consultatif, valable seulement pour les processus qui respectent ce mécanisme; pas de protection absolue contre un processus hostile ayant accès en écriture à la racine; risques TOCTOU résiduels lors des opérations de fichiers; pas de journal de reprise; pas de crash consistency multi-fichiers garantie; pas d'adaptateur Android SAF. La racine ORION doit rester privée et les importations concurrentes doivent passer par ce verrou.
+
+**Statut corrigé :** verrouillage JVM/interprocessus coopératif **IMPLEMENTED IN SOURCE — NOT TESTED**; rollback best-effort avec blocage après échec détecté **IMPLEMENTED IN SOURCE — NOT TESTED**; journal PREPARED/COMMITTED et récupération automatique **NOT IMPLEMENTED**; tests JUnit **NOT RUN**; build Android/NDK et validation Infinix **NOT TESTED**. Cette section prévaut sur les descriptions antérieures du journal et de la récupération.
