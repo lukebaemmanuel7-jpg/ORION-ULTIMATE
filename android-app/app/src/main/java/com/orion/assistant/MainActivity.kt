@@ -156,6 +156,38 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
             }
         }
     }
+    val archiveImportPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            busy = true
+            scope.launch {
+                val result = runCatching {
+                    withContext(Dispatchers.IO) { core.modelLibrary.importArchive(uri) }
+                }
+                notice = result.fold(
+                    { count -> "Sauvegarde ORION importée : $count modèle(s) ajouté(s) ou vérifié(s)." },
+                    { error -> "Import de sauvegarde refusé : ${error.message}" }
+                )
+                busy = false
+            }
+        }
+    }
+    val archiveExportPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri: Uri? ->
+        if (uri != null) {
+            busy = true
+            scope.launch {
+                val result = runCatching {
+                    withContext(Dispatchers.IO) { core.modelLibrary.exportArchive(uri) }
+                }
+                notice = result.fold(
+                    { count -> "Sauvegarde créée : $count modèle(s) exporté(s)." },
+                    { error -> "Export de sauvegarde impossible : ${error.message}" }
+                )
+                busy = false
+            }
+        }
+    }
     val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             busy = true
@@ -214,6 +246,8 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                     Page.INTELLIGENCE -> IntelligenceScreen(core, theme, modelLoaded, busy,
                         { modelPicker.launch(arrayOf("*/*")) },
                         { libraryModelPicker.launch(arrayOf("*/*")) },
+                        { archiveExportPicker.launch("ORION-models-backup.zip") },
+                        { archiveImportPicker.launch(arrayOf("application/zip", "application/octet-stream")) },
                         { modelId ->
                             busy = true
                             scope.launch {
@@ -722,6 +756,8 @@ private fun IntelligenceScreen(
     busy: Boolean,
     pick: () -> Unit,
     pickLibrary: () -> Unit,
+    exportArchive: () -> Unit,
+    importArchive: () -> Unit,
     activate: (String) -> Unit,
     declare: (String, String, Int, Set<com.orion.assistant.core.ModelTask>) -> Unit,
     load: () -> Unit,
@@ -798,6 +834,12 @@ private fun IntelligenceScreen(
         Button(onClick=pickLibrary, enabled=!busy, modifier=Modifier.fillMaxWidth()) {
             Icon(Icons.Default.LibraryAdd,null); Spacer(Modifier.width(8.dp)); Text("AJOUTER À LA BIBLIOTHÈQUE (SANS REMPLACER)")
         }
+        OutlinedButton(onClick=exportArchive, enabled=!busy && libraryEntries.isNotEmpty(), modifier=Modifier.fillMaxWidth()) {
+            Text("EXPORTER LA BIBLIOTHÈQUE • SAUVEGARDE PORTABLE")
+        }
+        OutlinedButton(onClick=importArchive, enabled=!busy, modifier=Modifier.fillMaxWidth()) {
+            Text("RESTAURER UNE SAUVEGARDE ORION")
+        }
         Button(onClick=load, enabled=!busy && core.models.activeFile()!=null && !loaded, modifier=Modifier.fillMaxWidth()) {
             Text("CHARGER LE MODÈLE ACTIF")
         }
@@ -807,7 +849,7 @@ private fun IntelligenceScreen(
 
         HorizontalDivider(color=theme.accent.copy(alpha=.35f))
         Text("BIBLIOTHÈQUE LOCALE • ${libraryEntries.size} MODÈLE(S)", color=theme.accent, fontWeight=FontWeight.Bold)
-        Text("Les modèles ajoutés ici sont conservés séparément. L'activation copie une version vérifiée vers le slot actif; la bibliothèque d'origine reste intacte.", color=Color.LightGray, fontSize=11.sp)
+        Text("Les modèles ajoutés ici sont conservés séparément. Les sauvegardes ZIP contiennent les GGUF vérifiés et leurs déclarations; elles peuvent être transférées vers un autre appareil ORION. L'activation copie une version vérifiée vers le slot actif.", color=Color.LightGray, fontSize=11.sp)
         if (rejectedCount > 0) Text("$rejectedCount fichier(s) ignoré(s) : format, taille, intégrité ou métadonnées invalides.", color=Color(0xFFFFB454), fontSize=11.sp)
         if (inventoryWarning.isNotBlank()) Text(inventoryWarning, color=Color(0xFFFFB454), fontSize=11.sp)
 
