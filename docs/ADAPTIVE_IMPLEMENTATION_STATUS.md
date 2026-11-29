@@ -12,7 +12,7 @@ Dernière mise à jour : 2026-11-29.
 - `NodeFederationPlanner` : préfère le nœud local; ne propose un nœud distant que s'il est joignable et déjà appairé, et marque le plan `REMOTE_PENDING_APPROVAL`. Il ne fait aucune découverte, connexion ou transmission réseau.
 
 ### Android
-- Profil local en lecture seule : modèle, version Android/API, ABI, processeurs logiques, RAM totale/disponible, pression mémoire, stockage total/libre du volume applicatif, batterie, charge, mode économie d'énergie, état thermique, réseau et renderer GPU via contexte EGL temporaire lorsque disponible.
+- Profil local en lecture seule : modèle, version Android/API, SoC lorsque disponible, ABI, processeurs logiques, RAM totale/disponible, pression mémoire, stockage total/libre du volume applicatif, état de charge et niveau de batterie, charge, mode économie d'énergie, état thermique, réseau et renderer GPU via contexte EGL temporaire lorsque disponible.
 - GPU/VRAM et NPU restent inconnus lorsqu'ils ne sont pas exposés de façon fiable.
 - Le HUD actualise le profil périodiquement et affiche le mode conseillé.
 - Le chargement du GGUF actif passe par `AdaptiveModelBroker` avant llama.cpp; le contexte est réduit en mode ECO.
