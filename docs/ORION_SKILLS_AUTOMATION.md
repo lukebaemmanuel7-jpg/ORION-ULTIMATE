@@ -172,3 +172,10 @@ Le point 11 possède maintenant un raccordement Android réel pour le catalogue 
 - Tests Kotlin/JVM ajoutés pour l'ordre des champs, les valeurs invalides, la reprise, l'annulation, l'expiration et les noms de paquet. **ADDED / NOT RUN**.
 - Cette collecte ne constitue pas encore un éditeur de compétences ni un système d'alias personnalisés persistants; ces fonctions restent à développer. Le parcours Termux historique n'est pas encore raccordé à ce collecteur.
 - Aucun build Gradle/Android/NDK, aucune exécution Python/Termux, aucun test instrumenté ni validation sur Infinix X6725 n'a été effectué.
+
+
+### Parité Termux — collecte multi-tour (29/11/2026)
+- Ajout de `SkillArgumentCollector` Python, avec les mêmes compétences, validations de champs, limites et expiration de 120 secondes.
+- `OrionTermuxSkillsRuntime.request()` et `handle_phrase()` démarrent la collecte; `continue_arguments()` transmet les paramètres complets au gate de permission/confirmation; `cancel()` annule collecte et confirmation.
+- Test Python ajouté pour le parcours complet demande → question → réponse → exécution par handler typé. **ADDED / NOT RUN**.
+- Le serveur Termux historique `brain.py` n'est toujours pas présent dans cette branche; le runtime est prêt à être appelé par l'hôte, mais le raccordement du serveur installé sur le téléphone reste au point 13.
