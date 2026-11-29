@@ -1149,8 +1149,12 @@ private fun TasksScreen(context:Context, theme:OrionTheme, reminders:List<Triple
     var minutes by remember { mutableStateOf("30") }
     var error by remember { mutableStateOf("") }
     var routineInterval by remember { mutableStateOf("60") }
-    var routines by remember { mutableStateOf(OrionAutomationScheduler(context).all()) }
-    fun refreshRoutines() { routines = OrionAutomationScheduler(context).all() }
+    var routines by remember { mutableStateOf(runCatching { OrionAutomationScheduler(context).all() }.getOrDefault(emptyList())) }
+    fun refreshRoutines() {
+        runCatching { OrionAutomationScheduler(context).all() }
+            .onSuccess { routines = it }
+            .onFailure { error = "Routines indisponibles : ${it.message ?: "fichier non valide"}" }
+    }
     LaunchedEffect(context) {
         while (true) {
             delay(30_000L)
