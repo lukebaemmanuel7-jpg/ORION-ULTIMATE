@@ -394,7 +394,8 @@ class OrionCore private constructor(context: Context) {
         }
         val finalResponse = if (WebResearchRoutingPolicy.shouldFallback(analysis, response)) {
             val found = runCatching { searchWeb(analysis.resolvedText) }.getOrDefault(emptyList())
-            if (found.isNotEmpty()) formatWebAnswer(analysis.resolvedText, found) else response
+            if (found.isNotEmpty()) formatWebAnswer(analysis.resolvedText, found)
+            else "$response\n\nLa recherche Web de secours n'a fourni aucun résultat exploitable."
         } else response
         memory.saveConversationEntry("ORION: $finalResponse")
         saveUniversalConversation("assistant", finalResponse)
