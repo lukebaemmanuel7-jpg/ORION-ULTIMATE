@@ -166,7 +166,7 @@ class AndroidPortableDataKeyManagerTest {
         assertTrue(next.version > old.version)
         assertNotNull(manager.getSigningPublicKey(old.version))
         assertNotNull(manager.getSigningPublicKey(next.version))
-        assertTrue(manager.revokeSigningKey(old.version))
+        assertTrue(manager.revokeSigningKey(old.version, true))
         assertNull(manager.getSigningPublicKey(old.version))
         assertNotNull(manager.getSigningPublicKey(next.version))
     }
