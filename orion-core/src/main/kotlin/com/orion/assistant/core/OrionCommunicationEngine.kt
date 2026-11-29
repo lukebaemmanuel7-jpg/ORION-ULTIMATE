@@ -45,6 +45,8 @@ class OrionCommunicationEngine(
 
     @Synchronized
     fun request(request: OrionCommunicationRequest): OrionCommunicationResult {
+        // A new request invalidates any older, unconfirmed external action.
+        pending = null
         val invalid = validate(request)
         if (invalid != null) return OrionCommunicationResult(OrionCommunicationStatus.REJECTED, message = invalid)
         if (provider == null) return OrionCommunicationResult(
