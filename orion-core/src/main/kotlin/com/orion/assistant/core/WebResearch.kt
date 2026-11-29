@@ -2,6 +2,8 @@ package com.orion.assistant.core
 
 import java.net.IDN
 import java.net.InetAddress
+import java.net.Inet4Address
+import java.net.Inet6Address
 import java.net.URI
 import java.security.MessageDigest
 import java.util.Locale
@@ -68,15 +70,42 @@ object ResearchSourceUrlPolicy {
 
     /** Used by a future fetcher after DNS resolution; all answers must be globally routable. */
     fun allResolvedAddressesArePublic(addresses: List<InetAddress>): Boolean =
-        addresses.isNotEmpty() && addresses.all { address ->
-            !address.isAnyLocalAddress && !address.isLoopbackAddress &&
-                !address.isLinkLocalAddress && !address.isSiteLocalAddress &&
-                !address.isMulticastAddress && !isCarrierGradeNat(address.address)
-        }
+        addresses.isNotEmpty() && addresses.all(::isGloballyRoutable)
 
-    private fun isCarrierGradeNat(bytes: ByteArray): Boolean =
-        bytes.size == 4 && (bytes[0].toInt() and 0xff) == 100 &&
-            (bytes[1].toInt() and 0xc0) == 64
+    private fun isGloballyRoutable(address: InetAddress): Boolean {
+        if (address.isAnyLocalAddress || address.isLoopbackAddress ||
+            address.isLinkLocalAddress || address.isSiteLocalAddress ||
+            address.isMulticastAddress) return false
+        val bytes = address.address.map { it.toInt() and 0xff }
+        if (address is Inet4Address) {
+            val a = bytes[0]
+            val b = bytes[1]
+            val c = bytes[2]
+            return when {
+                a == 0 || a == 10 || a == 127 || a >= 224 -> false
+                a == 100 && b in 64..127 -> false
+                a == 169 && b == 254 -> false
+                a == 172 && b in 16..31 -> false
+                a == 192 && (b == 0 || b == 168) -> false
+                a == 192 && b == 88 && c == 99 -> false
+                a == 198 && b in 18..19 -> false
+                a == 198 && b == 51 && c == 100 -> false
+                a == 203 && b == 0 && c == 113 -> false
+                else -> true
+            }
+        }
+        if (address is Inet6Address) {
+            val first = bytes[0]
+            val second = bytes[1]
+            if ((first and 0xfe) == 0xfc) return false
+            if (first == 0xfe && (second and 0xc0) == 0x80) return false
+            if (first == 0xff) return false
+            if (first == 0x20 && second == 0x01 && bytes[2] == 0x0d && bytes[3] == 0xb8) return false
+            if (bytes.all { it == 0 }) return false
+            if (bytes.dropLast(1).all { it == 0 } && bytes.last() == 1) return false
+        }
+        return true
+    }
 }
 
 object ResearchQueryPlanner {
@@ -86,7 +115,8 @@ object ResearchQueryPlanner {
     )
 
     fun plan(raw: String): String? {
-        val clean = raw.trim().replace(Regex("\\s+"), " ").take(1_000)
+        val clean = raw.replace(Regex("(?i)\bPrécision utilisateur\s*:\s*"), " ")
+            .replace(Regex("\s+"), " ").trim().take(1_000)
         val lower = clean.lowercase(Locale.ROOT)
         val query = prefixes.firstOrNull { lower.startsWith(it) }
             ?.let { clean.drop(it.length).trim().trimStart(':', '-', ' ') } ?: clean
