@@ -13,6 +13,7 @@ class AndroidOrionPeerTrustStoreTest {
     @Test fun peerBindingRequiresExactFingerprintAndExplicitRevocation() {
         assumeTrue("Ed25519 Android Keystore requires API 33+", Build.VERSION.SDK_INT >= 33)
         val context = InstrumentationRegistry.getInstrumentation().targetContext
+        context.getSharedPreferences("orion_federation_peer_bindings_v1", 0).edit().clear().commit()
         val manager = AndroidPortableDataKeyManager(context)
         val store = AndroidOrionPeerTrustStore(context, manager)
         val keyPair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
@@ -30,6 +31,11 @@ class AndroidOrionPeerTrustStoreTest {
         assertTrue(store.pin(device))
         assertTrue(store.isTrusted(device.deviceId, keyId))
         assertFalse(store.isTrusted(device.deviceId, "0".repeat(64)))
+        val prefs = context.getSharedPreferences("orion_federation_peer_bindings_v1", 0)
+        val original = prefs.getString("bindings", null)!!
+        assertTrue(prefs.edit().putString("bindings", original + "tamper").commit())
+        assertFalse(store.isTrusted(device.deviceId, keyId))
+        assertTrue(prefs.edit().putString("bindings", original).commit())
         assertFalse(store.revoke(device.deviceId, false))
         assertTrue(store.revoke(device.deviceId, true))
         assertFalse(store.isTrusted(device.deviceId, keyId))
