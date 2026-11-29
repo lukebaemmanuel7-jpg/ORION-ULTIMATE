@@ -118,7 +118,10 @@ class PortableDataBackupWorkScheduler private constructor(private val context: C
                     lastSnapshotId = json.optString("snapshotId").takeIf { it.isNotBlank() },
                     lastResultCode = json.optString("resultCode").takeIf { it.isNotBlank() }
                 )
-            }.getOrDefault(PortableDataBackupRunState())
+            }.getOrDefault(PortableDataBackupRunState(
+                consecutiveFailures = 31,
+                lastResultCode = "STATE_CORRUPT"
+            ))
         }
 
         internal fun writeState(context: Context, state: PortableDataBackupRunState): Boolean {
@@ -172,7 +175,7 @@ class PortableDataBackupWorkScheduler private constructor(private val context: C
                     },
                     batteryPercent = it.batteryPercent,
                     charging = it.charging,
-                    lowMemory = it.lowMemory,
+                    lowMemory = it.availableRamBytes < maxOf(256L * 1024L * 1024L, it.totalRamBytes / 8L),
                     thermalSeverity = it.thermalSeverity.takeIf { value -> value >= 0 }
                 )
             } ?: PortableDataBackupEnvironment(
@@ -215,7 +218,8 @@ class PortableDataBackupWorker(
         val configuredSchedule = PortableDataBackupWorkScheduler.readSchedule(context)
         if (!manual && (configuredSchedule == null || !configuredSchedule.enabled)) return Result.success()
         val now = System.currentTimeMillis()
-        val schedule = configuredSchedule?.takeIf { it.enabled } ?: if (manual) {
+        val automaticSchedule = configuredSchedule?.takeIf { it.enabled }
+        val schedule = if (manual) {
             PortableDataBackupSchedule(
                 enabled = true,
                 cadence = PortableDataBackupCadence.INTERVAL,
@@ -227,8 +231,29 @@ class PortableDataBackupWorker(
                 pauseWhenLowMemory = true,
                 maximumThermalSeverity = 2
             )
-        } else return Result.success()
-        val state = PortableDataBackupWorkScheduler.readState(context)
+        } else automaticSchedule ?: return Result.success()
+        var state = PortableDataBackupWorkScheduler.readState(context)
+        var recoveredCommit = false
+        if (state.lastAttemptEpochMillis != null &&
+            (state.lastSuccessEpochMillis == null || state.lastSuccessEpochMillis < state.lastAttemptEpochMillis)) {
+            val dataRootForRecovery = context.filesDir.toPath().resolve("data")
+            if (java.nio.file.Files.isDirectory(dataRootForRecovery, java.nio.file.LinkOption.NOFOLLOW_LINKS) &&
+                !java.nio.file.Files.isSymbolicLink(dataRootForRecovery)) {
+                val store = runCatching { PortableDataSnapshotStore(context.filesDir.toPath()) }.getOrNull()
+                val latest = store?.listSnapshots()?.maxByOrNull { it.createdAtEpochMillis }
+                if (latest != null && latest.createdAtEpochMillis >= state.lastAttemptEpochMillis &&
+                    store.verifySnapshot(latest.snapshotId)) {
+                    state = state.copy(
+                        lastSuccessEpochMillis = latest.createdAtEpochMillis,
+                        consecutiveFailures = 0,
+                        lastSnapshotId = latest.snapshotId,
+                        lastResultCode = "RECOVERED_COMMITTED_SNAPSHOT"
+                    )
+                    recoveredCommit = PortableDataBackupWorkScheduler.writeState(context, state)
+                }
+            }
+        }
+        if (manual && recoveredCommit) return Result.success()
         val profile = runCatching { AndroidCapabilityProfiler.collect(context, forceRefresh = true) }.getOrNull()
         val environment = profile?.let {
             PortableDataBackupEnvironment(
@@ -246,9 +271,15 @@ class PortableDataBackupWorker(
             )
         } ?: PortableDataBackupEnvironment(PortableDataBackupNetwork.UNKNOWN, null, null, true, null)
 
-        val decision = PortableDataBackupSchedulePlanner.decide(schedule, state, now, environment)
+        val policyState = if (manual) PortableDataBackupRunState() else state
+        val decision = PortableDataBackupSchedulePlanner.decide(schedule, policyState, now, environment)
         if (!decision.shouldRun) {
-            PortableDataBackupWorkScheduler.enqueueNext(context, schedule, state, now)
+            if (!manual && decision.status != PortableDataBackupScheduleStatus.INVALID_STATE &&
+                decision.status != PortableDataBackupScheduleStatus.INVALID_SCHEDULE) {
+                PortableDataBackupWorkScheduler.enqueueNext(context, schedule, state, now)
+            } else if (manual && automaticSchedule != null) {
+                PortableDataBackupWorkScheduler.enqueueNext(context, automaticSchedule, state, now)
+            }
             return Result.success()
         }
 
@@ -263,11 +294,18 @@ class PortableDataBackupWorker(
             if (!java.nio.file.Files.isDirectory(dataRoot, java.nio.file.LinkOption.NOFOLLOW_LINKS) ||
                 java.nio.file.Files.isSymbolicLink(dataRoot)) {
                 null
-            } else PortableDataSnapshotStore(context.filesDir.toPath()).createSnapshot(
-                createdAtEpochMillis = System.currentTimeMillis(),
-                maxEntries = schedule.maxEntries,
-                maxTotalBytes = schedule.maxSnapshotBytes
-            )
+            } else {
+                val estimatedBytes = estimateDataBytes(dataRoot, schedule.maxEntries, schedule.maxSnapshotBytes)
+                    ?: return@runCatching null
+                val freeBytes = android.os.StatFs(context.filesDir.absolutePath).availableBytes
+                val reserve = 128L * 1024L * 1024L
+                if (freeBytes < estimatedBytes + reserve) return@runCatching null
+                PortableDataSnapshotStore(context.filesDir.toPath()).createSnapshot(
+                    createdAtEpochMillis = System.currentTimeMillis(),
+                    maxEntries = schedule.maxEntries,
+                    maxTotalBytes = schedule.maxSnapshotBytes
+                )
+            }
         }.getOrNull()
 
         val completedAt = System.currentTimeMillis()
@@ -287,7 +325,35 @@ class PortableDataBackupWorker(
         val statePersisted = PortableDataBackupWorkScheduler.writeState(context, updated)
         if (!manual && schedule.enabled) {
             PortableDataBackupWorkScheduler.enqueueNext(context, schedule, updated, completedAt)
+        } else if (manual && automaticSchedule != null) {
+            PortableDataBackupWorkScheduler.enqueueNext(context, automaticSchedule, updated, completedAt)
         }
         return if (statePersisted) Result.success() else Result.retry()
+    }
+
+    private fun estimateDataBytes(root: java.nio.file.Path, maxEntries: Int, maxBytes: Long): Long? {
+        var entries = 0
+        var total = 0L
+        return try {
+            java.nio.file.Files.walkFileTree(root, object : java.nio.file.SimpleFileVisitor<java.nio.file.Path>() {
+                override fun preVisitDirectory(dir: java.nio.file.Path, attrs: java.nio.file.attribute.BasicFileAttributes):
+                    java.nio.file.FileVisitResult {
+                    if (java.nio.file.Files.isSymbolicLink(dir) || !attrs.isDirectory) return java.nio.file.FileVisitResult.TERMINATE
+                    return java.nio.file.FileVisitResult.CONTINUE
+                }
+
+                override fun visitFile(file: java.nio.file.Path, attrs: java.nio.file.attribute.BasicFileAttributes):
+                    java.nio.file.FileVisitResult {
+                    entries++
+                    if (entries > maxEntries || java.nio.file.Files.isSymbolicLink(file) || !attrs.isRegularFile ||
+                        attrs.size() < 0L || total > maxBytes - attrs.size()) {
+                        return java.nio.file.FileVisitResult.TERMINATE
+                    }
+                    total += attrs.size()
+                    return java.nio.file.FileVisitResult.CONTINUE
+                }
+            })
+            if (entries > maxEntries || total > maxBytes) null else total
+        } catch (_: Exception) { null }
     }
 }
