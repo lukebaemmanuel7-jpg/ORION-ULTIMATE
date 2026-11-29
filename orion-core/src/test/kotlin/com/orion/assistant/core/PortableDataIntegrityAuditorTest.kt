@@ -75,4 +75,19 @@ class PortableDataIntegrityAuditorTest {
         assertTrue(report.findings.any { it.code == PortableDataIntegrityCode.SYMBOLIC_LINK_REJECTED })
         assertEquals(listOf(77), Files.readAllBytes(sentinel).toList())
     }
+
+
+    @Test fun trustedIndexReportsMissingAndUnexpectedFiles() {
+        val root = Files.createTempDirectory("orion-integrity-index-drift-")
+        Files.createDirectories(root.resolve("data/memory"))
+        Files.write(root.resolve("data/memory/unexpected.txt"), byteArrayOf(1))
+        val report = PortableDataIntegrityAuditor().audit(
+            root,
+            mapOf("data/memory/missing.txt" to PortableDataExpectedFile(0, sha(byteArrayOf())))
+        )
+
+        assertTrue(report.findings.any { it.code == PortableDataIntegrityCode.UNEXPECTED_FILE })
+        assertTrue(report.findings.any { it.code == PortableDataIntegrityCode.EXPECTED_FILE_MISSING })
+    }
+
 }
