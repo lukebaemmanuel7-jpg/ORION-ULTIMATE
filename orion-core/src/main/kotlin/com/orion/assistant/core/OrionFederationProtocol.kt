@@ -120,7 +120,7 @@ object OrionPairingProtocol {
         val initiatorPayload = runCatching {
             initiatorProofPayload(invitation, challenge.responder, challenge.challengeNonce)
         }.getOrNull() ?: return OrionPairingResult(OrionPairingStatus.REJECTED, "Transcript initiateur invalide.")
-        if (!verifier.verify(challenge.initiator, initiatorPayload, challenge.initiatorSignature) ||
+        if (!verifier.verify(invitation.initiator, initiatorPayload, challenge.initiatorSignature) ||
             !verifier.verify(challenge.responder, payload, challenge.signature))
             return OrionPairingResult(OrionPairingStatus.REJECTED, "Preuve de possession d'une des deux clés invalide.")
         if (trustStore.isTrusted(challenge.responder.deviceId, challenge.responder.signingKeyId))
@@ -162,8 +162,19 @@ enum class OrionSyncDomain(val pathArea: PortableDataArea) {
     SETTINGS(PortableDataArea.SETTINGS)
 }
 
-data class OrionSyncConsent(val approvedDomains: Set<OrionSyncDomain>, val approvedAtEpochSeconds: Long) {
-    fun permits(domain: OrionSyncDomain): Boolean = approvedAtEpochSeconds > 0 && domain in approvedDomains
+data class OrionSyncConsent(
+    val approvedDomains: Set<OrionSyncDomain>,
+    val approvedAtEpochSeconds: Long,
+    val expiresAtEpochSeconds: Long
+) {
+    fun permits(domain: OrionSyncDomain, nowEpochSeconds: Long): Boolean =
+        approvedAtEpochSeconds > 0 &&
+            expiresAtEpochSeconds > approvedAtEpochSeconds &&
+            expiresAtEpochSeconds - approvedAtEpochSeconds <= MAX_CONSENT_LIFETIME_SECONDS &&
+            nowEpochSeconds in approvedAtEpochSeconds..expiresAtEpochSeconds &&
+            domain in approvedDomains
+
+    companion object { const val MAX_CONSENT_LIFETIME_SECONDS = 30L * 24L * 60L * 60L }
 }
 
 data class OrionSyncRequest(
@@ -175,13 +186,14 @@ data class OrionSyncRequest(
 
 object OrionSyncPolicy {
     fun validate(request: OrionSyncRequest, localDeviceId: String, consent: OrionSyncConsent,
-                 trustStore: OrionPeerTrustStore): Boolean {
+                 trustStore: OrionPeerTrustStore,
+                 nowEpochSeconds: Long = Instant.now().epochSecond): Boolean {
         if (request.peerDeviceId == localDeviceId ||
             !request.peerDeviceId.matches(Regex("[a-zA-Z0-9._-]{8,80}")) ||
             !request.peerKeyId.matches(Regex("[a-f0-9]{64}")) ||
             request.domains.isEmpty() || request.domains.size > OrionSyncDomain.entries.size) return false
         if (!runCatching { trustStore.isTrusted(request.peerDeviceId, request.peerKeyId) }.getOrDefault(false)) return false
-        return request.domains.all(consent::permits)
+        return request.domains.all { consent.permits(it, nowEpochSeconds) }
     }
 }
 
