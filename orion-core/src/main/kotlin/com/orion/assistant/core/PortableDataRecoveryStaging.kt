@@ -42,7 +42,7 @@ class PortableDataRecoveryStaging(
     private val stagingRoot: Path,
     private val maxTotalBytes: Long = PortableDataPathPolicy.MAX_BUNDLE_BYTES
 ) {
-    init { require(maxTotalBytes in 1..PortableDataPathPolicy.MAX_BUNDLE_BYTES) }
+    init { require(maxTotalBytes in 0..PortableDataPathPolicy.MAX_BUNDLE_BYTES) }
 
     fun stage(
         candidate: PortableDataRecoveryCandidate,
