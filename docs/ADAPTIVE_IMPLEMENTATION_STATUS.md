@@ -7,18 +7,20 @@ Dernière mise à jour : 2026-11-29.
 ### Noyau Kotlin/JVM partagé
 - Module `orion-core`, consommé par l'application Android et le module desktop JVM.
 - Contrat commun `RuntimeCapabilityProfile`, avec valeurs inconnues explicitement représentées.
-- Politique commune de recommandation ECO / BALANCED / PERFORMANCE / MAXIMUM et garde-fous de chargement mémoire.
-- `AdaptiveModelBroker` : évalue les candidats selon la plateforme et le budget réel mesuré.
+- Politique commune ECO / BALANCED / PERFORMANCE / MAXIMUM et garde-fous de chargement mémoire.
+- `AdaptiveModelBroker` : évalue les candidats selon la plateforme et le budget mesuré.
+- `ModelCatalog` : métadonnées normalisées, spécialités, backend, plateforme, architecture, licence, provenance, état d'installation et niveau d'intégrité.
+- La sélection du catalogue exclut les modèles absents ou non validés, filtre la tâche et le contexte, puis passe par le broker mémoire/thermique.
 - `NodeFederationPlanner` : préfère le nœud local; ne propose un nœud distant que s'il est joignable et déjà appairé, et marque le plan `REMOTE_PENDING_APPROVAL`. Il ne fait aucune découverte, connexion ou transmission réseau.
 
 ### Android
-- Profil local en lecture seule : modèle, version Android/API, SoC lorsque disponible, ABI, processeurs logiques, RAM totale/disponible, pression mémoire, stockage total/libre du volume applicatif, état de charge et niveau de batterie, charge, mode économie d'énergie, état thermique, réseau et renderer GPU via contexte EGL temporaire lorsque disponible.
+- Profil local en lecture seule : modèle, version Android/API, SoC lorsque disponible, ABI, processeurs logiques, RAM totale/disponible, pression mémoire, stockage total/libre du volume applicatif, état de charge et niveau de batterie, mode économie d'énergie, état thermique, réseau et renderer GPU via contexte EGL temporaire lorsque disponible.
 - GPU/VRAM et NPU restent inconnus lorsqu'ils ne sont pas exposés de façon fiable.
 - Le HUD actualise le profil périodiquement et affiche le mode conseillé.
 - Le chargement du GGUF actif passe par `AdaptiveModelBroker` avant llama.cpp; le contexte est réduit en mode ECO.
 - Un modèle déjà chargé et inchangé n'est pas bloqué par la baisse normale de RAM disponible après son chargement.
 - Le runtime llama.cpp actuel reste CPU-only : détecter un renderer GPU ne signifie pas que l'inférence l'utilise.
-- Limite actuelle : le Broker reçoit seulement le modèle GGUF actif. Le catalogue multi-modèles et le basculement automatique entre plusieurs fichiers restent à implémenter.
+- Le catalogue v1 est un contrat partagé et testé par des tests ajoutés; il n'est pas encore branché au stockage GGUF Android ni à l'écran de gestion des modèles. Le runtime Android continue d'utiliser le fichier actif unique.
 
 ### Windows / Linux — JVM
 - Module `desktop-runtime-jvm`, construit sur le même `orion-core`.
@@ -33,34 +35,34 @@ Dernière mise à jour : 2026-11-29.
 - Aucun transfert réseau, appairage, service de fond ou accès aux documents personnels n'est réalisé par ce package.
 
 ## Tests ajoutés, exécution non confirmée
-
-- JUnit partagé : 14 tests pour la politique, le broker de modèles et le planificateur de nœuds.
+- JUnit partagé : 14 tests précédents, plus 7 tests pour le catalogue de modèles.
 - JUnit desktop JVM : 1 test de profilage.
 - Python unittest : 11 tests pour collecte, modes, budget mémoire et règles de planification.
 - **Statut d'exécution : NOT RUN dans cette session.** Aucun résultat de compilation Android/NDK, de test Gradle/JUnit ou de test Python n'est revendiqué.
 
 ## Non implémenté / portes restantes
-
 - Compilation Gradle/NDK et essais sur Infinix X6725.
 - Exécution des tests JUnit et Python dans les environnements correspondants.
+- Branchement du catalogue au stockage GGUF Android, calcul/validation SHA-256 à l'import et gestion de plusieurs modèles locaux.
+- Catalogue prérempli : aucune entrée de modèle n'est ajoutée sans fichier ou source inspecté, licence, taille, quantification, compatibilité et tests vérifiés.
+- Routage des demandes par spécialité et politique de chargement/déchargement automatique avec mesure de RAM réelle.
 - Installateur, interface et service Windows natifs.
 - Service Linux natif et intégration du package Python au serveur ORION Termux actuellement utilisé.
 - Détection GPU/NPU et accélération d'inférence spécifiques aux appareils; backend llama.cpp GPU.
-- Catalogue de modèles complet avec mesures réelles de RAM, contexte, latence, compatibilité, licence et provenance.
 - Appairage réel des nœuds, authentification mutuelle, transport chiffré, révocation, synchronisation et transfert de tâches.
 - Mesure continue de température/énergie et calibration des seuils sur plusieurs appareils.
 
 ## Limites connues
-
 - La RAM disponible et l'état thermique sont des instantanés qui peuvent changer immédiatement.
 - L'estimation mémoire est un garde-fou initial, pas une garantie de chargement réussi.
 - La présence d'un GPU ne prouve pas la compatibilité avec un backend d'inférence.
 - Les données matérielles non exposées par une API stable restent inconnues.
+- Le catalogue ne télécharge, n'installe, ne supprime et ne charge aucun modèle.
 - La fédération est uniquement planifiée : aucune donnée ne doit être envoyée à un autre appareil tant que l'appairage, le chiffrement, les permissions et l'approbation utilisateur ne sont pas implémentés.
 
 ## Statut honnête
-
 - Noyau adaptatif Kotlin/JVM : **IMPLEMENTED — NOT BUILT**
+- Catalogue de modèles v1 (contrat et sélection) : **IMPLEMENTED — TESTS ADDED / NOT RUN**
 - Profil Android + garde-fou GGUF : **IMPLEMENTED — NOT BUILT**
 - Profil desktop JVM Windows/Linux : **IMPLEMENTED — NOT BUILT**
 - Package Python Windows/Linux/Termux : **IMPLEMENTED — NOT EXECUTED**
