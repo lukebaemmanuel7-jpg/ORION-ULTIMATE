@@ -1,0 +1,95 @@
+package com.orion.assistant.core
+
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+class PortableDataSnapshotStoreTest {
+    private fun withRoot(block: (Path) -> Unit) {
+        val root = Files.createTempDirectory("orion-snapshot-test")
+        try { block(root) } finally {
+            Files.walk(root).sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) }
+        }
+    }
+
+    private fun writeData(root: Path, name: String, text: String) {
+        val directory = root.resolve("data/memory")
+        Files.createDirectories(directory)
+        Files.writeString(directory.resolve(name), text)
+    }
+
+    @Test fun createsImmutableSnapshotAndVerifiesAllObjects() = withRoot { root ->
+        writeData(root, "profile.json", """{"name":"ORION"}""")
+        writeData(root, "preferences.json", """{"language":"fr"}""")
+        val store = PortableDataSnapshotStore(root)
+        val result = store.createSnapshot(1_800_000_000_000L)
+        assertEquals(PortableDataSnapshotStatus.CREATED, result.status)
+        val manifest = assertNotNull(result.manifest)
+        assertEquals(1L, manifest.generation)
+        assertEquals(2, manifest.files.size)
+        assertTrue(store.verifySnapshot(manifest.snapshotId))
+        assertEquals(listOf(manifest.snapshotId), store.listSnapshots()?.map { it.snapshotId })
+    }
+
+    @Test fun secondSnapshotReusesUnchangedContentAndLinksParent() = withRoot { root ->
+        writeData(root, "a.json", "same")
+        writeData(root, "b.json", "old")
+        val store = PortableDataSnapshotStore(root)
+        val first = assertNotNull(store.createSnapshot(1_800_000_000_000L).manifest)
+        writeData(root, "b.json", "new")
+        val secondResult = store.createSnapshot(1_800_000_001_000L)
+        val second = assertNotNull(secondResult.manifest)
+        assertEquals(first.snapshotId, second.parentSnapshotId)
+        assertEquals(2L, second.generation)
+        assertEquals(1, secondResult.objectCountReused)
+        assertEquals(1, secondResult.objectCountCreated)
+        assertTrue(store.verifySnapshot(first.snapshotId))
+        assertTrue(store.verifySnapshot(second.snapshotId))
+    }
+
+    @Test fun corruptedContentAddressedObjectFailsVerificationClosed() = withRoot { root ->
+        writeData(root, "profile.json", "trusted")
+        val store = PortableDataSnapshotStore(root)
+        val manifest = assertNotNull(store.createSnapshot(1_800_000_000_000L).manifest)
+        val hash = manifest.files.getValue("data/memory/profile.json").sha256
+        Files.writeString(root.resolve(".orion-snapshots/objects/$hash.blob"), "tampered")
+        assertFalse(store.verifySnapshot(manifest.snapshotId))
+    }
+
+    @Test fun refusesSymbolicLinksInPortableDataTree() = withRoot { root ->
+        writeData(root, "profile.json", "safe")
+        val external = Files.createTempFile("orion-outside", ".txt")
+        try {
+            Files.createSymbolicLink(root.resolve("data/memory/linked.txt"), external)
+            val result = PortableDataSnapshotStore(root).createSnapshot(1_800_000_000_000L)
+            assertEquals(PortableDataSnapshotStatus.INVALID_DATA_TREE, result.status)
+            assertTrue(result.manifest == null)
+        } finally {
+            Files.deleteIfExists(external)
+        }
+    }
+
+    @Test fun refusesToExtendHistoryWhenManifestIsMalformed() = withRoot { root ->
+        writeData(root, "profile.json", "safe")
+        val store = PortableDataSnapshotStore(root)
+        val first = assertNotNull(store.createSnapshot(1_800_000_000_000L).manifest)
+        Files.writeString(
+            root.resolve(".orion-snapshots/manifests/${first.snapshotId}.manifest"),
+            "corrupt"
+        )
+        val next = store.createSnapshot(1_800_000_001_000L)
+        assertEquals(PortableDataSnapshotStatus.SNAPSHOT_HISTORY_INVALID, next.status)
+        assertFalse(store.verifySnapshot(first.snapshotId))
+    }
+
+    @Test fun emptyDataDirectoryCanBeSnapshotted() = withRoot { root ->
+        Files.createDirectories(root.resolve("data"))
+        val result = PortableDataSnapshotStore(root).createSnapshot(1_800_000_000_000L)
+        assertEquals(PortableDataSnapshotStatus.CREATED, result.status)
+        assertEquals(0, assertNotNull(result.manifest).files.size)
+    }
+}
