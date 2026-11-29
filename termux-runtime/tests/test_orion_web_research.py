@@ -17,7 +17,7 @@ class WebResearchTests(unittest.TestCase):
         self.assertIsNone(plan_query("x" * 500))
         self.assertEqual(
             "La 5G en Afrique",
-            plan_query("Cherche sur internet\\nPrécision utilisateur : La 5G en Afrique"),
+            plan_query("Cherche sur internet\nPrécision utilisateur : La 5G en Afrique"),
         )
 
     def test_url_policy_rejects_unsafe_targets(self):
@@ -131,7 +131,7 @@ class WebResearchTests(unittest.TestCase):
 
     def test_url_policy_rejects_oversized_and_control_character_urls(self):
         self.assertIsNone(canonicalize_url("https://example.org/" + "a" * 5000))
-        self.assertIsNone(canonicalize_url("https://example.org/path\\nInjected: true"))
+        self.assertIsNone(canonicalize_url("https://example.org/path\nInjected: true"))
 
 if __name__ == "__main__":
     unittest.main()
