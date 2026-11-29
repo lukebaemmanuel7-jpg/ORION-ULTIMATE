@@ -265,3 +265,54 @@ def build_prompt(persona: str, analysis: Analysis, context: str = "", memory: st
         + "\n<<<END_USER_DATA>>>\n\nRÉPONSE ORION :"
     )
     return prompt[:max_chars]
+
+
+@dataclass(frozen=True)
+class TurnPreparation:
+    analysis: Analysis | None
+    decision: Decision
+    response: str | None = None
+    resolved_request: str | None = None
+
+
+class OfflineConversationOrchestrator:
+    """Session-level gate before a Termux LLM adapter; never executes actions."""
+
+    def __init__(self, session: ConversationSession | None = None):
+        self.session = session or ConversationSession()
+
+    def prepare(self, text: str) -> TurnPreparation:
+        clean = str(text).strip()[:1600]
+        if not clean:
+            return TurnPreparation(None, Decision.ASK_USER, "Je n'ai pas reçu de demande.")
+
+        if normalize(clean) in {"annule", "annuler", "cancel", "stop"} and self.session.cancel():
+            return TurnPreparation(None, Decision.PROCEED, "D'accord, demande en attente annulée.")
+
+        previous = self.session.previous_user_text()
+        pending = self.session.pending_request is not None
+        resolved = self.session.answer_clarification(clean) if pending else clean
+        resolved = resolved or clean
+        analysis = analyze(resolved, previous_user_text=previous)
+        if not pending:
+            self.session.add("user", clean)
+
+        action = decision(analysis)
+        if action == Decision.ASK_USER:
+            question = analysis.clarification_question or "Peux-tu préciser ta demande ?"
+            self.session.begin_clarification(resolved, question)
+            self.session.add("assistant", question)
+            return TurnPreparation(analysis, action, question, resolved)
+
+        if action in {Decision.REQUIRE_CONFIRMATION, Decision.REFUSE_AUTOMATION}:
+            message = "Je comprends la demande, mais aucun exécuteur autorisé n'est disponible ici. Aucune action externe ou destructive n'a été réalisée."
+            self.session.add("assistant", message)
+            return TurnPreparation(analysis, action, message, resolved)
+
+        return TurnPreparation(analysis, action, None, resolved)
+
+    def complete(self, response: str) -> None:
+        self.session.add("assistant", response)
+
+    def context(self, max_chars: int = 2000) -> str:
+        return self.session.context(max_chars)
