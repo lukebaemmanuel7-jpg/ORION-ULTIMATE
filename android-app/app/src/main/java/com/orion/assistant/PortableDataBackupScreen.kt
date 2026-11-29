@@ -118,6 +118,8 @@ fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, back
     fun refresh() { saved = scheduler.currentSchedule(); runState = scheduler.currentState() }
     var snapshotRows by remember { mutableStateOf<List<String>>(emptyList()) }
     var retentionSummary by remember { mutableStateOf("Aperçu de rétention indisponible.") }
+    var gcPreview by remember { mutableStateOf<PortableDataSnapshotGcPreview?>(null) }
+    var gcPreviewNow by remember { mutableLongStateOf(0L) }
     var dataDirectoryExists by remember {
         mutableStateOf(java.nio.file.Files.isDirectory(context.filesDir.toPath().resolve("data")))
     }
@@ -333,6 +335,58 @@ fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, back
                 Text("Snapshot : ${runState.lastSnapshotId ?: "AUCUN"}", color = muted, fontSize = 10.sp)
                 Text("Aperçu de rétention (sans suppression)", color = accent, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                 Text(retentionSummary, color = muted, fontSize = 10.sp)
+                Text("Nettoyage sécurisé des objets orphelins", color = accent, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                Text("Le nettoyage ne supprime jamais les manifestes de snapshots. Il exige une chaîne signée, une ancre anti-retour arrière et une confirmation explicite.",
+                    color = muted, fontSize = 10.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(enabled = !busy, onClick = {
+                        busy = true
+                        scope.launch {
+                            val now = System.currentTimeMillis()
+                            val preview = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val root = context.filesDir.toPath()
+                                    val keys = AndroidPortableDataKeyManager(context)
+                                    val trust = keys.createSnapshotSignatureStore(root)
+                                    PortableDataSnapshotGcService(root, trust).preview(
+                                        nowEpochMillis = now,
+                                        maxSnapshots = saved?.retentionMaxSnapshots ?: 20,
+                                        maxRetainedSnapshotBytes = saved?.retentionMaxBytes ?: PortableDataPathPolicy.MAX_BUNDLE_BYTES,
+                                        keepLatest = saved?.retentionKeepLatest ?: 5
+                                    )
+                                }
+                            }
+                            preview.onSuccess {
+                                gcPreview = it
+                                gcPreviewNow = now
+                                message = "${it.status} • ${it.eligibleObjectIds.size} objet(s) candidat(s) • ${AdaptiveResourcePolicy.formatBytes(it.eligibleBytes)}"
+                            }.onFailure { message = "Aperçu GC refusé : ${it.message ?: it.javaClass.simpleName}" }
+                            busy = false
+                        }
+                    }) { Text("Prévisualiser le nettoyage", color = accent) }
+                    TextButton(enabled = !busy, onClick = {
+                        busy = true
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val root = context.filesDir.toPath()
+                                    val trust = AndroidPortableDataKeyManager(context).createSnapshotSignatureStore(root)
+                                    PortableDataSnapshotGcService(root, trust).recoverPendingTransactions()
+                                }
+                            }
+                            message = result.fold({ it.status.name + " • " + it.detail }, { "Récupération bloquée : ${it.message}" })
+                            busy = false
+                        }
+                    }) { Text("Récupérer", color = accent) }
+                }
+                gcPreview?.let { preview ->
+                    Text(preview.detail, color = muted, fontSize = 10.sp)
+                    if (preview.status == PortableDataSnapshotGcStatus.READY) {
+                        Button(enabled = !busy, onClick = { gcPreview = preview }) {
+                            Text("Confirmer le nettoyage…")
+                        }
+                    }
+                }
                 Text("Historique récent", color = accent, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                 if (snapshotRows.isEmpty()) Text("Aucun snapshot local détecté.", color = muted, fontSize = 10.sp)
                 else snapshotRows.forEach { row -> Text(row, color = muted, fontSize = 10.sp) }
@@ -361,6 +415,38 @@ fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, back
         }
         if (message.isNotBlank()) Text(message, color = if (message.contains("refusée") || message.contains("impossible")) Color(0xFFFFB36B) else accent, fontSize = 12.sp)
         Spacer(Modifier.height(20.dp))
+    }
+    val readyPreview = gcPreview?.takeIf {
+        it.status == PortableDataSnapshotGcStatus.READY && !it.confirmationToken.isNullOrBlank()
+    }
+    if (readyPreview != null) {
+        AlertDialog(
+            onDismissRequest = { gcPreview = null },
+            title = { Text("Confirmer le nettoyage ORION ?") },
+            text = { Text("Cette opération supprimera uniquement ${readyPreview.eligibleObjectIds.size} objet(s) orphelin(s), soit ${AdaptiveResourcePolicy.formatBytes(readyPreview.eligibleBytes)}. Les manifestes et snapshots conservés ne seront pas supprimés. La confirmation est liée à cet aperçu précis.") },
+            confirmButton = {
+                TextButton(enabled = !busy, onClick = {
+                    val selected = readyPreview
+                    busy = true
+                    scope.launch {
+                        val outcome = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val root = context.filesDir.toPath()
+                                val trust = AndroidPortableDataKeyManager(context).createSnapshotSignatureStore(root)
+                                PortableDataSnapshotGcService(root, trust).execute(
+                                    selected, selected.confirmationToken!!, gcPreviewNow
+                                )
+                            }
+                        }
+                        message = outcome.fold({ "${it.status} • ${it.detail}" }, { "Nettoyage refusé : ${it.message}" })
+                        gcPreview = null
+                        refresh()
+                        busy = false
+                    }
+                }) { Text("Supprimer les objets validés") }
+            },
+            dismissButton = { TextButton(onClick = { gcPreview = null }) { Text("Annuler") } }
+        )
     }
 }
 
