@@ -167,6 +167,8 @@ class AndroidPortableDataKeyManager(context: Context) {
         val publicKey = runCatching {
             KeyFactory.getInstance("Ed25519").generatePublic(X509EncodedKeySpec(encodedPublicKey))
         }.getOrNull() ?: return false
+        val canonicalEncoding = publicKey.encoded ?: return false
+        if (!canonicalEncoding.contentEquals(encodedPublicKey)) return false
         val actualId = PortableDataBundleSignature.keyId(publicKey)
         if (actualId != expectedKeyId) return false
         return synchronized(LOCK) {
@@ -229,7 +231,8 @@ class AndroidPortableDataKeyManager(context: Context) {
             val key = runCatching {
                 KeyFactory.getInstance("Ed25519").generatePublic(X509EncodedKeySpec(keyBytes))
             }.getOrNull() ?: return null
-            if (PortableDataBundleSignature.keyId(key) != fields[0]) return null
+            if (!key.encoded.contentEquals(keyBytes) ||
+                PortableDataBundleSignature.keyId(key) != fields[0]) return null
             result[fields[0]] = key
             previous = fields[0]
         }
