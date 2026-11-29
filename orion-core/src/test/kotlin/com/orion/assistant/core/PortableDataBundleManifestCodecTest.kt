@@ -65,10 +65,10 @@ class PortableDataBundleManifestCodecTest {
         val valid = PortableDataBundleManifestCodec.encode(manifest())
         val text = valid.toString(Charsets.UTF_8)
         assertNull(PortableDataBundleManifestCodec.decode(
-            text.replace("\\n1\\n", "\\n01\\n").toByteArray()
+            text.replace("\n1\n", "\n01\n").toByteArray()
         ))
         assertNull(PortableDataBundleManifestCodec.decode(
-            text.replace("\\t12\\t", "\\t012\\t").toByteArray()
+            text.replace("\t12\t", "\t012\t").toByteArray()
         ))
     }
 
