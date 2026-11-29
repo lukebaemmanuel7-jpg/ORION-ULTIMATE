@@ -164,3 +164,38 @@ Huit tests supplémentaires sont présents : cinq tests du staging unitaire (rea
 - Pas de publication, de remplacement, de restauration live, d'adaptateur SAF Android, ni d'intégration à un journal de réparation dédiée.
 - Le nettoyage explicite repose sur `close()`; l'application devra garantir sa fermeture via `use` / `try-finally`. Un arrêt brutal peut laisser un dossier temporaire qui devra être recensé par un futur nettoyeur de sessions.
 - Kotlin/JUnit/Gradle, Android/NDK, tests de processus après crash et Infinix : **NOT RUN / NOT TESTED**.
+
+## Gestion du cycle de vie des sessions de récupération — 29/11/2026
+
+`PortableDataRecoverySessionManager` gère la période entre la préparation vérifiée
+d'un lot et son éventuelle remise à un composant appelant :
+
+- États explicites : `READY`, `CLAIMED`, `CLOSED`, `EXPIRED`.
+- Durée de vie bornée (15 minutes par défaut, maximum 24 heures) et capacité
+  configurable (4 sessions READY par défaut, maximum 64).
+- `register` conserve la propriété du lot dans le gestionnaire; `claim` transfère
+  cette propriété une seule fois. Le composant qui reçoit le lot doit ensuite le
+  fermer explicitement.
+- `closeSession`, expiration et fermeture du gestionnaire nettoient les lots
+  encore détenus. Les sessions déjà réclamées ne sont jamais fermées par le
+  gestionnaire, car leur propriété a été transférée.
+- `inspect` et `list` exposent uniquement des instantanés immuables et triés,
+  sans fournir de chemin de publication ni de capacité de mutation de `data/`.
+- Le temps injecté doit être monotone; les horloges civiles sujettes aux
+  corrections NTP ou aux changements manuels ne doivent pas servir au TTL.
+
+Cinq tests ciblés ont été ajoutés : transfert de propriété à usage unique,
+expiration, fermeture idempotente, capacité et arrêt du gestionnaire.
+Ils sont **AJOUTÉS / NOT RUN**.
+
+### Limites et garde-fous
+- Ce gestionnaire ne publie, ne restaure et ne supprime aucun fichier dans
+  `data/`; il ne fait qu'administrer la durée de vie des lots déjà préparés.
+- Les sessions ne sont pas persistées entre redémarrages. Après arrêt brutal,
+  un futur nettoyeur devra inventorier les répertoires de staging orphelins avec
+  des règles d'âge, d'identité et de confinement strictes.
+- La remise d'un lot (`claim`) ne vaut pas autorisation de restauration. Un
+  futur exécuteur devra encore revérifier les empreintes, acquérir le verrou
+  racine et publier par le protocole journalisé existant.
+- Les tests JUnit/Gradle, compilation Kotlin complète, Android/NDK, SAF et
+  validation sur Infinix restent **NOT RUN / NOT TESTED**.
