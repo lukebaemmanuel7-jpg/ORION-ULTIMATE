@@ -31,10 +31,19 @@ enum class PortableDataSnapshotGcStatus {
 }
 
 /** A verifier must use a public key already trusted independently by the device/user. */
+interface PortableDataSnapshotHistoryTrustAnchor {
+    /** Stable SHA-256 identity of a trust anchor stored independently of the snapshot directory. */
+    val anchorId: String
+    /** Must reject a history rolled back to an older valid signed prefix. */
+    fun verifySnapshotHistory(snapshotIdsInGenerationOrder: List<String>, highestGeneration: Long): Boolean
+}
+
 interface PortableDataSnapshotManifestTrustVerifier {
     val trustDomainId: String
     /** Called while the GC service holds the shared root lock; implementation must be read-only and non-locking. */
     fun verify(snapshotId: String, canonicalManifestBytes: ByteArray): Boolean
+    /** Verifies completeness/high-water generation using independently protected state. */
+    fun verifyHistory(snapshotIdsInGenerationOrder: List<String>, highestGeneration: Long): Boolean
 }
 
 data class PortableDataSnapshotGcPreview(
@@ -502,7 +511,7 @@ class PortableDataSnapshotGcService(
             return ScanResult.failure(PortableDataSnapshotGcStatus.TRUST_REQUIRED,
                 "Configured manifest trust-domain fingerprint is invalid.")
         }
-        var manifestsTrusted = manifestPaths.isEmpty() || manifestTrustVerifier != null
+        var manifestsTrusted = false
         var totalManifestBytes = 0L
         var totalManifestEntries = 0
         for (path in manifestPaths) {
@@ -540,6 +549,14 @@ class PortableDataSnapshotGcService(
                 ordered[index].parentSnapshotId != if (index == 0) null else ordered[index - 1].snapshotId
             }) return ScanResult.failure(PortableDataSnapshotGcStatus.INVALID_HISTORY,
             "Snapshot parent history is inconsistent.")
+        val highestGeneration = ordered.maxOfOrNull { it.generation } ?: 0L
+        manifestsTrusted = manifestTrustVerifier?.verifyHistory(
+            ordered.map { it.snapshotId }, highestGeneration
+        ) == true
+        if (!manifestsTrusted) return ScanResult.failure(
+            PortableDataSnapshotGcStatus.TRUST_REQUIRED,
+            "Complete snapshot history is not anchored by independently protected monotonic state."
+        )
 
         val references = linkedMapOf<String, Long>()
         for (manifest in manifests) for (expected in manifest.files.values) {
