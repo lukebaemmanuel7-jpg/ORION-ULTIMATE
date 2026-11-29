@@ -108,8 +108,12 @@ Il ne démarre pas le microphone, n'utilise pas le shell et n'exécute aucun scr
 
 - `orion-core/.../OrionSkillAutomation.kt` : registre, types de compétence, coordinateur, confirmations, catalogue intégré et politique des routines.
 - `orion-core/.../OrionSkillAutomationTest.kt` : tests ciblés de correspondance, ambiguïté, permissions, confirmations et planification.
-- `termux-runtime/orion_skills.py` : équivalent Termux.
-- `termux-runtime/tests/test_orion_skills.py` : tests Python.
+- `android-app/.../AndroidOrionSkillRuntime.kt` : adaptateurs Android et point d'entrée de compétences.
+- `android-app/.../OrionAutomationStore.kt`, `OrionAutomationScheduler.kt`, `OrionAutomationWorker.kt` : persistance, WorkManager et exécution périodique Android.
+- `android-app/.../OrionCore.kt` et `MainActivity.kt` : intégration chat/diagnostic et interface des routines.
+- `termux-runtime/orion_skills.py` : registre et gate Termux.
+- `termux-runtime/orion_automation.py` : dépôt SQLite et exécuteur des routines dues.
+- `termux-runtime/tests/test_orion_skills.py`, `test_orion_automation.py` : tests Python.
 - `docs/ORION_SKILLS_AUTOMATION.md` : architecture, limites et contrats.
 
 ## 10. Raccordements réalisés dans cette extension
