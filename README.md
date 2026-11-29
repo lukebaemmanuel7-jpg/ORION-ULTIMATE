@@ -32,7 +32,7 @@ Le pilotage d'applications utilise le service Accessibilité Android activé man
 - La recherche Web HTTPS est désormais accessible depuis le tableau de bord principal Compose, et non uniquement depuis l'ancienne activité de compatibilité.
 - La requête n'est envoyée qu'après action explicite sur « RECHERCHER »; les résultats sont affichés dans ORION et seuls les liens HTTPS validés peuvent être ouverts.
 - Version source portée à `0.8.2-dev` (`versionCode=15`).
-- Les tests Python de référence et de cohérence source passent : 44 tests et 4 sous-tests.
+- Historique de la branche de référence : 44 tests Python et 4 sous-tests avaient été rapportés comme réussis à cette étape antérieure. Ce résultat ne valide pas les nouveaux modules ajoutés ensuite; consulter les rapports CI du commit courant.
 - La compilation Android/NDK et le test sur Infinix restent des portes de validation obligatoires.
 
 
@@ -46,4 +46,4 @@ Le pilotage d'applications utilise le service Accessibilité Android activé man
 
 ## Point 14 — intégration et validation de livraison
 
-Le registre de clôture, la matrice des points 1 à 13, les commandes de validation, les portes Android/Termux/fédération et les critères de fusion sont définis dans [docs/POINT_14_INTEGRATION_AND_RELEASE_VALIDATION.md](docs/POINT_14_INTEGRATION_AND_RELEASE_VALIDATION.md). Ce document distingue strictement les sources présentes des tests réellement exécutés. À ce stade, les builds complets, les tests et la validation sur Infinix restent en attente; la PR demeure en brouillon.
+Le registre de clôture, la matrice des points 1 à 13, les commandes de validation, les portes Android/Termux/fédération et les critères de fusion sont définis dans [docs/POINT_14_INTEGRATION_AND_RELEASE_VALIDATION.md](docs/POINT_14_INTEGRATION_AND_RELEASE_VALIDATION.md). Le complément d’outillage (audit structurel en lecture seule et workflow Android sans APK) est documenté dans [docs/POINT_14_CI_AND_STATIC_AUDIT.md](docs/POINT_14_CI_AND_STATIC_AUDIT.md). Ce document distingue strictement les sources présentes des tests réellement exécutés. À ce stade, les builds complets, les tests et la validation sur Infinix restent en attente; la PR demeure en brouillon.
