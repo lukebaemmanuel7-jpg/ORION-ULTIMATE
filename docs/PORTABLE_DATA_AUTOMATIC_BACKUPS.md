@@ -1,52 +1,80 @@
-# ORION — planification des sauvegardes automatiques (point 3)
+# ORION — planificateur automatique de sauvegardes (point 3)
 
-## État de cette livraison
+## État réel de l'implémentation
 
-Le CORE Kotlin/JVM possède maintenant une politique déterministe et l'application Android possède un premier adaptateur WorkManager. La programmation reste désactivée par défaut : aucun snapshot automatique ne démarre tant que l'application n'a pas explicitement appelé configure() avec une configuration validée.
+Le point 3 dispose maintenant d'un planificateur CORE, d'un premier worker Android WorkManager et d'un centre de contrôle Compose intégré à la navigation ORION. Cette livraison reste une première version fonctionnelle du pipeline local; elle n'est pas encore certifiée par compilation, tests Android ou essai sur appareil.
 
-Le worker capture actuellement un snapshot local via PortableDataSnapshotStore. Cette première intégration n'est pas encore le pipeline final de sauvegarde universelle.
+La sauvegarde automatique est **désactivée par défaut**. L'utilisateur doit enregistrer explicitement un planning activé. Le bouton de sauvegarde immédiate ne l'active pas et ne crée pas de récurrence à lui seul.
 
-## Fonctions développées
+## Planificateur CORE
 
-- Fréquences CORE : intervalle (15 minutes à un an), quotidienne ou hebdomadaire.
-- Calendrier quotidien/hebdomadaire : heure locale et zone IANA explicites; les changements d'heure suivent les règles java.time.
-- Contraintes configurables : Wi-Fi, chargeur, niveau minimal de batterie, faible mémoire et seuil thermique.
-- Une capacité inconnue bloque l'exécution lorsqu'elle est nécessaire à une décision sûre.
-- Tentatives échouées : backoff exponentiel borné à 24 heures.
-- État de run conservé dans SharedPreferences avec commit synchrone.
-- WorkManager : travail unique, différé, persistant à travers les redémarrages gérés par WorkManager, sans service permanent.
-- Le worker revalide la politique et les contraintes juste avant la capture.
-- La capture s'exécute hors du thread UI et réutilise les contrôles d'intégrité de PortableDataSnapshotStore.
-- La programmation est désactivée par défaut et peut être désactivée explicitement.
-- Une planification en chaîne utilise APPEND_OR_REPLACE pour éviter qu'un worker ne s'annule lui-même lorsqu'il programme l'exécution suivante.
-- Le moteur GGUF n'est jamais chargé pour sauvegarder les données.
+- Fréquences : intervalle de 15 minutes à un an, quotidienne ou hebdomadaire.
+- Heure locale et fuseau IANA explicites; les règles java.time gèrent les transitions d'heure.
+- Validation des timestamps, limites, heure, fuseau, jour ISO, seuils et compteurs.
+- Contraintes : Wi-Fi, charge, batterie minimale, pression mémoire et gravité thermique.
+- Les capacités inconnues bloquent lorsqu'elles sont nécessaires à une décision sûre.
+- Backoff exponentiel après échec, plafonné à 24 heures.
+- La politique est pure : elle ne lit ni ne modifie data/.
 
-## Limites connues — non présentées comme terminées
+Un défaut découvert durant l'intégration a été corrigé : l'heure de réussite est naturellement postérieure à l'heure de début d'une tentative. Le CORE accepte désormais cet ordre normal, tout en refusant les timestamps futurs.
 
-- Aucun écran de configuration utilisateur n'est encore raccordé à configure()/disable().
-- Le worker capture un snapshot complet; le planificateur incrémental existant n'est pas encore relié au pipeline de copie.
-- Le manifeste n'est pas encore signé par un fournisseur de clés Android protégé.
-- Le GC et la rétention ne sont pas déclenchés par ce worker; aucune suppression automatique n'est effectuée.
-- Le snapshot n'est pas encore exporté vers un emplacement externe/SAF ni synchronisé vers un autre appareil.
-- La persistance du planning repose actuellement sur SharedPreferences; migration vers le stockage portable chiffré et versionné à définir.
-- Les garanties exactly-once après une extinction brutale entre la publication du snapshot et l'écriture de l'état ne sont pas encore démontrées. Le worker doit être testé en reprise après crash.
-- La planification Android exacte pour les heures quotidiennes/hebdomadaires dépend de réveils WorkManager différés; Android peut retarder une tâche selon Doze, économie d'énergie et restrictions constructeur.
+## Adaptateur Android
 
-## Pipeline final attendu
+- WorkManager avec travail unique différé, sans service permanent.
+- Chaîne unique pour les tâches automatiques et manuelles afin d'éviter deux captures concurrentes pilotées par ce scheduler.
+- Réseau WorkManager UNMETERED lorsque Wi-Fi uniquement est demandé; le CORE vérifie encore le transport réel.
+- Contraintes système de charge et de batterie faible, puis vérification exacte dans le CORE.
+- Les états inconnus de batterie, RAM ou température provoquent un refus prudent lorsque le seuil correspondant s'applique.
+- Configuration et état de run persistés dans SharedPreferences avec commit synchrone.
+- Un état persistant mal formé est marqué invalide et bloque la récurrence au lieu d'être silencieusement remplacé par un état vide.
+- Le worker vérifie que data/ existe et n'est pas un lien symbolique.
+- Scan préalable borné des fichiers et du volume, refus des entrées non régulières/liens symboliques, réserve de stockage libre de 128 Mio.
+- Capture via PortableDataSnapshotStore : objets adressés par SHA-256, déduplication des contenus identiques, manifeste publié atomiquement après les objets.
+- Après interruption entre la publication d'un snapshot et l'écriture de l'état, le worker recherche un snapshot récent, vérifie ses objets et peut réconcilier l'état avant de recommencer.
+- Notifications locales de résultat via le canal Android « Sauvegardes ORION ». Elles restent soumises aux autorisations de notification de l'appareil.
+- Les captures s'exécutent sur l'exécuteur de fond WorkManager; aucun modèle GGUF n'est chargé.
 
-1. Traduire la configuration validée en contraintes WorkManager.
-2. Recalculer les contraintes et appeler PortableDataBackupSchedulePlanner.decide juste avant l'exécution.
-3. Construire un index courant audité, puis utiliser PortableDataIncrementalBackupPlanner.
-4. Préparer et publier un snapshot immuable avec PortableDataSnapshotStore.
-5. Signer le manifeste via le fournisseur de clés protégé; sans confiance cryptographique valide, conserver le snapshot et signaler le blocage, sans lancer de GC.
-6. Enregistrer l'état du run de façon atomique et idempotente.
-7. Appliquer une rétention qui respecte les pins, uniquement après validation et confirmation des politiques de confiance.
-8. Ajouter export, SAF, notification de résultat et interface de configuration.
+## Centre de contrôle ORION
 
-## Contraintes appareil
+Nouvelle page « SAUVEGARDES » :
+- activation/désactivation du planning;
+- choix intervalle, quotidien ou hebdomadaire;
+- heure locale, fuseau et jour ISO;
+- contraintes Wi-Fi, charge, batterie, mémoire et température;
+- déclenchement manuel immédiat;
+- état de la dernière tentative, réussite, erreurs et identifiant du snapshot;
+- historique récent des manifestes;
+- vérification explicite de l'intégrité des cinq derniers snapshots.
 
-Sur un téléphone Android à ressources limitées, le worker doit utiliser des buffers bornés, vérifier l'espace libre avant capture, interrompre proprement en cas de pression mémoire ou thermique et ne jamais charger de modèle GGUF. Une seule capture doit être active par racine data/.
+L'historique affiché automatiquement ne re-hashe pas les objets toutes les dix secondes : il affiche les métadonnées des manifestes. Le contrôle cryptographique complet des cinq derniers snapshots est déclenché seulement par l'action explicite de l'utilisateur.
 
-## Validation
+## Limites importantes restantes
 
-Les tests JUnit du planificateur couvrent fréquence, succès, désactivation, contraintes réseau/batterie/charge/thermique/mémoire, backoff, champs invalides et calendrier local. Ils ne sont pas déclarés PASS tant qu'un runner Kotlin/JVM n'a pas effectivement exécuté la suite. Les tests Android WorkManager et les tests sur Infinix restent NOT RUN / NOT TESTED.
+1. Le snapshot store Android utilisé ici travaille actuellement à partir de `context.filesDir/data/`, donc dans le stockage privé de l'application. Le dossier `data/` doit déjà exister; le worker ne fabrique pas un dossier vide pour simuler une sauvegarde. Le choix d'un emplacement portable/externe et SAF appartient au pipeline du point 4.
+2. Les manifestes de snapshots ne sont pas encore signés par une clé Android Keystore. La confiance de signature et l'ancre anti-retour arrière dépendent du point 5.
+3. Le moteur de snapshot effectue un scan complet des fichiers à chaque capture. Les objets identiques sont réutilisés par SHA-256, mais le planificateur incrémental n'est pas encore connecté comme pipeline explicite.
+4. La politique de rétention est enregistrée dans les paramètres, mais aucun effacement automatique n'est lancé. Le GC reste soumis aux exigences du point 2 et à la confiance cryptographique du point 5.
+5. Aucun export ZIP, import de sauvegarde, synchronisation multi-appareil ou copie vers un emplacement choisi n'est encore déclenché par ce worker.
+6. Les garanties de reprise sont renforcées par la réconciliation des snapshots publiés, mais les scénarios d'arrêt brutal, de stockage saturé et de panne matérielle doivent encore être éprouvés sur Android.
+7. WorkManager n'est pas une horloge exacte : Doze, économie d'énergie et politiques du constructeur peuvent retarder l'exécution.
+8. La notification peut être masquée si l'utilisateur n'a pas autorisé les notifications ORION.
+
+## Tests et validation
+
+Les tests JUnit du planificateur couvrent les fréquences, la désactivation, la réussite, les timestamps de fin postérieurs au début, les contraintes, le backoff et les entrées invalides. Ils ne sont pas PASS tant qu'ils n'ont pas été exécutés.
+
+État de validation de cette branche :
+- Code CORE et Android écrit : PASS (présence des fichiers et commits GitHub vérifiés).
+- Compilation Kotlin/JVM et Android : NOT RUN.
+- Tests JUnit / instrumentation WorkManager : NOT RUN.
+- Exécution réelle et notifications sur Infinix X6725 : NOT TESTED.
+- CI GitHub : BLOCKED avant les étapes de job, sans logs exploitables; cause exacte non confirmée.
+
+## Prochaine étape pour finaliser le point 3
+
+- Tests WorkManager : configuration, remplacement, désactivation, redémarrage, reprise, chaîne unique et worker manuel.
+- Tests de panne/crash autour de la publication du manifeste et de la persistance d'état.
+- Pipeline incrémental explicite avec audit préalable et authentification de la baseline.
+- Connexion au fournisseur de clés protégé et à l'ancre antirollback du point 5.
+- Rétention planifiée mais strictement non destructive tant que le point 2 et le point 5 n'ont pas validé toutes les conditions de confiance.
+- Tests sur appareil réel et mesure de l'impact batterie/RAM/température.
