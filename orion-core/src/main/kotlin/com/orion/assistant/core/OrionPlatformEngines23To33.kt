@@ -179,11 +179,12 @@ object OrionWorkflowEngine {
     const val MAX_STEPS = 128
     fun plan(steps: List<OrionWorkflowStep>, allowedCapabilities: Set<String>): OrionWorkflowPlan {
         val errors = mutableListOf<String>()
-        if (steps.isEmpty() || steps.size > MAX_STEPS) errors += "Nombre d'étapes hors limites."
+        if (steps.isEmpty() || steps.size > MAX_STEPS) return OrionWorkflowPlan(false, emptyList(), listOf("Nombre d'étapes hors limites."))
         if (steps.map { it.id }.distinct().size != steps.size) errors += "Identifiants d'étape dupliqués."
         steps.forEach { s ->
             if (!s.id.matches(Regex("[a-zA-Z0-9_.-]{1,64}"))) errors += "Identifiant invalide: ${s.id}"
             if (s.capability !in allowedCapabilities) errors += "Capacité non autorisée: ${s.capability}"
+            if (s.dependsOn.size > MAX_STEPS) errors += "Trop de dépendances pour ${s.id}"
             if (s.id in s.dependsOn) errors += "Dépendance circulaire: ${s.id}"
             if (s.dependsOn.any { d -> steps.none { it.id == d } }) errors += "Dépendance inconnue pour ${s.id}"
         }
@@ -224,12 +225,12 @@ class OrionApiGateway(routes: List<OrionApiRoute>, private val maxRequestsPerMin
     init {
         require(routes.size <= 512 && maxRequestsPerMinute in 1..120)
         require(routes.map { it.method.uppercase() + " " + it.path }.distinct().size == routes.size)
-        routes.forEach { require(it.method in setOf("GET","POST","PUT","DELETE") && it.path.startsWith("/") && !it.path.contains("..") && it.maxBodyBytes in 0..(2*1024*1024)) }
+        routes.forEach { require(it.method in setOf("GET","POST","PUT","DELETE") && it.path.length in 2..256 && it.path.startsWith("/") && !it.path.contains("..") && it.maxBodyBytes in 0..(2*1024*1024)) }
         routeMap = routes.associateBy { it.method.uppercase() + " " + it.path }
     }
     @Synchronized fun authorize(method: String, path: String, bodyBytes: Int, identity: OrionIdentity?, correlationId: String): OrionApiDecision {
         val normalizedMethod = method.uppercase()
-        if (normalizedMethod !in setOf("GET","POST","PUT","DELETE") || !path.startsWith("/") || path.contains("..")) return OrionApiDecision.ROUTE_NOT_FOUND
+        if (normalizedMethod !in setOf("GET","POST","PUT","DELETE") || path.length !in 2..256 || !path.startsWith("/") || path.contains("..")) return OrionApiDecision.ROUTE_NOT_FOUND
         val route = routeMap[normalizedMethod + " " + path]
             ?: if (routeMap.keys.any { it.substringAfter(' ') == path }) OrionApiDecision.METHOD_NOT_ALLOWED else OrionApiDecision.ROUTE_NOT_FOUND
         if (route == null) return OrionApiDecision.ROUTE_NOT_FOUND
