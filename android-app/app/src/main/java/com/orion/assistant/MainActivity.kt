@@ -723,16 +723,31 @@ private fun shouldUseWebForChat(input: String): Boolean {
         .replace(Regex("[^a-z0-9 ]"), " ")
         .replace(Regex("\\s+"), " ").trim()
 
+    // Ne détourne jamais un suivi court de la session conversationnelle vers le Web.
+    if (normalized in setOf(
+        "pourquoi", "et pourquoi", "why", "continue", "et ensuite", "go on",
+        "developpe", "developpe ta reponse", "explique ta reponse",
+        "explique davantage", "plus de details", "what did you mean", "more details"
+    )) return false
+
+    // Le rappel personnel reste local et ne doit jamais partir vers un moteur de recherche.
+    if (listOf(
+        "que sais tu de moi", "qu est ce que tu sais de moi", "what do you know about me",
+        "retrouve dans ma memoire", "mes souvenirs", "ma memoire"
+    ).any { normalized.contains(it) }) return false
+
     if (listOf(
         "souviens toi", "retiens que", "memorise que", "n oublie pas",
-        "oublie ", "ma memoire", "combien de souvenirs", "quelle heure",
+        "oublie ", "combien de souvenirs", "quelle heure",
         "quelle date", "etat du systeme", "diagnostic"
     ).any { normalized.contains(it) }) return false
 
     return listOf(
         "cherche sur internet", "recherche sur internet", "cherche sur le web",
         "recherche sur le web", "search the web", "look up online", "find online",
-        "qu est ce que", "c est quoi", "c quoi", "explique",
+        "qu est ce que", "c est quoi", "c quoi", "que sais tu de",
+        "quelle info possedes tu", "quelle information possedes tu",
+        "quelle information as tu sur", "explique",
         "definition de", "definis", "qui est", "quelle est",
         "quel est", "comment fonctionne", "comment marche",
         "pourquoi", "ou se trouve", "quand a ete"
