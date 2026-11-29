@@ -156,6 +156,7 @@ class OrionSkillSettingsStore(context: Context) {
     @Synchronized fun importSigned(bundleText: String, passphrase: CharArray) {
         require(bundleText.length <= 256 * 1024 && passphrase.size in 12..256)
         val envelope = JSONObject(bundleText)
+        require(envelope.keys().asSequence().toSet() == setOf("format", "version", "kdf", "rounds", "salt", "payload", "signature"))
         require(envelope.getString("format") == "orion-skill-config" && envelope.getInt("version") == VERSION)
         require(envelope.getString("kdf") == "PBKDF2-HMAC-SHA256" && envelope.getInt("rounds") == PBKDF2_ROUNDS)
         val salt = android.util.Base64.decode(envelope.getString("salt"), android.util.Base64.DEFAULT)
@@ -186,6 +187,15 @@ class OrionSkillSettingsStore(context: Context) {
         } finally { key.fill(0) }
     }
 
+    private fun sign(passphrase: CharArray, salt: ByteArray, payload: ByteArray): ByteArray {
+        val key = derive(passphrase, salt)
+        return try {
+            Mac.getInstance("HmacSHA256").run {
+                init(SecretKeySpec(key, "HmacSHA256")); doFinal(payload)
+            }
+        } finally { key.fill(0) }
+    }
+
     private fun builtinDefinitions() = OrionBuiltinSkills.definitions()
     private fun builtinIds() = builtinDefinitions().map { it.id }.toSet()
 
@@ -200,6 +210,7 @@ class OrionSkillSettingsStore(context: Context) {
             val id = keys.next()
             val base = builtinDefinitions().firstOrNull { it.id == id } ?: error("Unknown skill")
             val item = skills.getJSONObject(id)
+            require(item.keys().asSequence().toSet() == setOf("enabled", "triggers"))
             require(item.keys().asSequence().toSet() == setOf("enabled", "triggers"))
             require(item.has("enabled") && item.get("enabled") is Boolean)
             val triggers = item.getJSONArray("triggers")
