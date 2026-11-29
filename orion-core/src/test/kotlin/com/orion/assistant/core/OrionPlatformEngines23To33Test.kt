@@ -31,7 +31,7 @@ class OrionPlatformEngines23To33Test {
         ), maxCount = 2, maxBytes = 200)
         assertTrue("pinned" in plan.keepIds)
         assertTrue("new" in plan.keepIds)
-        assertEquals(setOf("old"), plan.pruneCandidates)
+        assertEquals(setOf("old"), plan.pruneCandidates)\n        val untrusted = OrionBackupEngine.plan(listOf(OrionBackupSnapshot("bad", 4, 10, false, pinned = true)), 5, 100)\n        assertEquals(setOf("bad"), untrusted.quarantineIds)\n        assertTrue(untrusted.keepIds.isEmpty() && untrusted.pruneCandidates.isEmpty())
     }
 
     @Test fun resourceManagerHonorsBudgetExpiryAndRelease() {
@@ -87,7 +87,7 @@ class OrionPlatformEngines23To33Test {
     }
 
     @Test fun identityRolesDoNotImplicitlyElevateGuest() {
-        val guest = OrionIdentity("identity-guest-1", "Guest", OrionIdentityRole.GUEST, true)
+        val guest = OrionIdentity("identity-guest-1", "Guest", OrionIdentityRole.GUEST, true, authenticated = true)
         assertTrue(OrionIdentityEngine.can(guest, OrionIdentityPermission.READ_PUBLIC))
         assertFalse(OrionIdentityEngine.can(guest, OrionIdentityPermission.READ_PERSONAL))
         assertFalse(OrionIdentityEngine.can(guest.copy(enabled = false), OrionIdentityPermission.READ_PUBLIC))
@@ -99,7 +99,7 @@ class OrionPlatformEngines23To33Test {
             listOf(OrionApiRoute("POST", "/memory/read", OrionIdentityPermission.READ_PERSONAL, 128)),
             maxRequestsPerMinute = 1
         ) { time }
-        val user = OrionIdentity("identity-user-1", "User", OrionIdentityRole.STANDARD, true)
+        val user = OrionIdentity("identity-user-1", "User", OrionIdentityRole.STANDARD, true, authenticated = true)
         assertEquals(OrionApiDecision.AUTH_REQUIRED, gateway.authorize("POST", "/memory/read", 0, null, "correlation-01"))
         assertEquals(OrionApiDecision.BODY_TOO_LARGE, gateway.authorize("POST", "/memory/read", 129, user, "correlation-01"))
         assertEquals(OrionApiDecision.ALLOW, gateway.authorize("POST", "/memory/read", 20, user, "correlation-01"))
