@@ -113,9 +113,8 @@ class PortableDataSnapshotRestorePublisherTest {
             val result = PortableDataSnapshotRestorePublisher(root, failingStore).publish(plan, batch)
             assertEquals(PortableDataSnapshotRestorePublishStatus.PUBLICATION_FAILED, result.status)
             assertEquals("original value", Files.readString(target))
-            assertTrue(Files.list(root.resolve(".orion-staging")).use { sessions ->
-                sessions.noneMatch { it.fileName.toString().startsWith("snapshot-restore-") }
-            })
+            // Publisher does not own the caller's restore batch.
+            assertTrue(Files.exists(batch.stagedFiles.single().stagedPath))
         } finally { batch.close() }
     }
 }
