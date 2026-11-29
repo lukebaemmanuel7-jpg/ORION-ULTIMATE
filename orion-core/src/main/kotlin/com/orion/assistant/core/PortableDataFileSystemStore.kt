@@ -33,13 +33,6 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
         dataRoot = root.resolve("data")
         ensureSafeDirectory(root, stagingRoot)
         ensureSafeDirectory(root, dataRoot)
-        // A failed rollback is preserved for manual recovery. Never start a new
-        // import while such a session exists: that could compound partial state.
-        Files.list(stagingRoot).use { sessions ->
-            require(sessions.noneMatch { Files.exists(it.resolve("rollback.failed"), LinkOption.NOFOLLOW_LINKS) }) {
-                "A previous import needs recovery; refusing new writes."
-            }
-        }
         rootLock = PortableDataRootLock(root, stagingRoot)
     }
 
@@ -47,6 +40,13 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
         require(bundleId.matches(Regex("[a-f0-9]{32}"))) { "Invalid bundle id." }
         val lease = rootLock.acquire()
         try {
+            // Check recovery markers only while holding the root-wide lease;
+            // constructor-time scans could race a different active importer.
+            Files.list(stagingRoot).use { sessions ->
+                require(sessions.noneMatch {
+                    Files.exists(it.resolve("rollback.failed"), LinkOption.NOFOLLOW_LINKS)
+                }) { "A previous import needs manual recovery; refusing new writes." }
+            }
             val sessionDirectory = stagingRoot.resolve("$bundleId-${UUID.randomUUID()}")
             Files.createDirectory(sessionDirectory)
             val payloadDirectory = sessionDirectory.resolve("payload")
@@ -68,6 +68,7 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
     ) : PortableDataStagingSession {
         private val staged = linkedMapOf<String, Path>()
         private var finished = false
+        private var preserveSession = false
 
         override fun stage(path: String, input: InputStream, maxBytes: Long): PortableDataPayload {
             check(!finished) { "Import session is already closed." }
@@ -171,6 +172,7 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
                     if (!restored) rollbackComplete = false
                 }
                 if (!rollbackComplete) {
+                    preserveSession = true
                     runCatching {
                         Files.writeString(
                             sessionDirectory.resolve("rollback.failed"),
@@ -187,8 +189,7 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
 
         override fun rollback() {
             if (finished) return
-            val journal = sessionDirectory.resolve("transaction.journal")
-            if (Files.exists(journal, LinkOption.NOFOLLOW_LINKS) ||
+            if (preserveSession ||
                 Files.exists(sessionDirectory.resolve("rollback.failed"), LinkOption.NOFOLLOW_LINKS)) {
                 // Preserve backups and block later imports if rollback was incomplete.
                 rootLease.close()
