@@ -115,19 +115,6 @@ class AndroidOrionSkillRuntime(
         return render(result)
     }
 
-    private fun dispatch(skillId: String, arguments: Map<String, String>): String {
-        val result = coordinator.request(OrionSkillInvocation(skillId, arguments))
-        pendingConfirmationSkill = if (result is OrionSkillRequestResult.NeedsConfirmation) skillId else null
-        if (result is OrionSkillRequestResult.NeedsConfirmation || result is OrionSkillRequestResult.Rejected) {
-            registry.all().firstOrNull { it.id == skillId }?.let { skill ->
-                runCatching { settings.record(skill,
-                    if (result is OrionSkillRequestResult.NeedsConfirmation) "confirmation_required" else "rejected",
-                    0L, arguments.keys) }
-            }
-        }
-        return render(result)
-    }
-
     private fun isGranted(capability: OrionSkillCapability): Boolean = runCatching {
         val skill = registry.all().firstOrNull { it.capability == capability }
         if (skill == null || !settings.isGranted(skill.id)) false else when (capability) {
