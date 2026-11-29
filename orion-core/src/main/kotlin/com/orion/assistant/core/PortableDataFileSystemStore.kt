@@ -56,7 +56,7 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
             Files.createDirectory(payloadDirectory)
             Files.createDirectory(backupDirectory)
             return Session(sessionDirectory, payloadDirectory, backupDirectory, lease)
-        } catch (failure: Exception) {
+        } catch (failure: Throwable) {
             lease.close()
             throw failure
         }
@@ -108,8 +108,8 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
                 }
                 move(temporary, destination)
                 staged[path] = destination
-            } catch (failure: Exception) {
-                Files.deleteIfExists(temporary)
+            } catch (failure: Throwable) {
+                runCatching { Files.deleteIfExists(temporary) }
                 throw failure
             }
             return PortableDataPayload { Files.newInputStream(destination) }
@@ -182,7 +182,7 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
                 runCatching { cleanupCommittedSession(sessionDirectory) }
                 runCatching { rootLease.close() }
                 publish.size
-            } catch (failure: Exception) {
+            } catch (failure: Throwable) {
                 // Keep the root lease until the coordinator invokes rollback().
                 // Restore in reverse order and preserve backups if any restoration fails.
                 var rollbackComplete = true
