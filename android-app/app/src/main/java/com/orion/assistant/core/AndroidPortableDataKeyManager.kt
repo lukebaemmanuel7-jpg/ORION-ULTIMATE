@@ -282,7 +282,6 @@ class AndroidPortableDataKeyManager(context: Context) {
                 val alias = signingAlias(version)
                 if (!store.containsAlias(alias)) return false
                 val highest = highestSigningVersion(store) ?: return false
-                val pointer = prefs.getInt(KEY_SIGNING_VERSION, 1).coerceIn(1, MAX_KEY_VERSION)
                 val isActive = version == highest
                 var nextActive: Int? = null
                 if (isActive) {
