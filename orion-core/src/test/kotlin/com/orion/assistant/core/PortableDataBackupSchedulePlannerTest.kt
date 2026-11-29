@@ -135,6 +135,72 @@ class PortableDataBackupSchedulePlannerTest {
             PortableDataBackupSchedulePlanner.decide(invalid, PortableDataBackupRunState(), now, environment).status)
     }
 
+    @Test fun reconfiguredIntervalDoesNotInheritOlderScheduleSuccess() {
+        val created = now - 10L * 60L * 1000L
+        val oldSuccess = now - 2L * 60L * 60L * 1000L
+        val configured = schedule(created = created).copy(intervalMinutes = 60)
+        val state = PortableDataBackupRunState(
+            lastAttemptEpochMillis = oldSuccess,
+            lastSuccessEpochMillis = oldSuccess
+        )
+        val decision = PortableDataBackupSchedulePlanner.decide(configured, state, now, environment)
+        assertEquals(PortableDataBackupScheduleStatus.NOT_DUE, decision.status)
+        assertEquals(created + 60L * 60L * 1000L, decision.dueAtEpochMillis)
+    }
+
+    @Test fun reconfiguredDailyScheduleUsesCreationAsNewAnchor() {
+        val zone = java.time.ZoneId.of("Africa/Kinshasa")
+        val created = java.time.Instant.ofEpochMilli(now).minusSeconds(30L * 60L).toEpochMilli()
+        val oldSuccess = java.time.Instant.ofEpochMilli(now).minusSeconds(3L * 24L * 60L * 60L).toEpochMilli()
+        val configured = schedule(PortableDataBackupCadence.DAILY, created).copy(
+            zoneId = zone.id, localTime = "03:00", chargingOnly = false
+        )
+        val state = PortableDataBackupRunState(
+            lastAttemptEpochMillis = oldSuccess,
+            lastSuccessEpochMillis = oldSuccess
+        )
+        val expected = java.time.Instant.ofEpochMilli(created).atZone(zone).toLocalDate()
+            .plusDays(1).atTime(3, 0).atZone(zone).toInstant().toEpochMilli()
+        val decision = PortableDataBackupSchedulePlanner.decide(configured, state, now, environment)
+        assertEquals(expected, decision.dueAtEpochMillis)
+    }
+
+    @Test fun weeklyScheduleUsesIsoDayAndAdvancesFromLastSuccess() {
+        val zone = java.time.ZoneId.of("Africa/Kinshasa")
+        val lastSuccess = java.time.Instant.ofEpochMilli(now).minusSeconds(10L * 24L * 60L * 60L)
+        val configured = schedule(PortableDataBackupCadence.WEEKLY,
+            now - 30L * 24L * 60L * 60L * 1000L).copy(
+            zoneId = zone.id, dayOfWeekIso = 1, localTime = "03:00", chargingOnly = false
+        )
+        val state = PortableDataBackupRunState(
+            lastAttemptEpochMillis = lastSuccess.toEpochMilli() - 1_000,
+            lastSuccessEpochMillis = lastSuccess.toEpochMilli()
+        )
+        val local = lastSuccess.atZone(zone)
+        val days = (1 - local.dayOfWeek.value + 7) % 7
+        var date = local.toLocalDate().plusDays(days.toLong())
+        if (date.atTime(3, 0).atZone(zone).toInstant() <= lastSuccess) date = date.plusDays(7)
+        val expected = date.atTime(3, 0).atZone(zone).toInstant().toEpochMilli()
+        val decision = PortableDataBackupSchedulePlanner.decide(configured, state, now, environment)
+        assertEquals(expected, decision.dueAtEpochMillis)
+    }
+
+    @Test fun daylightSavingGapResolvesToFirstValidLocalInstant() {
+        val zone = java.time.ZoneId.of("America/New_York")
+        val created = java.time.LocalDate.of(2026, 3, 7).atTime(12, 0).atZone(zone)
+            .toInstant().toEpochMilli()
+        val afterGap = java.time.LocalDate.of(2026, 3, 8).atTime(12, 0).atZone(zone)
+            .toInstant().toEpochMilli()
+        val configured = schedule(PortableDataBackupCadence.DAILY, created).copy(
+            zoneId = zone.id, localTime = "02:30", chargingOnly = false
+        )
+        val decision = PortableDataBackupSchedulePlanner.decide(configured,
+            PortableDataBackupRunState(), afterGap, environment)
+        val expected = java.time.LocalDate.of(2026, 3, 8).atTime(3, 30).atZone(zone)
+            .toInstant().toEpochMilli()
+        assertEquals(expected, decision.dueAtEpochMillis)
+    }
+
     @Test fun weeklyDayMustUseIsoRange() {
         assertEquals(PortableDataBackupScheduleStatus.INVALID_SCHEDULE,
             PortableDataBackupSchedulePlanner.decide(schedule(PortableDataBackupCadence.WEEKLY).copy(dayOfWeekIso = 8),
