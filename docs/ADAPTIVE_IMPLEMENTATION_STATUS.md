@@ -122,7 +122,7 @@ Dernière mise à jour : 2026-11-29.
 - Le coordinateur retourne le nombre réellement publié, distinct du nombre de fichiers vérifiés (important pour KEEP_EXISTING).
 - Six tests JUnit avec faux stockage couvrent import valide, altération SHA, refus de conflit par défaut, conservation des données avec KEEP_EXISTING, commit échoué et refus avant staging.
 - **Limite importante** : aucun adaptateur concret de stockage Android SAF/fichiers privés ou desktop n'est encore implémenté. La garantie atomique est un contrat exigé des futurs adaptateurs, pas une preuve que le stockage réel l'applique déjà.
-- **NOT RUN** : JUnit/Gradle; **NOT TESTED** : lecteur ZIP réel, Android SAF, crash/reprise, stockage externe et appareil Infinix. Manifeste non signé et non chiffré.
+- **NOT RUN** : JUnit/Gradle; **NOT TESTED** : lecteur ZIP réel, Android SAF, crash/reprise, stockage externe et appareil Infinix. La signature Ed25519 est ajoutée dans la section suivante; les contenus restent non chiffrés.
 
 
 ## ORION DATA — authenticité Ed25519 des manifestes (29/11/2026)
