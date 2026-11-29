@@ -11,7 +11,8 @@ class AndroidOrionSkillRuntime(
     private val context: Context,
     private val core: OrionCore
 ) {
-    private val registry = OrionBuiltinSkills.registry()
+    private val settings = OrionSkillSettingsStore(context)
+    @Volatile private var registry = settings.buildRegistry()
     private val argumentCollector = OrionSkillArgumentCollector()
     private val speechOutput = AndroidOrionTtsOutput(context)
     @Volatile private var selectedDocument: OrionDocumentExtraction? = null
@@ -19,11 +20,34 @@ class AndroidOrionSkillRuntime(
     fun setSelectedDocument(extraction: OrionDocumentExtraction?) {
         selectedDocument = extraction?.takeIf { it.status == DocumentExtractionStatus.EXTRACTED }
     }
-    private val coordinator = OrionSkillExecutionCoordinator(
+    @Volatile private var coordinator = createCoordinator()
+
+    private fun createCoordinator() = OrionSkillExecutionCoordinator(
         registry = registry,
         permission = OrionSkillPermission(::isGranted),
         executor = OrionSkillExecutor(::execute)
     )
+
+    @Synchronized fun skillDefinitions(): List<OrionSkillDefinition> = registry.all()
+    @Synchronized fun skillHistory(limit: Int = 100): List<OrionSkillAuditEntry> = settings.history(limit)
+    @Synchronized fun exportSkillHistory(limit: Int = 500): String = settings.exportHistoryJsonl(limit)
+    @Synchronized fun setSkillEnabled(skillId: String, enabled: Boolean) {
+        settings.setEnabled(skillId, enabled); refreshRegistry()
+    }
+    @Synchronized fun setSkillTriggers(skillId: String, triggers: List<String>) {
+        settings.setTriggers(skillId, triggers); refreshRegistry()
+    }
+    @Synchronized fun grantSkill(skillId: String) = settings.grant(skillId)
+    @Synchronized fun revokeSkill(skillId: String) { settings.revoke(skillId); cancel() }
+    @Synchronized fun exportSkillConfiguration(passphrase: CharArray): String = settings.exportSigned(passphrase)
+    @Synchronized fun importSkillConfiguration(bundle: String, passphrase: CharArray) {
+        settings.importSigned(bundle, passphrase); refreshRegistry()
+    }
+    @Synchronized private fun refreshRegistry() {
+        coordinator.cancelPending(); argumentCollector.cancel()
+        registry = settings.buildRegistry()
+        coordinator = createCoordinator()
+    }
 
     fun hasPendingConfirmation(): Boolean = coordinator.hasPendingConfirmation()
     fun hasPendingArgumentCollection(): Boolean = argumentCollector.hasPending()
@@ -61,6 +85,8 @@ class AndroidOrionSkillRuntime(
     }
 
     private fun isGranted(capability: OrionSkillCapability): Boolean = runCatching {
+        val skill = registry.all().firstOrNull { it.capability == capability } ?: return false
+        if (!settings.isGranted(skill.id)) return false
         when (capability) {
             OrionSkillCapability.MEMORY_SEARCH -> true
             OrionSkillCapability.WEB_SEARCH ->
@@ -76,6 +102,19 @@ class AndroidOrionSkillRuntime(
     }.getOrDefault(false)
 
     private fun execute(skill: OrionSkillDefinition, invocation: OrionSkillInvocation): OrionSkillExecution {
+        val started = android.os.SystemClock.elapsedRealtime()
+        return try {
+            executeInternal(skill, invocation).also { result ->
+                val status = if (result is OrionSkillExecution.Success) "completed" else "failed"
+                settings.record(skill, status, android.os.SystemClock.elapsedRealtime() - started, invocation.arguments.keys)
+            }
+        } catch (error: Exception) {
+            settings.record(skill, "failed", android.os.SystemClock.elapsedRealtime() - started, invocation.arguments.keys)
+            throw error
+        }
+    }
+
+    private fun executeInternal(skill: OrionSkillDefinition, invocation: OrionSkillInvocation): OrionSkillExecution {
         val args = invocation.arguments
         return when (skill.capability) {
             OrionSkillCapability.MEMORY_SEARCH -> {
