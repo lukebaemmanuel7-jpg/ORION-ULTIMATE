@@ -44,7 +44,7 @@ object AdaptiveResourcePolicy {
     fun assessModelLoad(profile: RuntimeCapabilityProfile, modelBytes: Long, contextTokens: Int): ModelLoadAssessment {
         if (modelBytes < 8L) return ModelLoadAssessment(false, 0L, 0L, "Fichier GGUF absent ou incomplet.")
         if (profile.lowMemory) return ModelLoadAssessment(false, 0L, 0L, "Pression mémoire élevée : chargement suspendu.")
-        if (profile.thermalSeverity >= 5) return ModelLoadAssessment(false, 0L, 0L, "Température système trop élevée : attends le refroidissement.")
+        if (profile.thermalSeverity >= 4) return ModelLoadAssessment(false, 0L, 0L, "Température système critique : attends le refroidissement.")
 
         val reserve = max(384L * MIB, profile.totalRamBytes * 12L / 100L)
         val budget = (profile.availableRamBytes - reserve).coerceAtLeast(0L)
