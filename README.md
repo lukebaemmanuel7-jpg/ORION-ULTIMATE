@@ -1,4 +1,4 @@
-# ORION ULTIMATE 0.8.2-dev — Fusion Android
+# ORION ULTIMATE 0.8.4-dev — Android + adaptive runtime foundation
 
 Cette version fusionne les composants Android de Open Jarvis et le moteur ORION 0.6.2.
 
@@ -17,6 +17,8 @@ Lire `docs/FUSION_OPEN_JARVIS_ORION_0.7.0.md` avant la compilation. La compilati
 ORION doit s'adapter à presque tout environnement compatible : Android, Windows et Linux, sur téléphone, PC portable, PC fixe ou serveur. Il détecte les capacités réelles, sélectionne les modèles et fonctionnalités compatibles, ajuste sa consommation et reste autonome lorsque les autres appareils ou Internet sont indisponibles.
 
 La spécification, les exigences de sécurité et les portes de validation sont définies dans [docs/ADAPTIVE_MULTIPLATFORM_ARCHITECTURE.md](docs/ADAPTIVE_MULTIPLATFORM_ARCHITECTURE.md). Cette règle s'applique à chaque nouvelle fonctionnalité, intégration, modèle et correction. Elle ne signifie pas que toutes les plateformes sont déjà implémentées ou validées : chacune doit réussir ses tests avant d'être annoncée comme prise en charge.
+
+Une première fondation est maintenant ajoutée : profil adaptatif Android, garde-fou mémoire du chargement GGUF et package Python de profil/politique pour Windows, Linux et Termux. Le suivi exact des composants livrés et des validations restantes est dans [docs/ADAPTIVE_IMPLEMENTATION_STATUS.md](docs/ADAPTIVE_IMPLEMENTATION_STATUS.md). Les tests sont ajoutés mais pas encore exécutés; Windows/Linux ne disposent pas encore d'installateurs ni de services ORION complets.
 
 ## Chantier 0.8.0 — mémoire personnelle et contrôle applicatif
 
