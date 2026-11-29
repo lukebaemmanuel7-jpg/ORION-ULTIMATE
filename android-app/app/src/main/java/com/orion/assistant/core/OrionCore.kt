@@ -51,7 +51,7 @@ class OrionCore private constructor(context: Context) {
     fun isNativeRuntimeAvailable(): Boolean = LlamaCppBridge.available
     fun isModelLoaded(): Boolean = llama.isLoaded()
 
-    fun loadActiveModel(contextSize: Int = 640, task: ModelTask = ModelTask.GENERAL_CHAT): Boolean {
+    fun loadActiveModel(contextSize: Int = 640): Boolean {
         if (!LlamaCppBridge.available) return false
         val model = models.activeFile() ?: return false
         // Ne pas réévaluer la RAM après le chargement : le modèle occupe déjà cette mémoire.
@@ -76,7 +76,7 @@ class OrionCore private constructor(context: Context) {
         val selection = catalog.select(
             profile,
             ModelCatalogRequest(
-                task = task,
+                task = ModelTask.GENERAL_CHAT,
                 contextTokens = safeContext,
                 runtimeBackend = "llama.cpp"
             )
@@ -116,7 +116,7 @@ class OrionCore private constructor(context: Context) {
         if (selected == null) {
             // Préserve le modèle actif historique si la bibliothèque ne contient
             // aucun candidat admissible; la vérification du broker reste obligatoire.
-            return loadActiveModel(requestedContext, ModelTask.GENERAL_CHAT)
+            return loadActiveModel(requestedContext)
         }
 
         val selectedFile = modelLibrary.findById(selected.id) ?: return false
@@ -125,7 +125,10 @@ class OrionCore private constructor(context: Context) {
         if (active?.canonicalFile != selectedFile.canonicalFile || activeHash != selected.sha256) {
             models.activateLibraryModel(selectedFile)
         }
-        return loadActiveModel(requestedContext, task.takeIf { it in selected.tasks } ?: ModelTask.GENERAL_CHAT)
+        // La compatibilité avec la tâche demandée a déjà été vérifiée sur l'entrée
+        // de bibliothèque sélectionnée; le slot historique est ensuite revalidé
+        // comme GGUF exécutable générique avant l'appel natif.
+        return loadActiveModel(requestedContext)
     }
 
     fun unloadModel() = llama.unload()
