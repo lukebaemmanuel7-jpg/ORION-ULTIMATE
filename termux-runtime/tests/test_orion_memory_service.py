@@ -79,5 +79,22 @@ class OrionMemoryServiceTests(unittest.TestCase):
         low = SimpleNamespace(**{**result.__dict__, "relevance": 0.1})
         self.assertFalse(opted_in.remember_web_research(low, explicitly_selected=False))
 
+
+    def test_document_chunks_require_explicit_selection_and_valid_fingerprint(self):
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from orion_documents import DocumentProcessor
+        service = OrionMemoryService(self.root)
+        document = DocumentProcessor().process("notes.txt", b"Document content and information.")
+        chunk = document.chunks[0]
+        self.assertFalse(service.remember_document_chunk("notes.txt", document.language.value, chunk,
+                                                          explicitly_selected=False))
+        self.assertTrue(service.remember_document_chunk("notes.txt", document.language.value, chunk,
+                                                         explicitly_selected=True))
+        self.assertEqual(1, service.count("DOCUMENT"))
+        tampered = type(chunk)(chunk.id, chunk.index, "tampered", chunk.fingerprint)
+        self.assertFalse(service.remember_document_chunk("notes.txt", document.language.value, tampered,
+                                                         explicitly_selected=True))
+
 if __name__ == "__main__":
     unittest.main()
