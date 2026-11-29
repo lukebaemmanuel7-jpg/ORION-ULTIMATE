@@ -153,3 +153,11 @@ Aucune compilation Gradle, aucun test JUnit, aucune instrumentation Android, auc
 - Kotlin/JVM : 17 méthodes de test dédiées au point 7.
 - Termux Python : 19 méthodes de test dédiées au point 7.
 - Les deux suites restent **NOT RUN** faute d'exécution CI disponible; ces nombres désignent uniquement les tests présents dans les sources.
+
+
+### Validation finale du Point 7 — HEAD de code deea2adf2289dbf6ee7850b43ab1bf75c400e327
+- Inventaire vérifié dans les fichiers : **17 tests Kotlin/JVM + 19 tests Python**.
+- Les corrections de classification, mémoire, suivi, traduction et TTL sont présentes dans la branche.
+- Workflow CI #400 (run 46272758735), job 141377121361 : échec avant démarrage des étapes, avec steps=null. Aucun code n'a été compilé ni testé; ce n'est pas un échec de test.
+- Compilation Gradle/JVM, JUnit, pytest, instrumentation Android et tests Infinix : **NOT RUN / NOT TESTED**.
+- Le Point 7 est considéré **développé au niveau source**. L'intégration Termux au brain.py historique reste volontairement dans le Point 13; les exécuteurs d'actions et la mémoire persistante multi-session relèvent des points 6 et 11. Le Point 8 prend en charge recherche Web et acquisition de connaissances.
