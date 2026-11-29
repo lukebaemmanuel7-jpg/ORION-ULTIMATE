@@ -94,6 +94,23 @@ class PortableDataBackupSchedulePlannerTest {
             result.status == PortableDataBackupScheduleStatus.NOT_DUE)
     }
 
+    @Test fun dailyScheduleSkipsMultipleMissedDaysAfterLastSuccess() {
+        val zone = java.time.ZoneId.of("Africa/Kinshasa")
+        val lastSuccess = java.time.Instant.ofEpochMilli(now).minusSeconds(3L * 24L * 60L * 60L)
+        val local = lastSuccess.atZone(zone)
+        val expectedDate = if (local.toLocalTime() < java.time.LocalTime.of(3, 0))
+            local.toLocalDate() else local.toLocalDate().plusDays(1)
+        val expected = expectedDate.atTime(3, 0).atZone(zone).toInstant().toEpochMilli()
+        val configured = schedule(PortableDataBackupCadence.DAILY, now - 10L * 24L * 60L * 60L * 1000L)
+            .copy(zoneId = zone.id, localTime = "03:00", chargingOnly = false)
+        val state = PortableDataBackupRunState(
+            lastAttemptEpochMillis = lastSuccess.toEpochMilli() - 1_000,
+            lastSuccessEpochMillis = lastSuccess.toEpochMilli()
+        )
+        val decision = PortableDataBackupSchedulePlanner.decide(configured, state, now, environment)
+        assertEquals(expected, decision.dueAtEpochMillis)
+    }
+
     @Test fun futureDatedRunStateIsRejected() {
         val futureState = PortableDataBackupRunState(lastAttemptEpochMillis = now + 60_000)
         assertEquals(PortableDataBackupScheduleStatus.INVALID_STATE,
