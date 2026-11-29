@@ -135,11 +135,11 @@ class OrionSkillSettingsStore(context: Context) {
     }
 
     @Synchronized fun exportHistoryJsonl(limit: Int = 500): String =
-        history(limit).joinToString("\\n") { entry ->
+        history(limit).joinToString("\n") { entry ->
             JSONObject().put("at", entry.timestampEpochMillis).put("skill", entry.skillId)
                 .put("capability", entry.capability).put("risk", entry.risk).put("status", entry.status)
                 .put("duration", entry.durationMillis).put("argumentNames", JSONArray(entry.argumentNames)).toString()
-        }.let { if (it.isEmpty()) it else "$it\\n" }
+        }.let { if (it.isEmpty()) it else "$it\n" }
 
     @Synchronized fun exportSigned(passphrase: CharArray): String {
         require(passphrase.size in 12..256)
@@ -163,7 +163,6 @@ class OrionSkillSettingsStore(context: Context) {
         val payload = android.util.Base64.decode(envelope.getString("payload"), android.util.Base64.DEFAULT)
         val signature = android.util.Base64.decode(envelope.getString("signature"), android.util.Base64.DEFAULT)
         require(salt.size == 16 && payload.size <= MAX_CONFIG_BYTES && signature.size == 32)
-        require(envelope.keys().asSequence().toSet() == setOf("format", "version", "kdf", "rounds", "salt", "payload", "signature"))
         val expected = sign(passphrase, salt, payload)
         require(MessageDigest.isEqual(expected, signature)) { "Signature verification failed" }
         val imported = JSONObject(payload.toString(Charsets.UTF_8))
@@ -176,15 +175,6 @@ class OrionSkillSettingsStore(context: Context) {
         val spec = PBEKeySpec(passphrase, salt, PBKDF2_ROUNDS, 256)
         return try { SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded }
         finally { spec.clearPassword() }
-    }
-
-    private fun sign(passphrase: CharArray, salt: ByteArray, payload: ByteArray): ByteArray {
-        val key = derive(passphrase, salt)
-        return try {
-            Mac.getInstance("HmacSHA256").run {
-                init(SecretKeySpec(key, "HmacSHA256")); doFinal(payload)
-            }
-        } finally { key.fill(0) }
     }
 
     private fun sign(passphrase: CharArray, salt: ByteArray, payload: ByteArray): ByteArray {
@@ -210,7 +200,6 @@ class OrionSkillSettingsStore(context: Context) {
             val id = keys.next()
             val base = builtinDefinitions().firstOrNull { it.id == id } ?: error("Unknown skill")
             val item = skills.getJSONObject(id)
-            require(item.keys().asSequence().toSet() == setOf("enabled", "triggers"))
             require(item.keys().asSequence().toSet() == setOf("enabled", "triggers"))
             require(item.has("enabled") && item.get("enabled") is Boolean)
             val triggers = item.getJSONArray("triggers")
