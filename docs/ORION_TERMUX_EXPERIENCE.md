@@ -37,7 +37,7 @@ Depuis le dossier `termux-runtime` après installation des dépendances déjà r
 python start_orion_termux.py
 ```
 
-Options disponibles : `--data`, `--model-url`, `--no-web`. Le dossier de données par défaut est `~/ORION_DATA/data`, séparé du code. L'utilisateur peut démarrer ORION via un raccourci Android pointant vers le script, mais la création et le test du raccourci sur l'appareil restent à faire.
+Options disponibles : `--data`, `--model-url`, `--no-web`. Le dossier de données par défaut est `~/ORION_DATA/data`, séparé du code. Le lanceur, le raccourci et le pont `brain.py` honorent tous `ORION_DATA_ROOT` pour partager exactement le même dépôt portable sans déplacer les anciennes bases. L'utilisateur peut démarrer ORION via un raccourci Android pointant vers le script, mais la création et le test du raccourci sur l'appareil restent à faire.
 
 ## Commandes interactives
 
