@@ -120,3 +120,11 @@ Aucune mémoire existante, base SQLite ou conversation historique n'a été migr
 - Kotlin/JVM : index inversé persistant, politiques de graphe, rétention, export sélectif et classification des conflits d'import.
 - Python : façade Termux, consentement personnel, conversation, recherche contextuelle et migration read-only JSON/SQLite.
 - Tous ces tests sont **ADDED / NOT RUN** dans GitHub Actions. Aucun succès de compilation, JUnit, pytest, instrumentation ou test sur Infinix n'est revendiqué.
+
+
+### Revue de cohérence complémentaire — 29/11/2026
+- Le digest de fraîcheur de l'index lie maintenant non seulement les IDs/empreintes, mais aussi domaines, catégories, sujets, contenus et tags indexés; un changement de texte ne peut donc pas rester invisible au contrôle de fraîcheur si l'empreinte fournie est inchangée.
+- La migration Termux effectue maintenant un préflight de tous les conflits connus avant la première écriture. Une panne I/O pendant l'application peut néanmoins interrompre un lot après quelques enregistrements atomiquement écrits; une relance est idempotente et les sources legacy restent intactes. Il ne s'agit pas d'une transaction atomique multi-fichiers.
+- Tests ajoutés au total Point 6 : 24 tests JUnit JVM (20 précédents + 4 politiques/index), 2 tests instrumentés Android et 13 tests Python (7 codec/repository + 3 service + 3 migration), soit 39 cas source présents. Tous ADDED / NOT RUN.
+- Run GitHub Actions #284 (46267050851) sur le commit précédent 5f8a1f0f62f7c1f040272391daf515aa0592dfdc : job 141359246256, échec avec steps=null, donc aucun runner/compilation/test démarré. Les commits suivants n'ont pas de run observé.
+- Le HEAD a évolué après ce run; aucun résultat CI n'est disponible pour le HEAD courant. Compilation, tests, Android/Keystore, Termux et Infinix restent NOT RUN / NOT TESTED.
