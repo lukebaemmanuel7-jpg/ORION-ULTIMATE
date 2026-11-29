@@ -44,7 +44,7 @@ class PortableDataTransactionJournalTest {
             PortableDataTransactionEntry("data/memory/a.txt", false)
         ))!!.toString(Charsets.UTF_8)
         assertNull(PortableDataTransactionJournalCodec.decode(
-            valid.replace("\n1\n", "\n01\n").toByteArray()
+            valid.replace("PREPARED\n1\n", "PREPARED\n01\n").toByteArray()
         ))
         val two = PortableDataTransactionJournalCodec.encode(listOf(
             PortableDataTransactionEntry("data/memory/a.txt", false),
