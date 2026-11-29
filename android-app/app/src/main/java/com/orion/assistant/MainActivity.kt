@@ -311,6 +311,15 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                     }, { url ->
                         runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                             .onFailure { webError = "Impossible d'ouvrir ce lien." }
+                    }, {
+                        busy = true
+                        scope.launch {
+                            val count = withContext(Dispatchers.IO) { core.rememberResearchResults(webResults) }
+                            webResults = emptyList()
+                            busy = false
+                            notice = if (count > 0) "$count résultat(s) Web enregistré(s) dans la mémoire Connaissances."
+                                else "Aucun résultat n'a dépassé le seuil de pertinence."
+                        }
                     })
                     Page.MEMORY -> MemoryScreen(core, theme, memoryText, {
                         scope.launch { memoryText = withContext(Dispatchers.IO) { core.memory.memorySummary() } }
@@ -669,6 +678,8 @@ private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBus
                                                 append("• ").append(result.title)
                                                 if (result.snippet.isNotBlank()) append("\n").append(result.snippet)
                                                 append("\nSource : ").append(result.url)
+                                                append("\nFournisseur : ").append(result.providerId)
+                                                append(" · Pertinence : ").append((result.relevance * 100).toInt()).append("%")
                                             }
                                         }
                                 }
@@ -923,7 +934,8 @@ private fun WebSearchScreen(
     error: String,
     busy: Boolean,
     search: () -> Unit,
-    open: (String) -> Unit
+    open: (String) -> Unit,
+    save: () -> Unit
 ) {
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("RECHERCHE INTERNET", color = theme.accent, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
@@ -945,7 +957,14 @@ private fun WebSearchScreen(
                     Text(result.title, color = theme.accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     if (result.snippet.isNotBlank()) Text(result.snippet, color = Color.White, fontSize = 12.sp)
                     Text(result.url, color = Color.LightGray, fontSize = 9.sp, maxLines = 2)
+                    Text("Source : ${result.providerId} · pertinence ${(result.relevance * 100).toInt()} %",
+                        color = Color.Gray, fontSize = 9.sp)
                 }
+            }
+        }
+        if (results.isNotEmpty()) {
+            OutlinedButton(onClick = save, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                Text("ENREGISTRER LES RÉSULTATS PERTINENTS DANS LA MÉMOIRE")
             }
         }
     }
