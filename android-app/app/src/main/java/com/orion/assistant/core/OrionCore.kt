@@ -43,6 +43,7 @@ class OrionCore private constructor(context: Context) {
     val documents = DocumentStore(appContext)
     private val capabilityProvider = AndroidCapabilityProfileProvider(appContext)
     private val responseLock = ReentrantLock()
+    private val conversationSession = ConversationSession(maxTurns = 12, maxCharsPerTurn = 2_000)
     private val modelOperationLock = ReentrantLock()
     private val personaPrompt: String by lazy {
         runCatching { appContext.assets.open("ORION_PERSONA_FR.txt").bufferedReader(Charsets.UTF_8).use { it.readText() } }
@@ -177,33 +178,83 @@ class OrionCore private constructor(context: Context) {
         val clean = message.trim().take(1600)
         if (clean.isBlank()) return@withLock "Je n'ai pas reçu de demande."
 
+        val normalized = ConversationUnderstanding.normalize(clean)
+        if (normalized in setOf("annule", "annuler", "cancel", "stop")) {
+            val cancelled = conversationSession.cancelClarification()
+            val answer = if (cancelled) "D'accord, j'annule la demande en attente." else memory.respond(clean)
+            memory.saveConversationEntry("MOI: $clean")
+            memory.saveConversationEntry("ORION: $answer")
+            saveUniversalConversation("user", clean)
+            saveUniversalConversation("assistant", answer)
+            return@withLock answer
+        }
+
+        val pending = conversationSession.pending()
+        val previousUser = conversationSession.previousUserText()
+        val previousAssistant = conversationSession.previousAssistantText()
+        val effectiveRequest = if (pending != null) {
+            conversationSession.appendClarification(clean) ?: clean
+        } else clean
+        val analysis = ConversationUnderstanding.analyze(
+            effectiveRequest,
+            previousUserText = previousUser,
+            previousAssistantText = previousAssistant
+        )
+        if (pending == null) conversationSession.add(ConversationSession.Role.USER, clean)
+
         memory.saveConversationEntry("MOI: $clean")
         saveUniversalConversation("user", clean)
-        val documentMatches = runCatching { documents.search(clean) }.getOrDefault(emptyList())
-        val universalContext = universalMemoryContext(clean)
-        val response = if (isMemoryCommand(clean)) {
-            // Les commandes de mémoire restent déterministes même lorsqu'un GGUF est chargé.
+
+        // Les commandes de mémoire restent déterministes et conservent leurs confirmations natives.
+        if (isMemoryCommand(clean)) {
             persistExplicitPersonalMemory(clean)
-            memory.respond(clean)
-        } else try {
-            val requestedTask = ModelTaskRouter.route(clean)
-            val generated = if (loadModelForTask(requestedTask)) {
+            val answer = memory.respond(clean)
+            memory.saveConversationEntry("ORION: $answer")
+            saveUniversalConversation("assistant", answer)
+            conversationSession.add(ConversationSession.Role.ASSISTANT, answer)
+            return@withLock answer
+        }
+
+        if (analysis.requiresClarification) {
+            val question = analysis.clarificationQuestion ?: "Peux-tu préciser ta demande ?"
+            conversationSession.beginClarification(effectiveRequest, question)
+            memory.saveConversationEntry("ORION: $question")
+            saveUniversalConversation("assistant", question)
+            conversationSession.add(ConversationSession.Role.ASSISTANT, question)
+            return@withLock question
+        }
+
+        // Les demandes d'action externe sont comprises, mais aucune action n'est
+        // exécutée par ce moteur conversationnel. Une confirmation ne remplace
+        // jamais un exécuteur d'action autorisé.
+        if (analysis.intent == ConversationIntent.ACTION_REQUEST ||
+            analysis.risk == ConversationRisk.EXTERNAL_SIDE_EFFECT ||
+            analysis.risk == ConversationRisk.DESTRUCTIVE) {
+            val answer = "Je comprends la demande, mais je ne dispose pas ici d'un exécuteur autorisé pour réaliser cette action. Rien n'a été envoyé, publié, acheté ou supprimé."
+            memory.saveConversationEntry("ORION: $answer")
+            saveUniversalConversation("assistant", answer)
+            conversationSession.add(ConversationSession.Role.ASSISTANT, answer)
+            return@withLock answer
+        }
+
+        val documentMatches = runCatching { documents.search(analysis.resolvedText) }.getOrDefault(emptyList())
+        val universalContext = universalMemoryContext(analysis.resolvedText)
+        val response = try {
+            val generated = if (loadModelForTask(analysis.modelTask)) {
                 val memories = memory.memorySummary().take(550)
-                val recent = memory.conversationHistory(12).takeLast(10)
-                    .joinToString("\n").take(1500)
+                val recent = conversationSession.context(1500)
                 val documentContext = documentMatches.joinToString("\n\n") {
                     "DOCUMENT ${it.first.name}:\n${it.second}"
-                }.take(1700)
-                val prompt = buildString {
-                    append(personaPrompt).append("\n\n")
-                    append("MÉMOIRE UNIVERSELLE PERTINENTE:\n").append(universalContext).append("\n")
-                    append("RÈGLES DE FIABILITÉ : n'affirme jamais avoir exécuté une action si elle ne l'a pas été. ")
-                    append("Utilise les souvenirs et documents uniquement s'ils sont pertinents; n'invente aucune source.\n")
-                    append("SOUVENIRS LOCAUX:\n").append(memories).append("\n")
-                    append("DOCUMENTS LOCAUX:\n").append(documentContext).append("\n")
-                    append("CONVERSATION RÉCENTE:\n").append(recent).append("\nORION:")
-                }.take(4200)
-                runCatching { llama.generate(prompt, 128) }.getOrNull()
+                }.take(1500)
+                val prompt = ConversationPromptBuilder.build(
+                    persona = personaPrompt,
+                    analysis = analysis,
+                    recentConversation = recent,
+                    memoryContext = universalContext + "\n" + memories,
+                    documentContext = documentContext,
+                    maxChars = 8_000
+                )
+                runCatching { llama.generate(prompt, 160) }.getOrNull()
             } else null
 
             if (!generated.isNullOrBlank() && !generated.startsWith("[ORION]")) {
@@ -212,13 +263,14 @@ class OrionCore private constructor(context: Context) {
                 "Voici les passages trouvés dans tes documents locaux :\n" +
                     documentMatches.joinToString("\n\n") { "${it.first.name} :\n${it.second}" }
             } else {
-                memory.respond(clean)
+                memory.respond(analysis.resolvedText)
             }
         } catch (_: Exception) {
             "Une erreur du moteur local est survenue. Vérifie le modèle GGUF et réessaie."
         }
         memory.saveConversationEntry("ORION: $response")
         saveUniversalConversation("assistant", response)
+        conversationSession.add(ConversationSession.Role.ASSISTANT, response)
         response
     }
 
