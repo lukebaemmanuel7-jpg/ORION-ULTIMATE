@@ -11,7 +11,7 @@ import java.util.Locale
 object ModelTaskRouter {
     fun route(text: String): ModelTask {
         val value = Normalizer.normalize(text.lowercase(Locale.ROOT), Normalizer.Form.NFD)
-            .replace(Regex("\\p{Mn}+"), " ")
+            .replace(Regex("\\p{Mn}+"), "")
             .replace(Regex("[^a-z0-9+#.]+"), " ")
             .trim()
         if (value.isBlank()) return ModelTask.GENERAL_CHAT
