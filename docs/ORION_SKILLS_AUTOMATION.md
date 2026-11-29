@@ -112,16 +112,41 @@ Il ne démarre pas le microphone, n'utilise pas le shell et n'exécute aucun scr
 - `termux-runtime/tests/test_orion_skills.py` : tests Python.
 - `docs/ORION_SKILLS_AUTOMATION.md` : architecture, limites et contrats.
 
-## 10. Éléments restant à raccorder
+## 10. Raccordements réalisés dans cette extension
 
-Cette livraison n'affirme pas que toutes les actions sont déjà utilisables depuis le chat Android ou le serveur Termux :
+### Android / CORE
+- `AndroidOrionSkillRuntime.kt` adapte les capacités typées au contexte Android.
+- `OrionCore.requestSkill(skillId, arguments)`, `resolveSkillConfirmation()` et `cancelPendingSkill()` exposent un point d'entrée commun à l'interface et à la voix.
+- `OrionCore.respond()` route les phrases exactes de diagnostic « état de l'appareil » et « état du moteur IA » vers le registre. Les réponses de confirmation en attente sont traitées avant les autres intentions.
+- Les adaptateurs opérationnels couvrent la recherche mémoire (en respectant le réglage de mémoire personnelle), la recherche Web, la création/annulation de rappels, l'enregistrement personnel explicitement demandé, l'état du modèle, l'état de l'appareil et l'ouverture d'une application par nom de paquet exact.
+- Les actions qui modifient l'état passent par le gate de confirmation; les permissions sont revérifiées au dernier moment.
+- Les capacités non raccordées (lecture de document sélectionné et synthèse vocale par cette voie) sont refusées explicitement; aucune réussite fictive.
+- Le catalogue reste conservateur. Les intégrations Accessibilité et Notification Listener ne sont pas activées automatiquement.
 
-- le registre Kotlin n'est pas encore branché à `OrionCore.respond()` ni à l'interface de conversation;
-- le coordinateur attend les adaptateurs Android réels pour chaque capacité;
-- `orion_skills.py` n'est pas encore intégré au `brain.py` historique;
-- la persistance des routines, l'écran de gestion et le Worker Android générique restent à réaliser;
-- les déclencheurs planifiés ne doivent être activés qu'après persistance fiable, gestion des permissions et contrôle de ressources;
-- l'exécution multi-appareils et la synchronisation relèvent du point 12.
+### Automatisations Android
+- `OrionAutomationStore.kt` persiste les règles sous `files/data/automation/automation-rules.json`, avec écriture atomique, contrôle de chemin, validation stricte, maximum 32 règles et aucune suppression silencieuse si le fichier est corrompu.
+- `OrionAutomationScheduler.kt` programme les tâches périodiques avec WorkManager, délai initial et contrainte batterie non faible.
+- `OrionAutomationWorker.kt` exécute uniquement les contrôles locaux en lecture seule `device.status` et `model.status`; il ne charge jamais le modèle GGUF, ne fait pas de réseau et ne déclenche aucune modification.
+- L'écran existant RAPPELS expose maintenant les deux routines, leur intervalle, activation/pause, dernière exécution et résultat. Les rappels ponctuels sont conservés.
+- Les intervalles sont limités à 15 minutes–365 jours, conformément au planificateur Android.
+
+### Termux
+- `orion_skills.py` possède un dispatch de phrase, un refus d'ambiguïté, des identifiants de requête idempotents, un verrou local et une vérification de permission fail-closed.
+- `orion_automation.py` ajoute un dépôt SQLite sous `data/automation/`, protégé par permissions de fichier, transactions, limite de règles et contrôle strict des deux capacités de diagnostic en lecture seule.
+- `TermuxAutomationStore.run_due()` exécute les seules règles arrivées à échéance après validation de la compétence, de son risque et de sa capacité. Les exécutions sont réclamées transactionnellement avant appel pour éviter les répétitions après crash.
+- Ce module expose un point d'exécution périodique, mais ne crée pas de démon, cron ou job Termux caché.
+
+## 11. Limites restantes, explicites
+
+- Le dépôt de cette branche ne contient pas le serveur historique `brain.py`; l'adaptation directe au processus Termux installé sur le téléphone ne peut donc pas être vérifiée ni remplacée ici. L'orchestrateur Termux existant doit appeler le registre et `run_due()` lorsqu'il sera raccordé dans le point 13.
+- L'écran de gestion Android couvre les routines de diagnostic; un éditeur complet de compétences (activation personnalisée, alias, import/export signé et permissions par compétence) reste à faire.
+- Les compétences document sélectionné et TTS ont des adaptateurs explicitement bloqués; elles nécessitent le pont SAF et le cycle de vie TTS avant activation.
+- Les commandes de compétences avec arguments sont disponibles par `requestSkill()`; la collecte conversationnelle naturelle des paramètres (titre, délai, requête, paquet) et la clarification multi-tour dédiée restent à raccorder à l'interface.
+- Termux persiste les règles et sait exécuter les tâches dues lorsqu'on appelle `run_due()`, mais le déclencheur périodique du processus hôte reste à intégrer sans créer de service caché.
+- L'historique détaillé et l'export des journaux de routines restent limités au dernier résultat par règle.
+- L'exécution fédérée entre appareils et la synchronisation relèvent du point 12.
+- Les actions sensibles, paiements, envois de messages, achats, suppressions globales et actions irréversibles ne sont pas proposées dans le catalogue.
+
 
 ## 11. Validation
 
