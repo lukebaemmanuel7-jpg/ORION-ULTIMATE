@@ -78,9 +78,12 @@ class OrionTermuxSkillsRuntime:
     def revoke_skill(self, skill_id: str) -> None:
         with self._lock:
             self.configuration.revoke(skill_id)
-            if self._pending_confirmation_skill == skill_id:
+            if self._pending_confirmation_skill == skill_id or self.arguments.pending_skill_id == skill_id:
                 self.gate.cancel()
+                self.arguments.cancel()
+                self._pending_request_id = None
                 self._pending_confirmation_skill = None
+                self._audit(skill_id, "cancelled")
 
     def skill_settings(self) -> dict:
         return self.configuration.settings()
