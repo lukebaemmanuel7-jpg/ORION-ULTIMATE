@@ -33,6 +33,16 @@ class PortableDataBackupSchedulePlannerTest {
             PortableDataBackupSchedulePlanner.decide(schedule(), state, now, environment).status)
     }
 
+    @Test fun successfulCompletionMayBeLaterThanAttemptStart() {
+        val state = PortableDataBackupRunState(
+            lastAttemptEpochMillis = now - 60_000,
+            lastSuccessEpochMillis = now - 30_000,
+            consecutiveFailures = 0
+        )
+        val decision = PortableDataBackupSchedulePlanner.decide(schedule(), state, now, environment)
+        assertEquals(PortableDataBackupScheduleStatus.NOT_DUE, decision.status)
+    }
+
     @Test fun disabledScheduleNeverRuns() {
         val decision = PortableDataBackupSchedulePlanner.decide(schedule().copy(enabled = false),
             PortableDataBackupRunState(), now, environment)
