@@ -79,7 +79,7 @@ class OrionSkillRegistry(definitions: List<OrionSkillDefinition>) {
     fun all(): List<OrionSkillDefinition> = byId.values.sortedBy { it.id }
 }
 
-interface OrionSkillExecutor {
+fun interface OrionSkillExecutor {
     /** Implementations must dispatch only the typed capability and validate capability-specific arguments. */
     fun execute(skill: OrionSkillDefinition, invocation: OrionSkillInvocation): OrionSkillExecution
 }
