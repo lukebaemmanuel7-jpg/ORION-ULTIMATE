@@ -37,6 +37,8 @@ class OrionCore private constructor(context: Context) {
     fun loadActiveModel(contextSize: Int = 640): Boolean {
         if (!LlamaCppBridge.available) return false
         val model = models.activeFile() ?: return false
+        // Ne pas réévaluer la RAM après le chargement : le modèle occupe déjà cette mémoire.
+        if (llama.isLoadedFrom(model)) return true
         val safeContext = contextSize.coerceIn(512, 768)
         val profile = AndroidCapabilityProfiler.collect(appContext)
         val assessment = AdaptiveResourcePolicy.assessModelLoad(profile, model.length(), safeContext)
