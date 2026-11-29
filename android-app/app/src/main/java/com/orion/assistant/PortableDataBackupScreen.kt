@@ -65,7 +65,7 @@ fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, back
                     runCatching {
                         val store = PortableDataSnapshotStore(root)
                         store.listSnapshots()?.takeLast(5)?.asReversed()?.map { manifest ->
-                            "${manifest.snapshotId.take(8)} • ${manifest.files.size} fichier(s) • ${formatBackupTime(manifest.createdAtEpochMillis)} • ${"MANIFESTE"}"
+                            "${manifest.snapshotId.take(8)} • ${manifest.files.size} fichier(s) • ${formatBackupTime(manifest.createdAtEpochMillis)} • MANIFESTE"
                         }.orEmpty()
                     }.getOrDefault(emptyList())
                 } else emptyList()
