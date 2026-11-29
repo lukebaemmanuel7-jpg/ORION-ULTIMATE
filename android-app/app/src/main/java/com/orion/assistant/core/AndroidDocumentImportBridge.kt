@@ -25,7 +25,7 @@ class AndroidDocumentImportBridge(
     init { require(maxInputBytes in 1..64 * 1024 * 1024) }
 
     fun importSelected(uri: Uri, allowOcr: Boolean = false): AndroidDocumentImportResult {
-        val mime = resolver.getType(uri)
+        val mime = runCatching { resolver.getType(uri) }.getOrNull()
         val name = displayName(uri) ?: "document"
         val bytes = try {
             resolver.openInputStream(uri)?.use { input ->
@@ -35,7 +35,16 @@ class AndroidDocumentImportBridge(
                 while (true) {
                     val count = input.read(buffer)
                     if (count < 0) break
-                    if (count == 0) continue
+                    if (count == 0) {
+                        val single = input.read()
+                        if (single < 0) break
+                        total++
+                        if (total > maxInputBytes) return AndroidDocumentImportResult.Rejected(
+                            "Le document dépasse la limite de $maxInputBytes octets."
+                        )
+                        output.write(single)
+                        continue
+                    }
                     total += count
                     if (total > maxInputBytes) return AndroidDocumentImportResult.Rejected(
                         "Le document dépasse la limite de $maxInputBytes octets."
