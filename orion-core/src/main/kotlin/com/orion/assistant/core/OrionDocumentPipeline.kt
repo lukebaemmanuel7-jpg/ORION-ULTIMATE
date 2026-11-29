@@ -146,21 +146,26 @@ class OrionDocumentProcessor(
                 val entry = zip.nextEntry ?: break
                 entries++
                 if (entries > 256) throw IllegalArgumentException("Too many office archive entries.")
-                if (!entry.isDirectory && allowed.matches(entry.name)) {
-                    if (!seen.add(entry.name)) throw IllegalArgumentException("Duplicate office XML entry.")
-                    val buffer = ByteArrayOutputStream()
-                    val chunk = ByteArray(8 * 1024)
-                    var entryBytes = 0
-                    while (true) {
-                        val count = zip.read(chunk)
-                        if (count < 0) break
-                        entryBytes += count
-                        expanded += count
-                        if (entryBytes > 4 * 1024 * 1024 || expanded > 8 * 1024 * 1024) {
-                            throw IllegalArgumentException("Office XML expansion limit exceeded.")
-                        }
-                        buffer.write(chunk, 0, count)
+                val capture = !entry.isDirectory && allowed.matches(entry.name)
+                if (capture && !seen.add(entry.name)) {
+                    throw IllegalArgumentException("Duplicate office XML entry.")
+                }
+                val buffer = if (capture) ByteArrayOutputStream() else null
+                val chunk = ByteArray(8 * 1024)
+                var entryBytes = 0
+                while (true) {
+                    val count = zip.read(chunk)
+                    if (count < 0) break
+                    entryBytes += count
+                    expanded += count
+                    // Count skipped media and metadata too: closeEntry() alone can
+                    // inflate an unbounded ZIP member while advancing to the next.
+                    if (entryBytes > 4 * 1024 * 1024 || expanded > 8 * 1024 * 1024) {
+                        throw IllegalArgumentException("Office archive expansion limit exceeded.")
                     }
+                    buffer?.write(chunk, 0, count)
+                }
+                if (buffer != null) {
                     val xml = decodeUtf8(buffer.toByteArray())
                     val plain = xml.replace(Regex("<[^>]{1,2048}>"), " ")
                         .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
