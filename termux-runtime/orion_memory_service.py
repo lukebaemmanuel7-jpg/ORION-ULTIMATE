@@ -1,0 +1,89 @@
+"""Safe high-level integration for ORION's portable Termux memory repository.
+
+This module intentionally does not modify the historical SQLite database or
+reference/termux_3.0.1/brain.py. A runtime can opt into this service and migrate
+records later through an explicit, reviewed import plan.
+"""
+from __future__ import annotations
+
+import re
+import unicodedata
+import time
+from pathlib import Path
+from typing import Iterable
+
+from orion_memory import MemoryRecord, PortableMemoryRepository, make_record
+
+
+class OrionMemoryService:
+    def __init__(self, root: str | Path, *, personal_memory_enabled: bool = False):
+        self.repository = PortableMemoryRepository(root)
+        self.personal_memory_enabled = personal_memory_enabled
+
+    @staticmethod
+    def _tokens(value: str) -> set[str]:
+        normalized = unicodedata.normalize("NFD", value.lower())
+        normalized = "".join(ch for ch in normalized if unicodedata.category(ch) != "Mn")
+        return {token for token in re.split(r"[^a-z0-9]+", normalized) if len(token) >= 2}
+
+    def remember_explicit_personal(self, fact: str, *, explicitly_requested: bool) -> bool:
+        """Personal data is rejected unless both explicit intent and setting are true."""
+        if not explicitly_requested or not self.personal_memory_enabled:
+            return False
+        clean = fact.strip()
+        if not clean:
+            return False
+        record = make_record(
+            "PERSONAL", "user_fact", clean[:300], clean[:10_000],
+            source="orion://explicit-user-request",
+            tags=("explicit", "personal", "user"), importance=85,
+            now_epoch_ms=max(0, int(time.time() * 1000))
+        )
+        return self.repository.upsert(record)
+
+    def save_conversation_turn(self, role: str, content: str, *, now_epoch_ms: int | None = None) -> bool:
+        if role not in {"user", "assistant"}:
+            return False
+        clean = content.strip()
+        if not clean:
+            return False
+        record = make_record(
+            "CONVERSATION", "conversation_turn", role, clean[:10_000],
+            source="orion://conversation", tags=("conversation", role),
+            importance=55 if role == "user" else 45,
+            now_epoch_ms=max(0, now_epoch_ms if now_epoch_ms is not None else int(time.time() * 1000))
+        )
+        return self.repository.upsert(record)
+
+    def search_context(
+        self, query: str, *, limit: int = 5,
+        allowed_domains: Iterable[str] = ("KNOWLEDGE", "DOCUMENT", "TASK"),
+        include_personal: bool = False
+    ) -> list[MemoryRecord]:
+        if not 1 <= limit <= 20:
+            return []
+        domains = set(allowed_domains)
+        if include_personal and self.personal_memory_enabled:
+            domains.add("PERSONAL")
+        if not domains or not domains.issubset({"PERSONAL", "KNOWLEDGE", "CONVERSATION", "DOCUMENT", "TASK", "SYSTEM"}):
+            return []
+        query_tokens = self._tokens(query)
+        if not query_tokens:
+            return []
+        # The repository is authoritative. This bounded scan is deliberately
+        # independent of the optional search index, which can always be rebuilt.
+        candidates = self.repository.search(domains=domains, limit=10_000)
+        ranked = []
+        for record in candidates:
+            subject = self._tokens(record.subject)
+            body = self._tokens(record.content)
+            tags = self._tokens(" ".join(record.tags))
+            score = sum((8 if t in subject else 0) + (5 if t in tags else 0) + (2 if t in body else 0)
+                        for t in query_tokens)
+            if score:
+                ranked.append((score, record.importance, record.updated_at_ms, record))
+        ranked.sort(key=lambda row: (-row[0], -row[1], -row[2], row[3].id))
+        return [row[3] for row in ranked[:limit]]
+
+    def count(self, domain: str | None = None) -> int:
+        return self.repository.count(domain)
