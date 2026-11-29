@@ -25,7 +25,8 @@ data class RuntimeCapabilityProfile(
     val thermalSeverity: Int,
     val powerSaveMode: Boolean?,
     val networkTransport: String,
-    val capturedAtEpochMs: Long = System.currentTimeMillis()
+    val capturedAtEpochMs: Long = System.currentTimeMillis(),
+    val cpuModel: String? = null
 ) {
     val hasKnownRam: Boolean get() = totalRamBytes > 0L && availableRamBytes > 0L
     val hasKnownStorage: Boolean get() = totalStorageBytes > 0L && freeStorageBytes >= 0L
