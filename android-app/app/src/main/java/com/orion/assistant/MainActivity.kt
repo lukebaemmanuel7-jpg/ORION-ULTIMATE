@@ -324,8 +324,8 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                         scope.launch { memoryText = withContext(Dispatchers.IO) { core.memory.memorySummary() } }
                     }, {
                         scope.launch {
-                            val result = withContext(Dispatchers.IO) { core.memory.clearMemoryAfterConfirmation() }
-                            memoryText = "Mémoire effacée : $result élément(s)."
+                            val result = withContext(Dispatchers.IO) { core.clearAllPersonalMemoryAfterConfirmation() }
+                            memoryText = "Souvenirs personnels effacés : $result élément(s). Les connaissances, documents et conversations sont conservés."
                         }
                     })
                     Page.TASKS -> TasksScreen(context, theme, reminders) { reminders = ReminderScheduler(context).pending() }
