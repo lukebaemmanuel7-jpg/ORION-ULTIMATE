@@ -183,6 +183,19 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
                 runCatching { rootLease.close() }
                 publish.size
             } catch (failure: Throwable) {
+                // If marker creation reached the filesystem before a close/force
+                // error, every payload rename had already completed. Treat that
+                // transaction as committed rather than undoing a visible commit.
+                val marker = sessionDirectory.resolve("COMMITTED")
+                if (Files.exists(marker, LinkOption.NOFOLLOW_LINKS) &&
+                    !Files.isSymbolicLink(marker) &&
+                    Files.isRegularFile(marker, LinkOption.NOFOLLOW_LINKS) &&
+                    Files.size(marker) == 0L) {
+                    finished = true
+                    runCatching { cleanupCommittedSession(sessionDirectory) }
+                    runCatching { rootLease.close() }
+                    return@synchronized publish.size
+                }
                 // Keep the root lease until the coordinator invokes rollback().
                 // Restore in reverse order and preserve backups if any restoration fails.
                 var rollbackComplete = true
