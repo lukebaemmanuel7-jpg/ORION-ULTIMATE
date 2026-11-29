@@ -316,3 +316,21 @@ donc pas de snapshot atomique face à un import concurrent. Pour un diagnostic
 stable, exécuter lorsque les imports sont arrêtés. Une classification n'autorise
 jamais à elle seule une restauration ou un nettoyage automatique. Les fichiers
 sont préservés en toutes circonstances.
+
+## Index canonique des empreintes attendues — 29/11/2026
+
+`PortableDataTrustedIndexCodec` sérialise les références taille/SHA-256 utilisées
+par l'auditeur d'intégrité. Le format v1 est déterministe, trié par chemin,
+strictement UTF-8, limité à 4096 entrées et 1 Mio, avec chemins `data/`
+canoniques, tailles décimales canoniques et empreintes SHA-256 minuscules.
+
+Le décodeur rejette les entrées dupliquées, l'ordre non canonique, les chemins
+hors politique, les nombres invalides, le Base64URL non canonique, les empreintes
+invalides, l'UTF-8 malformé et les octets supplémentaires.
+
+**Limite de sécurité essentielle :** le codec ne signe ni ne chiffre l'index.
+La canonicalisation ne prouve pas la provenance. L'appelant ne doit utiliser
+l'index comme référence de confiance qu'après lecture depuis un stockage local
+protégé ou validation cryptographique (par exemple signature Ed25519 via le
+mécanisme existant). Ne jamais faire confiance à un index simplement parce que
+son décodage réussit.
