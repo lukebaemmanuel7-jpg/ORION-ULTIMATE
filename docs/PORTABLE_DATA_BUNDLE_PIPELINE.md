@@ -35,7 +35,7 @@ L'import normal exige une signature Ed25519 et une clé publique de confiance fo
 
 ## 7. Chiffrement
 
-Le primitive AES-256-GCM streaming `PortableDataBundleCrypto` existe déjà dans CORE et authentifie le contexte AAD. **Il n'est pas encore intégré au format ZIP v1** : les payloads ZIP actuels sont en clair, même si le manifeste est signé. Ne pas exporter de données sensibles vers un emplacement non fiable en supposant le contraire. Le format chiffré, la gestion de clés protégées, la rotation et la révocation sont liés au point 5 (Keystore). La signature n'est pas du chiffrement.
+Le primitive AES-256-GCM streaming `PortableDataBundleCrypto` authentifie le contexte AAD. Le format ZIP signé v1 reste en clair pour compatibilité. Un format enveloppe chiffré distinct `PortableDataEncryptedZipBundleArchive` protège maintenant le ZIP signé complet avec PBKDF2-HMAC-SHA256 et AES-256-GCM. La signature Ed25519 et le chiffrement sont donc deux contrôles séparés; utiliser l'enveloppe chiffrée pour les données sensibles.
 
 ## 8. Transactions et rollback
 
@@ -59,12 +59,12 @@ Tests JUnit ajoutés pour export/import signé, restauration sélective et refus
 - Aucun build Android/NDK ni test SAF instrumenté n'a été exécuté.
 - Aucun test sur Infinix X6725.
 - `java.util.zip.ZipEntry` n'expose pas les attributs Unix externes : l'adaptateur JVM ne peut pas identifier toutes les représentations de liens symboliques dans le répertoire central. Il n'extrait jamais les chemins, mais un parseur ZIP exposant ces attributs est requis avant de traiter des archives hostiles provenant de sources inconnues.
-- Le mode AES-GCM n'est pas encore intégré au ZIP v1; les payloads exportés sont en clair.
-- La sélection SAF est disponible comme pont, mais l'écran de sauvegarde n'offre pas encore les actions Importer/Exporter.
+- Le ZIP v1 historique reste en clair; l'export chiffré utilise l'enveloppe v2 dédiée. Les archives v1 ne doivent pas contenir de données sensibles.
+- Le pont SAF et les commandes d'import/export chiffré sont maintenant présents dans l'écran Sauvegardes. L'écran importe avec la clé locale; les clés de pairs doivent être épinglées hors bande avant un import inter-appareils.
 - La migration de l'emplacement historique privé `filesDir/data/` vers un répertoire portable externe sélectionnable n'est pas faite ici; l'export prend un `dataRoot` explicite et l'import Android actuel cible le stockage privé ORION.
 - Pas de synchronisation réseau ni de transfert entre appareils dans ce point.
 
-**Verdict :** les 11 axes sont traités dans le code, les contrats existants ou les limites documentées. Le pipeline ZIP JVM et le pont SAF sont ajoutés; ce point n'est pas certifié tant que compilation, tests et essais appareils ne passent pas.
+**Verdict :** les 11 axes sont traités dans le code, les contrats existants ou les limites documentées. Le pipeline ZIP signé/chiffré et le pont SAF UI sont ajoutés; ce point n'est pas certifié tant que compilation, tests et essais appareils ne passent pas.
 
 ## Tentative de validation CI — HEAD f8dea440
 
