@@ -84,6 +84,7 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
         nowEpochMillis: Long,
         minimumAgeMillis: Long = DEFAULT_MINIMUM_AGE_MILLIS,
         maxEligibleBytes: Long = PortableDataPathPolicy.MAX_BUNDLE_BYTES,
+        maxHashBytes: Long = DEFAULT_MAX_HASH_BYTES,
         maxSnapshots: Int = 20,
         maxRetainedSnapshotBytes: Long = PortableDataPathPolicy.MAX_BUNDLE_BYTES,
         keepLatest: Int = 5
@@ -97,7 +98,7 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
                         "A previous GC transaction needs recovery before a new preview."
                     )
                 }
-                scan()
+                scan(maxHashBytes)
             }
         } catch (_: Exception) {
             return previewFailure(PortableDataSnapshotGcStatus.INVALID_STORE,
@@ -115,7 +116,7 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
                 maxSnapshots, maxRetainedSnapshotBytes, keepLatest
             )
         }.getOrNull()
-        val token = fingerprint(scanned.manifestFingerprints, scanned.candidates, nowEpochMillis, minimumAgeMillis, maxEligibleBytes)
+        val token = fingerprint(scanned.manifestFingerprints, scanned.candidates, nowEpochMillis, minimumAgeMillis, maxEligibleBytes, maxHashBytes)
         val eligible = objectPlan.eligibleObjectIds.toList()
         return PortableDataSnapshotGcPreview(
             if (eligible.isEmpty()) PortableDataSnapshotGcStatus.NOTHING_TO_CLEAN
@@ -139,7 +140,8 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
         confirmationToken: String,
         nowEpochMillis: Long,
         minimumAgeMillis: Long = DEFAULT_MINIMUM_AGE_MILLIS,
-        maxEligibleBytes: Long = PortableDataPathPolicy.MAX_BUNDLE_BYTES
+        maxEligibleBytes: Long = PortableDataPathPolicy.MAX_BUNDLE_BYTES,
+        maxHashBytes: Long = DEFAULT_MAX_HASH_BYTES
     ): PortableDataSnapshotGcResult {
         if (preview.status != PortableDataSnapshotGcStatus.READY ||
             preview.confirmationToken.isNullOrBlank()) {
@@ -157,11 +159,11 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
                 if (recovery == PortableDataSnapshotGcStatus.RECOVERY_BLOCKED) {
                     return@use result(recovery, "A previous GC transaction could not be recovered; no new cleanup was started.")
                 }
-                val current = scan()
+                val current = scan(maxHashBytes)
                 if (current.status != PortableDataSnapshotGcStatus.READY) {
                     return@use result(current.status, current.detail)
                 }
-                val currentToken = fingerprint(current.manifestFingerprints, current.candidates, nowEpochMillis, minimumAgeMillis, maxEligibleBytes)
+                val currentToken = fingerprint(current.manifestFingerprints, current.candidates, nowEpochMillis, minimumAgeMillis, maxEligibleBytes, maxHashBytes)
                 if (!constantTimeEquals(preview.confirmationToken, currentToken)) {
                     return@use result(PortableDataSnapshotGcStatus.STALE_PREVIEW,
                         "Snapshot history or object metadata changed after preview. Generate a new preview.")
@@ -344,7 +346,9 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
         Files.delete(transaction)
     }
 
-    private fun scan(): ScanResult {
+    private fun scan(maxHashBytes: Long): ScanResult {
+        if (maxHashBytes !in 0..(64L * 1024 * 1024 * 1024)) return ScanResult.failure(
+            PortableDataSnapshotGcStatus.SCAN_INCOMPLETE, "Object hash budget is invalid.")
         val manifestPaths = Files.list(manifestsRoot).use { it.toList() }
         if (manifestPaths.size > MAX_MANIFESTS) return ScanResult.failure(
             PortableDataSnapshotGcStatus.SCAN_INCOMPLETE, "Manifest scan limit reached.")
@@ -381,7 +385,11 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
                 PortableDataSnapshotGcStatus.INTEGRITY_FAILURE,
                 "One content hash is declared with conflicting sizes.")
         }
+        var hashedBytes = 0L
         for ((hash, size) in references) {
+            if (size > maxHashBytes - hashedBytes) return ScanResult.failure(
+                PortableDataSnapshotGcStatus.SCAN_INCOMPLETE, "Object hash verification budget reached.")
+            hashedBytes += size
             if (!verifyObject(objectsRoot.resolve("$hash.blob"), size, hash))
                 return ScanResult.failure(PortableDataSnapshotGcStatus.INTEGRITY_FAILURE,
                     "A referenced snapshot object is missing, unsafe or corrupt.")
@@ -398,6 +406,14 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
             val hash = name.removeSuffix(".blob")
             val size = Files.size(path)
             val modified = Files.getLastModifiedTime(path, LinkOption.NOFOLLOW_LINKS).toMillis()
+            if (hash !in references) {
+                if (size > maxHashBytes - hashedBytes) return ScanResult.failure(
+                    PortableDataSnapshotGcStatus.SCAN_INCOMPLETE, "Orphan object hash verification budget reached.")
+                hashedBytes += size
+                if (!verifyObject(path, size, hash)) return ScanResult.failure(
+                    PortableDataSnapshotGcStatus.INTEGRITY_FAILURE,
+                    "An unreferenced object does not match its content-addressed filename.")
+            }
             candidates += PortableDataSnapshotObjectCandidate(
                 hash, size, modified, hash in references, false
             )
@@ -509,11 +525,12 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
         candidates: List<PortableDataSnapshotObjectCandidate>,
         nowEpochMillis: Long,
         minimumAgeMillis: Long,
-        maxEligibleBytes: Long
+        maxEligibleBytes: Long,
+        maxHashBytes: Long
     ): String {
         val canonical = buildString {
             append("P:").append(nowEpochMillis).append(':').append(minimumAgeMillis)
-                .append(':').append(maxEligibleBytes).append('\n')
+                .append(':').append(maxEligibleBytes).append(':').append(maxHashBytes).append('\n')
             manifests.sorted().forEach { append("M:").append(it).append('\n') }
             candidates.sortedBy { it.sha256 }.forEach {
                 append("O:").append(it.sha256).append(':').append(it.sizeBytes).append(':')
@@ -551,6 +568,7 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
 
     companion object {
         const val DEFAULT_MINIMUM_AGE_MILLIS = 7L * 24 * 60 * 60 * 1000
+        const val DEFAULT_MAX_HASH_BYTES = 16L * 1024 * 1024 * 1024
         private const val MAX_MANIFESTS = 10_000
         private const val MAX_OBJECTS = 100_000
         private const val MAX_TRANSACTIONS = 128
