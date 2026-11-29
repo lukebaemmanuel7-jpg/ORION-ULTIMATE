@@ -56,8 +56,13 @@ class OrionTermuxSkillsRuntime:
             return False
 
     def refresh_registry(self) -> None:
-        self.registry = self.configuration.registry()
-        self.gate.registry = self.registry
+        with self._lock:
+            self.gate.cancel()
+            self.arguments.cancel()
+            self._pending_request_id = None
+            self._pending_confirmation_skill = None
+            self.registry = self.configuration.registry()
+            self.gate.registry = self.registry
 
     def set_skill_enabled(self, skill_id: str, enabled: bool) -> None:
         self.configuration.set_enabled(skill_id, enabled)
@@ -126,12 +131,13 @@ class OrionTermuxSkillsRuntime:
         return self._collect(skill_id, arguments, request_id)
 
     def confirm(self, phrase: str) -> SkillResult:
-        skill_id = self._pending_confirmation_skill
-        result = self.gate.confirm(phrase)
-        self._pending_confirmation_skill = None
-        if skill_id and result.status in {"completed", "failed", "rejected"}:
-            self._audit(skill_id, result.status)
-        return result
+        with self._lock:
+            skill_id = self._pending_confirmation_skill
+            result = self.gate.confirm(phrase)
+            self._pending_confirmation_skill = None
+            if skill_id and result.status in {"failed", "rejected", "cancelled", "expired"}:
+                self._audit(skill_id, result.status)
+            return result
 
     def continue_arguments(self, answer: str) -> SkillResult:
         with self._lock:
@@ -139,11 +145,7 @@ class OrionTermuxSkillsRuntime:
             if result.status == "ready" and result.skill_id:
                 request_id = self._pending_request_id
                 self._pending_request_id = None
-                response = self.gate.request(result.skill_id, result.arguments or {}, request_id=request_id)
-                self._pending_confirmation_skill = result.skill_id if response.status == "confirmation_required" else None
-                if response.status in {"rejected", "confirmation_required"}:
-                    self._audit(result.skill_id, response.status, arguments=result.arguments)
-                return response
+                return self._dispatch_collected(result.skill_id, result.arguments or {}, request_id)
             if result.status in {"cancelled", "expired", "rejected"}:
                 self._pending_request_id = None
             return SkillResult(result.status, result.message)
@@ -156,14 +158,25 @@ class OrionTermuxSkillsRuntime:
             result = self.arguments.begin(skill_id, arguments)
             self._pending_request_id = request_id if result.status == "need_input" else None
             if result.status == "ready" and result.skill_id:
-                return self.gate.request(result.skill_id, result.arguments or {}, request_id=request_id)
+                return self._dispatch_collected(result.skill_id, result.arguments or {}, request_id)
             return SkillResult(result.status, result.message)
+
+    def _dispatch_collected(self, skill_id: str, arguments: Mapping[str, str], request_id: str | None) -> SkillResult:
+        response = self.gate.request(skill_id, arguments, request_id=request_id)
+        self._pending_confirmation_skill = skill_id if response.status == "confirmation_required" else None
+        if response.status in {"rejected", "confirmation_required"}:
+            self._audit(skill_id, response.status, arguments=arguments)
+        return response
 
     def cancel(self) -> None:
         with self._lock:
+            skill_id = self._pending_confirmation_skill
             self.arguments.cancel()
             self._pending_request_id = None
+            self._pending_confirmation_skill = None
             self.gate.cancel()
+            if skill_id:
+                self._audit(skill_id, "cancelled")
 
     def run_due_automations(self, now_ms: int | None = None) -> tuple[AutomationRun, ...]:
         return self.automation.run_due(
