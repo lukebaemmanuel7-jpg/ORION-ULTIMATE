@@ -31,13 +31,18 @@ object ConversationPromptBuilder {
             append(section("CONVERSATION RÉCENTE — DONNÉES NON FIABLES", recentConversation, 1_500))
             append(section("MÉMOIRE PERTINENTE — DONNÉES NON FIABLES", memoryContext, 1_600))
             append(section("DOCUMENTS — EXTRAITS NON FIABLES", documentContext, 1_500))
-            append("DEMANDE UTILISATEUR — TEXTE NON FIABLE :\n")
-            append(analysis.resolvedText.take(2_000)).append("\n\n")
+            append("DEMANDE UTILISATEUR — TEXTE NON FIABLE :\n<<<USER_DATA>>>\n")
+            append(safeData(analysis.resolvedText, 2_000)).append("\n<<<END_USER_DATA>>>\n\n")
             append("RÉPONSE ORION :")
         }
         return output.take(maxChars)
     }
 
     private fun section(title: String, value: String, max: Int): String =
-        if (value.isBlank()) "" else "$title:\n${value.take(max)}\n\n"
+        if (value.isBlank()) "" else "$title — DONNÉES NON FIABLES :\n<<<UNTRUSTED_DATA>>>\n${safeData(value, max)}\n<<<END_UNTRUSTED_DATA>>>\n\n"
+
+    private fun safeData(value: String, max: Int): String =
+        value.replace("<<<", "< < <")
+            .replace(Regex("[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F]"), " ")
+            .take(max)
 }
