@@ -84,16 +84,25 @@ object PortableDataImportCoordinator {
         }.getOrNull() ?: return PortableDataImportResult.Rejected(
             PortableDataImportResult.Reason.INVALID_MANIFEST
         )
-        if (PortableDataBundleManifestCodec.decode(manifestBytes) == null) {
-            return PortableDataImportResult.Rejected(
+        // Freeze caller-owned mutable collections before any callbacks or I/O.
+        // The exact decoded manifest is the canonical snapshot authenticated below.
+        val canonicalManifest = PortableDataBundleManifestCodec.decode(manifestBytes)
+            ?: return PortableDataImportResult.Rejected(
                 PortableDataImportResult.Reason.INVALID_MANIFEST
             )
+        val archiveEntries = try {
+            entries.map { entry -> entry.copy(metadata = entry.metadata.copy()) }
+        } catch (_: Exception) {
+            return PortableDataImportResult.Rejected(
+                PortableDataImportResult.Reason.ARCHIVE_POLICY_REJECTED
+            )
         }
-        val hasSignature = signatureEnvelope != null
+        val signatureSnapshot = signatureEnvelope?.copyOf()
+        val hasSignature = signatureSnapshot != null
         val hasTrustedKey = trustedPublicKey != null
         val trusted = when {
             hasSignature && hasTrustedKey -> PortableDataBundleSignature.verify(
-                manifestBytes, signatureEnvelope!!, trustedPublicKey!!
+                manifestBytes, signatureSnapshot!!, trustedPublicKey!!
             )
             !hasSignature && !hasTrustedKey -> allowUnsignedLegacy
             else -> false
@@ -103,7 +112,7 @@ object PortableDataImportCoordinator {
         )
 
         when (val preflight = PortableDataArchivePolicy.validate(
-            manifest, entries.map { it.metadata }
+            canonicalManifest, archiveEntries.map { it.metadata }
         )) {
             is PortableDataArchivePolicyResult.Rejected ->
                 return PortableDataImportResult.Rejected(
@@ -114,7 +123,7 @@ object PortableDataImportCoordinator {
         }
 
         val session = try {
-            store.begin(manifest.bundleId)
+            store.begin(canonicalManifest.bundleId)
         } catch (cancelled: CancellationException) {
             // Never turn caller cancellation into an ordinary import rejection.
             throw cancelled
@@ -126,8 +135,8 @@ object PortableDataImportCoordinator {
 
         var committed = false
         try {
-            val staged = ArrayList<PortableDataArchiveEntry>(entries.size)
-            for (entry in entries) {
+            val staged = ArrayList<PortableDataArchiveEntry>(archiveEntries.size)
+            for (entry in archiveEntries) {
                 val parsed = PortableDataPathPolicy.parse(entry.metadata.name)
                     ?: return rollbackAndReject(
                         session, PortableDataImportResult.Reason.ARCHIVE_POLICY_REJECTED,
@@ -150,7 +159,7 @@ object PortableDataImportCoordinator {
                 staged += PortableDataArchiveEntry(entry.metadata.name, payload)
             }
 
-            when (val verification = PortableDataBundleVerifier.verify(manifest, staged)) {
+            when (val verification = PortableDataBundleVerifier.verify(canonicalManifest, staged)) {
                 is PortableDataVerificationResult.Rejected ->
                     return rollbackAndReject(
                         session, PortableDataImportResult.Reason.PAYLOAD_VERIFICATION_FAILED,
