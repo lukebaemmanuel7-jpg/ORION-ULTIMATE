@@ -133,8 +133,6 @@ class DocumentProcessor:
                 if info.filename in seen: raise ValueError("Duplicate office XML entry.")
                 seen.add(info.filename)
                 if info.file_size>4*1024*1024: raise ValueError("Office XML part too large.")
-                expanded+=info.file_size
-                if expanded>8*1024*1024: raise ValueError("Office archive expansion limit exceeded.")
                 with archive.open(info, "r") as source:
                     raw=source.read(4*1024*1024+1)
                     if len(raw)>4*1024*1024 or source.read(1):
