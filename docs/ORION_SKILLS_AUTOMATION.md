@@ -125,7 +125,8 @@ Il ne démarre pas le microphone, n'utilise pas le shell et n'exécute aucun scr
 - `OrionCore.respond()` route les phrases exactes de diagnostic « état de l'appareil » et « état du moteur IA » vers le registre. Les réponses de confirmation en attente sont traitées avant les autres intentions.
 - Les adaptateurs opérationnels couvrent la recherche mémoire (en respectant le réglage de mémoire personnelle), la recherche Web, la création/annulation de rappels, l'enregistrement personnel explicitement demandé, l'état du modèle, l'état de l'appareil et l'ouverture d'une application par nom de paquet exact.
 - Les actions qui modifient l'état passent par le gate de confirmation; les permissions sont revérifiées au dernier moment.
-- Les capacités non raccordées (lecture de document sélectionné et synthèse vocale par cette voie) sont refusées explicitement; aucune réussite fictive.
+- La lecture de document utilise uniquement le dernier document choisi via SAF et analysé dans l'écran Documents; elle n'énumère aucun fichier et ne sauvegarde rien automatiquement.
+- La synthèse vocale utilise le TTS Android en français si le moteur est initialisé et disponible; aucun audio n'est envoyé au réseau par cet adaptateur.
 - Le catalogue reste conservateur. Les intégrations Accessibilité et Notification Listener ne sont pas activées automatiquement.
 
 ### Automatisations Android
@@ -146,7 +147,7 @@ Il ne démarre pas le microphone, n'utilise pas le shell et n'exécute aucun scr
 
 - Le dépôt de cette branche ne contient pas le serveur historique `brain.py`; l'adaptation directe au processus Termux installé sur le téléphone ne peut donc pas être vérifiée ni remplacée ici. L'orchestrateur Termux existant doit appeler le registre et `run_due()` lorsqu'il sera raccordé dans le point 13.
 - L'écran de gestion Android couvre les routines de diagnostic; un éditeur complet de compétences (activation personnalisée, alias, import/export signé et permissions par compétence) reste à faire.
-- Les compétences document sélectionné et TTS ont des adaptateurs explicitement bloqués; elles nécessitent le pont SAF et le cycle de vie TTS avant activation.
+- Les capacités document sélectionné et TTS sont maintenant raccordées à la sélection SAF active et au TTS Android; leur disponibilité reste conditionnée à une extraction réussie et à l'initialisation du moteur vocal local.
 - Les commandes de compétences avec arguments sont disponibles par `requestSkill()`; la collecte conversationnelle naturelle des paramètres (titre, délai, requête, paquet) et la clarification multi-tour dédiée restent à raccorder à l'interface.
 - Termux persiste les règles et sait exécuter les tâches dues lorsqu'on appelle `run_due()`, mais le déclencheur périodique du processus hôte reste à intégrer sans créer de service caché.
 - L'historique détaillé et l'export des journaux de routines restent limités au dernier résultat par règle.
@@ -158,4 +159,4 @@ Il ne démarre pas le microphone, n'utilise pas le shell et n'exécute aucun scr
 
 Tests ajoutés mais **NOT RUN** dans cette session. Aucune compilation Gradle/Kotlin, aucun test Android instrumenté, aucun test sur Infinix X6725 et aucune validation réelle Termux n'ont été effectués. La suite GitHub Actions n'est pas considérée comme une preuve de validation tant qu'un job de compilation/test effectif n'a pas produit ses résultats.
 
-Le point 11 possède maintenant un raccordement Android réel pour le catalogue pris en charge et un moteur Termux réutilisable. Il n'est pas déclaré intégralement achevé tant que l'hôte Termux installé, les adaptateurs document/TTS, les déclencheurs périodiques Termux et les validations sur appareils ne sont pas raccordés.
+Le point 11 possède maintenant un raccordement Android réel pour le catalogue pris en charge, y compris document sélectionné et TTS, ainsi qu'un moteur Termux réutilisable. Il n'est pas déclaré intégralement achevé tant que l'hôte Termux installé, le déclencheur périodique Termux et les validations sur appareils ne sont pas raccordés.
