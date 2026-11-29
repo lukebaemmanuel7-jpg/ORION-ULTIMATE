@@ -11,7 +11,7 @@ import java.util.Locale
  */
 enum class ResearchEvidenceLevel { INSUFFICIENT, SINGLE_DOMAIN, MULTIPLE_DOMAINS }
 
-enum class ResearchFreshness { CURRENT_ENOUGH, STALE, UNDATED, UNKNOWN }
+enum class ResearchFreshness { CURRENT_ENOUGH, STALE, MIXED, UNDATED, UNKNOWN }
 
 data class ResearchEvidenceAssessment(
     val level: ResearchEvidenceLevel,
@@ -40,11 +40,17 @@ object ResearchEvidencePolicy {
             .filter { it.isNotEmpty() }.toSet()
         val dates = bounded.mapNotNull { it.publishedAtEpochMillis?.takeIf { date -> date >= 0L } }
         val newest = dates.maxOrNull()
+        val oldest = dates.minOrNull()
+        val hasUndated = dates.size < bounded.size
+        val hasFutureDate = dates.any { it > nowEpochMillis + 5 * 60_000L }
+        val staleCount = dates.count { nowEpochMillis - it > maxAgeMillis }
+        val currentCount = dates.size - staleCount
         val freshness = when {
             bounded.isEmpty() -> ResearchFreshness.UNKNOWN
+            hasFutureDate -> ResearchFreshness.UNKNOWN
             dates.isEmpty() -> ResearchFreshness.UNDATED
-            newest != null && newest > nowEpochMillis + 5 * 60_000L -> ResearchFreshness.UNKNOWN
-            newest != null && nowEpochMillis - newest > maxAgeMillis -> ResearchFreshness.STALE
+            hasUndated || (staleCount > 0 && currentCount > 0) -> ResearchFreshness.MIXED
+            staleCount == dates.size -> ResearchFreshness.STALE
             else -> ResearchFreshness.CURRENT_ENOUGH
         }
         val level = when {
@@ -58,6 +64,7 @@ object ResearchEvidencePolicy {
             if (providers.size < 2 && bounded.isNotEmpty()) add("Les résultats ne proviennent pas de plusieurs fournisseurs indépendants.")
             if (freshness == ResearchFreshness.UNDATED) add("Date de publication non disponible : fraîcheur non vérifiable.")
             if (freshness == ResearchFreshness.STALE) add("Les publications disponibles dépassent la fenêtre de fraîcheur demandée.")
+            if (freshness == ResearchFreshness.MIXED) add("Les sources ont des dates de fraîcheur mélangées ou certaines dates sont absentes.")
             if (freshness == ResearchFreshness.UNKNOWN) add("La fraîcheur des sources ne peut pas être déterminée.")
         }
         return ResearchEvidenceAssessment(level, hosts.size, providers.size, bounded.size, freshness, newest, warnings)
