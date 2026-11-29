@@ -68,9 +68,16 @@ class VoiceService : Service() {
                     stopSelf()
                     return START_NOT_STICKY
                 }
-                startForeground(NOTIFICATION_ID, notification("Initialisation du microphone…"))
+                try {
+                    startForeground(NOTIFICATION_ID, notification("Initialisation du microphone…"))
+                } catch (_: SecurityException) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 serviceRunning = true
+                setVoiceRunning(true)
                 active = false
+                mainHandler.removeCallbacks(sessionTimeout)
                 if (Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
                     updateNotification("Reconnaissance française hors ligne indisponible. Installe le pack vocal français Android.")
                     mainHandler.postDelayed({
@@ -121,7 +128,10 @@ class VoiceService : Service() {
         try {
             recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
             recognizer?.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: android.os.Bundle?) { listening = true; retryCount = 0 }
+                override fun onReadyForSpeech(params: android.os.Bundle?) {
+                    listening = true
+                    updateNotification(if (active) "Actif — ORION écoute votre demande" else "Veille — dites « ORION, réveille-toi »")
+                }
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
                 override fun onBufferReceived(buffer: ByteArray?) {}
@@ -141,6 +151,7 @@ class VoiceService : Service() {
                 override fun onResults(results: android.os.Bundle?) {
                     listening = false
                     val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
+                    if (text.isNotBlank()) retryCount = 0
                     handleSpeech(text)
                     if (!responding) restartSoon()
                 }
@@ -243,6 +254,11 @@ class VoiceService : Service() {
     }
 
     private fun isForegroundServiceActive(): Boolean = serviceRunning
+
+    private fun setVoiceRunning(running: Boolean) {
+        getSharedPreferences("orion_hud", MODE_PRIVATE)
+            .edit().putBoolean("voice_service_running", running).apply()
+    }
     private fun stopRecognition() {
         mainHandler.removeCallbacksAndMessages(null)
         recognizer?.cancel()
@@ -254,6 +270,7 @@ class VoiceService : Service() {
         responding = false
         mainHandler.removeCallbacks(sessionTimeout)
         serviceRunning = false
+        setVoiceRunning(false)
     }
     override fun onDestroy() {
         stopRecognition()
