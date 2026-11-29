@@ -67,4 +67,26 @@ class PortableDataSnapshotPinStoreTest {
             }
         } finally { Files.deleteIfExists(external) }
     }
+
+    @Test fun retentionPlanningHonorsDurablePinsUnderOneRootLock() = withRoot { root ->
+        val first = createSnapshot(root)
+        val store = PortableDataSnapshotStore(root)
+        val pins = PortableDataSnapshotPinStore(root)
+        assertTrue(pins.pin(first.snapshotId))
+        Files.writeString(root.resolve("data/memory/profile.json"), "second version")
+        val second = assertNotNull(store.createSnapshot(1_800_000_001_000L).manifest)
+        val plan = pins.planRetention(maxSnapshots = 1, keepLatest = 0)
+        assertEquals(PortableDataRetentionStatus.READY, plan.status)
+        assertEquals(listOf(first.snapshotId), plan.retainedSnapshotIds)
+        assertEquals(listOf(second.snapshotId), plan.pruneCandidates)
+        assertFalse(plan.performedDeletion)
+    }
+
+    @Test fun retentionPlanningFailsClosedWhenPinnedSnapshotIsMissing() = withRoot { root ->
+        val first = createSnapshot(root)
+        val pins = PortableDataSnapshotPinStore(root)
+        assertTrue(pins.pin(first.snapshotId))
+        Files.delete(root.resolve(".orion-snapshots/manifests/${first.snapshotId}.manifest"))
+        assertFailsWith<IllegalArgumentException> { pins.planRetention() }
+    }
 }
