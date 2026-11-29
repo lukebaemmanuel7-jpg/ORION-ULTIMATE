@@ -204,3 +204,32 @@ object OrionAutomationPolicy {
         return nowEpochMillis >= anchor && nowEpochMillis - anchor >= rule.intervalMinutes * 60_000L
     }
 }
+
+
+/** Conservative built-in catalogue. Platform adapters decide which capabilities are actually available. */
+object OrionBuiltinSkills {
+    fun definitions(): List<OrionSkillDefinition> = listOf(
+        OrionSkillDefinition("memory.search", 1, "Consulter la mémoire", "Recherche dans la mémoire autorisée.",
+            setOf("cherche dans ma mémoire", "que sais-tu de mes notes"), OrionSkillCapability.MEMORY_SEARCH, OrionSkillRisk.READ_ONLY),
+        OrionSkillDefinition("web.search", 1, "Rechercher sur le Web", "Recherche Web explicite.",
+            setOf("recherche sur le web", "cherche sur internet"), OrionSkillCapability.WEB_SEARCH, OrionSkillRisk.READ_ONLY),
+        OrionSkillDefinition("document.read_selected", 1, "Lire un document sélectionné", "Lit uniquement le document choisi par l'utilisateur.",
+            setOf("lis le document sélectionné", "résume le document choisi"), OrionSkillCapability.DOCUMENT_READ_SELECTED, OrionSkillRisk.READ_ONLY),
+        OrionSkillDefinition("reminder.create", 1, "Créer un rappel", "Crée un rappel local après confirmation.",
+            setOf("crée un rappel", "rappelle-moi"), OrionSkillCapability.REMINDER_CREATE, OrionSkillRisk.LOCAL_CHANGE),
+        OrionSkillDefinition("reminder.cancel", 1, "Annuler un rappel", "Annule un rappel local après confirmation.",
+            setOf("annule mon rappel", "supprime ce rappel"), OrionSkillCapability.REMINDER_CANCEL, OrionSkillRisk.LOCAL_CHANGE),
+        OrionSkillDefinition("memory.save_explicit", 1, "Enregistrer en mémoire", "Enregistre uniquement le contenu explicitement choisi.",
+            setOf("enregistre ceci en mémoire", "mémorise cette information"), OrionSkillCapability.MEMORY_SAVE_EXPLICIT, OrionSkillRisk.LOCAL_CHANGE),
+        OrionSkillDefinition("model.status", 1, "État du moteur IA", "Affiche l'état du modèle local.",
+            setOf("état du moteur ia", "quel modèle est chargé"), OrionSkillCapability.MODEL_STATUS, OrionSkillRisk.READ_ONLY),
+        OrionSkillDefinition("device.status", 1, "État de l'appareil", "Affiche les capacités disponibles.",
+            setOf("état de l'appareil", "informations système"), OrionSkillCapability.DEVICE_STATUS, OrionSkillRisk.READ_ONLY),
+        OrionSkillDefinition("voice.speak", 1, "Lire un texte à voix haute", "Synthèse vocale à la demande.",
+            setOf("lis ceci à voix haute", "prononce ce texte"), OrionSkillCapability.SPEAK_TEXT, OrionSkillRisk.READ_ONLY),
+        OrionSkillDefinition("app.open", 1, "Ouvrir une application", "Ouvre une application choisie explicitement.",
+            setOf("ouvre une application"), OrionSkillCapability.OPEN_APP, OrionSkillRisk.LOCAL_CHANGE)
+    )
+
+    fun registry(): OrionSkillRegistry = OrionSkillRegistry(definitions())
+}
