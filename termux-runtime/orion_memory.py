@@ -49,8 +49,12 @@ class MemoryRecord:
     fingerprint: str
 
 
+def _utf16_units(value: str) -> int:
+    return len(value.encode("utf-16-be", errors="surrogatepass")) // 2
+
+
 def _pack_string(value: str, max_chars: int) -> bytes:
-    if not isinstance(value, str) or len(value) > max_chars:
+    if not isinstance(value, str) or _utf16_units(value) > max_chars:
         raise ValueError("invalid string length")
     raw = value.encode("utf-8", errors="strict")
     if len(raw) > max_chars * 4:
@@ -66,7 +70,7 @@ def _read_string(data: memoryview, offset: int, max_chars: int) -> tuple[str, in
     if size > max_chars * 4 or offset + size > len(data):
         raise ValueError("invalid string size")
     value = bytes(data[offset:offset + size]).decode("utf-8", errors="strict")
-    if len(value) > max_chars:
+    if _utf16_units(value) > max_chars:
         raise ValueError("invalid character count")
     return value, offset + size
 
@@ -76,12 +80,12 @@ def _valid(record: MemoryRecord) -> bool:
         bool(ID_RE.fullmatch(record.id))
         and record.domain in DOMAINS
         and bool(HASH_RE.fullmatch(record.fingerprint))
-        and 1 <= len(record.category) <= 50
-        and 1 <= len(record.subject) <= 300
-        and 1 <= len(record.content) <= 10_000
-        and len(record.source) <= 1_000
+        and 1 <= _utf16_units(record.category) <= 50
+        and 1 <= _utf16_units(record.subject) <= 300
+        and 1 <= _utf16_units(record.content) <= 10_000
+        and _utf16_units(record.source) <= 1_000
         and len(record.tags) <= 32
-        and all(isinstance(t, str) and 1 <= len(t) <= 48 for t in record.tags)
+        and all(isinstance(t, str) and 1 <= _utf16_units(t) <= 48 for t in record.tags)
         and len(set(record.tags)) == len(record.tags)
         and record.created_at_ms >= 0
         and record.updated_at_ms >= record.created_at_ms
