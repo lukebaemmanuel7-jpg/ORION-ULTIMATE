@@ -22,9 +22,10 @@ class OrionCore private constructor(context: Context) {
 
     private val appContext = context.applicationContext
     val memory = NativeOrionEngine(appContext)
-    val models = GgufModelStore(appContext)
-    val documents = DocumentStore(appContext)
     private val llama = LlamaCppBridge.shared
+    // Un remplacement de modèle doit libérer le contexte llama.cpp avant l'échange du fichier.
+    val models = GgufModelStore(appContext) { llama.unload() }
+    val documents = DocumentStore(appContext)
     private val capabilityProvider = AndroidCapabilityProfileProvider(appContext)
     private val responseLock = ReentrantLock()
     private val personaPrompt: String by lazy {
