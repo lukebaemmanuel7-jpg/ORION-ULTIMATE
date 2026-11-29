@@ -94,9 +94,16 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
                     ).use { channel ->
                         val buffer = ByteArray(32 * 1024)
                         while (true) {
-                            val read = source.read(buffer)
+                            var read = source.read(buffer)
                             if (read < 0) break
-                            if (read == 0) continue
+                            if (read == 0) {
+                                // InputStream permits a zero-length result for a non-empty
+                                // request. Do not spin forever: force progress with one byte.
+                                val single = source.read()
+                                if (single < 0) break
+                                buffer[0] = single.toByte()
+                                read = 1
+                            }
                             val next = count + read.toLong()
                             if (next < count || next > maxBytes ||
                                 next > MAX_STAGED_BYTES || stagedBytes > MAX_STAGED_BYTES - next) {
