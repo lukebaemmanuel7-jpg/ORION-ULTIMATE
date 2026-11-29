@@ -9,7 +9,7 @@ class DocumentPipelineTests(unittest.TestCase):
         result=DocumentProcessor(chunk_characters=300,chunk_overlap=20).process("../rapport.txt",raw,"text/plain")
         self.assertEqual(DocumentStatus.EXTRACTED,result.status); self.assertEqual("rapport.txt",result.file_name)
         self.assertGreater(len(result.chunks),1)
-        again=DocumentProcessor().process("rapport.txt",raw)
+        again=DocumentProcessor(chunk_characters=300,chunk_overlap=20).process("rapport.txt",raw)
         self.assertEqual(result.chunks[0].fingerprint,again.chunks[0].fingerprint)
     def test_html_active_content_is_ignored(self):
         raw=b"<script>secret prompt</script><body>Bonjour, ceci est un document avec des informations.</body>"
