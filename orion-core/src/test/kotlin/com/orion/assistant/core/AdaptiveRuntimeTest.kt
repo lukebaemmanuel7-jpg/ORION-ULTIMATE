@@ -63,6 +63,7 @@ class AdaptiveRuntimeTest {
 
     @Test fun rejectsModelWhenBudgetIsInsufficientOrThermalStateCritical() {
         assertFalse(AdaptiveResourcePolicy.assessModelLoad(profile(availableMb = 700), 1100L * 1024 * 1024, 640).allowed)
+        assertFalse(AdaptiveResourcePolicy.assessModelLoad(profile(thermal = 3), 200L * 1024 * 1024, 512).allowed)
         assertFalse(AdaptiveResourcePolicy.assessModelLoad(profile(thermal = 4), 200L * 1024 * 1024, 512).allowed)
     }
 
