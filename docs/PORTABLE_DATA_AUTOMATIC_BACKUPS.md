@@ -52,9 +52,9 @@ L'historique affiché automatiquement ne re-hashe pas les objets toutes les dix 
 ## Limites importantes restantes
 
 1. Le snapshot store Android utilisé ici travaille actuellement à partir de `context.filesDir/data/`, donc dans le stockage privé de l'application. Le dossier `data/` doit déjà exister; le worker ne fabrique pas un dossier vide pour simuler une sauvegarde. Le choix d'un emplacement portable/externe et SAF appartient au pipeline du point 4.
-2. Les manifestes de snapshots ne sont pas encore signés par une clé Android Keystore. La confiance de signature et l'ancre anti-retour arrière dépendent du point 5.
-3. Le moteur de snapshot effectue un scan complet des fichiers à chaque capture. Les objets identiques sont réutilisés par SHA-256, mais le planificateur incrémental n'est pas encore connecté comme pipeline explicite.
-4. La politique de rétention est enregistrée et son aperçu est affiché, mais aucun effacement automatique n'est lancé. Le GC reste soumis aux exigences du point 2 et à la confiance cryptographique du point 5.
+2. Le worker Android signe maintenant les manifestes et avance l'ancre anti-retour arrière après vérification de la chaîne complète. Cette intégration reste non certifiée par test Android réel.
+3. Le moteur effectue un scan complet pour détecter les changements et suppressions; le planificateur incrémental classe les copies, réutilisations et suppressions logiques, tandis que le store réutilise les objets identiques par SHA-256.
+4. La politique de rétention est enregistrée et prévisualisée. Le GC d'objets orphelins est accessible par une action manuelle avec aperçu, confirmation distincte et vérification cryptographique; aucun effacement automatique n'est lancé.
 5. Aucun export ZIP, import de sauvegarde, synchronisation multi-appareil ou copie vers un emplacement choisi n'est encore déclenché par ce worker.
 6. Les garanties de reprise sont renforcées par la réconciliation des snapshots publiés, mais les scénarios d'arrêt brutal, de stockage saturé et de panne matérielle doivent encore être éprouvés sur Android.
 7. WorkManager n'est pas une horloge exacte : Doze, économie d'énergie et politiques du constructeur peuvent retarder l'exécution.
@@ -78,7 +78,7 @@ L'historique affiché automatiquement ne re-hashe pas les objets toutes les dix 
 
 Le scheduler local et le worker de capture forment une première chaîne opérationnelle, mais le point 3 ne peut pas être déclaré certifié/finalisé tant que les validations Android et les dépendances de confiance/portabilité ne sont pas terminées.
 
-- Tests WorkManager/instrumentation : configuration, remplacement, désactivation, redémarrage, reprise, chaîne unique et worker manuel — **NOT WRITTEN / NOT RUN**.
+- Tests WorkManager/instrumentation : configuration/désactivation et rejet d'une configuration invalide ajoutés; redémarrage, reprise, chaîne unique et exécution worker restent à couvrir. Tous **ADDED / NOT RUN**.
 - Tests de panne/crash automatisés autour de la publication du manifeste et de la persistance d'état — **PARTIAL** : la réconciliation existe dans le worker, mais les scénarios Android réels ne sont pas validés.
 - Le moteur de snapshot réutilise les objets immuables identiques par SHA-256, mais effectue encore un scan/hachage complet; le PortableDataIncrementalBackupPlanner pur n'est pas raccordé au worker comme plan d'exécution explicite.
 - Le stockage cible reste filesDir/data/, non partagé directement avec Termux. Le pipeline SAF/portable du point 4 doit fournir le vrai emplacement commun.
