@@ -183,7 +183,7 @@ class OrionSkillSettingsStore(context: Context) {
             Mac.getInstance("HmacSHA256").run {
                 init(SecretKeySpec(key, "HmacSHA256")); doFinal(payload)
             }
-        } finally { key.fill(0) }
+        } finally { key.fill(0); passphrase.fill('\\u0000') }
     }
 
     private fun builtinDefinitions() = OrionBuiltinSkills.definitions()
