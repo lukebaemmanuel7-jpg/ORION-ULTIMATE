@@ -91,14 +91,14 @@ object PortableDataSnapshotRestorePlanner {
             PortableDataSnapshotRestoreStatus.SNAPSHOT_NOT_VERIFIED,
             reason = "SNAPSHOT_VERIFICATION_REQUIRED"
         )
-        if (!Regex("[a-f0-9]{32}").matches(snapshot.snapshotId) ||
-            snapshot.generation <= 0L || snapshot.files.size > 4096) {
+        // Reuse the canonical codecs as complete structural/quota validators;
+        // this also protects callers that construct manifests/indexes in memory.
+        if (PortableDataVersionManifestCodec.encode(snapshot) == null) {
             return result(PortableDataSnapshotRestoreStatus.INVALID_SELECTION,
                 reason = "SNAPSHOT_METADATA_INVALID")
         }
-        if (currentFiles.any { (path, file) ->
-                !isCanonical(path) || !isValidFile(file)
-            }) {
+        if (PortableDataTrustedIndexCodec.encode(currentFiles) == null ||
+            currentFiles.any { (path, file) -> !isCanonical(path) || !isValidFile(file) }) {
             return result(PortableDataSnapshotRestoreStatus.INVALID_CURRENT_INDEX,
                 reason = "CURRENT_INDEX_CONTAINS_INVALID_ENTRY")
         }
