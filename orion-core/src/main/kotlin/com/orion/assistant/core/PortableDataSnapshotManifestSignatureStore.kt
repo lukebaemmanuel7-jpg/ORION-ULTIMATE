@@ -27,7 +27,8 @@ import java.util.Base64
  */
 class PortableDataSnapshotManifestSignatureStore(
     rootDirectory: Path,
-    private val trustedPublicKey: PublicKey
+    private val trustedPublicKey: PublicKey,
+    private val historyTrustAnchor: PortableDataSnapshotHistoryTrustAnchor? = null
 ) : PortableDataSnapshotManifestTrustVerifier {
     private val root: Path
     private val snapshotRoot: Path
@@ -35,7 +36,7 @@ class PortableDataSnapshotManifestSignatureStore(
     private val signaturesRoot: Path
     private val lock: PortableDataRootLock
 
-    override val trustDomainId: String = keyId(trustedPublicKey)
+    override val trustDomainId: String = trustFingerprint(trustedPublicKey, historyTrustAnchor)
 
     init {
         Files.createDirectories(rootDirectory)
@@ -109,6 +110,20 @@ class PortableDataSnapshotManifestSignatureStore(
                 update(canonicalManifestBytes)
                 verify(signature)
             }
+        }.getOrDefault(false)
+    }
+
+    /** Requires an independent monotonic anchor; signed files alone cannot detect deletion of a valid suffix. */
+    override fun verifyHistory(
+        snapshotIdsInGenerationOrder: List<String>,
+        highestGeneration: Long
+    ): Boolean {
+        val anchor = historyTrustAnchor ?: return false
+        if (!anchor.anchorId.matches(Regex("[a-f0-9]{64}")) || highestGeneration < 0L ||
+            snapshotIdsInGenerationOrder.size > MAX_HISTORY ||
+            snapshotIdsInGenerationOrder.distinct().size != snapshotIdsInGenerationOrder.size) return false
+        return runCatching {
+            anchor.verifySnapshotHistory(snapshotIdsInGenerationOrder.toList(), highestGeneration)
         }.getOrDefault(false)
     }
 
@@ -203,6 +218,7 @@ class PortableDataSnapshotManifestSignatureStore(
         private const val VERSION = "1"
         private const val MAX_SIGNATURE_BYTES = 4096
         private const val MAX_MANIFEST_BYTES = 1_048_576
+        private const val MAX_HISTORY = 10_000
         private val ID_PATTERN = Regex("[a-f0-9]{32}")
         private val encoder = Base64.getUrlEncoder().withoutPadding()
         private val decoder = Base64.getUrlDecoder()
@@ -210,5 +226,15 @@ class PortableDataSnapshotManifestSignatureStore(
         private fun keyId(publicKey: PublicKey): String =
             MessageDigest.getInstance("SHA-256").digest(publicKey.encoded)
                 .joinToString("") { "%02x".format(it) }
+
+        private fun trustFingerprint(
+            publicKey: PublicKey,
+            anchor: PortableDataSnapshotHistoryTrustAnchor?
+        ): String {
+            val canonical = "ORION-SNAPSHOT-TRUST\\n1\\n${keyId(publicKey)}\\n${anchor?.anchorId ?: "NO-ANCHOR"}\\n"
+            return MessageDigest.getInstance("SHA-256")
+                .digest(canonical.toByteArray(StandardCharsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
+        }
     }
 }
