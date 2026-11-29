@@ -108,3 +108,16 @@ The seam is internal and deliberately narrow. Do not add callbacks that can muta
 The expected-file map is meaningful only when its metadata comes from a trusted local index or a signature-verified manifest. A digest calculated during the scan without a trusted prior value is merely an observation; it cannot prove authenticity or detect historical modification. The auditor does not repair, delete, quarantine, or rewrite files. It also does not yet provide a race-free snapshot against a hostile process modifying the tree during the scan; the root must remain private ORION-owned storage.
 
 Five JVM tests cover a clean trusted-index audit, size/digest mismatch, invalid area paths, symlink rejection, and missing/unexpected file detection without modifying the target. Runtime execution remains pending.
+## Non-mutating recovery planner
+
+`PortableDataRecoveryPlanner` is a pure decision component. It consumes integrity findings, independently trusted expected metadata, and caller-supplied recovery candidates. It never opens a candidate, copies bytes, changes a file, or deletes anything.
+
+A candidate is eligible only when its provenance is classified as a trusted local backup or a signature-verified archive, its target path is canonical, its declared size matches trusted expected metadata, and its SHA-256 matches the trusted expected digest exactly.
+
+When multiple candidates match, the planner deterministically prefers a trusted local backup, then a signature-verified archive, and finally sorts by source identifier. Unverified candidates and candidates with mismatching fingerprints are never selected. If expected metadata is absent, the plan requires manual review.
+
+This planner is not yet a repair executor. A future executor must re-open the chosen source through a constrained provider, stream it into isolated staging, recompute size and SHA-256 from the actual bytes, and publish it through a separate journaled transaction. Candidate trust labels are assertions supplied by the caller and must be backed by a trusted registry/verifier, not by archive metadata itself.
+
+The integrity auditor's path parsing was aligned with the on-disk convention: filesystem-relative names are `data/<area>/...`, while the shared path policy accepts `<area>/...` after the `data/` prefix is removed.
+
+Four planner tests cover deterministic source priority, rejection of unverified/mismatching copies, missing trusted metadata, and the no-op clean-audit case. Together with five auditor tests, nine tests are now present for integrity/recovery planning. Runtime execution remains pending.
