@@ -30,6 +30,14 @@ Dernière mise à jour : 2026-11-29.
 - Quotas d'entrée déclaratifs par zone : mémoire 64 Mio, connaissances 256 Mio, documents/modèles/sauvegardes 2 Gio, conversations/tâches 128/64 Mio, sécurité 32 Mio, index 512 Mio et paramètres 16 Mio. Le plafond global de référence est 4 Gio par bundle.
 - **Limite importante :** il s'agit uniquement d'une politique pure de validation de chemins et de quotas. Elle ne crée pas encore le dossier `data/`, ne migre aucun fichier, ne chiffre ni ne signe les données et ne constitue pas un importateur/exportateur. Les quotas globaux devront être appliqués au cumul des octets décompressés par le futur lecteur d'archive, pas seulement entrée par entrée.
 
+### Format de manifeste pour les sauvegardes portables data/
+- Nouveau codec partagé `PortableDataBundleManifestCodec`, format versionné `ORION-DATA-BUNDLE/1`, sans dépendance Android.
+- Chaque entrée déclare un chemin relatif autorisé, la taille non compressée et un SHA-256 minuscule; identifiant de bundle de 128 bits et horodatage positif.
+- Encodage déterministe (entrées triées), chemins UTF-8 encodés en Base64 URL-safe, décodage UTF-8 strict, refus des champs supplémentaires, entrées dupliquées ou collisions de casse, chemins hors politique, tailles négatives/sur quota, hashes mal formés, manifestes tronqués/corrompus et manifestes de plus de 1 Mio.
+- Maximum 4 096 entrées et plafond global de 4 Gio vérifié sans addition débordante; les quotas par catégorie sont appliqués à chaque entrée.
+- Le codec est une enveloppe de métadonnées, pas une signature : un SHA-256 comparé à un manifeste non authentifié ne prouve pas la provenance et ne protège pas contre une falsification coordonnée du fichier et du manifeste.
+- Tests ajoutés pour aller-retour déterministe, chemins malveillants, doublons/collisions Windows, limites, en-têtes et troncature. **Tests JUnit ajoutés mais non exécutés** dans cette branche.
+
 ### Windows / Linux — JVM
 - Module `desktop-runtime-jvm`, construit sur le même `orion-core`.
 - Profil en lecture seule : système, architecture CPU, cœurs logiques, RAM physique lorsque la JVM l'expose, stockage et interfaces réseau actives.
