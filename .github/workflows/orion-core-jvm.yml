@@ -1,0 +1,50 @@
+name: ORION Core JVM validation (no APK)
+
+on:
+  push:
+    branches:
+      - architecture/adaptive-multiplatform-core-v2
+    paths:
+      - "orion-core/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+      - ".github/workflows/orion-core-jvm.yml"
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - "orion-core/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+      - ".github/workflows/orion-core-jvm.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: orion-core-jvm-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core-jvm:
+    name: Compile and test shared Kotlin/JVM core
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Compile and run JVM core tests only
+        run: gradle --no-daemon --stacktrace :orion-core:clean :orion-core:check
