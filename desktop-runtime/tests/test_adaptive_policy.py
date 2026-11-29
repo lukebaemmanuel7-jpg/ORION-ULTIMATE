@@ -53,6 +53,11 @@ class AdaptivePolicyTests(unittest.TestCase):
     def test_high_capacity_selects_performance(self):
         self.assertEqual(recommend_mode(profile(total_gib=16, available_mib=6144)), ExecutionMode.PERFORMANCE)
 
+    def test_hot_device_refuses_model_load_at_eco_threshold(self):
+        result = assess_model_load(profile(thermal=82.0), 200 * 1024**2, 640)
+        self.assertFalse(result.allowed)
+        self.assertIn("Température", result.reason)
+
     def test_large_model_is_rejected(self):
         result = assess_model_load(profile(available_mib=700), 1100 * 1024**2, 640)
         self.assertFalse(result.allowed)
