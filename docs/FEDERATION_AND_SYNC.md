@@ -29,7 +29,7 @@ Permettre à plusieurs installations ORION de coopérer sans serveur central obl
 ## Fichiers ajoutés
 
 - `OrionFederationProtocol.kt` : identité, invitation, challenge, vérification de preuve, consentement, garde anti-rejeu, horloges vectorielles, résolution des conflits et contrat de canal sécurisé.
-- `FederationProtocolTest.kt` : six tests ciblés.
+- `FederationProtocolTest.kt` : sept tests ciblés.
 - `FEDERATION_AND_SYNC.md` : ce document.
 
 ## Limites non masquées
