@@ -52,7 +52,7 @@ object ConversationUnderstanding {
     private val greetings = setOf("bonjour", "salut", "bonsoir", "coucou", "hello", "hi", "good morning", "good evening")
     private val memoryRecall = listOf("que sais tu de", "qu est ce que tu sais de", "what do you know about", "que te rappelles tu de", "retrouve dans ma memoire", "what do you remember")
     private val memoryWrite = listOf("souviens toi que", "souviens toi", "retiens que", "memorise que", "n oublie pas que", "remember that", "remember this")
-    private val memoryDelete = listOf("oublie ", "supprime de ma memoire", "efface de ma memoire", "forget ", "delete my memory")
+    private val memoryDelete = listOf("oublie ", "supprime de ma memoire", "efface de ma memoire", "supprime tous mes souvenirs", "efface toute ma memoire", "delete all my memories", "forget ", "delete my memory")
     private val webResearch = listOf("cherche sur internet", "recherche sur internet", "cherche sur le web", "recherche sur le web", "search the web", "look up online", "find online")
     private val documentQuery = listOf("dans mes documents", "dans ce document", "dans le pdf", "in my documents", "in this document", "from this file")
     private val followUps = setOf("et pourquoi", "pourquoi", "et ensuite", "continue", "continue", "developpe", "developpe davantage", "explique davantage", "plus de details", "et ca", "et cela", "what about that", "and why", "continue", "go on", "explain more", "more details", "do that again", "same for this")
@@ -113,7 +113,7 @@ object ConversationUnderstanding {
         val quoted = Regex("[«“\"']([^»”\"']{1,1000})[»”\"']").find(raw)?.groupValues?.get(1)
         val target = Regex("(?i)(?:dans|sur|vers|to|into)\\s+([\\p{L}0-9_-]{2,60})").find(raw)?.groupValues?.get(1)
         val risk = when {
-            intent == ConversationIntent.MEMORY_DELETE || hasAny(value, "efface tout", "delete all", "factory reset") -> ConversationRisk.DESTRUCTIVE
+            intent == ConversationIntent.MEMORY_DELETE || hasAny(value, "efface tout", "delete all", "factory reset", "supprime tous mes souvenirs") -> ConversationRisk.DESTRUCTIVE
             hasAny(value, "envoie", "publie", "appelle", "achete", "send ", "post ", "call ", "purchase", "transfer money") -> ConversationRisk.EXTERNAL_SIDE_EFFECT
             hasAny(value, "mot de passe", "password", "compte bancaire", "bank account", "adresse personnelle") -> ConversationRisk.SENSITIVE
             intent == ConversationIntent.ACTION_REQUEST -> ConversationRisk.LOW
