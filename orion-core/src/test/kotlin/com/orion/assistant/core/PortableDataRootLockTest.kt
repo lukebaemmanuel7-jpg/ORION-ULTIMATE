@@ -6,6 +6,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertFalse
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class PortableDataRootLockTest {
@@ -34,6 +35,19 @@ class PortableDataRootLockTest {
             firstLease.close()
             executor.shutdownNow()
         }
+    }
+
+    @Test fun sameThreadReacquireFailsFastInsteadOfDeadlocking() {
+        val root = Files.createTempDirectory("orion-root-lock-reentrant-")
+        val lock = PortableDataRootLock(root, root.resolve(".orion-staging"))
+        val lease = lock.acquire()
+        try {
+            assertFailsWith<IllegalStateException> { lock.acquire() }
+        } finally {
+            lease.close()
+        }
+        // The failed nested acquisition must not leak the process gate.
+        lock.acquire().use { }
     }
 
     @Test fun leaseCloseIsIdempotent() {
