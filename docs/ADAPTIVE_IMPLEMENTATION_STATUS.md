@@ -38,15 +38,15 @@ Dernière mise à jour : 2026-11-29.
 - Aucun transfert réseau, appairage, service de fond ou accès aux documents personnels n'est réalisé par ces packages.
 
 ## Tests ajoutés, exécution non confirmée
-- JUnit partagé : tests adaptatifs/broker précédents, 13 tests du catalogue Kotlin (dont les contrôles d'en-tête et de checksum pour les imports locaux), 7 tests d'inventaire local GGUF, 10 tests du codec de manifeste local, 5 tests du routeur de tâches et 4 tests pour l'utilitaire SHA-256.
+- JUnit partagé : tests adaptatifs/broker précédents, 13 tests du catalogue Kotlin (dont les contrôles d'en-tête et de checksum pour les imports locaux), 7 tests d'inventaire local GGUF, 10 tests du codec de manifeste local, 5 tests du routeur de tâches, 5 tests de politique d'archive portable et 4 tests pour l'utilitaire SHA-256.
 - JUnit desktop JVM : 1 test de profilage.
 - Python unittest : 11 tests précédents, plus 7 tests pour le catalogue Python.
-- **Statut d'exécution : NOT RUN dans cette session.** Aucun résultat de compilation Android/NDK, de test Gradle/JUnit ou de test Python n'est revendiqué.
+- **Statut d'exécution : NOT RUN pour les suites Gradle/JUnit et Python.** La politique de noms ZIP a été compilée isolément avec Kotlin et ses 6 contrôles de fumée ont réussi. Aucun résultat de compilation Android/NDK n'est revendiqué.
 
 ## Non implémenté / portes restantes
 - Compilation Gradle/NDK et essais sur Infinix X6725.
 - Exécution des tests JUnit et Python dans les environnements correspondants.
-- Migration complète vers le dossier utilisateur portable `data/` et migration multi-appareils; la sauvegarde/restauration ZIP de la seule bibliothèque GGUF est implémentée séparément, mais n'a pas encore été testée sur Android. Le sidecar est lié au hash du fichier, mais il n'est pas signé : les affirmations de licence/provenance ne sont pas authentifiées. Les tests spécifiques du flux ZIP Android ne sont pas encore écrits. Un seul GGUF est encore actif à la fois; le routage actuel est déterministe par mots-clés, sans classification sémantique avancée.
+- Migration complète vers le dossier utilisateur portable `data/` et migration multi-appareils; la sauvegarde/restauration ZIP de la seule bibliothèque GGUF est implémentée séparément, mais n'a pas encore été testée sur Android. Le sidecar est lié au hash du fichier, mais il n'est pas signé : les affirmations de licence/provenance ne sont pas authentifiées. La politique de noms d'archive dispose de 5 tests JVM; les tests d'intégration du flux ZIP Android/SAF restent à écrire. Un seul GGUF est encore actif à la fois; le routage actuel est déterministe par mots-clés, sans classification sémantique avancée.
 - Catalogue prérempli : aucune entrée de modèle n'est ajoutée sans fichier ou source inspecté, licence, taille, quantification, compatibilité et tests vérifiés.
 - Classification sémantique avancée au-delà des mots-clés déterministes, intégration de la sauvegarde ZIP dans le dossier global `data/`, migration multi-appareils, classification sémantique avancée et politique de préchargement/déchargement selon la mémoire native réellement mesurée.
 - Installateur, interface et service Windows natifs.
