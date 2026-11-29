@@ -76,11 +76,11 @@ class FederationTests(unittest.TestCase):
         b, trust = device("device-B-001"), Trust()
         trust.pin(b)
         self.assertTrue(sync_permitted(b.device_id, b.signing_key_id, "device-A-001",
-                                       {"MEMORY"}, {"MEMORY"}, trust))
+                                       {"MEMORY"}, {"MEMORY"}, trust, consent_approved_at=100, consent_expires_at=200, now=150))
         self.assertFalse(sync_permitted(b.device_id, "0" * 64, "device-A-001",
-                                        {"MEMORY"}, {"MEMORY"}, trust))
+                                        {"MEMORY"}, {"MEMORY"}, trust, consent_approved_at=100, consent_expires_at=200, now=150))
         self.assertFalse(sync_permitted(b.device_id, b.signing_key_id, "device-A-001",
-                                        {"DOCUMENT"}, {"MEMORY"}, trust))
+                                        {"DOCUMENT"}, {"MEMORY"}, trust, consent_approved_at=100, consent_expires_at=200, now=150))
 
 
     def test_trust_store_persists_and_requires_explicit_revocation(self):
@@ -103,6 +103,17 @@ class FederationTests(unittest.TestCase):
         self.assertEqual(PairingStatus.REJECTED,
                          verify_pairing(invite, challenge, verifier=verifier,
                                         trust_store=trust, explicit_approval=True, now=1001).status)
+
+
+    def test_sync_consent_expires_and_cannot_be_extended_unbounded(self):
+        b, trust = device("device-B-001"), Trust()
+        trust.pin(b)
+        self.assertFalse(sync_permitted(b.device_id, b.signing_key_id, "device-A-001",
+                                        {"MEMORY"}, {"MEMORY"}, trust,
+                                        consent_approved_at=100, consent_expires_at=200, now=201))
+        self.assertFalse(sync_permitted(b.device_id, b.signing_key_id, "device-A-001",
+                                        {"MEMORY"}, {"MEMORY"}, trust,
+                                        consent_approved_at=100, consent_expires_at=10000000, now=150))
 
 
 if __name__ == "__main__":
