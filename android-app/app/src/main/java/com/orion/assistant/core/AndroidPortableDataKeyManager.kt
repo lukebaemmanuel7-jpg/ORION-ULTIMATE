@@ -273,8 +273,8 @@ class AndroidPortableDataKeyManager(context: Context) {
      * Revocation removes a private identity only after choosing a valid next
      * active generation. A max-version key with no successor is not deleted.
      */
-    fun revokeSigningKey(version: Int): Boolean {
-        if (version !in 1..MAX_KEY_VERSION || Build.VERSION.SDK_INT < 33) return false
+    fun revokeSigningKey(version: Int, explicitlyApproveRevocation: Boolean): Boolean {
+        if (!explicitlyApproveRevocation || version !in 1..MAX_KEY_VERSION || Build.VERSION.SDK_INT < 33) return false
         synchronized(LOCK) {
             return runCatching {
                 val store = keyStore
