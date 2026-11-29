@@ -184,8 +184,20 @@ _FR_EN={
 "rapide":"fast","lent":"slow","grand":"large","petit":"small","ouvrir":"open","fermer":"close",
 "chercher":"search","enregistrer":"save","traduire":"translate"}
 _EN_FR={v.casefold():k for k,v in _FR_EN.items()}
+_FR_PHRASES={
+    "bonjour comment allez vous":"hello how are you",
+    "merci beaucoup":"thank you very much",
+    "je ne sais pas":"I do not know",
+    "a bientot":"see you soon",
+    "bonne journee":"have a nice day",
+    "je comprends":"I understand",
+}
+_EN_PHRASES={v.casefold():k for k,v in _FR_PHRASES.items()}
 def dictionary_translate(text,source,target):
     if {source,target}!={"fr","en"}: return "",0.0
+    phrase_map=_FR_PHRASES if source=="fr" else _EN_PHRASES
+    phrase=phrase_map.get(_norm_lang(text).strip())
+    if phrase is not None: return phrase,1.0
     dictionary=_FR_EN if source=="fr" else _EN_FR
     tokens=re.findall(r"[^\W_]+|[^\w]+",text,flags=re.UNICODE); total=done=0; output=[]
     for token in tokens:
