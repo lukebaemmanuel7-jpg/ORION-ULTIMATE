@@ -102,7 +102,7 @@ object OrionPairingProtocol {
         return listOf("ORION-PAIR-INIT-V1", invitation.invitationId,
             invitation.initiator.deviceId, invitation.initiator.signingKeyId,
             responder.deviceId, responder.signingKeyId, hex(invitation.nonce),
-            hex(challengeNonce)).joinToString("\\n").toByteArray(StandardCharsets.UTF_8)
+            hex(challengeNonce)).joinToString("\n").toByteArray(StandardCharsets.UTF_8)
     }
 
     fun verify(invitation: OrionPairingInvitation, challenge: OrionPairingChallenge,
