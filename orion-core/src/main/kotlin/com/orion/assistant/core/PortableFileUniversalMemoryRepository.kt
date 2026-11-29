@@ -88,6 +88,33 @@ class PortableFileUniversalMemoryRepository(rootDirectory: Path) : UniversalMemo
         true
     }
 
+    override fun deleteDomain(domain: MemoryDomain): Int = withLock {
+        // Validate and decode the entire partition before moving its first record.
+        val records = scanDomain(domain)
+        if (records.isEmpty()) return@withLock 0
+        val quarantine = stagingRoot.resolve("memory-delete-" + UUID.randomUUID())
+        Files.createDirectory(quarantine)
+        val moved = ArrayList<Pair<Path, Path>>()
+        try {
+            records.forEach { record ->
+                val source = recordPath(record)
+                require(safeRegularFile(source)) { "Unsafe memory file; deletion refused." }
+                val target = quarantine.resolve(source.fileName.toString())
+                Files.move(source, target, StandardCopyOption.ATOMIC_MOVE)
+                moved += source to target
+            }
+        } catch (failure: Exception) {
+            moved.asReversed().forEach { (source, target) ->
+                runCatching { Files.move(target, source, StandardCopyOption.ATOMIC_MOVE) }
+            }
+            runCatching { Files.deleteIfExists(quarantine) }
+            throw failure
+        }
+        // Logical deletion is complete once every entry is quarantined. Residual
+        // quarantine files are harmless and can be cleaned by the staging auditor.
+        moved.size
+    }
+
     override fun count(domain: MemoryDomain?): Long = withLock {
         (domain?.let { listOf(it) } ?: MemoryDomain.entries).sumOf { scanDomain(it).size.toLong() }
     }
