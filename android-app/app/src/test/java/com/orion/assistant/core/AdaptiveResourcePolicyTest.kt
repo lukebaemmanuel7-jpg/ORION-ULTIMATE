@@ -44,7 +44,7 @@ class AdaptiveResourcePolicyTest {
     }
 
     @Test fun criticalThermalStateRejectsModel() {
-        val result = AdaptiveResourcePolicy.assessModelLoad(profile(totalGb = 8, availableMb = 4096, thermal = 5),
+        val result = AdaptiveResourcePolicy.assessModelLoad(profile(totalGb = 8, availableMb = 4096, thermal = 4),
             200L * 1024L * 1024L, 512)
         assertFalse(result.allowed)
     }
