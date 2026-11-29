@@ -98,6 +98,38 @@ class PortableDataSnapshotStoreTest {
         assertFalse(store.verifySnapshot(first.snapshotId))
     }
 
+    @Test fun removedPathIsRecordedWithoutDeletingPriorSnapshotObjects() = withRoot { root ->
+        writeData(root, "keep.json", "keep")
+        writeData(root, "remove.json", "remove")
+        val store = PortableDataSnapshotStore(root)
+        val first = assertNotNull(store.createSnapshot(1_800_000_000_000L).manifest)
+        Files.delete(root.resolve("data/memory/remove.json"))
+
+        val secondResult = store.createSnapshot(1_800_000_001_000L)
+        val second = assertNotNull(secondResult.manifest)
+        val plan = assertNotNull(secondResult.incrementalPlan)
+        assertEquals(1, plan.removedFileCount)
+        assertTrue(plan.items.any {
+            it.path == "data/memory/remove.json" && it.action == PortableDataBackupAction.RECORD_REMOVAL
+        })
+        assertFalse(second.files.containsKey("data/memory/remove.json"))
+        assertTrue(store.verifySnapshot(first.snapshotId))
+        assertTrue(store.verifySnapshot(second.snapshotId))
+    }
+
+    @Test fun corruptPreviousObjectBlocksNewIncrementalSnapshot() = withRoot { root ->
+        writeData(root, "profile.json", "trusted")
+        val store = PortableDataSnapshotStore(root)
+        val first = assertNotNull(store.createSnapshot(1_800_000_000_000L).manifest)
+        val hash = first.files.getValue("data/memory/profile.json").sha256
+        Files.writeString(root.resolve(".orion-snapshots/objects/$hash.blob"), "tampered")
+        writeData(root, "profile.json", "new content")
+
+        val next = store.createSnapshot(1_800_000_001_000L)
+        assertEquals(PortableDataSnapshotStatus.OBJECT_STORE_CORRUPT, next.status)
+        assertEquals(1, assertNotNull(store.listSnapshots()).size)
+    }
+
     @Test fun emptyDataDirectoryCanBeSnapshotted() = withRoot { root ->
         Files.createDirectories(root.resolve("data"))
         val result = PortableDataSnapshotStore(root).createSnapshot(1_800_000_000_000L)
