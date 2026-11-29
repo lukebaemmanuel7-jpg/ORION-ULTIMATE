@@ -138,11 +138,13 @@ class SkillExecutionTests(unittest.TestCase):
                 {SkillCapability.MEMORY_SEARCH: lambda args: args["query"]},
                 lambda _: True,
             )
-            first = runtime.request("memory.search")
+            first = runtime.request("memory.search", request_id="multi-turn-0001")
             self.assertEqual("need_input", first.status)
             completed = runtime.continue_arguments("projet ORION")
             self.assertEqual("completed", completed.status)
             self.assertEqual("projet ORION", completed.message)
+            duplicate = runtime.request("memory.search", {"query": "autre"}, request_id="multi-turn-0001")
+            self.assertEqual("rejected", duplicate.status)
 
 
 if __name__ == "__main__":
