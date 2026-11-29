@@ -155,7 +155,6 @@ class AndroidPortableDataKeyManagerTest {
         assertTrue(!anchor.verifySnapshotHistory(priorIds, priorGeneration))
         assertTrue(!anchor.recordSnapshotHistory(priorIds + additions.take(1), generation + 1L))
     }
-}
     @Test fun signingKeyRotationKeepsOldVerifierUntilExplicitRevocation() {
         assumeTrue("Ed25519 Android Keystore requires API 33+", Build.VERSION.SDK_INT >= 33)
         val manager = AndroidPortableDataKeyManager(
@@ -231,4 +230,4 @@ class AndroidPortableDataKeyManagerTest {
             manager.revokePinnedTrustedSigningPublicKey(id, true)
         }
     }
-
+}
