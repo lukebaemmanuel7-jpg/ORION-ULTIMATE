@@ -85,8 +85,16 @@ object PortableDataZipBundleArchive {
         val target = destination.toAbsolutePath().normalize()
         val parent = target.parent ?: throw IllegalArgumentException("Archive destination needs a parent.")
         Files.createDirectories(parent)
-        require(!Files.exists(target, LinkOption.NOFOLLOW_LINKS) || !Files.isSymbolicLink(target))
-        val temporary = parent.resolve(".${target.fileName}.${UUID.randomUUID()}.part")
+        // Resolve the parent after creation: a lexical path outside dataRoot may
+        // still point back into it through a symbolic-link directory.
+        val realParent = parent.toRealPath()
+        require(!realParent.startsWith(root)) {
+            "The archive destination must resolve outside the data/ source tree."
+        }
+        val safeTarget = realParent.resolve(target.fileName)
+        require(!Files.exists(safeTarget, LinkOption.NOFOLLOW_LINKS) ||
+            !Files.isSymbolicLink(safeTarget))
+        val temporary = realParent.resolve(".${safeTarget.fileName}.${UUID.randomUUID()}.part")
         var totalWritten = 0L
         try {
             ZipOutputStream(BufferedOutputStream(Files.newOutputStream(
