@@ -22,7 +22,10 @@ import java.security.MessageDigest
  * under the portable data/ tree, but its SQLite representation is Android
  * specific; use the .ormem portable adapter/codec for cross-runtime exchange.
  */
-class AndroidEncryptedUniversalMemoryRepository(context: Context) : UniversalMemoryRepository, AutoCloseable {
+class AndroidEncryptedUniversalMemoryRepository(
+    context: Context,
+    databaseName: String = "android-universal-memory.db"
+) : UniversalMemoryRepository, AutoCloseable {
     private val app = context.applicationContext
     private val keyManager = AndroidPortableDataKeyManager(app)
     private val databaseFile: File
@@ -36,7 +39,10 @@ class AndroidEncryptedUniversalMemoryRepository(context: Context) : UniversalMem
         val memory = File(root, "memory")
         require(memory.exists() || memory.mkdir()) { "Impossible de créer data/memory/." }
         require(!Files.isSymbolicLink(memory.toPath()) && Files.isDirectory(memory.toPath(), LinkOption.NOFOLLOW_LINKS)) { "Répertoire mémoire non sûr." }
-        databaseFile = File(memory, "android-universal-memory.db")
+        require(databaseName.matches(Regex("android-universal-memory(?:-[a-f0-9]{32})?\\.db"))) {
+            "Nom de base mémoire non canonique."
+        }
+        databaseFile = File(memory, databaseName)
         require(!databaseFile.exists() || (Files.isRegularFile(databaseFile.toPath(), LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(databaseFile.toPath())))
         database = SQLiteDatabase.openOrCreateDatabase(databaseFile.absolutePath, null)
         database.execSQL(
