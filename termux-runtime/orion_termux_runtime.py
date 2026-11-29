@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import urllib.error
 import urllib.request
+from urllib.request import HTTPRedirectHandler
 from typing import Callable, Mapping
 
 from orion_conversation import (
@@ -26,8 +27,13 @@ from orion_web_research import (
 )
 
 
+class _RejectRedirects(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 class LocalQwenClient:
-    """Bounded OpenAI-compatible local endpoint; remote hosts are rejected."""
+    """Bounded OpenAI-compatible local endpoint; remote hosts and redirects are rejected."""
     def __init__(self, base_url: str = "http://127.0.0.1:8080", timeout: float = 20.0,
                  max_prompt_chars: int = 12_000, max_response_chars: int = 8_000):
         from urllib.parse import urlsplit
@@ -41,11 +47,12 @@ class LocalQwenClient:
         self.timeout = timeout
         self.max_prompt_chars = max_prompt_chars
         self.max_response_chars = max_response_chars
+        self._opener = urllib.request.build_opener(_RejectRedirects())
 
     def health(self) -> bool:
         request = urllib.request.Request(self.base_url + "/health", method="GET")
         try:
-            with urllib.request.urlopen(request, timeout=min(self.timeout, 3)) as response:
+            with self._opener.open(request, timeout=min(self.timeout, 3)) as response:
                 return 200 <= response.status < 300
         except (OSError, urllib.error.URLError, TimeoutError):
             return False
@@ -66,7 +73,7 @@ class LocalQwenClient:
             headers={"Content-Type": "application/json", "Accept": "application/json"},
             method="POST",
         )
-        with urllib.request.urlopen(request, timeout=self.timeout) as response:
+        with self._opener.open(request, timeout=self.timeout) as response:
             if response.status != 200:
                 raise RuntimeError("Le moteur local a retourné un statut inattendu.")
             raw = response.read(512 * 1024 + 1)
