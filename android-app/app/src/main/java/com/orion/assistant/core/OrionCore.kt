@@ -215,26 +215,26 @@ class OrionCore private constructor(context: Context) {
             return@withLock answer
         }
 
-        if (analysis.requiresClarification) {
-            val question = analysis.clarificationQuestion ?: "Peux-tu préciser ta demande ?"
-            conversationSession.beginClarification(effectiveRequest, question)
-            memory.saveConversationEntry("ORION: $question")
-            saveUniversalConversation("assistant", question)
-            conversationSession.add(ConversationSession.Role.ASSISTANT, question)
-            return@withLock question
-        }
-
-        // Les demandes d'action externe sont comprises, mais aucune action n'est
-        // exécutée par ce moteur conversationnel. Une confirmation ne remplace
-        // jamais un exécuteur d'action autorisé.
-        if (analysis.intent == ConversationIntent.ACTION_REQUEST ||
-            analysis.risk == ConversationRisk.EXTERNAL_SIDE_EFFECT ||
-            analysis.risk == ConversationRisk.DESTRUCTIVE) {
-            val answer = "Je comprends la demande, mais je ne dispose pas ici d'un exécuteur autorisé pour réaliser cette action. Rien n'a été envoyé, publié, acheté ou supprimé."
-            memory.saveConversationEntry("ORION: $answer")
-            saveUniversalConversation("assistant", answer)
-            conversationSession.add(ConversationSession.Role.ASSISTANT, answer)
-            return@withLock answer
+        when (ConversationClarificationPolicy.decide(analysis)) {
+            ClarificationDecision.ASK_USER -> {
+                val question = analysis.clarificationQuestion ?: "Peux-tu préciser ta demande ?"
+                conversationSession.beginClarification(effectiveRequest, question)
+                memory.saveConversationEntry("ORION: $question")
+                saveUniversalConversation("assistant", question)
+                conversationSession.add(ConversationSession.Role.ASSISTANT, question)
+                return@withLock question
+            }
+            ClarificationDecision.REQUIRE_CONFIRMATION,
+            ClarificationDecision.REFUSE_AUTOMATION -> {
+                // Aucun exécuteur d'action n'est branché à ce chemin conversationnel.
+                // Ne jamais simuler une confirmation ni prétendre avoir agi.
+                val answer = "Je comprends la demande, mais je ne dispose pas ici d'un exécuteur autorisé pour réaliser cette action. Rien n'a été envoyé, publié, acheté ou supprimé."
+                memory.saveConversationEntry("ORION: $answer")
+                saveUniversalConversation("assistant", answer)
+                conversationSession.add(ConversationSession.Role.ASSISTANT, answer)
+                return@withLock answer
+            }
+            ClarificationDecision.PROCEED -> Unit
         }
 
         val documentMatches = runCatching { documents.search(analysis.resolvedText) }.getOrDefault(emptyList())
