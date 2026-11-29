@@ -35,7 +35,7 @@ For each approved object:
 4. after every move succeeds, a durable `COMMITTED` marker is written;
 5. only committed quarantine payloads are deleted.
 
-Before commit, recovery restores quarantined objects to their original object-store names. After commit, recovery finishes deleting quarantined payloads. Ambiguous journals, conflicting destinations, unexpected bytes, symlinks or missing copies block recovery and preserve artifacts. Journal-less transaction directories are removed only when their payload directory is demonstrably empty; the journal is always written before the first move.
+Before commit, recovery restores quarantined objects to their original object-store names. After commit, recovery finishes deleting quarantined payloads. Before any committed payload is removed, a canonical per-transaction audit record is atomically published under `.orion-snapshots/.gc-audit/`; rollback outcomes are recorded there as well. `listAuditRecords()` exposes validated records without exposing payload contents. Audit records are idempotent across recovery. Ambiguous journals, conflicting destinations, unexpected bytes, symlinks or missing copies block recovery and preserve artifacts. Journal-less transaction directories are removed only when their payload directory is demonstrably empty; the journal is always written before the first move.
 
 Call `recoverPendingTransactions()` explicitly after an interrupted operation. New previews are blocked while pending quarantine transactions exist. Recovery is idempotent.
 
@@ -58,6 +58,6 @@ Call `recoverPendingTransactions()` explicitly after an interrupted operation. N
 
 ## Tests added
 
-`PortableDataSnapshotGcServiceTest` covers read-only preview, mandatory confirmation, successful orphan cleanup, stale preview rejection after a new snapshot references an object, content-address mismatch, hash-budget exhaustion, pin-aware retention preview without manifest deletion, and idempotent empty recovery.
+`PortableDataSnapshotGcServiceTest` covers read-only preview, mandatory confirmation, successful orphan cleanup and durable audit, stale preview rejection after a new snapshot references an object, content-address mismatch, hash-budget exhaustion, pin-aware retention preview without manifest deletion, interrupted pre-commit rollback, post-commit recovery, durable audit outcomes and idempotent empty recovery.
 
 Tests are added but must not be described as passing until the JVM-only Gradle workflow actually executes them.
