@@ -1,6 +1,6 @@
 # ORION — Point 11 : automatisation et compétences
 
-État de cette livraison : **CORE, adaptateurs Android, interface des compétences, routines Android et façade Termux ajoutés; intégration hôte Termux et validation complète encore nécessaires**.
+État de cette livraison : **CORE, éditeur Android/Termux, permissions persistantes par compétence, configuration signée import/export, collecte multi-tour et historique d'audit ajoutés; raccordement du serveur Termux historique et validation complète encore nécessaires**.
 
 ## 1. Objectif et architecture
 
@@ -145,12 +145,12 @@ Il ne démarre pas le microphone, n'utilise pas le shell et n'exécute aucun scr
 
 ## 11. Limites restantes, explicites
 
-- Le dépôt de cette branche ne contient pas le serveur historique `brain.py`; l'adaptation directe au processus Termux installé sur le téléphone ne peut donc pas être vérifiée ni remplacée ici. L'orchestrateur Termux existant doit appeler le registre et `run_due()` lorsqu'il sera raccordé dans le point 13.
-- L'écran de gestion Android couvre les routines de diagnostic; un éditeur complet de compétences (activation personnalisée, alias, import/export signé et permissions par compétence) reste à faire.
+- Le dépôt de cette branche ne contient pas le serveur historique `brain.py`; l'adaptation directe au processus Termux installé sur le téléphone ne peut donc pas être vérifiée ni remplacée ici. L'orchestrateur Termux existant doit appeler le registre, `continue_arguments()` et `run_due()` lorsqu'il sera raccordé dans le point 13.
+- L'éditeur Android et la façade Termux gèrent désormais l'activation/désactivation des compétences intégrées, les déclencheurs personnalisés et les autorisations persistantes par compétence. Les capacités et niveaux de risque restent immuables et allowlistés.
 - Les capacités document sélectionné et TTS sont maintenant raccordées à la sélection SAF active et au TTS Android; leur disponibilité reste conditionnée à une extraction réussie et à l'initialisation du moteur vocal local.
-- Les commandes de compétences avec arguments sont disponibles par `requestSkill()`; la collecte conversationnelle naturelle des paramètres (titre, délai, requête, paquet) et la clarification multi-tour dédiée restent à raccorder à l'interface.
+- Les paramètres manquants sont recueillis en plusieurs tours côté Android CORE et Termux; les réponses invalides redemandent le champ, l'annulation est explicite et la collecte expire après 120 secondes.
 - Termux persiste les règles et sait exécuter les tâches dues lorsqu'on appelle `run_due()`, mais le déclencheur périodique du processus hôte reste à intégrer sans créer de service caché.
-- L'historique détaillé et l'export des journaux de routines restent limités au dernier résultat par règle.
+- Un historique d'audit des compétences conserve l'heure, l'identifiant, la capacité, le risque, le résultat, la durée et les noms de paramètres, sans leurs valeurs; il est borné à 5 000 entrées/180 jours et exportable en JSONL. L'historique de routines conserve toujours le dernier résultat par règle.
 - L'exécution fédérée entre appareils et la synchronisation relèvent du point 12.
 - Les actions sensibles, paiements, envois de messages, achats, suppressions globales et actions irréversibles ne sont pas proposées dans le catalogue.
 
@@ -181,3 +181,30 @@ Le point 11 possède maintenant un raccordement Android réel pour le catalogue 
 - Le serveur Termux historique `brain.py` n'est toujours pas présent dans cette branche; le runtime est prêt à être appelé par l'hôte, mais le raccordement du serveur installé sur le téléphone reste au point 13.
 
 - Durcissement complémentaire Termux : sérialisation des échanges multi-tour par verrou réentrant et conservation de l'identifiant de requête initial jusqu'à l'exécution, afin que la protection anti-doublon couvre aussi les demandes avec paramètres collectés en plusieurs messages. Test ajouté, **NOT RUN**.
+
+
+## 14. Éditeur persistant, autorisations et export/import signé (complément 29/11/2026)
+
+### Configuration des compétences
+- Seules les dix compétences intégrées peuvent être configurées; l'import ne peut pas ajouter une capacité, un niveau de risque, du code ou un script.
+- Activation/désactivation individuelle et déclencheurs personnalisés (1 à 24 par compétence, 100 caractères chacun); les identifiants, capacités et niveaux de risque restent définis par le catalogue de confiance.
+- Permissions explicites et persistantes par compétence, retirables à tout moment. Le runtime exige à la fois l'autorisation de la compétence et la permission système/plateforme correspondante. Les permissions sont revérifiées au moment de la confirmation et avant exécution.
+- Android : `OrionSkillSettingsStore.kt` stocke sous `files/data/skills/` via `AtomicFile`, valide les chemins et les schémas, et est raccordé à l'éditeur de l'écran COMPÉTENCES.
+- Termux : `orion_skill_config.py` stocke `data/skills/skill-settings.json` avec permissions de fichiers restrictives, écriture atomique, validation stricte et refus des chemins symboliques; la façade expose `set_skill_enabled`, `set_skill_triggers`, `grant_skill`, `revoke_skill` et `refresh_registry`.
+
+### Transfert signé de configuration
+- Format versionné `orion-skill-config`, payload JSON borné, sel aléatoire 16 octets, PBKDF2-HMAC-SHA256 (310 000 itérations), clé 256 bits et HMAC-SHA256.
+- Export et import demandent une phrase secrète de 12 à 256 caractères; la signature est vérifiée en temps constant avant validation et remplacement atomique de la configuration.
+- Les bundles Android et Termux partagent le même format cryptographique; l'import conserve uniquement les réglages autorisés des compétences intégrées. Il ne s'agit pas d'un chiffrement du bundle : il garantit l'intégrité et l'authenticité par possession de la phrase secrète.
+
+### Audit et confidentialité
+- Historique des exécutions avec horodatage, compétence, capacité, risque, état, durée et noms des champs fournis; aucune valeur de requête, texte mémoire, nom de document ou contenu sensible n'est journalisé.
+- Limites : 5 000 événements maximum, rétention de 180 jours, export JSONL borné.
+- Android : fichier JSON atomique sous `files/data/skills/skill-audit.json`.
+- Termux : SQLite sous `data/skills/skill-audit.sqlite3`, transactions, fermeture déterministe des connexions et permissions de fichier restrictives.
+- L'écran COMPÉTENCES Android expose l'éditeur, l'octroi/révocation, le transfert signé par copier-coller et l'export de l'historique. La façade Termux expose les mêmes fonctions programmatiquement.
+
+### Tests ajoutés
+- Python : persistance des permissions, activation/désactivation, alias, transfert signé, détection de falsification, confidentialité de l'audit, révocation avant confirmation et collecte multi-tour.
+- Android instrumenté : persistance, alias, autorisations, import/export signé, détection de falsification et audit sans valeurs de paramètres.
+- Tous ces tests sont **ADDED / NOT RUN**; aucune compilation ni validation appareil n'est revendiquée.
