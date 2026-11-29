@@ -240,6 +240,23 @@ Statuts normalisés :
 
 Aucun « point terminé » ne signifie « version prête à livrer » tant que les gates applicables ne sont pas passées.
 
+## 10 bis. Évolution transversale — journal de synchronisation durable
+
+Cette évolution complète les points 1–14 sans les remplacer et renforce particulièrement les exigences de persistance, sécurité, intégration et validation.
+
+- CORE/JVM : `FileOrionSyncJournalStore`, snapshot versionné, borné, checksum, remplacement atomique obligatoire et restauration fail-closed.
+- Android : `AndroidEncryptedOrionSyncJournalStore`, SQLite transactionnel sous `data/sync`, AES-GCM via Android Keystore, métadonnées chiffrées, contraintes de taille et rejet des liens symboliques.
+- Tests : scénarios JVM et instrumentés couvrant restauration, idempotence, corruption, suppression, et absence de métadonnées sensibles en clair.
+- Revue corrective : contrôle du chemin racine avant canonicalisation dans le stockage fichier; surcharge SQLite par chemin texte pour compatibilité avec le minSdk 26.
+
+Statut exact à cette révision :
+- Sources et tests ajoutés : **IMPLEMENTED IN SOURCE / ADDED**.
+- Exécution des tests : **NOT RUN**.
+- Build Kotlin/Android : **NOT VERIFIED**.
+- Transport fédéré, adaptateur Termux/desktop et synchronisation de bout en bout : **NOT IMPLEMENTED**.
+
+Les adaptateurs ne sont pas encore raccordés à un cycle de synchronisation réseau. Cette évolution ne valide donc pas à elle seule les points 1–14 ni une livraison ORION.
+
 ## 11. Verdict du point 14
 
 - **Développement documentaire/intégration :** PASS — architecture cible, inventaire des raccordements, gates, commandes et conditions de livraison définis.
