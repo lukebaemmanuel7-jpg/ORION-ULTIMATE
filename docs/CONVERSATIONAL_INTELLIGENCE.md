@@ -142,3 +142,8 @@ Aucune compilation Gradle, aucun test JUnit, aucune instrumentation Android, auc
 - Les formulations de langage courant « oublie de me prévenir… » ne passent plus dans le chemin de suppression personnelle.
 - Les tests source Kotlin sont maintenant 15 et les tests Python 17. Aucun test n'a été exécuté.
 - Le workflow #377 (46272298228) associé au HEAD d6382d7d8ce895c43fa8db4e88bafe66d79d3753 a échoué avant le démarrage du job : steps=null; les logs retournent BlobNotFound. Le code n'a donc été ni compilé ni testé par ce run.
+
+
+### Dernière extension des tests — alias mémoire (29/11/2026)
+- Tests ajoutés pour les formulations FR/EN de rappel explicite dans les deux analyseurs.
+- Inventaire source : **16 tests Kotlin/JVM + 18 tests Python**. Ils restent **ADDED / NOT RUN**.
