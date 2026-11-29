@@ -45,7 +45,8 @@ object PortableDataPassphraseKeyDerivation {
         }
 
         val passwordBuffer = StandardCharsets.UTF_8.newEncoder().encode(CharBuffer.wrap(passphrase))
-        val passwordBytes = ByteArray(passwordBuffer.remaining()).also(passwordBuffer::get)
+        val passwordBytes = ByteArray(passwordBuffer.remaining())
+        passwordBuffer.get(passwordBytes)
         val blockInput = ByteBuffer.allocate(salt.size + 4)
         blockInput.put(salt)
         blockInput.putInt(1) // PBKDF2 block index, network byte order.
@@ -58,7 +59,9 @@ object PortableDataPassphraseKeyDerivation {
             u = mac.doFinal(saltAndBlock)
             u.copyInto(derived)
             repeat(iterations - 1) {
-                u = mac.doFinal(u)
+                val nextU = mac.doFinal(u)
+                u.fill(0)
+                u = nextU
                 for (index in derived.indices) derived[index] =
                     (derived[index].toInt() xor u[index].toInt()).toByte()
             }
