@@ -143,6 +143,19 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
             }
         }
     }
+    val libraryModelPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            busy = true
+            scope.launch {
+                val result = withContext(Dispatchers.IO) { runCatching { core.modelLibrary.import(uri) } }
+                notice = result.fold(
+                    { imported -> if (imported.alreadyPresent) "Modèle déjà présent dans la bibliothèque." else "Modèle ajouté à la bibliothèque permanente (${imported.bytes / (1024 * 1024)} Mo)." },
+                    { error -> "Import bibliothèque impossible : ${error.message}" }
+                )
+                busy = false
+            }
+        }
+    }
     val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             busy = true
