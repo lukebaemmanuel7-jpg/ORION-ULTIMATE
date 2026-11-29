@@ -46,6 +46,26 @@ class PortableDataSafBundleAccess(private val context: Context) {
             }
     }
 
+    /** Export using the active non-exportable Android Keystore signing identity. */
+    fun exportToDocument(dataRoot: Path, destination: Uri, keyManager: AndroidPortableDataKeyManager): SafExportResult {
+        val signing = keyManager.getOrCreateSigningKey()
+        return exportToDocument(dataRoot, destination, signing.privateKey, signing.publicKey)
+    }
+
+    /** Import using a locally pinned signing key version; never trust a key from the archive. */
+    fun importFromDocument(
+        source: Uri,
+        keyManager: AndroidPortableDataKeyManager,
+        trustedSigningKeyVersion: Int,
+        options: PortableDataZipBundleArchive.ImportOptions = PortableDataZipBundleArchive.ImportOptions()
+    ): PortableDataImportResult {
+        val trusted = keyManager.getSigningPublicKey(trustedSigningKeyVersion)
+            ?: return PortableDataImportResult.Rejected(
+                PortableDataImportResult.Reason.SIGNATURE_REQUIRED_OR_UNTRUSTED
+            )
+        return importFromDocument(source, trusted, options)
+    }
+
     fun exportToDocument(
         dataRoot: Path,
         destination: Uri,
