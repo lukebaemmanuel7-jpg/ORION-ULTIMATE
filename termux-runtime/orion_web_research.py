@@ -226,7 +226,7 @@ def should_fallback_to_web(analysis, local_answer: str) -> bool:
         "memory_write", "memory_delete", "document_query", "translation",
         "coding", "action_request", "status", "web_research",
     }
-    if intent in excluded or risk in {"sensitive", "external_side_effect", "destructive"}:
+    if (intent in excluded or risk in {"sensitive", "external_side_effect", "destructive"}):
         return False
 
     def normalized(value: str) -> str:
@@ -235,6 +235,8 @@ def should_fallback_to_web(analysis, local_answer: str) -> bool:
         return " ".join(re.sub(r"[^a-z0-9]+", " ", text).split())
 
     query = normalized(getattr(analysis, "normalized", getattr(analysis, "normalized_text", "")))
+    if "de moi" in query or "about me" in query:
+        return False
     freshness = {"actuel", "actuellement", "aujourd", "dernier", "derniere", "recent",
                  "recemment", "prix", "meteo", "actualite", "actualites", "today",
                  "current", "latest", "news", "price", "weather"}
