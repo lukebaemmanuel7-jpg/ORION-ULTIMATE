@@ -24,9 +24,10 @@ object ModelManifestCodec {
     fun sidecarFor(modelFile: File): File =
         File(modelFile.parentFile ?: File("."), modelFile.name + ".orion.properties")
 
-    fun decode(modelFile: File, sha256: String): ModelCatalogEntry? = runCatching {
+    fun decode(modelFile: File): ModelCatalogEntry? = runCatching {
         val model = modelFile.canonicalFile
         require(model.isFile && model.extension.equals("gguf", ignoreCase = true))
+        val sha256 = FileSha256.of(model)
         require(sha256.matches(Regex("[a-fA-F0-9]{64}")))
         val sidecar = sidecarFor(model).canonicalFile
         require(sidecar.parentFile == model.parentFile && sidecar.isFile)
