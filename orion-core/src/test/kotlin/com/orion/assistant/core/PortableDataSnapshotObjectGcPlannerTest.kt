@@ -19,6 +19,14 @@ class PortableDataSnapshotObjectGcPlannerTest {
         ), now, minimumAgeMillis = 5_000L)
         assertNotNull(plan)
         assertEquals(listOf("a".repeat(64)), plan.eligibleObjectIds)
+        assertEquals(
+            PortableDataSnapshotObjectRetentionReason.OLD_UNREFERENCED_OBJECT,
+            plan.decisions.first { it.sha256 == "a".repeat(64) }.reason
+        )
+        assertEquals(
+            PortableDataSnapshotObjectRetentionReason.EXPLICITLY_PINNED,
+            plan.decisions.first { it.sha256 == "c".repeat(64) }.reason
+        )
         assertFalse(plan.performedDeletion)
     }
 
