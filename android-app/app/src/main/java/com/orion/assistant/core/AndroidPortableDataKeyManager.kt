@@ -6,7 +6,6 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.io.File
 import java.nio.charset.StandardCharsets
-import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.PrivateKey
@@ -16,7 +15,6 @@ import java.util.UUID
 import javax.crypto.KeyGenerator
 import javax.crypto.Mac
 import javax.crypto.SecretKey
-import javax.crypto.spec.SecretKeySpec
 
 /**
  * Android Keystore-backed key lifecycle for portable ORION data.
@@ -49,7 +47,11 @@ class AndroidPortableDataKeyManager(context: Context) {
             "Ed25519 Android Keystore nécessite Android 13 (API 33) ou supérieur."
         }
         synchronized(LOCK) {
-            val version = prefs.getInt(KEY_SIGNING_VERSION, 1).coerceAtLeast(1)
+            val store = keyStore
+            val version = maxOf(
+                prefs.getInt(KEY_SIGNING_VERSION, 1).coerceAtLeast(1),
+                highestSigningVersion(store) ?: 1
+            )
             return loadOrCreateSigningKey(version)
         }
     }
@@ -64,7 +66,10 @@ class AndroidPortableDataKeyManager(context: Context) {
             "Ed25519 Android Keystore nécessite Android 13 (API 33) ou supérieur."
         }
         synchronized(LOCK) {
-            val oldVersion = prefs.getInt(KEY_SIGNING_VERSION, 1).coerceAtLeast(1)
+            val oldVersion = maxOf(
+                prefs.getInt(KEY_SIGNING_VERSION, 1).coerceAtLeast(1),
+                highestSigningVersion(keyStore) ?: 1
+            )
             check(oldVersion < Int.MAX_VALUE) { "Signing-key version exhausted." }
             val next = oldVersion + 1
             val material = loadOrCreateSigningKey(next)
@@ -94,7 +99,7 @@ class AndroidPortableDataKeyManager(context: Context) {
 
     /** Revocation deletes the private alias; the public key may be archived separately. */
     fun revokeSigningKey(version: Int): Boolean {
-        if (version < 1) return false
+        if (version < 1 || version == Int.MAX_VALUE) return false
         synchronized(LOCK) {
             return runCatching {
                 val alias = signingAlias(version)
@@ -143,6 +148,13 @@ class AndroidPortableDataKeyManager(context: Context) {
         return runCatching {
             synchronized(LOCK) { keyStore.deleteEntry(encryptionAlias(version)); true }
         }.getOrDefault(false)
+    }
+
+    private fun highestSigningVersion(store: KeyStore): Int? {
+        val prefix = "orion.data.signing.ed25519.v"
+        return store.aliases().toList().mapNotNull { alias ->
+            alias.removePrefix(prefix).takeIf { alias.startsWith(prefix) }?.toIntOrNull()
+        }.filter { it > 0 }.maxOrNull()
     }
 
     private fun loadOrCreateSigningKey(version: Int): SigningKeyMaterial {
