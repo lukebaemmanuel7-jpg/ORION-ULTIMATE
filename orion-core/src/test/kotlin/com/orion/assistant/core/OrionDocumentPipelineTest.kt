@@ -86,6 +86,8 @@ class OrionDocumentPipelineTest {
         val offline = service.translate("Bonjour ORION", TranslationLanguage.FRENCH, TranslationLanguage.ENGLISH)
         assertEquals(TranslationQuality.DICTIONARY_PARTIAL, offline.quality)
         assertEquals(0, calls)
+        val phrase = service.translate("Merci beaucoup", TranslationLanguage.FRENCH, TranslationLanguage.ENGLISH)
+        assertEquals("thank you very much", phrase.text)
         val online = service.translate("Bonjour", TranslationLanguage.FRENCH, TranslationLanguage.ENGLISH, true)
         assertEquals(TranslationQuality.PROVIDER_TRANSLATION, online.quality)
         assertEquals(1, calls)
