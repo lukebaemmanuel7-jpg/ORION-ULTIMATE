@@ -85,4 +85,14 @@ class PortableFileUniversalMemoryRepositoryTest {
         assertNotNull(reader.get(saved.id))
         assertTrue(reader.search(MemorySearchRequest("Task")).any { it.id == saved.id })
     }
+    @Test fun exactDeletionPersistsAcrossInstances() {
+        val root = Files.createTempDirectory("orion-memory-delete")
+        val writer = PortableFileUniversalMemoryRepository(root)
+        val saved = remember(writer, MemoryDomain.TASK, "Remove this task")
+        assertTrue(writer.delete(saved.id))
+        val reopened = PortableFileUniversalMemoryRepository(root)
+        assertNull(reopened.get(saved.id))
+        assertEquals(0L, reopened.count(MemoryDomain.TASK))
+    }
+
 }
