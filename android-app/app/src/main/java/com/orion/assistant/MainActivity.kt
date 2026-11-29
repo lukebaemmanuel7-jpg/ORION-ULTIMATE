@@ -363,7 +363,7 @@ private fun HomeScreen(
                 append("GPU : ").append(p.gpuRenderer ?: "non identifié")
                     .append(" • NPU : ").append(p.npuStatus).append("\n")
                 append("Thermique : ").append(p.thermalStatus)
-                    .append(" • économie d'énergie : ").append(if (p.powerSaveMode) "active" else "inactive")
+                    .append(" • économie d'énergie : ").append(if (p.powerSaveMode == true) "active" else if (p.powerSaveMode == false) "inactive" else "inconnu")
                     .append("\nMode conseillé : ").append(AdaptiveResourcePolicy.recommendMode(p).label)
                 append("\nRuntime GGUF actuel : CPU")
             }
