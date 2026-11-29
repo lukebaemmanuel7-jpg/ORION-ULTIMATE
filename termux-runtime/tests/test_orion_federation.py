@@ -116,5 +116,18 @@ class FederationTests(unittest.TestCase):
                                         consent_approved_at=100, consent_expires_at=10000000, now=150))
 
 
+    def test_corrupt_trust_registry_fails_closed(self):
+        peer = device("device-D-001")
+        with tempfile.TemporaryDirectory() as root:
+            store = JsonPeerTrustStore(Path(root) / "data")
+            self.assertTrue(store.pin(peer))
+            registry = Path(root) / "data" / "security" / "trusted-peers.json"
+            registry.write_text('{"version":1,"peers":[],"peers":[]}', encoding="utf-8")
+            with self.assertRaises(ValueError):
+                store.is_trusted(peer.device_id, peer.signing_key_id)
+            with self.assertRaises(ValueError):
+                store.pin(device("device-E-001"))
+
+
 if __name__ == "__main__":
     unittest.main()
