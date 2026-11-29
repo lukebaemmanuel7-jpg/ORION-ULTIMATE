@@ -329,7 +329,8 @@ class AndroidPortableDataKeyManager(context: Context) {
 
     fun getOrCreateEncryptionKey(
         version: Int = activeEncryptionVersion,
-        requireStrongBox: Boolean = false
+        requireStrongBox: Boolean = false,
+        requireHardwareBacked: Boolean = false
     ): EncryptionKeyMaterial {
         require(version in 1..MAX_KEY_VERSION)
         synchronized(LOCK) {
@@ -342,6 +343,9 @@ class AndroidPortableDataKeyManager(context: Context) {
                     ?: throw IllegalStateException("Encryption key version $version does not exist.")
                 check(!requireStrongBox || existing.strongBoxBacked) {
                     "The requested historical key is not StrongBox-backed."
+                }
+                check(!requireHardwareBacked || existing.hardwareBacked) {
+                    "The requested historical key is not hardware-backed."
                 }
                 return existing
             }
@@ -374,10 +378,12 @@ class AndroidPortableDataKeyManager(context: Context) {
             val strongBoxBacked = if (Build.VERSION.SDK_INT >= 28) {
                 runCatching { info.isStrongBoxBacked }.getOrDefault(false)
             } else false
-            if (requireStrongBox && !strongBoxBacked) {
+            if ((requireStrongBox && !strongBoxBacked) ||
+                (requireHardwareBacked && !hardwareBacked)) {
                 if (created) runCatching { store.deleteEntry(alias) }
                 throw IllegalStateException(
-                    "La clé demandée StrongBox n'est pas réellement protégée par StrongBox."
+                    if (requireStrongBox) "La clé demandée StrongBox n'est pas réellement protégée par StrongBox."
+                    else "La clé demandée n'est pas protégée par le matériel."
                 )
             }
             val securityLevel = when {
@@ -419,12 +425,15 @@ class AndroidPortableDataKeyManager(context: Context) {
         iterations: Int = PortableDataPassphraseKeyDerivation.DEFAULT_ITERATIONS
     ): SecretKey = PortableDataPassphraseKeyDerivation.deriveAes256(passphrase, salt, iterations)
 
-    fun rotateEncryptionKey(requireStrongBox: Boolean = false): KeyRotationResult =
+    fun rotateEncryptionKey(
+        requireStrongBox: Boolean = false,
+        requireHardwareBacked: Boolean = false
+    ): KeyRotationResult =
         synchronized(LOCK) {
             val previous = activeEncryptionVersion
             check(previous < MAX_KEY_VERSION) { "Encryption-key version exhausted." }
             val next = previous + 1
-            getOrCreateEncryptionKey(next, requireStrongBox)
+            getOrCreateEncryptionKey(next, requireStrongBox, requireHardwareBacked)
             val committed = prefs.edit().putInt(KEY_ENCRYPTION_VERSION, next).commit()
             if (!committed) {
                 runCatching { keyStore.deleteEntry(encryptionAlias(next)) }
