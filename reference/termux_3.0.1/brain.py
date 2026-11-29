@@ -415,8 +415,12 @@ def _repondre_runtime_v2(message):
     if _runtime_v2 is None:
         from orion_termux_runtime import OrionTermuxRuntime, LocalQwenClient
         endpoint = os.environ.get("ORION_LOCAL_MODEL_URL", "http://127.0.0.1:8080")
+        shared_data_root = os.environ.get(
+            "ORION_DATA_ROOT",
+            os.path.join(os.path.expanduser("~"), "ORION_DATA", "data")
+        )
         _runtime_v2 = OrionTermuxRuntime(
-            DATA,
+            shared_data_root,
             model=LocalQwenClient(endpoint),
             personal_memory_enabled=os.environ.get("ORION_PERSONAL_MEMORY", "0") == "1",
             conversation_history_enabled=os.environ.get("ORION_SAVE_CONVERSATIONS", "0") == "1",
