@@ -54,7 +54,7 @@ object DesktopCapabilityProfiler : CapabilityProfileProvider {
             charging = null,
             thermalStatus = "non exposé par la JVM standard",
             thermalSeverity = -1,
-            powerSaveMode = false,
+            powerSaveMode = null,
             networkTransport = network
         )
     }
