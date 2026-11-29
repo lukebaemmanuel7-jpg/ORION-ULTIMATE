@@ -198,7 +198,7 @@ def analyze(text: str, previous_user_text: str | None = None, previous_assistant
 
 
 def has_translation_payload(value: str) -> bool:
-    without_verb = re.sub(r"^(traduis|traduire|translate|translation)\\s*", "", value)
+    without_verb = re.sub(r"^(traduis|traduire|translate|translation)\s*", "", value)
     without_target = re.sub(
         r"\b(en anglais|anglais|to english|into english|en francais|francais|to french|into french|en espagnol|espagnol|spanish|en arabe|arabe|arabic|lingala)\b",
         "", without_verb,
