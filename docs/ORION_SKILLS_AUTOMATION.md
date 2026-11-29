@@ -160,3 +160,15 @@ Il ne démarre pas le microphone, n'utilise pas le shell et n'exécute aucun scr
 Tests ajoutés mais **NOT RUN** dans cette session. Aucune compilation Gradle/Kotlin, aucun test Android instrumenté, aucun test sur Infinix X6725 et aucune validation réelle Termux n'ont été effectués. La suite GitHub Actions n'est pas considérée comme une preuve de validation tant qu'un job de compilation/test effectif n'a pas produit ses résultats.
 
 Le point 11 possède maintenant un raccordement Android réel pour le catalogue pris en charge, y compris document sélectionné et TTS, ainsi qu'un moteur Termux réutilisable. Il n'est pas déclaré intégralement achevé tant que l'hôte Termux installé, le déclencheur périodique Termux et les validations sur appareils ne sont pas raccordés.
+
+
+## 13. Complément — collecte conversationnelle multi-tour (29/11/2026)
+
+- Ajout de `OrionSkillArgumentCollector` dans le CORE partagé : collecte séquentielle des paramètres manquants pour recherche mémoire/Web, rappels, annulation de rappel, sauvegarde explicite, synthèse vocale et ouverture d'application.
+- Les champs sont bornés et validés par compétence; les identifiants de paquet suivent une forme stricte, les délais sont numériques et bornés, et les champs de texte ont des limites distinctes.
+- Une réponse vide ou invalide redemande le même champ; « annule/non/stop » annule la collecte. Expiration après 120 secondes; état uniquement en mémoire, sans persistance de paramètres sensibles.
+- Android : `AndroidOrionSkillRuntime` utilise le collecteur pour les demandes directes et les phrases exactes; `OrionCore.respond()` route la réponse suivante vers la collecte avant l'interprétation conversationnelle générale. Une fois les paramètres complets, la demande revient au coordinateur habituel et conserve les confirmations obligatoires.
+- Le document sélectionné, le statut du modèle et le statut de l'appareil n'exigent pas de paramètre.
+- Tests Kotlin/JVM ajoutés pour l'ordre des champs, les valeurs invalides, la reprise, l'annulation, l'expiration et les noms de paquet. **ADDED / NOT RUN**.
+- Cette collecte ne constitue pas encore un éditeur de compétences ni un système d'alias personnalisés persistants; ces fonctions restent à développer. Le parcours Termux historique n'est pas encore raccordé à ce collecteur.
+- Aucun build Gradle/Android/NDK, aucune exécution Python/Termux, aucun test instrumenté ni validation sur Infinix X6725 n'a été effectué.
