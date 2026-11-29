@@ -162,9 +162,6 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
             }
             val journalBytes = PortableDataTransactionJournalCodec.encode(transactionEntries)
                 ?: throw IllegalStateException("Transaction journal exceeds limits or contains invalid paths.")
-            val journalByPath = transactionEntries.associateBy { it.path }
-            val installed = mutableListOf<Pair<Path, PortableDataTransactionEntry>>()
-            val backedUp = mutableListOf<Triple<Path, Path, PortableDataTransactionEntry>>()
             try {
                 writePreparedJournal(sessionDirectory, journalBytes)
                 publish.forEach { (key, destination) ->
@@ -173,12 +170,10 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
                         val backup = resolveUnder(backupDirectory, key.removePrefix("data/"))
                         createSafeParents(backupDirectory, backup.parent)
                         move(destination, backup)
-                        backedUp += Triple(destination, backup, journalByPath.getValue(key))
                         forceDirectory(destination.parent)
                         forceDirectory(backup.parent)
                     }
                     move(staged.getValue(key), destination)
-                    installed += destination to journalByPath.getValue(key)
                     forceDirectory(destination.parent)
                 }
                 // A durable commit marker is written only after every payload
@@ -204,36 +199,23 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
                     return@synchronized publish.size
                 }
                 // Keep the root lease until the coordinator invokes rollback().
-                // Restore in reverse order and preserve backups if any restoration fails.
-                var rollbackComplete = true
-                installed.asReversed().forEach { (destination, entry) ->
-                    if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
-                        val removed = runCatching {
-                            require(matchesNewPayload(destination, entry)) {
-                                "Published file changed before in-process rollback."
-                            }
-                            Files.delete(destination)
-                        }.isSuccess
-                        if (!removed) rollbackComplete = false
+                // Reconcile from the durable journal, not in-memory bookkeeping:
+                // a rename may succeed immediately before an exception, leaving no
+                // opportunity to append that path to an "installed" list.
+                val rollbackComplete = runCatching {
+                    val journalPath = sessionDirectory.resolve("transaction.journal")
+                    if (Files.exists(journalPath, LinkOption.NOFOLLOW_LINKS)) {
+                        require(!Files.isSymbolicLink(journalPath) &&
+                            Files.isRegularFile(journalPath, LinkOption.NOFOLLOW_LINKS) &&
+                            Files.size(journalPath) <= 1_048_576L) {
+                            "Unsafe transaction journal during immediate rollback."
+                        }
+                        val journal = PortableDataTransactionJournalCodec.decode(
+                            Files.readAllBytes(journalPath)
+                        ) ?: error("Invalid transaction journal during immediate rollback.")
+                        rollbackPreparedSession(sessionDirectory, journal)
                     }
-                }
-                backedUp.asReversed().forEach { (destination, backup, entry) ->
-                    val restored = runCatching {
-                        require(matchesOriginal(backup, entry)) {
-                            "Backup changed before in-process rollback."
-                        }
-                        if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
-                            require(matchesNewPayload(destination, entry)) {
-                                "Unexpected destination blocks in-process rollback."
-                            }
-                            Files.delete(destination)
-                        }
-                        createSafeParents(dataRoot, destination.parent)
-                        move(backup, destination)
-                        forceDirectory(destination.parent)
-                    }.isSuccess
-                    if (!restored) rollbackComplete = false
-                }
+                }.isSuccess
                 if (!rollbackComplete) {
                     preserveSession = true
                     runCatching {
