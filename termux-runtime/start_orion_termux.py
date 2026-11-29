@@ -64,7 +64,8 @@ def main() -> int:
                 continue
             if line.startswith("/search "):
                 try:
-                    result = runtime.search_web(line[8:])
+                    execution = runtime.search_web(line[8:])
+                    result = execution.response
                     for item in result.results[:8]:
                         print(f"- {item.title}\n  {item.snippet}\n  {item.canonical_url}")
                 except Exception as exc:
