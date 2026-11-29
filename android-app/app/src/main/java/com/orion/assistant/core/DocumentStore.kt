@@ -96,18 +96,6 @@ class DocumentStore(private val context: Context) {
         return extractPdf(bytes, allowOcr).take(maxCharacters)
     }
 
-    /** Stores extracted text in the existing searchable document library without re-reading the source URI. */
-    fun importExtractedText(originalName: String, extractedText: String): File {
-        val clean = extractedText.trim().take(maxExtractedChars)
-        require(clean.isNotBlank()) { "Aucun texte exploitable trouvé dans ce document." }
-        val safeBase = originalName.substringAfterLast('/').substringAfterLast('\\')
-            .substringBeforeLast('.', originalName)
-            .replace(Regex("[^A-Za-z0-9._-]"), "_").take(70).ifBlank { "document" }
-        val target = File(directory, "${System.currentTimeMillis()}_${safeBase}.txt")
-        target.writeText(clean, Charsets.UTF_8)
-        return target
-    }
-
     private fun extractPdfWithOcr(bytes: ByteArray): String {
         val temporary = File(context.cacheDir, "orion_ocr_${UUID.randomUUID()}.pdf")
         temporary.writeBytes(bytes)
