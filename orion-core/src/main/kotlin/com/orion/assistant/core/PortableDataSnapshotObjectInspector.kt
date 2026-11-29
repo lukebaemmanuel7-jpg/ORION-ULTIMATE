@@ -198,7 +198,7 @@ class PortableDataSnapshotObjectInspector(rootDirectory: Path) {
                             manifests.size, references.size, objectPaths.size, verified,
                             referencedBytes, issues, "Hash verification byte budget reached.")
                     }
-                    val actualHash = hashFile(path)
+                    val actualHash = hashFile(path, expectedSize)
                     hashedBytes += expectedSize
                     if (actualHash != hash) issues += PortableDataSnapshotObjectIssue(
                         PortableDataSnapshotObjectIssueCode.CORRUPT_OBJECT,
@@ -240,17 +240,25 @@ class PortableDataSnapshotObjectInspector(rootDirectory: Path) {
         return runCatching { Files.readAllBytes(path) }.getOrNull()?.takeIf { it.size.toLong() == size }
     }
 
-    private fun hashFile(path: Path): String {
+    /** Hashes no more than the manifest-declared size; external growth cannot bypass scan budgets. */
+    private fun hashFile(path: Path, expectedSize: Long): String? {
         val digest = MessageDigest.getInstance("SHA-256")
-        Files.newInputStream(path).use { input ->
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                if (count > 0) digest.update(buffer, 0, count)
+        var total = 0L
+        return runCatching {
+            Files.newInputStream(path).use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    if (count == 0) continue
+                    if (total > expectedSize - count) return null
+                    digest.update(buffer, 0, count)
+                    total += count
+                }
             }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
+            if (total != expectedSize) null
+            else digest.digest().joinToString("") { "%02x".format(it) }
+        }.getOrNull()
     }
 
     private fun safeDirectory(path: Path, parent: Path): Boolean =
