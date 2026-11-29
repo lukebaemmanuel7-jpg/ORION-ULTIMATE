@@ -41,7 +41,7 @@ Dernière mise à jour : 2026-11-29.
 - JUnit partagé : tests adaptatifs/broker précédents, 13 tests du catalogue Kotlin (dont les contrôles d'en-tête et de checksum pour les imports locaux), 7 tests d'inventaire local GGUF, 10 tests du codec de manifeste local, 5 tests du routeur de tâches, 5 tests de politique d'archive portable et 4 tests pour l'utilitaire SHA-256.
 - JUnit desktop JVM : 1 test de profilage.
 - Python unittest : 11 tests précédents, plus 7 tests pour le catalogue Python.
-- **Statut d'exécution : NOT RUN pour les suites Gradle/JUnit et Python.** La politique de noms ZIP a été compilée isolément avec Kotlin et ses 6 contrôles de fumée ont réussi. Aucun résultat de compilation Android/NDK n'est revendiqué.
+- **Statut d'exécution : NOT RUN pour les suites Gradle/JUnit et Python.** Le routeur de tâches et la politique de noms ZIP ont été compilés ensemble dans un harnais Kotlin isolé; 12 contrôles de fumée ont réussi. Aucun résultat de compilation Android/NDK n'est revendiqué.
 
 ## Non implémenté / portes restantes
 - Compilation Gradle/NDK et essais sur Infinix X6725.
