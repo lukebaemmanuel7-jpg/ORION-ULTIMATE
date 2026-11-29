@@ -98,6 +98,31 @@ class OrionDocumentPipelineTest {
         assertEquals(1, saved.size)
     }
 
+    @Test fun translationProviderChunksAtWordBoundariesAndPreservesInput() {
+        val received = mutableListOf<String>()
+        val service = OrionTranslationService(
+            OrionTranslationProvider { value, _, _ -> received += value; value.uppercase() },
+            maxInputCharacters = 1000,
+            maxProviderChunkCharacters = 256
+        )
+        val input = "a".repeat(255) + " " + "b".repeat(300)
+        val result = service.translate(input, TranslationLanguage.FRENCH, TranslationLanguage.ENGLISH, true)
+        assertEquals(TranslationQuality.PROVIDER_TRANSLATION, result.quality)
+        assertEquals(input, received.joinToString(""))
+        assertTrue(received.first().endsWith(" "))
+        assertTrue(received.drop(1).all { it.startsWith("b") })
+    }
+
+    @Test fun translationRejectsOversizedProviderOutputInsteadOfTruncating() {
+        val service = OrionTranslationService(
+            OrionTranslationProvider { _, _, _ -> "x".repeat(601) },
+            maxInputCharacters = 300
+        )
+        val result = service.translate("bonjour", TranslationLanguage.FRENCH, TranslationLanguage.ENGLISH, true)
+        assertEquals(TranslationQuality.UNSUPPORTED, result.quality)
+        assertTrue(result.text.isEmpty())
+    }
+
     @Test fun dictionaryTranslationIsExplicitlyMarkedPartialAndProviderRequiresConsent() {
         var calls = 0
         val service = OrionTranslationService(OrionTranslationProvider { value, _, _ -> calls++; "translated:$value" })
