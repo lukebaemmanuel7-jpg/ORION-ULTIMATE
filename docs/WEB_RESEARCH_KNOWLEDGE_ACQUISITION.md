@@ -37,8 +37,13 @@ Ajouter une chaîne de recherche hors ligne par défaut, avec fournisseur interc
 - État courant : sources ajoutées; tests **NOT RUN**; Gradle/Android/NDK **NOT RUN**; Infinix **NOT TESTED**.
 
 
-## Routage conversationnel — état d'intégration
+## État final de l'itération
 
-- Android reconnaît désormais explicitement une demande WEB_RESEARCH et ne la transmet plus au modèle local comme si une recherche avait été faite. En l'absence de fournisseur configuré, ORION l'indique clairement et ne fabrique aucune source.
-- Le score de pertinence donne un poids distinct au titre et à l'extrait; la canonicalisation conserve les chemins/paramètres utiles sans doubler les encodages URL.
-- Tests Kotlin : 5 cas ajoutés. Tests Python : 5 cas ajoutés. Tous **NOT RUN**.
+- Android : le client préexistant DuckDuckGo HTML → DuckDuckGo Lite → Bing RSS est conservé, mais ses résultats passent maintenant par le service commun : validation HTTPS, suppression des trackers, rejet des hôtes de moteurs comme sources finales, déduplication URL/contenu, score lexical, cache de cinq minutes et provenance.
+- Les recherches sont déclenchées dans l'écran Web ou depuis les questions factuelles du chat sur Dispatchers.IO. Les redirections HTTP sont refusées; les réponses sont limitées à 3 Mio et 15 secondes.
+- Termux : adaptateur DuckDuckGo HTML optionnel sans clé, HTTPS fixe, sans redirection, 1 Mio maximum, délai de 8 secondes, limitation de débit et verrouillage contre les appels concurrents. Il n'est pas encore branché à brain.py (point 13).
+- La conversation peut enregistrer les résultats pertinents dans KNOWLEDGE uniquement après action explicite « Enregistrer ». La provenance, l'empreinte, le fournisseur, le score et l'horodatage de collecte sont conservés. Aucun enregistrement automatique par défaut.
+- Le rappel personnel et les suivis courts (« pourquoi ? », « continue », « développe ta réponse ») restent dans le CORE conversationnel et ne sont pas détournés vers la recherche Web.
+- Le chemin vocal historique n'utilise pas encore le fournisseur; raccordement prévu au point 10.
+- Tests source : 7 tests Kotlin/JVM + 7 tests Python Termux, **ADDED / NOT RUN**. Gradle, JUnit, pytest, Android/NDK et Infinix : **NOT RUN / NOT TESTED**.
+- Restent à développer : récupération de pages complètes, extraction de contenu, contrôle robots/conditions d'utilisation par fournisseur, vérification multi-sources, intégration brain.py, et sélection des résultats à conserver individuellement (l'action actuelle conserve les résultats pertinents du lot).
