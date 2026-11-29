@@ -8,6 +8,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
@@ -50,11 +51,29 @@ class PortableDataBackupWorkScheduler private constructor(private val context: C
     fun currentSchedule(): PortableDataBackupSchedule? = readSchedule(context)
     fun currentState(): PortableDataBackupRunState = readState(context)
 
+    /** Requests one local snapshot immediately; it does not enable recurring backups. */
+    fun requestBackupNow(): Boolean = runCatching {
+        val request = OneTimeWorkRequestBuilder<PortableDataBackupWorker>()
+            .setInputData(workDataOf(KEY_MANUAL_RUN to true))
+            .addTag(WORK_NAME)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            MANUAL_WORK_NAME, ExistingWorkPolicy.KEEP, request
+        )
+        true
+    }.getOrDefault(false)
+
+    fun cancelManualBackup() {
+        WorkManager.getInstance(context).cancelUniqueWork(MANUAL_WORK_NAME)
+    }
+
     companion object {
         private const val PREFS = "orion_portable_backup"
         private const val KEY_SCHEDULE = "schedule_v1"
         private const val KEY_STATE = "run_state_v1"
         private const val WORK_NAME = "orion.portable-data.backup.v1"
+        private const val MANUAL_WORK_NAME = "orion.portable-data.backup.manual.v1"
+        private const val KEY_MANUAL_RUN = "manual_run"
         private const val MAX_DELAY_MINUTES = 365L * 24L * 60L
 
         fun get(context: Context) = PortableDataBackupWorkScheduler(context.applicationContext)
@@ -164,7 +183,8 @@ class PortableDataBackupWorkScheduler private constructor(private val context: C
             val delay = (target - now).coerceIn(0L, TimeUnit.MINUTES.toMillis(MAX_DELAY_MINUTES))
             val constraints = Constraints.Builder()
                 .apply {
-                    if (schedule.wifiOnly) setRequiredNetworkType(NetworkType.UNMETERED)
+                    // CONNECTED permits metered Wi-Fi; the CORE re-check distinguishes Wi-Fi from mobile data.
+                    if (schedule.wifiOnly) setRequiredNetworkType(NetworkType.CONNECTED)
                     if (schedule.chargingOnly) setRequiresCharging(true)
                     if (schedule.minimumBatteryPercent >= 15) setRequiresBatteryNotLow(true)
                 }
@@ -191,10 +211,23 @@ class PortableDataBackupWorker(
 
     override fun doWork(): Result {
         val context = applicationContext
-        val schedule = PortableDataBackupWorkScheduler.readSchedule(context) ?: return Result.success()
-        if (!schedule.enabled) return Result.success()
-
+        val manual = inputData.getBoolean("manual_run", false)
+        val configuredSchedule = PortableDataBackupWorkScheduler.readSchedule(context)
+        if (!manual && (configuredSchedule == null || !configuredSchedule.enabled)) return Result.success()
         val now = System.currentTimeMillis()
+        val schedule = configuredSchedule?.takeIf { it.enabled } ?: if (manual) {
+            PortableDataBackupSchedule(
+                enabled = true,
+                cadence = PortableDataBackupCadence.INTERVAL,
+                createdAtEpochMillis = now - 15L * 60L * 1000L,
+                intervalMinutes = 15,
+                wifiOnly = false,
+                chargingOnly = false,
+                minimumBatteryPercent = 20,
+                pauseWhenLowMemory = true,
+                maximumThermalSeverity = 2
+            )
+        } else return Result.success()
         val state = PortableDataBackupWorkScheduler.readState(context)
         val profile = runCatching { AndroidCapabilityProfiler.collect(context, forceRefresh = true) }.getOrNull()
         val environment = profile?.let {
@@ -208,7 +241,7 @@ class PortableDataBackupWorker(
                 },
                 batteryPercent = it.batteryPercent,
                 charging = it.charging,
-                lowMemory = it.lowMemory,
+                lowMemory = it.availableRamBytes < maxOf(256L * 1024L * 1024L, it.totalRamBytes / 8L),
                 thermalSeverity = it.thermalSeverity.takeIf { value -> value >= 0 }
             )
         } ?: PortableDataBackupEnvironment(PortableDataBackupNetwork.UNKNOWN, null, null, true, null)
@@ -225,8 +258,12 @@ class PortableDataBackupWorker(
             return Result.success()
         }
 
+        val dataRoot = context.filesDir.toPath().resolve("data")
         val snapshot = runCatching {
-            PortableDataSnapshotStore(context.filesDir.toPath()).createSnapshot(
+            if (!java.nio.file.Files.isDirectory(dataRoot, java.nio.file.LinkOption.NOFOLLOW_LINKS) ||
+                java.nio.file.Files.isSymbolicLink(dataRoot)) {
+                null
+            } else PortableDataSnapshotStore(context.filesDir.toPath()).createSnapshot(
                 createdAtEpochMillis = System.currentTimeMillis(),
                 maxEntries = schedule.maxEntries,
                 maxTotalBytes = schedule.maxSnapshotBytes
@@ -247,8 +284,10 @@ class PortableDataBackupWorker(
                 lastResultCode = snapshot?.status?.name ?: "SNAPSHOT_EXCEPTION"
             )
         }
-        PortableDataBackupWorkScheduler.writeState(context, updated)
-        PortableDataBackupWorkScheduler.enqueueNext(context, schedule, updated, completedAt)
-        return Result.success()
+        val statePersisted = PortableDataBackupWorkScheduler.writeState(context, updated)
+        if (!manual && schedule.enabled) {
+            PortableDataBackupWorkScheduler.enqueueNext(context, schedule, updated, completedAt)
+        }
+        return if (statePersisted) Result.success() else Result.retry()
     }
 }
