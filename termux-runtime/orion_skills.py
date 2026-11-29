@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Callable, Mapping
 import uuid
+import re
 
 from orion_voice import normalize, VoicePrivacyPolicy
 
@@ -43,7 +44,7 @@ class SkillDefinition:
     enabled: bool = True
 
     def __post_init__(self) -> None:
-        if not self.skill_id or len(self.skill_id) > 64:
+        if not re.fullmatch(r"[a-z][a-z0-9_.-]{1,63}", self.skill_id):
             raise ValueError("Invalid skill id")
         if not self.name.strip() or len(self.name) > 80:
             raise ValueError("Invalid skill name")
@@ -107,7 +108,7 @@ class SkillExecutionGate:
             return SkillResult("rejected", "SKILL_UNAVAILABLE")
         args = dict(arguments or {})
         if len(args) > 16 or any(
-            not isinstance(k, str) or not k.replace("_", "").isalnum() or len(k) > 40
+            not isinstance(k, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,39}", k)
             or not isinstance(v, str) or len(v) > 1200 for k, v in args.items()
         ):
             return SkillResult("rejected", "INVALID_ARGUMENTS")
@@ -158,3 +159,39 @@ class SkillExecutionGate:
         if len(self._completed) > 512:
             self._completed.pop()
         return SkillResult(status, message)
+
+ 
+def builtin_skills() -> SkillRegistry:
+    """Conservative catalogue matching the shared Kotlin definitions."""
+    return SkillRegistry([
+        SkillDefinition("memory.search", "Consulter la mémoire",
+                        ("cherche dans ma mémoire", "que sais-tu de mes notes"),
+                        SkillCapability.MEMORY_SEARCH, SkillRisk.READ_ONLY),
+        SkillDefinition("web.search", "Rechercher sur le Web",
+                        ("recherche sur le web", "cherche sur internet"),
+                        SkillCapability.WEB_SEARCH, SkillRisk.READ_ONLY),
+        SkillDefinition("document.read_selected", "Lire un document sélectionné",
+                        ("lis le document sélectionné", "résume le document choisi"),
+                        SkillCapability.DOCUMENT_READ_SELECTED, SkillRisk.READ_ONLY),
+        SkillDefinition("reminder.create", "Créer un rappel",
+                        ("crée un rappel", "rappelle-moi"),
+                        SkillCapability.REMINDER_CREATE, SkillRisk.LOCAL_CHANGE),
+        SkillDefinition("reminder.cancel", "Annuler un rappel",
+                        ("annule mon rappel", "supprime ce rappel"),
+                        SkillCapability.REMINDER_CANCEL, SkillRisk.LOCAL_CHANGE),
+        SkillDefinition("memory.save_explicit", "Enregistrer en mémoire",
+                        ("enregistre ceci en mémoire", "mémorise cette information"),
+                        SkillCapability.MEMORY_SAVE_EXPLICIT, SkillRisk.LOCAL_CHANGE),
+        SkillDefinition("model.status", "État du moteur IA",
+                        ("état du moteur ia", "quel modèle est chargé"),
+                        SkillCapability.MODEL_STATUS, SkillRisk.READ_ONLY),
+        SkillDefinition("device.status", "État de l'appareil",
+                        ("état de l'appareil", "informations système"),
+                        SkillCapability.DEVICE_STATUS, SkillRisk.READ_ONLY),
+        SkillDefinition("voice.speak", "Lire un texte à voix haute",
+                        ("lis ceci à voix haute", "prononce ce texte"),
+                        SkillCapability.SPEAK_TEXT, SkillRisk.READ_ONLY),
+        SkillDefinition("app.open", "Ouvrir une application",
+                        ("ouvre une application",),
+                        SkillCapability.OPEN_APP, SkillRisk.LOCAL_CHANGE),
+    ])
