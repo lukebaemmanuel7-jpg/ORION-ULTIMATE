@@ -118,7 +118,8 @@ class PortableDataSnapshotRestorePublisher(
 
             for ((path, operation) in expectedPayloads.toSortedMap()) {
                 val staged = stagedByPath.getValue(path)
-                if (staged.sizeBytes != operation.snapshotFile.sizeBytes ||
+                if (!batch.ownsStagedFile(staged) ||
+                    staged.sizeBytes != operation.snapshotFile.sizeBytes ||
                     staged.sha256 != operation.snapshotFile.sha256 ||
                     !Files.isRegularFile(staged.stagedPath, LinkOption.NOFOLLOW_LINKS) ||
                     Files.isSymbolicLink(staged.stagedPath) ||
