@@ -7,7 +7,7 @@ enum class PortableDataSnapshotObjectRetentionReason {
     TOO_RECENT,
     UNKNOWN_TIMESTAMP,
     ELIGIBLE_BYTE_BUDGET_EXCEEDED,
-    NOT_CONFIRMED_ORPHAN
+    OLD_UNREFERENCED_OBJECT
 }
 
 data class PortableDataSnapshotObjectCandidate(
@@ -62,7 +62,7 @@ object PortableDataSnapshotObjectGcPlanner {
                 item.pinned -> PortableDataSnapshotObjectRetentionReason.EXPLICITLY_PINNED
                 age == null || age < 0L -> PortableDataSnapshotObjectRetentionReason.UNKNOWN_TIMESTAMP
                 age < minimumAgeMillis -> PortableDataSnapshotObjectRetentionReason.TOO_RECENT
-                else -> PortableDataSnapshotObjectRetentionReason.NOT_CONFIRMED_ORPHAN
+                else -> PortableDataSnapshotObjectRetentionReason.OLD_UNREFERENCED_OBJECT
             }
             val eligible = reason == PortableDataSnapshotObjectRetentionReason.NOT_CONFIRMED_ORPHAN &&
                 item.sizeBytes <= maxEligibleBytes - budget
