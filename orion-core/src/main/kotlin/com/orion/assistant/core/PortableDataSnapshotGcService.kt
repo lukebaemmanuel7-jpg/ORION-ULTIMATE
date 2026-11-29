@@ -303,10 +303,16 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
                 // transaction is removable only when its payload directory is empty.
                 if (Files.exists(marker, LinkOption.NOFOLLOW_LINKS)) return PortableDataSnapshotGcStatus.RECOVERY_BLOCKED
                 val payload = transaction.resolve("objects")
-                if (!safeDirectory(payload, transaction)) return PortableDataSnapshotGcStatus.RECOVERY_BLOCKED
-                val empty = runCatching { Files.list(payload).use { !it.findAny().isPresent } }.getOrDefault(false)
-                if (!empty) return PortableDataSnapshotGcStatus.RECOVERY_BLOCKED
-                Files.delete(payload)
+                if (Files.exists(payload, LinkOption.NOFOLLOW_LINKS)) {
+                    if (!safeDirectory(payload, transaction)) return PortableDataSnapshotGcStatus.RECOVERY_BLOCKED
+                    val empty = runCatching { Files.list(payload).use { !it.findAny().isPresent } }.getOrDefault(false)
+                    if (!empty) return PortableDataSnapshotGcStatus.RECOVERY_BLOCKED
+                    Files.delete(payload)
+                }
+                val transactionEmpty = runCatching {
+                    Files.list(transaction).use { !it.findAny().isPresent }
+                }.getOrDefault(false)
+                if (!transactionEmpty) return PortableDataSnapshotGcStatus.RECOVERY_BLOCKED
                 Files.delete(transaction)
                 continue
             }
