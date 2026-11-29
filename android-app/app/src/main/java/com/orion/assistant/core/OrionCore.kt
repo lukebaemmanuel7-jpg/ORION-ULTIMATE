@@ -353,7 +353,7 @@ class OrionCore private constructor(context: Context) {
         return listOf(
             "souviens-toi que", "souviens toi que", "retiens que", "memorise que", "n'oublie pas que",
             "oublie ", "supprime de ma memoire", "efface de ma memoire", "efface toute ma memoire",
-            "supprime tous mes souvenirs", "qu'est-ce que tu sais de", "que sais-tu de", "ma memoire",
+            "supprime tous mes souvenirs", "qu'est-ce que tu sais de moi", "que sais-tu de moi", "retrouve dans ma memoire", "ma memoire",
             "combien de souvenirs"
         ).any { normalized.contains(it) }
     }
