@@ -84,3 +84,39 @@ Aucune mémoire existante, base SQLite ou conversation historique n'a été migr
 - Kotlin/Gradle/JUnit : **NOT RUN** (runner GitHub indisponible dans les tentatives observées).
 - Android SQLite/Keystore instrumentation, Termux réel, migration et validation Infinix : **NOT TESTED**.
 - Aucun APK construit ni distribué.
+
+
+## Compléments de finalisation (itération 2)
+
+### Intégration conversationnelle Android
+- `OrionCore.respond()` écrit maintenant les tours utilisateur/assistant dans le domaine `CONVERSATION` du dépôt universel chiffré, en complément de l'historique historique.
+- Avant génération locale, ORION recherche jusqu'à cinq souvenirs pertinents dans KNOWLEDGE, DOCUMENT et TASK; PERSONAL n'est ajouté que si le réglage de mémoire personnelle est activé.
+- Les formulations explicites « souviens-toi que », « retiens que », « mémorise que » et « n'oublie pas que » créent aussi un enregistrement PERSONAL avec consentement explicite et réglage activé.
+- Les erreurs du dépôt universel sont isolées et ne doivent pas empêcher une réponse conversationnelle.
+- Les questions de rappel (« que sais-tu de… ») ne déclenchent pas de nouvelle écriture personnelle.
+- Cette intégration source n'a pas été compilée ni testée sur Android; les effets runtime restent NOT TESTED.
+
+### Index inversé portable
+- `PortableMemorySearchIndexStore` construit un index inversé déterministe sur sujet, contenu et tags.
+- Format binaire versionné, SHA-256, bornes de taille/compte, UTF-8 strict, ordre canonique, publication temporaire + fsync + déplacement atomique.
+- L'index expose un digest de la source pour détecter un index périmé; il est toujours reconstructible depuis les enregistrements.
+- L'index n'est jamais la source de vérité. Un index absent/corrompu donne « aucun candidat » et impose une reconstruction depuis le dépôt; cela ne signifie jamais que la mémoire est vide.
+- Le branchement automatique de cet index dans les requêtes du dépôt Android/JVM reste à faire après mesure des performances et validation des stratégies de cohérence.
+
+### Graphe, rétention et transferts sélectifs
+- `UniversalMemoryGraphPolicy` valide les relations typées par IDs stables, interdit les boucles directes, les extrémités absentes, doublons et dépassements de quota. La suppression d'un nœud ne supprime jamais implicitement les autres.
+- `UniversalMemoryRetentionPlanner` préserve les domaines protégés (PERSONAL par défaut), les IDs épinglés et les derniers éléments par domaine. Il ne supprime rien : il ne produit que des IDs candidats qui doivent être présentés, approuvés, relus et replanifiés avant suppression.
+- `UniversalMemorySelectiveTransferPlanner` produit des sélections d'export bornées et classe les imports en ADD / ALREADY_IDENTICAL / CONFLICT. Il n'écrase jamais un conflit.
+- Le stockage durable des arêtes du graphe et l'exécution transactionnelle de rétention/transferts doivent être intégrés aux points 2 et 4; ces fichiers fournissent les politiques pures et garde-fous, pas un service de suppression autonome.
+
+### Termux et migration historique
+- `termux-runtime/orion_memory_service.py` fournit une façade de service pour tours conversationnels, recherche classée et mémorisation personnelle strictement explicite.
+- `termux-runtime/orion_memory_migration.py` lit sans écriture les sources historiques `data/memory.json`, `data/history.json` et `data/knowledge/orion_knowledge.db`. La base SQLite est ouverte en lecture seule et vérifiée par `PRAGMA integrity_check`.
+- L'import personnel est désactivé par défaut; il faut activer explicitement `include_personal`, puis confirmer séparément `confirm_import`.
+- Les collisions sont signalées; les fichiers et bases historiques ne sont jamais supprimés, déplacés ou réécrits.
+- Les modules historiques dans `reference/` restent intacts. Le nouveau service Termux est livré comme module opt-in; le `brain.py` de référence n'a pas été modifié et aucune migration réelle n'a été lancée sur le téléphone.
+
+### Tests ajoutés dans cette itération
+- Kotlin/JVM : index inversé persistant, politiques de graphe, rétention, export sélectif et classification des conflits d'import.
+- Python : façade Termux, consentement personnel, conversation, recherche contextuelle et migration read-only JSON/SQLite.
+- Tous ces tests sont **ADDED / NOT RUN** dans GitHub Actions. Aucun succès de compilation, JUnit, pytest, instrumentation ou test sur Infinix n'est revendiqué.
