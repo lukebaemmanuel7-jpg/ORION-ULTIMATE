@@ -139,7 +139,7 @@ object ConversationUnderstanding {
             intent == ConversationIntent.UNKNOWN -> "Peux-tu reformuler ta demande ?"
             intent == ConversationIntent.MEMORY_WRITE && memoryWrite.any { value == it } -> "Quelle information souhaites-tu que je retienne ?"
             intent == ConversationIntent.WEB_RESEARCH && value in webResearch -> "Quel sujet dois-je rechercher sur le Web ?"
-            intent == ConversationIntent.TRANSLATION && value in setOf("traduis", "traduire", "translate", "translation") -> "Quel texte souhaites-tu traduire ?"
+            intent == ConversationIntent.TRANSLATION && !hasTranslationPayload(value) -> "Quel texte souhaites-tu traduire ?"
             intent == ConversationIntent.TRANSLATION && targetLanguage == null -> "Vers quelle langue souhaites-tu traduire ce texte ?"
             intent == ConversationIntent.COMPARISON && subject == null -> "Quels éléments souhaites-tu comparer ?"
             intent == ConversationIntent.ACTION_REQUEST && risk == ConversationRisk.EXTERNAL_SIDE_EFFECT -> "Confirme l'action exacte et son destinataire avant toute exécution."
@@ -198,6 +198,15 @@ object ConversationUnderstanding {
             else -> ConversationLanguage.UNKNOWN
         }
     }
+    private fun hasTranslationPayload(value: String): Boolean {
+        val withoutVerb = value.replace(Regex("^(traduis|traduire|translate|translation)\\s*"), "")
+        val withoutTarget = withoutVerb.replace(
+            Regex("\\b(en anglais|anglais|to english|into english|en francais|francais|to french|into french|en espagnol|espagnol|spanish|en arabe|arabe|arabic|lingala)\\b"),
+            ""
+        ).trim()
+        return withoutTarget.isNotBlank()
+    }
+
     private fun extractTargetLanguage(value: String): String? = when {
         hasAny(value, "anglais", "english", "en anglais", "to english") -> "English"
         hasAny(value, "francais", "french", "en francais", "to french") -> "French"
