@@ -17,6 +17,7 @@ import sqlite3
 import time
 
 from orion_skills import SkillCapability, SkillDefinition, SkillRegistry, builtin_skills
+from orion_voice import normalize
 
 
 @dataclass(frozen=True)
@@ -95,6 +96,9 @@ class SkillConfigurationStore:
                 raise ValueError("Invalid skill settings")
             if any(not isinstance(t, str) or not t.strip() or len(t) > 100 for t in triggers):
                 raise ValueError("Invalid skill trigger")
+            normalized = [normalize(" ".join(t.strip().split())) for t in triggers]
+            if len(normalized) != len(set(normalized)):
+                raise ValueError("Duplicate normalized skill triggers")
         for skill_id, granted in value["grants"].items():
             if skill_id not in builtin._skills or not isinstance(granted, bool):
                 raise ValueError("Invalid skill permission grant")
@@ -196,15 +200,19 @@ class SkillConfigurationStore:
             raise ValueError("Use a passphrase between 12 and 256 characters")
         payload = self.settings()
         salt = secrets.token_bytes(16)
-        key = hashlib.pbkdf2_hmac("sha256", passphrase.encode("utf-8"), salt, self.PBKDF2_ROUNDS, dklen=32)
-        signature = hmac.new(key, self._canonical(payload), hashlib.sha256).digest()
+        canonical_payload = self._canonical(payload)
+        key = bytearray(hashlib.pbkdf2_hmac("sha256", passphrase.encode("utf-8"), salt, self.PBKDF2_ROUNDS, dklen=32))
+        try:
+            signature = hmac.new(key, canonical_payload, hashlib.sha256).digest()
+        finally:
+            key[:] = b"\\x00" * len(key)
         bundle = {
             "format": "orion-skill-config",
             "version": self.VERSION,
             "kdf": "PBKDF2-HMAC-SHA256",
             "rounds": self.PBKDF2_ROUNDS,
             "salt": base64.b64encode(salt).decode("ascii"),
-            "payload": base64.b64encode(self._canonical(payload)).decode("ascii"),
+            "payload": base64.b64encode(canonical_payload).decode("ascii"),
             "signature": base64.b64encode(signature).decode("ascii"),
         }
         return json.dumps(bundle, sort_keys=True, separators=(",", ":"))
@@ -225,12 +233,17 @@ class SkillConfigurationStore:
         signature = base64.b64decode(bundle["signature"], validate=True)
         if len(salt) != 16 or len(payload_bytes) > self.MAX_FILE_BYTES or len(signature) != 32:
             raise ValueError("Invalid signed bundle fields")
-        key = hashlib.pbkdf2_hmac("sha256", passphrase.encode("utf-8"), salt, self.PBKDF2_ROUNDS, dklen=32)
-        expected = hmac.new(key, payload_bytes, hashlib.sha256).digest()
+        key = bytearray(hashlib.pbkdf2_hmac("sha256", passphrase.encode("utf-8"), salt, self.PBKDF2_ROUNDS, dklen=32))
+        try:
+            expected = hmac.new(key, payload_bytes, hashlib.sha256).digest()
+        finally:
+            key[:] = b"\\x00" * len(key)
         if not hmac.compare_digest(expected, signature):
             raise ValueError("Signature verification failed")
         payload = json.loads(payload_bytes.decode("utf-8"))
         self._validate(payload)
+        if not hmac.compare_digest(self._canonical(payload), payload_bytes):
+            raise ValueError("Non-canonical configuration payload")
         with self._lock:
             self._write(payload)
 
