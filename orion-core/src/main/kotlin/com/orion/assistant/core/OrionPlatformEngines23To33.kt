@@ -86,7 +86,8 @@ object OrionBackupEngine {
         require(snapshots.size <= 10_000)
         require(snapshots.map { it.id }.distinct().size == snapshots.size)
         require(snapshots.all { it.id.isNotBlank() && it.createdAt > 0 && it.bytes >= 0 })
-        val quarantine = snapshots.filterNot { it.verified }.map { it.id }.toSet()\n        val ordered = snapshots.filter { it.verified }.sortedWith(compareByDescending<OrionBackupSnapshot> { it.pinned }.thenByDescending { it.createdAt })
+        val quarantine = snapshots.filterNot { it.verified }.map { it.id }.toSet()
+        val ordered = snapshots.filter { it.verified }.sortedWith(compareByDescending<OrionBackupSnapshot> { it.pinned }.thenByDescending { it.createdAt })
         val keep = linkedSetOf<String>()
         var bytes = 0L
         for (s in ordered) {
@@ -240,7 +241,8 @@ class OrionApiGateway(routes: List<OrionApiRoute>, private val maxRequestsPerMin
         if (!OrionIdentityEngine.can(identity, route.requiredPermission)) return OrionApiDecision.FORBIDDEN
         if (!correlationId.matches(Regex("[A-Za-z0-9_.:-]{8,100}"))) return OrionApiDecision.AUTH_REQUIRED
         val key = identity.id
-        if (key !in requests && requests.size >= 1024) requests.remove(requests.keys.first())\n        val window = requests.getOrPut(key) { ArrayDeque() }; val t = now()
+        if (key !in requests && requests.size >= 1024) requests.remove(requests.keys.first())
+        val window = requests.getOrPut(key) { ArrayDeque() }; val t = now()
         while (window.isNotEmpty() && window.first() <= t - 60_000) window.removeFirst()
         if (window.size >= maxRequestsPerMinute) return OrionApiDecision.RATE_LIMITED
         window.addLast(t)
