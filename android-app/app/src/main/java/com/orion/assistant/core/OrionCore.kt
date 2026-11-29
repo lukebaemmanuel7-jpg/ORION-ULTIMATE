@@ -67,12 +67,12 @@ class OrionCore private constructor(context: Context) {
         // Le catalogue ne référence que le GGUF actif dont l'empreinte a été validée.
         // Les métadonnées non lues dans le fichier restent explicitement "unknown" :
         // aucun routage vision/audio/coding n'est déduit du seul nom du fichier.
-        val checksum = models.activeSha256() ?: return false
+        val checksum = models.activeSha256() ?: return@withLock false
         val entry = LocalModelCatalogFactory.importedGguf(
             file = model,
             sha256 = checksum,
             architecture = profile.cpuArchitecture
-        ) ?: return false
+        ) ?: return@withLock false
         val catalog = ModelCatalog(listOf(entry))
         val selection = catalog.select(
             profile,
@@ -131,7 +131,7 @@ class OrionCore private constructor(context: Context) {
         // La compatibilité avec la tâche demandée a déjà été vérifiée sur l'entrée
         // de bibliothèque sélectionnée; le slot historique est ensuite revalidé
         // comme GGUF exécutable générique avant l'appel natif.
-        return loadActiveModel(requestedContext)
+        return@withLock loadActiveModel(requestedContext)
     }
 
     fun unloadModel() = modelOperationLock.withLock { llama.unload() }
