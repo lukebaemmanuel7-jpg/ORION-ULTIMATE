@@ -34,6 +34,7 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
         ensureSafeDirectory(root, stagingRoot)
         ensureSafeDirectory(root, dataRoot)
         rootLock = PortableDataRootLock(root, stagingRoot)
+        rootLock.acquire().use { recoverInterruptedSessions() }
     }
 
     override fun begin(bundleId: String): PortableDataStagingSession {
@@ -137,9 +138,18 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
                 conflictPolicy != PortableDataConflictPolicy.KEEP_EXISTING ||
                     !Files.exists(destination, LinkOption.NOFOLLOW_LINKS)
             }
+            val transactionEntries = publish.map { (key, destination) ->
+                PortableDataTransactionEntry(
+                    key,
+                    Files.exists(destination, LinkOption.NOFOLLOW_LINKS)
+                )
+            }
+            val journalBytes = PortableDataTransactionJournalCodec.encode(transactionEntries)
+                ?: throw IllegalStateException("Transaction journal exceeds limits or contains invalid paths.")
             val installed = mutableListOf<Path>()
             val backedUp = mutableListOf<Pair<Path, Path>>()
             try {
+                writePreparedJournal(sessionDirectory, journalBytes)
                 publish.forEach { (key, destination) ->
                     createSafeParents(dataRoot, destination.parent)
                     if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
@@ -147,13 +157,18 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
                         createSafeParents(backupDirectory, backup.parent)
                         move(destination, backup)
                         backedUp += destination to backup
+                        forceDirectory(destination.parent)
+                        forceDirectory(backup.parent)
                     }
                     move(staged.getValue(key), destination)
                     installed += destination
+                    forceDirectory(destination.parent)
                 }
-                // Once every destination is published, the import is committed.
-                // Cleanup failure must not trigger rollback of committed user data.
+                // A durable commit marker is written only after every payload
+                // rename succeeds. Without it, startup recovery rolls back.
+                writeCommittedMarker(sessionDirectory)
                 finished = true
+                // Cleanup failure must not undo committed user data.
                 runCatching { deleteTree(sessionDirectory) }
                 runCatching { rootLease.close() }
                 publish.size
@@ -168,6 +183,7 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
                     val restored = runCatching {
                         createSafeParents(dataRoot, destination.parent)
                         move(backup, destination)
+                        forceDirectory(destination.parent)
                     }.isSuccess
                     if (!restored) rollbackComplete = false
                 }
@@ -201,6 +217,138 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
             } finally {
                 rootLease.close()
             }
+        }
+    }
+
+    /**
+     * Called only while holding the root-wide lock. Sessions without a journal
+     * never touched data/ and can be discarded. PREPARED sessions are reversed;
+     * COMMITTED sessions are retained and only their temporary files are removed.
+     */
+    private fun recoverInterruptedSessions() {
+        Files.list(stagingRoot).use { sessions ->
+            sessions.filter { it.fileName.toString() != ".root.lock" }.forEach { session ->
+                require(!Files.isSymbolicLink(session) &&
+                    Files.isDirectory(session, LinkOption.NOFOLLOW_LINKS)) {
+                    "Unexpected object in ORION staging root; refusing recovery."
+                }
+                val journalPath = session.resolve("transaction.journal")
+                val committedPath = session.resolve("COMMITTED")
+                val failedPath = session.resolve("rollback.failed")
+                require(!Files.exists(failedPath, LinkOption.NOFOLLOW_LINKS)) {
+                    "A previous rollback requires manual recovery."
+                }
+                if (!Files.exists(journalPath, LinkOption.NOFOLLOW_LINKS)) {
+                    require(!Files.exists(committedPath, LinkOption.NOFOLLOW_LINKS)) {
+                        "Commit marker exists without a transaction journal."
+                    }
+                    deleteTree(session)
+                    return@forEach
+                }
+                require(!Files.isSymbolicLink(journalPath) &&
+                    Files.isRegularFile(journalPath, LinkOption.NOFOLLOW_LINKS)) {
+                    "Unsafe transaction journal."
+                }
+                val journal = PortableDataTransactionJournalCodec.decode(Files.readAllBytes(journalPath))
+                    ?: error("Invalid transaction journal; manual recovery required.")
+                if (Files.exists(committedPath, LinkOption.NOFOLLOW_LINKS)) {
+                    require(!Files.isSymbolicLink(committedPath) &&
+                        Files.isRegularFile(committedPath, LinkOption.NOFOLLOW_LINKS) &&
+                        Files.size(committedPath) == 0L) { "Invalid commit marker." }
+                    deleteTree(session)
+                    return@forEach
+                }
+                rollbackPreparedSession(session, journal)
+                deleteTree(session)
+            }
+        }
+    }
+
+    private fun rollbackPreparedSession(
+        session: Path,
+        journal: PortableDataTransactionJournal
+    ) {
+        val payloadRoot = session.resolve("payload")
+        val backupRoot = session.resolve("backup")
+        require(Files.isDirectory(payloadRoot, LinkOption.NOFOLLOW_LINKS) &&
+            !Files.isSymbolicLink(payloadRoot)) { "Missing or unsafe transaction payload." }
+        require(Files.isDirectory(backupRoot, LinkOption.NOFOLLOW_LINKS) &&
+            !Files.isSymbolicLink(backupRoot)) { "Missing or unsafe transaction backup." }
+
+        journal.entries.asReversed().forEach { entry ->
+            val parsed = parseStoredPath(entry.path) ?: error("Unsafe journal destination.")
+            val destination = resolveUnder(dataRoot, parsed.relativePath)
+            val staged = resolveUnder(payloadRoot, parsed.relativePath)
+            val backup = resolveUnder(backupRoot, parsed.relativePath)
+            verifyNoSymlinkComponents(dataRoot, destination)
+            verifyNoSymlinkComponents(payloadRoot, staged)
+            verifyNoSymlinkComponents(backupRoot, backup)
+
+            val backupExists = Files.exists(backup, LinkOption.NOFOLLOW_LINKS)
+            val stagedExists = Files.exists(staged, LinkOption.NOFOLLOW_LINKS)
+            val destinationExists = Files.exists(destination, LinkOption.NOFOLLOW_LINKS)
+            if (backupExists) {
+                require(entry.hadOriginal && Files.isRegularFile(backup, LinkOption.NOFOLLOW_LINKS)) {
+                    "Unexpected transaction backup."
+                }
+                if (destinationExists) {
+                    require(Files.isRegularFile(destination, LinkOption.NOFOLLOW_LINKS)) {
+                        "Unsafe destination during recovery."
+                    }
+                    Files.delete(destination)
+                }
+                createSafeParents(dataRoot, destination.parent)
+                move(backup, destination)
+                forceDirectory(destination.parent)
+            } else if (entry.hadOriginal) {
+                // The old file was never moved to backup; it must still be live.
+                require(destinationExists && Files.isRegularFile(destination, LinkOption.NOFOLLOW_LINKS)) {
+                    "Original file and its backup are both missing; refusing destructive recovery."
+                }
+            } else if (!stagedExists && destinationExists) {
+                // New payload was moved into place before interruption.
+                require(Files.isRegularFile(destination, LinkOption.NOFOLLOW_LINKS)) {
+                    "Unsafe newly published destination."
+                }
+                Files.delete(destination)
+                forceDirectory(destination.parent)
+            } else if (stagedExists) {
+                require(!destinationExists) {
+                    "Unexpected destination appeared during recovery."
+                }
+            }
+        }
+    }
+
+    private fun writePreparedJournal(session: Path, bytes: ByteArray) {
+        val temporary = session.resolve("transaction.journal.tmp")
+        val journal = session.resolve("transaction.journal")
+        FileChannel.open(
+            temporary,
+            StandardOpenOption.CREATE_NEW,
+            StandardOpenOption.WRITE
+        ).use { channel ->
+            val buffer = java.nio.ByteBuffer.wrap(bytes)
+            while (buffer.hasRemaining()) channel.write(buffer)
+            channel.force(true)
+        }
+        move(temporary, journal)
+        forceDirectory(session)
+    }
+
+    private fun writeCommittedMarker(session: Path) {
+        val marker = session.resolve("COMMITTED")
+        FileChannel.open(
+            marker,
+            StandardOpenOption.CREATE_NEW,
+            StandardOpenOption.WRITE
+        ).use { it.force(true) }
+        forceDirectory(session)
+    }
+
+    private fun forceDirectory(directory: Path) {
+        runCatching {
+            FileChannel.open(directory, StandardOpenOption.READ).use { it.force(true) }
         }
     }
 
