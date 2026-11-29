@@ -34,7 +34,7 @@ Dernière mise à jour : 2026-11-29.
 
 ## Tests ajoutés, exécution non confirmée
 
-- JUnit partagé : 11 tests pour politique, modèle broker, planificateur de nœuds et profil JVM.
+- JUnit partagé : 14 tests pour la politique, le broker de modèles et le planificateur de nœuds.
 - JUnit desktop JVM : 1 test de profilage.
 - Python unittest : 11 tests pour collecte, modes, budget mémoire et règles de planification.
 - **Statut d'exécution : NOT RUN dans cette session.** Aucun résultat de compilation Android/NDK, de test Gradle/JUnit ou de test Python n'est revendiqué.
