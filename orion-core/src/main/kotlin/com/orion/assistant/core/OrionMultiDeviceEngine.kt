@@ -91,6 +91,7 @@ class OrionMultiDeviceEngine(
     @Synchronized
     fun peer(deviceId: String, nowEpochSeconds: Long): OrionPeerSnapshot? {
         val current = peers[deviceId] ?: return null
+        if (current.lifecycle == OrionPeerLifecycle.REVOKED) return current
         if (nowEpochSeconds < current.lastSeenEpochSeconds ||
             nowEpochSeconds - current.lastSeenEpochSeconds > peerTtlSeconds) {
             val offline = current.copy(lifecycle = OrionPeerLifecycle.OFFLINE)
