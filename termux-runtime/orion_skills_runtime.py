@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Callable, Mapping
 from pathlib import Path
+from threading import RLock
 
 from orion_skills import (
     SkillArgumentCollector, SkillCapability, SkillDefinition, SkillExecutionGate, SkillRegistry,
@@ -32,6 +33,8 @@ class OrionTermuxSkillsRuntime:
                for key, value in self.handlers.items()):
             raise ValueError("Invalid typed skill handler map")
         self.arguments = SkillArgumentCollector()
+        self._lock = RLock()
+        self._pending_request_id: str | None = None
         self.gate = SkillExecutionGate(
             self.registry,
             self._execute,
@@ -72,23 +75,32 @@ class OrionTermuxSkillsRuntime:
         return self.gate.confirm(phrase)
 
     def continue_arguments(self, answer: str) -> SkillResult:
-        result = self.arguments.accept(answer)
-        if result.status == "ready" and result.skill_id:
-            return self.gate.request(result.skill_id, result.arguments or {})
-        return SkillResult(result.status, result.message)
+        with self._lock:
+            result = self.arguments.accept(answer)
+            if result.status == "ready" and result.skill_id:
+                request_id = self._pending_request_id
+                self._pending_request_id = None
+                return self.gate.request(result.skill_id, result.arguments or {}, request_id=request_id)
+            if result.status in {"cancelled", "expired", "rejected"}:
+                self._pending_request_id = None
+            return SkillResult(result.status, result.message)
 
     def _collect(
         self, skill_id: str, arguments: Mapping[str, str] | None,
         request_id: str | None
     ) -> SkillResult:
-        result = self.arguments.begin(skill_id, arguments)
-        if result.status == "ready" and result.skill_id:
-            return self.gate.request(result.skill_id, result.arguments or {}, request_id=request_id)
-        return SkillResult(result.status, result.message)
+        with self._lock:
+            result = self.arguments.begin(skill_id, arguments)
+            self._pending_request_id = request_id if result.status == "need_input" else None
+            if result.status == "ready" and result.skill_id:
+                return self.gate.request(result.skill_id, result.arguments or {}, request_id=request_id)
+            return SkillResult(result.status, result.message)
 
     def cancel(self) -> None:
-        self.arguments.cancel()
-        self.gate.cancel()
+        with self._lock:
+            self.arguments.cancel()
+            self._pending_request_id = None
+            self.gate.cancel()
 
     def run_due_automations(self, now_ms: int | None = None) -> tuple[AutomationRun, ...]:
         return self.automation.run_due(
