@@ -275,3 +275,10 @@ Limites restantes : verrou consultatif, valable seulement pour les processus qui
 - Le propriétaire du lease est enregistré par racine et retiré lors de la fermeture, y compris si le lease est fermé depuis un autre thread. Les chemins d'échec d'acquisition libèrent également le sémaphore et l'enregistrement du propriétaire.
 - Test de régression ajouté : ré-acquisition sur le même thread échoue rapidement, puis une nouvelle acquisition réussit après fermeture du lease initial.
 - **NOT RUN** : test JUnit, compilation Kotlin/JVM et Gradle. **NOT TESTED** : processus OS distincts, Windows/Linux/Android réels et Infinix X6725.
+
+
+### Vérifications complémentaires du cycle de vie du verrou — 29/11/2026
+- Deux tests supplémentaires couvrent la fermeture du lease depuis un thread différent de celui qui l'a acquis (puis réacquisition par le thread initial) et l'indépendance de deux racines ORION distinctes.
+- Ces tests vérifient le nettoyage de l'entrée activeOwners et l'absence de sérialisation globale inutile entre racines différentes.
+- Total actuel du fichier PortableDataRootLockTest : 5 tests déclarés. Ils sont ajoutés mais **NOT RUN**; compilation Kotlin/JVM et suites Gradle **NOT RUN**.
+- Le verrou reste consultatif entre processus et ne protège pas contre un processus hostile ayant accès en écriture à la racine ORION. La sûreté contre les courses de liens symboliques/TOCTOU externes n'est pas garantie par ce verrou seul.
