@@ -156,3 +156,14 @@ Dernière mise à jour : 2026-11-29.
 - **Portée exacte** : adaptateur Java NIO pour stockage local JVM uniquement. Il ne constitue pas l'adaptateur Android SAF. Le commit multi-fichiers n'est pas une transaction résistante à une coupure électrique ou à un arrêt brutal du processus; une journalisation/reprise au redémarrage reste nécessaire. Le stockage doit être privé à ORION et ne doit pas être exposé à des processus non fiables.
 - **NOT RUN** : tests JUnit/Gradle et compilation complète. **NOT TESTED** : ZIP réel, Android/SAF/Keystore, Windows/Linux réels et Infinix.
 
+
+
+## ORION DATA — journal durable et récupération au démarrage (29/11/2026)
+
+- Extension de `PortableDataFileSystemStore` : avant la première modification de `data/`, l'adaptateur écrit un journal `PREPARED` contenant la liste canonique des destinations du lot, puis force le fichier journal sur disque.
+- Les déplacements de payloads et sauvegardes sont effectués seulement après ce point de décision. Une fois tous les fichiers publiés, le journal passe à `COMMITTED`; le nettoyage du répertoire temporaire vient ensuite.
+- À la création d'un nouvel adaptateur, les transactions précédentes sont examinées : `PREPARED` déclenche un rollback idempotent (restauration des sauvegardes ou suppression des nouveaux fichiers déjà déplacés); `COMMITTED` déclenche uniquement le nettoyage. Un dossier temporaire sans journal est supprimé, car aucune mutation live ne doit avoir lieu avant la journalisation.
+- Le journal encode les chemins en Base64URL sans padding et les revalide avec `PortableDataPathPolicy`; un journal inconnu ou malformé bloque l'initialisation plutôt que de toucher aux données.
+- Ajout de 3 tests de récupération : rollback d'un nouveau fichier interrompu, restauration d'un ancien fichier sauvegardé et nettoyage d'une transaction déjà validée.
+- **Limites restantes** : la durabilité dépend des garanties du système de fichiers; la synchronisation des répertoires est best-effort. Cela ne garantit pas la résistance à une panne matérielle, à un contrôleur de stockage défaillant ou à une coupure sur tout système. Les courses entre processus concurrents et les attaques TOCTOU exigent un verrouillage interprocessus et des opérations sécurisées spécifiques à la plateforme. L'adaptateur ne convient toujours pas à Android SAF.
+- **NOT RUN** : tests JUnit/Gradle, compilation complète et essais de crash réels. **NOT TESTED** : Android, Windows/Linux réels et Infinix X6725.
