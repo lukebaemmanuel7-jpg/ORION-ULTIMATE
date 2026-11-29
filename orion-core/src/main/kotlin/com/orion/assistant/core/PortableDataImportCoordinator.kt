@@ -2,6 +2,7 @@ package com.orion.assistant.core
 
 import java.io.InputStream
 import java.security.PublicKey
+import java.util.concurrent.CancellationException
 
 /**
  * One payload as exposed by a ZIP reader. The metadata must come from the same
@@ -114,6 +115,9 @@ object PortableDataImportCoordinator {
 
         val session = try {
             store.begin(manifest.bundleId)
+        } catch (cancelled: CancellationException) {
+            // Never turn caller cancellation into an ordinary import rejection.
+            throw cancelled
         } catch (_: Exception) {
             return PortableDataImportResult.Rejected(
                 PortableDataImportResult.Reason.STAGING_FAILED
@@ -135,6 +139,8 @@ object PortableDataImportCoordinator {
                         entry.openStream(),
                         parsed.area.maxEntryBytes
                     )
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
                 } catch (_: Exception) {
                     return rollbackAndReject(
                         session, PortableDataImportResult.Reason.STAGING_FAILED,
@@ -160,6 +166,8 @@ object PortableDataImportCoordinator {
                             verification.totalBytesVerified,
                             conflictPolicy
                         )
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
                     } catch (_: Exception) {
                         return rollbackAndReject(
                             session, PortableDataImportResult.Reason.COMMIT_FAILED
@@ -167,6 +175,8 @@ object PortableDataImportCoordinator {
                     }
                 }
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             return rollbackAndReject(session, PortableDataImportResult.Reason.STAGING_FAILED)
         } finally {
