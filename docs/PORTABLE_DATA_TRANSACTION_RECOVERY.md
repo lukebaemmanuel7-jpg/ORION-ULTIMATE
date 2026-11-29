@@ -272,3 +272,27 @@ résolu et conflit live rapporté. **NOT RUN**.
 
 Compilation Kotlin/JVM, JUnit/Gradle, intégration du publisher, crash réel,
 Android/SAF/NDK et validation Infinix : **NOT RUN / NOT TESTED**.
+
+
+## Centre de santé des données portables — extension du 29/11/2026
+
+Ajout de `PortableDataHealthCenter`, agrégateur en lecture seule au-dessus de
+`PortableDataIntegrityAuditor`.
+
+- Produit un rapport horodaté avec niveau global, fichiers/volume inspectés,
+  nombre d'anomalies, catégories triées par code stable et chemins concernés.
+- Niveaux : `HEALTHY`, `NOTICE`, `WARNING`, `CRITICAL`.
+- Les incohérences d'empreinte/taille, racines absentes ou incorrectes et liens
+  symboliques sont classés CRITICAL.
+- Les quotas, chemins invalides, entrées inattendues/manquantes et erreurs de
+  lecture sont classés WARNING.
+- Recommandations déterministes adaptées aux anomalies, sans lancer de réparation.
+- Si aucun index de confiance n'est fourni, le rapport précise qu'un audit
+  structurel propre ne prouve pas l'authenticité historique des fichiers.
+
+Quatre tests ajoutés : arbre sain sans index, racine data absente, regroupement
+des anomalies SHA/missing et horodatage négatif. **NOT RUN**.
+
+Le centre ne modifie, ne supprime, ne met en quarantaine et ne restaure aucun
+fichier. Les audits restent soumis aux limites de cohérence d'un parcours
+filesystem non atomique face aux modifications concurrentes.
