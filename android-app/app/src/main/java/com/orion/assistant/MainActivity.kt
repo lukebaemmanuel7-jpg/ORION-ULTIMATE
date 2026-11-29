@@ -1215,7 +1215,9 @@ private fun TasksScreen(context:Context, theme:OrionTheme, reminders:List<Triple
                 Row(verticalAlignment=Alignment.CenterVertically) {
                     Text("Activer", Modifier.weight(1f), color=Color.White, fontSize=12.sp)
                     Switch(checked=rule.enabled, onCheckedChange={ enabled ->
-                        OrionAutomationScheduler(context).setEnabled(rule.id, enabled); refreshRoutines()
+                        val changed = OrionAutomationScheduler(context).setEnabled(rule.id, enabled)
+                        if (!changed && enabled) error = "Autorise d'abord cette compétence dans l'écran COMPÉTENCES."
+                        refreshRoutines()
                     })
                     TextButton(onClick={ OrionAutomationScheduler(context).delete(rule.id); refreshRoutines() }) { Text("SUPPRIMER", color=theme.accent) }
                 }
