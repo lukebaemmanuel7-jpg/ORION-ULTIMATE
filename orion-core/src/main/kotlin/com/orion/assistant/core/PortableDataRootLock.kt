@@ -43,11 +43,21 @@ internal class PortableDataRootLock(
 
     fun acquire(): Lease {
         val key = root.toRealPath()
+        val owner = Thread.currentThread()
+        // Semaphore.acquire() is non-reentrant. Without this guard, code that
+        // opens a second store/session on the same thread while holding a lease
+        // would wait forever on its own lease. Fail fast instead of deadlocking.
+        check(activeOwners[key] !== owner) {
+            "The current thread already holds the ORION root lock."
+        }
         val processGate = gates.computeIfAbsent(key) { Semaphore(1, true) }
         processGate.acquire()
+        var registeredOwner = false
         var channel: FileChannel? = null
         var fileLock: FileLock? = null
         try {
+            activeOwners[key] = owner
+            registeredOwner = true
             // Re-check after taking the process gate to avoid a same-JVM race.
             require(!Files.isSymbolicLink(stagingRoot) && stagingRoot.toRealPath().startsWith(key))
             if (Files.exists(lockFile, LinkOption.NOFOLLOW_LINKS)) {
@@ -60,16 +70,19 @@ internal class PortableDataRootLock(
                 StandardOpenOption.WRITE
             )
             fileLock = channel.lock()
-            return Lease(processGate, channel, fileLock)
+            return Lease(key, owner, processGate, channel, fileLock)
         } catch (failure: Throwable) {
             runCatching { fileLock?.release() }
             runCatching { channel?.close() }
+            if (registeredOwner) activeOwners.remove(key, owner)
             processGate.release()
             throw failure
         }
     }
 
     class Lease internal constructor(
+        private val rootKey: Path,
+        private val owner: Thread,
         private val processGate: Semaphore,
         private val channel: FileChannel,
         private val fileLock: FileLock
@@ -84,6 +97,7 @@ internal class PortableDataRootLock(
                 try {
                     channel.close()
                 } finally {
+                    activeOwners.remove(rootKey, owner)
                     processGate.release()
                 }
             }
@@ -92,5 +106,6 @@ internal class PortableDataRootLock(
 
     companion object {
         private val gates = ConcurrentHashMap<Path, Semaphore>()
+        private val activeOwners = ConcurrentHashMap<Path, Thread>()
     }
 }
