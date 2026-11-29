@@ -201,6 +201,24 @@ class PortableDataBackupSchedulePlannerTest {
         assertEquals(expected, decision.dueAtEpochMillis)
     }
 
+    @Test fun retryBackoffNeverExceedsTwentyFourHours() {
+        val attempt = now - 60_000L
+        val state = PortableDataBackupRunState(
+            lastAttemptEpochMillis = attempt,
+            consecutiveFailures = 30
+        )
+        val decision = PortableDataBackupSchedulePlanner.decide(schedule(), state, now, environment)
+        assertEquals(PortableDataBackupScheduleStatus.RETRY_BACKOFF, decision.status)
+        assertEquals(attempt + 24L * 60L * 60L * 1000L, decision.nextEligibleAtEpochMillis)
+    }
+
+    @Test fun unknownThermalStateBlocksEvenWhenOtherConstraintsAreSafe() {
+        val unknown = environment.copy(thermalSeverity = null)
+        val decision = PortableDataBackupSchedulePlanner.decide(schedule(), PortableDataBackupRunState(), now, unknown)
+        assertEquals(PortableDataBackupScheduleStatus.WAITING_FOR_CONSTRAINTS, decision.status)
+        assertTrue(decision.reasons.any { it.contains("Thermal state is unavailable") })
+    }
+
     @Test fun weeklyDayMustUseIsoRange() {
         assertEquals(PortableDataBackupScheduleStatus.INVALID_SCHEDULE,
             PortableDataBackupSchedulePlanner.decide(schedule(PortableDataBackupCadence.WEEKLY).copy(dayOfWeekIso = 8),
