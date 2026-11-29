@@ -111,3 +111,15 @@ Dernière mise à jour : 2026-11-29.
 - Ajout de tests JUnit ciblés couvrant méthodes de compression, entrées spéciales, ratio abusif, tailles négatives, doublons, chemins et limite d'entrées.
 - **NOT RUN** : tests JUnit/Gradle, test sur une vraie archive ZIP et tests Android SAF. Cette politique est un contrat de prévalidation indépendant; aucun parseur ZIP ni extracteur transactionnel n'est encore raccordé.
 - Le manifeste n'est toujours pas signé/authentifié. Une archive construite par un tiers peut remplacer manifeste et contenu ensemble; l'intégrité cryptographique de la source et la confidentialité nécessitent une étape distincte de signature/chiffrement.
+
+
+## ORION DATA — coordination transactionnelle de restauration (29/11/2026)
+
+- Ajout de `PortableDataImportCoordinator` : chaîne stricte manifeste → prévalidation ZIP → staging isolé → relecture des octets staged → vérification taille/SHA-256 → publication atomique demandée au stockage.
+- Aucun chemin de l'archive n'est extrait directement. Les chemins passent par `PortableDataPathPolicy` et sont normalisés sous `data/<zone>/...`.
+- Trois politiques de conflit explicites : `REJECT_EXISTING` (défaut, refuse tout le lot si conflit), `KEEP_EXISTING` (préserve les fichiers présents) et `REPLACE_EXISTING` (remplacement seulement sur choix explicite).
+- Le contrat de stockage impose : staging non visible, quota pendant la copie, fermeture des flux, vérification depuis les octets staged, contrôle de tous les conflits avant publication et commit atomique. En cas d'échec, rollback et arbre de données inchangé.
+- Le coordinateur retourne le nombre réellement publié, distinct du nombre de fichiers vérifiés (important pour KEEP_EXISTING).
+- Six tests JUnit avec faux stockage couvrent import valide, altération SHA, refus de conflit par défaut, conservation des données avec KEEP_EXISTING, commit échoué et refus avant staging.
+- **Limite importante** : aucun adaptateur concret de stockage Android SAF/fichiers privés ou desktop n'est encore implémenté. La garantie atomique est un contrat exigé des futurs adaptateurs, pas une preuve que le stockage réel l'applique déjà.
+- **NOT RUN** : JUnit/Gradle; **NOT TESTED** : lecteur ZIP réel, Android SAF, crash/reprise, stockage externe et appareil Infinix. Manifeste non signé et non chiffré.
