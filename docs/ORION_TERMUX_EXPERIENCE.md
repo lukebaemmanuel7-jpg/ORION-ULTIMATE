@@ -43,11 +43,13 @@ Options disponibles : `--data`, `--model-url`, `--no-web`. Le dossier de donnée
 
 - Texte libre : conversation locale.
 - `/status` : diagnostic.
+- `/skills` et `/skill enable|disable|grant|revoke ID` : gestion persistante des compétences.
+- `/skill history`, `/automation run`, `/automation history` : audit et lancement manuel des routines dues.
 - `/voice on` puis `/listen` : consentement explicite et écoute ponctuelle.
 - `/voice off` : désactivation du microphone.
 - `/speak <texte>` : synthèse vocale.
-- `/search <question>` : recherche Web.
-- `/document <chemin>` : import d'un fichier explicitement choisi.
+- `/search <question>` : recherche Web avec demande de sélection explicite avant toute mémorisation.
+- `/document <chemin>` : import d'un fichier explicitement choisi, aperçu textuel et sélection des extraits à mémoriser.
 - `/translate <texte>` : traduction vers le français.
 - `/quit` : fermeture propre.
 
@@ -59,14 +61,14 @@ Options disponibles : `--data`, `--model-url`, `--no-web`. Le dossier de donnée
 - Les adaptateurs de compétences concrets (applications Android, état appareil, accès fichiers, etc.) doivent être fournis par le host et ne sont pas activés par défaut.
 - Les automatisations périodiques ne se déclenchent pas automatiquement. Leur ordonnanceur Android/Termux et contraintes de batterie doivent être validés séparément.
 - L'import de document est manuel; pas de surveillance automatique des fichiers.
-- Le menu visuel de sélection des extraits et l'écran de configuration complet restent à réaliser. Le script `install_orion_shortcut.sh` crée le lanceur `~/.shortcuts/ORION.sh` pour Termux:Widget; l'installation/activation du widget et le test sur téléphone restent à faire.
+- Le menu visuel de sélection des extraits et l'écran de configuration complet restent à réaliser; la CLI fournit une sélection textuelle explicite. Le script `install_orion_shortcut.sh` crée le lanceur `~/.shortcuts/ORION.sh` pour Termux:Widget; l'installation/activation du widget et le test sur téléphone restent à faire.
 - La fédération Termux est couverte par `orion_federation.py` pour les primitives; aucun transport réseau ni synchronisation automatique n'est activé.
 - Aucun script d'installation ne modifie le Termux déjà présent; les dépendances et permissions doivent être vérifiées avant toute installation.
 
 ## Validation
 
 - Tests ajoutés : 4, **ADDED / NOT RUN**.
-- Tests de fédération Termux : 6, **ADDED / NOT RUN**.
+- Tests de fédération Termux : 8, **ADDED / NOT RUN**.
 - Syntaxe Python, tests unitaires, exécution Termux réelle : **NOT RUN**.
 - API Qwen réelle, Termux:API, accès fichiers Android et raccourci écran d'accueil : **NOT TESTED**.
 - Infinix X6725 / Android 15 : **NOT TESTED**.
