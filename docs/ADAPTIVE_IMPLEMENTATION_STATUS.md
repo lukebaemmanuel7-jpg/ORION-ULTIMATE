@@ -209,3 +209,11 @@ Limites restantes : verrou consultatif, valable seulement pour les processus qui
 - Tests ajoutés pour codec déterministe/malformé, annulation d'un nouveau fichier interrompu, restauration d'une ancienne version, conservation d'un commit et nettoyage d'une session pré-PREPARED. **NOT RUN**.
 - **Limites** : synchronisation des répertoires best-effort selon le système de fichiers; aucune garantie absolue contre perte matérielle/coupure électrique; verrou OS consultatif; accès externe non coopératif et TOCTOU résiduels; pas encore Android SAF. L'implémentation JVM n'est ni un moteur de base de données ni une preuve de durabilité sur tous les OS.
 - Validation réelle : JUnit/Gradle **NOT RUN**, compilation JVM complète **NOT RUN**, Android/NDK **NOT TESTED**, Windows/Linux/Android physiques **NOT TESTED**, Infinix X6725 **NOT TESTED**.
+
+
+### Idempotence du nettoyage après COMMITTED — correctif complémentaire
+- Le nettoyage d'une transaction validée supprime désormais les payloads et backups, puis le journal, et supprime le marqueur COMMITTED en dernier. Une interruption pendant le nettoyage laisse donc le marqueur qui permet de reconnaître la transaction comme déjà validée.
+- La récupération traite COMMITTED avant le journal : un journal déjà supprimé pendant le nettoyage n'entraîne plus une fausse interprétation PREPARED ni un rollback de données validées.
+- Les marqueurs rollback.failed ne bloquent plus systématiquement toute reprise : le démarrage retente d'abord la restauration à partir du journal; si elle réussit, la session est nettoyée. Si elle échoue, l'initialisation échoue fermée et conserve les artefacts.
+- Deux tests supplémentaires couvrent le nettoyage interrompu après suppression du journal et la nouvelle tentative d'un rollback précédemment marqué. **NOT RUN**.
+- Durabilité de la synchronisation des répertoires reste best-effort; tests de panne réelle et validation multi-OS restent à exécuter.
