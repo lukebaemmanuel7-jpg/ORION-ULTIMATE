@@ -31,7 +31,7 @@ class AndroidOrionSkillRuntime(
             OrionSkillMatch.None -> null
             is OrionSkillMatch.Ambiguous -> "Plusieurs compétences correspondent à cette demande. Précise ce que tu souhaites faire; aucune action n'a été exécutée."
             is OrionSkillMatch.Unique -> when (match.skill.id) {
-                "device.status", "model.status" -> render(coordinator.request(OrionSkillInvocation(match.skill.id)))
+                "device.status", "model.status", "document.read_selected" -> render(coordinator.request(OrionSkillInvocation(match.skill.id)))
                 else -> null
             }
         }
