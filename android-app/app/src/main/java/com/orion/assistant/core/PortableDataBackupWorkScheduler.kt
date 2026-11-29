@@ -248,7 +248,7 @@ class PortableDataBackupWorker(
                 !java.nio.file.Files.isSymbolicLink(dataRootForRecovery)) {
                 val store = runCatching { PortableDataSnapshotStore(context.filesDir.toPath()) }.getOrNull()
                 val latest = store?.listSnapshots()?.maxByOrNull { it.createdAtEpochMillis }
-                if (latest != null && latest.createdAtEpochMillis >= pendingAttemptAt &&
+                if (store != null && latest != null && latest.createdAtEpochMillis >= pendingAttemptAt &&
                     store.verifySnapshot(latest.snapshotId)) {
                     state = state.copy(
                         lastSuccessEpochMillis = latest.createdAtEpochMillis,
