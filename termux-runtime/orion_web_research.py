@@ -13,6 +13,7 @@ import time
 import unicodedata
 from threading import Lock, RLock
 from html.parser import HTMLParser
+from itertools import islice
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urljoin
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -226,12 +227,14 @@ class KnowledgeAcquisitionCoordinator:
         self.max_items = max_items
 
     def acquire(self, results, selected_fingerprints=()) -> int:
-        selected = {item for item in selected_fingerprints
+        selected = {item for item in islice(selected_fingerprints, self.max_items * 2)
                     if isinstance(item, str) and re.fullmatch(r"[a-f0-9]{64}", item)}
         auto_save = bool(getattr(self.memory_service, "knowledge_auto_save_enabled", False))
         saved = 0
         seen = set()
-        for result in tuple(results)[:self.max_items * 2]:
+        for result in islice(results, self.max_items * 2):
+            if saved >= self.max_items:
+                break
             fingerprint = getattr(result, "fingerprint", "")
             explicitly_selected = fingerprint in selected
             if fingerprint in seen or not may_save_knowledge(
