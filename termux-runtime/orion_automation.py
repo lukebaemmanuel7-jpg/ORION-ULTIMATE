@@ -15,7 +15,7 @@ import re
 import sqlite3
 import time
 
-from orion_skills import SkillDefinition, SkillRegistry, SkillRisk
+from orion_skills import SkillCapability, SkillDefinition, SkillRegistry, SkillRisk
 
 
 @dataclass(frozen=True)
@@ -176,8 +176,13 @@ class TermuxAutomationStore:
         results: list[AutomationRun] = []
         for rule in claimed:
             skill = registry.get(rule.skill_id)
-            if skill is None or skill.risk != SkillRisk.READ_ONLY:
-                status, message = "skipped", "Skill unavailable or not read-only"
+            expected_capability = {
+                "device.status": SkillCapability.DEVICE_STATUS,
+                "model.status": SkillCapability.MODEL_STATUS,
+            }.get(rule.skill_id)
+            if (skill is None or skill.risk != SkillRisk.READ_ONLY or
+                    expected_capability is None or skill.capability != expected_capability):
+                status, message = "skipped", "Skill unavailable or capability mismatch"
             else:
                 try:
                     granted = permission_check(skill.capability) is True
