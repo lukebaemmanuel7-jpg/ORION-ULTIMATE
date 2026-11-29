@@ -115,7 +115,7 @@ Aucune compilation Gradle, aucun test JUnit, aucune instrumentation Android, auc
 - Le chemin Android applique désormais une politique centralisée : clarification des demandes incomplètes; aucune action externe/destructive n'est exécutée sans exécuteur autorisé. Comme aucun exécuteur n'est branché à ce chemin, ORION dit explicitement qu'aucune action n'a été réalisée.
 - Les demandes de précision sont conservées temporairement dans une session bornée; la réponse à la clarification est recombinée avec la demande initiale. « Annule » efface la clarification en attente.
 - Le constructeur de prompt distingue la demande utilisateur (tâche à traiter dans les limites des règles) des extraits récupérés non fiables (conversation, mémoire, documents). Les délimiteurs ne sont pas une garantie absolue contre les injections.
-- Tests ajoutés pour cette extension : 9 tests Kotlin/JVM + 12 tests Python. Tous ADDED / NOT RUN.
+- Tests ajoutés pour cette extension : 11 tests Kotlin/JVM + 12 tests Python. Tous ADDED / NOT RUN.
 
 
 ## Correctifs de clôture du point 7 — 29/11/2026
