@@ -42,6 +42,8 @@ class DocumentPipelineTests(unittest.TestCase):
         provider=Provider(); service=TranslationService(provider)
         offline=service.translate("Bonjour ORION","fr","en")
         self.assertEqual(TranslationQuality.DICTIONARY_PARTIAL,offline.quality); self.assertEqual(0,provider.calls)
+        phrase=service.translate("Merci beaucoup","fr","en")
+        self.assertEqual("thank you very much",phrase.text)
         online=service.translate("Bonjour","fr","en",allow_external_provider=True)
         self.assertEqual(TranslationQuality.PROVIDER_TRANSLATION,online.quality); self.assertEqual(1,provider.calls)
     def test_memory_requires_explicit_chunk_selection(self):
