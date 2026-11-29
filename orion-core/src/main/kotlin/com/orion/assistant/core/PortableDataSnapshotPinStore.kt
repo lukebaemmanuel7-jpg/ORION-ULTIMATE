@@ -78,6 +78,67 @@ class PortableDataSnapshotPinStore(rootDirectory: Path) {
         readPins().toList()
     }
 
+    /**
+     * Builds a retention proposal from one lock-consistent view of manifests
+     * and durable pins. It never deletes snapshots or objects.
+     */
+    fun planRetention(
+        maxSnapshots: Int = 20,
+        maxRetainedBytes: Long = PortableDataPathPolicy.MAX_BUNDLE_BYTES,
+        keepLatest: Int = 5
+    ): PortableDataVersionRetentionPlan = rootLock.acquire().use {
+        verifyDirectories()
+        val pins = readPins().toSet()
+        val history = readSnapshotHistory()
+        val ids = history.map { it.snapshotId }.toSet()
+        require(ids.containsAll(pins)) {
+            "Pin registry references a snapshot that is missing from history."
+        }
+        val records = history.map { manifest ->
+            PortableDataVersionRecord(
+                snapshotId = manifest.snapshotId,
+                generation = manifest.generation,
+                createdAtEpochMillis = manifest.createdAtEpochMillis,
+                totalBytes = manifest.totalBytes,
+                pinned = manifest.snapshotId in pins
+            )
+        }
+        PortableDataVersionRetentionPlanner.plan(
+            records, maxSnapshots, maxRetainedBytes, keepLatest
+        )
+    }
+
+    private fun readSnapshotHistory(): List<PortableDataVersionManifest> {
+        val paths = Files.list(manifestsRoot).use { it.toList() }
+        require(paths.size <= MAX_HISTORY) { "Snapshot history exceeds its scan limit." }
+        val manifests = paths.map { path ->
+            val name = path.fileName.toString()
+            require(name.matches(Regex("[a-f0-9]{32}\\.manifest")) &&
+                isSafeRegularFile(path, manifestsRoot)) {
+                "Snapshot history contains an unsafe or temporary manifest entry."
+            }
+            val bytes = readBounded(path, MAX_MANIFEST_BYTES)
+                ?: error("Snapshot manifest is missing, unsafe or oversized.")
+            val manifest = PortableDataVersionManifestCodec.decode(bytes)
+                ?: error("Snapshot manifest is malformed.")
+            require(name == "${manifest.snapshotId}.manifest") {
+                "Snapshot manifest filename does not match its identifier."
+            }
+            manifest
+        }.sortedBy { it.generation }
+        require(manifests.map { it.snapshotId }.distinct().size == manifests.size &&
+            manifests.map { it.generation }.distinct().size == manifests.size) {
+            "Snapshot history contains duplicate identifiers or generations."
+        }
+        manifests.forEachIndexed { index, manifest ->
+            val expectedParent = if (index == 0) null else manifests[index - 1].snapshotId
+            require(manifest.parentSnapshotId == expectedParent) {
+                "Snapshot parent chain is inconsistent."
+            }
+        }
+        return manifests
+    }
+
     private fun verifySnapshot(snapshotId: String): Boolean {
         val manifestPath = manifestsRoot.resolve("$snapshotId.manifest")
         if (!isSafeRegularFile(manifestPath, manifestsRoot)) return false
