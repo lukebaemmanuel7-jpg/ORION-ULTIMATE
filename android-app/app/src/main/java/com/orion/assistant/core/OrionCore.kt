@@ -205,7 +205,17 @@ class OrionCore private constructor(context: Context) {
         memory.saveConversationEntry("MOI: $clean")
         saveUniversalConversation("user", clean)
 
-        // Les commandes de mémoire restent déterministes et conservent leurs confirmations natives.
+        // Une suppression demandée dans le chat ne contourne jamais la confirmation UI.
+        // Le moteur historique exposait auparavant une suppression ciblée immédiate.
+        if (analysis.intent == ConversationIntent.MEMORY_DELETE) {
+            val answer = "Pour éviter une suppression accidentelle, ouvre l'écran Mémoire et confirme explicitement la suppression de l'élément concerné. Aucune donnée n'a été supprimée."
+            memory.saveConversationEntry("ORION: $answer")
+            saveUniversalConversation("assistant", answer)
+            conversationSession.add(ConversationSession.Role.ASSISTANT, answer)
+            return@withLock answer
+        }
+
+        // Les commandes de mémoire non destructives restent déterministes.
         if (isMemoryCommand(clean)) {
             persistExplicitPersonalMemory(clean)
             val answer = memory.respond(clean)
