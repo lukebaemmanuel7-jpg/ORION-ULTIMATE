@@ -1,6 +1,5 @@
 package com.orion.assistant.core
 
-import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.nio.charset.CodingErrorAction
