@@ -12,6 +12,7 @@ import java.security.MessageDigest
 import java.security.PrivateKey
 import java.security.PublicKey
 import java.util.UUID
+import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
@@ -90,6 +91,8 @@ object PortableDataZipBundleArchive {
             ZipOutputStream(BufferedOutputStream(Files.newOutputStream(
                 temporary, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE
             ))).use { zip ->
+                // Avoid pathological compression ratios in archives produced by ORION.
+                zip.setLevel(Deflater.NO_COMPRESSION)
                 writeEntry(zip, MANIFEST_ENTRY, manifestBytes)
                 writeEntry(zip, SIGNATURE_ENTRY, signature)
                 for (source in sources) {
