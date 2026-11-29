@@ -60,7 +60,8 @@ _BLOCKED_HOSTS = {"localhost", "localhost.localdomain", "metadata.google.interna
 
 
 def plan_query(raw: str) -> str | None:
-    clean = re.sub(r"\s+", " ", str(raw).strip())[:1000]
+    clean = re.sub(r"(?i)\bPrécision utilisateur\s*:\s*", " ", str(raw))
+    clean = re.sub(r"\s+", " ", clean.strip())[:1000]
     lowered = clean.casefold()
     for prefix in _PREFIXES:
         if lowered.startswith(prefix):
