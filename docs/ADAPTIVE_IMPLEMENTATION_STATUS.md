@@ -267,3 +267,11 @@ Limites restantes : verrou consultatif, valable seulement pour les processus qui
 - L'enveloppe de signature est copiée avant vérification afin d'éviter qu'un tableau mutable externe change pendant son utilisation.
 - Ajout d'un test de régression qui tente de modifier simultanément le manifeste et la liste d'entrées depuis la callback d'un flux. Le test doit confirmer que seul le contenu prévalidé est publié.
 - Tests **NOT RUN**; compilation Kotlin/JVM, Gradle/JUnit, Android/NDK et appareils physiques **NOT TESTED**.
+
+
+### Verrou racine — prévention du ré-acquittement bloquant sur le même thread (29/11/2026)
+- Le verrou de processus repose sur un Semaphore non réentrant. Un appel qui tenterait d'ouvrir une seconde session sur la même racine depuis le thread qui détient déjà un lease pouvait donc attendre indéfiniment son propre verrou.
+- PortableDataRootLock.acquire() détecte maintenant ce cas avant l'attente et lève immédiatement IllegalStateException. Les acquisitions concurrentes depuis d'autres threads continuent d'attendre normalement le lease existant; la coordination interprocessus par FileChannel.lock() reste inchangée.
+- Le propriétaire du lease est enregistré par racine et retiré lors de la fermeture, y compris si le lease est fermé depuis un autre thread. Les chemins d'échec d'acquisition libèrent également le sémaphore et l'enregistrement du propriétaire.
+- Test de régression ajouté : ré-acquisition sur le même thread échoue rapidement, puis une nouvelle acquisition réussit après fermeture du lease initial.
+- **NOT RUN** : test JUnit, compilation Kotlin/JVM et Gradle. **NOT TESTED** : processus OS distincts, Windows/Linux/Android réels et Infinix X6725.
