@@ -69,3 +69,12 @@ Tests JUnit ajoutés pour export/import signé, restauration sélective et refus
 ## Tentative de validation CI — HEAD f8dea440
 
 Le workflow JVM #145 (run 46260534753) a été déclenché sur le HEAD de cette itération. Le job `Compile and test shared Kotlin/JVM core` a échoué; une relance du job a également échoué immédiatement. Dans les deux tentatives, GitHub ne fournit aucune étape (`steps: null`), aucun log exploitable (BlobNotFound). Il n'est donc pas possible d'affirmer que la compilation Kotlin ou JUnit a commencé. **Compilation/JUnit : BLOCKED / NOT RUN**, et non échec de test démontré.
+
+
+## Format chiffré complémentaire — 29/11/2026
+
+Un format enveloppe distinct, `PortableDataEncryptedZipBundleArchive`, est maintenant ajouté au-dessus du ZIP signé v1. Il utilise un sel aléatoire de 16 octets, PBKDF2-HMAC-SHA256 (600 000 itérations par défaut) et AES-256-GCM. Le header complet est authentifié en AAD. Le ZIP intérieur reste signé Ed25519; le déchiffrement se fait exclusivement vers un fichier temporaire privé, puis la signature du ZIP est vérifiée avant publication transactionnelle. Une mauvaise phrase secrète ou un tag GCM invalide est rejeté sans publication.
+
+Le pont SAF Android expose l'import/export chiffré; l'écran Sauvegardes présente maintenant les commandes et efface la copie de la phrase secrète après l'opération. L'import depuis l'écran accepte la clé locale de l'appareil; un import inter-appareils peut utiliser le nouvel overload SAF avec l'identifiant d'une clé publique pair préalablement épinglée hors bande. La gestion UI de l'épinglage des pairs reste à faire. Le ZIP signé v1 en clair demeure pris en charge pour compatibilité et ne doit pas être utilisé pour exporter des données sensibles.
+
+Tests source du nouvel enveloppe : 2 tests ADDED / NOT RUN (confidentialité/round-trip et mauvais mot de passe sans publication). SAF/UI Android NOT TESTED.
