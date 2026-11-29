@@ -56,8 +56,12 @@ class NativeOrionEngine(context: Context) {
         }
 
         if (text.contains("qu est ce que tu sais de moi") || text.contains("que sais tu de moi") || text.contains("retrouve dans ma memoire")) {
-            val query = raw.substringAfterLast("de", "").trim()
-            val found = memory.search(query)
+            val query = when {
+                text.contains("de moi") -> ""
+                text.contains("retrouve dans ma memoire") -> raw.substringAfter("mémoire", "").trim()
+                else -> raw.substringAfterLast("de", "").trim()
+            }
+            val found = if (query.isBlank() || query == "moi") memory.latest() else memory.search(query)
             return if (found.isEmpty()) "Je n'ai pas trouvé d'information correspondante dans ma mémoire locale."
             else "Voici ce que j'ai retrouvé :\n" + found.joinToString("\n• ", prefix = "• ")
         }
