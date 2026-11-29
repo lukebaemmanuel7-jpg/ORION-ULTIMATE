@@ -688,17 +688,84 @@ private fun TranslatorScreen(theme: OrionTheme, busy: Boolean, setBusy: (Boolean
 
 
 @Composable
-private fun IntelligenceScreen(core: OrionCore, theme: OrionTheme, loaded:Boolean, busy:Boolean,
-    pick:()->Unit, load:()->Unit, unload:()->Unit) {
-    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement=Arrangement.spacedBy(14.dp)) {
+private fun IntelligenceScreen(
+    core: OrionCore,
+    theme: OrionTheme,
+    loaded: Boolean,
+    busy: Boolean,
+    pick: () -> Unit,
+    pickLibrary: () -> Unit,
+    activate: (String) -> Unit,
+    load: () -> Unit,
+    unload: () -> Unit
+) {
+    var libraryEntries by remember {
+        mutableStateOf(emptyList<com.orion.assistant.core.ModelCatalogEntry>())
+    }
+    var rejectedCount by remember { mutableIntStateOf(0) }
+    var inventoryWarning by remember { mutableStateOf("") }
+
+    LaunchedEffect(busy) {
+        if (!busy) {
+            val result = withContext(Dispatchers.IO) { runCatching { core.modelLibrary.scan() } }
+            result.onSuccess {
+                libraryEntries = it.entries
+                rejectedCount = it.rejectedFiles.size
+                inventoryWarning = if (it.truncated) "Inventaire partiel : limite de sécurité atteinte." else ""
+            }.onFailure {
+                inventoryWarning = "Inventaire indisponible : ${it.message}"
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("MOTEUR D'INTELLIGENCE", color=theme.accent, fontWeight=FontWeight.Bold, letterSpacing=2.sp)
         InfoPanel(theme, "Moteur natif", if(core.isNativeRuntimeAvailable()) "Bibliothèque JNI détectée" else "Bibliothèque JNI non disponible dans ce build")
-        InfoPanel(theme, "Modèle GGUF", core.models.activeFile()?.let { "${it.name} • ${it.length()/(1024*1024)} Mo" } ?: "Aucun modèle importé")
-        InfoPanel(theme, "État", if(loaded) "Modèle chargé" else "Non chargé")
-        Button(onClick=pick, modifier=Modifier.fillMaxWidth()) { Icon(Icons.Default.FileOpen,null); Spacer(Modifier.width(8.dp)); Text("IMPORTER UN MODÈLE GGUF") }
-        Button(onClick=load, enabled=!busy && core.models.activeFile()!=null && !loaded, modifier=Modifier.fillMaxWidth()) { Text("CHARGER LE MODÈLE") }
-        OutlinedButton(onClick=unload, enabled=loaded, modifier=Modifier.fillMaxWidth()) { Text("DÉCHARGER LE MODÈLE") }
-        Text("Un GGUF volumineux peut dépasser la mémoire disponible de ce téléphone. Commence avec un modèle quantifié léger et ferme les autres applications.", color=Color.LightGray, fontSize=11.sp)
+        InfoPanel(theme, "Modèle actif", core.models.activeFile()?.let { "${it.name} • ${it.length()/(1024*1024)} Mo" } ?: "Aucun modèle actif")
+        InfoPanel(theme, "État du moteur", if(loaded) "Modèle chargé" else "Non chargé")
+
+        Button(onClick=pick, enabled=!busy, modifier=Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.FileOpen,null); Spacer(Modifier.width(8.dp)); Text("IMPORTER ET REMPLACER LE MODÈLE ACTIF")
+        }
+        Button(onClick=pickLibrary, enabled=!busy, modifier=Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.LibraryAdd,null); Spacer(Modifier.width(8.dp)); Text("AJOUTER À LA BIBLIOTHÈQUE (SANS REMPLACER)")
+        }
+        Button(onClick=load, enabled=!busy && core.models.activeFile()!=null && !loaded, modifier=Modifier.fillMaxWidth()) {
+            Text("CHARGER LE MODÈLE ACTIF")
+        }
+        OutlinedButton(onClick=unload, enabled=loaded && !busy, modifier=Modifier.fillMaxWidth()) {
+            Text("DÉCHARGER LE MODÈLE")
+        }
+
+        HorizontalDivider(color=theme.accent.copy(alpha=.35f))
+        Text("BIBLIOTHÈQUE LOCALE • ${libraryEntries.size} MODÈLE(S)", color=theme.accent, fontWeight=FontWeight.Bold)
+        Text("Les modèles ajoutés ici sont conservés séparément. L'activation copie une version vérifiée vers le slot actif; la bibliothèque d'origine reste intacte.", color=Color.LightGray, fontSize=11.sp)
+        if (rejectedCount > 0) Text("$rejectedCount fichier(s) ignoré(s) : format, taille, intégrité ou métadonnées invalides.", color=Color(0xFFFFB454), fontSize=11.sp)
+        if (inventoryWarning.isNotBlank()) Text(inventoryWarning, color=Color(0xFFFFB454), fontSize=11.sp)
+
+        LazyColumn(
+            modifier=Modifier.weight(1f, fill=false),
+            verticalArrangement=Arrangement.spacedBy(8.dp)
+        ) {
+            items(libraryEntries, key = { it.id }) { entry ->
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                        .background(theme.panel).padding(12.dp),
+                    verticalArrangement=Arrangement.spacedBy(5.dp)
+                ) {
+                    Text(entry.displayName, color=theme.accent, fontWeight=FontWeight.Bold, fontSize=13.sp)
+                    Text("${entry.fileBytes / (1024 * 1024)} Mo • ${entry.family} • ${entry.quantization}", color=Color.White, fontSize=11.sp)
+                    Text("Capacités déclarées : ${entry.tasks.joinToString()} • Licence : ${entry.licenseId}", color=Color.LightGray, fontSize=10.sp)
+                    Text("SHA-256 vérifié • ${entry.id}", color=Color.Gray, fontSize=9.sp)
+                    Button(
+                        onClick = { activate(entry.id) },
+                        enabled = !busy && (!loaded || core.models.activeFile()?.name != entry.fileName),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("ACTIVER CE MODÈLE") }
+                }
+            }
+        }
+        Text("La sélection automatique selon les spécialités sera activée après l'intégration du routage multi-modèles. Pour l'instant, un seul GGUF est chargé à la fois.", color=Color.Gray, fontSize=10.sp)
     }
 }
 
