@@ -40,9 +40,13 @@ object PortableDataVersionManifestCodec {
                     manifest.parentSnapshotId == manifest.snapshotId)) ||
             manifest.files.size > MAX_ENTRIES) return null
         val body = StringBuilder()
+        var totalBytes = 0L
         for ((path, expected) in manifest.files.toSortedMap()) {
-            if (!canonicalPath(path) || expected.sizeBytes < 0L ||
-                !hashPattern.matches(expected.sha256)) return null
+            val parsed = parseCanonicalPath(path) ?: return null
+            if (expected.sizeBytes < 0L || expected.sizeBytes > parsed.area.maxEntryBytes ||
+                !hashPattern.matches(expected.sha256) ||
+                totalBytes > PortableDataPathPolicy.MAX_BUNDLE_BYTES - expected.sizeBytes) return null
+            totalBytes += expected.sizeBytes
             body.append(encoder.encodeToString(path.toByteArray(StandardCharsets.UTF_8)))
                 .append('\t').append(expected.sizeBytes)
                 .append('\t').append(expected.sha256).append('\n')
@@ -95,7 +99,7 @@ object PortableDataVersionManifestCodec {
                     .onUnmappableCharacter(CodingErrorAction.REPORT)
                     .decode(ByteBuffer.wrap(rawPath)).toString()
             } catch (_: Exception) { return null }
-            if (!canonicalPath(path) || (previous != null && previous >= path)) return null
+            if (parseCanonicalPath(path) == null || (previous != null && previous >= path)) return null
             previous = path
             val size = fields[1].toLongOrNull()
                 ?.takeIf { it >= 0L && it.toString() == fields[1] } ?: return null
@@ -107,9 +111,9 @@ object PortableDataVersionManifestCodec {
         return manifest.takeIf { encode(it)?.contentEquals(bytes) == true }
     }
 
-    private fun canonicalPath(path: String): Boolean {
-        if (!path.startsWith("data/")) return false
-        val parsed = PortableDataPathPolicy.parse(path.removePrefix("data/")) ?: return false
-        return parsed.normalizedPath == path
+    private fun parseCanonicalPath(path: String): PortableDataPath? {
+        if (!path.startsWith("data/")) return null
+        val parsed = PortableDataPathPolicy.parse(path.removePrefix("data/")) ?: return null
+        return parsed.takeIf { it.normalizedPath == path }
     }
 }
