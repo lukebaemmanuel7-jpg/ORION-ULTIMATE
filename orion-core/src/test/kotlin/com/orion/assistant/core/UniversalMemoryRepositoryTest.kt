@@ -1,0 +1,74 @@
+package com.orion.assistant.core
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+class UniversalMemoryRepositoryTest {
+    private fun coordinator(enabled: Boolean = true): Pair<UniversalMemoryCoordinator, InMemoryUniversalMemoryRepository> {
+        val repo = InMemoryUniversalMemoryRepository()
+        return UniversalMemoryCoordinator(repo) { enabled } to repo
+    }
+
+    @Test fun personalMemoryRequiresExplicitRequestAndEnabledSetting() {
+        val (disabled, _) = coordinator(false)
+        val request = MemoryWriteRequest(
+            MemoryDomain.PERSONAL, "profile", "Preference", "French language",
+            explicitlyRequested = true, nowEpochMillis = 10
+        )
+        assertIs<MemoryWriteResult.Rejected>(disabled.remember(request))
+        val (enabled, _) = coordinator(true)
+        assertIs<MemoryWriteResult.Rejected>(enabled.remember(request.copy(explicitlyRequested = false)))
+        assertIs<MemoryWriteResult.Stored>(enabled.remember(request))
+    }
+
+    @Test fun duplicateFingerprintIsIdempotentAndKeepsCreationTime() {
+        val (memory, repo) = coordinator()
+        val first = assertIs<MemoryWriteResult.Stored>(memory.remember(
+            MemoryWriteRequest(MemoryDomain.KNOWLEDGE, "science", "Photosynthesis", "Plants convert light", nowEpochMillis = 10)
+        ))
+        val second = assertIs<MemoryWriteResult.Stored>(memory.remember(
+            MemoryWriteRequest(MemoryDomain.KNOWLEDGE, "SCIENCE", "photosynthesis", "Plants convert light", nowEpochMillis = 20)
+        ))
+        assertTrue(first.created)
+        assertFalse(second.created)
+        assertEquals(first.record.id, second.record.id)
+        assertEquals(10, second.record.createdAtEpochMillis)
+        assertEquals(1, repo.count())
+    }
+
+    @Test fun searchRanksSubjectAndTagsAboveBodyAndIsDeterministic() {
+        val (memory, _) = coordinator()
+        memory.remember(MemoryWriteRequest(
+            MemoryDomain.KNOWLEDGE, "tech", "Android security", "General notes",
+            tags = setOf("keystore"), importance = 40, nowEpochMillis = 10
+        ))
+        memory.remember(MemoryWriteRequest(
+            MemoryDomain.KNOWLEDGE, "tech", "Miscellaneous", "Android security and keystore",
+            importance = 90, nowEpochMillis = 20
+        ))
+        val results = memory.search(MemorySearchRequest("Android keystore", limit = 2))
+        assertEquals("Android security", results.first().subject)
+    }
+
+    @Test fun domainsRemainIsolated() {
+        val (memory, _) = coordinator()
+        memory.remember(MemoryWriteRequest(MemoryDomain.PERSONAL, "profile", "A", "Private fact", explicitlyRequested = true, nowEpochMillis = 1))
+        memory.remember(MemoryWriteRequest(MemoryDomain.KNOWLEDGE, "general", "A", "Public fact", nowEpochMillis = 1))
+        assertEquals(1, memory.search(MemorySearchRequest("fact", setOf(MemoryDomain.KNOWLEDGE))).size)
+        assertEquals(2, memory.count())
+        assertEquals(1, memory.count(MemoryDomain.PERSONAL))
+    }
+
+    @Test fun rejectsInvalidMetadataAndOversizedContent() {
+        val (memory, _) = coordinator()
+        assertIs<MemoryWriteResult.Rejected>(memory.remember(
+            MemoryWriteRequest(MemoryDomain.KNOWLEDGE, " ", "subject", "content", nowEpochMillis = 1)
+        ))
+        assertIs<MemoryWriteResult.Rejected>(memory.remember(
+            MemoryWriteRequest(MemoryDomain.KNOWLEDGE, "general", "subject", "x".repeat(10_001), nowEpochMillis = 1)
+        ))
+    }
+}
