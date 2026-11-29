@@ -47,6 +47,26 @@ class PortableDataZipBundleArchiveTest {
         }
     }
 
+    @Test fun exportRejectsDestinationWhoseSymlinkParentResolvesIntoDataRoot() {
+        val root = Files.createTempDirectory("orion-data-source")
+        val outside = Files.createTempDirectory("orion-data-outside")
+        val link = outside.resolve("source-alias")
+        try {
+            Files.createDirectories(root.resolve("memory"))
+            Files.writeString(root.resolve("memory/profile.txt"), "private")
+            Files.createSymbolicLink(link, root)
+            val pair = keyPair()
+            val destination = link.resolve("backup.zip")
+            kotlin.test.assertFails {
+                PortableDataZipBundleArchive.export(root, destination, pair.private, pair.public)
+            }
+            assertTrue(!Files.exists(root.resolve("backup.zip")))
+        } finally {
+            root.toFile().deleteRecursively()
+            outside.toFile().deleteRecursively()
+        }
+    }
+
     @Test fun selectiveImportPublishesOnlySelectedCategoryPath() {
         val root = Files.createTempDirectory("orion-data-source")
         val archive = Files.createTempFile("orion-data", ".zip")
