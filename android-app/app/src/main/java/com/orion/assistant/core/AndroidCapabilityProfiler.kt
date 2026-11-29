@@ -48,7 +48,7 @@ object AndroidCapabilityProfiler {
                 status == BatteryManager.BATTERY_STATUS_FULL
 
             val thermal = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                runCatching { power.currentThermalStatus }.getOrDefault(0)
+                runCatching { power.currentThermalStatus }.getOrDefault(-1)
             } else -1
             val thermalLabel = when (thermal) {
                 0 -> "NORMAL"; 1 -> "LÉGER"; 2 -> "MODÉRÉ"; 3 -> "SÉVÈRE"
@@ -116,15 +116,16 @@ object AndroidCapabilityProfiler {
             val configs = arrayOfNulls<EGLConfig>(1)
             val count = IntArray(1)
             if (!EGL14.eglChooseConfig(display, configAttributes, 0, configs, 0, configs.size, count, 0) ||
-                count[0] < 1 || configs[0] == null
+                count[0] < 1
             ) return null
+            val config = configs[0] ?: return null
 
             val contextAttributes = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE)
-            eglContext = EGL14.eglCreateContext(display, configs[0], EGL14.EGL_NO_CONTEXT, contextAttributes, 0)
+            eglContext = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT, contextAttributes, 0)
             if (eglContext == EGL14.EGL_NO_CONTEXT) return null
 
             val surfaceAttributes = intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE)
-            surface = EGL14.eglCreatePbufferSurface(display, configs[0], surfaceAttributes, 0)
+            surface = EGL14.eglCreatePbufferSurface(display, config, surfaceAttributes, 0)
             if (surface == EGL14.EGL_NO_SURFACE) return null
             if (!EGL14.eglMakeCurrent(display, surface, surface, eglContext)) return null
             return GLES20.glGetString(GLES20.GL_RENDERER)?.takeIf { it.isNotBlank() }
