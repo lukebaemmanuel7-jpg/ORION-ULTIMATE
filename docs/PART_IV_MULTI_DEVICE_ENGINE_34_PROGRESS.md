@@ -39,7 +39,7 @@ Tests ajoutés : `OrionMultiDeviceEngineTest.kt` couvre découverte sans confian
 
 - Le moteur est un orchestrateur et un planificateur, pas un transport réseau.
 - Découverte LAN/Bluetooth/Wi-Fi Direct, négociation de canal, échange de clés de session, chiffrement en transit, confirmation bilatérale du canal et reprise après reconnexion restent à implémenter.
-- Le journal durable des lots, curseurs, accusés de réception, reprise idempotente et fusion métier par domaine ne sont pas encore livrés.
+- Un contrat CORE de journal/outbox a été ajouté (`OrionSyncJournal.kt`) : états PENDING/IN_FLIGHT/ACKNOWLEDGED/FAILED, idempotence par identifiant + pair + lot + empreinte, accusé de réception lié au pair et au digest, reprises bornées, capacité limitée et restauration fail-closed.\n- La persistance durable réelle reste à fournir par un adaptateur transactionnel (Room/SQLite côté Android, stockage adapté côté Termux/desktop). Aucun curseur de domaine ni fusion métier n'est encore implémenté.
 - Les profils de ressources distants ne sont pas encore collectés par un adaptateur Android/Termux/desktop.
 - L'exécution distante de tâches reste indisponible; le planificateur ne fait que proposer une cible en attente d'approbation.
 - Les interfaces Android et Termux ne sont pas encore raccordées à ce moteur.
@@ -50,7 +50,7 @@ Tests ajoutés : `OrionMultiDeviceEngineTest.kt` couvre découverte sans confian
 | Contrôle | Statut |
 |---|---|
 | Source Kotlin ajoutée | IMPLEMENTED IN SOURCE |
-| Tests ciblés ajoutés | ADDED / NOT RUN |
+| Tests ciblés multi-device + journal ajoutés | ADDED / NOT RUN |\n| Persistance durable concrète (Room/SQLite/desktop) | NOT IMPLEMENTED |\n| Outbox raccordée au transport | NOT IMPLEMENTED |
 | Compilation Kotlin/JVM | NOT RUN — runner GitHub Actions précédemment bloqué par quota |
 | Tests Gradle/JUnit | NOT RUN |
 | Compilation Android/NDK | NOT TESTED |
