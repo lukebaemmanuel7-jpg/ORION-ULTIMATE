@@ -42,3 +42,8 @@ Le pilotage d'applications utilise le service Accessibilité Android activé man
 - Paramètres llama.cpp ajustés : batch logique de 1024 tokens et micro-batch de 128 pour éviter de rejeter les prompts dépassant 128 tokens.
 - Nom de l'artefact GitHub Actions aligné sur la version 0.8.2-dev.
 - Cette version reste une version de développement : compilation Android complète et essais sur appareil requis.
+
+
+## Point 14 — intégration et validation de livraison
+
+Le registre de clôture, la matrice des points 1 à 13, les commandes de validation, les portes Android/Termux/fédération et les critères de fusion sont définis dans [docs/POINT_14_INTEGRATION_AND_RELEASE_VALIDATION.md](docs/POINT_14_INTEGRATION_AND_RELEASE_VALIDATION.md). Ce document distingue strictement les sources présentes des tests réellement exécutés. À ce stade, les builds complets, les tests et la validation sur Infinix restent en attente; la PR demeure en brouillon.
