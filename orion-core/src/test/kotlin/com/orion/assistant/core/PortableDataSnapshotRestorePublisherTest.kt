@@ -90,4 +90,32 @@ class PortableDataSnapshotRestorePublisherTest {
             assertFalse(Files.exists(root.resolve("data/memory/profile.json")))
         } finally { batch.close() }
     }
+
+    @Test fun rollsBackJournaledReplacementWhenPublicationFailsMidTransaction() = withRoot { root ->
+        val manifest = createSnapshot(root)
+        val target = root.resolve("data/memory/profile.json")
+        Files.writeString(target, "original value")
+        val plan = PortableDataSnapshotRestorePlanner.plan(
+            manifest, true,
+            mapOf("data/memory/profile.json" to fingerprint("original value")),
+            conflictPolicy = PortableDataSnapshotRestoreConflictPolicy.REPLACE_EXISTING
+        )
+        val batch = PortableDataSnapshotRestoreStaging(root).stage(plan)
+        try {
+            val failingStore = PortableDataFileSystemStore(
+                root,
+                PortableDataFaultInjector { point ->
+                    if (point == PortableDataFaultPoint.AFTER_PAYLOAD_PUBLISHED) {
+                        throw IllegalStateException("injected publication failure")
+                    }
+                }
+            )
+            val result = PortableDataSnapshotRestorePublisher(root, failingStore).publish(plan, batch)
+            assertEquals(PortableDataSnapshotRestorePublishStatus.PUBLICATION_FAILED, result.status)
+            assertEquals("original value", Files.readString(target))
+            assertTrue(Files.list(root.resolve(".orion-staging")).use { sessions ->
+                sessions.noneMatch { it.fileName.toString().startsWith("snapshot-restore-") }
+            })
+        } finally { batch.close() }
+    }
 }
