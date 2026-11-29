@@ -50,6 +50,32 @@ class PortableDataRootLockTest {
         lock.acquire().use { }
     }
 
+    @Test fun leaseCanBeClosedFromAnotherThreadWithoutLeakingOwnership() {
+        val root = Files.createTempDirectory("orion-root-lock-cross-thread-")
+        val lock = PortableDataRootLock(root, root.resolve(".orion-staging"))
+        val lease = lock.acquire()
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            executor.submit { lease.close() }.get(2, TimeUnit.SECONDS)
+            // The acquiring thread can safely reacquire after a cross-thread close.
+            lock.acquire().use { }
+        } finally {
+            lease.close()
+            executor.shutdownNow()
+        }
+    }
+
+    @Test fun differentRootsDoNotSerializeEachOther() {
+        val firstRoot = Files.createTempDirectory("orion-root-lock-independent-a-")
+        val secondRoot = Files.createTempDirectory("orion-root-lock-independent-b-")
+        val first = PortableDataRootLock(firstRoot, firstRoot.resolve(".orion-staging"))
+        val second = PortableDataRootLock(secondRoot, secondRoot.resolve(".orion-staging"))
+        first.acquire().use {
+            // A lease on another root must not wait for the first root's gate.
+            second.acquire().use { }
+        }
+    }
+
     @Test fun leaseCloseIsIdempotent() {
         val root = Files.createTempDirectory("orion-root-lock-idempotent-")
         val lock = PortableDataRootLock(root, root.resolve(".orion-staging"))
