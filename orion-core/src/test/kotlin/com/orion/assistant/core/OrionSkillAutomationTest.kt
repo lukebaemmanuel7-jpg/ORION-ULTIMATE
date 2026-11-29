@@ -14,6 +14,15 @@ class OrionSkillAutomationTest {
         capability: OrionSkillCapability = OrionSkillCapability.DEVICE_STATUS
     ) = OrionSkillDefinition(id, 1, id, "Test skill", setOf(trigger), capability, risk)
 
+    @Test fun mutatingCapabilityCannotDeclareReadOnlyRisk() {
+        kotlin.test.assertFailsWith<IllegalArgumentException> {
+            OrionSkillDefinition(
+                "memory.save", 1, "Save", "Save memory", setOf("save"),
+                OrionSkillCapability.MEMORY_SAVE_EXPLICIT, OrionSkillRisk.READ_ONLY
+            )
+        }
+    }
+
     @Test fun exactTriggerMatchesAndUnknownDoesNotGuess() {
         val registry = OrionSkillRegistry(listOf(skill()))
         assertIs<OrionSkillMatch.Unique>(registry.match("état appareil"))
