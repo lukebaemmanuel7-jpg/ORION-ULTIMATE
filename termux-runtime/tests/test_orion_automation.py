@@ -5,6 +5,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from orion_automation import TermuxAutomationStore
 from orion_skills import builtin_skills, SkillCapability, SkillDefinition, SkillRegistry, SkillRisk
+from orion_skills_runtime import OrionTermuxSkillsRuntime
 
 
 class TermuxAutomationTests(unittest.TestCase):
@@ -72,6 +73,24 @@ class TermuxAutomationTests(unittest.TestCase):
         runs = self.store.run_due(registry, lambda *_: self.fail("must not execute"),
                                   lambda _: True, now_ms=901000)
         self.assertEqual("skipped", runs[0].status)
+
+    def test_unified_runtime_routes_skills_and_runs_due_automation(self):
+        runtime = OrionTermuxSkillsRuntime(
+            Path(self.temp.name) / "runtime-data",
+            handlers={
+                SkillCapability.DEVICE_STATUS: lambda args: "device ok",
+                SkillCapability.MODEL_STATUS: lambda args: "model ok",
+            },
+            permission_check=lambda _: True,
+        )
+        response = runtime.handle_phrase("état de l'appareil")
+        self.assertEqual("completed", response.status)
+        self.assertEqual("device ok", response.message)
+        rule = runtime.automation.create("device.status", 15, now_ms=1000)
+        runs = runtime.run_due_automations(now_ms=901000)
+        self.assertEqual(1, len(runs))
+        self.assertEqual(rule.rule_id, runs[0].rule_id)
+        self.assertEqual("completed", runs[0].status)
 
     def test_symlink_database_is_rejected(self):
         root = Path(self.temp.name) / "other"
