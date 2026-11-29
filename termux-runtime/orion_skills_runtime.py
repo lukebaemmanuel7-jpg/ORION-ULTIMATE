@@ -5,7 +5,7 @@ from typing import Callable, Mapping
 from pathlib import Path
 
 from orion_skills import (
-    SkillCapability, SkillDefinition, SkillExecutionGate, SkillRegistry,
+    SkillArgumentCollector, SkillCapability, SkillDefinition, SkillExecutionGate, SkillRegistry,
     SkillResult, builtin_skills,
 )
 from orion_automation import AutomationRun, TermuxAutomationStore
@@ -31,6 +31,7 @@ class OrionTermuxSkillsRuntime:
         if any(not isinstance(key, SkillCapability) or not callable(value)
                for key, value in self.handlers.items()):
             raise ValueError("Invalid typed skill handler map")
+        self.arguments = SkillArgumentCollector()
         self.gate = SkillExecutionGate(
             self.registry,
             self._execute,
@@ -56,18 +57,37 @@ class OrionTermuxSkillsRuntime:
         self, phrase: str, arguments: Mapping[str, str] | None = None,
         request_id: str | None = None
     ) -> SkillResult:
-        return self.gate.dispatch_phrase(phrase, arguments, request_id)
+        matches = self.registry.match(phrase)
+        if not matches or len(matches) != 1:
+            return self.gate.dispatch_phrase(phrase, arguments, request_id)
+        return self._collect(matches[0].skill_id, arguments, request_id)
 
     def request(
         self, skill_id: str, arguments: Mapping[str, str] | None = None,
         request_id: str | None = None
     ) -> SkillResult:
-        return self.gate.request(skill_id, arguments, request_id=request_id)
+        return self._collect(skill_id, arguments, request_id)
 
     def confirm(self, phrase: str) -> SkillResult:
         return self.gate.confirm(phrase)
 
+    def continue_arguments(self, answer: str) -> SkillResult:
+        result = self.arguments.accept(answer)
+        if result.status == "ready" and result.skill_id:
+            return self.gate.request(result.skill_id, result.arguments or {})
+        return SkillResult(result.status, result.message)
+
+    def _collect(
+        self, skill_id: str, arguments: Mapping[str, str] | None,
+        request_id: str | None
+    ) -> SkillResult:
+        result = self.arguments.begin(skill_id, arguments)
+        if result.status == "ready" and result.skill_id:
+            return self.gate.request(result.skill_id, result.arguments or {}, request_id=request_id)
+        return SkillResult(result.status, result.message)
+
     def cancel(self) -> None:
+        self.arguments.cancel()
         self.gate.cancel()
 
     def run_due_automations(self, now_ms: int | None = None) -> tuple[AutomationRun, ...]:
