@@ -161,3 +161,12 @@ Aucune compilation Gradle, aucun test JUnit, aucune instrumentation Android, auc
 - Workflow CI #400 (run 46272758735), job 141377121361 : échec avant démarrage des étapes, avec steps=null. Aucun code n'a été compilé ni testé; ce n'est pas un échec de test.
 - Compilation Gradle/JVM, JUnit, pytest, instrumentation Android et tests Infinix : **NOT RUN / NOT TESTED**.
 - Le Point 7 est considéré **développé au niveau source**. L'intégration Termux au brain.py historique reste volontairement dans le Point 13; les exécuteurs d'actions et la mémoire persistante multi-session relèvent des points 6 et 11. Le Point 8 prend en charge recherche Web et acquisition de connaissances.
+
+
+## Correctifs supplémentaires de sûreté — 29/11/2026
+
+- Une clarification en attente expire après 10 minutes (configurable, bornée entre 30 secondes et une heure); une réponse tardive ne peut plus être associée à une ancienne demande.
+- Une suppression ciblée exige maintenant une confirmation unique exacte (« CONFIRMER LA SUPPRESSION »), valable deux minutes. Toute autre demande ou annulation invalide l'autorisation; le CORE ne supprime rien avant cette confirmation.
+- Après confirmation, la suppression ciblée est appliquée au magasin local historique et aux enregistrements PERSONAL universels correspondants; la suppression globale continue de passer par l'écran Mémoire et sa confirmation dédiée.
+- Les formulations ordinaires comme « oublie de me prévenir » ne sont pas classées comme une suppression mémoire.
+- Tests de confirmation à usage unique et expiration ajoutés; tous ADDED / NOT RUN.
