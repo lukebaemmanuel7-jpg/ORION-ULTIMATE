@@ -55,3 +55,12 @@ Le point 9 fournit une chaîne d'import documentaire bornée, portable et hors l
 - DOCX/ODT : lecture en mémoire des seules parties XML autorisées, sans extraction de chemins sur disque; nombre d'entrées limité à 256, partie XML limitée à 4 Mio, expansion totale limitée à 8 Mio. Les macros, relations, pièces jointes et objets incorporés ne sont pas exécutés ni importés.
 - Dictionnaire hors ligne enrichi de quelques expressions FR/EN fréquentes; une correspondance de phrase est renvoyée telle quelle, mais la qualité reste étiquetée comme dictionnaire et ne remplace pas une traduction contextuelle complète.
 - Tests supplémentaires : extraction DOCX bornée et expressions hors ligne. **ADDED / NOT RUN**.
+
+
+## Raccordement de l'interface Android — 29/11/2026
+- L'écran DOCUMENTS est maintenant relié au pont SAF : l'utilisateur choisit un document, ORION l'analyse sur IO, affiche le statut, le format, la langue estimée et les extraits avec empreintes.
+- L'OCR PDF est désactivé par défaut et nécessite l'activation explicite du commutateur dans l'écran. Le chemin Android réutilise le PDFBox et ML Kit déjà présents dans `DocumentStore`; l'extraction textuelle PDF est appelée séparément de l'OCR, afin de ne pas lancer l'OCR sans autorisation.
+- Les chunks ne sont pas sauvegardés en bloc. L'utilisateur sélectionne chaque extrait puis le bouton d'enregistrement les écrit dans le domaine DOCUMENT via `UniversalMemoryCoordinator` et le dépôt Android chiffré. Le contexte conversationnel partagé interroge déjà le domaine DOCUMENT.
+- Les anciens documents importés restent dans le magasin documentaire existant; le nouveau parcours ne duplique pas le document complet dans ce magasin non-chiffré, il conserve seulement les extraits explicitement sélectionnés dans la mémoire universelle.
+- L'écran TRADUCTEUR conserve le traducteur neuronal ML Kit existant (téléchargement initial à la demande de l'utilisateur) et expose en plus le dictionnaire FR/EN hors ligne, sans accès réseau; le résultat lexical affiche le taux de couverture et son caractère partiel.
+- L'interface Android est donc raccordée pour l'import, l'aperçu, la sélection et la mémorisation; la vérification sur appareil et l'intégration du serveur Termux historique restent à faire.
