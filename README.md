@@ -18,7 +18,7 @@ ORION doit s'adapter à presque tout environnement compatible : Android, Windows
 
 La spécification, les exigences de sécurité et les portes de validation sont définies dans [docs/ADAPTIVE_MULTIPLATFORM_ARCHITECTURE.md](docs/ADAPTIVE_MULTIPLATFORM_ARCHITECTURE.md). Cette règle s'applique à chaque nouvelle fonctionnalité, intégration, modèle et correction. Elle ne signifie pas que toutes les plateformes sont déjà implémentées ou validées : chacune doit réussir ses tests avant d'être annoncée comme prise en charge.
 
-Une première fondation est maintenant ajoutée : profil adaptatif Android, garde-fou mémoire du chargement GGUF et package Python de profil/politique pour Windows, Linux et Termux. Le suivi exact des composants livrés et des validations restantes est dans [docs/ADAPTIVE_IMPLEMENTATION_STATUS.md](docs/ADAPTIVE_IMPLEMENTATION_STATUS.md). Les tests sont ajoutés mais pas encore exécutés; Windows/Linux ne disposent pas encore d'installateurs ni de services ORION complets.
+Une première fondation est maintenant ajoutée : profil adaptatif Android, garde-fou mémoire du chargement GGUF et package Python de profil/politique pour Windows, Linux et Termux. Le suivi exact des composants livrés et des validations restantes est dans [docs/ADAPTIVE_IMPLEMENTATION_STATUS.md](docs/ADAPTIVE_IMPLEMENTATION_STATUS.md). Les tests sont ajoutés mais pas encore exécutés; Windows/Linux ne disposent pas encore d'installateurs ni de services ORION complets. Les instructions d'utilisation et de test du package desktop sont dans [desktop-runtime/README.md](desktop-runtime/README.md).
 
 ## Chantier 0.8.0 — mémoire personnelle et contrôle applicatif
 
