@@ -51,6 +51,15 @@ class LlamaCppBridge private constructor() {
 
     fun isLoaded(): Boolean = synchronized(runtimeLock) { loadedPath != null }
 
+    fun isLoadedFrom(file: File): Boolean = synchronized(runtimeLock) {
+        runCatching {
+            val canonical = file.canonicalFile
+            loadedPath == canonical.path &&
+                loadedLength == canonical.length() &&
+                loadedModified == canonical.lastModified()
+        }.getOrDefault(false)
+    }
+
     fun generate(prompt: String, maxTokens: Int = 128): String = synchronized(runtimeLock) {
         check(available) { "Bibliothèque native ORION indisponible." }
         require(prompt.isNotBlank()) { "Le prompt est vide." }
