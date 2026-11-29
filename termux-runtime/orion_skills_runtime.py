@@ -10,6 +10,8 @@ from orion_skills import (
     SkillResult, builtin_skills,
 )
 from orion_automation import AutomationRun, TermuxAutomationStore
+from orion_skill_config import SkillConfigurationStore, SkillAuditEvent
+from time import monotonic
 
 
 SkillHandler = Callable[[Mapping[str, str]], str]
@@ -26,7 +28,8 @@ class OrionTermuxSkillsRuntime:
         permission_check: PermissionCheck,
         registry: SkillRegistry | None = None,
     ):
-        self.registry = registry or builtin_skills()
+        self.configuration = SkillConfigurationStore(data_root)
+        self.registry = registry or self.configuration.registry()
         self.handlers = dict(handlers)
         self.permission_check = permission_check
         if any(not isinstance(key, SkillCapability) or not callable(value)
@@ -35,6 +38,7 @@ class OrionTermuxSkillsRuntime:
         self.arguments = SkillArgumentCollector()
         self._lock = RLock()
         self._pending_request_id: str | None = None
+        self._pending_confirmation_skill: str | None = None
         self.gate = SkillExecutionGate(
             self.registry,
             self._execute,
@@ -44,17 +48,67 @@ class OrionTermuxSkillsRuntime:
 
     def _permission_granted(self, capability: SkillCapability) -> bool:
         try:
-            return self.permission_check(capability) is True
+            platform_granted = self.permission_check(capability) is True
+            configured = any(skill.capability == capability and self.configuration.is_granted(skill.skill_id)
+                             for skill in self.registry._skills.values())
+            return platform_granted and configured
         except Exception:
             return False
+
+    def refresh_registry(self) -> None:
+        self.registry = self.configuration.registry()
+        self.gate.registry = self.registry
+
+    def set_skill_enabled(self, skill_id: str, enabled: bool) -> None:
+        self.configuration.set_enabled(skill_id, enabled)
+        self.refresh_registry()
+
+    def set_skill_triggers(self, skill_id: str, triggers: list[str]) -> None:
+        self.configuration.set_triggers(skill_id, triggers)
+        self.refresh_registry()
+
+    def grant_skill(self, skill_id: str) -> None:
+        self.configuration.grant(skill_id)
+
+    def revoke_skill(self, skill_id: str) -> None:
+        self.configuration.revoke(skill_id)
+        if self._pending_confirmation_skill == skill_id:
+            self.gate.cancel()
+            self._pending_confirmation_skill = None
+
+    def skill_settings(self) -> dict:
+        return self.configuration.settings()
+
+    def export_skill_configuration(self, passphrase: str) -> str:
+        return self.configuration.export_signed(passphrase)
+
+    def import_skill_configuration(self, bundle: str, passphrase: str) -> None:
+        self.configuration.import_signed(bundle, passphrase)
+        self.refresh_registry()
+
+    def skill_history(self, limit: int = 100) -> tuple[SkillAuditEvent, ...]:
+        return self.configuration.history(limit)
+
+    def export_skill_history(self, limit: int = 500) -> str:
+        return self.configuration.export_history_jsonl(limit)
+
+    def _audit(self, skill_id: str, status: str, duration_ms: int = 0, arguments=None) -> None:
+        skill = self.registry._skills.get(skill_id)
+        if skill is not None:
+            self.configuration.record(skill, status, duration_ms, arguments)
 
     def _execute(self, skill: SkillDefinition, arguments: Mapping[str, str]) -> str:
         handler = self.handlers.get(skill.capability)
         if handler is None:
             raise PermissionError("No adapter is registered for this capability")
-        # The adapter receives only a validated mapping and must implement its own
-        # capability-specific validation; no shell or arbitrary command is exposed.
-        return str(handler(dict(arguments)))[:1200]
+        started = monotonic()
+        try:
+            result = str(handler(dict(arguments)))[:1200]
+        except Exception:
+            self._audit(skill.skill_id, "failed", int((monotonic() - started) * 1000), arguments)
+            raise
+        self._audit(skill.skill_id, "completed", int((monotonic() - started) * 1000), arguments)
+        return result
 
     def handle_phrase(
         self, phrase: str, arguments: Mapping[str, str] | None = None,
@@ -72,7 +126,12 @@ class OrionTermuxSkillsRuntime:
         return self._collect(skill_id, arguments, request_id)
 
     def confirm(self, phrase: str) -> SkillResult:
-        return self.gate.confirm(phrase)
+        skill_id = self._pending_confirmation_skill
+        result = self.gate.confirm(phrase)
+        self._pending_confirmation_skill = None
+        if skill_id and result.status in {"completed", "failed", "rejected"}:
+            self._audit(skill_id, result.status)
+        return result
 
     def continue_arguments(self, answer: str) -> SkillResult:
         with self._lock:
@@ -80,7 +139,11 @@ class OrionTermuxSkillsRuntime:
             if result.status == "ready" and result.skill_id:
                 request_id = self._pending_request_id
                 self._pending_request_id = None
-                return self.gate.request(result.skill_id, result.arguments or {}, request_id=request_id)
+                response = self.gate.request(result.skill_id, result.arguments or {}, request_id=request_id)
+                self._pending_confirmation_skill = result.skill_id if response.status == "confirmation_required" else None
+                if response.status in {"rejected", "confirmation_required"}:
+                    self._audit(result.skill_id, response.status, arguments=result.arguments)
+                return response
             if result.status in {"cancelled", "expired", "rejected"}:
                 self._pending_request_id = None
             return SkillResult(result.status, result.message)
