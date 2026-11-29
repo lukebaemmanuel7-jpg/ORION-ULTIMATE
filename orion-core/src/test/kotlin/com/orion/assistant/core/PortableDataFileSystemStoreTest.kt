@@ -263,4 +263,37 @@ class PortableDataFileSystemStoreTest {
         assertEquals(listOf(8), read(root, "data/memory/profile.txt").toList())
     }
 
+
+    @Test fun startupRecoveryLeavesVerifiedOriginalWhenBackupWasNeverCreated() {
+        val root = root()
+        val session = root.resolve(".orion-staging").resolve("${"5".repeat(32)}-before-backup")
+        Files.createDirectories(session.resolve("payload/memory"))
+        Files.createDirectories(session.resolve("backup/memory"))
+        Files.createDirectories(root.resolve("data/memory"))
+        val original = byteArrayOf(2, 4, 6)
+        Files.write(root.resolve("data/memory/profile.txt"), original)
+        Files.write(session.resolve("payload/memory/profile.txt"), byteArrayOf(9))
+        Files.write(session.resolve("transaction.journal"), PortableDataTransactionJournalCodec.encode(listOf(
+            PortableDataTransactionEntry("data/memory/profile.txt", true, original.size.toLong(), hash(original))
+        ))!!)
+
+        PortableDataFileSystemStore(root)
+
+        assertEquals(original.toList(), read(root, "data/memory/profile.txt").toList())
+        assertTrue(!Files.exists(session))
+    }
+
+    @Test fun startupRecoveryFailsClosedOnMalformedJournal() {
+        val root = root()
+        val session = root.resolve(".orion-staging").resolve("${"6".repeat(32)}-malformed")
+        Files.createDirectories(session.resolve("payload"))
+        Files.createDirectories(session.resolve("backup"))
+        Files.writeString(session.resolve("transaction.journal"), "corrupt")
+
+        assertFailsWith<IllegalStateException> {
+            PortableDataFileSystemStore(root)
+        }
+        assertTrue(Files.exists(session))
+    }
+
 }
