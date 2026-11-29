@@ -118,6 +118,43 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
     }
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
+    var voiceListening by remember { mutableStateOf(false) }
+    val voicePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            runCatching {
+                ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, VoiceService::class.java).setAction(VoiceService.ACTION_START)
+                )
+                voiceListening = true
+                notice = "Écoute activée. L'indicateur Android reste visible; dis « ORION, réveille-toi »."
+            }.onFailure {
+                voiceListening = false
+                notice = "Impossible de démarrer la voix : ${it.message ?: "erreur Android"}."
+            }
+        } else {
+            voiceListening = false
+            notice = "Autorisation microphone refusée. La conversation écrite reste disponible."
+        }
+    }
+    val startVoice: () -> Unit = {
+        if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            runCatching {
+                ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, VoiceService::class.java).setAction(VoiceService.ACTION_START)
+                )
+                voiceListening = true
+                notice = "Écoute activée. L'indicateur Android reste visible."
+            }.onFailure { notice = "Impossible de démarrer la voix : ${it.message ?: "erreur Android"}." }
+        } else voicePermission.launch(android.Manifest.permission.RECORD_AUDIO)
+    }
+    val stopVoice: () -> Unit = {
+        context.stopService(Intent(context, VoiceService::class.java))
+        voiceListening = false
+        notice = "Écoute vocale arrêtée."
+    }
     val documentBridge = remember(core) {
         val processor = OrionDocumentProcessor(
             pdfExtractor = OrionPdfTextExtractor { bytes, maxChars ->
@@ -285,7 +322,7 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
             Column(Modifier.fillMaxSize().padding(padding)) {
                 TopBar(theme, page.label) { page = Page.HOME }
                 when (page) {
-                    Page.HOME -> HomeScreen(context, core, theme, modelLoaded, documentCount, visibleModules) { page = it }
+                    Page.HOME -> HomeScreen(context, core, theme, modelLoaded, documentCount, visibleModules, voiceListening, startVoice, stopVoice) { page = it }
                     Page.CHAT -> ChatScreen(core, theme, busy, { busy = it }, { notice = it })
                     Page.TRANSLATOR -> TranslatorScreen(theme, busy, { busy = it }, { notice = it })
                     Page.INTELLIGENCE -> IntelligenceScreen(core, theme, modelLoaded, busy,
@@ -444,7 +481,8 @@ private fun TopBar(theme: OrionTheme, title: String, onHome: () -> Unit) {
 @Composable
 private fun HomeScreen(
     context: Context, core: OrionCore, theme: OrionTheme, modelLoaded: Boolean,
-    documentCount: Int, visibleModules: Set<String>, open: (Page) -> Unit
+    documentCount: Int, visibleModules: Set<String>, voiceListening: Boolean,
+    startVoice: () -> Unit, stopVoice: () -> Unit, open: (Page) -> Unit
 ) {
     val adaptiveProfile by produceState<RuntimeCapabilityProfile?>(initialValue = null, key1 = context) {
         while (true) {
@@ -467,6 +505,21 @@ private fun HomeScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(bottom = 20.dp)
     ) {
+        item {
+            OutlinedButton(
+                onClick = { if (voiceListening) stopVoice() else startVoice() },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(if (voiceListening) Icons.Default.MicOff else Icons.Default.Mic, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (voiceListening) "ARRÊTER L'ÉCOUTE VOCALE" else "ACTIVER L'ASSISTANT VOCAL")
+            }
+            Text(
+                if (voiceListening) "Microphone actif uniquement avec le service visible et sa notification Android."
+                else "Voix désactivée par défaut. Active-la ici; la conversation reste accessible sans microphone.",
+                color = Color.Gray, fontSize = 10.sp
+            )
+        }
         item {
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -589,7 +642,6 @@ private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBus
     var latestAnswer by remember { mutableStateOf(messages.lastOrNull { it.startsWith("ORION:") }?.removePrefix("ORION: ") ?: "") }
     var webResults by remember { mutableStateOf(emptyList<WebSearchClient.Result>()) }
     var ttsReady by remember { mutableStateOf(false) }
-    var wakeListening by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val speaker = remember(context) {
         android.speech.tts.TextToSpeech(context) { status ->
@@ -610,41 +662,6 @@ private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBus
         }
     }
 
-    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == android.app.Activity.RESULT_OK) {
-            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
-            if (spoken.isNotBlank()) text = spoken
-            else notify("Aucune parole reconnue. Réessaie.")
-        } else if (result.resultCode != android.app.Activity.RESULT_CANCELED) {
-            notify("La reconnaissance vocale a échoué.")
-        }
-    }
-    val wakePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            runCatching {
-                ContextCompat.startForegroundService(
-                    context,
-                    Intent(context, VoiceService::class.java).setAction(VoiceService.ACTION_START)
-                )
-                wakeListening = true
-                notify("Écoute continue activée. Dis « ORION, réveille-toi ». L'indicateur Android reste visible.")
-            }.onFailure { notify("Impossible de démarrer l'écoute vocale : ${it.message ?: "erreur Android"}.") }
-        } else notify("Autorisation du microphone refusée. L'écoute continue reste désactivée.")
-    }
-    val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "fr-FR")
-                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-                putExtra(RecognizerIntent.EXTRA_PROMPT, "Parle à ORION en français")
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            }
-            runCatching { speechLauncher.launch(intent) }
-                .onFailure { notify("Reconnaissance vocale indisponible sur cet appareil.") }
-        } else notify("Autorisation du microphone refusée. La conversation écrite reste disponible.")
-    }
 
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -662,23 +679,6 @@ private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBus
             }) {
                 Icon(Icons.Default.VolumeUp, contentDescription="Lire la dernière réponse", tint=theme.accent)
             }
-        }
-        OutlinedButton(
-            onClick = {
-                if (wakeListening) {
-                    context.stopService(Intent(context, VoiceService::class.java))
-                    wakeListening = false
-                    notify("Écoute continue arrêtée.")
-                } else {
-                    wakePermission.launch(android.Manifest.permission.RECORD_AUDIO)
-                }
-            },
-            enabled = !busy,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Icon(if (wakeListening) Icons.Default.MicOff else Icons.Default.Mic, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text(if (wakeListening) "ARRÊTER L'ÉCOUTE CONTINUE" else "ACTIVER « ORION RÉVEILLE-TOI »")
         }
         if (messages.isEmpty()) {
             Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement=Arrangement.Center, horizontalAlignment=Alignment.CenterHorizontally) {
@@ -721,14 +721,9 @@ private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBus
             }
         }
         Row(verticalAlignment=Alignment.CenterVertically) {
-            IconButton(enabled=!busy, onClick={
-                microphonePermission.launch(android.Manifest.permission.RECORD_AUDIO)
-            }) {
-                Icon(Icons.Default.Mic, contentDescription="Dicter un message", tint=theme.accent)
-            }
             OutlinedTextField(
                 value=text, onValueChange={ text=it }, modifier=Modifier.weight(1f),
-                placeholder={Text("Écris ou dicte à ORION…")}, enabled=!busy,
+                placeholder={Text("Écris à ORION…")}, enabled=!busy,
                 colors=OutlinedTextFieldDefaults.colors(focusedBorderColor=theme.accent, cursorColor=theme.accent)
             )
             IconButton(enabled=text.isNotBlank() && !busy, onClick={
@@ -762,7 +757,6 @@ private fun ChatScreen(core: OrionCore, theme: OrionTheme, busy: Boolean, setBus
                 Icon(Icons.Default.Send, contentDescription="Envoyer à ORION", tint=theme.accent)
             }
         }
-        Text("Microphone utilisé uniquement après pression sur le bouton. La dictée dépend du service vocal installé sur Android.", color=Color.Gray, fontSize=9.sp)
     }
 }
 
