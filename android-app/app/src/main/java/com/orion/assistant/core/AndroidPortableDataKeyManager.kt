@@ -76,10 +76,8 @@ class AndroidPortableDataKeyManager(context: Context) {
         }
         synchronized(LOCK) {
             val store = keyStore
-            val version = maxOf(
-                prefs.getInt(KEY_SIGNING_VERSION, 1).coerceIn(1, MAX_KEY_VERSION),
-                highestSigningVersion(store) ?: 1
-            )
+            val version = highestSigningVersion(store)
+                ?: prefs.getInt(KEY_SIGNING_VERSION, 1).coerceIn(1, MAX_KEY_VERSION)
             return loadOrCreateSigningKey(version)
         }
     }
@@ -94,10 +92,8 @@ class AndroidPortableDataKeyManager(context: Context) {
             "Ed25519 Android Keystore nécessite Android 13 (API 33) ou supérieur."
         }
         synchronized(LOCK) {
-            val oldVersion = maxOf(
-                prefs.getInt(KEY_SIGNING_VERSION, 1).coerceIn(1, MAX_KEY_VERSION),
-                highestSigningVersion(keyStore) ?: 1
-            )
+            val oldVersion = highestSigningVersion(keyStore)
+                ?: prefs.getInt(KEY_SIGNING_VERSION, 1).coerceIn(1, MAX_KEY_VERSION)
             check(oldVersion < MAX_KEY_VERSION) { "Signing-key version exhausted." }
             val next = oldVersion + 1
             val material = loadOrCreateSigningKey(next)
@@ -287,7 +283,7 @@ class AndroidPortableDataKeyManager(context: Context) {
                 if (!store.containsAlias(alias)) return false
                 val highest = highestSigningVersion(store) ?: return false
                 val pointer = prefs.getInt(KEY_SIGNING_VERSION, 1).coerceIn(1, MAX_KEY_VERSION)
-                val isActive = version == maxOf(pointer, highest)
+                val isActive = version == highest
                 var nextActive: Int? = null
                 if (isActive) {
                     val remaining = store.aliases().toList().mapNotNull { candidate ->
@@ -307,10 +303,8 @@ class AndroidPortableDataKeyManager(context: Context) {
     }
 
     val activeEncryptionVersion: Int
-        get() = maxOf(
-            prefs.getInt(KEY_ENCRYPTION_VERSION, 1).coerceIn(1, MAX_KEY_VERSION),
-            highestEncryptionVersion(keyStore) ?: 1
-        )
+        get() = highestEncryptionVersion(keyStore)
+            ?: prefs.getInt(KEY_ENCRYPTION_VERSION, 1).coerceIn(1, MAX_KEY_VERSION)
 
     fun keyInventory(): KeyInventory = synchronized(LOCK) {
         val store = keyStore
@@ -321,7 +315,8 @@ class AndroidPortableDataKeyManager(context: Context) {
         val signing = versions(SIGNING_ALIAS_PREFIX)
         val encryption = versions(ENCRYPTION_ALIAS_PREFIX)
         KeyInventory(
-            activeSigningVersion = signing.maxOrNull(),
+            activeSigningVersion = signing.maxOrNull()
+                ?: prefs.getInt(KEY_SIGNING_VERSION, 1).coerceIn(1, MAX_KEY_VERSION),
             signingVersions = signing,
             activeEncryptionVersion = activeEncryptionVersion,
             encryptionVersions = encryption,
