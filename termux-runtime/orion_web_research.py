@@ -372,7 +372,7 @@ def should_fallback_to_web(analysis, local_answer: str) -> bool:
         "recemment", "prix", "meteo", "actualite", "actualites", "today", "current",
         "latest", "news", "price", "weather",
     }
-    if set(normalized_query.split()) & freshness:
+    if any(term in normalized_query for term in freshness):
         return True
     answer = normalize(local_answer)
     missing_signals = (
