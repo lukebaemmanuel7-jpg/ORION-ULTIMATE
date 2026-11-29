@@ -5,6 +5,7 @@ import java.nio.channels.FileChannel
 import java.nio.charset.StandardCharsets
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
+import java.nio.file.FileAlreadyExistsException
 import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -46,6 +47,13 @@ data class PortableDataSnapshotGcResult(
     val detail: String
 )
 
+data class PortableDataSnapshotGcAuditRecord(
+    val transactionId: String,
+    val outcome: String,
+    val objectIds: List<String>,
+    val totalBytes: Long
+)
+
 /**
  * Explicitly authorized snapshot-object garbage collection for the JVM filesystem
  * adapter. Snapshot manifests are never deleted: their parent chain is immutable
@@ -77,6 +85,28 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
         stagingRoot = root.resolve(".orion-staging")
         quarantineRoot = snapshotRoot.resolve(".gc-quarantine")
         lock = PortableDataRootLock(root, stagingRoot)
+    }
+
+    /** Reads the durable, append-only-per-transaction GC audit ledger. */
+    fun listAuditRecords(): List<PortableDataSnapshotGcAuditRecord> = lock.acquire().use {
+        verifyStore()
+        val auditRoot = snapshotRoot.resolve(".gc-audit")
+        if (!Files.exists(auditRoot, LinkOption.NOFOLLOW_LINKS)) return@use emptyList()
+        require(safeDirectory(auditRoot, snapshotRoot)) { "GC audit directory is unsafe." }
+        val paths = Files.list(auditRoot).use { it.toList() }
+        require(paths.size <= MAX_AUDIT_RECORDS) { "GC audit record limit reached." }
+        paths.map { path ->
+            val name = path.fileName.toString()
+            require(name.matches(Regex("[a-f0-9]{32}\\.audit")) && safeFile(path, auditRoot)) {
+                "GC audit contains an unsafe or non-canonical entry."
+            }
+            val bytes = readBounded(path, MAX_AUDIT_BYTES)
+                ?: error("GC audit record is unreadable or oversized.")
+            val record = decodeAudit(bytes)
+                ?: error("GC audit record is malformed.")
+            require(name == "${record.transactionId}.audit") { "GC audit filename mismatch." }
+            record
+        }.sortedBy { it.transactionId }
     }
 
     /** Read-only proposal. The token binds the exact manifest set and orphan metadata. */
@@ -316,6 +346,7 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
                 else -> error("Both original and quarantined object are missing.")
             }
         }
+        require(writeAudit(transaction.fileName.toString(), "ROLLED_BACK", entries))
         deleteEmptyTransaction(transaction)
         true
     }.getOrDefault(false)
@@ -327,15 +358,87 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
             val file = payload.resolve("${entry.sha256}.blob")
             if (Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
                 require(verifyObject(file, entry.sizeBytes, entry.sha256))
-                Files.delete(file)
             }
             require(!Files.exists(objectsRoot.resolve("${entry.sha256}.blob"), LinkOption.NOFOLLOW_LINKS)) {
                 "A committed orphan unexpectedly reappeared in the object store."
             }
         }
+        require(writeAudit(transaction.fileName.toString(), "COMMITTED", entries))
+        for (entry in entries) {
+            Files.deleteIfExists(payload.resolve("${entry.sha256}.blob"))
+        }
         deleteEmptyTransaction(transaction)
         true
     }.getOrDefault(false)
+
+    private fun writeAudit(id: String, outcome: String, entries: List<GcEntry>): Boolean = runCatching {
+        require(id.matches(Regex("[a-f0-9]{32}")))
+        require(outcome == "COMMITTED" || outcome == "ROLLED_BACK")
+        val auditRoot = snapshotRoot.resolve(".gc-audit")
+        if (!Files.exists(auditRoot, LinkOption.NOFOLLOW_LINKS)) Files.createDirectory(auditRoot)
+        require(safeDirectory(auditRoot, snapshotRoot))
+        val target = auditRoot.resolve("$id.audit")
+        val bytes = encodeAudit(id, outcome, entries)
+        if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+            require(safeFile(target, auditRoot) && Files.readAllBytes(target).contentEquals(bytes))
+            return@runCatching true
+        }
+        val temporary = Files.createTempFile(auditRoot, ".gc-audit-", ".tmp")
+        try {
+            FileChannel.open(temporary, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING).use { channel ->
+                val buffer = ByteBuffer.wrap(bytes)
+                while (buffer.hasRemaining()) channel.write(buffer)
+                channel.force(true)
+            }
+            try {
+                Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE)
+            } catch (failure: AtomicMoveNotSupportedException) {
+                throw IllegalStateException("Atomic GC audit publication is unavailable.", failure)
+            } catch (failure: FileAlreadyExistsException) {
+                require(safeFile(target, auditRoot) && Files.readAllBytes(target).contentEquals(bytes))
+            }
+            runCatching { FileChannel.open(auditRoot, StandardOpenOption.READ).use { it.force(true) } }
+            true
+        } finally {
+            Files.deleteIfExists(temporary)
+        }
+    }.getOrDefault(false)
+
+    private fun encodeAudit(id: String, outcome: String, entries: List<GcEntry>): ByteArray = buildString {
+        append(AUDIT_HEADER).append('\\n').append("1").append('\\n')
+        append(id).append('\\n').append(outcome).append('\\n').append(entries.size).append('\\n')
+        entries.sortedBy { it.sha256 }.forEach {
+            append(it.sha256).append('\\t').append(it.sizeBytes).append('\\n')
+        }
+    }.toByteArray(StandardCharsets.UTF_8)
+
+    private fun decodeAudit(bytes: ByteArray): PortableDataSnapshotGcAuditRecord? = runCatching {
+        require(bytes.isNotEmpty() && bytes.size <= MAX_AUDIT_BYTES)
+        val text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
+        require(text.endsWith("\\n"))
+        val lines = text.split('\\n')
+        require(lines.size >= 6 && lines[0] == AUDIT_HEADER && lines[1] == "1")
+        val id = lines[2]
+        require(id.matches(Regex("[a-f0-9]{32}")))
+        val outcome = lines[3]
+        require(outcome == "COMMITTED" || outcome == "ROLLED_BACK")
+        val count = lines[4].toInt()
+        require(count in 1..MAX_OBJECTS && lines.size == count + 6)
+        val entries = lines.subList(5, 5 + count).map { line ->
+            val fields = line.split('\\t')
+            require(fields.size == 2 && HASH.matches(fields[0]))
+            val size = fields[1].toLong()
+            require(size >= 0L && size.toString() == fields[1])
+            GcEntry(fields[0], size, fields[0])
+        }
+        require(entries.map { it.sha256 } == entries.map { it.sha256 }.distinct().sorted())
+        var total = 0L
+        entries.forEach {
+            require(total <= Long.MAX_VALUE - it.sizeBytes)
+            total += it.sizeBytes
+        }
+        PortableDataSnapshotGcAuditRecord(id, outcome, entries.map { it.sha256 }, total)
+    }.getOrNull()
 
     private fun deleteEmptyTransaction(transaction: Path) {
         val payload = transaction.resolve("objects")
@@ -577,8 +680,11 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
         private const val MAX_TRANSACTIONS = 128
         private const val MAX_MANIFEST_BYTES = 1_048_576
         private const val MAX_JOURNAL_BYTES = 8 * 1024 * 1024
+        private const val MAX_AUDIT_BYTES = 8 * 1024 * 1024
+        private const val MAX_AUDIT_RECORDS = 100_000
         private const val BUFFER_SIZE = 64 * 1024
         private const val JOURNAL_HEADER = "ORION-SNAPSHOT-GC"
+        private const val AUDIT_HEADER = "ORION-SNAPSHOT-GC-AUDIT"
         private val HASH = Regex("[a-f0-9]{64}")
     }
 }
