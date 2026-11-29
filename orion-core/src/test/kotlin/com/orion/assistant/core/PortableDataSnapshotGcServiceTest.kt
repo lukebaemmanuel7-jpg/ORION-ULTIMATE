@@ -159,7 +159,9 @@ class PortableDataSnapshotGcServiceTest {
         val trust = trustStore(root, expectedGeneration = 2L)
         signAllSnapshots(root, trust)
         val latestManifest = Files.list(root.resolve(".orion-snapshots/manifests")).use { stream ->
-            stream.max(compareBy<Path> { Files.getLastModifiedTime(it).toMillis() }).orElseThrow()
+            stream.max(compareBy<Path> {
+                PortableDataVersionManifestCodec.decode(Files.readAllBytes(it))!!.generation
+            }).orElseThrow()
         }
         val latestId = latestManifest.fileName.toString().removeSuffix(".manifest")
         Files.delete(latestManifest)
