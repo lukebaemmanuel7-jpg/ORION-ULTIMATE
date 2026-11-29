@@ -213,6 +213,21 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                     Page.TRANSLATOR -> TranslatorScreen(theme, busy, { busy = it }, { notice = it })
                     Page.INTELLIGENCE -> IntelligenceScreen(core, theme, modelLoaded, busy,
                         { modelPicker.launch(arrayOf("*/*")) },
+                        { libraryModelPicker.launch(arrayOf("*/*")) },
+                        { modelId ->
+                            busy = true
+                            scope.launch {
+                                val result = runCatching {
+                                    withContext(Dispatchers.IO) {
+                                        core.activateLibraryModel(modelId)
+                                        core.loadActiveModel()
+                                    }
+                                }.getOrElse { error -> notice = error.message ?: "Activation impossible."; false }
+                                modelLoaded = result || core.isModelLoaded()
+                                if (modelLoaded) notice = "Modèle de la bibliothèque activé et chargé."
+                                busy = false
+                            }
+                        },
                         {
                             busy = true
                             scope.launch {
