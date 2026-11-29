@@ -3,6 +3,7 @@ package com.orion.assistant.core
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
@@ -42,7 +43,10 @@ object PortableDataEncryptedZipBundleArchive {
         createdAtEpochMillis: Long = System.currentTimeMillis()
     ): ExportResult {
         require(passphrase.size in 12..1024)
+        val sourceRoot = dataRoot.toRealPath()
+        require(!Files.isSymbolicLink(dataRoot) && Files.isDirectory(sourceRoot, LinkOption.NOFOLLOW_LINKS))
         val target = destination.toAbsolutePath().normalize()
+        require(!target.startsWith(sourceRoot)) { "The archive destination must be outside the data/ source tree." }
         val parent = target.parent ?: error("Archive destination needs a parent.")
         Files.createDirectories(parent)
         require(!Files.exists(target, LinkOption.NOFOLLOW_LINKS) || !Files.isSymbolicLink(target))
@@ -67,6 +71,7 @@ object PortableDataEncryptedZipBundleArchive {
                 }
                 output.flush()
             }
+            FileChannel.open(temporary, StandardOpenOption.WRITE).use { it.force(true) }
             moveAtomically(temporary, target)
             return ExportResult(inner.bundleId, inner.files, encryptedPayloadBytes, target)
         } catch (failure: Throwable) {
@@ -107,7 +112,7 @@ object PortableDataEncryptedZipBundleArchive {
                 input.readFully(salt)
                 val aad = headerAad(iterations, salt)
                 val key = PortableDataPassphraseKeyDerivation.deriveAes256(passphrase, salt, iterations)
-                Files.newOutputStream(plainZip, StandardOpenOption.TRUNCATE_EXISTING).use { output ->
+                Files.newOutputStream(plainZip, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING).use { output ->
                     PortableDataBundleCrypto.decrypt(
                         input, output, key, aad, MAX_ARCHIVE_BYTES
                     )
