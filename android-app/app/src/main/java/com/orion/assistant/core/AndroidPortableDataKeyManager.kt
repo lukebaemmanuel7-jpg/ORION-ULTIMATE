@@ -189,10 +189,11 @@ class AndroidPortableDataKeyManager(context: Context) {
             get() = File(File(app.noBackupFilesDir, "orion-trust"), "snapshot-history.v1")
 
         override val anchorId: String
-            get() = PortableDataBundleSignature.keyId(
-                // Stable identity of the device-bound HMAC key without exporting it.
-                PublicKeyFingerprint(getOrCreateAnchorMacKey())
-            )
+            get() = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(Mac.getInstance("HmacSHA256").run {
+                    init(getOrCreateAnchorMacKey())
+                    doFinal("ORION-ANCHOR-ID-V1".toByteArray(StandardCharsets.UTF_8))
+                }).joinToString("") { "%02x".format(it) }
 
         /**
          * Explicit bootstrap/update API. Existing history must be an exact prefix;
@@ -274,7 +275,22 @@ class AndroidPortableDataKeyManager(context: Context) {
                 java.io.FileOutputStream(temporary).use { output ->
                     output.write(envelope); output.fd.sync()
                 }
-                if (!temporary.renameTo(anchorFile)) return false
+                val source = temporary.toPath()
+                val target = anchorFile.toPath()
+                try {
+                    java.nio.file.Files.move(
+                        source, target,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                    )
+                } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                    return false
+                }
+                runCatching {
+                    java.nio.channels.FileChannel.open(
+                        directory.toPath(), java.nio.file.StandardOpenOption.READ
+                    ).use { it.force(true) }
+                }
                 true
             } finally {
                 temporary.delete()
@@ -285,18 +301,6 @@ class AndroidPortableDataKeyManager(context: Context) {
             Mac.getInstance("HmacSHA256").run {
                 init(getOrCreateAnchorMacKey()); doFinal(bytes)
             }
-    }
-
-    /**
-     * Minimal PublicKey-shaped fingerprint adapter. It intentionally exposes no
-     * encoded secret; key identity is derived from a one-way challenge MAC instead.
-     */
-    private class PublicKeyFingerprint(private val key: SecretKey) : PublicKey {
-        override fun getAlgorithm(): String = "HmacSHA256"
-        override fun getFormat(): String = "RAW"
-        override fun getEncoded(): ByteArray = Mac.getInstance("HmacSHA256").run {
-            init(key); doFinal("ORION-ANCHOR-ID-V1".toByteArray(StandardCharsets.UTF_8))
-        }
     }
 
     companion object {
