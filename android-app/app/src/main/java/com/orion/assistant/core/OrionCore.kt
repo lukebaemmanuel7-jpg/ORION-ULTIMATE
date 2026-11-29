@@ -243,6 +243,8 @@ class OrionCore private constructor(context: Context) {
     fun respond(message: String): String = responseLock.withLock {
         val clean = message.trim().take(1600)
         if (clean.isBlank()) return@withLock "Je n'ai pas reçu de demande."
+        // Les résultats exposés à l'interface appartiennent à la requête courante seulement.
+        latestWebResults = emptyList()
 
         val normalized = ConversationUnderstanding.normalize(clean)
         if (normalized == "confirmer la suppression") {
