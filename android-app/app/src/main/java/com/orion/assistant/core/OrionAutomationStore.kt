@@ -90,9 +90,12 @@ class OrionAutomationStore(context: Context) {
 
     private fun readAll(): List<OrionStoredAutomation> {
         val file = atomicFile.baseFile
-        if (!file.exists()) return emptyList()
-        require(Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(file.toPath())) {
-            "Fichier de routines non sûr."
+        val backup = File(file.path + ".bak")
+        if (!file.exists() && !backup.exists()) return emptyList()
+        listOf(file, backup).filter { it.exists() }.forEach { candidate ->
+            require(Files.isRegularFile(candidate.toPath(), LinkOption.NOFOLLOW_LINKS) && !Files.isSymbolicLink(candidate.toPath())) {
+                "Fichier de routines non sûr."
+            }
         }
         val text = atomicFile.openRead().bufferedReader(Charsets.UTF_8).use { reader ->
             val value = reader.readText()
