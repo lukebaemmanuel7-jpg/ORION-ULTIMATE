@@ -55,7 +55,7 @@ class NativeOrionEngine(context: Context) {
             return if (deleted > 0) "$deleted souvenir(s) correspondant(s) supprimé(s)." else "Aucun souvenir correspondant n'a été trouvé."
         }
 
-        if (text.contains("qu est ce que tu sais de") || text.contains("que sais tu de") || text.contains("retrouve dans ma memoire")) {
+        if (text.contains("qu est ce que tu sais de moi") || text.contains("que sais tu de moi") || text.contains("retrouve dans ma memoire")) {
             val query = raw.substringAfterLast("de", "").trim()
             val found = memory.search(query)
             return if (found.isEmpty()) "Je n'ai pas trouvé d'information correspondante dans ma mémoire locale."
