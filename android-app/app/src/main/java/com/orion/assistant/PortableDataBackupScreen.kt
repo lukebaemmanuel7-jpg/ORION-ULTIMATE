@@ -1,0 +1,205 @@
+package com.orion.assistant
+
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.orion.assistant.core.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.DateFormat
+import java.util.Date
+import java.time.ZoneId
+
+@Composable
+fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, background: Color) {
+    val scheduler = remember(context) { PortableDataBackupWorkScheduler.get(context) }
+    val scope = rememberCoroutineScope()
+    var saved by remember { mutableStateOf(scheduler.currentSchedule()) }
+    var runState by remember { mutableStateOf(scheduler.currentState()) }
+    var enabled by remember { mutableStateOf(saved?.enabled ?: false) }
+    var cadence by remember { mutableStateOf(saved?.cadence ?: PortableDataBackupCadence.DAILY) }
+    var cadenceMenu by remember { mutableStateOf(false) }
+    var interval by remember { mutableStateOf((saved?.intervalMinutes ?: 1440L).toString()) }
+    var day by remember { mutableStateOf((saved?.dayOfWeekIso ?: 1).toString()) }
+    var localTime by remember { mutableStateOf(saved?.localTime ?: "03:00") }
+    var zone by remember { mutableStateOf(saved?.zoneId ?: ZoneId.systemDefault().id) }
+    var wifiOnly by remember { mutableStateOf(saved?.wifiOnly ?: true) }
+    var chargingOnly by remember { mutableStateOf(saved?.chargingOnly ?: false) }
+    var minimumBattery by remember { mutableStateOf((saved?.minimumBatteryPercent ?: 25).toString()) }
+    var pauseLowMemory by remember { mutableStateOf(saved?.pauseWhenLowMemory ?: true) }
+    var maxThermal by remember { mutableStateOf((saved?.maximumThermalSeverity ?: 2).toString()) }
+    var message by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val textColor = Color(0xFFEAF5FF)
+    val muted = Color(0xFF9EB0C2)
+
+    fun refresh() { saved = scheduler.currentSchedule(); runState = scheduler.currentState() }
+
+    Column(
+        Modifier.fillMaxSize().background(background).verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("CENTRE DE SAUVEGARDE", color = accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        Text("Planification locale des snapshots de data/. Aucun transfert réseau n'est effectué par cette fonction.",
+            color = muted, fontSize = 12.sp)
+        Card(colors = CardDefaults.cardColors(containerColor = panel), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Sauvegarde automatique", color = textColor, fontWeight = FontWeight.SemiBold)
+                        Text(if (enabled) "Activée après enregistrement" else "Désactivée", color = muted, fontSize = 11.sp)
+                    }
+                    Switch(checked = enabled, onCheckedChange = { enabled = it })
+                }
+                HorizontalDivider(color = accent.copy(alpha = .25f))
+                Text("Fréquence", color = accent, fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = { cadenceMenu = true }) { Text(cadence.name, color = textColor) }
+                DropdownMenu(expanded = cadenceMenu, onDismissRequest = { cadenceMenu = false }) {
+                    PortableDataBackupCadence.entries.forEach { option ->
+                        DropdownMenuItem(text = { Text(when(option) {
+                            PortableDataBackupCadence.INTERVAL -> "Intervalle"
+                            PortableDataBackupCadence.DAILY -> "Quotidienne"
+                            PortableDataBackupCadence.WEEKLY -> "Hebdomadaire"
+                        }) }, onClick = { cadence = option; cadenceMenu = false })
+                    }
+                }
+                if (cadence == PortableDataBackupCadence.INTERVAL) {
+                    OutlinedTextField(interval, { interval = it }, label = { Text("Intervalle (minutes)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true,
+                        modifier = Modifier.fillMaxWidth())
+                    Text("Minimum 15 minutes, maximum 525 600 minutes.", color = muted, fontSize = 10.sp)
+                } else {
+                    OutlinedTextField(localTime, { localTime = it }, label = { Text("Heure locale (HH:mm)") },
+                        singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(zone, { zone = it }, label = { Text("Fuseau IANA (ex. Africa/Kinshasa)") },
+                        singleLine = true, modifier = Modifier.fillMaxWidth())
+                    if (cadence == PortableDataBackupCadence.WEEKLY) {
+                        OutlinedTextField(day, { day = it }, label = { Text("Jour ISO (1=lundi … 7=dimanche)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true, modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = panel), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Conditions d'exécution", color = accent, fontWeight = FontWeight.SemiBold)
+                SettingSwitch("Wi-Fi uniquement", "Évite les réseaux mobiles. Le type réel est recontrôlé au démarrage.", wifiOnly) { wifiOnly = it }
+                SettingSwitch("Téléphone en charge", "Attend que l'état de charge soit confirmé.", chargingOnly) { chargingOnly = it }
+                OutlinedTextField(minimumBattery, { minimumBattery = it }, label = { Text("Batterie minimale (%)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true,
+                    modifier = Modifier.fillMaxWidth())
+                SettingSwitch("Pause en faible mémoire", "Suspend les captures lorsque la RAM disponible devient trop basse.", pauseLowMemory) { pauseLowMemory = it }
+                OutlinedTextField(maxThermal, { maxThermal = it }, label = { Text("Seuil thermique maximal (0 à 6)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true,
+                    modifier = Modifier.fillMaxWidth())
+            }
+        }
+        Card(colors = CardDefaults.cardColors(containerColor = panel), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Limites et sécurité", color = accent, fontWeight = FontWeight.SemiBold)
+                Text("Maximum : 4 096 fichiers et quota du moteur de snapshots. Les sauvegardes créent des objets immuables. Cette interface ne lance aucune suppression automatique.",
+                    color = muted, fontSize = 11.sp)
+                Text("Source attendue : ${context.filesDir.absolutePath}/data/", color = muted, fontSize = 10.sp)
+                Text("Le dossier data/ doit déjà exister. S'il est absent ou invalide, le worker refuse la capture au lieu de créer une sauvegarde vide.",
+                    color = muted, fontSize = 11.sp)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Button(enabled = !busy, onClick = {
+                busy = true; message = ""
+                scope.launch {
+                    val result = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val now = System.currentTimeMillis()
+                            val config = PortableDataBackupSchedule(
+                                enabled = enabled, cadence = cadence,
+                                createdAtEpochMillis = saved?.createdAtEpochMillis ?: now,
+                                intervalMinutes = interval.toLongOrNull() ?: -1L,
+                                dayOfWeekIso = day.toIntOrNull() ?: -1,
+                                localTime = localTime.trim(), zoneId = zone.trim(),
+                                wifiOnly = wifiOnly, chargingOnly = chargingOnly,
+                                minimumBatteryPercent = minimumBattery.toIntOrNull() ?: -1,
+                                pauseWhenLowMemory = pauseLowMemory,
+                                maximumThermalSeverity = maxThermal.toIntOrNull() ?: -1,
+                                maxEntries = saved?.maxEntries ?: 4096,
+                                maxSnapshotBytes = saved?.maxSnapshotBytes ?: PortableDataPathPolicy.MAX_BUNDLE_BYTES,
+                                retentionMaxSnapshots = saved?.retentionMaxSnapshots ?: 20,
+                                retentionMaxBytes = saved?.retentionMaxBytes ?: PortableDataPathPolicy.MAX_BUNDLE_BYTES,
+                                retentionKeepLatest = saved?.retentionKeepLatest ?: 5
+                            )
+                            val errors = PortableDataBackupSchedulePlanner.validate(config)
+                            if (errors.isNotEmpty()) error(errors.joinToString("\n"))
+                            if (!scheduler.configure(config)) error("Impossible d'enregistrer le planning.")
+                            config
+                        }
+                    }
+                    result.onSuccess {
+                        message = if (it.enabled) "Planning enregistré. WorkManager prendra en charge les exécutions." else "Planning désactivé."
+                        refresh()
+                    }.onFailure { message = "Configuration refusée : ${it.message}" }
+                    busy = false
+                }
+            }, modifier = Modifier.weight(1f)) { Text("Enregistrer") }
+            TextButton(enabled = !busy, onClick = {
+                busy = true
+                scope.launch {
+                    val ok = withContext(Dispatchers.IO) { scheduler.disable() }
+                    message = if (ok) "Sauvegardes automatiques désactivées." else "Impossible de désactiver le planning."
+                    enabled = false; refresh(); busy = false
+                }
+            }) { Text("Désactiver", color = accent) }
+        }
+        Button(enabled = !busy, onClick = {
+            busy = true
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) { scheduler.requestBackupNow() }
+                message = if (ok) "Demande de snapshot local envoyée. Les contraintes de sécurité restent actives." else "La demande de sauvegarde n'a pas pu être mise en file."
+                busy = false
+            }
+        }, modifier = Modifier.fillMaxWidth()) { Text("Lancer une sauvegarde maintenant") }
+        Card(colors = CardDefaults.cardColors(containerColor = panel), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("État du moteur", color = accent, fontWeight = FontWeight.SemiBold)
+                Text("Automatique : ${if (saved?.enabled == true) "ACTIVÉ" else "DÉSACTIVÉ"}", color = textColor)
+                Text("Dernière tentative : ${formatBackupTime(runState.lastAttemptEpochMillis)}", color = muted, fontSize = 11.sp)
+                Text("Dernière réussite : ${formatBackupTime(runState.lastSuccessEpochMillis)}", color = muted, fontSize = 11.sp)
+                Text("Échecs consécutifs : ${runState.consecutiveFailures}", color = muted, fontSize = 11.sp)
+                Text("Dernier résultat : ${runState.lastResultCode ?: "AUCUN"}", color = muted, fontSize = 11.sp)
+                Text("Snapshot : ${runState.lastSnapshotId ?: "AUCUN"}", color = muted, fontSize = 10.sp)
+                TextButton(onClick = { refresh(); message = "État actualisé." }) { Text("Actualiser", color = accent) }
+            }
+        }
+        if (message.isNotBlank()) Text(message, color = if (message.contains("refusée") || message.contains("impossible")) Color(0xFFFFB36B) else accent, fontSize = 12.sp)
+        Spacer(Modifier.height(20.dp))
+    }
+}
+
+@Composable
+private fun SettingSwitch(title: String, description: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(title, color = Color(0xFFEAF5FF), fontSize = 13.sp)
+            Text(description, color = Color(0xFF9EB0C2), fontSize = 10.sp)
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+private fun formatBackupTime(epochMillis: Long?): String = epochMillis?.let {
+    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it))
+} ?: "Jamais"
