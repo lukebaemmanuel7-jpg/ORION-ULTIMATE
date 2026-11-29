@@ -1,0 +1,103 @@
+package com.orion.assistant.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ModelCatalogTest {
+    private val gib = 1024L * 1024L * 1024L
+    private val mib = 1024L * 1024L
+
+    private fun profile(platform: String = "ANDROID", arch: String = "arm64-v8a") =
+        RuntimeCapabilityProfile(
+            platform = platform, deviceName = "catalog-test", osVersion = "test",
+            cpuArchitecture = arch, logicalProcessors = 8,
+            totalRamBytes = 8 * gib, availableRamBytes = 4 * gib, lowMemory = false,
+            totalStorageBytes = 64 * gib, freeStorageBytes = 30 * gib,
+            gpuRenderer = null, npuStatus = "unknown", batteryPercent = 80,
+            charging = true, thermalStatus = "NORMAL", thermalSeverity = 0,
+            powerSaveMode = false, networkTransport = "WIFI"
+        )
+
+    private fun entry(
+        id: String = "qwen-small",
+        tasks: Set<ModelTask> = setOf(ModelTask.GENERAL_CHAT),
+        installed: Boolean = true,
+        integrity: ModelIntegrity = ModelIntegrity.HEADER_VALIDATED,
+        platforms: Set<String> = setOf("ANDROID"),
+        architectures: Set<String> = setOf("arm64-v8a"),
+        backend: String = "llama.cpp",
+        size: Long = 300 * mib,
+        rank: Int = 3,
+        maxContext: Int = 2048
+    ) = ModelCatalogEntry(
+        id = id, displayName = "Test model", family = "Qwen",
+        parameterCountBillions = 0.5, quantization = "Q4_K_M",
+        fileName = "$id.gguf", fileBytes = size, maxContextTokens = maxContext,
+        recommendedMinRamBytes = 2 * gib, supportedPlatforms = platforms,
+        supportedArchitectures = architectures, runtimeBackend = backend,
+        tasks = tasks, qualityRank = rank, licenseId = "Apache-2.0",
+        sourceUri = "https://example.org/model", installed = installed,
+        integrity = integrity
+    )
+
+    @Test fun selectsInstalledValidatedModelForRequestedTask() {
+        val catalog = ModelCatalog(listOf(
+            entry(id = "chat", rank = 2),
+            entry(id = "reasoner", tasks = setOf(ModelTask.REASONING), rank = 9)
+        ))
+        val result = catalog.select(profile(), ModelCatalogRequest(ModelTask.GENERAL_CHAT, 1024, "llama.cpp"))
+        assertEquals("chat", result.entry?.id)
+        assertNotNull(result.assessment)
+    }
+
+    @Test fun neverSelectsUninstalledOrUnverifiedEntries() {
+        val catalog = ModelCatalog(listOf(
+            entry(id = "not-installed", installed = false),
+            entry(id = "unverified", integrity = ModelIntegrity.UNVERIFIED)
+        ))
+        val result = catalog.select(profile(), ModelCatalogRequest(ModelTask.GENERAL_CHAT, 1024, "llama.cpp"))
+        assertNull(result.entry)
+        assertTrue(result.reason.contains("Aucun modèle"))
+    }
+
+    @Test fun filtersPlatformArchitectureBackendAndTask() {
+        val catalog = ModelCatalog(listOf(
+            entry(id = "windows", platforms = setOf("WINDOWS")),
+            entry(id = "x86", architectures = setOf("x86_64")),
+            entry(id = "other-runtime", backend = "onnx"),
+            entry(id = "coding", tasks = setOf(ModelTask.CODING))
+        ))
+        val result = catalog.select(profile(), ModelCatalogRequest(ModelTask.GENERAL_CHAT, 1024, "llama.cpp"))
+        assertNull(result.entry)
+    }
+
+    @Test fun rejectsContextAboveModelLimit() {
+        val catalog = ModelCatalog(listOf(entry(maxContext = 1024)))
+        val result = catalog.select(profile(), ModelCatalogRequest(ModelTask.GENERAL_CHAT, 2048, "llama.cpp"))
+        assertNull(result.entry)
+    }
+
+    @Test fun rejectsDuplicateIds() {
+        var rejected = false
+        try { ModelCatalog(listOf(entry(), entry())) } catch (_: IllegalArgumentException) { rejected = true }
+        assertTrue(rejected)
+    }
+
+    @Test fun checksumVerifiedEntryRequiresSha256() {
+        var rejected = false
+        try { entry(integrity = ModelIntegrity.CHECKSUM_VERIFIED) } catch (_: IllegalArgumentException) { rejected = true }
+        assertTrue(rejected)
+    }
+
+    @Test fun brokerStillEnforcesActualAvailableMemory() {
+        val catalog = ModelCatalog(listOf(entry(size = 3 * gib)))
+        val constrained = profile().copy(availableRamBytes = 700 * mib)
+        val result = catalog.select(constrained, ModelCatalogRequest(ModelTask.GENERAL_CHAT, 512, "llama.cpp"))
+        assertNull(result.entry)
+        assertFalse(result.assessment?.allowed ?: true)
+    }
+}
