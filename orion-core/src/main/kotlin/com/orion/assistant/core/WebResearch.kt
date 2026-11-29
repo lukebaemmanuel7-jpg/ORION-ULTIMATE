@@ -226,7 +226,7 @@ object WebResearchRoutingPolicy {
         ConversationIntent.GREETING, ConversationIntent.IDENTITY, ConversationIntent.HELP,
         ConversationIntent.TIME, ConversationIntent.DATE, ConversationIntent.MEMORY_RECALL,
         ConversationIntent.MEMORY_WRITE, ConversationIntent.MEMORY_DELETE,
-        ConversationIntent.DOCUMENT_QUERY, ConversationIntent.TRANSLATION,
+        ConversationIntent.DOCUMENT_QUERY, ConversationIntent.TRANSLATION, ConversationIntent.SUMMARIZATION,
         ConversationIntent.CODING, ConversationIntent.ACTION_REQUEST, ConversationIntent.STATUS
     )
     private val freshnessTerms = setOf(
@@ -244,7 +244,8 @@ object WebResearchRoutingPolicy {
 
     fun shouldFallback(analysis: ConversationAnalysis, localAnswer: String): Boolean {
         if (analysis.intent == ConversationIntent.WEB_RESEARCH || analysis.intent in excluded ||
-            analysis.normalizedText.contains("de moi") || analysis.normalizedText.contains("about me") ||
+            analysis.normalizedText.contains("de moi") || analysis.normalizedText.contains("sur moi") ||
+            analysis.normalizedText.contains("about me") ||
             analysis.risk == ConversationRisk.SENSITIVE ||
             analysis.risk == ConversationRisk.EXTERNAL_SIDE_EFFECT ||
             analysis.risk == ConversationRisk.DESTRUCTIVE) return false
