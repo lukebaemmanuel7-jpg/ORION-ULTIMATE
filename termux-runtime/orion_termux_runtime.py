@@ -15,7 +15,7 @@ from typing import Callable, Mapping
 from orion_conversation import (
     Decision, OfflineConversationOrchestrator, build_prompt,
 )
-from orion_documents import DocumentProcessor, TranslationService
+from orion_documents import DocumentProcessor, TranslationService, detect_language, DocumentLanguage
 from orion_memory_service import OrionMemoryService
 from orion_skills import SkillCapability
 from orion_skills_runtime import OrionTermuxSkillsRuntime
@@ -132,7 +132,7 @@ class OrionTermuxRuntime:
         return {
             "runtime": "ready",
             "model_local": model_ok,
-            "voice_microphone_enabled": self.voice.microphone_enabled(),
+            "voice_microphone_enabled": self.voice.microphone_enabled,
             "memory_records": self.memory.count(),
             "data_root": str(self.data_root),
             "automation": "manual-run-due-only",
@@ -234,6 +234,12 @@ class OrionTermuxRuntime:
 
     def translate(self, text: str, source: str, target: str, *,
                   allow_external_provider: bool = False):
+        if source == "auto":
+            detected = detect_language(text)
+            source = detected.value if isinstance(detected, DocumentLanguage) else str(detected)
+            if source not in {"fr", "en"}:
+                return self.translation.translate("", source, target,
+                    allow_external_provider=allow_external_provider)
         return self.translation.translate(
             text, source, target, allow_external_provider=allow_external_provider
         )
