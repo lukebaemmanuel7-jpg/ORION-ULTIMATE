@@ -1,6 +1,5 @@
 package com.orion.assistant.core
 
-import java.security.spec.KeySpec
 import javax.crypto.SecretKey
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
