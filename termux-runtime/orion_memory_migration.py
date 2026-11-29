@@ -151,7 +151,7 @@ def preview_legacy_migration(
                 report.records.append(make_record(
                     "KNOWLEDGE", "technical", subject[:300], content[:10_000],
                     source=str(row.get("source") or "legacy://orion_knowledge.db")[:1_000],
-                    tags=("legacy", str(row.get("domaine") or "general")[:48]),
+                    tags=("legacy", (str(row.get("domaine") or "").strip() or "general")[:48]),
                     importance=65, now_epoch_ms=now
                 ))
                 report.sources["orion_knowledge.db"] = report.sources.get("orion_knowledge.db", 0) + 1
@@ -183,19 +183,38 @@ def apply_legacy_migration(
         return report
 
     existing = {record.id: record for record in repository.search(limit=10_000)}
+    # Complete conflict preflight before the first write: a known conflict must
+    # never leave a partially imported batch.
     for record in report.records:
         current = existing.get(record.id)
+        if current is not None and current != record:
+            report.conflicts.append(record.id)
+    if report.conflicts:
+        report.conflicts = sorted(set(report.conflicts))
+        report.blocked = True
+        return report
+
+    pending: dict[str, MemoryRecord] = {}
+    for record in report.records:
+        current = existing.get(record.id) or pending.get(record.id)
         if current == record:
             report.duplicates += 1
-            continue
-        if current is not None:
+        elif current is not None:
             report.conflicts.append(record.id)
-            report.blocked = True
-            continue
+        else:
+            pending[record.id] = record
+
+    if report.conflicts:
+        report.blocked = True
+        return report
+
+    # Each record is atomically committed by the repository. A storage failure
+    # can still interrupt the batch; already committed records remain safe and
+    # the next run is idempotent rather than deleting or rolling back sources.
+    for record in pending.values():
         if not repository.upsert(record):
-            report.errors.append(f"Échec d'import pour {record.id}.")
+            report.errors.append(f"Échec d'import pour {record.id}; les sources legacy restent intactes.")
             report.blocked = True
             break
         report.applied += 1
-        existing[record.id] = record
     return report
