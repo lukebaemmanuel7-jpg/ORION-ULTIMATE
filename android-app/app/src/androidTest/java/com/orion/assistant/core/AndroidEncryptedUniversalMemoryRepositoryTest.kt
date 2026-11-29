@@ -35,17 +35,18 @@ class AndroidEncryptedUniversalMemoryRepositoryTest {
     @Test fun keyRevocationIsBlockedWhileEncryptedMemoryStillReferencesVersion() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val keys = AndroidPortableDataKeyManager(context)
+        keys.rotateEncryptionKey() // New generation is guaranteed not to be referenced by older rows.
+        val referencedVersion = keys.keyInventory().activeEncryptionVersion
         val repository = AndroidEncryptedUniversalMemoryRepository(context)
         val stored = UniversalMemoryCoordinator(repository) { true }.remember(MemoryWriteRequest(
             domain = MemoryDomain.KNOWLEDGE, category = "key-audit",
             subject = "key-version-reference", content = "encrypted record",
             nowEpochMillis = System.currentTimeMillis()
         )) as MemoryWriteResult.Stored
-        val oldVersion = keys.keyInventory().activeEncryptionVersion
         keys.rotateEncryptionKey()
-        assertTrue(!keys.revokeEncryptionKey(oldVersion, repository, explicitlyApproveRevocation = true))
+        assertTrue(!keys.revokeEncryptionKey(referencedVersion, repository, explicitlyApproveRevocation = true))
         assertTrue(repository.delete(stored.record.id))
-        assertTrue(keys.revokeEncryptionKey(oldVersion, repository, explicitlyApproveRevocation = true))
+        assertTrue(keys.revokeEncryptionKey(referencedVersion, repository, explicitlyApproveRevocation = true))
         repository.close()
     }
 
