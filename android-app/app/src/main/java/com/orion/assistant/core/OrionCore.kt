@@ -54,9 +54,9 @@ class OrionCore private constructor(context: Context) {
 
     fun loadActiveModel(contextSize: Int = 640): Boolean = modelOperationLock.withLock {
         if (!LlamaCppBridge.available) return@withLock false
-        val model = models.activeFile() ?: return false
+        val model = models.activeFile() ?: return@withLock false
         // Ne pas réévaluer la RAM après le chargement : le modèle occupe déjà cette mémoire.
-        if (llama.isLoadedFrom(model, models.activeSha256())) return true
+        if (llama.isLoadedFrom(model, models.activeSha256())) return@withLock true
         val profile = capabilityProvider.collect()
         val requestedContext = contextSize.coerceIn(512, 768)
         val safeContext = when (AdaptiveResourcePolicy.recommendMode(profile)) {
@@ -95,15 +95,15 @@ class OrionCore private constructor(context: Context) {
      */
     private fun loadModelForTask(task: ModelTask): Boolean = modelOperationLock.withLock {
         val profile = capabilityProvider.collect()
-        // Ne lance pas un hachage de plusieurs Gio au milieu d'une conversation.
-        // L'écran Intelligence peuple ce cache sur Dispatchers.IO; sinon le slot actif reste disponible.
-        val entries = modelLibrary.cachedEntries() ?: return@withLock loadActiveModel(requestedContext)
-        val catalog = runCatching { ModelCatalog(entries) }.getOrNull()
         val requestedContext = when (AdaptiveResourcePolicy.recommendMode(profile)) {
             OrionPerformanceMode.ECO -> 512
             OrionPerformanceMode.BALANCED -> 640
             OrionPerformanceMode.PERFORMANCE, OrionPerformanceMode.MAXIMUM -> 768
         }
+        // Ne lance pas un hachage de plusieurs Gio au milieu d'une conversation.
+        // L'écran Intelligence peuple ce cache sur Dispatchers.IO; sinon le slot actif reste disponible.
+        val entries = modelLibrary.cachedEntries() ?: return@withLock loadActiveModel(requestedContext)
+        val catalog = runCatching { ModelCatalog(entries) }.getOrNull()
 
         val requested = catalog?.select(
             profile,
@@ -119,7 +119,7 @@ class OrionCore private constructor(context: Context) {
         if (selected == null) {
             // Préserve le modèle actif historique si la bibliothèque ne contient
             // aucun candidat admissible; la vérification du broker reste obligatoire.
-            return loadActiveModel(requestedContext)
+            return@withLock loadActiveModel(requestedContext)
         }
 
         val selectedFile = modelLibrary.findById(selected.id) ?: return@withLock false
