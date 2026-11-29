@@ -1,5 +1,6 @@
 import sys
 import tempfile
+import json
 import unittest
 from pathlib import Path
 
@@ -34,8 +35,11 @@ class SkillConfigurationTests(unittest.TestCase):
             destination.import_signed(bundle, "phrase secrète suffisamment longue")
             self.assertTrue(destination.is_granted("memory.search"))
             self.assertIsNone(destination.registry().get("web.search"))
-            tampered = bundle.replace("retrouve mes notes", "déclenche autre chose")
-            with self.assertRaises(Exception):
+            envelope = json.loads(bundle)
+            signature = envelope["signature"]
+            envelope["signature"] = ("A" if signature[0] != "A" else "B") + signature[1:]
+            tampered = json.dumps(envelope)
+            with self.assertRaises(ValueError):
                 destination.import_signed(tampered, "phrase secrète suffisamment longue")
 
     def test_signed_configuration_requires_strong_passphrase_and_known_skills(self):
