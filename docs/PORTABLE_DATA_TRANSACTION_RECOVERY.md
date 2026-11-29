@@ -395,3 +395,19 @@ Deux composants purs sont ajoutés pour préparer un historique de snapshots san
 La suppression future devra être un workflow distinct : confirmation explicite, sauvegarde vérifiée, verrou racine, contrôle de références (parent/enfants), journal transactionnel, puis suppression réversible ou mise en quarantaine. Les snapshots épinglés et la dernière baseline vérifiée devront rester protégés.
 
 Tests ajoutés : round-trip déterministe et validation stricte du manifeste ; conservation des versions épinglées, priorité aux versions récentes, budgets et limites invalides. **NOT RUN** : compilation Kotlin/JVM et JUnit/Gradle.
+
+
+## Versionnement immuable et planification de rétention
+
+`PortableDataVersionManager` introduit un format déterministe `ORION-DATA-VERSION` v1 pour décrire un snapshot logique de `data/` :
+
+- génération strictement positive, horodatage, parent optionnel, état épinglé et empreintes taille/SHA-256 de chaque fichier ;
+- chemins canoniques `data/<area>/...`, quotas par fichier et budget total, maximum 4096 entrées et 1 MiB ;
+- identifiant de version calculé comme SHA-256 du corps canonique, avec tri déterministe et parsing UTF-8/Base64URL strict ;
+- refus des identifiants incohérents, chemins invalides, tailles non canoniques, doublons/non-tri et données altérées ;
+- comparaison de deux snapshots : fichiers ajoutés, modifiés, supprimés et inchangés ;
+- planification de rétention : conserve les N versions les plus récentes, les versions épinglées et celles dans la période minimale de conservation.
+
+**Frontière fonctionnelle :** un identifiant SHA-256 est un identifiant de contenu, pas une signature. Le format de version doit être authentifié séparément avant de servir de référence fiable. Le composant est pur : il ne crée pas de copie de fichiers, ne prend pas de snapshot physique, ne supprime rien, ne déplace rien et n'exécute pas les propositions de rétention. Les éléments `eligibleForPruning` sont uniquement des suggestions qui exigent un futur moteur transactionnel et une autorisation explicite. Les snapshots ne garantissent pas à eux seuls une cohérence atomique si des fichiers changent pendant leur collecte ; le futur Snapshot Engine devra utiliser un verrou ou une stratégie de snapshot cohérente et revalider les empreintes.
+
+Tests ajoutés : round-trip et identité stable, refus de corruption/chemins/empreintes invalides, diff ajouté-modifié-supprimé-inchangé, rétention avec versions épinglées et récentes, historique désordonné/politique invalide, historique vide. **NOT RUN** : compilation Kotlin/JVM, JUnit/Gradle et tests sur appareils.
