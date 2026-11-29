@@ -55,7 +55,9 @@ class WebResearchTests(unittest.TestCase):
         self.assertEqual(2, len(first.results))
         self.assertGreaterEqual(first.results[0].relevance, first.results[-1].relevance)
         self.assertFalse(first.from_cache)
-        self.assertTrue(service.search("5G mobile network").from_cache)
+        cached = service.search("5G mobile network")
+        self.assertTrue(cached.from_cache)
+        self.assertIsNotNone(cached.evidence)
         now[0] += 400
         self.assertFalse(service.search("5G mobile network").from_cache)
 
