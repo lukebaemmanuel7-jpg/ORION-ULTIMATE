@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+import time
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Optional
@@ -183,10 +184,10 @@ def analyze(text: str, previous_user_text: str | None = None, previous_assistant
         "cherche sur internet", "recherche sur internet", "cherche sur le web", "recherche sur le web", "search the web"
     }:
         question = "Quel sujet dois-je rechercher sur le Web ?"
-    elif intent == Intent.TRANSLATION and not target_language:
-        question = "Vers quelle langue souhaites-tu traduire ce texte ?"
     elif intent == Intent.TRANSLATION and value in {"traduis", "traduire", "translate", "translation"}:
         question = "Quel texte souhaites-tu traduire ?"
+    elif intent == Intent.TRANSLATION and not target_language:
+        question = "Vers quelle langue souhaites-tu traduire ce texte ?"
     elif intent == Intent.MEMORY_WRITE and value in {"souviens toi que", "retiens que", "memorise que", "n oublie pas que", "remember that"}:
         question = "Quelle information souhaites-tu que je retienne ?"
     elif is_follow_up and not previous_user_text:
