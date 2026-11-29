@@ -94,7 +94,7 @@ object ConversationUnderstanding {
             hasAny(value, "compare", "comparaison", "difference entre", "compare") -> ConversationIntent.COMPARISON
             hasAny(value, "planifie", "organise", "prepare un plan", "make a plan", "plan my") -> ConversationIntent.PLANNING
             hasAny(value, "raisonne", "raisonnement", "preuve", "demontrer", "etape par etape", "reason step by step", "why") -> ConversationIntent.REASONING
-            hasAny(value, "explique", "definition", "qu est ce que", "que sais tu de", "quelle info possedes tu", "quelles informations possedes tu", "quelle information as tu sur", "what information do you have about", "comment fonctionne", "how does", "explain", "what is") -> ConversationIntent.EXPLANATION
+            hasAny(value, "explique", "definition", "qu est ce que", "que sais tu de", "quelle info possedes tu", "quelles informations possedes tu", "quelle information possedes tu", "quelle information as tu sur", "what information do you have about", "comment fonctionne", "how does", "explain", "what is") -> ConversationIntent.EXPLANATION
             hasAny(value, "etat du systeme", "diagnostic", "status", "system status") -> ConversationIntent.STATUS
             followUp -> ConversationIntent.FOLLOW_UP
             hasAny(value, "ouvre", "envoie", "publie", "supprime", "achete", "open ", "send ", "post ", "delete ", "buy ") -> ConversationIntent.ACTION_REQUEST
