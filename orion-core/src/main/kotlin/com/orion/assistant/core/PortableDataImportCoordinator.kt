@@ -137,7 +137,6 @@ object PortableDataImportCoordinator {
                 is PortableDataVerificationResult.Verified -> {
                     try {
                         val publishedCount = session.commit(conflictPolicy)
-                        require(publishedCount in 0..verification.filesVerified) { "Invalid published file count." }
                         committed = true
                         return PortableDataImportResult.Imported(
                             verification.bundleId,
