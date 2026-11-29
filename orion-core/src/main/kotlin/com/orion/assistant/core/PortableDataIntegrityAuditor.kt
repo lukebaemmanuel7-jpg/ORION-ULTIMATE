@@ -100,7 +100,7 @@ class PortableDataIntegrityAuditor(
                     return FileVisitResult.SKIP_SUBTREE
                 }
                 if (dir != data) {
-                    val parsed = PortableDataPathPolicy.parse(relative(dir) + "/placeholder")
+                    val parsed = parseDataPath(relative(dir) + "/placeholder")
                     if (parsed == null) findings += PortableDataIntegrityFinding(
                         PortableDataIntegrityCode.INVALID_RELATIVE_PATH,
                         relative(dir), "Directory is outside the canonical data areas."
@@ -123,7 +123,7 @@ class PortableDataIntegrityAuditor(
                     )
                     return FileVisitResult.CONTINUE
                 }
-                val parsed = PortableDataPathPolicy.parse(path)
+                val parsed = parseDataPath(path)
                 if (parsed == null) {
                     findings += PortableDataIntegrityFinding(
                         PortableDataIntegrityCode.INVALID_RELATIVE_PATH, path, "Path is not accepted by the data policy."
@@ -198,6 +198,13 @@ class PortableDataIntegrityAuditor(
         return PortableDataIntegrityReport(files, totalBytes, findings.sortedWith(
             compareBy<PortableDataIntegrityFinding> { it.path }.thenBy { it.code.name }
         ))
+    }
+
+
+    private fun parseDataPath(path: String): PortableDataPath? {
+        val prefix = "data/"
+        if (!path.startsWith(prefix)) return null
+        return PortableDataPathPolicy.parse(path.removePrefix(prefix))
     }
 
     private fun sha256(path: Path): String {
