@@ -282,7 +282,7 @@ class SkillConfigurationStore:
     def history(self, limit: int = 100) -> tuple[SkillAuditEvent, ...]:
         if not 1 <= limit <= 500:
             raise ValueError("History limit out of range")
-        with self._lock, self._connect_audit() as db:
+        with self._lock, self._audit_db() as db:
             rows = db.execute(
                 "SELECT id,timestamp_ms,skill_id,capability,risk,status,duration_ms,argument_names FROM events ORDER BY id DESC LIMIT ?",
                 (limit,),
