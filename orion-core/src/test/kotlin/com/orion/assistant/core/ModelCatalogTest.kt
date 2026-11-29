@@ -93,6 +93,34 @@ class ModelCatalogTest {
         assertTrue(rejected)
     }
 
+    @Test fun localImportedGgufKeepsUnknownMetadataAndOnlyGeneralChatCapability() {
+        val file = java.io.File.createTempFile("orion-local-model", ".gguf")
+        try {
+            file.writeBytes("GGUF-local-test".toByteArray(Charsets.UTF_8))
+            val checksum = FileSha256.of(file)
+            val imported = LocalModelCatalogFactory.importedGguf(file, checksum, "arm64-v8a")
+            assertNotNull(imported)
+            assertEquals("unknown", imported?.family)
+            assertEquals("unknown", imported?.quantization)
+            assertEquals("unknown", imported?.licenseId)
+            assertEquals(setOf(ModelTask.GENERAL_CHAT), imported?.tasks)
+            assertEquals(ModelIntegrity.CHECKSUM_VERIFIED, imported?.integrity)
+            assertEquals(checksum, imported?.sha256)
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun localImportedGgufCannotEnterCatalogWithoutVerifiedChecksum() {
+        val file = java.io.File.createTempFile("orion-local-model", ".gguf")
+        try {
+            file.writeBytes("GGUF-local-test".toByteArray(Charsets.UTF_8))
+            assertNull(LocalModelCatalogFactory.importedGguf(file, null, "arm64-v8a"))
+        } finally {
+            file.delete()
+        }
+    }
+
     @Test fun brokerStillEnforcesActualAvailableMemory() {
         val catalog = ModelCatalog(listOf(entry(size = 3 * gib)))
         val constrained = profile().copy(availableRamBytes = 700 * mib)
