@@ -371,3 +371,27 @@ Tests ajoutés : aller-retour signé avec clé épinglée, refus d'une autre cl�
 - Aucun audit n'est lancé automatiquement et aucune donnée métier n'est modifiée.
 
 Tests ajoutés : sauvegarde/lecture signée, génération strictement croissante, mauvaise clé, baseline corrompue non écrasée et chemin symbolique. **NOT RUN** : compilation Kotlin/JVM, JUnit/Gradle et validation Android/appareil.
+
+
+## Versionnement des données et planification de rétention
+
+Deux composants purs sont ajoutés pour préparer un historique de snapshots sans introduire de suppression automatique.
+
+### `PortableDataVersionManifestCodec`
+- Décrit un snapshot par identifiant 128-bit hex, génération, date de création, parent facultatif et liste des fichiers attendus (taille + SHA-256).
+- Sérialisation déterministe, tri lexical des chemins, UTF-8 strict, Base64URL sans padding et nombres décimaux canoniques.
+- Rejette les identifiants invalides, parents auto-référencés, chemins non canoniques, doublons/ordre invalide, empreintes incorrectes, tailles négatives, quotas par zone dépassés et volume agrégé supérieur à 4 GiB.
+- Taille maximale 1 MiB et 4096 entrées.
+- **Le codec n'authentifie pas le manifeste** : les octets doivent être signés ou transportés dans un bundle dont la signature a été vérifiée avant toute confiance.
+
+### `PortableDataVersionRetentionPlanner`
+- Planification pure selon le nombre maximal de snapshots, budget total et nombre de versions récentes à conserver.
+- Les snapshots épinglés (pinned) ne sont jamais proposés pour suppression.
+- Priorité déterministe aux versions épinglées et aux générations les plus récentes.
+- Signale les situations où les snapshots épinglés dépassent le nombre maximal ou le budget.
+- Produit uniquement des identifiants candidats à la rétention/prune ; `performedDeletion` est toujours `false`.
+- Aucune lecture disque, suppression, déplacement ou mutation n'est effectuée.
+
+La suppression future devra être un workflow distinct : confirmation explicite, sauvegarde vérifiée, verrou racine, contrôle de références (parent/enfants), journal transactionnel, puis suppression réversible ou mise en quarantaine. Les snapshots épinglés et la dernière baseline vérifiée devront rester protégés.
+
+Tests ajoutés : round-trip déterministe et validation stricte du manifeste ; conservation des versions épinglées, priorité aux versions récentes, budgets et limites invalides. **NOT RUN** : compilation Kotlin/JVM et JUnit/Gradle.
