@@ -1,0 +1,132 @@
+package com.orion.assistant.core
+
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
+import java.util.Locale
+
+/**
+ * Bibliothèque persistante de modèles distincte du slot actif historique.
+ * Les imports sont immuables et adressés par SHA-256 : importer un second modèle
+ * ne remplace jamais le premier ni le modèle actuellement chargé.
+ */
+class LocalModelLibrary(private val context: Context) {
+    companion object {
+        const val MAX_MODEL_BYTES = 2L * 1024L * 1024L * 1024L
+        const val MIN_FREE_BYTES = 512L * 1024L * 1024L
+        const val MAX_MODELS = 32
+    }
+
+    private val root = File(context.filesDir, "models/library").apply { mkdirs() }
+
+    data class ImportResult(
+        val file: File,
+        val sha256: String,
+        val bytes: Long,
+        val alreadyPresent: Boolean
+    )
+
+    private fun displayName(uri: Uri): String {
+        val fromProvider = context.contentResolver.query(
+            uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+        return (fromProvider ?: uri.lastPathSegment ?: "model.gguf")
+            .substringAfterLast('/').take(180)
+    }
+
+    @Synchronized
+    fun import(uri: Uri): ImportResult {
+        val name = displayName(uri)
+        require(name.endsWith(".gguf", ignoreCase = true)) { "Sélectionne un fichier GGUF." }
+        val current = scan()
+        require(current.entries.size < MAX_MODELS || current.entries.any { it.fileName == name }) {
+            "La bibliothèque atteint sa limite de $MAX_MODELS modèles."
+        }
+
+        val staging = File(root, ".import-${System.nanoTime()}.part")
+        try {
+            val announcedSize = context.contentResolver.query(
+                uri, arrayOf(OpenableColumns.SIZE), null, null, null
+            )?.use { cursor -> if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else null }
+            require(announcedSize == null || announcedSize in 8L..MAX_MODEL_BYTES) {
+                "Modèle trop volumineux : limite de 2 Gio."
+            }
+            require(root.usableSpace > (announcedSize ?: 0L) + MIN_FREE_BYTES) {
+                "Espace insuffisant : ORION préserve 512 Mio de réserve."
+            }
+
+            var copied = 0L
+            context.contentResolver.openInputStream(uri).use { input ->
+                requireNotNull(input) { "Impossible de lire le document sélectionné." }
+                FileOutputStream(staging, false).use { output ->
+                    val buffer = ByteArray(256 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        copied += count
+                        require(copied <= MAX_MODEL_BYTES) { "La limite de 2 Gio est dépassée." }
+                        require(root.usableSpace - count.toLong() >= MIN_FREE_BYTES) {
+                            "Import interrompu pour préserver 512 Mio libres."
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                    output.fd.sync()
+                }
+            }
+            require(copied >= 8L && (announcedSize == null || copied == announcedSize)) {
+                "Import incomplet ou taille incohérente."
+            }
+            val checksum = FileSha256.of(staging)
+            val validated = LocalModelCatalogFactory.importedGguf(staging.apply {
+                // Le nom temporaire n'est pas utilisé comme identifiant du modèle.
+            }, checksum, android.os.Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown")
+            require(validated != null) { "En-tête GGUF ou empreinte invalide." }
+
+            val destination = File(root, "$checksum.gguf")
+            if (destination.exists()) {
+                require(destination.length() == copied && FileSha256.of(destination) == checksum) {
+                    "Collision ou fichier de bibliothèque altéré."
+                }
+                staging.delete()
+                return ImportResult(destination, checksum, copied, true)
+            }
+            try {
+                java.nio.file.Files.move(
+                    staging.toPath(), destination.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE
+                )
+            } catch (_: Exception) {
+                val publishing = File(root, "$checksum.publish")
+                FileOutputStream(publishing, false).use { output ->
+                    staging.inputStream().use { it.copyTo(output, 256 * 1024) }
+                    output.fd.sync()
+                }
+                require(FileSha256.of(publishing) == checksum) { "Vérification après copie échouée." }
+                require(publishing.renameTo(destination)) { "Impossible de publier le modèle dans la bibliothèque." }
+                staging.delete()
+            }
+            return ImportResult(destination, checksum, copied, false)
+        } finally {
+            staging.delete()
+        }
+    }
+
+    fun scan(): LocalModelInventory.ScanResult {
+        val architecture = android.os.Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"
+        return LocalModelInventory.scan(root, architecture, maxModels = MAX_MODELS)
+    }
+
+    fun findById(modelId: String): File? {
+        if (!modelId.matches(Regex("local-[a-fA-F0-9]{16}"))) return null
+        val prefix = modelId.removePrefix("local-").lowercase(Locale.ROOT)
+        return root.listFiles()?.firstOrNull { file ->
+            file.isFile && file.name.matches(Regex("[a-fA-F0-9]{64}\\.gguf")) &&
+                file.name.substring(0, 16).equals(prefix, ignoreCase = true)
+        }?.canonicalFile?.takeIf { it.parentFile == root.canonicalFile }
+    }
+}
