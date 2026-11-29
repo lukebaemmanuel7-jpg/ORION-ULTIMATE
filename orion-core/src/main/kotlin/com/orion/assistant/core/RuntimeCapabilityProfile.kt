@@ -23,7 +23,7 @@ data class RuntimeCapabilityProfile(
     val thermalStatus: String,
     /** Valeur Android : -1 si inconnue, 0 à 6 selon la gravité. */
     val thermalSeverity: Int,
-    val powerSaveMode: Boolean,
+    val powerSaveMode: Boolean?,
     val networkTransport: String,
     val capturedAtEpochMs: Long = System.currentTimeMillis()
 ) {
