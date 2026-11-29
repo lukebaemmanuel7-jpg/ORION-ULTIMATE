@@ -12,6 +12,26 @@ import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
 class AndroidEncryptedUniversalMemoryRepositoryTest {
+    @Test fun deletingPersonalDomainKeepsKnowledgeRecords() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val repository = AndroidEncryptedUniversalMemoryRepository(context)
+        val coordinator = UniversalMemoryCoordinator(repository) { true }
+        val personal = coordinator.remember(MemoryWriteRequest(
+            domain = MemoryDomain.PERSONAL, category = "profile", subject = "delete-probe",
+            content = "personal-delete-probe", explicitlyRequested = true,
+            nowEpochMillis = System.currentTimeMillis()
+        )) as MemoryWriteResult.Stored
+        val knowledge = coordinator.remember(MemoryWriteRequest(
+            domain = MemoryDomain.KNOWLEDGE, category = "test", subject = "keep-probe",
+            content = "knowledge-keep-probe", nowEpochMillis = System.currentTimeMillis()
+        )) as MemoryWriteResult.Stored
+        assertEquals(1, repository.deleteDomain(MemoryDomain.PERSONAL))
+        assertEquals(null, repository.get(personal.record.id))
+        assertNotNull(repository.get(knowledge.record.id))
+        repository.delete(knowledge.record.id)
+        repository.close()
+    }
+
     @Test fun encryptedRecordsSurviveRepositoryRecreation() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val marker = "orion-secret-" + UUID.randomUUID().toString()
