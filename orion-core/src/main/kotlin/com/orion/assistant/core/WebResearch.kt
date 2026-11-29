@@ -53,7 +53,9 @@ object ResearchSourceUrlPolicy {
     )
 
     fun canonicalize(raw: String): String? {
+        if (raw.length > 4_096 || raw.any { it.code < 0x20 || it.code == 0x7f }) return null
         val uri = runCatching { URI(raw.trim()) }.getOrNull() ?: return null
+        if (uri.rawPath.orEmpty().length > 2_048 || uri.rawQuery.orEmpty().length > 1_024) return null
         if (!uri.scheme.equals("https", ignoreCase = true) || uri.rawUserInfo != null) return null
         val rawHost = uri.host ?: return null
         val host = runCatching { IDN.toASCII(rawHost.lowercase(Locale.ROOT)) }.getOrNull() ?: return null
@@ -101,10 +103,16 @@ object ResearchSourceUrlPolicy {
         if (address is Inet6Address) {
             val first = bytes[0]
             val second = bytes[1]
+            // Public IPv6 global-unicast space is 2000::/3 only.
+            if ((first and 0xe0) != 0x20) return false
             if ((first and 0xfe) == 0xfc) return false
             if (first == 0xfe && (second and 0xc0) == 0x80) return false
             if (first == 0xff) return false
-            if (first == 0x20 && second == 0x01 && bytes[2] == 0x0d && bytes[3] == 0xb8) return false
+            if (first == 0x20 && second == 0x01 &&
+                ((bytes[2] == 0x0d && bytes[3] == 0xb8) ||
+                    (bytes[2] == 0x00 && bytes[3] <= 0xff))) return false
+            if (first == 0x20 && second == 0x02) return false // 6to4 transition space
+            if (first == 0x3f && (second and 0xf0) == 0xf0) return false // documentation range
             if (bytes.all { it == 0 }) return false
             if (bytes.dropLast(1).all { it == 0 } && bytes.last() == 1) return false
         }
