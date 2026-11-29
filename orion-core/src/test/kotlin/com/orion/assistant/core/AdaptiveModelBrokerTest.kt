@@ -1,0 +1,60 @@
+package com.orion.assistant.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AdaptiveModelBrokerTest {
+    private fun profile(platform: String = "ANDROID", totalGb: Long = 8, availableGb: Long = 4) =
+        RuntimeCapabilityProfile(
+            platform = platform,
+            deviceName = "test",
+            osVersion = "test",
+            cpuArchitecture = "arm64-v8a",
+            logicalProcessors = 8,
+            totalRamBytes = totalGb * 1024L * 1024L * 1024L,
+            availableRamBytes = availableGb * 1024L * 1024L * 1024L,
+            lowMemory = false,
+            totalStorageBytes = 64L * 1024L * 1024L * 1024L,
+            freeStorageBytes = 30L * 1024L * 1024L * 1024L,
+            gpuRenderer = null,
+            npuStatus = "unknown",
+            batteryPercent = 80,
+            charging = true,
+            thermalStatus = "NORMAL",
+            thermalSeverity = 0,
+            powerSaveMode = false,
+            networkTransport = "WI-FI"
+        )
+
+    @Test fun selectsHighestQualityCompatibleCandidateThatFits() {
+        val low = ModelRuntimeCandidate("small", 200L * 1024L * 1024L, 512, qualityRank = 1)
+        val high = ModelRuntimeCandidate("better", 400L * 1024L * 1024L, 768, qualityRank = 5)
+        val result = AdaptiveModelBroker.choose(profile(), listOf(low, high))
+        assertEquals("better", result.selected?.id)
+        assertNotNull(result.assessment)
+    }
+
+    @Test fun rejectsCandidateForAnotherPlatform() {
+        val windowsOnly = ModelRuntimeCandidate(
+            "windows-model", 200L * 1024L * 1024L, 512,
+            supportedPlatforms = setOf("WINDOWS")
+        )
+        val result = AdaptiveModelBroker.choose(profile("ANDROID"), listOf(windowsOnly))
+        assertNull(result.selected)
+    }
+
+    @Test fun rejectsCandidateWhenMemoryBudgetIsInsufficient() {
+        val large = ModelRuntimeCandidate("large", 3L * 1024L * 1024L * 1024L, 4096)
+        val result = AdaptiveModelBroker.choose(profile(totalGb = 4, availableGb = 1), listOf(large))
+        assertNull(result.selected)
+    }
+
+    @Test fun emptyCatalogReturnsExplicitDecision() {
+        val result = AdaptiveModelBroker.choose(profile(), emptyList())
+        assertNull(result.selected)
+        assertTrue(result.reason.contains("Aucun modèle"))
+    }
+}
