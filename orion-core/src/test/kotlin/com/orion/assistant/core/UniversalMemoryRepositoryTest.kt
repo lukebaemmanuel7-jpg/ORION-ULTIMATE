@@ -12,6 +12,15 @@ class UniversalMemoryRepositoryTest {
         return UniversalMemoryCoordinator(repo) { enabled } to repo
     }
 
+    @Test fun domainDeletionDoesNotAffectOtherPartitions() {
+        val (memory, repository) = coordinator()
+        memory.remember(MemoryWriteRequest(MemoryDomain.PERSONAL, "profile", "Private", "Secret", explicitlyRequested = true, nowEpochMillis = 1))
+        memory.remember(MemoryWriteRequest(MemoryDomain.KNOWLEDGE, "web", "Public", "Fact", nowEpochMillis = 2))
+        assertEquals(1, memory.deleteDomain(MemoryDomain.PERSONAL))
+        assertEquals(0L, repository.count(MemoryDomain.PERSONAL))
+        assertEquals(1L, repository.count(MemoryDomain.KNOWLEDGE))
+    }
+
     @Test fun personalMemoryRequiresExplicitRequestAndEnabledSetting() {
         val (disabled, _) = coordinator(false)
         val request = MemoryWriteRequest(
