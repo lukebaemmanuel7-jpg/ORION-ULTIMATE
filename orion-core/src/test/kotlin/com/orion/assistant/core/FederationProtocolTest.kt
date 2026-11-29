@@ -101,11 +101,12 @@ class FederationProtocolTest {
         val peer = device("device-B-0001")
         val trust = Trust()
         assertTrue(trust.pin(peer))
-        val consent = OrionSyncConsent(setOf(OrionSyncDomain.MEMORY), 100)
+        val consent = OrionSyncConsent(setOf(OrionSyncDomain.MEMORY), 100, 200)
         val request = OrionSyncRequest(peer.deviceId, peer.signingKeyId, setOf(OrionSyncDomain.MEMORY))
-        assertTrue(OrionSyncPolicy.validate(request, "device-A-0001", consent, trust))
+        assertTrue(OrionSyncPolicy.validate(request, "device-A-0001", consent, trust, nowEpochSeconds = 150))
+        assertFalse(OrionSyncPolicy.validate(request, "device-A-0001", consent, trust, nowEpochSeconds = 201))
         assertFalse(OrionSyncPolicy.validate(request.copy(peerKeyId = "0".repeat(64)),
-            "device-A-0001", consent, trust))
+            "device-A-0001", consent, trust, nowEpochSeconds = 150))
         assertFalse(OrionSyncPolicy.validate(request.copy(domains = setOf(OrionSyncDomain.DOCUMENTS)),
             "device-A-0001", consent, trust))
     }
