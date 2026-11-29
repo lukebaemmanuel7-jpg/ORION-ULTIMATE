@@ -205,9 +205,16 @@ class TermuxAutomationStore:
 
     @staticmethod
     def _from_row(row) -> AutomationRule:
-        return AutomationRule(
-            rule_id=row[0], skill_id=row[1], interval_minutes=int(row[2]),
+        rule = AutomationRule(
+            rule_id=str(row[0]), skill_id=str(row[1]), interval_minutes=int(row[2]),
             enabled=bool(row[3]), created_at_ms=int(row[4]),
             last_run_ms=None if row[5] is None else int(row[5]),
             last_result=str(row[6] or "")[:500],
         )
+        if (not re.fullmatch(r"[a-f0-9]{32}", rule.rule_id)
+                or rule.skill_id not in TermuxAutomationStore.ALLOWED_SKILLS
+                or not TermuxAutomationStore.MIN_INTERVAL <= rule.interval_minutes <= TermuxAutomationStore.MAX_INTERVAL
+                or rule.created_at_ms <= 0
+                or (rule.last_run_ms is not None and rule.last_run_ms < rule.created_at_ms)):
+            raise ValueError("Invalid persisted automation rule")
+        return rule
