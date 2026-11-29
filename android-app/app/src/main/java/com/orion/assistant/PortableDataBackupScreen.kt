@@ -55,7 +55,7 @@ fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, back
 
     LaunchedEffect(scheduler) {
         while (true) {
-            delay(3000L)
+            delay(10_000L)
             val current = withContext(Dispatchers.IO) {
                 val root = context.filesDir.toPath()
                 val dataExists = java.nio.file.Files.isDirectory(root.resolve("data"),
@@ -65,8 +65,7 @@ fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, back
                     runCatching {
                         val store = PortableDataSnapshotStore(root)
                         store.listSnapshots()?.takeLast(5)?.asReversed()?.map { manifest ->
-                            val verified = store.verifySnapshot(manifest.snapshotId)
-                            "${manifest.snapshotId.take(8)} • ${manifest.files.size} fichier(s) • ${formatBackupTime(manifest.createdAtEpochMillis)} • ${if (verified) "VÉRIFIÉ" else "À CONTRÔLER"}"
+                            "${manifest.snapshotId.take(8)} • ${manifest.files.size} fichier(s) • ${formatBackupTime(manifest.createdAtEpochMillis)} • ${"MANIFESTE"}"
                         }.orEmpty()
                     }.getOrDefault(emptyList())
                 } else emptyList()
