@@ -36,6 +36,7 @@ class GgufModelStore(
         return DocumentInfo(uri.lastPathSegment?.substringAfterLast('/') ?: "orion-model.gguf", null)
     }
 
+    @Synchronized
     fun import(uri: Uri): File {
         val info = documentInfo(uri)
         val name = info.name.take(180)
@@ -131,6 +132,80 @@ class GgufModelStore(
         } catch (error: Exception) {
             temp.delete()
             prefs.edit().remove("pending_sha256").apply()
+            throw error
+        }
+    }
+
+    /**
+     * Active une copie immuable de la bibliothèque dans le slot historique llama.cpp.
+     * Le fichier source de la bibliothèque n'est jamais déplacé ni supprimé.
+     */
+    @Synchronized
+    fun activateLibraryModel(libraryFile: File): File {
+        val libraryRoot = File(dir, "library").canonicalFile
+        val source = libraryFile.canonicalFile
+        require(source.parentFile == libraryRoot && source.isFile &&
+            source.name.matches(Regex("[a-fA-F0-9]{64}\\.gguf"))) {
+            "Le modèle doit provenir de la bibliothèque privée ORION."
+        }
+        require(source.length() in 8L..MAX_MODEL_BYTES) { "Taille de modèle invalide." }
+        val checksum = FileSha256.of(source)
+        require(source.name.equals("$checksum.gguf", ignoreCase = true)) {
+            "Le nom adressé par contenu ne correspond plus à l'empreinte du modèle."
+        }
+        require(dir.usableSpace > source.length() + MIN_FREE_BYTES) {
+            "Espace insuffisant pour activer ce modèle en conservant la réserve de 512 Mo."
+        }
+
+        val temp = File(dir, "active-model.activate.tmp")
+        val target = File(dir, "active-model.gguf")
+        try {
+            FileOutputStream(temp, false).use { output ->
+                FileInputStream(source).use { input -> input.copyTo(output, 1024 * 1024) }
+                output.fd.sync()
+            }
+            require(temp.length() == source.length() && FileSha256.of(temp) == checksum) {
+                "La copie du modèle n'a pas passé la vérification SHA-256."
+            }
+            FileInputStream(temp).use { input ->
+                val header = ByteArray(8)
+                require(input.read(header) == 8 && String(header, 0, 4, Charsets.US_ASCII) == "GGUF")
+                val version = (header[4].toInt() and 0xff) or
+                    ((header[5].toInt() and 0xff) shl 8) or
+                    ((header[6].toInt() and 0xff) shl 16) or
+                    ((header[7].toInt() and 0xff) shl 24)
+                require(version in 2..3) { "Version GGUF non prise en charge." }
+            }
+            if (target.exists()) beforeActiveModelReplacement()
+            try {
+                Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: Exception) {
+                val replacement = File(dir, "active-model.activate.new")
+                val backup = File(dir, "active-model.activate.bak")
+                replacement.delete()
+                backup.delete()
+                FileOutputStream(replacement, false).use { output ->
+                    FileInputStream(temp).use { it.copyTo(output, 1024 * 1024) }
+                    output.fd.sync()
+                }
+                if (target.exists() && !target.renameTo(backup)) {
+                    throw IllegalStateException("Impossible de protéger le modèle actif actuel.")
+                }
+                if (!replacement.renameTo(target)) {
+                    if (backup.exists()) backup.renameTo(target)
+                    throw IllegalStateException("Impossible d'activer le modèle sélectionné.")
+                }
+                backup.delete()
+                temp.delete()
+            }
+            check(prefs.edit()
+                .putString("active_path", target.absolutePath)
+                .putString("active_sha256", checksum)
+                .remove("pending_sha256")
+                .commit()) { "Le modèle a été copié, mais sa référence active n'a pas été enregistrée." }
+            return target
+        } catch (error: Exception) {
+            temp.delete()
             throw error
         }
     }
