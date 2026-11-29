@@ -319,6 +319,21 @@ class PortableDataSnapshotStore(rootDirectory: Path) {
     }
 
     private fun captureObject(source: SourceFile): CaptureResult {
+        // Hash first without creating a temporary copy. Most recurring snapshots
+        // contain unchanged blobs; this avoids rewriting them into disposable temp files.
+        val sourceHash = hashStableSource(source)
+            ?: return CaptureResult(CaptureStatus.CHANGED, "")
+        val destination = objectsRoot.resolve(sourceHash + ".blob")
+        if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
+            if (!isSafeRegularFile(destination, objectsRoot) ||
+                !verifyFile(destination, source.size, sourceHash)) {
+                return CaptureResult(CaptureStatus.CORRUPT, sourceHash)
+            }
+            return CaptureResult(CaptureStatus.REUSED, sourceHash)
+        }
+
+        // New/changed content is copied only after its digest is known. Re-hash
+        // during the copy and compare with the first pass to detect source races.
         val temporary = runCatching {
             Files.createTempFile(objectsRoot, ".object-", ".part")
         }.getOrNull() ?: return CaptureResult(CaptureStatus.FAILED, "")
@@ -332,7 +347,7 @@ class PortableDataSnapshotStore(rootDirectory: Path) {
                         val count = input.read(buffer)
                         if (count < 0) break
                         if (count == 0) continue
-                        if (copied > source.size - count) return CaptureResult(CaptureStatus.CHANGED, "")
+                        if (copied > source.size - count) return CaptureResult(CaptureStatus.CHANGED, sourceHash)
                         digest.update(buffer, 0, count)
                         val bytes = ByteBuffer.wrap(buffer, 0, count)
                         while (bytes.hasRemaining()) output.write(bytes)
@@ -341,37 +356,56 @@ class PortableDataSnapshotStore(rootDirectory: Path) {
                     output.force(true)
                 }
             }
-            val hash = digest.digest().joinToString("") { "%02x".format(it) }
-            val after = runCatching { Files.readAttributes(source.path, BasicFileAttributes::class.java,
-                LinkOption.NOFOLLOW_LINKS) }.getOrNull()
-                ?: return CaptureResult(CaptureStatus.CHANGED, hash)
-            if (copied != source.size || after.size() != source.size ||
-                after.lastModifiedTime() != source.before.lastModifiedTime() ||
-                (source.before.fileKey() != null && after.fileKey() != source.before.fileKey())) {
-                return CaptureResult(CaptureStatus.CHANGED, hash)
+            val copiedHash = digest.digest().joinToString("") { "%02x".format(it) }
+            if (copied != source.size || copiedHash != sourceHash ||
+                !sourceAttributesStillMatch(source)) {
+                return CaptureResult(CaptureStatus.CHANGED, sourceHash)
             }
-            val destination = objectsRoot.resolve("$hash.blob")
-            if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
-                if (!isSafeRegularFile(destination, objectsRoot) ||
-                    !verifyFile(destination, source.size, hash)) return CaptureResult(CaptureStatus.CORRUPT, hash)
-                CaptureResult(CaptureStatus.REUSED, hash)
-            } else {
-                try {
-                    Files.move(temporary, destination, StandardCopyOption.ATOMIC_MOVE)
-                    CaptureResult(CaptureStatus.CREATED, hash)
-                } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
-                    CaptureResult(CaptureStatus.FAILED, hash)
-                } catch (_: java.nio.file.FileAlreadyExistsException) {
-                    if (isSafeRegularFile(destination, objectsRoot) &&
-                        verifyFile(destination, source.size, hash)) CaptureResult(CaptureStatus.REUSED, hash)
-                    else CaptureResult(CaptureStatus.CORRUPT, hash)
-                }
+            try {
+                Files.move(temporary, destination, StandardCopyOption.ATOMIC_MOVE)
+                CaptureResult(CaptureStatus.CREATED, sourceHash)
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                CaptureResult(CaptureStatus.FAILED, sourceHash)
+            } catch (_: java.nio.file.FileAlreadyExistsException) {
+                if (isSafeRegularFile(destination, objectsRoot) &&
+                    verifyFile(destination, source.size, sourceHash)) {
+                    CaptureResult(CaptureStatus.REUSED, sourceHash)
+                } else CaptureResult(CaptureStatus.CORRUPT, sourceHash)
             }
         } catch (_: Exception) {
-            CaptureResult(CaptureStatus.FAILED, "")
+            CaptureResult(CaptureStatus.FAILED, sourceHash)
         } finally {
             runCatching { Files.deleteIfExists(temporary) }
         }
+    }
+
+    /** Returns a digest only if the source remained the same regular file while hashing. */
+    private fun hashStableSource(source: SourceFile): String? = runCatching {
+        val digest = MessageDigest.getInstance("SHA-256")
+        var readBytes = 0L
+        Files.newInputStream(source.path).use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                if (count == 0) continue
+                if (readBytes > source.size - count) return null
+                digest.update(buffer, 0, count)
+                readBytes += count
+            }
+        }
+        if (readBytes != source.size || !sourceAttributesStillMatch(source)) return null
+        digest.digest().joinToString("") { "%02x".format(it) }
+    }.getOrNull()
+
+    private fun sourceAttributesStillMatch(source: SourceFile): Boolean {
+        val after = runCatching {
+            Files.readAttributes(source.path, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+        }.getOrNull() ?: return false
+        return after.isRegularFile && !Files.isSymbolicLink(source.path) &&
+            after.size() == source.size &&
+            after.lastModifiedTime() == source.before.lastModifiedTime() &&
+            (source.before.fileKey() == null || after.fileKey() == source.before.fileKey())
     }
 
     private fun publishManifest(id: String, bytes: ByteArray): PublishStatus {
