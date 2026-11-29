@@ -222,5 +222,27 @@ class SkillExecutionTests(unittest.TestCase):
             self.assertEqual("rejected", runtime.continue_arguments("private query").status)
 
 
+    def test_ambiguous_confirmation_keeps_pending_request_until_resolved(self):
+        from orion_skills_runtime import OrionTermuxSkillsRuntime
+        calls = []
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxSkillsRuntime(
+                root,
+                {SkillCapability.OPEN_APP: lambda args: calls.append(args["package_name"]) or "opened"},
+                lambda _: True,
+            )
+            runtime.grant_skill("app.open")
+            pending = runtime.request("app.open", {"package_name": "com.example.reader"}, request_id="open-app-0001")
+            self.assertEqual("confirmation_required", pending.status)
+            self.assertTrue(runtime.gate.has_pending_confirmation)
+            ambiguous = runtime.confirm("peut-être")
+            self.assertEqual("rejected", ambiguous.status)
+            self.assertTrue(runtime.gate.has_pending_confirmation)
+            self.assertEqual([], calls)
+            completed = runtime.confirm("je confirme")
+            self.assertEqual("completed", completed.status)
+            self.assertEqual(["com.example.reader"], calls)
+
+
 if __name__ == "__main__":
     unittest.main()
