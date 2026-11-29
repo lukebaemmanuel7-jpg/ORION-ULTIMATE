@@ -1,6 +1,7 @@
 import unittest
+import tempfile
 
-from orion_platform.capabilities import CapabilityProfile
+from orion_platform.capabilities import CapabilityProfile, collect_profile
 from orion_platform.policy import (
     ExecutionMode, NodeCandidate, assess_model_load, choose_execution_target, recommend_mode,
 )
@@ -17,6 +18,15 @@ def profile(total_gib=4, available_mib=1600, low=False, thermal=None, battery=80
 
 
 class AdaptivePolicyTests(unittest.TestCase):
+
+    def test_local_profile_collection_returns_sanitized_profile(self):
+        with tempfile.TemporaryDirectory() as directory:
+            result = collect_profile(directory)
+        public = result.to_public_dict()
+        self.assertTrue(result.os_name)
+        self.assertGreaterEqual(result.logical_cpus, 1)
+        self.assertIn("free_storage_bytes", public)
+        self.assertNotIn("home_directory", public)
     def test_low_memory_selects_eco(self):
         self.assertEqual(recommend_mode(profile(low=True)), ExecutionMode.ECO)
 
