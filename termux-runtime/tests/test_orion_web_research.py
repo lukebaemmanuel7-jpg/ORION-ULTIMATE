@@ -24,7 +24,8 @@ class WebResearchTests(unittest.TestCase):
         self.assertIsNotNone(canonicalize_url("https://example.org/page?utm_source=x"))
         for url in ("http://example.org", "file:///etc/passwd",
                     "https://user:pass@example.org", "https://127.0.0.1/admin",
-                    "https://localhost/admin", "https://example.org:8443/"):
+                    "https://localhost/admin", "https://example.org:8443/",
+                    "https://2130706433/admin", "https://0177.0.0.1/admin"):
             self.assertIsNone(canonicalize_url(url))
         self.assertIsNone(canonicalize_url("https://example.org/", ["8.8.8.8", "127.0.0.1"]))
 
