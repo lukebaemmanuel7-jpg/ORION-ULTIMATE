@@ -32,12 +32,13 @@ Dernière mise à jour : 2026-11-29.
 - Package standard-library dans `desktop-runtime/orion_platform/`.
 - Profilage en lecture seule avec compteurs spécifiques à Windows/Linux lorsque disponibles, GPU identifiable via sysfs Linux, batterie/température lorsque l'OS les expose.
 - Politique de ressources et planificateur local/distant. Un nœud doit être joignable et appairé; le plan distant requiert une approbation explicite.
-- Aucun transfert réseau, appairage, service de fond ou accès aux documents personnels n'est réalisé par ce package.
+- Catalogue Python aligné sur le contrat Kotlin : spécialités, compatibilité, provenance/licence, intégrité, contexte et budget mémoire.
+- Aucun transfert réseau, appairage, service de fond ou accès aux documents personnels n'est réalisé par ces packages.
 
 ## Tests ajoutés, exécution non confirmée
-- JUnit partagé : 14 tests précédents, plus 7 tests pour le catalogue de modèles.
+- JUnit partagé : 14 tests précédents, plus 7 tests pour le catalogue Kotlin.
 - JUnit desktop JVM : 1 test de profilage.
-- Python unittest : 11 tests pour collecte, modes, budget mémoire et règles de planification.
+- Python unittest : 11 tests précédents, plus 7 tests pour le catalogue Python.
 - **Statut d'exécution : NOT RUN dans cette session.** Aucun résultat de compilation Android/NDK, de test Gradle/JUnit ou de test Python n'est revendiqué.
 
 ## Non implémenté / portes restantes
@@ -62,7 +63,7 @@ Dernière mise à jour : 2026-11-29.
 
 ## Statut honnête
 - Noyau adaptatif Kotlin/JVM : **IMPLEMENTED — NOT BUILT**
-- Catalogue de modèles v1 (contrat et sélection) : **IMPLEMENTED — TESTS ADDED / NOT RUN**
+- Catalogue de modèles Kotlin/Python v1 : **IMPLEMENTED — TESTS ADDED / NOT RUN**
 - Profil Android + garde-fou GGUF : **IMPLEMENTED — NOT BUILT**
 - Profil desktop JVM Windows/Linux : **IMPLEMENTED — NOT BUILT**
 - Package Python Windows/Linux/Termux : **IMPLEMENTED — NOT EXECUTED**
