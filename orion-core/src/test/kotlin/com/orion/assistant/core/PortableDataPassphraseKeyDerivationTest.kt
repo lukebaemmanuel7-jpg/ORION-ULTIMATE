@@ -1,7 +1,7 @@
 package com.orion.assistant.core
 
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertThrows
+import kotlin.test.assertFailsWith
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.security.MessageDigest
@@ -32,7 +32,7 @@ class PortableDataPassphraseKeyDerivationTest {
     }
 
     @Test fun rejectsWeakPassphraseSaltAndIterationCount() {
-        assertThrows(IllegalArgumentException::class.java) {
+        assertFailsWith<IllegalArgumentException> {
             PortableDataPassphraseKeyDerivation.deriveAes256("short".toCharArray(), ByteArray(16), 210_000)
         }
         assertThrows(IllegalArgumentException::class.java) {
