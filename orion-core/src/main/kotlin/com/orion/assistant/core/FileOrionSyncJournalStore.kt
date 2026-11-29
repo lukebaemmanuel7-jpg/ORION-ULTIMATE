@@ -34,9 +34,19 @@ class FileOrionSyncJournalStore(
     init {
         require(fileName.matches(Regex("[A-Za-z0-9._-]{1,80}")) && !fileName.startsWith("."))
         require(maxEntries in 1..OrionSyncJournal.MAX_CAPACITY)
-        Files.createDirectories(directory)
-        root = directory.toRealPath()
-        require(!Files.isSymbolicLink(root))
+        val requestedRoot = directory.toAbsolutePath().normalize()
+        // Check the caller-selected path before canonicalization: toRealPath()
+        // follows a symlink and would otherwise hide that the root was redirected.
+        require(!Files.exists(requestedRoot, LinkOption.NOFOLLOW_LINKS) ||
+            (!Files.isSymbolicLink(requestedRoot) &&
+                Files.isDirectory(requestedRoot, LinkOption.NOFOLLOW_LINKS)))
+        Files.createDirectories(requestedRoot)
+        var cursor: Path? = requestedRoot
+        while (cursor != null) {
+            require(!Files.isSymbolicLink(cursor)) { "Sync journal path contains a symbolic link." }
+            cursor = cursor.parent
+        }
+        root = requestedRoot.toRealPath()
         file = root.resolve(fileName)
         require(file.parent == root)
     }
