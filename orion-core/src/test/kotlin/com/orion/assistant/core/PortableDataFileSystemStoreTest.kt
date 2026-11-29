@@ -335,7 +335,7 @@ class PortableDataFileSystemStoreTest {
         assertFailsWith<IllegalArgumentException> { PortableDataFileSystemStore(root) }
 
         assertEquals(unexpected.toList(), read(root, "data/memory/profile.txt").toList())
-        assertEquals(original.toList(), read(root, ".orion-staging/".concat("8".repeat(32), "-unexpected-replace/backup/memory/profile.txt")).toList())
+        assertEquals(original.toList(), read(root, ".orion-staging/${"8".repeat(32)}-unexpected-replace/backup/memory/profile.txt").toList())
     }
 
 }
