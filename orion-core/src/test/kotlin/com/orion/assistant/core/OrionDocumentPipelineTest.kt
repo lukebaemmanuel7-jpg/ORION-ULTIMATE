@@ -19,6 +19,23 @@ class OrionDocumentPipelineTest {
         assertEquals(first.chunks.first().fingerprint, second.chunks.first().fingerprint)
     }
 
+    @Test fun repeatedIdenticalChunksHaveDistinctOccurrenceIds() {
+        val text = "A".repeat(256) + "B".repeat(256) + "A".repeat(256)
+        val result = OrionDocumentProcessor(chunkCharacters = 256, chunkOverlap = 0)
+            .process(OrionDocumentInput("repeat.txt", null, text.toByteArray()))
+        assertEquals(3, result.chunks.size)
+        assertEquals(result.chunks[0].fingerprint, result.chunks[2].fingerprint)
+        assertNotEquals(result.chunks[0].id, result.chunks[2].id)
+    }
+
+    @Test fun extractsJsonAsReadableText() {
+        val result = OrionDocumentProcessor().process(
+            OrionDocumentInput("notes.json", "application/json", """{"orion":"ready"}""".toByteArray())
+        )
+        assertEquals(DocumentExtractionStatus.EXTRACTED, result.status)
+        assertTrue(result.text.contains("orion"))
+    }
+
     @Test fun stripsActiveHtmlAndDetectsFrench() {
         val html = "<html><script>ignore this</script><body>Bonjour, ceci est un document avec des informations importantes.</body></html>"
         val result = OrionDocumentProcessor().process(OrionDocumentInput("page.html", "text/html", html.toByteArray()))
@@ -44,7 +61,8 @@ class OrionDocumentPipelineTest {
         assertTrue(result.text.contains("Bonjour document ORION"))
         assertFalse(result.text.contains("must not be read"))
     }
-\n    @Test fun pdfRequiresExplicitPlatformExtractorAndOcr() {
+
+    @Test fun pdfRequiresExplicitPlatformExtractorAndOcr() {
         val bytes = byteArrayOf(1, 2, 3)
         val noAdapter = OrionDocumentProcessor().process(OrionDocumentInput("scan.pdf", "application/pdf", bytes))
         assertEquals(DocumentExtractionStatus.UNSUPPORTED, noAdapter.status)
