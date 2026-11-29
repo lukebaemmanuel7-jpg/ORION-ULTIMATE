@@ -8,6 +8,7 @@ import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
+import java.security.MessageDigest
 import java.util.UUID
 
 /**
@@ -139,10 +140,19 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
                     !Files.exists(destination, LinkOption.NOFOLLOW_LINKS)
             }
             val transactionEntries = publish.map { (key, destination) ->
-                PortableDataTransactionEntry(
-                    key,
-                    Files.exists(destination, LinkOption.NOFOLLOW_LINKS)
-                )
+                if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
+                    require(Files.isRegularFile(destination, LinkOption.NOFOLLOW_LINKS)) {
+                        "Only regular files can be replaced."
+                    }
+                    PortableDataTransactionEntry(
+                        key,
+                        true,
+                        Files.size(destination),
+                        sha256File(destination)
+                    )
+                } else {
+                    PortableDataTransactionEntry(key, false)
+                }
             }
             val journalBytes = PortableDataTransactionJournalCodec.encode(transactionEntries)
                 ?: throw IllegalStateException("Transaction journal exceeds limits or contains invalid paths.")
@@ -314,8 +324,9 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
             val stagedExists = Files.exists(staged, LinkOption.NOFOLLOW_LINKS)
             val destinationExists = Files.exists(destination, LinkOption.NOFOLLOW_LINKS)
             if (backupExists) {
-                require(entry.hadOriginal && Files.isRegularFile(backup, LinkOption.NOFOLLOW_LINKS)) {
-                    "Unexpected transaction backup."
+                require(entry.hadOriginal && Files.isRegularFile(backup, LinkOption.NOFOLLOW_LINKS) &&
+                    matchesOriginal(backup, entry)) {
+                    "Transaction backup is missing, unsafe or does not match the original file."
                 }
                 if (destinationExists) {
                     require(Files.isRegularFile(destination, LinkOption.NOFOLLOW_LINKS)) {
@@ -328,8 +339,9 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
                 forceDirectory(destination.parent)
             } else if (entry.hadOriginal) {
                 // The old file was never moved to backup; it must still be live.
-                require(destinationExists && Files.isRegularFile(destination, LinkOption.NOFOLLOW_LINKS)) {
-                    "Original file and its backup are both missing; refusing destructive recovery."
+                require(destinationExists && Files.isRegularFile(destination, LinkOption.NOFOLLOW_LINKS) &&
+                    matchesOriginal(destination, entry)) {
+                    "Original file and its backup are both missing or altered; refusing destructive recovery."
                 }
             } else if (!stagedExists && destinationExists) {
                 // New payload was moved into place before interruption.
@@ -344,6 +356,27 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
                 }
             }
         }
+    }
+
+    private fun matchesOriginal(path: Path, entry: PortableDataTransactionEntry): Boolean {
+        val expectedSize = entry.originalSize ?: return false
+        val expectedHash = entry.originalSha256 ?: return false
+        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) ||
+            Files.size(path) != expectedSize) return false
+        return sha256File(path) == expectedHash
+    }
+
+    private fun sha256File(path: Path): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        Files.newInputStream(path).use { input ->
+            val buffer = ByteArray(32 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                if (read > 0) digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun writePreparedJournal(session: Path, bytes: ByteArray) {
