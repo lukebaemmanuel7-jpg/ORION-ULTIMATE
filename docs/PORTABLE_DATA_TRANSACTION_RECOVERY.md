@@ -240,3 +240,35 @@ Ils sont **AJOUTÉS / NOT RUN**.
   encore revendiqué.
 - Compilation Kotlin/JVM, JUnit/Gradle, Android/NDK et validation Infinix :
   **NOT RUN / NOT TESTED**.
+
+
+## Exécuteur de restauration conditionnelle — extension du 29/11/2026
+
+Ajout de `PortableDataRecoveryTransactionExecutor` comme dernière barrière entre
+un lot staged et un futur adaptateur de publication transactionnelle.
+
+- Réconcilie les décisions du plan avec le lot préparé : cibles uniques, même
+  nombre de fichiers, source sélectionnée identique, taille/SHA attendus exacts.
+- Revalide sur disque chaque fichier staged immédiatement avant publication :
+  fichier régulier sans lien symbolique, taille exacte et SHA-256 recalculé.
+- Refuse les plans avec cible à examiner manuellement ou sans copie vérifiée.
+- Distingue publication, absence de réparation, plan invalide, contenu staged
+  altéré, conflit live et échec du publisher.
+- Transmet une liste immuable de commandes de publication à un contrat
+  `PortableDataRecoveryPublisher`.
+
+### Frontière de sécurité non négociable
+
+Le publisher n'est qu'un contrat : aucun adaptateur concret de restauration
+n'est encore implémenté. Tout futur publisher doit acquérir le même verrou de
+racine que `PortableDataFileSystemStore`, comparer l'état courant de chaque
+cible à son état attendu au moment de l'audit, refuser toute modification
+concurrente, puis utiliser le journal PREPARED/COMMITTED existant. Il ne doit
+pas appeler un remplacement aveugle de type `REPLACE_EXISTING`.
+
+L'exécuteur ne supprime pas les fichiers staged et ne modifie pas `data/`.
+Quatre tests ont été ajoutés : lot conforme, contenu staged modifié, plan non
+résolu et conflit live rapporté. **NOT RUN**.
+
+Compilation Kotlin/JVM, JUnit/Gradle, intégration du publisher, crash réel,
+Android/SAF/NDK et validation Infinix : **NOT RUN / NOT TESTED**.
