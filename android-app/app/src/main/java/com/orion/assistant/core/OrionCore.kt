@@ -39,11 +39,26 @@ class OrionCore private constructor(context: Context) {
         val model = models.activeFile() ?: return false
         // Ne pas réévaluer la RAM après le chargement : le modèle occupe déjà cette mémoire.
         if (llama.isLoadedFrom(model)) return true
-        val profile = AndroidCapabilityProfiler.collect(appContext)
+        val profile = AndroidCapabilityProfiler.collect(appContext, forceRefresh = true)
         val requestedContext = contextSize.coerceIn(512, 768)
-        val safeContext = if (AdaptiveResourcePolicy.recommendMode(profile) == OrionPerformanceMode.ECO) 512 else requestedContext
-        val assessment = AdaptiveResourcePolicy.assessModelLoad(profile, model.length(), safeContext)
-        check(assessment.allowed) { assessment.reason }
+        val safeContext = when (AdaptiveResourcePolicy.recommendMode(profile)) {
+            OrionPerformanceMode.ECO -> 512
+            OrionPerformanceMode.BALANCED -> requestedContext.coerceAtMost(640)
+            OrionPerformanceMode.PERFORMANCE, OrionPerformanceMode.MAXIMUM -> requestedContext
+        }
+        val decision = AdaptiveModelBroker.choose(
+            profile,
+            listOf(
+                ModelRuntimeCandidate(
+                    id = model.name,
+                    fileBytes = model.length(),
+                    contextTokens = safeContext,
+                    qualityRank = 0,
+                    supportedPlatforms = setOf("ANDROID")
+                )
+            )
+        )
+        check(decision.selected != null) { decision.assessment?.reason ?: decision.reason }
         return llama.ensureLoaded(models, safeContext)
     }
 
