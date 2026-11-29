@@ -107,3 +107,12 @@ Les actions réelles nécessiteront un exécuteur distinct, des permissions mini
 ## 10. Validation
 
 Aucune compilation Gradle, aucun test JUnit, aucune instrumentation Android, aucun pytest et aucun test sur Infinix n'ont été exécutés pour cette extension. Le dernier historique CI du dépôt indique que les jobs échouent avant le démarrage des étapes (`steps: null`). Statut : source ajoutée et revue statique partielle; **BUILD NOT RUN / TESTS NOT RUN / DEVICE NOT TESTED**.
+
+
+## Revue statique complémentaire — 29/11/2026
+- Les questions « Que sais-tu de la télécommunication ? » et « Quelle information possèdes-tu sur la 5G ? » sont explicitement distinguées du rappel « Que sais-tu de moi ? »; seules les formulations personnelles ciblent la mémoire personnelle.
+- Le résumé de l'ancien magasin de souvenirs n'est plus injecté dans le prompt lorsque le réglage de mémoire personnelle est désactivé.
+- Le chemin Android applique désormais une politique centralisée : clarification des demandes incomplètes; aucune action externe/destructive n'est exécutée sans exécuteur autorisé. Comme aucun exécuteur n'est branché à ce chemin, ORION dit explicitement qu'aucune action n'a été réalisée.
+- Les demandes de précision sont conservées temporairement dans une session bornée; la réponse à la clarification est recombinée avec la demande initiale. « Annule » efface la clarification en attente.
+- Le constructeur de prompt distingue la demande utilisateur (tâche à traiter dans les limites des règles) des extraits récupérés non fiables (conversation, mémoire, documents). Les délimiteurs ne sont pas une garantie absolue contre les injections.
+- Tests ajoutés pour cette extension : 9 tests Kotlin/JVM + 12 tests Python. Tous ADDED / NOT RUN.
