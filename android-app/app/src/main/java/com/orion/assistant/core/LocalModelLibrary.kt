@@ -260,7 +260,8 @@ class LocalModelLibrary(private val context: Context) {
                     require(entryCount <= MAX_MODELS * 2) { "Archive trop complexe." }
                     require(!item.isDirectory) { "Les dossiers ne sont pas autorisés dans l'archive." }
                     val name = item.name
-                    require(!name.contains('/') && !name.contains('\\') && name.length <= 96) {
+                    require(!name.contains('/') && !name.contains('\\') && name.length <= 96 &&
+                        name == name.lowercase(Locale.ROOT)) {
                         "Chemin d'archive interdit."
                     }
                     val isModel = Regex("[a-fA-F0-9]{64}\\.gguf").matches(name)
@@ -295,6 +296,9 @@ class LocalModelLibrary(private val context: Context) {
             }
             require(stagedModels.isNotEmpty()) { "L'archive ne contient aucun modèle GGUF." }
             require(stagedModels.size <= MAX_MODELS) { "L'archive dépasse la limite de 32 modèles." }
+            require(stagedSidecars.keys.all { it in stagedModels.keys }) {
+                "L'archive contient un manifeste sans modèle correspondant."
+            }
 
             stagedModels.forEach { (name, model) ->
                 val expected = name.removeSuffix(".gguf").lowercase(Locale.ROOT)
