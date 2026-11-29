@@ -61,26 +61,27 @@ class WebSearchClient {
         val max = limit.coerceIn(1, 10)
         val failures = mutableListOf<String>()
 
-        // DuckDuckGo HTML : sélecteurs principaux et alternatifs pour tolérer les changements de page.
+        // Collecte multi-fournisseurs : permet de comparer les origines au lieu
+        // de s'arrêter au premier moteur qui répond. Chaque tentative reste bornée.
+        val combined = mutableListOf<Result>()
+
         runCatching { searchDuckDuckGoHtml(clean, max) }
             .onFailure { failures += "DuckDuckGo HTML: ${it.message ?: "indisponible"}" }
-            .getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
+            .getOrNull()?.let { combined += it }
 
-        // DuckDuckGo Lite : page de secours, plus simple à analyser sur mobile.
         runCatching { searchDuckDuckGoLite(clean, max) }
             .onFailure { failures += "DuckDuckGo Lite: ${it.message ?: "indisponible"}" }
-            .getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
+            .getOrNull()?.let { combined += it }
 
-        // Flux RSS Bing : troisième source si les deux pages HTML sont bloquées ou modifiées.
         runCatching { searchBingRss(clean, max) }
             .onFailure { failures += "Bing RSS: ${it.message ?: "indisponible"}" }
-            .getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
+            .getOrNull()?.let { combined += it }
 
-        if (failures.size == 3) {
+        if (combined.isEmpty() && failures.size == 3) {
             throw IllegalStateException("Les moteurs de recherche ne répondent pas. Vérifie Internet puis réessaie. " +
                 failures.joinToString(" | "))
         }
-        return emptyList()
+        return combined.distinctBy { it.url }.take(max * 3)
     }
 
     private fun searchDuckDuckGoHtml(query: String, limit: Int): List<Result> {
