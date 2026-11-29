@@ -137,4 +137,11 @@ class ConversationIntelligenceTest {
             .forEach { assertEquals(it, ConversationIntent.MEMORY_RECALL, ConversationUnderstanding.analyze(it).intent) }
     }
 
+
+    @Test fun translationTargetWithoutTextStillRequestsTheText() {
+        val result = ConversationUnderstanding.analyze("Traduis en anglais")
+        assertTrue(result.requiresClarification)
+        assertEquals("Quel texte souhaites-tu traduire ?", result.clarificationQuestion)
+    }
+
 }
