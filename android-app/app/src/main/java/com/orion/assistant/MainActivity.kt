@@ -104,7 +104,7 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
     var busy by remember { mutableStateOf(false) }
     var notice by remember { mutableStateOf("") }
     var modelLoaded by remember { mutableStateOf(core.isModelLoaded()) }
-    var documentCount by remember { mutableIntStateOf(core.documents.list().size) }
+    var documentCount by remember { mutableIntStateOf(core.universalMemoryCoordinator.count(MemoryDomain.DOCUMENT).toInt()) }
     var documentExtraction by remember { mutableStateOf<OrionDocumentExtraction?>(null) }
     var selectedDocumentChunks by remember { mutableStateOf<Set<String>>(emptySet()) }
     var documentOcrEnabled by remember { mutableStateOf(false) }
@@ -344,12 +344,17 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                             if (extraction != null && selectedDocumentChunks.isNotEmpty()) {
                                 busy = true
                                 scope.launch {
-                                    val saved = withContext(Dispatchers.IO) {
-                                        documentBridge.saveSelectedChunks(extraction, selectedDocumentChunks)
+                                    try {
+                                        val saved = withContext(Dispatchers.IO) {
+                                            documentBridge.saveSelectedChunks(extraction, selectedDocumentChunks)
+                                        }
+                                        documentCount = core.universalMemoryCoordinator.count(MemoryDomain.DOCUMENT).toInt()
+                                        notice = "$saved extrait(s) ajouté(s) à la mémoire documentaire chiffrée."
+                                    } catch (error: Exception) {
+                                        notice = "Enregistrement interrompu : ${error.message ?: error.javaClass.simpleName}"
+                                    } finally {
+                                        busy = false
                                     }
-                                    documentCount = core.universalMemoryCoordinator.count(MemoryDomain.DOCUMENT).toInt()
-                                    notice = "$saved extrait(s) ajouté(s) à la mémoire documentaire chiffrée."
-                                    busy = false
                                 }
                             }
                         },
