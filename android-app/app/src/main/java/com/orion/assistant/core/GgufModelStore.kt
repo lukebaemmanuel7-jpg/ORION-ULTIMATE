@@ -6,7 +6,6 @@ import android.provider.OpenableColumns
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
-import java.security.MessageDigest
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
@@ -55,7 +54,6 @@ class GgufModelStore(
                 requireNotNull(input) { "Impossible de lire le fichier sélectionné." }
                 FileOutputStream(temp, false).use { output ->
                     val buffer = ByteArray(1024 * 1024)
-                    val digest = MessageDigest.getInstance("SHA-256")
                     var copied = 0L
                     while (true) {
                         val count = input.read(buffer)
@@ -67,7 +65,6 @@ class GgufModelStore(
                         require(dir.usableSpace - count.toLong() >= MIN_FREE_BYTES) {
                             "Import interrompu pour préserver au moins 512 Mo d'espace libre."
                         }
-                        digest.update(buffer, 0, count)
                         output.write(buffer, 0, count)
                     }
                     output.fd.sync()
@@ -76,10 +73,10 @@ class GgufModelStore(
                             "Import incomplet : taille reçue (${copied} octets) différente de la taille annoncée (${info.size} octets)."
                         }
                     }
-                    val sha256 = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
-                    check(prefs.edit().putString("pending_sha256", sha256).commit()) {
-                        "Impossible d'enregistrer l'empreinte temporaire du modèle."
-                    }
+                }
+                val sha256 = FileSha256.of(temp)
+                check(prefs.edit().putString("pending_sha256", sha256).commit()) {
+                    "Impossible d'enregistrer l'empreinte temporaire du modèle."
                 }
             }
             require(dir.usableSpace >= MIN_FREE_BYTES) {
