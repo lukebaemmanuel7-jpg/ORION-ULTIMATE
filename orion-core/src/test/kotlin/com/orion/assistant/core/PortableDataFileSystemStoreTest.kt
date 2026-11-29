@@ -135,4 +135,75 @@ class PortableDataFileSystemStoreTest {
         }
     }
 
+
+    @Test fun startupRecoveryRemovesInterruptedNewFilePublication() {
+        val root = root()
+        val staging = root.resolve(".orion-staging")
+        val session = staging.resolve("${"d".repeat(32)}-crash")
+        Files.createDirectories(session.resolve("payload/memory"))
+        Files.createDirectories(session.resolve("backup/memory"))
+        Files.createDirectories(root.resolve("data/memory"))
+        Files.write(root.resolve("data/memory/new.txt"), byteArrayOf(3, 4))
+        val journal = PortableDataTransactionJournalCodec.encode(listOf(
+            PortableDataTransactionEntry("data/memory/new.txt", false)
+        ))!!
+        Files.write(session.resolve("transaction.journal"), journal)
+
+        PortableDataFileSystemStore(root)
+
+        assertTrue(!Files.exists(root.resolve("data/memory/new.txt")))
+        assertTrue(!Files.exists(session))
+    }
+
+    @Test fun startupRecoveryRestoresPreviousFileFromBackup() {
+        val root = root()
+        val staging = root.resolve(".orion-staging")
+        val session = staging.resolve("${"e".repeat(32)}-crash")
+        Files.createDirectories(session.resolve("payload/memory"))
+        Files.createDirectories(session.resolve("backup/memory"))
+        Files.createDirectories(root.resolve("data/memory"))
+        Files.write(root.resolve("data/memory/profile.txt"), byteArrayOf(8, 8))
+        Files.write(session.resolve("backup/memory/profile.txt"), byteArrayOf(1, 2))
+        val journal = PortableDataTransactionJournalCodec.encode(listOf(
+            PortableDataTransactionEntry("data/memory/profile.txt", true)
+        ))!!
+        Files.write(session.resolve("transaction.journal"), journal)
+
+        PortableDataFileSystemStore(root)
+
+        assertEquals(listOf(1, 2), read(root, "data/memory/profile.txt").toList())
+        assertTrue(!Files.exists(session))
+    }
+
+    @Test fun startupRecoveryKeepsCommittedFilesAndCleansSession() {
+        val root = root()
+        val staging = root.resolve(".orion-staging")
+        val session = staging.resolve("${"f".repeat(32)}-committed")
+        Files.createDirectories(session.resolve("payload/memory"))
+        Files.createDirectories(session.resolve("backup/memory"))
+        Files.createDirectories(root.resolve("data/memory"))
+        Files.write(root.resolve("data/memory/profile.txt"), byteArrayOf(5, 6))
+        val journal = PortableDataTransactionJournalCodec.encode(listOf(
+            PortableDataTransactionEntry("data/memory/profile.txt", false)
+        ))!!
+        Files.write(session.resolve("transaction.journal"), journal)
+        Files.createFile(session.resolve("COMMITTED"))
+
+        PortableDataFileSystemStore(root)
+
+        assertEquals(listOf(5, 6), read(root, "data/memory/profile.txt").toList())
+        assertTrue(!Files.exists(session))
+    }
+
+    @Test fun startupRecoveryDiscardsSessionThatNeverReachedPreparePhase() {
+        val root = root()
+        val session = root.resolve(".orion-staging").resolve("${"1".repeat(32)}-orphan")
+        Files.createDirectories(session.resolve("payload"))
+        Files.createDirectories(session.resolve("backup"))
+
+        PortableDataFileSystemStore(root)
+
+        assertTrue(!Files.exists(session))
+    }
+
 }
