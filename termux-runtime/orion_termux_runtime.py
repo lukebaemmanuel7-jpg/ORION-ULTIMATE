@@ -240,6 +240,8 @@ class OrionTermuxRuntime:
             if source not in {"fr", "en"}:
                 return self.translation.translate("", source, target,
                     allow_external_provider=allow_external_provider)
+            if source == target:
+                target = "en" if source == "fr" else "fr"
         return self.translation.translate(
             text, source, target, allow_external_provider=allow_external_provider
         )
