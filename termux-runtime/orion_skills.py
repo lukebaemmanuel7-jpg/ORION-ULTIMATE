@@ -53,6 +53,18 @@ class SkillDefinition:
             raise ValueError("Invalid skill triggers")
         if any(not normalize(t) or len(t) > 100 for t in self.triggers):
             raise ValueError("Invalid trigger")
+        minimum_risk = {
+            SkillCapability.REMINDER_CREATE: SkillRisk.LOCAL_CHANGE,
+            SkillCapability.REMINDER_CANCEL: SkillRisk.LOCAL_CHANGE,
+            SkillCapability.MEMORY_SAVE_EXPLICIT: SkillRisk.LOCAL_CHANGE,
+            SkillCapability.OPEN_APP: SkillRisk.LOCAL_CHANGE,
+        }.get(self.capability, SkillRisk.READ_ONLY)
+        risk_order = {
+            SkillRisk.READ_ONLY: 0, SkillRisk.LOCAL_CHANGE: 1,
+            SkillRisk.EXTERNAL_EFFECT: 2, SkillRisk.SENSITIVE: 3,
+        }
+        if risk_order[self.risk] < risk_order[minimum_risk]:
+            raise ValueError("Skill risk is lower than the capability minimum")
 
 
 class SkillRegistry:
