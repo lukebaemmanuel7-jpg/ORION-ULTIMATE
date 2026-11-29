@@ -26,7 +26,8 @@ def main() -> int:
         search_provider=OfflineProvider() if args.no_web else None,
     )
     print("O.R.I.O.N. — Comprendre. Anticiper. Analyser. Agir.")
-    print("Commandes : /status, /voice on, /voice off, /listen, /speak TEXTE,")
+    print("Commandes : /status, /skills, /skill enable|disable|grant|revoke ID,")
+    print("            /skill history, /automation run|history, /voice on|off, /listen, /speak TEXTE,")
     print("            /search QUESTION, /document CHEMIN, /translate TEXTE, /quit")
     print("La voix reste désactivée tant que /voice on n'a pas été demandé.")
     try:
@@ -40,8 +41,48 @@ def main() -> int:
                 continue
             if line in {"/quit", "/exit"}:
                 break
+            if line in {"/help", "/aide"}:
+                print("Utilisez /status, /skills, /skill enable|disable|grant|revoke ID,")
+                print("/skill history, /automation run|history, /voice on|off, /listen,")
+                print("/speak TEXTE, /search QUESTION, /document CHEMIN, /translate TEXTE, /quit")
+                continue
             if line == "/status":
                 print(json_status(runtime.status()))
+                continue
+            if line == "/skills":
+                print(json_status(runtime.skills.skill_settings()))
+                continue
+            if line.startswith("/skill "):
+                parts = line.split()
+                try:
+                    if len(parts) == 3 and parts[1] in {"enable", "disable"}:
+                        runtime.skills.set_skill_enabled(parts[2], parts[1] == "enable")
+                        print("Configuration enregistrée.")
+                    elif len(parts) == 3 and parts[1] == "grant":
+                        runtime.skills.grant_skill(parts[2])
+                        print("Autorisation ORION accordée pour cette compétence.")
+                    elif len(parts) == 3 and parts[1] == "revoke":
+                        runtime.skills.revoke_skill(parts[2])
+                        print("Autorisation révoquée.")
+                    elif len(parts) == 2 and parts[1] == "history":
+                        print(runtime.skills.export_skill_history(100))
+                    else:
+                        print("Syntaxe : /skill enable|disable|grant|revoke ID | /skill history")
+                except Exception as exc:
+                    print("Modification refusée :", type(exc).__name__)
+                continue
+            if line == "/automation run":
+                try:
+                    runs = runtime.run_due_automations()
+                    for item in runs:
+                        print(f"{item.rule_id}: {item.status} — {item.message}")
+                    if not runs:
+                        print("Aucune routine en attente ou exécutable.")
+                except Exception as exc:
+                    print("Automatisation indisponible :", type(exc).__name__)
+                continue
+            if line == "/automation history":
+                print(runtime.skills.export_automation_history(100))
                 continue
             if line == "/voice on":
                 runtime.enable_microphone(True)
@@ -66,8 +107,20 @@ def main() -> int:
                 try:
                     execution = runtime.search_web(line[8:])
                     result = execution.response
-                    for item in result.results[:8]:
-                        print(f"- {item.title}\n  {item.snippet}\n  {item.canonical_url}")
+                    for index, item in enumerate(result.results[:8], start=1):
+                        print(f"{index}. {item.title}\n   {item.snippet}\n   {item.canonical_url}")
+                    if result.results:
+                        selection = input("Numéros à enregistrer en mémoire (ex. 1,3; vide = aucun) > ").strip()
+                        chosen = set()
+                        for value in selection.split(","):
+                            if value.strip().isdigit():
+                                chosen.add(int(value.strip()))
+                        saved = sum(
+                            int(runtime.save_research_result(item))
+                            for index, item in enumerate(result.results[:8], start=1)
+                            if index in chosen
+                        )
+                        print(f"{saved} résultat(s) enregistré(s) après sélection explicite.")
                 except Exception as exc:
                     print("Recherche indisponible :", type(exc).__name__)
                 continue
@@ -75,7 +128,14 @@ def main() -> int:
                 try:
                     doc = runtime.import_document(line[10:].strip())
                     print(f"Document : {doc.status.value} | {len(doc.chunks)} extraits")
-                    print("Pour enregistrer un extrait, utilisez l'API runtime.save_document_chunks(ids).")
+                    for chunk in doc.chunks[:40]:
+                        print(f"{chunk.index + 1}. {chunk.text[:220]}")
+                    if doc.chunks:
+                        selection = input("Extraits à enregistrer (numéros séparés par virgule; vide = aucun) > ").strip()
+                        indexes = {int(v.strip()) for v in selection.split(",")
+                                   if v.strip().isdigit() and 1 <= int(v.strip()) <= len(doc.chunks)}
+                        ids = [chunk.id for chunk in doc.chunks if chunk.index + 1 in indexes]
+                        print(f"{runtime.save_document_chunks(ids)} extrait(s) enregistré(s).")
                 except Exception as exc:
                     print("Import impossible :", type(exc).__name__)
                 continue
