@@ -111,6 +111,20 @@ class FederationProtocolTest {
             "device-A-0001", consent, trust, nowEpochSeconds = 150))
     }
 
+
+    @Test fun deleteSynchronizationRequiresSeparateConsent() {
+        val peer = device("device-B-0001")
+        val trust = Trust()
+        assertTrue(trust.pin(peer))
+        val consent = OrionSyncConsent(setOf(OrionSyncDomain.MEMORY), 100, 200)
+        val request = OrionSyncRequest(
+            peer.deviceId, peer.signingKeyId, setOf(OrionSyncDomain.MEMORY), includeDeletes = true
+        )
+        assertFalse(OrionSyncPolicy.validate(request, "device-A-0001", consent, trust, nowEpochSeconds = 150))
+        val approved = consent.copy(allowDeletes = true)
+        assertTrue(OrionSyncPolicy.validate(request, "device-A-0001", approved, trust, nowEpochSeconds = 150))
+    }
+
     @Test fun transportMustBeAuthenticatedEncryptedAndCorrectPeer() {
         val channel = object : OrionSecurePeerChannel {
             override val peerDeviceId = "device-B-0001"
