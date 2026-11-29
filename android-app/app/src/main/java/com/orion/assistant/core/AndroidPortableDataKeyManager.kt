@@ -443,9 +443,9 @@ class AndroidPortableDataKeyManager(context: Context) {
         return runCatching {
             synchronized(LOCK) {
                 if (version == activeEncryptionVersion) return@synchronized false
-                if (keyStore.containsAlias(encryptionAlias(version))) {
-                    keyStore.deleteEntry(encryptionAlias(version))
-                }
+                val alias = encryptionAlias(version)
+                if (!keyStore.containsAlias(alias)) return@synchronized false
+                keyStore.deleteEntry(alias)
                 true
             }
         }.getOrDefault(false)
