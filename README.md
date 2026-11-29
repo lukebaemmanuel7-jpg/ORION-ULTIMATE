@@ -47,3 +47,7 @@ Le pilotage d'applications utilise le service Accessibilité Android activé man
 ## Point 14 — intégration et validation de livraison
 
 Le registre de clôture, la matrice des points 1 à 13, les commandes de validation, les portes Android/Termux/fédération et les critères de fusion sont définis dans [docs/POINT_14_INTEGRATION_AND_RELEASE_VALIDATION.md](docs/POINT_14_INTEGRATION_AND_RELEASE_VALIDATION.md). Le complément d’outillage (audit structurel en lecture seule et workflow Android sans APK) est documenté dans [docs/POINT_14_CI_AND_STATIC_AUDIT.md](docs/POINT_14_CI_AND_STATIC_AUDIT.md). Ce document distingue strictement les sources présentes des tests réellement exécutés. À ce stade, les builds complets, les tests et la validation sur Infinix restent en attente; la PR demeure en brouillon.
+
+## Phase 2 — finalisation opérationnelle
+
+Le plan détaillé, les dépendances, les critères d'acceptation et la matrice PASS/BLOCKED/NOT TESTED sont définis dans [`docs/PHASE_2_FINALISATION_OPERATIONNELLE.md`](docs/PHASE_2_FINALISATION_OPERATIONNELLE.md). Ce document ne prétend pas que les validations matérielles ou les tests CI sont déjà réussis.
