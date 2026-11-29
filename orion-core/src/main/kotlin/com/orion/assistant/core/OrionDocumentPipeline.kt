@@ -11,7 +11,7 @@ import java.text.Normalizer
 import java.util.Locale
 import java.util.zip.ZipInputStream
 
-enum class OrionDocumentFormat { TXT, MARKDOWN, HTML, CSV, DOCX, ODT, PDF, UNKNOWN }
+enum class OrionDocumentFormat { TXT, MARKDOWN, HTML, CSV, JSON, DOCX, ODT, PDF, UNKNOWN }
 enum class OrionDocumentLanguage { FRENCH, ENGLISH, MIXED, UNKNOWN }
 enum class DocumentExtractionStatus { EXTRACTED, EMPTY, UNSUPPORTED, LIMIT_EXCEEDED, INVALID_ENCODING, EXTRACTION_FAILED }
 
@@ -74,7 +74,7 @@ class OrionDocumentProcessor(
         if (input.bytes.isEmpty()) return result(DocumentExtractionStatus.EMPTY, safeName, format, "")
         val extracted = try {
             when (format) {
-                OrionDocumentFormat.TXT, OrionDocumentFormat.MARKDOWN, OrionDocumentFormat.CSV ->
+                OrionDocumentFormat.TXT, OrionDocumentFormat.MARKDOWN, OrionDocumentFormat.CSV, OrionDocumentFormat.JSON ->
                     decodeUtf8(input.bytes)
                 OrionDocumentFormat.HTML -> stripHtml(decodeUtf8(input.bytes))
                 OrionDocumentFormat.DOCX, OrionDocumentFormat.ODT -> extractOfficeText(input.bytes, format)
@@ -123,6 +123,7 @@ class OrionDocumentProcessor(
             ext in setOf("md", "markdown") -> OrionDocumentFormat.MARKDOWN
             ext in setOf("html", "htm") || mime.equals("text/html", true) -> OrionDocumentFormat.HTML
             ext == "csv" || mime.equals("text/csv", true) -> OrionDocumentFormat.CSV
+            ext == "json" || mime.equals("application/json", true) -> OrionDocumentFormat.JSON
             ext == "docx" || mime.equals("application/vnd.openxmlformats-officedocument.wordprocessingml.document", true) -> OrionDocumentFormat.DOCX
             ext == "odt" || mime.equals("application/vnd.oasis.opendocument.text", true) -> OrionDocumentFormat.ODT
             else -> OrionDocumentFormat.UNKNOWN
@@ -214,7 +215,10 @@ class OrionDocumentProcessor(
             val part = text.substring(start, end).trim()
             if (part.isNotEmpty()) {
                 val hash = sha256(part)
-                chunks += OrionDocumentChunk(hash.take(32), chunks.size, part, hash)
+                val index = chunks.size
+                // Keep content identity stable but distinguish repeated occurrences.
+                val occurrenceId = sha256("${index}:${hash}").take(32)
+                chunks += OrionDocumentChunk(occurrenceId, index, part, hash)
             }
             if (end >= text.length) break
             start = (end - chunkOverlap).coerceAtLeast(start + 1)
