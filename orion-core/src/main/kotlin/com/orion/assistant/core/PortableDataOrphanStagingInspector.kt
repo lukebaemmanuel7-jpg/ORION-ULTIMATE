@@ -129,18 +129,34 @@ class PortableDataOrphanStagingInspector(
         if (!Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) return 0
         if (Files.isSymbolicLink(directory) || !Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) return null
         var count = 0
+        var unsafe = false
+        var overflow = false
         Files.walkFileTree(directory, object : java.nio.file.SimpleFileVisitor<Path>() {
             override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): java.nio.file.FileVisitResult {
-                if (Files.isSymbolicLink(dir)) return java.nio.file.FileVisitResult.TERMINATE
+                if (Files.isSymbolicLink(dir) || !attrs.isDirectory) {
+                    unsafe = true
+                    return java.nio.file.FileVisitResult.TERMINATE
+                }
                 return java.nio.file.FileVisitResult.CONTINUE
             }
             override fun visitFile(file: Path, attrs: BasicFileAttributes): java.nio.file.FileVisitResult {
-                if (Files.isSymbolicLink(file) || !attrs.isRegularFile) return java.nio.file.FileVisitResult.TERMINATE
+                if (Files.isSymbolicLink(file) || !attrs.isRegularFile) {
+                    unsafe = true
+                    return java.nio.file.FileVisitResult.TERMINATE
+                }
                 count++
-                return if (count > limit) java.nio.file.FileVisitResult.TERMINATE else java.nio.file.FileVisitResult.CONTINUE
+                if (count > limit) {
+                    overflow = true
+                    return java.nio.file.FileVisitResult.TERMINATE
+                }
+                return java.nio.file.FileVisitResult.CONTINUE
+            }
+            override fun visitFileFailed(file: Path, exc: java.io.IOException): java.nio.file.FileVisitResult {
+                unsafe = true
+                return java.nio.file.FileVisitResult.TERMINATE
             }
         })
-        return count.takeIf { it <= limit }
+        return count.takeIf { !unsafe && !overflow }
     }
 
     private fun safeRegularFile(path: Path, maxBytes: Long): Boolean =
