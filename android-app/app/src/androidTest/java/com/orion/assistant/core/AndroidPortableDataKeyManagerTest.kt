@@ -19,7 +19,7 @@ class AndroidPortableDataKeyManagerTest {
     @Test fun androidKeystoreCreatesNonExportableAes256AndRoundTripsGcm() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val manager = AndroidPortableDataKeyManager(context)
-        val material = manager.getOrCreateEncryptionKey(41)
+        val material = manager.getOrCreateEncryptionKey()
         assertEquals("AES", material.key.algorithm)
         assertNull("Keystore AES key must be non-exportable", material.key.encoded)
 
@@ -48,6 +48,93 @@ class AndroidPortableDataKeyManagerTest {
         assertTrue(first.publicKey.algorithm.equals("EdDSA", true) ||
             first.publicKey.algorithm.equals("Ed25519", true))
         assertNull("Private key must be non-exportable", first.privateKey.encoded)
+    }
+
+
+    @Test fun payloadEncryptionBindsBundlePathAndKeyVersion() {
+        val manager = AndroidPortableDataKeyManager(
+            InstrumentationRegistry.getInstrumentation().targetContext
+        )
+        val bundle = java.util.UUID.randomUUID().toString().replace("-", "")
+        val version = manager.activeEncryptionVersion
+        val plaintext = "portable ORION payload".toByteArray()
+        val encrypted = ByteArrayOutputStream()
+        manager.encryptPayload(
+            ByteArrayInputStream(plaintext), encrypted, bundle, "memory/profile.json", version, 4096
+        )
+        val decrypted = ByteArrayOutputStream()
+        manager.decryptPayloadToStaging(
+            ByteArrayInputStream(encrypted.toByteArray()), decrypted,
+            bundle, "memory/profile.json", version, 4096
+        )
+        assertArrayEquals(plaintext, decrypted.toByteArray())
+
+        val wrongPathOutput = ByteArrayOutputStream()
+        var rejected = false
+        try {
+            manager.decryptPayloadToStaging(
+                ByteArrayInputStream(encrypted.toByteArray()), wrongPathOutput,
+                bundle, "documents/profile.json", version, 4096
+            )
+        } catch (_: Exception) {
+            rejected = true
+        }
+        assertTrue("Ciphertext must not be swappable between data paths", rejected)
+        assertTrue(!manager.payloadAad(bundle, "memory/profile.json", version)
+            .contentEquals(manager.payloadAad(bundle, "memory/profile.json", version + 1)))
+    }
+
+    @Test fun encryptionKeyRotationRetainsOldDecryptorUntilExplicitRetirement() {
+        val manager = AndroidPortableDataKeyManager(
+            InstrumentationRegistry.getInstrumentation().targetContext
+        )
+        val oldVersion = manager.activeEncryptionVersion
+        val bundle = java.util.UUID.randomUUID().toString().replace("-", "")
+        val clear = "rotation continuity".toByteArray()
+        val ciphertext = ByteArrayOutputStream()
+        manager.encryptPayload(
+            ByteArrayInputStream(clear), ciphertext, bundle, "memory/rotation.json", oldVersion, 4096
+        )
+
+        val rotation = manager.rotateEncryptionKey()
+        assertEquals(oldVersion, rotation.previousVersion)
+        assertEquals(oldVersion + 1, rotation.activeVersion)
+        assertEquals(rotation.activeVersion, manager.activeEncryptionVersion)
+
+        val recovered = ByteArrayOutputStream()
+        manager.decryptPayloadToStaging(
+            ByteArrayInputStream(ciphertext.toByteArray()), recovered,
+            bundle, "memory/rotation.json", oldVersion, 4096
+        )
+        assertArrayEquals(clear, recovered.toByteArray())
+        assertTrue(!manager.revokeEncryptionKey(oldVersion, false))
+        assertTrue(manager.revokeEncryptionKey(oldVersion, true))
+        assertTrue(!manager.keyInventory().encryptionVersions.contains(oldVersion))
+    }
+
+    @Test fun payloadAadRejectsTraversalAndNonCanonicalNames() {
+        val manager = AndroidPortableDataKeyManager(
+            InstrumentationRegistry.getInstrumentation().targetContext
+        )
+        val bundle = "a".repeat(32)
+        val version = manager.activeEncryptionVersion
+        listOf("../secrets.txt", "/memory/a.json", "memory//a.json",
+            "memory/./a.json", "memory/.hidden", "memory\\\\a.json").forEach { path ->
+            var rejected = false
+            try { manager.payloadAad(bundle, path, version) }
+            catch (_: IllegalArgumentException) { rejected = true }
+            assertTrue("Expected unsafe path to be rejected: $path", rejected)
+        }
+    }
+
+    @Test fun keyInventoryReportsGeneratedKeySecurityProperties() {
+        val manager = AndroidPortableDataKeyManager(
+            InstrumentationRegistry.getInstrumentation().targetContext
+        )
+        val material = manager.getOrCreateEncryptionKey()
+        val inventory = manager.keyInventory()
+        assertTrue(inventory.encryptionVersions.contains(material.version))
+        assertTrue(material.version > 0)
     }
 
     @Test fun historyAnchorRejectsModifiedOrOlderHistory() {
