@@ -51,6 +51,7 @@ import com.orion.assistant.core.WebSearchClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -289,27 +290,18 @@ private fun HomeScreen(
     context: Context, core: OrionCore, theme: OrionTheme, modelLoaded: Boolean,
     documentCount: Int, visibleModules: Set<String>, open: (Page) -> Unit
 ) {
-    val manager = remember { context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager }
-    val mem = ActivityManager.MemoryInfo().also { manager.getMemoryInfo(it) }
-    val battery = remember {
-        (context.getSystemService(Context.BATTERY_SERVICE) as BatteryManager)
-            .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY).coerceIn(0, 100)
-    }
-    val storage = remember {
-        val stat = StatFs(context.filesDir.absolutePath)
-        "${stat.availableBytes / (1024 * 1024)} Mo libres"
-    }
-    val network = remember {
-        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val active = cm.activeNetwork
-        val caps = active?.let(cm::getNetworkCapabilities)
-        when {
-            caps == null -> "Hors ligne"
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "Mobile"
-            else -> "Connecté"
+    val adaptiveProfile by produceState<RuntimeCapabilityProfile?>(initialValue = null, key1 = context) {
+        while (true) {
+            value = withContext(Dispatchers.IO) {
+                AndroidCapabilityProfiler.collect(context, forceRefresh = true)
+            }
+            delay(20_000L)
         }
     }
+    val battery = adaptiveProfile?.batteryPercent?.let { "$it %" } ?: "—"
+    val storage = adaptiveProfile?.freeStorageBytes?.let { AdaptiveResourcePolicy.formatBytes(it) + " libres" } ?: "Analyse…"
+    val network = adaptiveProfile?.networkTransport ?: "Analyse…"
+    val ramAvailable = adaptiveProfile?.availableRamBytes?.let { AdaptiveResourcePolicy.formatBytes(it) } ?: "Analyse…"
     val pulse by rememberInfiniteTransition(label = "core").animateFloat(
         initialValue = .94f, targetValue = 1.04f,
         animationSpec = infiniteRepeatable(tween(1700), RepeatMode.Reverse), label = "pulse"
@@ -358,11 +350,27 @@ private fun HomeScreen(
         }
         item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatCard("RAM LIBRE", "${mem.availMem / (1024*1024)} Mo", theme, Modifier.weight(1f))
-                StatCard("BATTERIE", "$battery %", theme, Modifier.weight(1f))
+                StatCard("RAM LIBRE", ramAvailable, theme, Modifier.weight(1f))
+                StatCard("BATTERIE", battery, theme, Modifier.weight(1f))
                 StatCard("STOCKAGE", storage, theme, Modifier.weight(1f))
                 StatCard("RÉSEAU", network, theme, Modifier.weight(1f))
             }
+        }
+        item {
+            val p = adaptiveProfile
+            val detail = if (p == null) "Analyse des ressources de l'appareil…" else buildString {
+                append(p.deviceName).append(" • ").append(p.cpuArchitecture).append(" • ")
+                    .append(p.logicalProcessors).append(" threads\n")
+                append("RAM totale : ").append(AdaptiveResourcePolicy.formatBytes(p.totalRamBytes))
+                    .append(" • disponible : ").append(AdaptiveResourcePolicy.formatBytes(p.availableRamBytes)).append("\n")
+                append("GPU : ").append(p.gpuRenderer ?: "non identifié")
+                    .append(" • NPU : ").append(p.npuStatus).append("\n")
+                append("Thermique : ").append(p.thermalStatus)
+                    .append(" • économie d'énergie : ").append(if (p.powerSaveMode) "active" else "inactive")
+                    .append("\nMode conseillé : ").append(AdaptiveResourcePolicy.recommendMode(p).label)
+                append("\nRuntime GGUF actuel : CPU")
+            }
+            InfoPanel(theme, "PROFIL ADAPTATIF", detail)
         }
         item { Text("MODULES ORION", color = theme.accent, fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold) }
         items(Page.entries.filter { it != Page.HOME && it.name in visibleModules }) { item ->
