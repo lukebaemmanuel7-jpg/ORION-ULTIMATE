@@ -59,6 +59,7 @@ import com.orion.assistant.core.OrionDocumentExtraction
 import com.orion.assistant.core.DocumentExtractionStatus
 import com.orion.assistant.core.OrionTranslationService
 import com.orion.assistant.core.TranslationLanguage
+import com.orion.assistant.core.MemoryDomain
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -227,11 +228,8 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                                 documentExtraction = imported.extraction
                                 selectedDocumentChunks = emptySet()
                                 if (imported.extraction.status == DocumentExtractionStatus.EXTRACTED) {
-                                    val stored = withContext(Dispatchers.IO) {
-                                        core.documents.importExtractedText(imported.extraction.fileName, imported.extraction.text)
-                                    }
-                                    documentCount = core.documents.list().size
-                                    notice = "Document analysé et indexé : ${stored.name} · ${imported.extraction.chunks.size} extrait(s)."
+                                    documentCount = core.universalMemoryCoordinator.count(MemoryDomain.DOCUMENT).toInt()
+                                    notice = "Document analysé localement : ${imported.extraction.chunks.size} extrait(s). Sélectionne ceux à conserver dans la mémoire chiffrée."
                                 } else {
                                     notice = imported.extraction.warnings.firstOrNull()
                                         ?: "Document non exploitable : ${imported.extraction.status}."
@@ -349,7 +347,8 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                                     val saved = withContext(Dispatchers.IO) {
                                         documentBridge.saveSelectedChunks(extraction, selectedDocumentChunks)
                                     }
-                                    notice = "$saved extrait(s) ajouté(s) à la mémoire documentaire."
+                                    documentCount = core.universalMemoryCoordinator.count(MemoryDomain.DOCUMENT).toInt()
+                                    notice = "$saved extrait(s) ajouté(s) à la mémoire documentaire chiffrée."
                                     busy = false
                                 }
                             }
