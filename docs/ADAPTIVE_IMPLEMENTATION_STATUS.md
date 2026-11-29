@@ -19,7 +19,7 @@ Dernière mise à jour de cette branche : 2026-11-29.
 - Le runtime llama.cpp actuel reste CPU-only. La détection d'un GPU ne signifie pas que l'inférence l'utilise.
 
 ### Windows / Linux / Termux
-- Adaptateur JVM Windows/Linux isolé dans `desktop-runtime-jvm/`, hors du module partagé pour ne pas introduire les API JDK desktop dans l'APK Android.
+- Adaptateur JVM Windows/Linux isolé dans `desktop-runtime-jvm/`, hors du module partagé pour ne pas introduire les API JDK desktop dans l'APK Android. Le contrat commun `CapabilityProfileProvider` est implémenté côté Android et côté JVM desktop.
 - Package Python standard-library dans `desktop-runtime/orion_platform/` pour Termux et les environnements Python Windows/Linux.
 - Profil en lecture seule : OS, version, architecture, processeur, cœurs logiques, RAM, stockage libre, GPU détectable via sysfs Linux, batterie/température lorsque l'OS expose ces informations.
 - Le profil n'effectue aucun test Internet et ne transmet aucune donnée.
@@ -28,7 +28,7 @@ Dernière mise à jour de cette branche : 2026-11-29.
 
 ## Tests ajoutés, exécution non confirmée
 
-- JUnit : huit tests de politique Android (mode ECO, économie d'énergie, ressources élevées, modèle trop volumineux, petit modèle, température critique).
+- JUnit : huit tests Android (politique de ressources et garde-fous), quatre tests du broker partagé (sélection qualité/compatibilité, mémoire insuffisante, catalogue vide) et un test du profileur JVM desktop.
 - Python unittest : onze tests (collecte locale du profil, modes, garde mémoire, refus des nœuds non appairés et approbation d'un nœud distant).
 - **Statut d'exécution : NOT RUN dans cette session.** Aucun résultat de compilation Android, d'exécution JUnit ou de test Python n'est revendiqué.
 
