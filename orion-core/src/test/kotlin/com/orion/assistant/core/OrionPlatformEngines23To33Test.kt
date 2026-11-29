@@ -2,7 +2,7 @@ package com.orion.assistant.core
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
+import kotlin.test.assertFalse\nimport kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -12,7 +12,7 @@ class OrionPlatformEngines23To33Test {
         val registry = OrionPluginRegistry(listOf(manifest))
         assertTrue(registry.grant(manifest.id, setOf(OrionPluginPermission.MEMORY_READ), false).isEmpty())
         assertTrue(registry.grant(manifest.id, setOf(OrionPluginPermission.MEMORY_WRITE_EXPLICIT), true).isEmpty())
-        assertEquals(setOf(OrionPluginPermission.MEMORY_READ), registry.grant(manifest.id, setOf(OrionPluginPermission.MEMORY_READ), true))
+        assertEquals(setOf(OrionPluginPermission.MEMORY_READ), registry.grant(manifest.id, setOf(OrionPluginPermission.MEMORY_READ), true))\n        assertFailsWith<IllegalArgumentException> { OrionPluginRegistry(listOf(manifest, manifest)) }
     }
 
     @Test fun updateEngineRequiresVerifiedSignatureCompatiblePlatformAndForwardVersion() {
@@ -20,7 +20,7 @@ class OrionPlatformEngines23To33Test {
         assertEquals(OrionUpdateDecision.READY, OrionUpdateEngine.assess("2.0.0", "1.5.0", "android-arm64", good))
         assertEquals(OrionUpdateDecision.DOWNGRADE_BLOCKED, OrionUpdateEngine.assess("3.0.0", "1.5.0", "android-arm64", good))
         assertEquals(OrionUpdateDecision.PLATFORM_MISMATCH, OrionUpdateEngine.assess("2.0.0", "1.5.0", "linux-x64", good))
-        assertEquals(OrionUpdateDecision.SIGNATURE_INVALID, OrionUpdateEngine.assess("2.0.0", "1.5.0", "android-arm64", good.copy(signatureVerified = false)))
+        assertEquals(OrionUpdateDecision.SIGNATURE_INVALID, OrionUpdateEngine.assess("2.0.0", "1.5.0", "android-arm64", good.copy(signatureVerified = false)))\n        assertEquals(OrionUpdateDecision.SIZE_LIMIT, OrionUpdateEngine.assess("2.0.0", "1.5.0", "android-arm64", good.copy(artifactSize = 3L * 1024 * 1024 * 1024)))
     }
 
     @Test fun backupPlanPreservesPinnedSnapshotsAndOnlyProposesPruning() {
@@ -88,7 +88,7 @@ class OrionPlatformEngines23To33Test {
 
     @Test fun identityRolesDoNotImplicitlyElevateGuest() {
         val guest = OrionIdentity("identity-guest-1", "Guest", OrionIdentityRole.GUEST, true, authenticated = true)
-        assertTrue(OrionIdentityEngine.can(guest, OrionIdentityPermission.READ_PUBLIC))
+        assertTrue(OrionIdentityEngine.can(guest, OrionIdentityPermission.READ_PUBLIC))\n        assertFalse(OrionIdentityEngine.can(guest.copy(authenticated = false), OrionIdentityPermission.READ_PUBLIC))
         assertFalse(OrionIdentityEngine.can(guest, OrionIdentityPermission.READ_PERSONAL))
         assertFalse(OrionIdentityEngine.can(guest.copy(enabled = false), OrionIdentityPermission.READ_PUBLIC))
     }
