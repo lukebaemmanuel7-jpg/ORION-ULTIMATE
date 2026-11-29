@@ -95,7 +95,7 @@ class PortableMemorySearchIndexStore(rootDirectory: Path) {
         val digest = MessageDigest.getInstance("SHA-256")
         records.sortedBy { it.id }.forEach { record ->
             val fields = listOf(
-                record.id, record.fingerprint, record.subject, record.content,
+                record.id, record.domain.name, record.category, record.fingerprint, record.subject, record.content,
                 record.tags.sorted().joinToString("\u0000")
             )
             fields.forEach { field ->
