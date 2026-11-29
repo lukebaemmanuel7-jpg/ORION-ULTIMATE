@@ -88,7 +88,11 @@ class AndroidPortableDataKeyManagerTest {
         val manager = AndroidPortableDataKeyManager(
             InstrumentationRegistry.getInstrumentation().targetContext
         )
+        manager.rotateEncryptionKey() // Isolate this generation from all older persisted memory rows.
         val oldVersion = manager.activeEncryptionVersion
+        val repository = AndroidEncryptedUniversalMemoryRepository(
+            InstrumentationRegistry.getInstrumentation().targetContext
+        )
         val bundle = java.util.UUID.randomUUID().toString().replace("-", "")
         val clear = "rotation continuity".toByteArray()
         val ciphertext = ByteArrayOutputStream()
@@ -107,9 +111,10 @@ class AndroidPortableDataKeyManagerTest {
             bundle, "memory/rotation.json", oldVersion, 4096
         )
         assertArrayEquals(clear, recovered.toByteArray())
-        assertTrue(!manager.revokeEncryptionKey(oldVersion, false))
-        assertTrue(manager.revokeEncryptionKey(oldVersion, true))
+        assertTrue(!manager.revokeEncryptionKey(oldVersion, repository, explicitlyApproveRevocation = false))
+        assertTrue(manager.revokeEncryptionKey(oldVersion, repository, explicitlyApproveRevocation = true))
         assertTrue(!manager.keyInventory().encryptionVersions.contains(oldVersion))
+        repository.close()
     }
 
     @Test fun payloadAadRejectsTraversalAndNonCanonicalNames() {
