@@ -179,3 +179,5 @@ Le point 11 possède maintenant un raccordement Android réel pour le catalogue 
 - `OrionTermuxSkillsRuntime.request()` et `handle_phrase()` démarrent la collecte; `continue_arguments()` transmet les paramètres complets au gate de permission/confirmation; `cancel()` annule collecte et confirmation.
 - Test Python ajouté pour le parcours complet demande → question → réponse → exécution par handler typé. **ADDED / NOT RUN**.
 - Le serveur Termux historique `brain.py` n'est toujours pas présent dans cette branche; le runtime est prêt à être appelé par l'hôte, mais le raccordement du serveur installé sur le téléphone reste au point 13.
+
+- Durcissement complémentaire Termux : sérialisation des échanges multi-tour par verrou réentrant et conservation de l'identifiant de requête initial jusqu'à l'exécution, afin que la protection anti-doublon couvre aussi les demandes avec paramètres collectés en plusieurs messages. Test ajouté, **NOT RUN**.
