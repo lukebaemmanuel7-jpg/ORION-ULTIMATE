@@ -35,6 +35,7 @@ class OrionCore private constructor(context: Context) {
     fun cancelPendingSkill() = skillRuntime.cancel()
     fun setSelectedSkillDocument(extraction: OrionDocumentExtraction?) = skillRuntime.setSelectedDocument(extraction)
     fun skillDefinitions(): List<OrionSkillDefinition> = skillRuntime.skillDefinitions()
+    fun isSkillGranted(skillId: String): Boolean = skillRuntime.isSkillGranted(skillId)
     fun skillHistory(limit: Int = 100): List<OrionSkillAuditEntry> = skillRuntime.skillHistory(limit)
     fun exportSkillHistory(limit: Int = 500): String = skillRuntime.exportSkillHistory(limit)
     fun setSkillEnabled(skillId: String, enabled: Boolean) = skillRuntime.setSkillEnabled(skillId, enabled)
