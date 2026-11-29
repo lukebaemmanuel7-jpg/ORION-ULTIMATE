@@ -47,7 +47,9 @@ class OrionSyncJournal(
         require(capacity in 1..MAX_CAPACITY)
         require(maxItemsPerBatch in 1..MAX_ITEMS_HARD_LIMIT)
         require(maxAttempts in 1..MAX_ATTEMPTS_HARD_LIMIT)
-        val loaded = runCatching { store.loadAll() }.getOrElse {\n            throw IllegalStateException("Impossible de charger le journal de synchronisation; démarrage refusé.", it)\n        }
+        val loaded = runCatching { store.loadAll() }.getOrElse {
+            throw IllegalStateException("Impossible de charger le journal de synchronisation; démarrage refusé.", it)
+        }
         require(loaded.size <= capacity && loaded.map { it.id }.distinct().size == loaded.size)
         require(loaded.all(::isValid))
         loaded.sortedBy { it.createdAtEpochSeconds }.forEach { entries[it.id] = it }
