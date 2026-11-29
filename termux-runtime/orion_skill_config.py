@@ -205,7 +205,7 @@ class SkillConfigurationStore:
         try:
             signature = hmac.new(key, canonical_payload, hashlib.sha256).digest()
         finally:
-            key[:] = b"\\x00" * len(key)
+            key[:] = b"\x00" * len(key)
         bundle = {
             "format": "orion-skill-config",
             "version": self.VERSION,
@@ -237,7 +237,7 @@ class SkillConfigurationStore:
         try:
             expected = hmac.new(key, payload_bytes, hashlib.sha256).digest()
         finally:
-            key[:] = b"\\x00" * len(key)
+            key[:] = b"\x00" * len(key)
         if not hmac.compare_digest(expected, signature):
             raise ValueError("Signature verification failed")
         payload = json.loads(payload_bytes.decode("utf-8"))
