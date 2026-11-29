@@ -69,6 +69,17 @@ class ModelManifestCodecTest {
         assertNull(ModelManifestCodec.decode(model))
     }
 
+    @Test fun invalidGgufHeaderIsRejectedEvenWithManifest() {
+        val (model, _) = fixture()
+        model.writeBytes("not-a-gguf".toByteArray())
+        assertNull(ModelManifestCodec.decode(model))
+    }
+
+    @Test fun emptyCapabilityValueIsRejected() {
+        val (model, manifest) = fixture()
+        manifest.writeText(manifest.readText().replace("tasks=GENERAL_CHAT", "tasks=GENERAL_CHAT,"))
+        assertNull(ModelManifestCodec.decode(model))
+    }
     @Test fun oversizedManifestIsRejected() {
         val (model, manifest) = fixture()
         manifest.writeText("x".repeat((ModelManifestCodec.MAX_MANIFEST_BYTES + 1).toInt()))
