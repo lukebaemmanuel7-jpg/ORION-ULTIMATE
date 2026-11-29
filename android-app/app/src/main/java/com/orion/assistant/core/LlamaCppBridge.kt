@@ -1,8 +1,6 @@
 package com.orion.assistant.core
 
 import java.io.File
-import java.io.FileInputStream
-import java.security.MessageDigest
 
 /** Pont JNI unique et partagé entre l'interface et le service vocal. */
 class LlamaCppBridge private constructor() {
@@ -33,12 +31,7 @@ class LlamaCppBridge private constructor() {
         require(file.isFile && file.length() >= 8L) { "Fichier GGUF introuvable ou incomplet." }
         val length = file.length()
         val modified = file.lastModified()
-        val digest = MessageDigest.getInstance("SHA-256")
-        FileInputStream(file).use { input ->
-            val buffer = ByteArray(1024 * 1024)
-            while (true) { val count = input.read(buffer); if (count < 0) break; digest.update(buffer, 0, count) }
-        }
-        val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
+        val sha256 = FileSha256.of(file)
         if (expectedSha256 != null && !sha256.equals(expectedSha256, ignoreCase = true)) {
             unloadLocked()
             throw IllegalStateException("Intégrité du modèle compromise : SHA-256 différent de celui enregistré à l'import.")
