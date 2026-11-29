@@ -110,7 +110,7 @@ object ResearchSourceUrlPolicy {
             if (first == 0xff) return false
             if (first == 0x20 && second == 0x01 &&
                 ((bytes[2] == 0x0d && bytes[3] == 0xb8) ||
-                    (bytes[2] == 0x00 && bytes[3] <= 0xff))) return false
+                    (bytes[2] == 0x00 && bytes[3] <= 0x01) || (bytes[2] == 0x00 && bytes[3] == 0x20))) return false
             if (first == 0x20 && second == 0x02) return false // 6to4 transition space
             if (first == 0x3f && (second and 0xf0) == 0xf0) return false // documentation range
             if (bytes.all { it == 0 }) return false
