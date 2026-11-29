@@ -84,7 +84,12 @@ def plan_query(raw: str) -> str | None:
 
 def canonicalize_url(raw: str, resolved_addresses: list[str] | None = None) -> str | None:
     try:
-        parts = urlsplit(str(raw).strip())
+        raw = str(raw).strip()
+        if len(raw) > 4096 or any(ord(ch) < 32 or ord(ch) == 127 for ch in raw):
+            return None
+        parts = urlsplit(raw)
+        if len(parts.path) > 2048 or len(parts.query) > 1024:
+            return None
         if parts.scheme.lower() != "https" or not parts.hostname:
             return None
         if parts.username is not None or parts.password is not None:
@@ -210,6 +215,40 @@ class WebResearchService:
         while len(self._cache) > 64:
             self._cache.pop(next(iter(self._cache)))
         return response
+
+
+def should_fallback_to_web(analysis, local_answer: str) -> bool:
+    """Mirror the Kotlin fallback policy without overriding private or risky intents."""
+    intent = getattr(getattr(analysis, "intent", None), "value", getattr(analysis, "intent", ""))
+    risk = getattr(getattr(analysis, "risk", None), "value", getattr(analysis, "risk", ""))
+    excluded = {
+        "greeting", "identity", "help", "time", "date", "memory_recall",
+        "memory_write", "memory_delete", "document_query", "translation",
+        "coding", "action_request", "status", "web_research",
+    }
+    if intent in excluded or risk in {"sensitive", "external_side_effect", "destructive"}:
+        return False
+
+    def normalized(value: str) -> str:
+        text = unicodedata.normalize("NFD", str(value).casefold())
+        text = "".join(ch for ch in text if unicodedata.category(ch) != "Mn")
+        return " ".join(re.sub(r"[^a-z0-9]+", " ", text).split())
+
+    query = normalized(getattr(analysis, "normalized", getattr(analysis, "normalized_text", "")))
+    freshness = {"actuel", "actuellement", "aujourd", "dernier", "derniere", "recent",
+                 "recemment", "prix", "meteo", "actualite", "actualites", "today",
+                 "current", "latest", "news", "price", "weather"}
+    if set(query.split()) & freshness:
+        return True
+    answer = normalized(local_answer)
+    missing = (
+        "je ne sais pas", "je n ai pas trouve", "aucune information fiable",
+        "je ne dispose pas d information", "informations insuffisantes",
+        "je manque d informations", "aucun modele ia conversationnel avance n est charge",
+        "i do not know", "i don t know", "i couldn t find", "not enough information",
+        "no reliable information", "i don t have information",
+    )
+    return any(marker in answer for marker in missing)
 
 
 def may_save_knowledge(relevance: float, explicitly_selected: bool,
