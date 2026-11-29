@@ -1,0 +1,33 @@
+name: ORION Termux Python validation
+
+on:
+  push:
+    branches:
+      - architecture/adaptive-multiplatform-core-v2
+  pull_request:
+    branches:
+      - orion-0.8.2-dev-build-20261121-084-dev
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  termux-python:
+    name: Unit tests for shared Termux runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PYTHONPATH: ${{ github.workspace }}/termux-runtime
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile Python sources
+        run: python -m compileall -q termux-runtime
+      - name: Run Termux runtime tests
+        run: python -m unittest discover -s termux-runtime/tests -p "test_*.py" -v
