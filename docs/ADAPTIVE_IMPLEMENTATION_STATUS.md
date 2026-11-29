@@ -259,3 +259,11 @@ Limites restantes : verrou consultatif, valable seulement pour les processus qui
 - Avant de supprimer un fichier publié, le stockage vérifie qu'il correspond encore au payload transactionnel attendu. Avant de restaurer un backup, il vérifie sa taille et son SHA-256; une destination inattendue bloque la restauration.
 - En cas d'écart, le rollback est considéré incomplet, la session et ses backups sont préservés et le marqueur de récupération bloque les nouvelles écritures.
 - Code ajouté; scénario de panne injectée et tests JUnit **NOT RUN**. Compilation JVM/Gradle et tests réels **NOT TESTED**.
+
+
+### Instantané immuable des entrées d'import — 29/11/2026
+- Le coordinateur reconstruit maintenant le manifeste canonique depuis les octets validés et utilise cet instantané pour la signature, le préflight, le staging et la vérification finale.
+- La liste d'entrées d'archive et les métadonnées de chaque entrée sont copiées avant le préflight. Une callback d'ouverture de flux ne peut donc plus ajouter, retirer ou substituer des entrées via une collection mutable appartenant à l'appelant après validation.
+- L'enveloppe de signature est copiée avant vérification afin d'éviter qu'un tableau mutable externe change pendant son utilisation.
+- Ajout d'un test de régression qui tente de modifier simultanément le manifeste et la liste d'entrées depuis la callback d'un flux. Le test doit confirmer que seul le contenu prévalidé est publié.
+- Tests **NOT RUN**; compilation Kotlin/JVM, Gradle/JUnit, Android/NDK et appareils physiques **NOT TESTED**.
