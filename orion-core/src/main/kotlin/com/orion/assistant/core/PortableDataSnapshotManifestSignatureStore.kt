@@ -20,8 +20,8 @@ import java.util.Base64
  * Ed25519 signatures for the exact canonical snapshot-manifest bytes.
  *
  * The trusted public key is injected by the caller; it is never learned from a
- * signature sidecar. Private-key generation/storage belongs to the future
- * platform key provider (Android Keystore on Android). The GC invokes verify()
+ * signature sidecar. Android Keystore supplies the local private identity; peer
+ * public keys are explicitly pinned by the caller. The GC invokes verify()
  * while already holding the shared root lock, so verify() deliberately performs
  * read-only checks without acquiring that non-reentrant lock again.
  */
@@ -37,7 +37,7 @@ class PortableDataSnapshotManifestSignatureStore(
     private val signaturesRoot: Path
     private val lock: PortableDataRootLock
     private val trustedKeysById: Map<String, PublicKey> =
-        (listOf(trustedPublicKey) + additionalTrustedPublicKeys).associateBy(::keyId)
+        (listOf(trustedPublicKey) + additionalTrustedPublicKeys).associateBy { keyId(it) }
 
     override val trustDomainId: String = trustFingerprint(trustedKeysById.keys, historyTrustAnchor)
 
