@@ -36,6 +36,15 @@ class AutomationRun:
     message: str
 
 
+@dataclass(frozen=True)
+class AutomationAuditEvent:
+    timestamp_ms: int
+    rule_id: str
+    skill_id: str
+    status: str
+    message: str
+
+
 class TermuxAutomationStore:
     ALLOWED_SKILLS = frozenset({"device.status", "model.status"})
     MAX_RULES = 32
@@ -92,6 +101,16 @@ class TermuxAutomationStore:
                     last_result TEXT NOT NULL DEFAULT ''
                 )
             """)
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS run_events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    timestamp_ms INTEGER NOT NULL,
+                    rule_id TEXT NOT NULL,
+                    skill_id TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    message TEXT NOT NULL
+                )
+            """)
 
     def create(self, skill_id: str, interval_minutes: int, now_ms: int | None = None) -> AutomationRule:
         if skill_id not in self.ALLOWED_SKILLS:
@@ -136,6 +155,24 @@ class TermuxAutomationStore:
         with self._lock, self._database() as db:
             cursor = db.execute("DELETE FROM routines WHERE id=?", (rule_id,))
             return cursor.rowcount == 1
+
+    def history(self, limit: int = 100) -> tuple[AutomationAuditEvent, ...]:
+        if not 1 <= limit <= 500:
+            raise ValueError("History limit out of range")
+        with self._lock, self._database() as db:
+            rows = db.execute(
+                "SELECT timestamp_ms,rule_id,skill_id,status,message FROM run_events ORDER BY id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return tuple(AutomationAuditEvent(int(row[0]), str(row[1]), str(row[2]), str(row[3]), str(row[4])[:500])
+                     for row in rows)
+
+    def export_history_jsonl(self, limit: int = 500) -> str:
+        import json
+        return "".join(json.dumps({
+            "timestamp_ms": event.timestamp_ms, "rule_id": event.rule_id,
+            "skill_id": event.skill_id, "status": event.status, "message": event.message,
+        }, ensure_ascii=False, sort_keys=True) + "\\n" for event in self.history(limit))
 
     def run_due(
         self,
@@ -200,6 +237,12 @@ class TermuxAutomationStore:
                     "UPDATE routines SET last_result=? WHERE id=?",
                     (f"{status}: {message}"[:500], rule.rule_id),
                 )
+                db.execute(
+                    "INSERT INTO run_events(timestamp_ms,rule_id,skill_id,status,message) VALUES(?,?,?,?,?)",
+                    (now, rule.rule_id, rule.skill_id, status, str(message)[:500]),
+                )
+                db.execute("DELETE FROM run_events WHERE timestamp_ms < ?", (now - 180 * 24 * 60 * 60 * 1000,))
+                db.execute("DELETE FROM run_events WHERE id NOT IN (SELECT id FROM run_events ORDER BY id DESC LIMIT 5000)")
             results.append(AutomationRun(rule.rule_id, status, message))
         return tuple(results)
 
