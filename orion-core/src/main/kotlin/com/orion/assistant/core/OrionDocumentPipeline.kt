@@ -328,9 +328,12 @@ class OrionTranslationService(
         }
         if (allowExternalProvider && provider != null) {
             return runCatching {
-                val translated = text.chunked(maxProviderChunkCharacters).joinToString("\n") {
+                val translated = splitForProvider(text).joinToString("\n") {
                     provider.translate(it, source, target)
-                }.take(maxInputCharacters * 2)
+                }
+                require(translated.isNotBlank() && translated.length <= maxInputCharacters * 2) {
+                    "Le fournisseur a renvoyé un résultat vide ou trop volumineux."
+                }
                 OrionTranslationResult(source, target, translated, TranslationQuality.PROVIDER_TRANSLATION,
                     1.0, "configured-provider")
             }.getOrElse {
@@ -343,6 +346,22 @@ class OrionTranslationService(
             if (dictionary.coverage > 0.0) TranslationQuality.DICTIONARY_PARTIAL else TranslationQuality.UNSUPPORTED,
             dictionary.coverage, "orion-offline-dictionary",
             listOf("Traduction lexicale partielle hors ligne; la syntaxe et le contexte peuvent nécessiter une révision."))
+    }
+
+    /** Split only at a nearby sentence/word boundary; concatenation preserves every input character. */
+    private fun splitForProvider(text: String): List<String> {
+        val chunks = mutableListOf<String>()
+        var start = 0
+        while (start < text.length) {
+            var end = minOf(text.length, start + maxProviderChunkCharacters)
+            if (end < text.length) {
+                val boundary = text.lastIndexOfAny(charArrayOf('\\n', '.', '!', '?', ' '), end - 1)
+                if (boundary >= start + maxProviderChunkCharacters / 2) end = boundary + 1
+            }
+            chunks += text.substring(start, end)
+            start = end
+        }
+        return chunks
     }
 }
 
