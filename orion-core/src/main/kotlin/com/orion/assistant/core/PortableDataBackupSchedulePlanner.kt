@@ -1,6 +1,5 @@
 package com.orion.assistant.core
 
-import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -97,8 +96,11 @@ object PortableDataBackupSchedulePlanner {
         if (errors.isNotEmpty()) return PortableDataBackupScheduleDecision(
             PortableDataBackupScheduleStatus.INVALID_SCHEDULE, reasons = errors
         )
-        if (nowEpochMillis <= 0L || state.consecutiveFailures !in 0..30 ||
-            listOfNotNull(state.lastAttemptEpochMillis, state.lastSuccessEpochMillis).any { it <= 0L } ||
+        if (nowEpochMillis <= 0L || schedule.createdAtEpochMillis > nowEpochMillis ||
+            state.consecutiveFailures !in 0..30 ||
+            listOfNotNull(state.lastAttemptEpochMillis, state.lastSuccessEpochMillis).any {
+                it <= 0L || it > nowEpochMillis
+            } ||
             (state.lastAttemptEpochMillis != null && state.lastSuccessEpochMillis != null &&
                 state.lastSuccessEpochMillis > state.lastAttemptEpochMillis) ||
             (state.lastSnapshotId != null && !state.lastSnapshotId.matches(Regex("[a-f0-9]{32}")))) {
