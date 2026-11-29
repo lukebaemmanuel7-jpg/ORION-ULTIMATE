@@ -241,16 +241,20 @@ class AndroidPortableDataKeyManager(context: Context) {
     }
 
     private fun writePinnedSigningKeys(keys: Map<String, PublicKey>): Boolean {
-        if (keys.size > MAX_TRUSTED_SIGNING_KEYS || keys.any { (id, key) ->
-                !id.matches(Regex("[a-f0-9]{64}")) ||
-                    PortableDataBundleSignature.keyId(key) != id ||
-                    key.encoded == null || key.encoded.size !in 1..MAX_PUBLIC_KEY_BYTES
-            }) return false
+        if (keys.size > MAX_TRUSTED_SIGNING_KEYS) return false
+        val entries = ArrayList<Pair<String, ByteArray>>(keys.size)
+        for ((id, key) in keys.toSortedMap()) {
+            if (!id.matches(Regex("[a-f0-9]{64}")) ||
+                PortableDataBundleSignature.keyId(key) != id) return false
+            val bytes = key.encoded ?: return false
+            if (bytes.size !in 1..MAX_PUBLIC_KEY_BYTES) return false
+            entries += id to bytes
+        }
         val unsigned = buildString {
             append(TRUST_REGISTRY_HEADER).append('\n').append("1").append('\n')
-            append(keys.size).append('\n')
-            keys.toSortedMap().forEach { (id, key) ->
-                append(id).append('\t').append(Base64.getEncoder().encodeToString(key.encoded)).append('\n')
+            append(entries.size).append('\n')
+            entries.forEach { (id, bytes) ->
+                append(id).append('\t').append(Base64.getEncoder().encodeToString(bytes)).append('\n')
             }
         }.toByteArray(StandardCharsets.UTF_8)
         val envelope = unsigned + Base64.getEncoder().encode(registryMac(unsigned)) +
