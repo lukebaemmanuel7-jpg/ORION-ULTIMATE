@@ -101,3 +101,13 @@ Dernière mise à jour : 2026-11-29.
 
 ### Dernière extension du 29 novembre 2026
 - `PortableDataBundleVerifier` ajouté pour vérifier les octets réellement décompressés avant toute future écriture. Les suites Gradle/JUnit restent NOT RUN; aucune compilation Android/NDK ni validation sur téléphone n'est revendiquée.
+
+
+## ORION DATA — prévalidation des métadonnées ZIP (29/11/2026)
+
+- Ajout de `PortableDataArchivePolicy`, une couche de prévalidation du répertoire central ZIP avant ouverture des flux : correspondance exacte avec le manifeste, 4 096 fichiers maximum, noms UTF-8 bornés, refus des dossiers, liens symboliques, entrées chiffrées et méthodes de compression inconnues.
+- Méthodes admises : STORED et DEFLATED uniquement. Les tailles compressées/décompressées déclarées sont contrôlées, avec plafond de 4 Gio pour chaque total et ratio de compression maximal de 100:1.
+- Les tailles du répertoire ZIP sont considérées comme non fiables : elles ne remplacent jamais la lecture réelle des octets, le contrôle de taille et le SHA-256 déjà effectués par `PortableDataBundleVerifier`.
+- Ajout de tests JUnit ciblés couvrant méthodes de compression, entrées spéciales, ratio abusif, tailles négatives, doublons, chemins et limite d'entrées.
+- **NOT RUN** : tests JUnit/Gradle, test sur une vraie archive ZIP et tests Android SAF. Cette politique est un contrat de prévalidation indépendant; aucun parseur ZIP ni extracteur transactionnel n'est encore raccordé.
+- Le manifeste n'est toujours pas signé/authentifié. Une archive construite par un tiers peut remplacer manifeste et contenu ensemble; l'intégrité cryptographique de la source et la confidentialité nécessitent une étape distincte de signature/chiffrement.
