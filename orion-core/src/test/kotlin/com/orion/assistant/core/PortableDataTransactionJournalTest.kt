@@ -44,14 +44,14 @@ class PortableDataTransactionJournalTest {
             PortableDataTransactionEntry("data/memory/a.txt", false)
         ))!!.toString(Charsets.UTF_8)
         assertNull(PortableDataTransactionJournalCodec.decode(
-            valid.replace("\\n1\\n", "\\n01\\n").toByteArray()
+            valid.replace("\n1\n", "\n01\n").toByteArray()
         ))
         val two = PortableDataTransactionJournalCodec.encode(listOf(
             PortableDataTransactionEntry("data/memory/a.txt", false),
             PortableDataTransactionEntry("data/memory/b.txt", false)
         ))!!.toString(Charsets.UTF_8)
-        val lines = two.split('\\n')
-        val reversed = (lines.take(4) + lines[5] + lines[4] + "").joinToString("\\n")
+        val lines = two.split('\n')
+        val reversed = (lines.take(4) + lines[5] + lines[4] + "").joinToString("\n")
         assertNull(PortableDataTransactionJournalCodec.decode(reversed.toByteArray()))
     }
 }
