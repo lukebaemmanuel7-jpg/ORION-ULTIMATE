@@ -119,7 +119,7 @@ fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, back
     var snapshotRows by remember { mutableStateOf<List<String>>(emptyList()) }
     var retentionSummary by remember { mutableStateOf("Aperçu de rétention indisponible.") }
     var gcPreview by remember { mutableStateOf<PortableDataSnapshotGcPreview?>(null) }
-    var gcPreviewNow by remember { mutableLongStateOf(0L) }
+    var gcPreviewNow by remember { mutableStateOf(0L) }
     var gcConfirmOpen by remember { mutableStateOf(false) }
     var dataDirectoryExists by remember {
         mutableStateOf(java.nio.file.Files.isDirectory(context.filesDir.toPath().resolve("data")))
