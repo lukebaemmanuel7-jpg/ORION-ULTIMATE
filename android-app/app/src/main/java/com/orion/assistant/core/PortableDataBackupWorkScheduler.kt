@@ -1,0 +1,248 @@
+package com.orion.assistant.core
+
+import android.content.Context
+import androidx.work.Constraints
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+/**
+ * Persistent Android scheduler for portable-data snapshots.
+ *
+ * WorkManager owns process/reboot persistence. The worker re-checks the pure
+ * CORE policy immediately before touching data/. No foreground service or
+ * always-running process is required. Automatic scheduling is opt-in and is
+ * disabled until configure() is explicitly called.
+ */
+class PortableDataBackupWorkScheduler private constructor(private val context: Context) {
+    fun configure(schedule: PortableDataBackupSchedule): Boolean {
+        if (PortableDataBackupSchedulePlanner.validate(schedule).isNotEmpty()) return false
+        val saved = preferences(context).edit()
+            .putString(KEY_SCHEDULE, encodeSchedule(schedule))
+            .commit()
+        if (!saved) return false
+        if (!schedule.enabled) {
+            WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
+            return true
+        }
+        enqueueNext(context, schedule, readState(context), System.currentTimeMillis())
+        return true
+    }
+
+    fun disable(): Boolean {
+        val current = readSchedule(context) ?: return run {
+            WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
+            true
+        }
+        val saved = preferences(context).edit()
+            .putString(KEY_SCHEDULE, encodeSchedule(current.copy(enabled = false)))
+            .commit()
+        WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
+        return saved
+    }
+
+    fun currentSchedule(): PortableDataBackupSchedule? = readSchedule(context)
+    fun currentState(): PortableDataBackupRunState = readState(context)
+
+    companion object {
+        private const val PREFS = "orion_portable_backup"
+        private const val KEY_SCHEDULE = "schedule_v1"
+        private const val KEY_STATE = "run_state_v1"
+        private const val WORK_NAME = "orion.portable-data.backup.v1"
+        private const val MAX_DELAY_MINUTES = 365L * 24L * 60L
+
+        fun get(context: Context) = PortableDataBackupWorkScheduler(context.applicationContext)
+
+        internal fun preferences(context: Context) =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+        internal fun readSchedule(context: Context): PortableDataBackupSchedule? {
+            val raw = preferences(context).getString(KEY_SCHEDULE, null) ?: return null
+            return runCatching {
+                val json = JSONObject(raw)
+                PortableDataBackupSchedule(
+                    enabled = json.getBoolean("enabled"),
+                    cadence = PortableDataBackupCadence.valueOf(json.getString("cadence")),
+                    createdAtEpochMillis = json.getLong("createdAt"),
+                    intervalMinutes = json.getLong("intervalMinutes"),
+                    dayOfWeekIso = json.getInt("dayOfWeekIso"),
+                    localTime = json.getString("localTime"),
+                    zoneId = json.getString("zoneId"),
+                    wifiOnly = json.getBoolean("wifiOnly"),
+                    chargingOnly = json.getBoolean("chargingOnly"),
+                    minimumBatteryPercent = json.getInt("minimumBatteryPercent"),
+                    pauseWhenLowMemory = json.getBoolean("pauseWhenLowMemory"),
+                    maximumThermalSeverity = json.getInt("maximumThermalSeverity"),
+                    maxEntries = json.getInt("maxEntries"),
+                    maxSnapshotBytes = json.getLong("maxSnapshotBytes"),
+                    retentionMaxSnapshots = json.getInt("retentionMaxSnapshots"),
+                    retentionMaxBytes = json.getLong("retentionMaxBytes"),
+                    retentionKeepLatest = json.getInt("retentionKeepLatest")
+                ).takeIf { PortableDataBackupSchedulePlanner.validate(it).isEmpty() }
+            }.getOrNull()
+        }
+
+        internal fun readState(context: Context): PortableDataBackupRunState {
+            val raw = preferences(context).getString(KEY_STATE, null) ?: return PortableDataBackupRunState()
+            return runCatching {
+                val json = JSONObject(raw)
+                PortableDataBackupRunState(
+                    lastAttemptEpochMillis = json.optLong("lastAttempt", 0L).takeIf { it > 0L },
+                    lastSuccessEpochMillis = json.optLong("lastSuccess", 0L).takeIf { it > 0L },
+                    consecutiveFailures = json.optInt("failures", 0),
+                    lastSnapshotId = json.optString("snapshotId").takeIf { it.isNotBlank() },
+                    lastResultCode = json.optString("resultCode").takeIf { it.isNotBlank() }
+                )
+            }.getOrDefault(PortableDataBackupRunState())
+        }
+
+        internal fun writeState(context: Context, state: PortableDataBackupRunState): Boolean {
+            val json = JSONObject()
+                .put("lastAttempt", state.lastAttemptEpochMillis ?: 0L)
+                .put("lastSuccess", state.lastSuccessEpochMillis ?: 0L)
+                .put("failures", state.consecutiveFailures)
+                .put("snapshotId", state.lastSnapshotId ?: "")
+                .put("resultCode", state.lastResultCode ?: "")
+            return preferences(context).edit().putString(KEY_STATE, json.toString()).commit()
+        }
+
+        private fun encodeSchedule(schedule: PortableDataBackupSchedule): String =
+            JSONObject()
+                .put("enabled", schedule.enabled)
+                .put("cadence", schedule.cadence.name)
+                .put("createdAt", schedule.createdAtEpochMillis)
+                .put("intervalMinutes", schedule.intervalMinutes)
+                .put("dayOfWeekIso", schedule.dayOfWeekIso)
+                .put("localTime", schedule.localTime)
+                .put("zoneId", schedule.zoneId)
+                .put("wifiOnly", schedule.wifiOnly)
+                .put("chargingOnly", schedule.chargingOnly)
+                .put("minimumBatteryPercent", schedule.minimumBatteryPercent)
+                .put("pauseWhenLowMemory", schedule.pauseWhenLowMemory)
+                .put("maximumThermalSeverity", schedule.maximumThermalSeverity)
+                .put("maxEntries", schedule.maxEntries)
+                .put("maxSnapshotBytes", schedule.maxSnapshotBytes)
+                .put("retentionMaxSnapshots", schedule.retentionMaxSnapshots)
+                .put("retentionMaxBytes", schedule.retentionMaxBytes)
+                .put("retentionKeepLatest", schedule.retentionKeepLatest)
+                .toString()
+
+        internal fun enqueueNext(
+            context: Context,
+            schedule: PortableDataBackupSchedule,
+            state: PortableDataBackupRunState,
+            now: Long
+        ) {
+            if (!schedule.enabled) return
+            val profile = runCatching { AndroidCapabilityProfiler.collect(context, forceRefresh = true) }.getOrNull()
+            val environment = profile?.let {
+                PortableDataBackupEnvironment(
+                    network = when (it.networkTransport.uppercase()) {
+                        "WI-FI", "WIFI" -> PortableDataBackupNetwork.WIFI
+                        "MOBILE", "CELLULAR" -> PortableDataBackupNetwork.CELLULAR
+                        "ETHERNET" -> PortableDataBackupNetwork.ETHERNET
+                        "HORS LIGNE", "OFFLINE" -> PortableDataBackupNetwork.OFFLINE
+                        else -> PortableDataBackupNetwork.UNKNOWN
+                    },
+                    batteryPercent = it.batteryPercent,
+                    charging = it.charging,
+                    lowMemory = it.lowMemory,
+                    thermalSeverity = it.thermalSeverity.takeIf { value -> value >= 0 }
+                )
+            } ?: PortableDataBackupEnvironment(
+                PortableDataBackupNetwork.UNKNOWN, null, null, true, null
+            )
+            val decision = PortableDataBackupSchedulePlanner.decide(schedule, state, now, environment)
+            val target = decision.nextEligibleAtEpochMillis ?: decision.dueAtEpochMillis ?: (now + 15L * 60L * 1000L)
+            val delay = (target - now).coerceIn(0L, TimeUnit.MINUTES.toMillis(MAX_DELAY_MINUTES))
+            val constraints = Constraints.Builder()
+                .apply {
+                    if (schedule.wifiOnly) setRequiredNetworkType(NetworkType.UNMETERED)
+                    if (schedule.chargingOnly) setRequiresCharging(true)
+                    if (schedule.minimumBatteryPercent >= 15) setRequiresBatteryNotLow(true)
+                }
+                .build()
+            val request = OneTimeWorkRequestBuilder<PortableDataBackupWorker>()
+                .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+                .setConstraints(constraints)
+                .addTag(WORK_NAME)
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.REPLACE, request)
+        }
+    }
+}
+
+/** Worker that captures one immutable local snapshot, then schedules the next check. */
+class PortableDataBackupWorker(
+    context: Context,
+    parameters: WorkerParameters
+) : Worker(context, parameters) {
+
+    override fun doWork(): Result {
+        val context = applicationContext
+        val schedule = PortableDataBackupWorkScheduler.readSchedule(context) ?: return Result.success()
+        if (!schedule.enabled) return Result.success()
+
+        val now = System.currentTimeMillis()
+        val state = PortableDataBackupWorkScheduler.readState(context)
+        val profile = runCatching { AndroidCapabilityProfiler.collect(context, forceRefresh = true) }.getOrNull()
+        val environment = profile?.let {
+            PortableDataBackupEnvironment(
+                network = when (it.networkTransport.uppercase()) {
+                    "WI-FI", "WIFI" -> PortableDataBackupNetwork.WIFI
+                    "MOBILE", "CELLULAR" -> PortableDataBackupNetwork.CELLULAR
+                    "ETHERNET" -> PortableDataBackupNetwork.ETHERNET
+                    "HORS LIGNE", "OFFLINE" -> PortableDataBackupNetwork.OFFLINE
+                    else -> PortableDataBackupNetwork.UNKNOWN
+                },
+                batteryPercent = it.batteryPercent,
+                charging = it.charging,
+                lowMemory = it.lowMemory,
+                thermalSeverity = it.thermalSeverity.takeIf { value -> value >= 0 }
+            )
+        } ?: PortableDataBackupEnvironment(PortableDataBackupNetwork.UNKNOWN, null, null, true, null)
+
+        val decision = PortableDataBackupSchedulePlanner.decide(schedule, state, now, environment)
+        if (!decision.shouldRun) {
+            PortableDataBackupWorkScheduler.enqueueNext(context, schedule, state, now)
+            return Result.success()
+        }
+
+        val attempted = state.copy(lastAttemptEpochMillis = now, lastResultCode = "RUNNING")
+        if (!PortableDataBackupWorkScheduler.writeState(context, attempted)) {
+            PortableDataBackupWorkScheduler.enqueueNext(context, schedule, state, now + 15L * 60L * 1000L)
+            return Result.success()
+        }
+
+        val snapshot = runCatching {
+            PortableDataSnapshotStore(context.filesDir.toPath()).createSnapshot(
+                createdAtEpochMillis = System.currentTimeMillis(),
+                maxEntries = schedule.maxEntries,
+                maxTotalBytes = schedule.maxSnapshotBytes
+            )
+        }.getOrNull()
+
+        val completedAt = System.currentTimeMillis()
+        val updated = if (snapshot?.created == true) {
+            attempted.copy(
+                lastSuccessEpochMillis = completedAt,
+                consecutiveFailures = 0,
+                lastSnapshotId = snapshot.manifest?.snapshotId,
+                lastResultCode = "CREATED"
+            )
+        } else {
+            attempted.copy(
+                consecutiveFailures = (attempted.consecutiveFailures + 1).coerceAtMost(30),
+                lastResultCode = snapshot?.status?.name ?: "SNAPSHOT_EXCEPTION"
+            )
+        }
+        PortableDataBackupWorkScheduler.writeState(context, updated)
+        PortableDataBackupWorkScheduler.enqueueNext(context, schedule, updated, completedAt)
+        return Result.success()
+    }
+}
