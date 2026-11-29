@@ -18,7 +18,7 @@ Dernière mise à jour : 2026-11-29.
 - GPU/VRAM et NPU restent inconnus lorsqu'ils ne sont pas exposés de façon fiable.
 - Le HUD actualise le profil périodiquement et affiche le mode conseillé.
 - Le chargement du GGUF actif passe par `AdaptiveModelBroker` avant llama.cpp; le contexte est réduit en mode ECO.
-- L'import calcule une empreinte SHA-256 en flux, la conserve avec la référence du modèle actif et le bridge la recalcule avant le chargement natif; un écart bloque le chargement et décharge le runtime.
+- L'import calcule une empreinte SHA-256 en flux via l'utilitaire JVM partagé `FileSha256`, vérifie la taille annoncée du document, préserve la réserve de stockage à chaque écriture et enregistre les métadonnées de façon synchrone. Le bridge recalcule l'empreinte avant le chargement natif; un écart bloque le chargement et décharge le runtime.
 - Un modèle déjà chargé et inchangé n'est pas bloqué par la baisse normale de RAM disponible après son chargement.
 - Le runtime llama.cpp actuel reste CPU-only : détecter un renderer GPU ne signifie pas que l'inférence l'utilise.
 - Le catalogue v1 est un contrat partagé et testé par des tests ajoutés; il n'est pas encore branché au stockage GGUF Android ni à l'écran de gestion des modèles. Le runtime Android continue d'utiliser le fichier actif unique.
@@ -37,7 +37,7 @@ Dernière mise à jour : 2026-11-29.
 - Aucun transfert réseau, appairage, service de fond ou accès aux documents personnels n'est réalisé par ces packages.
 
 ## Tests ajoutés, exécution non confirmée
-- JUnit partagé : 14 tests précédents, plus 7 tests pour le catalogue Kotlin.
+- JUnit partagé : 14 tests précédents, 7 tests pour le catalogue Kotlin et 4 tests pour l'utilitaire SHA-256.
 - JUnit desktop JVM : 1 test de profilage.
 - Python unittest : 11 tests précédents, plus 7 tests pour le catalogue Python.
 - **Statut d'exécution : NOT RUN dans cette session.** Aucun résultat de compilation Android/NDK, de test Gradle/JUnit ou de test Python n'est revendiqué.
@@ -65,7 +65,7 @@ Dernière mise à jour : 2026-11-29.
 ## Statut honnête
 - Noyau adaptatif Kotlin/JVM : **IMPLEMENTED — NOT BUILT**
 - Catalogue de modèles Kotlin/Python v1 : **IMPLEMENTED — TESTS ADDED / NOT RUN**
-- Profil Android + garde-fou GGUF + empreinte SHA-256 du modèle actif : **IMPLEMENTED — NOT BUILT**
+- Profil Android + garde-fou GGUF + empreinte SHA-256 du modèle actif (utilitaire partagé, tests ajoutés) : **IMPLEMENTED — NOT BUILT**
 - Profil desktop JVM Windows/Linux : **IMPLEMENTED — NOT BUILT**
 - Package Python Windows/Linux/Termux : **IMPLEMENTED — NOT EXECUTED**
 - Tests automatisés : **ADDED — NOT RUN**
