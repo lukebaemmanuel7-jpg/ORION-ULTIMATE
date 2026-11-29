@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from orion_conversation import analyze
 from orion_web_research import (
     DuckDuckGoHtmlProvider, SearchHit, WebResearchService, _DuckDuckGoResultParser,
-    canonicalize_url, may_save_knowledge, plan_query, should_fallback_to_web,
+    canonicalize_url, may_save_knowledge, plan_query, should_fallback_to_web, should_fallback_to_web,
 )
 
 
@@ -120,6 +120,18 @@ class WebResearchTests(unittest.TestCase):
         selected = {response.results[0].fingerprint}
         self.assertEqual(1, coordinator.acquire(response.results, selected))
         self.assertEqual([response.results[0].fingerprint], sink.saved)
+
+
+    def test_fallback_policy_is_selective_and_respects_sensitive_intents(self):
+        self.assertTrue(should_fallback_to_web(analyze("Explique la 5G"), "Je ne sais pas."))
+        self.assertTrue(should_fallback_to_web(analyze("Quel est le prix actuel ?"), "Réponse locale."))
+        self.assertFalse(should_fallback_to_web(analyze("Que sais-tu de moi ?"), "Je ne sais pas."))
+        self.assertFalse(should_fallback_to_web(analyze("Envoie ce message"), "Je ne sais pas."))
+        self.assertFalse(should_fallback_to_web(analyze("Quelle heure est-il ?"), "Je ne sais pas."))
+
+    def test_url_policy_rejects_oversized_and_control_character_urls(self):
+        self.assertIsNone(canonicalize_url("https://example.org/" + "a" * 5000))
+        self.assertIsNone(canonicalize_url("https://example.org/path\\nInjected: true"))
 
 if __name__ == "__main__":
     unittest.main()
