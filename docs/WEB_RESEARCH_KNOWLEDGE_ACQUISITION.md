@@ -23,11 +23,11 @@ Ajouter une chaîne de recherche hors ligne par défaut, avec fournisseur interc
 ## Intégration et limites actuelles
 
 - Le noyau Kotlin/JVM et le runtime Python Termux reçoivent des contrats compatibles.
-- Android réutilise le client existant DuckDuckGo HTML → DuckDuckGo Lite → Bing RSS, désormais enveloppé par le pipeline commun de validation, canonicalisation, déduplication, classement et cache. Les appels restent déclenchés depuis l'écran Web ou le chat sur un dispatcher IO; les redirections HTTP sont refusées et les réponses sont bornées à 3 Mio / 15 secondes.
+- Android réutilise le client existant DuckDuckGo HTML → DuckDuckGo Lite → Bing RSS, désormais enveloppé par le pipeline commun de validation, canonicalisation, déduplication, classement et cache. Les appels restent déclenchés depuis l'écran Web ou le chat sur un dispatcher IO; les redirections HTTP sont refusées et les réponses sont bornées à 3 Mio / 8 secondes.
 - Termux dispose d'un adaptateur DuckDuckGo HTML optionnel sans clé, à origine HTTPS fixe, sans suivi de redirection, avec plafond de 1 Mio, délai de 8 secondes et limitation de débit. Le module reste opt-in et n'est pas encore raccordé au serveur historique brain.py; l'intégration opérationnelle au serveur appartient au point 13.
 - La récupération du contenu intégral des pages, l'analyse HTML, les politiques robots/ToS propres à chaque fournisseur et la vérification factuelle multi-sources restent à développer.
 - Le chat et l'écran Recherche Web Android passent désormais par le pipeline commun; les résultats pertinents peuvent être enregistrés dans le domaine KNOWLEDGE uniquement après pression explicite sur « Enregistrer ».
-- L'auto-enregistrement reste désactivé par défaut. Le chemin vocal historique et le serveur Termux historique n'utilisent pas encore cette intégration; ils seront raccordés dans les points 10 et 13.
+- L'auto-enregistrement reste désactivé par défaut. Le service vocal Android partage le même CORE et le même fallback Web; seul le serveur Termux historique reste à raccorder au point 13.
 - Le service ne prétend pas que le Web a été consulté lorsque le fournisseur est absent ou indisponible.
 
 ## Tests
@@ -40,10 +40,10 @@ Ajouter une chaîne de recherche hors ligne par défaut, avec fournisseur interc
 ## État final de l'itération
 
 - Android : le client préexistant DuckDuckGo HTML → DuckDuckGo Lite → Bing RSS est conservé, mais ses résultats passent maintenant par le service commun : validation HTTPS, suppression des trackers, rejet des hôtes de moteurs comme sources finales, déduplication URL/contenu, score lexical, cache de cinq minutes et provenance.
-- Les recherches sont déclenchées dans l'écran Web ou depuis les questions factuelles du chat sur Dispatchers.IO. Les redirections HTTP sont refusées; les réponses sont limitées à 3 Mio et 15 secondes.
+- Les recherches sont déclenchées dans l'écran Web ou depuis les questions factuelles du chat sur Dispatchers.IO. Les redirections HTTP sont refusées; les réponses sont limitées à 3 Mio et 8 secondes.
 - Termux : adaptateur DuckDuckGo HTML optionnel sans clé, HTTPS fixe, sans redirection, 1 Mio maximum, délai de 8 secondes, limitation de débit et verrouillage contre les appels concurrents. Il n'est pas encore branché à brain.py (point 13).
 - La conversation peut enregistrer les résultats pertinents dans KNOWLEDGE uniquement après action explicite « Enregistrer ». La provenance, l'empreinte, le fournisseur, le score et l'horodatage de collecte sont conservés. Aucun enregistrement automatique par défaut.
 - Le rappel personnel et les suivis courts (« pourquoi ? », « continue », « développe ta réponse ») restent dans le CORE conversationnel et ne sont pas détournés vers la recherche Web.
-- Le chemin vocal historique n'utilise pas encore le fournisseur; raccordement prévu au point 10.
+- Le service vocal Android utilise déjà le même chemin OrionCore.respond(); aucune seconde pile de recherche n'est créée pour la voix.
 - Tests source : 7 tests Kotlin/JVM + 7 tests Python Termux, **ADDED / NOT RUN**. Gradle, JUnit, pytest, Android/NDK et Infinix : **NOT RUN / NOT TESTED**.
 - Restent à développer : récupération de pages complètes, extraction de contenu, contrôle robots/conditions d'utilisation par fournisseur, vérification multi-sources, intégration brain.py, et sélection des résultats à conserver individuellement (l'action actuelle conserve les résultats pertinents du lot).
