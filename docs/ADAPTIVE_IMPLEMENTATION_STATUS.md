@@ -24,7 +24,7 @@ Dernière mise à jour de cette branche : 2026-11-29.
 ## Tests ajoutés, exécution non confirmée
 
 - JUnit : six tests de politique Android (mode ECO, économie d'énergie, ressources élevées, modèle trop volumineux, petit modèle, température critique).
-- Python unittest : sept tests (modes, garde mémoire, refus des nœuds non appairés et approbation d'un nœud distant).
+- Python unittest : huit tests (collecte locale du profil, modes, garde mémoire, refus des nœuds non appairés et approbation d'un nœud distant).
 - **Statut d'exécution : NOT RUN dans cette session.** Aucun résultat de compilation Android, d'exécution JUnit ou de test Python n'est revendiqué.
 
 ## Non implémenté / portes restantes
