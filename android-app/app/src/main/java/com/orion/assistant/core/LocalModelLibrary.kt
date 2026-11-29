@@ -359,8 +359,10 @@ class LocalModelLibrary(private val context: Context) {
                     }
                     published.add(destinationManifest)
                 } else {
+                    // Enregistre le chemin avant écriture pour que le rollback nettoie
+                    // aussi un sidecar partiellement publié en cas d'erreur.
+                    published.add(destinationManifest)
                     ensureDefaultManifest(destination, name.removeSuffix(".gguf"), name)
-                    if (destinationManifest.isFile) published.add(destinationManifest)
                 }
             }
             cachedScan = null
