@@ -119,36 +119,48 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var voiceListening by remember { mutableStateOf(false) }
-    val voicePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            runCatching {
-                ContextCompat.startForegroundService(
-                    context,
-                    Intent(context, VoiceService::class.java).setAction(VoiceService.ACTION_START)
-                )
-                voiceListening = true
-                notice = "Écoute activée. L'indicateur Android reste visible; dis « ORION, réveille-toi »."
-            }.onFailure {
-                voiceListening = false
-                notice = "Impossible de démarrer la voix : ${it.message ?: "erreur Android"}."
+    val startVoiceService: (Boolean) -> Unit = { notificationsAllowed ->
+        runCatching {
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, VoiceService::class.java).setAction(VoiceService.ACTION_START)
+            )
+            voiceListening = true
+            notice = if (notificationsAllowed) {
+                "Écoute activée. La notification Android indique l'état du microphone."
+            } else {
+                "Écoute activée, mais les notifications sont refusées : l'état peut être moins visible. Active les notifications ORION dans Android."
             }
-        } else {
+        }.onFailure {
+            voiceListening = false
+            notice = "Impossible de démarrer la voix : ${it.message ?: "erreur Android"}."
+        }
+    }
+    val notificationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted -> startVoiceService(granted) }
+    val requestNotificationThenStart: () -> Unit = {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) !=
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        } else startVoiceService(true)
+    }
+    val voicePermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) requestNotificationThenStart()
+        else {
             voiceListening = false
             notice = "Autorisation microphone refusée. La conversation écrite reste disponible."
         }
     }
     val startVoice: () -> Unit = {
         if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO) ==
-            android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            runCatching {
-                ContextCompat.startForegroundService(
-                    context,
-                    Intent(context, VoiceService::class.java).setAction(VoiceService.ACTION_START)
-                )
-                voiceListening = true
-                notice = "Écoute activée. L'indicateur Android reste visible."
-            }.onFailure { notice = "Impossible de démarrer la voix : ${it.message ?: "erreur Android"}." }
-        } else voicePermission.launch(android.Manifest.permission.RECORD_AUDIO)
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) requestNotificationThenStart()
+        else voicePermission.launch(android.Manifest.permission.RECORD_AUDIO)
     }
     val stopVoice: () -> Unit = {
         context.stopService(Intent(context, VoiceService::class.java))
