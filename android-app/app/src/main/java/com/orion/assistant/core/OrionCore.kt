@@ -37,6 +37,13 @@ class OrionCore private constructor(context: Context) {
     fun searchUniversalMemory(request: MemorySearchRequest): List<MemoryRecord> =
         universalMemoryCoordinator.search(request)
 
+    /** Called only after the user confirms the global personal-memory purge. */
+    fun clearAllPersonalMemoryAfterConfirmation(): Int {
+        val universalDeleted = universalMemoryCoordinator.deleteDomain(MemoryDomain.PERSONAL)
+        val legacyDeleted = memory.clearMemoryAfterConfirmation()
+        return universalDeleted + legacyDeleted
+    }
+
     /** Enregistre uniquement les résultats Web que l'utilisateur a explicitement choisi de conserver. */
     fun rememberResearchResults(results: List<WebSearchClient.Result>): Int {
         var stored = 0
