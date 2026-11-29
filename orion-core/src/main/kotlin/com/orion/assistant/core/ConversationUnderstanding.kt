@@ -53,7 +53,7 @@ object ConversationUnderstanding {
     private val memoryRecall = listOf("que sais tu de", "qu est ce que tu sais de", "what do you know about", "que te rappelles tu de", "retrouve dans ma memoire", "what do you remember")
     private val memoryWrite = listOf("souviens toi que", "souviens toi", "retiens que", "memorise que", "n oublie pas que", "remember that", "remember this")
     private val memoryDelete = listOf("oublie ", "supprime de ma memoire", "efface de ma memoire", "forget ", "delete my memory")
-    private val webResearch = listOf("cherche sur internet", "recherche sur internet", "cherche sur le web", "search the web", "look up online", "find online")
+    private val webResearch = listOf("cherche sur internet", "recherche sur internet", "cherche sur le web", "recherche sur le web", "search the web", "look up online", "find online")
     private val documentQuery = listOf("dans mes documents", "dans ce document", "dans le pdf", "in my documents", "in this document", "from this file")
     private val followUps = setOf("et pourquoi", "pourquoi", "et ensuite", "continue", "continue", "developpe", "developpe davantage", "explique davantage", "plus de details", "et ca", "et cela", "what about that", "and why", "continue", "go on", "explain more", "more details", "do that again", "same for this")
 
@@ -90,10 +90,10 @@ object ConversationUnderstanding {
             documentQuery.any(value::contains) -> ConversationIntent.DOCUMENT_QUERY
             hasAny(value, "traduis", "traduire", "translate", "translation") -> ConversationIntent.TRANSLATION
             hasAny(value, "resume", "resumer", "synthese", "summarize", "summary") -> ConversationIntent.SUMMARIZATION
-            hasAny(value, "ecris du code", "programme", "debug", "corrige ce code", "write code", "debug this", "kotlin", "python", "javascript") -> ConversationIntent.CODING
+            hasAny(value, "ecris du code", "ecris une fonction", "fonction", "function", "programme", "debug", "corrige ce code", "write code", "debug this", "kotlin", "python", "javascript") -> ConversationIntent.CODING
             hasAny(value, "compare", "comparaison", "difference entre", "compare") -> ConversationIntent.COMPARISON
             hasAny(value, "planifie", "organise", "prepare un plan", "make a plan", "plan my") -> ConversationIntent.PLANNING
-            hasAny(value, "raisonne", "preuve", "demontrer", "etape par etape", "reason step by step") -> ConversationIntent.REASONING
+            hasAny(value, "raisonne", "raisonnement", "preuve", "demontrer", "etape par etape", "reason step by step", "why") -> ConversationIntent.REASONING
             hasAny(value, "explique", "definition", "qu est ce que", "comment fonctionne", "how does", "explain", "what is") -> ConversationIntent.EXPLANATION
             hasAny(value, "etat du systeme", "diagnostic", "status", "system status") -> ConversationIntent.STATUS
             followUp -> ConversationIntent.FOLLOW_UP
@@ -169,9 +169,11 @@ object ConversationUnderstanding {
         else -> null
     }
     private fun extractSubject(raw: String, normalized: String): String? {
-        val marker = listOf("sur ", "de ", "about ", "between ", "entre ")
-            .firstOrNull { normalized.contains(it) } ?: return raw.takeIf { it.length > 3 }
-        val index = normalized.indexOf(marker) + marker.length
-        return raw.substring(index.coerceAtMost(raw.length)).trim().takeIf { it.isNotBlank() }?.take(300)
+        if (normalized.contains("ces deux") || normalized.contains("these two")) return raw.take(300)
+        val marker = listOf("sur ", "de ", "about ", "between ", "entre ", "avec ", "with ")
+            .firstOrNull { normalized.contains(it) } ?: return null
+        val rawMarker = Regex("(?i)" + Regex.escape(marker.trim()) + "\\s+")
+        val match = rawMarker.find(raw) ?: return null
+        return raw.substring(match.range.last + 1).trim().takeIf { it.isNotBlank() }?.take(300)
     }
 }
