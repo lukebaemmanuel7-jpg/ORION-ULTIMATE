@@ -78,4 +78,44 @@ class OrionSkillSettingsStoreTest {
             root.deleteRecursively()
         }
     }
+
+    @Test fun signedBundleUsesSharedTermuxCanonicalJson() {
+        val (store, root) = store()
+        try {
+            store.grant("memory.search")
+            store.setTriggers("memory.search", listOf("retrouve mes notes"))
+            val bundle = org.json.JSONObject(store.exportSigned("phrase secrète suffisamment longue".toCharArray()))
+            val payload = android.util.Base64.decode(bundle.getString("payload"), android.util.Base64.NO_WRAP)
+                .toString(Charsets.UTF_8)
+            assertEquals(
+                """{"grants":{"memory.search":true},"skills":{"memory.search":{"enabled":true,"triggers":["retrouve mes notes"]}},"version":1}""",
+                payload
+            )
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test fun automationRunHistoryPersistsAndExportsJsonl() {
+        val base = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(base.cacheDir, "orion-automation-history-test-${System.nanoTime()}")
+        check(root.mkdirs())
+        val wrapper = object : ContextWrapper(base) {
+            override fun getApplicationContext(): Context = this
+            override fun getFilesDir(): File = root
+        }
+        try {
+            val store = OrionAutomationStore(wrapper)
+            val rule = store.create("device.status", 15L, now = 1_000L)
+            assertTrue(store.recordRun(rule.id, 901_000L, "completed", "Appareil disponible"))
+            val reopened = OrionAutomationStore(wrapper)
+            assertEquals(1, reopened.history().size)
+            val jsonl = reopened.exportHistoryJsonl()
+            assertTrue(jsonl.contains("device.status"))
+            assertTrue(jsonl.contains("Appareil disponible"))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
 }
