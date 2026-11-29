@@ -58,9 +58,14 @@ object LocalModelInventory {
                 return@forEach
             }
             bytesHashed += canonical.length()
-            val checksum = runCatching { FileSha256.of(canonical) }.getOrNull()
-            val entry = checksum?.let {
-                LocalModelCatalogFactory.importedGguf(canonical, it, architecture)
+            val sidecar = ModelManifestCodec.sidecarFor(canonical)
+            val entry = if (sidecar.exists()) {
+                // Un manifeste présent mais invalide entraîne un rejet : ne pas masquer
+                // une déclaration incorrecte en reclassant le modèle comme générique.
+                ModelManifestCodec.decode(canonical)
+            } else {
+                val checksum = runCatching { FileSha256.of(canonical) }.getOrNull()
+                checksum?.let { LocalModelCatalogFactory.importedGguf(canonical, it, architecture) }
             }
             if (entry == null) rejected += candidate.name else entries += entry
         }
