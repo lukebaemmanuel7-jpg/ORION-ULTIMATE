@@ -65,6 +65,20 @@ class OrionCore private constructor(context: Context) {
         return universalDeleted + legacyDeleted
     }
 
+    /** Stores one reviewed Web result through the shared encrypted KNOWLEDGE repository. */
+    fun acquireResearchKnowledge(
+        result: RankedResearchResult,
+        evidence: ResearchEvidenceAssessment,
+        explicitlySelected: Boolean,
+        autoSaveEnabled: Boolean
+    ): OrionLearningResult = OrionLearningEngine(AndroidOrionLearningMemorySink(this)).acquire(
+        result = result,
+        evidence = evidence,
+        explicitlySelected = explicitlySelected,
+        autoSaveEnabled = autoSaveEnabled,
+        nowEpochMillis = System.currentTimeMillis().coerceAtLeast(0L)
+    )
+
     /** Enregistre uniquement les résultats Web que l'utilisateur a explicitement choisi de conserver. */
     fun rememberResearchResults(results: List<WebSearchClient.Result>): Int {
         var stored = 0
