@@ -142,3 +142,8 @@ object AndroidCapabilityProfiler {
         }
     }
 }
+
+/** Adaptateur injecté du profil commun pour le CORE partagé. */
+class AndroidCapabilityProfileProvider(private val context: Context) : CapabilityProfileProvider {
+    override fun collect(): RuntimeCapabilityProfile = AndroidCapabilityProfiler.collect(context)
+}
