@@ -236,3 +236,10 @@ Le workflow JVM #223 (run `46263702517`) a lui aussi échoué avant la première
 ### Dernier essai CI sur le HEAD `9387efbc3390b35de3395b6661cefb9a4194d71d`
 
 Workflow JVM #226 (`46263834069`) : job `141349242850` échoué avant étapes (`steps: null`). Relance `141349337206` : même résultat; téléchargement des logs renvoie `BlobNotFound`. Il n'y a donc toujours aucun résultat de compilation ou de tests pour ce HEAD. La compilation Android et les tests instrumentés ne sont pas couverts par ce workflow JVM.
+
+
+## Garde de révocation renforcée — 29/11/2026
+
+La révocation d'une ancienne clé AES ne repose plus sur un simple booléen déclaratif. L'appel exige maintenant le dépôt Android chiffré; celui-ci déchiffre et valide l'ensemble des enregistrements puis, sous son verrou d'écriture, vérifie qu'aucune ligne SQLite ne référence la génération ciblée avant d'autoriser la suppression de l'alias. Les écritures/suppressions concurrentes sont exclues pendant cette vérification. Un test instrumenté vérifie qu'une génération encore référencée ne peut pas être révoquée, puis qu'elle le peut après retrait du dernier enregistrement.
+
+Portée de l'audit : dépôt SQLite de mémoire universelle Android, seul consommateur Keystore AES de cette livraison. Les archives ZIP exportables utilisent PBKDF2 et une phrase secrète, pas les clés Keystore. Toute nouvelle catégorie de payload Keystore devra être ajoutée à l'audit avant d'être autorisée. Test ADDED / NOT RUN. Aucun compteur matériel monotone générique Android n'est revendiqué.
