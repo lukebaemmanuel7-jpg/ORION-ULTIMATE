@@ -24,6 +24,12 @@ class WebEvidenceTests(unittest.TestCase):
         self.assertEqual(Freshness.STALE, assess_evidence("today price", [self.result(published=1)], 1000, 100).freshness)
         self.assertEqual(Freshness.UNKNOWN, assess_evidence("topic", [self.result(published=999999)], 1000).freshness)
 
+    def test_mixed_freshness_and_iso_dates_are_reported(self):
+        current = self.result(published="2026-11-29T15:00:00Z")
+        stale = self.result(host="example.net", published="2020-01-01")
+        assessment = assess_evidence("today price", [current, stale], 1795964700, 1000)
+        self.assertEqual(Freshness.MIXED, assessment.freshness)
+
     def test_empty_evidence_has_warnings(self):
         assessment = assess_evidence("topic", [], 1000)
         self.assertEqual(EvidenceLevel.INSUFFICIENT, assessment.level)
