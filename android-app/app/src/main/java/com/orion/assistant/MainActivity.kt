@@ -462,7 +462,7 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                         }
                     })
                     Page.TASKS -> TasksScreen(context, theme, reminders) { reminders = ReminderScheduler(context).pending() }
-                    Page.SKILLS -> SkillsScreen(core, theme, busy, { busy = it }, { notice = it })
+                    Page.SKILLS -> SkillsScreen(core, theme, busy, { busy = it }, { reminders = ReminderScheduler(context).pending() }, { notice = it })
                     Page.BACKUPS -> PortableDataBackupScreen(context, theme.accent, theme.panel, theme.bg)
                     Page.COMMUNICATIONS -> CommunicationsScreen(context, theme)
                     Page.EDITOR -> EditorScreen(theme, themes, themeName, { name ->
@@ -1226,6 +1226,7 @@ private fun SkillsScreen(
     theme: OrionTheme,
     busy: Boolean,
     setBusy: (Boolean) -> Unit,
+    refreshReminders: () -> Unit,
     notify: (String) -> Unit
 ) {
     var memoryQuery by remember { mutableStateOf("") }
@@ -1247,6 +1248,7 @@ private fun SkillsScreen(
                 runCatching { core.requestSkill(skillId, arguments) }
                     .getOrElse { "Compétence indisponible : ${it.message ?: it.javaClass.simpleName}" }
             }
+            if (skillId == "reminder.create" || skillId == "reminder.cancel") refreshReminders()
             setBusy(false)
         }
     }
@@ -1285,6 +1287,7 @@ private fun SkillsScreen(
                     scope.launch {
                         output = withContext(Dispatchers.IO) { core.resolveSkillConfirmation(confirmation) }
                         confirmation=""
+                        refreshReminders()
                         setBusy(false)
                     }
                 }, enabled=!busy && confirmation.isNotBlank(), modifier=Modifier.weight(1f)) { Text("VALIDER") }
