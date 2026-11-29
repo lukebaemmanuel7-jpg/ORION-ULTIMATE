@@ -13,6 +13,8 @@ class InMemoryUniversalMemoryRepository : UniversalMemoryRepository {
     private val records = linkedMapOf<String, MemoryRecord>()
 
     override fun upsert(record: MemoryRecord): Boolean = lock.write {
+        val existingId = records[record.id]
+        if (existingId != null && existingId.domain != record.domain) return@write false
         val collision = records.values.firstOrNull {
             it.domain == record.domain && it.fingerprint == record.fingerprint && it.id != record.id
         }
