@@ -131,4 +131,10 @@ class ConversationIntelligenceTest {
         assertEquals(ConversationLanguage.ENGLISH, ConversationUnderstanding.analyze("The other system works").language)
         assertEquals(ConversationLanguage.FRENCH, ConversationUnderstanding.analyze("La question est simple").language)
     }
+
+    @Test fun explicitMemoryRecallAliasesAreRecognized() {
+        listOf("Montre mes souvenirs", "Que te rappelles-tu de moi ?", "What do you know about me", "Show my memories")
+            .forEach { assertEquals(it, ConversationIntent.MEMORY_RECALL, ConversationUnderstanding.analyze(it).intent) }
+    }
+
 }
