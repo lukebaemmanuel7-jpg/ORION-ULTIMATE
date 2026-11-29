@@ -93,6 +93,22 @@ class AndroidEncryptedUniversalMemoryRepository(context: Context) : UniversalMem
         database.delete("universal_memory", "record_id = ?", arrayOf(id)) == 1
     }
 
+    override fun deleteDomain(domain: MemoryDomain): Int = synchronized(monitor) {
+        // Decrypt and validate the full table before any destructive SQL.
+        val ids = scanAll().filter { it.domain == domain }.map { it.id }
+        database.beginTransaction()
+        try {
+            var deleted = 0
+            ids.forEach { id ->
+                deleted += database.delete("universal_memory", "record_id = ?", arrayOf(id))
+            }
+            database.setTransactionSuccessful()
+            deleted
+        } finally {
+            database.endTransaction()
+        }
+    }
+
     private fun scanAll(): List<MemoryRecord> {
         val records = ArrayList<MemoryRecord>()
         database.rawQuery(
