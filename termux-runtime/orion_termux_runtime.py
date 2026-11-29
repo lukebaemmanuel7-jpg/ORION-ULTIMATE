@@ -96,9 +96,11 @@ class OrionTermuxRuntime:
         personal_memory_enabled: bool = False,
         knowledge_auto_save_enabled: bool = False,
         conversation_history_enabled: bool = False,
+        pdf_extractor: Callable | None = None,
+        ocr_extractor: Callable | None = None,
     ):
         self.data_root = Path(data_root).expanduser()
-        self.data_root.mkdir(parents=True, exist_ok=True)
+        self.data_root.mkdir(parents=True, exist_ok=True, mode=0o700)
         if self.data_root.is_symlink() or not self.data_root.is_dir():
             raise ValueError("Le dossier data/ doit être un répertoire local sûr.")
         self.model = model or LocalQwenClient()
@@ -109,7 +111,7 @@ class OrionTermuxRuntime:
             knowledge_auto_save_enabled=knowledge_auto_save_enabled,
         )
         self.dialogue = OfflineConversationOrchestrator()
-        self.documents = DocumentProcessor()
+        self.documents = DocumentProcessor(pdf_extractor=pdf_extractor, ocr_extractor=ocr_extractor)
         self.translation = TranslationService()
         provider = search_provider or DuckDuckGoHtmlProvider()
         self.research = WebResearchOrchestrator(
@@ -214,6 +216,8 @@ class OrionTermuxRuntime:
         if path.stat().st_size > 12 * 1024 * 1024:
             raise ValueError("Document supérieur à 12 Mio.")
         data = path.read_bytes()
+        if len(data) > 12 * 1024 * 1024:
+            raise ValueError("Document supérieur à 12 Mio.")
         result = self.documents.process(path.name, data, allow_ocr=allow_ocr)
         self._last_document = result
         return result
@@ -222,8 +226,9 @@ class OrionTermuxRuntime:
         if self._last_document is None:
             return 0
         saved = 0
+        selected = set(selected_chunk_ids)
         for chunk in self._last_document.chunks:
-            if chunk.id in set(selected_chunk_ids):
+            if chunk.id in selected:
                 saved += int(self.memory.remember_document_chunk(
                     self._last_document.file_name,
                     self._last_document.language.value,
