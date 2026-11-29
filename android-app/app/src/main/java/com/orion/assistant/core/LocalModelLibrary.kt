@@ -343,6 +343,9 @@ class LocalModelLibrary(private val context: Context) {
                 }
                 val stagedManifest = ModelManifestCodec.sidecarFor(staged)
                 val destinationManifest = ModelManifestCodec.sidecarFor(destination)
+                require(!destinationManifest.exists()) {
+                    "Un manifeste orphelin existe déjà pour $name; restauration interrompue sans écrasement."
+                }
                 try {
                     java.nio.file.Files.move(staged.toPath(), destination.toPath(),
                         java.nio.file.StandardCopyOption.ATOMIC_MOVE)
