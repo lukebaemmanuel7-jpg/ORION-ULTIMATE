@@ -33,6 +33,15 @@ class WebResearchTest {
         assertFalse(ResearchSourceUrlPolicy.allResolvedAddressesArePublic(
             listOf(InetAddress.getByName("10.0.0.1"), InetAddress.getByName("8.8.8.8"))
         ))
+        assertFalse(ResearchSourceUrlPolicy.allResolvedAddressesArePublic(
+            listOf(InetAddress.getByName("2001:db8::1"))
+        ))
+        assertFalse(ResearchSourceUrlPolicy.allResolvedAddressesArePublic(
+            listOf(InetAddress.getByName("2001::1"))
+        ))
+        assertTrue(ResearchSourceUrlPolicy.allResolvedAddressesArePublic(
+            listOf(InetAddress.getByName("2001:4860:4860::8888"))
+        ))
     }
 
     @Test fun clarifiedResearchRequestExtractsOnlyTheTopic() {
@@ -82,6 +91,12 @@ class WebResearchTest {
         assertFalse(WebResearchRoutingPolicy.shouldFallback(personal, "Je ne sais pas."))
         val action = ConversationUnderstanding.analyze("Envoie ce message")
         assertFalse(WebResearchRoutingPolicy.shouldFallback(action, "Je ne sais pas."))
+    }
+
+
+    @Test fun urlCanonicalizationRejectsOversizedAndControlCharacterInputs() {
+        assertNull(ResearchSourceUrlPolicy.canonicalize("https://example.org/" + "a".repeat(5_000)))
+        assertNull(ResearchSourceUrlPolicy.canonicalize("https://example.org/path\\nInjected: true"))
     }
 
 }
