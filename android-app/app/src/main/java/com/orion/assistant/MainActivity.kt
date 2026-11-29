@@ -989,12 +989,75 @@ private fun WebSearchScreen(
 }
 
 @Composable
-private fun DocumentsScreen(theme:OrionTheme, busy:Boolean, pick:()->Unit, chat:()->Unit) {
-    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement=Arrangement.spacedBy(12.dp)) {
-        Text("BIBLIOTHÈQUE DOCUMENTAIRE", color=theme.accent, fontWeight=FontWeight.Bold)
-        Text("Import local TXT, MD, CSV, HTML, PDF et DOCX. Les fichiers sélectionnés sont copiés dans l'espace privé ORION.", color=Color.LightGray)
-        Button(onClick=pick, enabled=!busy, modifier=Modifier.fillMaxWidth()) { Text("IMPORTER UN DOCUMENT") }
-        OutlinedButton(onClick=chat, modifier=Modifier.fillMaxWidth()) { Text("POSER UNE QUESTION DANS LE CHAT") }
+private fun DocumentsScreen(
+    theme: OrionTheme,
+    busy: Boolean,
+    extraction: OrionDocumentExtraction?,
+    selectedChunkIds: Set<String>,
+    ocrEnabled: Boolean,
+    onOcrChange: (Boolean) -> Unit,
+    pick: () -> Unit,
+    toggleChunk: (String) -> Unit,
+    saveSelected: () -> Unit,
+    chat: () -> Unit
+) {
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("BIBLIOTHÈQUE DOCUMENTAIRE", color = theme.accent, fontWeight = FontWeight.Bold)
+        Text("TXT · MD · CSV · HTML · JSON · DOCX · ODT · PDF", color = Color.LightGray, fontSize = 11.sp)
+        Text("Le document est traité localement. Aucun contenu n'est envoyé à un service externe.", color = Color.Gray, fontSize = 10.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("OCR local pour les PDF scannés", color = Color.White, fontSize = 12.sp)
+                Text("Désactivé par défaut; peut prendre du temps sur les documents longs.", color = Color.Gray, fontSize = 10.sp)
+            }
+            Switch(checked = ocrEnabled, onCheckedChange = onOcrChange, enabled = !busy)
+        }
+        Button(onClick = pick, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.FileOpen, null); Spacer(Modifier.width(8.dp)); Text("IMPORTER UN DOCUMENT")
+        }
+        if (extraction != null) {
+            HorizontalDivider(color = theme.accent.copy(alpha = .35f))
+            Text(extraction.fileName, color = theme.accent, fontWeight = FontWeight.Bold)
+            Text("État : ${extraction.status} · Format : ${extraction.format} · Langue estimée : ${extraction.language}",
+                color = Color.LightGray, fontSize = 10.sp)
+            if (extraction.warnings.isNotEmpty()) {
+                extraction.warnings.forEach { Text(it, color = Color(0xFFFFB454), fontSize = 10.sp) }
+            }
+            if (extraction.status == DocumentExtractionStatus.EXTRACTED) {
+                Text("${extraction.chunks.size} extrait(s) disponibles · ${selectedChunkIds.size} sélectionné(s)",
+                    color = Color.White, fontSize = 11.sp)
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(extraction.chunks, key = { it.id }) { chunk ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(theme.panel).padding(8.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Checkbox(
+                                checked = chunk.id in selectedChunkIds,
+                                onCheckedChange = { toggleChunk(chunk.id) },
+                                enabled = !busy
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Text("EXTRAIT ${chunk.index + 1}", color = theme.accent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                Text(chunk.text.take(520), color = Color.White, fontSize = 11.sp)
+                                Text("SHA-256 : ${chunk.fingerprint.take(16)}…", color = Color.Gray, fontSize = 8.sp)
+                            }
+                        }
+                    }
+                }
+                Button(onClick = saveSelected, enabled = !busy && selectedChunkIds.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth()) {
+                    Text("ENREGISTRER LES EXTRAITS SÉLECTIONNÉS")
+                }
+            } else {
+                Text("Aucun extrait n'a été ajouté à la mémoire.", color = Color.Gray, fontSize = 11.sp)
+            }
+        } else {
+            Text("Aucun document sélectionné.", color = Color.Gray, fontSize = 11.sp)
+        }
+        OutlinedButton(onClick = chat, modifier = Modifier.fillMaxWidth()) {
+            Text("POSER UNE QUESTION DANS LE CHAT")
+        }
     }
 }
 
