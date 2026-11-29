@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -25,6 +26,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
+import java.util.Base64
 import java.time.ZoneId
 
 private data class BackupScreenRefresh(
@@ -59,6 +61,17 @@ fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, back
     val muted = Color(0xFF9EB0C2)
     var archivePassphrase by remember { mutableStateOf("") }
     var archiveBusy by remember { mutableStateOf(false) }
+    var localSigningIdentity by remember { mutableStateOf("Clé locale indisponible.") }
+    var peerPublicKeyBase64 by remember { mutableStateOf("") }
+    var peerFingerprint by remember { mutableStateOf("") }
+    LaunchedEffect(context) {
+        localSigningIdentity = withContext(Dispatchers.IO) {
+            runCatching {
+                val identity = AndroidPortableDataKeyManager(context).getOrCreateSigningKey()
+                "Empreinte SHA-256 : ${identity.keyId}\nClé publique X.509 Base64 :\n${Base64.getEncoder().encodeToString(identity.publicKey.encoded)}"
+            }.getOrElse { "Identité de signature indisponible : ${it.message ?: it.javaClass.simpleName}" }
+        }
+    }
     val exportArchiveLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip")
     ) { uri ->
@@ -95,10 +108,14 @@ fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, back
                 val outcome = withContext(Dispatchers.IO) {
                     runCatching {
                         val keys = AndroidPortableDataKeyManager(context)
-                        val localSigning = keys.getOrCreateSigningKey()
-                        PortableDataSafBundleAccess(context).importEncryptedFromDocument(
-                            uri, keys, localSigning.version, secret
-                        )
+                        val saf = PortableDataSafBundleAccess(context)
+                        val peerId = peerFingerprint.trim()
+                        if (peerId.isNotEmpty()) {
+                            saf.importEncryptedFromDocument(uri, keys, peerId, secret)
+                        } else {
+                            val localSigning = keys.getOrCreateSigningKey()
+                            saf.importEncryptedFromDocument(uri, keys, localSigning.version, secret)
+                        }
                     }
                 }
                 secret.fill(0.toChar())
@@ -213,8 +230,50 @@ fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, back
         Card(colors = CardDefaults.cardColors(containerColor = panel), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Import / export portable chiffré", color = accent, fontWeight = FontWeight.SemiBold)
-                Text("Le ZIP est signé et protégé par AES-256-GCM. La phrase secrète n'est pas conservée. Pour cet écran, l'import vérifie la signature locale de cet appareil; l'import d'un autre appareil exige d'abord l'épinglage explicite de sa clé publique.",
+                Text("Le ZIP est signé et protégé par AES-256-GCM. La phrase secrète n'est pas conservée. L'import utilise la clé locale si aucune empreinte de pair n'est fournie; sinon il exige que la clé correspondant à cette empreinte ait été épinglée.",
                     color = muted, fontSize = 11.sp)
+                Text("Identité publique de cet appareil (à partager par un canal indépendant) :", color = muted, fontSize = 10.sp)
+                SelectionContainer {
+                    Text(localSigningIdentity, color = textColor, fontSize = 9.sp)
+                }
+                HorizontalDivider(color = accent.copy(alpha = .2f))
+                Text("Épingler une clé publique de pair", color = accent, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                Text("Vérifie l'empreinte SHA-256 auprès de l'autre appareil par un canal indépendant avant de l'épingler. Ne fais jamais confiance à une clé reçue uniquement avec l'archive.",
+                    color = muted, fontSize = 10.sp)
+                OutlinedTextField(
+                    value = peerPublicKeyBase64,
+                    onValueChange = { peerPublicKeyBase64 = it.take(4096) },
+                    label = { Text("Clé publique X.509 encodée en Base64") },
+                    singleLine = false,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = peerFingerprint,
+                    onValueChange = { peerFingerprint = it.trim().take(64) },
+                    label = { Text("Empreinte SHA-256 (64 caractères hexadécimaux)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedButton(
+                    enabled = !archiveBusy && peerPublicKeyBase64.isNotBlank() && peerFingerprint.length == 64,
+                    onClick = {
+                        archiveBusy = true
+                        scope.launch {
+                            val pinned = withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val encoded = Base64.getDecoder().decode(peerPublicKeyBase64.trim())
+                                    AndroidPortableDataKeyManager(context).pinTrustedSigningPublicKey(
+                                        encoded, peerFingerprint.trim().lowercase(Locale.ROOT)
+                                    )
+                                }.getOrDefault(false)
+                            }
+                            archiveBusy = false
+                            message = if (pinned) "Clé de pair épinglée après vérification de son empreinte."
+                                else "Épinglage refusé : clé, format ou empreinte invalide."
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Vérifier et épingler la clé publique") }
                 OutlinedTextField(
                     value = archivePassphrase,
                     onValueChange = { archivePassphrase = it.take(1024) },
