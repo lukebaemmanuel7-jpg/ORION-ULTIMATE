@@ -23,6 +23,19 @@ class OrionCore private constructor(context: Context) {
 
     private val appContext = context.applicationContext
     val memory = NativeOrionEngine(appContext)
+    /** Lazy so a Keystore/database provider failure cannot prevent basic ORION startup. */
+    val universalMemoryRepository: AndroidEncryptedUniversalMemoryRepository by lazy {
+        AndroidEncryptedUniversalMemoryRepository(appContext)
+    }
+    val universalMemoryCoordinator: UniversalMemoryCoordinator by lazy {
+        UniversalMemoryCoordinator(universalMemoryRepository) { memory.isPersonalMemoryEnabled() }
+    }
+
+    fun rememberUniversal(request: MemoryWriteRequest): MemoryWriteResult =
+        universalMemoryCoordinator.remember(request)
+
+    fun searchUniversalMemory(request: MemorySearchRequest): List<MemoryRecord> =
+        universalMemoryCoordinator.search(request)
     private val llama = LlamaCppBridge.shared
     // Un remplacement de modèle doit libérer le contexte llama.cpp avant l'échange du fichier.
     val models = GgufModelStore(appContext) { llama.unload() }
