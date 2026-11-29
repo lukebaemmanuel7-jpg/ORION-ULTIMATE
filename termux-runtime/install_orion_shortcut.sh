@@ -10,7 +10,7 @@ cat > "$SHORTCUT_DIR/ORION.sh" <<EOF
 #!/data/data/com.termux/files/usr/bin/bash
 set -euo pipefail
 cd "$SOURCE_DIR"
-exec python "$SOURCE_DIR/start_orion_termux.py" --data "$HOME/ORION_DATA/data"
+exec python "$SOURCE_DIR/start_orion_termux.py" --data "\${ORION_DATA_ROOT:-$HOME/ORION_DATA/data}"
 EOF
 chmod 700 "$SHORTCUT_DIR/ORION.sh"
 
