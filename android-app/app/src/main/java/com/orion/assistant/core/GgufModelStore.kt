@@ -135,7 +135,46 @@ class GgufModelStore(
         }
     }
 
-    fun activeFile(): File? = prefs.getString("active_path", null)?.let(::File)?.takeIf { it.isFile && it.length() >= 8 }
-    fun activeSha256(): String? = prefs.getString("active_sha256", null)?.takeIf { it.matches(Regex("[a-fA-F0-9]{64}")) }
-    fun clearReference() { prefs.edit().remove("active_path").remove("active_sha256").apply() }
+    /**
+     * Retourne uniquement le fichier actif attendu dans le répertoire privé ORION.
+     * Une ancienne préférence ou un chemin altéré ne peut pas faire charger un fichier arbitraire.
+     */
+    fun activeFile(): File? = runCatching {
+        val stored = prefs.getString("active_path", null) ?: return null
+        val file = File(stored).canonicalFile
+        val expected = File(dir, "active-model.gguf").canonicalFile
+        file.takeIf { it == expected && it.isFile && it.length() in 8L..MAX_MODEL_BYTES }
+    }.getOrNull()
+
+    /**
+     * Migration sûre des anciens imports sans empreinte : valide l'en-tête GGUF,
+     * calcule SHA-256 en flux et persiste l'empreinte avant toute exécution native.
+     * Aucun modèle n'est chargé si le fichier ou les métadonnées sont incohérents.
+     */
+    @Synchronized
+    fun activeSha256(): String? {
+        val file = activeFile() ?: return null
+        val stored = prefs.getString("active_sha256", null)
+        if (stored != null && stored.matches(Regex("[a-fA-F0-9]{64}"))) return stored.lowercase()
+
+        val version = runCatching {
+            FileInputStream(file).use { input ->
+                val header = ByteArray(8)
+                require(input.read(header) == 8 && String(header, 0, 4, Charsets.US_ASCII) == "GGUF")
+                (header[4].toInt() and 0xff) or
+                    ((header[5].toInt() and 0xff) shl 8) or
+                    ((header[6].toInt() and 0xff) shl 16) or
+                    ((header[7].toInt() and 0xff) shl 24)
+            }
+        }.getOrNull() ?: return null
+        if (version !in 2..3) return null
+
+        val calculated = runCatching { FileSha256.of(file) }.getOrNull() ?: return null
+        val committed = prefs.edit().putString("active_sha256", calculated).commit()
+        return calculated.takeIf { committed }
+    }
+
+    fun clearReference() {
+        prefs.edit().remove("active_path").remove("active_sha256").remove("pending_sha256").commit()
+    }
 }
