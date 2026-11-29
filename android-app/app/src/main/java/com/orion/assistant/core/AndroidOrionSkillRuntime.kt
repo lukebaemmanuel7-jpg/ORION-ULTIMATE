@@ -62,12 +62,13 @@ class AndroidOrionSkillRuntime(
             OrionSkillCapability.MEMORY_SEARCH -> {
                 val query = args["query"]?.trim()?.takeIf { it.length in 2..240 }
                     ?: return OrionSkillExecution.Failure("QUERY_REQUIRED", "Précise les mots à rechercher dans la mémoire.")
+                val domains = linkedSetOf(
+                    MemoryDomain.KNOWLEDGE, MemoryDomain.CONVERSATION,
+                    MemoryDomain.DOCUMENT, MemoryDomain.TASK
+                )
+                if (core.memory.isPersonalMemoryEnabled()) domains += MemoryDomain.PERSONAL
                 val records = core.searchUniversalMemory(
-                    MemorySearchRequest(
-                        query = query,
-                        domains = setOf(MemoryDomain.PERSONAL, MemoryDomain.KNOWLEDGE, MemoryDomain.CONVERSATION, MemoryDomain.DOCUMENT, MemoryDomain.TASK),
-                        limit = 6
-                    )
+                    MemorySearchRequest(query = query, domains = domains, limit = 6)
                 )
                 OrionSkillExecution.Success(
                     if (records.isEmpty()) "Aucun souvenir correspondant dans les domaines autorisés."
