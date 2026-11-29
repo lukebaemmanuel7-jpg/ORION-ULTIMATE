@@ -189,7 +189,7 @@ class AndroidEncryptedUniversalMemoryRepository(context: Context) : UniversalMem
     override fun close() = synchronized(monitor) { database.close() }
 
     companion object {
-        private const val BUNDLE_ID = "orion-universal-memory-v1"
+        private const val BUNDLE_ID = "00000000000000000000000000000001"
         private const val FORMAT_VERSION = 1
         private const val MAX_RECORD_BYTES = 64 * 1024
         private val ID_PATTERN = Regex("[a-f0-9]{32}")
