@@ -152,6 +152,12 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
 
         override fun rollback() {
             if (finished) return
+            val journal = sessionDirectory.resolve("transaction.journal")
+            if (Files.exists(journal, LinkOption.NOFOLLOW_LINKS)) {
+                // A PREPARED journal may still own the only backup of a live file.
+                // Never erase it here; startup recovery must finish or fail closed.
+                return
+            }
             finished = true
             deleteTree(sessionDirectory)
         }
