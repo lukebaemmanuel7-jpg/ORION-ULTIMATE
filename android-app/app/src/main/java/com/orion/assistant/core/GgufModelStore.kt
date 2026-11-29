@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.security.MessageDigest
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
@@ -54,6 +55,7 @@ class GgufModelStore(
                 requireNotNull(input) { "Impossible de lire le fichier sélectionné." }
                 FileOutputStream(temp, false).use { output ->
                     val buffer = ByteArray(1024 * 1024)
+                    val digest = MessageDigest.getInstance("SHA-256")
                     var copied = 0L
                     while (true) {
                         val count = input.read(buffer)
@@ -65,9 +67,12 @@ class GgufModelStore(
                         require(dir.usableSpace > MIN_FREE_BYTES) {
                             "Import interrompu pour préserver au moins 512 Mo d'espace libre."
                         }
+                        digest.update(buffer, 0, count)
                         output.write(buffer, 0, count)
                     }
                     output.fd.sync()
+                    val sha256 = digest.digest().joinToString("") { "%02x".format(it) }
+                    prefs.edit().putString("pending_sha256", sha256).apply()
                 }
             }
             require(dir.usableSpace >= MIN_FREE_BYTES) {
@@ -110,14 +115,17 @@ class GgufModelStore(
                 backup.delete()
                 temp.delete()
             }
-            prefs.edit().putString("active_path", target.absolutePath).apply()
+            val sha256 = prefs.getString("pending_sha256", null) ?: throw IllegalStateException("SHA-256 absent.")
+            prefs.edit().putString("active_path", target.absolutePath).putString("active_sha256", sha256).remove("pending_sha256").apply()
             return target
         } catch (error: Exception) {
             temp.delete()
+            prefs.edit().remove("pending_sha256").apply()
             throw error
         }
     }
 
     fun activeFile(): File? = prefs.getString("active_path", null)?.let(::File)?.takeIf { it.isFile && it.length() >= 8 }
-    fun clearReference() { prefs.edit().remove("active_path").apply() }
+    fun activeSha256(): String? = prefs.getString("active_sha256", null)?.takeIf { it.matches(Regex("[a-fA-F0-9]{64}")) }
+    fun clearReference() { prefs.edit().remove("active_path").remove("active_sha256").apply() }
 }
