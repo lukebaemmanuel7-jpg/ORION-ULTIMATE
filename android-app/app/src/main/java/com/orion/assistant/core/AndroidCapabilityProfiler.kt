@@ -75,6 +75,7 @@ object AndroidCapabilityProfiler {
                 totalRamBytes = memory.totalMem,
                 availableRamBytes = memory.availMem,
                 lowMemory = memory.lowMemory || activity.isLowRamDevice,
+                totalStorageBytes = stat.totalBytes,
                 freeStorageBytes = stat.availableBytes,
                 gpuRenderer = gpuRenderer,
                 npuStatus = "Non exposé par une API Android universelle",
