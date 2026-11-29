@@ -1,0 +1,256 @@
+"""Integrated, offline-first Termux host runtime for ORION.
+
+This is an opt-in host facade over the existing modules. It does not start a
+background daemon, scan user storage, execute shell commands, or enable a mic.
+"""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import urllib.error
+import urllib.request
+from typing import Callable, Mapping
+
+from orion_conversation import (
+    Decision, OfflineConversationOrchestrator, build_prompt,
+)
+from orion_documents import DocumentProcessor, TranslationService
+from orion_memory_service import OrionMemoryService
+from orion_skills import SkillCapability
+from orion_skills_runtime import OrionTermuxSkillsRuntime
+from orion_voice_adapter import TermuxVoiceAdapter
+from orion_web_research import (
+    DuckDuckGoHtmlProvider, WebResearchOrchestrator, WebResearchService,
+    should_fallback_to_web,
+)
+
+
+class LocalQwenClient:
+    """Bounded OpenAI-compatible local endpoint; remote hosts are rejected."""
+    def __init__(self, base_url: str = "http://127.0.0.1:8080", timeout: float = 20.0,
+                 max_prompt_chars: int = 12_000, max_response_chars: int = 8_000):
+        from urllib.parse import urlsplit
+        parsed = urlsplit(base_url)
+        if (parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}
+            or parsed.username or parsed.password or parsed.query or parsed.fragment):
+            raise ValueError("Le moteur local doit être hébergé sur localhost.")
+        if not 1 <= timeout <= 60 or not 1000 <= max_prompt_chars <= 24_000:
+            raise ValueError("Configuration du moteur invalide.")
+        self.base_url = base_url.rstrip("/")
+        self.timeout = timeout
+        self.max_prompt_chars = max_prompt_chars
+        self.max_response_chars = max_response_chars
+
+    def health(self) -> bool:
+        request = urllib.request.Request(self.base_url + "/health", method="GET")
+        try:
+            with urllib.request.urlopen(request, timeout=min(self.timeout, 3)) as response:
+                return 200 <= response.status < 300
+        except (OSError, urllib.error.URLError, TimeoutError):
+            return False
+
+    def generate(self, prompt: str) -> str:
+        clean = str(prompt).strip()
+        if not clean or len(clean) > self.max_prompt_chars:
+            raise ValueError("Prompt vide ou trop volumineux.")
+        payload = json.dumps({
+            "model": "local",
+            "messages": [{"role": "user", "content": clean}],
+            "temperature": 0.35,
+            "max_tokens": 700,
+            "stream": False,
+        }).encode("utf-8")
+        request = urllib.request.Request(
+            self.base_url + "/v1/chat/completions", data=payload,
+            headers={"Content-Type": "application/json", "Accept": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            if response.status != 200:
+                raise RuntimeError("Le moteur local a retourné un statut inattendu.")
+            raw = response.read(512 * 1024 + 1)
+        if len(raw) > 512 * 1024:
+            raise RuntimeError("Réponse du moteur trop volumineuse.")
+        data = json.loads(raw.decode("utf-8"))
+        content = ""
+        try:
+            content = data["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError):
+            content = data.get("response", "") if isinstance(data, dict) else ""
+        if not isinstance(content, str) or not content.strip():
+            raise RuntimeError("Le moteur n'a fourni aucune réponse exploitable.")
+        return content.strip()[:self.max_response_chars]
+
+
+class OrionTermuxRuntime:
+    def __init__(
+        self,
+        data_root: str | os.PathLike[str],
+        *,
+        model: object | None = None,
+        search_provider: object | None = None,
+        voice: TermuxVoiceAdapter | None = None,
+        permission_check: Callable[[SkillCapability], bool] | None = None,
+        skill_handlers: Mapping[SkillCapability, Callable[[Mapping[str, str]], str]] | None = None,
+        personal_memory_enabled: bool = False,
+        knowledge_auto_save_enabled: bool = False,
+        conversation_history_enabled: bool = False,
+    ):
+        self.data_root = Path(data_root).expanduser()
+        self.data_root.mkdir(parents=True, exist_ok=True)
+        if self.data_root.is_symlink() or not self.data_root.is_dir():
+            raise ValueError("Le dossier data/ doit être un répertoire local sûr.")
+        self.model = model or LocalQwenClient()
+        self.voice = voice or TermuxVoiceAdapter()
+        self.memory = OrionMemoryService(
+            self.data_root,
+            personal_memory_enabled=personal_memory_enabled,
+            knowledge_auto_save_enabled=knowledge_auto_save_enabled,
+        )
+        self.dialogue = OfflineConversationOrchestrator()
+        self.documents = DocumentProcessor()
+        self.translation = TranslationService()
+        provider = search_provider or DuckDuckGoHtmlProvider()
+        self.research = WebResearchOrchestrator(
+            WebResearchService(provider), memory_service=self.memory
+        )
+        self.conversation_history_enabled = bool(conversation_history_enabled)
+        self.skills = OrionTermuxSkillsRuntime(
+            self.data_root,
+            handlers=skill_handlers or {},
+            permission_check=permission_check or (lambda _capability: False),
+        )
+        self._last_document = None
+
+    def status(self) -> dict:
+        model_ok = False
+        try:
+            model_ok = bool(self.model.health()) if callable(getattr(self.model, "health", None)) else None
+        except Exception:
+            model_ok = False
+        return {
+            "runtime": "ready",
+            "model_local": model_ok,
+            "voice_microphone_enabled": self.voice.microphone_enabled(),
+            "memory_records": self.memory.count(),
+            "data_root": str(self.data_root),
+            "automation": "manual-run-due-only",
+            "background_daemon": False,
+        }
+
+    def respond(self, text: str, *, save_conversation: bool | None = None) -> str:
+        prepared = self.dialogue.prepare(text)
+        if prepared.response is not None:
+            return prepared.response
+        if prepared.decision != Decision.PROCEED or prepared.analysis is None:
+            return "Je ne peux pas traiter cette demande dans cet état."
+        request = prepared.resolved_request or text
+        analysis = prepared.analysis
+
+        # Only an unambiguous exact skill trigger is dispatched. Natural language
+        # without a registered exact trigger remains ordinary conversation.
+        matches = self.skills.registry.match(request)
+        if len(matches) == 1:
+            result = self.skills.request(matches[0].skill_id)
+            response = str(result.message or result.status)
+            self.dialogue.complete(response)
+            self._save_turns(text, response, save_conversation)
+            return response
+
+        memories = self.memory.search_context(request, limit=4)
+        memory_text = "\n".join(
+            f"- {item.subject}: {item.content[:700]}" for item in memories
+        )[:2_500]
+        prompt = build_prompt(
+            "Tu es O.R.I.O.N., assistant français calme, précis et transparent. "
+            "Distingue les faits des hypothèses. N'affirme jamais avoir exécuté "
+            "une action que les adaptateurs n'ont pas confirmée.",
+            analysis,
+            context=self.dialogue.context(2_000),
+            memory=memory_text,
+            max_chars=10_000,
+        )
+        try:
+            local_answer = self.model.generate(prompt)
+        except Exception:
+            local_answer = (
+                "Mon moteur IA local est momentanément indisponible. "
+                "Je peux encore effectuer une recherche Web explicite si elle est demandée."
+            )
+        if should_fallback_to_web(analysis, local_answer):
+            try:
+                fallback = self.research.fallback(analysis, local_answer)
+                if fallback and getattr(fallback, "results", None):
+                    sources = []
+                    for item in fallback.results[:5]:
+                        sources.append(f"- {item.title}: {item.snippet} ({item.canonical_url})")
+                    local_answer = "Voici les éléments trouvés sur le Web :\n" + "\n".join(sources)
+            except Exception:
+                pass
+        response = str(local_answer).strip()[:8_000] or "Je n'ai pas obtenu de réponse exploitable."
+        self.dialogue.complete(response)
+        self._save_turns(text, response, save_conversation)
+        return response
+
+    def _save_turns(self, user_text: str, assistant_text: str, requested: bool | None) -> None:
+        enabled = self.conversation_history_enabled if requested is None else bool(requested)
+        if not enabled:
+            return
+        self.memory.save_conversation_turn("user", user_text)
+        self.memory.save_conversation_turn("assistant", assistant_text)
+
+    def search_web(self, query: str, *, selected_fingerprints=()):
+        result = self.research.search(query, selected_fingerprints=selected_fingerprints)
+        return result
+
+    def save_research_result(self, result) -> bool:
+        return self.memory.remember_web_research(result, explicitly_selected=True)
+
+    def import_document(self, file_path: str | os.PathLike[str], *, allow_ocr: bool = False):
+        path = Path(file_path).expanduser()
+        if not path.is_file() or path.is_symlink():
+            raise ValueError("Le fichier doit être un fichier régulier explicitement sélectionné.")
+        if path.stat().st_size > 12 * 1024 * 1024:
+            raise ValueError("Document supérieur à 12 Mio.")
+        data = path.read_bytes()
+        result = self.documents.process(path.name, data, allow_ocr=allow_ocr)
+        self._last_document = result
+        return result
+
+    def save_document_chunks(self, selected_chunk_ids) -> int:
+        if self._last_document is None:
+            return 0
+        saved = 0
+        for chunk in self._last_document.chunks:
+            if chunk.id in set(selected_chunk_ids):
+                saved += int(self.memory.remember_document_chunk(
+                    self._last_document.file_name,
+                    self._last_document.language.value,
+                    chunk,
+                    explicitly_selected=True,
+                ))
+        return saved
+
+    def translate(self, text: str, source: str, target: str, *,
+                  allow_external_provider: bool = False):
+        return self.translation.translate(
+            text, source, target, allow_external_provider=allow_external_provider
+        )
+
+    def enable_microphone(self, explicitly_requested: bool) -> None:
+        self.voice.set_microphone_enabled(explicitly_requested)
+
+    def listen_once(self) -> str:
+        # The adapter itself enforces explicit microphone enablement.
+        return self.voice.listen_once()
+
+    def speak(self, text: str) -> bool:
+        return self.voice.speak(str(text)[:2_000])
+
+    def run_due_automations(self):
+        # No daemon: the host/user must explicitly invoke this method.
+        return self.skills.run_due_automations()
+
+    def close(self) -> None:
+        self.skills.cancel()
