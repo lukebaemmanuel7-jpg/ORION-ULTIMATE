@@ -120,6 +120,7 @@ fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, back
     var retentionSummary by remember { mutableStateOf("Aperçu de rétention indisponible.") }
     var gcPreview by remember { mutableStateOf<PortableDataSnapshotGcPreview?>(null) }
     var gcPreviewNow by remember { mutableLongStateOf(0L) }
+    var gcConfirmOpen by remember { mutableStateOf(false) }
     var dataDirectoryExists by remember {
         mutableStateOf(java.nio.file.Files.isDirectory(context.filesDir.toPath().resolve("data")))
     }
@@ -382,7 +383,7 @@ fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, back
                 gcPreview?.let { preview ->
                     Text(preview.detail, color = muted, fontSize = 10.sp)
                     if (preview.status == PortableDataSnapshotGcStatus.READY) {
-                        Button(enabled = !busy, onClick = { gcPreview = preview }) {
+                        Button(enabled = !busy, onClick = { gcConfirmOpen = true }) {
                             Text("Confirmer le nettoyage…")
                         }
                     }
@@ -417,11 +418,11 @@ fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, back
         Spacer(Modifier.height(20.dp))
     }
     val readyPreview = gcPreview?.takeIf {
-        it.status == PortableDataSnapshotGcStatus.READY && !it.confirmationToken.isNullOrBlank()
+        gcConfirmOpen && it.status == PortableDataSnapshotGcStatus.READY && !it.confirmationToken.isNullOrBlank()
     }
     if (readyPreview != null) {
         AlertDialog(
-            onDismissRequest = { gcPreview = null },
+            onDismissRequest = { gcConfirmOpen = false },
             title = { Text("Confirmer le nettoyage ORION ?") },
             text = { Text("Cette opération supprimera uniquement ${readyPreview.eligibleObjectIds.size} objet(s) orphelin(s), soit ${AdaptiveResourcePolicy.formatBytes(readyPreview.eligibleBytes)}. Les manifestes et snapshots conservés ne seront pas supprimés. La confirmation est liée à cet aperçu précis.") },
             confirmButton = {
@@ -439,13 +440,14 @@ fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, back
                             }
                         }
                         message = outcome.fold({ "${it.status} • ${it.detail}" }, { "Nettoyage refusé : ${it.message}" })
+                        gcConfirmOpen = false
                         gcPreview = null
                         refresh()
                         busy = false
                     }
                 }) { Text("Supprimer les objets validés") }
             },
-            dismissButton = { TextButton(onClick = { gcPreview = null }) { Text("Annuler") } }
+            dismissButton = { TextButton(onClick = { gcConfirmOpen = false }) { Text("Annuler") } }
         )
     }
 }
