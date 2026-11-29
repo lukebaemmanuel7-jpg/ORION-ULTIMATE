@@ -87,4 +87,33 @@ class PortableDataBundleCryptoTest {
             )
         }
     }
+    @Test fun zeroProgressStreamsCannotStallEncryptionOrDecryption() {
+        fun zeroOnce(bytes: ByteArray) = object : java.io.InputStream() {
+            private val delegate = ByteArrayInputStream(bytes)
+            private var returnedZero = false
+            override fun read(): Int = delegate.read()
+            override fun read(target: ByteArray, offset: Int, length: Int): Int {
+                if (!returnedZero) {
+                    returnedZero = true
+                    return 0
+                }
+                return delegate.read(target, offset, length)
+            }
+        }
+
+        val key = key()
+        val original = "zero progress must not hang".toByteArray()
+        val encrypted = ByteArrayOutputStream()
+        assertEquals(
+            original.size.toLong(),
+            PortableDataBundleCrypto.encrypt(zeroOnce(original), encrypted, key, byteArrayOf(7), 100)
+        )
+        val restored = ByteArrayOutputStream()
+        assertEquals(
+            original.size.toLong(),
+            PortableDataBundleCrypto.decrypt(zeroOnce(encrypted.toByteArray()), restored, key, byteArrayOf(7), 100)
+        )
+        assertTrue(original.contentEquals(restored.toByteArray()))
+    }
+
 }
