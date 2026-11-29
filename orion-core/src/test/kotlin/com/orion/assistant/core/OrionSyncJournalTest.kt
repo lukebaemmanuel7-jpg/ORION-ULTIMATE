@@ -58,7 +58,7 @@ class OrionSyncJournalTest {
         assertEquals(OrionSyncJournalState.PENDING, journal.snapshot().single().state)
         journal.markInFlight("batch-0001", 130)
         assertEquals(OrionSyncJournalResult.OK,
-            journal.scheduleRetry("batch-0001", 140, 140, "NETWORK_TIMEOUT"))
+            journal.scheduleRetry("batch-0001", 140, 150, "NETWORK_TIMEOUT"))
         assertEquals(OrionSyncJournalState.FAILED, journal.snapshot().single().state)
     }
 
