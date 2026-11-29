@@ -355,8 +355,19 @@ object OfflineBilingualDictionary {
         "chercher" to "search", "enregistrer" to "save", "traduire" to "translate"
     )
     private val enFr = frEn.entries.associate { it.value.lowercase(Locale.ROOT) to it.key }
+    private val frPhrases = mapOf(
+        "bonjour comment allez vous" to "hello how are you",
+        "merci beaucoup" to "thank you very much",
+        "je ne sais pas" to "I do not know",
+        "a bientot" to "see you soon",
+        "bonne journee" to "have a nice day",
+        "je comprends" to "I understand"
+    )
+    private val enPhrases = frPhrases.entries.associate { it.value.lowercase(Locale.ROOT) to it.key }
 
     fun translate(text: String, source: TranslationLanguage, target: TranslationLanguage): DictionaryTranslation {
+        val phraseMap = if (source == TranslationLanguage.FRENCH) frPhrases else enPhrases
+        phraseMap[normalize(text).trim()]?.let { return DictionaryTranslation(it, 1.0) }
         val dictionary = if (source == TranslationLanguage.FRENCH) frEn else enFr
         val words = Regex("[\\p{L}]+|[^\\p{L}]+").findAll(text).map { it.value }.toList()
         var total = 0
