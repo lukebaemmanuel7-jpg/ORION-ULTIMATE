@@ -21,7 +21,7 @@ object AdaptiveModelBroker {
         if (candidates.isEmpty()) return ModelBrokerDecision(null, null, "Aucun modèle candidat n'est enregistré.")
         val platform = profile.platform.uppercase()
         val compatible = candidates.filter {
-            it.supportedPlatforms.any { supported -> supported == "ANY" || supported.uppercase() == platform }
+            it.supportedPlatforms.any { supported -> supported.uppercase() == "ANY" || supported.uppercase() == platform }
         }
         if (compatible.isEmpty()) return ModelBrokerDecision(null, null, "Aucun modèle n'est compatible avec cette plateforme.")
         val assessed = compatible.map { candidate ->
