@@ -68,7 +68,7 @@ class PortableDataBackupWorkScheduler private constructor(private val context: C
         true
     }.getOrDefault(false)
 
-    fun cancelManualBackup() {
+    fun cancelPendingBackupWork() {
         WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
     }
 
