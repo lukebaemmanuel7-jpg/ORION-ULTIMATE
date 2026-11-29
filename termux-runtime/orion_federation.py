@@ -79,6 +79,7 @@ class PairingChallenge:
     responder: FederatedDevice
     challenge_nonce: bytes
     signature: bytes
+    initiator_signature: bytes
 
 
 class PairingStatus(str, Enum):
@@ -128,12 +129,19 @@ def verify_pairing(invitation: PairingInvitation, challenge: PairingChallenge, *
         return PairingResult(PairingStatus.EXPIRED, "Invitation expirée ou invalide.")
     if (challenge.invitation_id != invitation.invitation_id or
         not challenge.responder.valid() or len(challenge.challenge_nonce) != NONCE_BYTES or
-        len(challenge.signature) != 64):
+        len(challenge.signature) != 64 or len(challenge.initiator_signature) != 64):
         return PairingResult(PairingStatus.REJECTED, "Challenge malformé.")
     payload = pairing_payload(invitation, challenge.responder, challenge.challenge_nonce)
+    initiator_payload = "\\n".join((
+        "ORION-PAIR-INIT-V1", invitation.invitation_id,
+        invitation.initiator.device_id, invitation.initiator.signing_key_id,
+        challenge.responder.device_id, challenge.responder.signing_key_id,
+        invitation.nonce.hex(), challenge.challenge_nonce.hex(),
+    )).encode("utf-8")
     try:
-        if verifier(challenge.responder, payload, challenge.signature) is not True:
-            return PairingResult(PairingStatus.REJECTED, "Preuve de possession invalide.")
+        if (verifier(invitation.initiator, initiator_payload, challenge.initiator_signature) is not True
+            or verifier(challenge.responder, payload, challenge.signature) is not True):
+            return PairingResult(PairingStatus.REJECTED, "Preuve de possession d'une des deux clés invalide.")
         if trust_store.is_trusted(challenge.responder.device_id, challenge.responder.signing_key_id):
             return PairingResult(PairingStatus.PAIRED, "Appareil déjà approuvé.")
         if not explicit_approval:
