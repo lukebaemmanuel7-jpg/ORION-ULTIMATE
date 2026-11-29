@@ -243,10 +243,10 @@ class OrionSkillSettingsStore(context: Context) {
             val triggerJson = (0 until triggers.length()).joinToString(",") { index ->
                 JSONObject.quote(triggers.getString(index))
             }
-            JSONObject.quote(id) + ":{\\"enabled\\":" + item.getBoolean("enabled").toString() +
-                ",\\"triggers\\":[" + triggerJson + "]}"
+            JSONObject.quote(id) + ":{\"enabled\":" + item.getBoolean("enabled").toString() +
+                ",\"triggers\":[" + triggerJson + "]}"
         }
-        return "{\\"grants\\":{$grantJson},\\"skills\\":{$skillJson},\\"version\\":$VERSION}"
+        return "{\"grants\":{$grantJson},\"skills\":{$skillJson},\"version\":$VERSION}"
     }
 
     private fun readConfig(): JSONObject {
