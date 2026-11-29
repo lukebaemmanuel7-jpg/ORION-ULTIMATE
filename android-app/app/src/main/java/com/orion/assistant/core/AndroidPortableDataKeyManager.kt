@@ -1,0 +1,315 @@
+package com.orion.assistant.core
+
+import android.content.Context
+import android.os.Build
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import java.io.File
+import java.nio.charset.StandardCharsets
+import java.security.KeyPair
+import java.security.KeyPairGenerator
+import java.security.KeyStore
+import java.security.PrivateKey
+import java.security.PublicKey
+import java.security.Signature
+import java.util.UUID
+import javax.crypto.KeyGenerator
+import javax.crypto.Mac
+import javax.crypto.SecretKey
+import javax.crypto.spec.SecretKeySpec
+
+/**
+ * Android Keystore-backed key lifecycle for portable ORION data.
+ *
+ * Private keys are non-exportable and never written to data/, ZIPs, logs or
+ * SharedPreferences. Public Ed25519 keys may be exported by the caller and must
+ * be pinned independently on every receiving device.
+ *
+ * Ed25519 Android Keystore support is required from API 33. AES-GCM and HMAC
+ * use Android Keystore on supported API 26+ devices. No software fallback is
+ * silently substituted when secure key generation is unavailable.
+ */
+class AndroidPortableDataKeyManager(context: Context) {
+    private val app = context.applicationContext
+    private val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val keyStore: KeyStore
+        get() = KeyStore.getInstance(ANDROID_KEY_STORE).apply { load(null) }
+
+    data class SigningKeyMaterial(
+        val version: Int,
+        val keyId: String,
+        val privateKey: PrivateKey,
+        val publicKey: PublicKey
+    )
+
+    data class EncryptionKeyMaterial(val version: Int, val key: SecretKey)
+
+    fun getOrCreateSigningKey(): SigningKeyMaterial {
+        check(Build.VERSION.SDK_INT >= 33) {
+            "Ed25519 Android Keystore nécessite Android 13 (API 33) ou supérieur."
+        }
+        synchronized(LOCK) {
+            val version = prefs.getInt(KEY_SIGNING_VERSION, 1).coerceAtLeast(1)
+            return loadOrCreateSigningKey(version)
+        }
+    }
+
+    /**
+     * Creates a new signing identity and switches the active pointer only after
+     * key-pair self-test. Older aliases are retained until explicitly revoked,
+     * allowing callers to verify previously signed backups during migration.
+     */
+    fun rotateSigningKey(): SigningKeyMaterial {
+        check(Build.VERSION.SDK_INT >= 33) {
+            "Ed25519 Android Keystore nécessite Android 13 (API 33) ou supérieur."
+        }
+        synchronized(LOCK) {
+            val oldVersion = prefs.getInt(KEY_SIGNING_VERSION, 1).coerceAtLeast(1)
+            check(oldVersion < Int.MAX_VALUE) { "Signing-key version exhausted." }
+            val next = oldVersion + 1
+            val material = loadOrCreateSigningKey(next)
+            val saved = prefs.edit().putInt(KEY_SIGNING_VERSION, next).commit()
+            if (!saved) {
+                runCatching { keyStore.deleteEntry(signingAlias(next)) }
+                throw IllegalStateException("Impossible d'enregistrer la nouvelle clé active.")
+            }
+            return material
+        }
+    }
+
+    fun getSigningPublicKey(version: Int): PublicKey? {
+        if (Build.VERSION.SDK_INT < 33 || version < 1) return null
+        return runCatching { keyStore.getCertificate(signingAlias(version))?.publicKey }.getOrNull()
+    }
+
+    /** Revocation deletes the private alias; the public key may be archived separately. */
+    fun revokeSigningKey(version: Int): Boolean {
+        if (version < 1) return false
+        synchronized(LOCK) {
+            return runCatching {
+                val alias = signingAlias(version)
+                if (keyStore.containsAlias(alias)) keyStore.deleteEntry(alias)
+                if (prefs.getInt(KEY_SIGNING_VERSION, 1) == version) {
+                    prefs.edit().remove(KEY_SIGNING_VERSION).commit()
+                } else true
+            }.getOrDefault(false)
+        }
+    }
+
+    fun getOrCreateEncryptionKey(version: Int = 1): EncryptionKeyMaterial {
+        require(version in 1..MAX_KEY_VERSION)
+        synchronized(LOCK) {
+            val alias = encryptionAlias(version)
+            var key = keyStore.getKey(alias, null) as? SecretKey
+            if (key == null) {
+                val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEY_STORE)
+                generator.init(
+                    KeyGenParameterSpec.Builder(
+                        alias,
+                        KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+                    )
+                        .setKeySize(256)
+                        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                        .setRandomizedEncryptionRequired(true)
+                        .build()
+                )
+                key = generator.generateKey()
+            }
+            check(key.algorithm.equals("AES", ignoreCase = true))
+            check(key.encoded == null) { "AES key unexpectedly became exportable." }
+            return EncryptionKeyMaterial(version, key)
+        }
+    }
+
+    /** Old AES keys must remain until all payloads encrypted with that version are migrated. */
+    fun revokeEncryptionKey(version: Int): Boolean {
+        if (version !in 1..MAX_KEY_VERSION) return false
+        return runCatching {
+            synchronized(LOCK) { keyStore.deleteEntry(encryptionAlias(version)); true }
+        }.getOrDefault(false)
+    }
+
+    private fun loadOrCreateSigningKey(version: Int): SigningKeyMaterial {
+        val alias = signingAlias(version)
+        var store = keyStore
+        if (!store.containsAlias(alias)) {
+            val generator = KeyPairGenerator.getInstance("Ed25519", ANDROID_KEY_STORE)
+            generator.initialize(
+                KeyGenParameterSpec.Builder(
+                    alias,
+                    KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY
+                )
+                    .setDigests(KeyProperties.DIGEST_NONE)
+                    .build()
+            )
+            generator.generateKeyPair()
+            store = keyStore
+        }
+        val privateKey = store.getKey(alias, null) as? PrivateKey
+            ?: throw IllegalStateException("Android Keystore private signing key is unavailable.")
+        val publicKey = store.getCertificate(alias)?.publicKey
+            ?: throw IllegalStateException("Android Keystore public signing certificate is unavailable.")
+        val challenge = "ORION-KEY-SELF-TEST:$version".toByteArray(StandardCharsets.UTF_8)
+        val signature = Signature.getInstance("Ed25519").run {
+            initSign(privateKey); update(challenge); sign()
+        }
+        val valid = Signature.getInstance("Ed25519").run {
+            initVerify(publicKey); update(challenge); verify(signature)
+        }
+        check(valid) { "Android Keystore signing key self-test failed." }
+        val keyId = PortableDataBundleSignature.keyId(publicKey)
+        return SigningKeyMaterial(version, keyId, privateKey, publicKey)
+    }
+
+    /**
+     * Creates a device-bound HMAC key for authenticating the local history anchor.
+     * The anchor file is in noBackupFilesDir and is MAC-protected. Android Keystore
+     * has no general-purpose monotonic counter API: this detects edits and ordinary
+     * rollback against the current file, but cannot prove freshness after a full
+     * filesystem snapshot rollback or device compromise. High-assurance anti-rollback
+     * still requires an external trusted counter/service.
+     */
+    private fun getOrCreateAnchorMacKey(): SecretKey {
+        val alias = ANCHOR_MAC_ALIAS
+        val store = keyStore
+        (store.getKey(alias, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_HMAC_SHA256, ANDROID_KEY_STORE)
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                alias,
+                KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY
+            ).setDigests(KeyProperties.DIGEST_SHA256).build()
+        )
+        return generator.generateKey()
+    }
+
+    inner class SnapshotHistoryAnchor : PortableDataSnapshotHistoryTrustAnchor {
+        private val anchorFile: File
+            get() = File(File(app.noBackupFilesDir, "orion-trust"), "snapshot-history.v1")
+
+        override val anchorId: String
+            get() = PortableDataBundleSignature.keyId(
+                // Stable identity of the device-bound HMAC key without exporting it.
+                PublicKeyFingerprint(getOrCreateAnchorMacKey())
+            )
+
+        /**
+         * Explicit bootstrap/update API. Existing history must be an exact prefix;
+         * generations must increase. Call only after validating the new snapshot
+         * chain and obtaining the user's authorization for a trust-anchor update.
+         */
+        fun recordSnapshotHistory(snapshotIdsInGenerationOrder: List<String>, highestGeneration: Long): Boolean {
+            if (!validHistory(snapshotIdsInGenerationOrder, highestGeneration)) return false
+            return synchronized(LOCK) {
+                runCatching {
+                    val previous = readAnchor()
+                    if (previous != null) {
+                        if (highestGeneration <= previous.second) return@runCatching false
+                        if (snapshotIdsInGenerationOrder.size < previous.first.size ||
+                            snapshotIdsInGenerationOrder.take(previous.first.size) != previous.first) return@runCatching false
+                    }
+                    writeAnchor(snapshotIdsInGenerationOrder, highestGeneration)
+                }.getOrDefault(false)
+            }
+        }
+
+        override fun verifySnapshotHistory(
+            snapshotIdsInGenerationOrder: List<String>,
+            highestGeneration: Long
+        ): Boolean {
+            if (!validHistory(snapshotIdsInGenerationOrder, highestGeneration)) return false
+            return synchronized(LOCK) {
+                runCatching {
+                    val stored = readAnchor() ?: return@runCatching false
+                    stored.second == highestGeneration && stored.first == snapshotIdsInGenerationOrder
+                }.getOrDefault(false)
+            }
+        }
+
+        private fun validHistory(ids: List<String>, generation: Long): Boolean =
+            generation >= 0L && ids.size <= MAX_HISTORY &&
+                ids.distinct().size == ids.size &&
+                ids.all { it.matches(Regex("[a-f0-9]{32}")) } &&
+                ((ids.isEmpty() && generation == 0L) || (ids.isNotEmpty() && generation > 0L))
+
+        private fun readAnchor(): Pair<List<String>, Long>? {
+            val file = anchorFile
+            if (!file.exists()) return null
+            if (!file.isFile || file.length() !in 1..MAX_ANCHOR_BYTES.toLong()) return null
+            val bytes = file.readBytes()
+            val text = bytes.toString(StandardCharsets.UTF_8)
+            val lines = text.split('\n')
+            if (lines.size < 5 || lines[0] != ANCHOR_HEADER || lines[1] != "1" ||
+                lines.last().isNotEmpty()) return null
+            val generation = lines[2].toLongOrNull()?.takeIf { it >= 0L && it.toString() == lines[2] } ?: return null
+            val count = lines[3].toIntOrNull()?.takeIf { it in 0..MAX_HISTORY } ?: return null
+            if (lines.size != count + 5) return null
+            val ids = lines.subList(4, 4 + count)
+            if (!validHistory(ids, generation)) return null
+            val macText = lines[4 + count]
+            val unsigned = lines.take(4 + count).joinToString("\n", postfix = "\n")
+                .toByteArray(StandardCharsets.UTF_8)
+            val expected = mac(unsigned)
+            val supplied = runCatching { android.util.Base64.decode(macText, android.util.Base64.NO_WRAP) }.getOrNull()
+                ?: return null
+            if (!java.security.MessageDigest.isEqual(expected, supplied)) return null
+            return ids to generation
+        }
+
+        private fun writeAnchor(ids: List<String>, generation: Long): Boolean {
+            val directory = anchorFile.parentFile ?: return false
+            if (!directory.exists() && !directory.mkdirs()) return false
+            if (!directory.isDirectory) return false
+            val unsigned = buildString {
+                append(ANCHOR_HEADER).append('\n').append("1").append('\n')
+                append(generation).append('\n').append(ids.size).append('\n')
+                ids.forEach { append(it).append('\n') }
+            }.toByteArray(StandardCharsets.UTF_8)
+            val envelope = unsigned + android.util.Base64.encode(mac(unsigned), android.util.Base64.NO_WRAP) +
+                byteArrayOf('\n'.code.toByte())
+            if (envelope.size > MAX_ANCHOR_BYTES) return false
+            val temporary = File(directory, ".history-${UUID.randomUUID()}.tmp")
+            return try {
+                java.io.FileOutputStream(temporary).use { output ->
+                    output.write(envelope); output.fd.sync()
+                }
+                if (!temporary.renameTo(anchorFile)) return false
+                true
+            } finally {
+                temporary.delete()
+            }
+        }
+
+        private fun mac(bytes: ByteArray): ByteArray =
+            Mac.getInstance("HmacSHA256").run {
+                init(getOrCreateAnchorMacKey()); doFinal(bytes)
+            }
+    }
+
+    /**
+     * Minimal PublicKey-shaped fingerprint adapter. It intentionally exposes no
+     * encoded secret; key identity is derived from a one-way challenge MAC instead.
+     */
+    private class PublicKeyFingerprint(private val key: SecretKey) : PublicKey {
+        override fun getAlgorithm(): String = "HmacSHA256"
+        override fun getFormat(): String = "RAW"
+        override fun getEncoded(): ByteArray = Mac.getInstance("HmacSHA256").run {
+            init(key); doFinal("ORION-ANCHOR-ID-V1".toByteArray(StandardCharsets.UTF_8))
+        }
+    }
+
+    companion object {
+        private const val ANDROID_KEY_STORE = "AndroidKeyStore"
+        private const val PREFS = "orion_keystore_metadata_v1"
+        private const val KEY_SIGNING_VERSION = "active_signing_version"
+        private const val ANCHOR_MAC_ALIAS = "orion.data.anchor.hmac.v1"
+        private const val ANCHOR_HEADER = "ORION-SNAPSHOT-HISTORY"
+        private const val MAX_HISTORY = 10_000
+        private const val MAX_ANCHOR_BYTES = 512 * 1024
+        private const val MAX_KEY_VERSION = 10_000
+        private val LOCK = Any()
+        private fun signingAlias(version: Int) = "orion.data.signing.ed25519.v$version"
+        private fun encryptionAlias(version: Int) = "orion.data.encryption.aes256gcm.v$version"
+    }
+}
