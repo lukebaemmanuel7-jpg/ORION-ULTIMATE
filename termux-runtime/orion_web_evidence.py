@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit\nfrom datetime import datetime, timezone\nfrom email.utils import parsedate_to_datetime
 
 
 class EvidenceLevel(str, Enum):
@@ -19,7 +19,7 @@ class Freshness(str, Enum):
     CURRENT_ENOUGH = "current_enough"
     STALE = "stale"
     UNDATED = "undated"
-    UNKNOWN = "unknown"
+    MIXED = "mixed"\n    UNKNOWN = "unknown"
 
 
 @dataclass(frozen=True)
@@ -53,6 +53,7 @@ def assess_evidence(query: str, results, now_epoch_seconds: float,
     hosts = set()
     providers = set()
     dates = []
+    dated_count = 0
     for result in bounded:
         try:
             host = (urlsplit(result.canonical_url).hostname or "").casefold()
@@ -64,16 +65,23 @@ def assess_evidence(query: str, results, now_epoch_seconds: float,
         if provider:
             providers.add(provider)
         published = getattr(result, "published_at", None)
-        if isinstance(published, (int, float)) and published >= 0:
-            dates.append(float(published))
+        parsed = _parse_publication_time(published)
+        if parsed is not None:
+            dates.append(parsed)
+            dated_count += 1
     newest = max(dates) if dates else None
+    future = any(value > now_epoch_seconds + 300 for value in dates)
+    stale_count = sum(now_epoch_seconds - value > age_limit for value in dates)
+    current_count = len(dates) - stale_count
     if not bounded:
         freshness = Freshness.UNKNOWN
-    elif newest is None:
-        freshness = Freshness.UNDATED
-    elif newest > now_epoch_seconds + 300:
+    elif future:
         freshness = Freshness.UNKNOWN
-    elif now_epoch_seconds - newest > age_limit:
+    elif not dates:
+        freshness = Freshness.UNDATED
+    elif dated_count < len(bounded) or (stale_count and current_count):
+        freshness = Freshness.MIXED
+    elif stale_count == len(dates):
         freshness = Freshness.STALE
     else:
         freshness = Freshness.CURRENT_ENOUGH
@@ -90,7 +98,35 @@ def assess_evidence(query: str, results, now_epoch_seconds: float,
         warnings.append("Date de publication non disponible : fraîcheur non vérifiable.")
     elif freshness == Freshness.STALE:
         warnings.append("Les publications disponibles dépassent la fenêtre de fraîcheur demandée.")
+    elif freshness == Freshness.MIXED:
+        warnings.append("Les sources ont des dates de fraîcheur mélangées ou certaines dates sont absentes.")
     elif freshness == Freshness.UNKNOWN:
         warnings.append("La fraîcheur des sources ne peut pas être déterminée.")
     return EvidenceAssessment(level, len(hosts), len(providers), len(bounded),
                               freshness, newest, tuple(warnings))
+
+
+
+def _parse_publication_time(value) -> float | None:
+    """Accept epoch seconds/milliseconds and common ISO/RFC publication dates."""
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        if value < 0:
+            return None
+        return float(value / 1000 if value > 100_000_000_000 else value)
+    if not isinstance(value, str):
+        return None
+    candidate = value.strip()
+    if not candidate or len(candidate) > 100:
+        return None
+    try:
+        parsed = datetime.fromisoformat(candidate.replace("Z", "+00:00"))
+    except ValueError:
+        try:
+            parsed = parsedate_to_datetime(candidate)
+        except (TypeError, ValueError, OverflowError):
+            return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.timestamp()
