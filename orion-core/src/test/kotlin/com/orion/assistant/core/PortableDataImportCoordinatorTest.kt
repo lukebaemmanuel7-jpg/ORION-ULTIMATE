@@ -42,7 +42,7 @@ class PortableDataImportCoordinatorTest {
                 val bytes = staged.getValue(path)
                 return PortableDataPayload { ByteArrayInputStream(bytes) }
             }
-            override fun commit(conflictPolicy: PortableDataConflictPolicy) {
+            override fun commit(conflictPolicy: PortableDataConflictPolicy): Int {
                 if (failCommit) error("simulated commit failure")
                 val conflicts = staged.keys.filter { it in live }
                 if (conflicts.isNotEmpty() &&
@@ -54,6 +54,7 @@ class PortableDataImportCoordinatorTest {
                 }
                 live.putAll(publish)
                 committed = true
+                return publish.size
             }
             override fun rollback() {
                 staged.clear()
@@ -111,7 +112,7 @@ class PortableDataImportCoordinatorTest {
             manifest("memory/a.bin", bytes), listOf(importEntry("memory/a.bin", bytes)),
             store, PortableDataConflictPolicy.KEEP_EXISTING
         )
-        assertIs<PortableDataImportResult.Imported>(result)
+        assertEquals(0, assertIs<PortableDataImportResult.Imported>(result).filesPublished)
         assertEquals(listOf(9), store.live.getValue("data/memory/a.bin")!!.toList())
     }
 
