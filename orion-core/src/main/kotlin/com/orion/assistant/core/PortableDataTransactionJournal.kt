@@ -58,7 +58,8 @@ internal object PortableDataTransactionJournalCodec {
         if (lines.size < 5 || lines[0] != HEADER || lines[1] != VERSION ||
             lines[2] != "PREPARED") return null
         val count = lines[3].toIntOrNull() ?: return null
-        if (count !in 0..MAX_ENTRIES || lines.size != count + 5 || lines.last().isNotEmpty()) return null
+        if (count !in 0..MAX_ENTRIES || count.toString() != lines[3] ||
+            lines.size != count + 5 || lines.last().isNotEmpty()) return null
         val entries = ArrayList<PortableDataTransactionEntry>(count)
         val seen = HashSet<String>()
         for (index in 0 until count) {
@@ -75,6 +76,8 @@ internal object PortableDataTransactionJournalCodec {
                 !seen.add(path)) return null
             entries += PortableDataTransactionEntry(path, fields[1] == "1")
         }
+        val canonical = encode(entries) ?: return null
+        if (!canonical.contentEquals(bytes)) return null
         return PortableDataTransactionJournal(entries)
     }
 
