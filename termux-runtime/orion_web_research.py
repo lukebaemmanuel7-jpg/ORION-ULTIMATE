@@ -187,7 +187,7 @@ class WebResearchService:
         cached = self._cache.get(key)
         if cached and 0 <= now - cached[0] <= self.cache_ttl_seconds:
             response = cached[1]
-            return ResearchResponse(response.query, response.results, True, response.warning)
+            return ResearchResponse(response.query, response.results, True, response.warning, response.evidence)
         self._cache.pop(key, None)
         try:
             hits = self.provider.search(query, self.max_results)[:self.max_results * 3]
