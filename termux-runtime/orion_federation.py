@@ -263,3 +263,123 @@ def sync_permitted(peer_device_id: str, peer_key_id: str, local_device_id: str,
         return trust_store.is_trusted(peer_device_id, peer_key_id) is True
     except Exception:
         return False
+
+
+class JsonPeerTrustStore(PeerTrustStore):
+    """Atomic, bounded registry of public peer identities (never private keys)."""
+    MAX_PEERS = 64
+    MAX_BYTES = 64 * 1024
+
+    def __init__(self, data_root):
+        import json
+        import os
+        from pathlib import Path
+        from threading import RLock
+        self._json = json
+        self._os = os
+        self._root = Path(data_root)
+        self._root.mkdir(parents=True, exist_ok=True)
+        if self._root.is_symlink() or not self._root.is_dir():
+            raise ValueError("Unsafe federation data directory")
+        self._path = self._root / "security" / "trusted-peers.json"
+        self._lock = RLock()
+
+    def _read(self):
+        import json
+        if not self._path.exists():
+            return {}
+        if self._path.is_symlink() or not self._path.is_file():
+            raise ValueError("Unsafe trust registry path")
+        flags = self._os.O_RDONLY | getattr(self._os, "O_NOFOLLOW", 0)
+        fd = self._os.open(str(self._path), flags)
+        try:
+            stat = self._os.fstat(fd)
+            if stat.st_size > self.MAX_BYTES:
+                raise ValueError("Trust registry exceeds size limit")
+            with self._os.fdopen(fd, "r", encoding="utf-8") as stream:
+                fd = -1
+                data = json.load(stream)
+        finally:
+            if fd >= 0:
+                self._os.close(fd)
+        if not isinstance(data, dict) or set(data) != {"version", "peers"} or data["version"] != 1:
+            raise ValueError("Invalid trust registry schema")
+        peers = data["peers"]
+        if not isinstance(peers, list) or len(peers) > self.MAX_PEERS:
+            raise ValueError("Invalid trust registry entries")
+        result = {}
+        for item in peers:
+            if not isinstance(item, dict) or set(item) != {"device_id", "key_id", "display_name", "public_key"}:
+                raise ValueError("Invalid peer record")
+            try:
+                public_key = bytes.fromhex(item["public_key"])
+                peer = FederatedDevice(item["device_id"], item["display_name"], public_key)
+            except (TypeError, ValueError):
+                raise ValueError("Invalid peer identity")
+            if not peer.valid() or peer.signing_key_id != item["key_id"] or peer.device_id in result:
+                raise ValueError("Invalid peer fingerprint or duplicate identity")
+            result[peer.device_id] = peer
+        return result
+
+    def _write(self, peers):
+        import json
+        import tempfile
+        self._path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if self._path.parent.is_symlink():
+            raise ValueError("Unsafe trust registry directory")
+        records = [{
+            "device_id": peer.device_id,
+            "key_id": peer.signing_key_id,
+            "display_name": peer.display_name,
+            "public_key": peer.signing_public_key.hex(),
+        } for peer in sorted(peers.values(), key=lambda value: value.device_id)]
+        payload = json.dumps({"version": 1, "peers": records},
+                             ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        if len(payload) > self.MAX_BYTES:
+            raise ValueError("Trust registry exceeds size limit")
+        fd, temp_path = tempfile.mkstemp(prefix=".trusted-peers-", dir=str(self._path.parent))
+        try:
+            self._os.fchmod(fd, 0o600)
+            with self._os.fdopen(fd, "wb") as stream:
+                stream.write(payload)
+                stream.flush()
+                self._os.fsync(stream.fileno())
+            self._os.replace(temp_path, self._path)
+            directory_fd = self._os.open(str(self._path.parent), self._os.O_RDONLY)
+            try:
+                self._os.fsync(directory_fd)
+            finally:
+                self._os.close(directory_fd)
+        finally:
+            if self._os.path.exists(temp_path):
+                self._os.unlink(temp_path)
+
+    def is_trusted(self, device_id: str, key_id: str) -> bool:
+        with self._lock:
+            peer = self._read().get(device_id)
+            return bool(peer and peer.signing_key_id == key_id)
+
+    def pin(self, device: FederatedDevice) -> bool:
+        if not device.valid():
+            return False
+        with self._lock:
+            peers = self._read()
+            existing = peers.get(device.device_id)
+            if existing:
+                return existing.signing_key_id == device.signing_key_id
+            if len(peers) >= self.MAX_PEERS:
+                return False
+            peers[device.device_id] = device
+            self._write(peers)
+            return True
+
+    def revoke(self, device_id: str, explicitly_approved: bool) -> bool:
+        if not explicitly_approved:
+            return False
+        with self._lock:
+            peers = self._read()
+            if device_id not in peers:
+                return False
+            del peers[device_id]
+            self._write(peers)
+            return True
