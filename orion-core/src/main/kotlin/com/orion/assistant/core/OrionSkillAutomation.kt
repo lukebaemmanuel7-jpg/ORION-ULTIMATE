@@ -59,11 +59,6 @@ class OrionSkillRegistry(definitions: List<OrionSkillDefinition>) {
         require(definitions.size <= 256)
         require(definitions.map { it.id }.distinct().size == definitions.size)
         byId = definitions.associateBy { it.id }
-        val activeTriggers = definitions.filter { it.enabled }
-            .flatMap { skill -> skill.triggers.map { VoiceActivationPolicy.normalize(it) to skill.id } }
-        require(activeTriggers.groupBy { it.first }.values.all { group ->
-            group.map { it.second }.distinct().size == 1
-        }) { "A trigger cannot belong to multiple enabled skills." }
     }
 
     fun get(id: String): OrionSkillDefinition? = byId[id]?.takeIf { it.enabled }
