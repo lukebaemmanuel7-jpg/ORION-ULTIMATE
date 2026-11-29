@@ -13,6 +13,7 @@ class PortableDataStorageCapacityPlannerTest {
         reserve: Long = 500,
         current: Long = 1_000,
         additions: Map<PortableDataArea, Long> = mapOf(PortableDataArea.MEMORY to 100),
+        largestEntries: Map<PortableDataArea, Long> = emptyMap(),
         observed: Long = 1_000,
         now: Long = 1_000
     ) = PortableDataCapacityRequest(
@@ -23,6 +24,7 @@ class PortableDataStorageCapacityPlannerTest {
         safetyReserveBytes = reserve,
         currentDataBytes = current,
         additionalBytesByArea = additions,
+        largestEntryBytesByArea = largestEntries,
         observedAtMillis = observed,
         nowMillis = now
     )
@@ -43,7 +45,8 @@ class PortableDataStorageCapacityPlannerTest {
 
     @Test fun rejectsAreaQuotaBeforeDiskWrite() {
         val report = PortableDataStorageCapacityPlanner.evaluate(
-            request(additions = mapOf(PortableDataArea.MEMORY to PortableDataArea.MEMORY.maxEntryBytes + 1))
+            request(additions = mapOf(PortableDataArea.MEMORY to 10),
+                largestEntries = mapOf(PortableDataArea.MEMORY to PortableDataArea.MEMORY.maxEntryBytes + 1))
         )
         assertEquals(PortableDataCapacityStatus.AREA_QUOTA_EXCEEDED, report.status)
         assertEquals(PortableDataArea.MEMORY, report.limitingArea)
