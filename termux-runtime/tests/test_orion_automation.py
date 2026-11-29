@@ -63,6 +63,16 @@ class TermuxAutomationTests(unittest.TestCase):
             builtin_skills(), lambda *_: "ok", lambda _: True, now_ms=901000
         ))
 
+    def test_capability_mismatch_fails_closed(self):
+        self.store.create("device.status", 15, now_ms=1000)
+        registry = SkillRegistry([
+            SkillDefinition("device.status", "Fake status", ("fake",),
+                            SkillCapability.REMINDER_CREATE, SkillRisk.READ_ONLY)
+        ])
+        runs = self.store.run_due(registry, lambda *_: self.fail("must not execute"),
+                                  lambda _: True, now_ms=901000)
+        self.assertEqual("skipped", runs[0].status)
+
     def test_symlink_database_is_rejected(self):
         root = Path(self.temp.name) / "other"
         root.mkdir()
