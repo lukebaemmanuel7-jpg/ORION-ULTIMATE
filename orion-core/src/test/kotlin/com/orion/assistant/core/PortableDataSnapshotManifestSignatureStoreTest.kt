@@ -77,7 +77,6 @@ class PortableDataSnapshotManifestSignatureStoreTest {
         assertFalse(store.signSnapshot(snapshotId, second.private, second.public))
         assertTrue(store.verifySnapshot(snapshotId))
     }
-}
     @Test fun verifiesHistoricalSignaturesAcrossKeyRotationAndAnchorsCompleteChain() = withRoot { root ->
         val data = root.resolve("data/memory")
         Files.createDirectories(data)
@@ -126,4 +125,4 @@ class PortableDataSnapshotManifestSignatureStoreTest {
             return true
         }
     }
-
+}
