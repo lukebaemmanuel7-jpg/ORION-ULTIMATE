@@ -61,11 +61,11 @@ object OrionPlanningEngine {
 
         val byId = tasks.associateBy { it.id }
         val indegree = tasks.associate { task ->
-            task.id to task.dependsOn.count { byId[it]?.status != OrionPlanTaskStatus.COMPLETED }
+            task.id to task.dependsOn.count { byId[it]?.status == OrionPlanTaskStatus.PENDING }
         }.toMutableMap()
         val dependents = tasks.associate { it.id to mutableListOf<String>() }
         tasks.forEach { task ->
-            task.dependsOn.filter { byId[it]?.status != OrionPlanTaskStatus.COMPLETED }
+            task.dependsOn.filter { byId[it]?.status == OrionPlanTaskStatus.PENDING }
                 .forEach { dependency -> dependents.getValue(dependency).add(task.id) }
         }
         val ready = tasks.filter { indegree.getValue(it.id) == 0 && it.status == OrionPlanTaskStatus.PENDING }
