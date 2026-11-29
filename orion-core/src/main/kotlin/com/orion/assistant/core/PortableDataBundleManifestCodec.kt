@@ -70,7 +70,9 @@ object PortableDataBundleManifestCodec {
         val id = lines[2]
         if (!id.matches(Regex(ID_PATTERN))) return null
         val created = lines[3].toLongOrNull()?.takeIf { it > 0L } ?: return null
+        if (created.toString() != lines[3]) return null
         val count = lines[4].toIntOrNull()?.takeIf { it in 0..MAX_ENTRIES } ?: return null
+        if (count.toString() != lines[4]) return null
         if (lines.size != 5 + count) return null
 
         val entries = ArrayList<PortableDataBundleEntry>(count)
@@ -86,6 +88,7 @@ object PortableDataBundleManifestCodec {
             } catch (_: Exception) { return null }
             if (encoder.encodeToString(path.toByteArray(StandardCharsets.UTF_8)) != fields[0]) return null
             val size = fields[1].toLongOrNull()?.takeIf { it >= 0L } ?: return null
+            if (size.toString() != fields[1]) return null
             val hash = fields[2]
             if (!hash.matches(Regex(HASH_PATTERN))) return null
             entries += PortableDataBundleEntry(path, size, hash)
