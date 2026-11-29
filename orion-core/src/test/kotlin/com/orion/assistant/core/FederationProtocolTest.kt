@@ -108,7 +108,7 @@ class FederationProtocolTest {
         assertFalse(OrionSyncPolicy.validate(request.copy(peerKeyId = "0".repeat(64)),
             "device-A-0001", consent, trust, nowEpochSeconds = 150))
         assertFalse(OrionSyncPolicy.validate(request.copy(domains = setOf(OrionSyncDomain.DOCUMENTS)),
-            "device-A-0001", consent, trust))
+            "device-A-0001", consent, trust, nowEpochSeconds = 150))
     }
 
     @Test fun transportMustBeAuthenticatedEncryptedAndCorrectPeer() {
