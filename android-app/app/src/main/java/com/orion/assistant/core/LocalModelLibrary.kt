@@ -184,6 +184,23 @@ class LocalModelLibrary(private val context: Context) {
             .also { cachedScan = it }
     }
 
+    @Synchronized
+    fun declareCapabilities(
+        modelId: String,
+        displayName: String,
+        maxContextTokens: Int,
+        tasks: Set<ModelTask>
+    ): ModelCatalogEntry {
+        val file = findById(modelId)
+            ?: throw IllegalArgumentException("Modèle absent de la bibliothèque locale.")
+        val architecture = android.os.Build.SUPPORTED_ABIS.firstOrNull() ?: "unknown"
+        val updated = ModelManifestCodec.writeLocalDeclaration(
+            file, displayName, maxContextTokens, tasks, architecture
+        ) ?: throw IllegalArgumentException("Déclaration invalide; le manifeste précédent a été conservé.")
+        cachedScan = null
+        return updated
+    }
+
     /** Retourne uniquement un inventaire déjà vérifié; ne déclenche jamais un hash massif en arrière-plan. */
     fun cachedEntries(): List<ModelCatalogEntry>? = cachedScan?.entries
 
