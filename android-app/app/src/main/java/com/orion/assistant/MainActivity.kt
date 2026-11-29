@@ -1246,7 +1246,19 @@ private fun SkillsScreen(
     var packageName by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
     var output by remember { mutableStateOf("Les actions de modification demandent une confirmation explicite.") }
+    var skillDefinitions by remember { mutableStateOf(core.skillDefinitions()) }
+    var skillGrants by remember { mutableStateOf(skillDefinitions.associate { it.id to core.isSkillGranted(it.id) }) }
+    var skillTriggers by remember { mutableStateOf(skillDefinitions.associate { it.id to it.triggers.joinToString(" | ") }) }
+    var configPassphrase by remember { mutableStateOf("") }
+    var configBundle by remember { mutableStateOf("") }
+    var auditExport by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+
+    fun refreshSkills() {
+        skillDefinitions = core.skillDefinitions()
+        skillGrants = skillDefinitions.associate { it.id to core.isSkillGranted(it.id) }
+        skillTriggers = skillDefinitions.associate { it.id to it.triggers.joinToString(" | ") }
+    }
 
     fun invoke(skillId: String, arguments: Map<String, String>) {
         setBusy(true)
