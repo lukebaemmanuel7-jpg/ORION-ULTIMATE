@@ -127,6 +127,43 @@ class PortableDataSnapshotManifestSignatureStore(
         }.getOrDefault(false)
     }
 
+    /**
+     * Advances the independent history anchor only after every manifest in the
+     * supplied complete chain is canonical, correctly linked and signature-valid.
+     * The root lock spans manifest reads, signature checks and anchor update.
+     */
+    fun recordVerifiedSnapshotHistory(
+        snapshotIdsInGenerationOrder: List<String>,
+        highestGeneration: Long
+    ): Boolean {
+        val recorder = historyTrustAnchor as? PortableDataSnapshotHistoryRecorder ?: return false
+        if (snapshotIdsInGenerationOrder.size > MAX_HISTORY ||
+            snapshotIdsInGenerationOrder.distinct().size != snapshotIdsInGenerationOrder.size ||
+            snapshotIdsInGenerationOrder.any { !ID_PATTERN.matches(it) }) return false
+        return runCatching {
+            lock.acquire().use {
+                verifyDirectories()
+                var previous: PortableDataVersionManifest? = null
+                for (snapshotId in snapshotIdsInGenerationOrder) {
+                    val bytes = readManifest(manifestsRoot.resolve("$snapshotId.manifest")) ?: return@use false
+                    val manifest = PortableDataVersionManifestCodec.decode(bytes) ?: return@use false
+                    if (manifest.snapshotId != snapshotId || !verify(snapshotId, bytes)) return@use false
+                    val prior = previous
+                    if (prior == null) {
+                        if (manifest.generation != 1L || manifest.parentSnapshotId != null) return@use false
+                    } else {
+                        if (manifest.generation != prior.generation + 1L ||
+                            manifest.parentSnapshotId != prior.snapshotId) return@use false
+                    }
+                    previous = manifest
+                }
+                val actualHighest = previous?.generation ?: 0L
+                if (actualHighest != highestGeneration) return@use false
+                recorder.recordSnapshotHistory(snapshotIdsInGenerationOrder.toList(), highestGeneration)
+            }
+        }.getOrDefault(false)
+    }
+
     /** Convenience API for callers outside a GC scan; acquires the root lock. */
     fun verifySnapshot(snapshotId: String): Boolean = runCatching {
         lock.acquire().use {
