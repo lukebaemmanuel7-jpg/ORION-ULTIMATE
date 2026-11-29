@@ -19,6 +19,7 @@ Le pipeline de capture utilise directement `PortableDataIncrementalBackupPlanner
 - Le plan classe les chemins : nouveaux, modifiés, inchangés/réutilisables et supprimés.
 - Les suppressions sont des tombstones logiques; aucune suppression d'objet n'est déclenchée.
 - Le dernier snapshot doit être vérifié avant de servir de base; un objet manquant ou altéré bloque la nouvelle capture.
+- Optimisation de capture : le fichier source est d'abord haché sans créer de copie temporaire. Si l'objet adressé par ce hash existe et est intègre, il est réutilisé sans réécriture temporaire. Pour un nouvel objet, une seconde lecture alimente le fichier temporaire et son hash doit correspondre au premier passage avant publication.
 - `PortableDataSnapshotResult.incrementalPlan` expose le plan contrôlé avant publication.
 
 ## Limites
