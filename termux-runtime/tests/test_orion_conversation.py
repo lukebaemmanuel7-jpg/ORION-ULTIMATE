@@ -129,5 +129,11 @@ class ConversationUnderstandingTests(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertEqual(Intent.MEMORY_RECALL, analyze(phrase).intent)
 
+
+    def test_translation_target_without_source_requests_text(self):
+        result = analyze("Traduis en anglais")
+        self.assertTrue(result.requires_clarification)
+        self.assertEqual("Quel texte souhaites-tu traduire ?", result.clarification_question)
+
 if __name__ == "__main__":
     unittest.main()
