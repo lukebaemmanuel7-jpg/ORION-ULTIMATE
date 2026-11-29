@@ -1,0 +1,74 @@
+# Point 13 — Expérience Termux complète
+
+Date : 29 novembre 2026  
+Branche : `architecture/adaptive-multiplatform-core-v2`  
+Statut : façade hôte et lanceur interactif ajoutés; intégration avec l'ancien moteur, les adaptateurs système et l'appareil réel à valider.
+
+## Principe
+
+Termux doit ouvrir une expérience ORION utilisable, pas seulement démarrer un serveur. Le lanceur est interactif et manuel. Aucun daemon, cron, démarrage microphone ou scan de stockage n'est ajouté.
+
+## Intégrations de la façade
+
+- **Conversation** : `OfflineConversationOrchestrator`, clarification, classification de risque et construction du prompt.
+- **Modèle local** : client OpenAI-compatible limité à localhost, endpoint configurable, tailles et délais bornés; aucun hôte distant accepté.
+- **Mémoire** : `OrionMemoryService` sur le dossier `data/`; mémoire personnelle et conservation de conversation désactivées par défaut.
+- **Recherche Web** : `WebResearchOrchestrator`; les résultats ne sont pas mémorisés automatiquement. Enregistrement par sélection explicite.
+- **Documents** : import d'un fichier explicitement fourni, plafond 12 Mio; sauvegarde uniquement des identifiants d'extraits sélectionnés.
+- **Traduction** : `TranslationService`; fournisseur externe désactivé sauf opt-in explicite.
+- **Compétences** : façade unifiée, permissions et confirmations existantes. Sans adaptateur et permission explicite, les compétences ne s'exécutent pas.
+- **Automatisations** : `run_due_automations()` est exposée mais appelée uniquement explicitement par le processus hôte; aucune tâche cachée.
+- **Voix** : microphone explicitement activé, écoute à usage unique, TTS via Termux:API; aucune écoute permanente.
+- **Diagnostic** : état modèle, microphone, mémoire et politique d'exécution en arrière-plan.
+
+## Fichiers
+
+- `termux-runtime/orion_termux_runtime.py`
+- `termux-runtime/start_orion_termux.py`
+- `termux-runtime/tests/test_orion_termux_runtime.py`
+- `docs/ORION_TERMUX_EXPERIENCE.md`
+
+## Utilisation prévue
+
+Depuis le dossier `termux-runtime` après installation des dépendances déjà requises :
+
+```sh
+python start_orion_termux.py
+```
+
+Options disponibles : `--data`, `--model-url`, `--no-web`. Le dossier de données par défaut est `~/ORION_DATA/data`, séparé du code. L'utilisateur peut démarrer ORION via un raccourci Android pointant vers le script, mais la création et le test du raccourci sur l'appareil restent à faire.
+
+## Commandes interactives
+
+- Texte libre : conversation locale.
+- `/status` : diagnostic.
+- `/voice on` puis `/listen` : consentement explicite et écoute ponctuelle.
+- `/voice off` : désactivation du microphone.
+- `/speak <texte>` : synthèse vocale.
+- `/search <question>` : recherche Web.
+- `/document <chemin>` : import d'un fichier explicitement choisi.
+- `/translate <texte>` : traduction vers le français.
+- `/quit` : fermeture propre.
+
+## Points de raccordement non prétendus comme terminés
+
+- Le lanceur ne remplace pas encore l'ancien `reference/termux_3.0.1/brain.py`; il constitue une façade nouvelle et non destructive. Le remplacement progressif nécessite une migration contrôlée de ses fonctions, de ses anciennes bases et de ses dépendances.
+- Le serveur Qwen doit réellement exposer `/health` et `/v1/chat/completions`; ce contrat doit être vérifié sur la configuration Termux existante.
+- Le fournisseur Web utilise l'implémentation existante; validation réseau/SSRF sur Termux nécessaire.
+- Les adaptateurs de compétences concrets (applications Android, état appareil, accès fichiers, etc.) doivent être fournis par le host et ne sont pas activés par défaut.
+- Les automatisations périodiques ne se déclenchent pas automatiquement. Leur ordonnanceur Android/Termux et contraintes de batterie doivent être validés séparément.
+- L'import de document est manuel; pas de surveillance automatique des fichiers.
+- Le menu de sélection visuel des extraits, la configuration complète par écran et le raccourci Android sont encore à réaliser/tester.
+- La fédération Termux est couverte par `orion_federation.py` pour les primitives; aucun transport réseau ni synchronisation automatique n'est activé.
+- Aucun script d'installation ne modifie le Termux déjà présent; les dépendances et permissions doivent être vérifiées avant toute installation.
+
+## Validation
+
+- Tests ajoutés : 4, **ADDED / NOT RUN**.
+- Tests de fédération Termux : 6, **ADDED / NOT RUN**.
+- Syntaxe Python, tests unitaires, exécution Termux réelle : **NOT RUN**.
+- API Qwen réelle, Termux:API, accès fichiers Android et raccourci écran d'accueil : **NOT TESTED**.
+- Infinix X6725 / Android 15 : **NOT TESTED**.
+- Aucun APK généré et aucune modification de l'appareil effectuée.
+
+Le point 13 est un socle d'intégration exécutable proposé, pas une installation Termux déjà validée.
