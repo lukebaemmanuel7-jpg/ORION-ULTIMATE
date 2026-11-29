@@ -122,8 +122,8 @@ class DocumentProcessor:
         self.chunk_characters=chunk_characters; self.chunk_overlap=chunk_overlap
     def _office_text(self, data, fmt):
         """Read allowlisted XML members only; never extract archive paths to disk."""
-        allowed = (re.compile(r"word/(document|header[0-9]*|footer[0-9]*)\\.xml")
-                   if fmt == "docx" else re.compile(r"content\\.xml"))
+        allowed = (re.compile(r"word/(document|header[0-9]*|footer[0-9]*)\.xml")
+                   if fmt == "docx" else re.compile(r"content\.xml"))
         parts=[]; seen=set(); expanded=0
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             infos=archive.infolist()
@@ -139,7 +139,7 @@ class DocumentProcessor:
                 xml=raw.decode("utf-8-sig","strict")
                 parts.append(html.unescape(re.sub(r"<[^>]{1,2048}>"," ",xml)))
         if not seen: raise ValueError("No supported office text part found.")
-        return "\\n".join(parts)
+        return "\n".join(parts)
 
     def process(self,file_name,data,mime_type=None,*,allow_ocr=False):
         name=_clean_name(file_name); fmt=_format(name,mime_type)
