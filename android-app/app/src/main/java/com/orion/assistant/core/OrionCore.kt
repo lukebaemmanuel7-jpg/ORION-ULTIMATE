@@ -178,7 +178,9 @@ class OrionCore private constructor(context: Context) {
         if (clean.isBlank()) return@withLock "Je n'ai pas reçu de demande."
 
         memory.saveConversationEntry("MOI: $clean")
+        saveUniversalConversation("user", clean)
         val documentMatches = runCatching { documents.search(clean) }.getOrDefault(emptyList())
+        val universalContext = universalMemoryContext(clean)
         val response = if (isMemoryCommand(clean)) {
             // Les commandes de mémoire restent déterministes même lorsqu'un GGUF est chargé.
             memory.respond(clean)
@@ -193,6 +195,7 @@ class OrionCore private constructor(context: Context) {
                 }.take(1700)
                 val prompt = buildString {
                     append(personaPrompt).append("\n\n")
+                    append("MÉMOIRE UNIVERSELLE PERTINENTE:\n").append(universalContext).append("\n")
                     append("RÈGLES DE FIABILITÉ : n'affirme jamais avoir exécuté une action si elle ne l'a pas été. ")
                     append("Utilise les souvenirs et documents uniquement s'ils sont pertinents; n'invente aucune source.\n")
                     append("SOUVENIRS LOCAUX:\n").append(memories).append("\n")
@@ -214,8 +217,50 @@ class OrionCore private constructor(context: Context) {
             "Une erreur du moteur local est survenue. Vérifie le modèle GGUF et réessaie."
         }
         memory.saveConversationEntry("ORION: $response")
+        saveUniversalConversation("assistant", response)
         response
     }
+
+    /**
+     * Enregistre les échanges dans le dépôt partagé sans les classer comme
+     * souvenirs personnels. L'échec du dépôt ne doit jamais bloquer la réponse.
+     */
+    private fun saveUniversalConversation(role: String, content: String) {
+        runCatching {
+            val now = System.currentTimeMillis().coerceAtLeast(0L)
+            universalMemoryCoordinator.remember(
+                MemoryWriteRequest(
+                    domain = MemoryDomain.CONVERSATION,
+                    category = "conversation_turn",
+                    subject = role,
+                    content = content.take(10_000),
+                    source = "orion://conversation",
+                    tags = setOf(role, "conversation"),
+                    importance = if (role == "user") 55 else 45,
+                    nowEpochMillis = now
+                )
+            )
+        }
+    }
+
+    /**
+     * Recherche bornée dans les domaines autorisés. Les souvenirs personnels
+     * ne sont consultés que si le réglage correspondant est actif.
+     */
+    private fun universalMemoryContext(query: String): String = runCatching {
+        val domains = linkedSetOf(
+            MemoryDomain.KNOWLEDGE,
+            MemoryDomain.DOCUMENT,
+            MemoryDomain.TASK
+        )
+        if (memory.isPersonalMemoryEnabled()) domains += MemoryDomain.PERSONAL
+        universalMemoryCoordinator.search(
+            MemorySearchRequest(query = query, domains = domains, limit = 5)
+        ).joinToString("\n\n") { record ->
+            "[${record.domain.name} · ${record.category} · ${record.subject}]\n" +
+                record.content.take(900)
+        }.take(2200)
+    }.getOrDefault("")
 
     private fun isMemoryCommand(text: String): Boolean {
         val normalized = Normalizer.normalize(text.lowercase(Locale.FRENCH), Normalizer.Form.NFD)
