@@ -11,6 +11,7 @@ from typing import Callable, Mapping
 import uuid
 import re
 from threading import RLock
+from time import monotonic
 
 from orion_voice import normalize, VoicePrivacyPolicy
 
@@ -98,6 +99,104 @@ class SkillResult:
     status: str
     message: str
     action_id: str | None = None
+
+
+@dataclass(frozen=True)
+class SkillArgumentResult:
+    status: str
+    message: str
+    skill_id: str | None = None
+    arguments: Mapping[str, str] | None = None
+
+
+class SkillArgumentCollector:
+    """Bounded in-memory multi-turn argument collection; never executes a skill."""
+
+    TIMEOUT_SECONDS = 120.0
+
+    def __init__(self, clock: Callable[[], float] = monotonic):
+        self._clock = clock
+        self._pending: tuple[str, tuple[tuple[str, str, Callable[[str], bool]], ...], dict[str, str], float] | None = None
+
+    @property
+    def has_pending(self) -> bool:
+        return self._pending is not None
+
+    def cancel(self) -> None:
+        self._pending = None
+
+    def begin(self, skill_id: str, supplied: Mapping[str, str] | None = None) -> SkillArgumentResult:
+        self._pending = None
+        args = dict(supplied or {})
+        if len(args) > 16 or any(
+            not isinstance(k, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,39}", k)
+            or not isinstance(v, str) or len(v) > 1200 for k, v in args.items()
+        ):
+            return SkillArgumentResult("rejected", "INVALID_ARGUMENTS")
+        def text_field(key: str, question: str, maximum: int):
+            return (key, question, lambda value: bool(value.strip()) and len(value) <= maximum)
+        def numeric(minimum: int, maximum: int):
+            return lambda value: value.isascii() and value.isdigit() and minimum <= int(value) <= maximum
+        def package(value: str):
+            return len(value) <= 180 and re.fullmatch(r"[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+", value) is not None
+        schemas = {
+            "memory.search": (text_field("query", "Que dois-je rechercher dans la mémoire ?", 240),),
+            "web.search": (text_field("query", "Quel sujet dois-je rechercher sur le Web ?", 240),),
+            "reminder.create": (
+                text_field("title", "Quel est le titre du rappel ?", 180),
+                ("delay_minutes", "Dans combien de minutes ? (1 à 525600)", numeric(1, 525600)),
+            ),
+            "reminder.cancel": (("reminder_id", "Quel identifiant exact annuler ?", numeric(1, 2_147_483_647)),),
+            "memory.save_explicit": (
+                text_field("subject", "Quel est le sujet à mémoriser ?", 300),
+                text_field("content", "Quel contenu exact enregistrer ?", 10_000),
+            ),
+            "voice.speak": (text_field("text", "Quel texte lire à voix haute ?", 2500),),
+            "app.open": (("package_name", "Quel est le nom de paquet exact ?", package),),
+            "document.read_selected": (), "model.status": (), "device.status": (),
+        }
+        fields = schemas.get(skill_id)
+        if fields is None:
+            return SkillArgumentResult("rejected", "UNKNOWN_SKILL")
+        collected: dict[str, str] = {}
+        for key, value in args.items():
+            spec = next((field for field in fields if field[0] == key), None)
+            if spec is None or not spec[2](value.strip()):
+                return SkillArgumentResult("rejected", f"INVALID_{key.upper()}")
+            collected[key] = value.strip()
+        self._pending = (skill_id, fields, collected, self._clock())
+        return self._next()
+
+    def accept(self, answer: str) -> SkillArgumentResult:
+        if self._pending is None:
+            return SkillArgumentResult("rejected", "NO_PENDING_ARGUMENTS")
+        skill_id, fields, args, started = self._pending
+        now = self._clock()
+        if now < started or now - started > self.TIMEOUT_SECONDS:
+            self._pending = None
+            return SkillArgumentResult("expired", "ARGUMENT_COLLECTION_EXPIRED")
+        if normalize(answer) in {"annule", "annuler", "non", "stop", "cancel"}:
+            self._pending = None
+            return SkillArgumentResult("cancelled", "ARGUMENT_COLLECTION_CANCELLED")
+        field = next((item for item in fields if item[0] not in args), None)
+        if field is None:
+            self._pending = None
+            return SkillArgumentResult("ready", "READY", skill_id, dict(args))
+        value = answer.strip()[:1200]
+        if not value or not field[2](value):
+            return SkillArgumentResult("need_input", field[1], skill_id)
+        args[field[0]] = value
+        self._pending = (skill_id, fields, args, started)
+        return self._next()
+
+    def _next(self) -> SkillArgumentResult:
+        assert self._pending is not None
+        skill_id, fields, args, _started = self._pending
+        field = next((item for item in fields if item[0] not in args), None)
+        if field is not None:
+            return SkillArgumentResult("need_input", field[1], skill_id)
+        self._pending = None
+        return SkillArgumentResult("ready", "READY", skill_id, dict(args))
 
 
 class SkillExecutionGate:
