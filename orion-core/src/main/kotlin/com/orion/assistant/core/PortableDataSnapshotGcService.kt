@@ -377,6 +377,12 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
         val auditRoot = snapshotRoot.resolve(".gc-audit")
         if (!Files.exists(auditRoot, LinkOption.NOFOLLOW_LINKS)) Files.createDirectory(auditRoot)
         require(safeDirectory(auditRoot, snapshotRoot))
+        Files.list(auditRoot).use { stream ->
+            stream.toList().filter { it.fileName.toString().startsWith(".gc-audit-") }.forEach { temporary ->
+                require(safeFile(temporary, auditRoot))
+                Files.delete(temporary)
+            }
+        }
         val target = auditRoot.resolve("$id.audit")
         val bytes = encodeAudit(id, outcome, entries)
         if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
