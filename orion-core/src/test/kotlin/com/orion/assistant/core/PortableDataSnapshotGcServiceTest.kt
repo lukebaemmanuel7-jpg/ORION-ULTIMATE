@@ -1,0 +1,124 @@
+package com.orion.assistant.core
+
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.attribute.FileTime
+import java.security.MessageDigest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+
+class PortableDataSnapshotGcServiceTest {
+    private fun withRoot(block: (Path) -> Unit) {
+        val root = Files.createTempDirectory("orion-snapshot-gc-test")
+        try {
+            block(root)
+        } finally {
+            Files.walk(root).sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) }
+        }
+    }
+
+    private fun sha256(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    private fun createSnapshot(root: Path, value: String, timestamp: Long) {
+        val data = root.resolve("data/memory")
+        Files.createDirectories(data)
+        Files.writeString(data.resolve("profile.json"), value)
+        assertTrue(PortableDataSnapshotStore(root).createSnapshot(timestamp).created)
+    }
+
+    private fun addOrphan(root: Path, value: String, modified: Long): Path {
+        val bytes = value.toByteArray()
+        val hash = sha256(bytes)
+        val path = root.resolve(".orion-snapshots/objects/$hash.blob")
+        Files.write(path, bytes)
+        Files.setLastModifiedTime(path, FileTime.fromMillis(modified))
+        return path
+    }
+
+    @Test fun previewDoesNotDeleteAndExecutionRequiresExactConfirmation() = withRoot { root ->
+        val now = System.currentTimeMillis() + 60L * 24 * 60 * 60 * 1000
+        createSnapshot(root, "kept data", now - 10L * 24 * 60 * 60 * 1000)
+        val orphan = addOrphan(root, "orphan payload", now - 30L * 24 * 60 * 60 * 1000)
+        val service = PortableDataSnapshotGcService(root)
+        val preview = service.preview(now)
+        assertEquals(PortableDataSnapshotGcStatus.READY, preview.status)
+        assertTrue(preview.eligibleObjectIds.contains(orphan.fileName.toString().removeSuffix(".blob")))
+        assertTrue(Files.exists(orphan))
+
+        val rejected = service.execute(preview, "incorrect", now)
+        assertEquals(PortableDataSnapshotGcStatus.INVALID_CONFIRMATION, rejected.status)
+        assertTrue(Files.exists(orphan))
+
+        val cleaned = service.execute(preview, assertNotNull(preview.confirmationToken), now)
+        assertEquals(PortableDataSnapshotGcStatus.CLEANED, cleaned.status)
+        assertFalse(Files.exists(orphan))
+        assertTrue(Files.exists(root.resolve("data/memory/profile.json")))
+        assertTrue(Files.list(root.resolve(".orion-snapshots/manifests")).use { it.count() } == 1L)
+    }
+
+    @Test fun changedSnapshotHistoryMakesPreviewStale() = withRoot { root ->
+        val now = System.currentTimeMillis() + 60L * 24 * 60 * 60 * 1000
+        createSnapshot(root, "initial", now - 20L * 24 * 60 * 60 * 1000)
+        val orphan = addOrphan(root, "will become referenced", now - 30L * 24 * 60 * 60 * 1000)
+        val service = PortableDataSnapshotGcService(root)
+        val preview = service.preview(now)
+        assertEquals(PortableDataSnapshotGcStatus.READY, preview.status)
+
+        createSnapshot(root, "will become referenced", now - 10L * 24 * 60 * 60 * 1000)
+        val result = service.execute(preview, assertNotNull(preview.confirmationToken), now)
+        assertEquals(PortableDataSnapshotGcStatus.STALE_PREVIEW, result.status)
+        assertTrue(Files.exists(orphan))
+    }
+
+    @Test fun contentAddressMismatchBlocksCleanup() = withRoot { root ->
+        val now = System.currentTimeMillis() + 60L * 24 * 60 * 60 * 1000
+        createSnapshot(root, "valid snapshot", now - 10L * 24 * 60 * 60 * 1000)
+        val path = root.resolve(".orion-snapshots/objects/${"a".repeat(64)}.blob")
+        Files.writeString(path, "not the content named by this hash")
+        Files.setLastModifiedTime(path, FileTime.fromMillis(now - 30L * 24 * 60 * 60 * 1000))
+        val preview = PortableDataSnapshotGcService(root).preview(now)
+        assertEquals(PortableDataSnapshotGcStatus.INTEGRITY_FAILURE, preview.status)
+        assertTrue(Files.exists(path))
+    }
+
+    @Test fun hashBudgetStopsBeforeCleanup() = withRoot { root ->
+        val now = System.currentTimeMillis() + 60L * 24 * 60 * 60 * 1000
+        createSnapshot(root, "valid snapshot", now - 10L * 24 * 60 * 60 * 1000)
+        val orphan = addOrphan(root, "bounded hash payload", now - 30L * 24 * 60 * 60 * 1000)
+        val preview = PortableDataSnapshotGcService(root).preview(now, maxHashBytes = 0L)
+        assertEquals(PortableDataSnapshotGcStatus.SCAN_INCOMPLETE, preview.status)
+        assertTrue(Files.exists(orphan))
+    }
+
+    @Test fun retentionPreviewHonorsPinsButNeverDeletesManifests() = withRoot { root ->
+        val now = System.currentTimeMillis() + 60L * 24 * 60 * 60 * 1000
+        createSnapshot(root, "version one", now - 20L * 24 * 60 * 60 * 1000)
+        val firstManifest = Files.list(root.resolve(".orion-snapshots/manifests")).use {
+            it.findFirst().orElseThrow()
+        }
+        val firstId = firstManifest.fileName.toString().removeSuffix(".manifest")
+        assertTrue(PortableDataSnapshotPinStore(root).pin(firstId))
+        createSnapshot(root, "version two", now - 10L * 24 * 60 * 60 * 1000)
+
+        val preview = PortableDataSnapshotGcService(root).preview(
+            now, maxSnapshots = 1, keepLatest = 0
+        )
+        assertNotNull(preview.snapshotRetention)
+        assertEquals(PortableDataRetentionStatus.READY, preview.snapshotRetention.status)
+        assertEquals(listOf(firstId), preview.snapshotRetention.retainedSnapshotIds)
+        assertEquals(2L, Files.list(root.resolve(".orion-snapshots/manifests")).use { it.count() })
+    }
+
+    @Test fun recoveryWithNoPendingTransactionIsSafeAndIdempotent() = withRoot { root ->
+        createSnapshot(root, "stable", System.currentTimeMillis())
+        val service = PortableDataSnapshotGcService(root)
+        assertEquals(PortableDataSnapshotGcStatus.RECOVERY_COMPLETED,
+            service.recoverPendingTransactions().status)
+        assertEquals(PortableDataSnapshotGcStatus.RECOVERY_COMPLETED,
+            service.recoverPendingTransactions().status)
+    }
+}
