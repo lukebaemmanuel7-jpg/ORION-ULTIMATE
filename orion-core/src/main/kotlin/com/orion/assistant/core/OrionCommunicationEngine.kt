@@ -101,7 +101,7 @@ class OrionCommunicationEngine(
 
     private fun validate(request: OrionCommunicationRequest): String? {
         if (request.message.isBlank() || request.message.length > MAX_MESSAGE_CHARS ||
-            request.message.any { it.code < 0x20 && it != '\\n' && it != '\\r' && it != '\\t' }) {
+            request.message.any { it.code < 0x20 && it != '\n' && it != '\r' && it != '\t' }) {
             return "Message vide, trop long ou contenant des caractères de contrôle."
         }
         val recipient = request.recipient.trim()
