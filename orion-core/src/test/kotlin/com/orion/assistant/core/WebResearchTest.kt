@@ -1,5 +1,6 @@
 package com.orion.assistant.core
 
+import java.net.InetAddress
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -17,6 +18,28 @@ class WebResearchTest {
         assertNull(ResearchSourceUrlPolicy.canonicalize("https://user:pass@example.org/"))
         assertNull(ResearchSourceUrlPolicy.canonicalize("https://127.0.0.1/private"))
         assertNull(ResearchSourceUrlPolicy.canonicalize("https://localhost/admin"))
+    }
+
+    @Test fun resolvedAddressPolicyRejectsPrivateAndReservedRanges() {
+        assertTrue(ResearchSourceUrlPolicy.allResolvedAddressesArePublic(
+            listOf(InetAddress.getByName("8.8.8.8"))
+        ))
+        assertFalse(ResearchSourceUrlPolicy.allResolvedAddressesArePublic(
+            listOf(InetAddress.getByName("127.0.0.1"))
+        ))
+        assertFalse(ResearchSourceUrlPolicy.allResolvedAddressesArePublic(
+            listOf(InetAddress.getByName("192.0.2.1"))
+        ))
+        assertFalse(ResearchSourceUrlPolicy.allResolvedAddressesArePublic(
+            listOf(InetAddress.getByName("10.0.0.1"), InetAddress.getByName("8.8.8.8"))
+        ))
+    }
+
+    @Test fun clarifiedResearchRequestExtractsOnlyTheTopic() {
+        assertEquals(
+            "La 5G en Afrique",
+            ResearchQueryPlanner.plan("Cherche sur internet\nPrécision utilisateur : La 5G en Afrique")
+        )
     }
 
     @Test fun canonicalUrlDropsTrackingAndFragment() {
