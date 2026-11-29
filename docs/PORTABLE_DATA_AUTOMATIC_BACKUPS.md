@@ -100,3 +100,12 @@ Le pipeline de `PortableDataSnapshotStore.createSnapshot()` est maintenant racco
 - tests ajoutés pour la réutilisation, les suppressions logiques et le refus d'une base corrompue.
 
 Le manifeste de chaque version reste complet; la déduplication concerne les objets immuables. Aucun objet n'est supprimé par ce pipeline. Les tests Gradle restent NOT RUN tant que le runner GitHub Actions ne démarre pas.
+
+
+## Correctifs de clôture inter-points — 29/11/2026
+
+- Le worker WorkManager ne déclare plus un snapshot réussi avant d'avoir signé ou vérifié chaque manifeste de la chaîne, puis enregistré la chaîne complète dans l'ancre anti-retour arrière protégée par Keystore. Si la signature ou l'ancre échoue, le snapshot reste présent mais l'état du travail est signalé en échec; aucun succès n'est annoncé.
+- Le plan incrémental est bien calculé par le store de snapshots lors de chaque capture; le scan des sources reste complet pour détecter les suppressions et changements.
+- L'interface Sauvegardes permet maintenant de prévisualiser le GC et de lancer une collecte uniquement après un second clic et un dialogue de confirmation. Le service exige les signatures et l'ancre; seuls les objets orphelins sont collectés. Les manifestes de snapshots ne sont jamais supprimés.
+- Deux tests instrumentés WorkManager ajoutés (configuration/désactivation et rejet d'une configuration invalide) : ADDED / NOT RUN.
+- La chaîne WorkManager, les signatures Android Keystore, les notifications, les délais Doze et les effets thermiques restent NOT TESTED sur appareil.
