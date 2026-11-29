@@ -134,3 +134,33 @@ Four planner tests cover deterministic source priority, rejection of unverified/
 - Le registre en mémoire ne garantit pas que la source restera identique après son enregistrement. Un futur exécuteur devra rouvrir la source et recalculer la taille/SHA pendant la copie vers staging, puis vérifier à nouveau avant publication.
 
 Cinq tests ciblés ont été ajoutés : enregistrement conforme, SHA divergent, flux trop long/tronqué, identifiant/chemin non canonique et erreur de lecture. Ils sont **AJOUTÉS / NOT RUN**. Aucun exécuteur de restauration ni mutation automatique de `data/` n'est introduit.
+
+
+## Staging de récupération vérifiée — 29/11/2026
+
+`PortableDataRecoveryStaging` transforme un candidat planifié en une copie temporaire vérifiée, sans publier ni remplacer de fichier live :
+
+- Réouverture de la source via un lecteur à identifiant opaque; le composant ne résout jamais un chemin fourni par une archive.
+- Validation du chemin cible `data/<area>/...`, de l'identifiant source, du niveau de confiance déclaré et de la correspondance candidat / empreinte attendue indépendante.
+- Copie en flux vers un répertoire de session nouvellement créé sous une racine de staging dédiée; aucune écriture dans `data/`.
+- Application pendant la lecture du plafond de taille attendu et du quota configuré.
+- Calcul du SHA-256 sur les octets de la source, puis seconde lecture du fichier staged pour vérifier à nouveau taille et empreinte sur le contenu réellement persisté.
+- Flux trop long, tronqué, altéré, lecture impossible ou échec de read-back : suppression best-effort de la seule session temporaire et propagation de l'erreur.
+- Le résultat est un objet `AutoCloseable`; sa fermeture retire uniquement sa session privée. Il n'expose aucune méthode de publication.
+
+`PortableDataRecoveryBatchStaging` prépare ensuite une liste de plans comme une unité :
+- cibles uniques et plans tous résolus avant création de staging;
+- ordre de préparation déterministe par chemin cible;
+- validation de l'identité des candidats, de l'empreinte attendue et du budget agrégé;
+- si une seule source échoue, toutes les sessions déjà préparées sont fermées et supprimées; aucun lot partiel n'est retourné;
+- le lot prêt reste temporaire et doit être fermé par l'appelant après usage.
+
+Dix tests supplémentaires sont présents : cinq tests du staging unitaire (read-back, non-modification de data/, divergence, taille, source interrompue et nettoyage) et trois tests du staging par lot (ordre déterministe, nettoyage global sur échec, refus d'un plan non résolu). Les tests de lot couvrent trois scénarios; le total des tests de ces deux composants est **8**. Ils sont **AJOUTÉS / NOT RUN**.
+
+### Limites explicites
+- Le lecteur source doit garantir que l'identifiant opaque résout la source voulue; ce composant ne prouve pas la provenance cryptographique.
+- Le statut de confiance du candidat reste à authentifier par le registre / vérificateur d'origine; le staging prouve les octets et leur correspondance, pas l'identité de l'auteur.
+- Le staging est isolé par convention et contrôles de chemin, mais n'est pas une frontière de sécurité contre un processus hostile disposant de droits d'écriture sur la racine.
+- Pas de publication, de remplacement, de restauration live, d'adaptateur SAF Android, ni d'intégration à un journal de réparation dédiée.
+- Le nettoyage explicite repose sur `close()`; l'application devra garantir sa fermeture via `use` / `try-finally`. Un arrêt brutal peut laisser un dossier temporaire qui devra être recensé par un futur nettoyeur de sessions.
+- Kotlin/JUnit/Gradle, Android/NDK, tests de processus après crash et Infinix : **NOT RUN / NOT TESTED**.
