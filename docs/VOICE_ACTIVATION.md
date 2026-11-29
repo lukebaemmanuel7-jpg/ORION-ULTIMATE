@@ -14,10 +14,13 @@
 
 ## Sécurité et confidentialité
 - Aucun enregistrement permanent, téléversement audio ou sauvegarde automatique de transcription n'est ajouté.
-- Le service Android ne doit démarrer qu'à la suite d'une action explicite depuis l'interface au premier plan et après autorisation RECORD_AUDIO.
+- Le service Android ne démarre qu'à la suite d'une action explicite depuis l'écran d'accueil ORION au premier plan et après autorisation RECORD_AUDIO.
+- Les commandes d'activation/désactivation du microphone ont été déplacées vers le HUD d'accueil; aucun bouton micro/dictée n'est affiché dans l'écran Conversation. La conversation conserve uniquement le contrôle de lecture vocale de la dernière réponse.
+- La session de dialogue passe automatiquement en veille après 60 secondes sans nouvelle demande; le service de veille reste visible et peut écouter une phrase de réveil tant que l'utilisateur ne l'arrête pas.
+- La synthèse vocale est sérialisée avec la reconnaissance : ORION attend la fin de sa réponse parlée avant de reprendre l'écoute, afin de limiter la retranscription de sa propre voix.
 - Android peut interrompre la reconnaissance selon les politiques micro, batterie, disponibilité du moteur français hors ligne ou constructeur. Une notification indique l'état; l'écoute permanente n'est jamais garantie.
 - Les actions sensibles, externes ou destructrices ne sont pas exécutées par le moteur vocal : elles doivent passer par les confirmations et autorisations du CORE.
-- Aucun mot-clé n'est présenté comme une détection acoustique spécialisée : il s'agit d'une reconnaissance STT standard suivie d'une classification de texte, avec risques de faux positifs/faux négatifs.
+- Aucun mot-clé n'est présenté comme une détection acoustique spécialisée : il s'agit d'une reconnaissance STT standard suivie d'une classification de texte, avec risques de faux positifs/faux négatifs. Ce n'est pas un modèle neuronal de wake-word à faible consommation.
 
 ## Limites et validations
 - La politique Kotlin/JVM et les tests JUnit sont ajoutés mais non exécutés.
