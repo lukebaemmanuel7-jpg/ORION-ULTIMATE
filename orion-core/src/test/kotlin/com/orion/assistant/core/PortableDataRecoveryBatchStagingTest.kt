@@ -10,7 +10,7 @@ import kotlin.test.assertTrue
 
 class PortableDataRecoveryBatchStagingTest {
     private val shaA = "039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81"
-    private val shaB = "a12871fee210fb8619291eaea194581cbd2531e4b23759d225f6806923f63222"
+    private val shaB = "787c798e39a5bc1910355bae6d0cd87a36b2e10fd0202a83e3bb6b005da83472"
     private val bytesA = byteArrayOf(1, 2, 3)
     private val bytesB = byteArrayOf(4, 5, 6)
 
