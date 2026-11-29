@@ -100,3 +100,11 @@ Three regression tests currently exercise:
 3. injected failure after COMMITTED preserves the published file because the durable marker defines the commit point.
 
 The seam is internal and deliberately narrow. Do not add callbacks that can mutate paths, journal bytes, or transaction entries; fault injection should only interrupt at named boundaries.
+
+## Read-only portable-data integrity auditor
+
+`PortableDataIntegrityAuditor` adds a separate, read-only scan of `data/`. It checks canonical area paths, regular-file types, symbolic links, per-area entry quotas, aggregate size, and a bounded file count. When the caller supplies an expected-file map, it also compares file sizes and SHA-256 values and reports missing or unexpected entries. Findings have stable machine-readable codes and deterministic path ordering.
+
+The expected-file map is meaningful only when its metadata comes from a trusted local index or a signature-verified manifest. A digest calculated during the scan without a trusted prior value is merely an observation; it cannot prove authenticity or detect historical modification. The auditor does not repair, delete, quarantine, or rewrite files. It also does not yet provide a race-free snapshot against a hostile process modifying the tree during the scan; the root must remain private ORION-owned storage.
+
+Four JVM tests cover a clean trusted-index audit, size/digest mismatch, invalid area paths, and symlink rejection without modifying the target. Runtime execution remains pending.
