@@ -26,6 +26,8 @@ class NativeOrionEngine(context: Context) {
     }
 
     fun clearMemoryAfterConfirmation(): Int = memory.clearAll()
+    /** Called only after OrionCore has consumed an exact, time-bounded confirmation. */
+    fun forgetAfterExplicitConfirmation(query: String): Int = memory.forget(query)
 
     fun respond(input: String): String {
         val raw = input.trim().take(4000)
