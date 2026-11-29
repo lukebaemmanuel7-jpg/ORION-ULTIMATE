@@ -7,6 +7,9 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.Properties
 import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 
 /**
  * Bibliothèque persistante de modèles distincte du slot actif historique.
@@ -199,6 +202,165 @@ class LocalModelLibrary(private val context: Context) {
         ) ?: throw IllegalArgumentException("Déclaration invalide; le manifeste précédent a été conservé.")
         cachedScan = null
         return updated
+    }
+
+    /**
+     * Exporte les modèles vérifiés et leurs sidecars dans une archive portable.
+     * Aucun chemin absolu ni chemin fourni par l'archive n'est jamais extrait.
+     */
+    @Synchronized
+    fun exportArchive(destination: Uri): Int {
+        val entries = scan().entries
+        val output = context.contentResolver.openOutputStream(destination, "w")
+            ?: throw IllegalArgumentException("Impossible de créer l'archive de sauvegarde.")
+        var exported = 0
+        ZipOutputStream(output.buffered()).use { zip ->
+            entries.forEach { entry ->
+                val model = findById(entry.id)
+                    ?: throw IllegalStateException("Un modèle a changé depuis l'inventaire.")
+                require(FileSha256.of(model) == entry.sha256) {
+                    "Intégrité modifiée pendant l'export : ${entry.displayName}"
+                }
+                zip.putNextEntry(ZipEntry(model.name))
+                model.inputStream().use { it.copyTo(zip, 256 * 1024) }
+                zip.closeEntry()
+                val sidecar = ModelManifestCodec.sidecarFor(model)
+                if (sidecar.isFile && sidecar.length() in 1L..ModelManifestCodec.MAX_MANIFEST_BYTES) {
+                    zip.putNextEntry(ZipEntry(sidecar.name))
+                    sidecar.inputStream().use { it.copyTo(zip, 16 * 1024) }
+                    zip.closeEntry()
+                }
+                exported++
+            }
+        }
+        return exported
+    }
+
+    /**
+     * Importe une archive ORION sans extraction libre. Seuls les noms SHA-256
+     * attendus sont acceptés; tous les modèles sont validés avant publication.
+     */
+    @Synchronized
+    fun importArchive(source: Uri): Int {
+        val stage = File(root, ".archive-stage-${System.nanoTime()}").apply {
+            require(mkdirs()) { "Impossible de créer l'espace temporaire d'import." }
+        }
+        val stagedModels = linkedMapOf<String, File>()
+        val stagedSidecars = linkedMapOf<String, File>()
+        var totalBytes = 0L
+        var entryCount = 0
+        val published = mutableListOf<File>()
+        try {
+            val input = context.contentResolver.openInputStream(source)
+                ?: throw IllegalArgumentException("Impossible de lire l'archive.")
+            ZipInputStream(input.buffered()).use { zip ->
+                while (true) {
+                    val item = zip.nextEntry ?: break
+                    entryCount++
+                    require(entryCount <= MAX_MODELS * 2) { "Archive trop complexe." }
+                    require(!item.isDirectory) { "Les dossiers ne sont pas autorisés dans l'archive." }
+                    val name = item.name
+                    require(!name.contains('/') && !name.contains('\\') && name.length <= 96) {
+                        "Chemin d'archive interdit."
+                    }
+                    val isModel = Regex("[a-fA-F0-9]{64}\\.gguf").matches(name)
+                    val isSidecar = Regex("[a-fA-F0-9]{64}\\.gguf\\.orion\\.properties").matches(name)
+                    require(isModel || isSidecar) { "Entrée d'archive non reconnue : $name" }
+                    val key = name.substringBefore(".gguf") + ".gguf"
+                    if (isModel) require(!stagedModels.containsKey(name)) { "Modèle dupliqué dans l'archive." }
+                    if (isSidecar) require(!stagedSidecars.containsKey(key)) { "Manifeste dupliqué dans l'archive." }
+                    val limit = if (isModel) MAX_MODEL_BYTES else ModelManifestCodec.MAX_MANIFEST_BYTES
+                    val target = File(stage, name)
+                    var copied = 0L
+                    FileOutputStream(target, false).use { output ->
+                        val buffer = ByteArray(128 * 1024)
+                        while (true) {
+                            val count = zip.read(buffer)
+                            if (count < 0) break
+                            copied += count
+                            totalBytes += count
+                            require(copied <= limit) { "Entrée trop volumineuse : $name" }
+                            require(totalBytes <= MAX_LIBRARY_BYTES) { "Archive supérieure à 8 Gio." }
+                            require(root.usableSpace > totalBytes + MIN_FREE_BYTES) {
+                                "Import interrompu pour préserver 512 Mio libres."
+                            }
+                            output.write(buffer, 0, count)
+                        }
+                        output.fd.sync()
+                    }
+                    require(copied > 0L) { "Entrée vide : $name" }
+                    if (isModel) stagedModels[name] = target else stagedSidecars[key] = target
+                    zip.closeEntry()
+                }
+            }
+            require(stagedModels.isNotEmpty()) { "L'archive ne contient aucun modèle GGUF." }
+            require(stagedModels.size <= MAX_MODELS) { "L'archive dépasse la limite de 32 modèles." }
+
+            stagedModels.forEach { (name, model) ->
+                val expected = name.removeSuffix(".gguf").lowercase(Locale.ROOT)
+                require(FileSha256.of(model) == expected) { "SHA-256 incorrect pour $name." }
+                val headerValid = model.inputStream().use { stream ->
+                    val header = ByteArray(8)
+                    if (stream.read(header) != 8 || String(header, 0, 4, Charsets.US_ASCII) != "GGUF") false
+                    else {
+                        val version = (header[4].toInt() and 0xff) or
+                            ((header[5].toInt() and 0xff) shl 8) or
+                            ((header[6].toInt() and 0xff) shl 16) or
+                            ((header[7].toInt() and 0xff) shl 24)
+                        version in 2..3
+                    }
+                }
+                require(headerValid) { "En-tête GGUF invalide : $name." }
+                stagedSidecars[name]?.let { stagedManifest ->
+                    val targetManifest = ModelManifestCodec.sidecarFor(model)
+                    require(stagedManifest.renameTo(targetManifest)) { "Impossible de préparer le manifeste $name." }
+                    require(ModelManifestCodec.decode(model)?.sha256 == expected) {
+                        "Manifeste invalide ou non lié au modèle $name."
+                    }
+                }
+            }
+
+            val current = root.listFiles()?.filter { it.isFile && it.name.endsWith(".gguf") } ?: emptyList()
+            val currentBytes = current.sumOf { it.length() }
+            val libraryBudget = minOf(MAX_LIBRARY_BYTES, root.totalSpace / 5L)
+            require(current.size + stagedModels.keys.count { !File(root, it).exists() } <= MAX_MODELS) {
+                "La bibliothèque dépasserait 32 modèles."
+            }
+            require(totalBytes <= libraryBudget - currentBytes) {
+                "La bibliothèque dépasserait son plafond de stockage."
+            }
+
+            stagedModels.forEach { (name, staged) ->
+                val destination = File(root, name)
+                if (destination.exists()) {
+                    require(destination.length() == staged.length() &&
+                        FileSha256.of(destination) == name.removeSuffix(".gguf")) {
+                        "Le modèle existant $name est altéré."
+                    }
+                    return@forEach
+                }
+                val stagedManifest = ModelManifestCodec.sidecarFor(staged)
+                val destinationManifest = ModelManifestCodec.sidecarFor(destination)
+                java.nio.file.Files.move(staged.toPath(), destination.toPath(),
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+                published.add(destination)
+                if (stagedManifest.isFile) {
+                    java.nio.file.Files.move(stagedManifest.toPath(), destinationManifest.toPath(),
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+                    published.add(destinationManifest)
+                } else {
+                    ensureDefaultManifest(destination, name.removeSuffix(".gguf"), name)
+                    if (destinationManifest.isFile) published.add(destinationManifest)
+                }
+            }
+            cachedScan = null
+            return published.count { it.name.endsWith(".gguf") }
+        } catch (error: Throwable) {
+            published.asReversed().forEach { runCatching { it.delete() } }
+            throw error
+        } finally {
+            stage.deleteRecursively()
+        }
     }
 
     /** Retourne uniquement un inventaire déjà vérifié; ne déclenche jamais un hash massif en arrière-plan. */
