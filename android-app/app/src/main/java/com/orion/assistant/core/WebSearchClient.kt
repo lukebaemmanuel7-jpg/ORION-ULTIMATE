@@ -11,9 +11,43 @@ import java.nio.charset.StandardCharsets
  * Aucune requête n'est lancée en arrière-plan.
  */
 class WebSearchClient {
-    data class Result(val title: String, val url: String, val snippet: String)
+    data class Result(
+        val title: String,
+        val url: String,
+        val snippet: String,
+        val relevance: Double = 0.0,
+        val providerId: String = "web-search",
+        val fingerprint: String = "",
+        val publishedAtEpochMillis: Long? = null
+    )
+
+    private val researchService by lazy {
+        WebResearchService(WebSearchProvider { query, limit ->
+            searchRaw(query, limit).map { result ->
+                WebSearchHit(result.url, result.title, result.snippet, result.providerId, result.publishedAtEpochMillis)
+            }
+        })
+    }
 
     fun search(query: String, limit: Int = 6): List<Result> {
+        val response = researchService.search(query)
+        if (response.results.isEmpty() && response.warning != null) {
+            throw IllegalStateException(response.warning)
+        }
+        return response.results.take(limit.coerceIn(1, 10)).map { result ->
+            Result(
+                title = result.title,
+                url = result.canonicalUrl,
+                snippet = result.snippet,
+                relevance = result.relevance,
+                providerId = result.providerId,
+                fingerprint = result.contentFingerprint,
+                publishedAtEpochMillis = result.publishedAtEpochMillis
+            )
+        }
+    }
+
+    private fun searchRaw(query: String, limit: Int): List<Result> {
         val clean = query.trim().take(240)
         require(clean.length >= 2) { "La recherche doit contenir au moins deux caractères." }
         val max = limit.coerceIn(1, 10)
@@ -42,7 +76,7 @@ class WebSearchClient {
     }
 
     private fun searchDuckDuckGoHtml(query: String, limit: Int): List<Result> {
-        val doc = Jsoup.connect("https://html.duckduckgo.com/html/")
+        val doc = Jsoup.connect("https://html.duckduckgo.com/html/").followRedirects(false)
             .data("q", query)
             .userAgent(USER_AGENT)
             .header("Accept-Language", "fr-FR,fr;q=0.9,en;q=0.7")
@@ -53,7 +87,7 @@ class WebSearchClient {
     }
 
     private fun searchDuckDuckGoLite(query: String, limit: Int): List<Result> {
-        val doc = Jsoup.connect("https://lite.duckduckgo.com/lite/")
+        val doc = Jsoup.connect("https://lite.duckduckgo.com/lite/").followRedirects(false)
             .data("q", query)
             .userAgent(USER_AGENT)
             .header("Accept-Language", "fr-FR,fr;q=0.9,en;q=0.7")
@@ -79,7 +113,7 @@ class WebSearchClient {
     }
 
     private fun searchBingRss(query: String, limit: Int): List<Result> {
-        val body = Jsoup.connect("https://www.bing.com/search")
+        val body = Jsoup.connect("https://www.bing.com/search").followRedirects(false)
             .data("format", "rss")
             .data("q", query)
             .userAgent(USER_AGENT)
@@ -118,7 +152,7 @@ class WebSearchClient {
         val host = uri.host.lowercase()
         if (host == "duckduckgo.com" || host.endsWith(".duckduckgo.com") ||
             host == "bing.com" || host.endsWith(".bing.com")) return null
-        return uri.toASCIIString().take(1200)
+        return ResearchSourceUrlPolicy.canonicalize(raw)?.take(1200)
     }
 
     private companion object {
