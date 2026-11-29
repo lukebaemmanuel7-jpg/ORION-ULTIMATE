@@ -282,20 +282,24 @@ class AndroidPortableDataKeyManager(context: Context) {
                 val alias = signingAlias(version)
                 if (!store.containsAlias(alias)) return false
                 val highest = highestSigningVersion(store) ?: return false
-                val isActive = version == highest
-                var nextActive: Int? = null
-                if (isActive) {
-                    val remaining = store.aliases().toList().mapNotNull { candidate ->
-                        candidate.removePrefix(SIGNING_ALIAS_PREFIX)
-                            .takeIf { candidate.startsWith(SIGNING_ALIAS_PREFIX) }?.toIntOrNull()
-                    }.filter { it in 1..MAX_KEY_VERSION && it != version }
-                    nextActive = remaining.maxOrNull() ?: version.takeIf { it < MAX_KEY_VERSION }?.plus(1)
-                    if (nextActive == null) return false
+                if (version != highest) {
+                    store.deleteEntry(alias)
+                    return true
                 }
+
+                val remaining = store.aliases().toList().mapNotNull { candidate ->
+                    candidate.removePrefix(SIGNING_ALIAS_PREFIX)
+                        .takeIf { candidate.startsWith(SIGNING_ALIAS_PREFIX) }?.toIntOrNull()
+                }.filter { it in 1..MAX_KEY_VERSION && it != version }
+                val nextActive = remaining.maxOrNull() ?: version.takeIf { it < MAX_KEY_VERSION }?.plus(1)
+                    ?: return false
+
+                // Prepare and persist the successor before deleting the current identity.
+                if (!store.containsAlias(signingAlias(nextActive))) {
+                    loadOrCreateSigningKey(nextActive)
+                }
+                if (!prefs.edit().putInt(KEY_SIGNING_VERSION, nextActive).commit()) return false
                 store.deleteEntry(alias)
-                if (nextActive != null && !prefs.edit().putInt(KEY_SIGNING_VERSION, nextActive).commit()) {
-                    return false
-                }
                 true
             }.getOrDefault(false)
         }
