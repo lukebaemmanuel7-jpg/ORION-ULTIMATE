@@ -41,7 +41,6 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -1281,64 +1280,6 @@ private fun SkillsScreen(
         item { Text("CATALOGUE DES COMPÉTENCES", color=theme.accent, fontWeight=FontWeight.Bold, letterSpacing=1.sp) }
         item { Text("Les recherches sont en lecture seule. Toute modification locale passe par une confirmation. Les capacités non raccordées restent bloquées.", color=Color.LightGray, fontSize=12.sp) }
 
-        item { Text("GESTION DES COMPÉTENCES", color=theme.accent, fontWeight=FontWeight.Bold) }
-        item { Text("Active ou désactive chaque compétence, personnalise ses phrases de déclenchement et accorde ou retire son autorisation locale. Une confirmation ponctuelle reste nécessaire pour toute modification.", color=Color.LightGray, fontSize=11.sp) }
-        items(skillDefinitions, key={it.id}) { skill ->
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(theme.panel).padding(12.dp),
-                verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment=Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(skill.name, color=Color.White, fontWeight=FontWeight.Bold, fontSize=12.sp)
-                        Text(skill.id + " · " + skill.risk.name, color=Color.Gray, fontSize=10.sp)
-                    }
-                    Switch(checked=skill.enabled, onCheckedChange={ enabled ->
-                        runCatching { core.setSkillEnabled(skill.id, enabled); refreshSkills() }
-                            .onFailure { output="Modification impossible : ${it.message}" }
-                    })
-                }
-                OutlinedTextField(
-                    value=skillTriggers[skill.id].orEmpty(),
-                    onValueChange={ value -> skillTriggers = skillTriggers + (skill.id to value.take(2400)) },
-                    modifier=Modifier.fillMaxWidth(),
-                    label={ Text("Déclencheurs (séparés par |)") },
-                    minLines=1
-                )
-                OutlinedButton(onClick={
-                    runCatching {
-                        core.setSkillTriggers(skill.id, skillTriggers[skill.id].orEmpty().split("|").map { it.trim() })
-                        refreshSkills()
-                        output="Déclencheurs enregistrés pour ${skill.name}."
-                    }.onFailure { output="Déclencheurs refusés : ${it.message}" }
-                }, modifier=Modifier.fillMaxWidth()) { Text("ENREGISTRER LES DÉCLENCHEURS") }
-                Row(verticalAlignment=Alignment.CenterVertically) {
-                    Text("Autorisation locale", Modifier.weight(1f), color=Color.White, fontSize=11.sp)
-                    Switch(checked=skillGrants[skill.id] == true, onCheckedChange={ granted ->
-                        runCatching {
-                            if (granted) core.grantSkill(skill.id) else core.revokeSkill(skill.id)
-                            refreshSkills()
-                        }.onFailure { output="Autorisation impossible : ${it.message}" }
-                    })
-                }
-            }
-        }
-        item { Text("TRANSFERT SIGNÉ DES CONFIGURATIONS", color=theme.accent, fontWeight=FontWeight.Bold) }
-        item { OutlinedTextField(configPassphrase, { configPassphrase=it.take(256) }, Modifier.fillMaxWidth(), label={Text("Phrase secrète (12 à 256 caractères)")}, visualTransformation=PasswordVisualTransformation()) }
-        item {
-            Row(horizontalArrangement=Arrangement.spacedBy(8.dp), modifier=Modifier.fillMaxWidth()) {
-                OutlinedButton(onClick={
-                    runCatching { configBundle=core.exportSkillConfiguration(configPassphrase.toCharArray()); output="Configuration exportée. Copie le bloc ci-dessous et conserve-le en lieu sûr." }
-                        .onFailure { output="Export refusé : ${it.message}" }
-                }, enabled=configPassphrase.length in 12..256, modifier=Modifier.weight(1f)) { Text("EXPORTER") }
-                OutlinedButton(onClick={
-                    runCatching { core.importSkillConfiguration(configBundle, configPassphrase.toCharArray()); refreshSkills(); output="Configuration importée après vérification de sa signature." }
-                        .onFailure { output="Import refusé : ${it.message}" }
-                }, enabled=configPassphrase.length in 12..256 && configBundle.isNotBlank(), modifier=Modifier.weight(1f)) { Text("IMPORTER") }
-            }
-        }
-        item { OutlinedTextField(configBundle, { configBundle=it.take(256*1024) }, Modifier.fillMaxWidth(), label={Text("Bloc de configuration signé")}, minLines=3) }
-        item { Text("HISTORIQUE PRIVÉ", color=theme.accent, fontWeight=FontWeight.Bold) }
-        item { OutlinedButton(onClick={ auditExport=core.exportSkillHistory(500) }, modifier=Modifier.fillMaxWidth()) { Text("EXPORTER L'HISTORIQUE (500 ÉVÉNEMENTS MAX.)") } }
-        if (auditExport.isNotBlank()) item { SelectionContainer { Text(auditExport, color=Color.LightGray, fontSize=10.sp) } }
         item { Text("ÉDITEUR DES COMPÉTENCES", color=theme.accent, fontWeight=FontWeight.Bold) }
         item { Text("Active ou désactive une compétence, gère son autorisation persistante et personnalise ses déclencheurs. Les capacités et niveaux de risque restent verrouillés.", color=Color.LightGray, fontSize=11.sp) }
         items(skillDefinitions, key = { it.id }) { skill ->
