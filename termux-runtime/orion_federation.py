@@ -35,7 +35,10 @@ class FederatedDevice:
 
     def valid(self) -> bool:
         return bool(
-            DEVICE_ID.fullmatch(self.device_id)
+            isinstance(self.device_id, str) and DEVICE_ID.fullmatch(self.device_id)
+            and isinstance(self.display_name, str)
+            and isinstance(self.signing_public_key, bytes)
+            and isinstance(self.protocol_version, int) and not isinstance(self.protocol_version, bool)
             and 1 <= len(self.display_name) <= 80
             and not any(ord(c) < 32 or ord(c) == 127 for c in self.display_name)
             and 1 <= len(self.signing_public_key) <= 512
@@ -66,7 +69,10 @@ class PairingInvitation:
         except (ValueError, TypeError, AttributeError):
             return False
         return bool(
-            self.initiator.valid() and len(self.nonce) == NONCE_BYTES
+            isinstance(self.nonce, bytes)
+            and isinstance(self.created_at, int) and not isinstance(self.created_at, bool)
+            and isinstance(self.expires_at, int) and not isinstance(self.expires_at, bool)
+            and self.initiator.valid() and len(self.nonce) == NONCE_BYTES
             and self.created_at > 0 and self.expires_at > self.created_at
             and self.expires_at - self.created_at <= MAX_INVITATION_SECONDS
             and self.created_at <= timestamp <= self.expires_at
@@ -162,7 +168,7 @@ class ReplayGuard:
         self._highest: dict[str, int] = {}
 
     def accept(self, session_id: str, sequence: int) -> bool:
-        if not re.fullmatch(r"[a-f0-9-]{16,64}", session_id) or isinstance(sequence, bool) or sequence < 0:
+        if not isinstance(session_id, str) or not re.fullmatch(r"[a-f0-9-]{16,64}", session_id) or isinstance(sequence, bool) or not isinstance(sequence, int) or sequence < 0:
             return False
         previous = self._highest.get(session_id, -1)
         if sequence <= previous:
@@ -189,8 +195,8 @@ class VectorClock:
     counters: Mapping[str, int]
 
     def valid(self) -> bool:
-        return len(self.counters) <= 64 and all(
-            DEVICE_ID.fullmatch(device) and isinstance(value, int)
+        return isinstance(self.counters, Mapping) and len(self.counters) <= 64 and all(
+            isinstance(device, str) and DEVICE_ID.fullmatch(device) and isinstance(value, int)
             and not isinstance(value, bool) and value >= 0
             for device, value in self.counters.items()
         )
@@ -256,7 +262,11 @@ def sync_permitted(peer_device_id: str, peer_key_id: str, local_device_id: str,
                    trust_store: PeerTrustStore, *, consent_approved_at: int | None = None,
                    consent_expires_at: int | None = None, now: int | None = None) -> bool:
     timestamp = int(time.time()) if now is None else now
-    if (peer_device_id == local_device_id or not DEVICE_ID.fullmatch(peer_device_id)
+    if (not isinstance(requested_domains, set) or not isinstance(approved_domains, set)
+        or not all(isinstance(domain, str) for domain in requested_domains | approved_domains)
+        or not isinstance(peer_device_id, str) or not isinstance(local_device_id, str)
+        or not isinstance(peer_key_id, str)
+        or peer_device_id == local_device_id or not DEVICE_ID.fullmatch(peer_device_id)
         or not KEY_ID.fullmatch(peer_key_id) or not requested_domains
         or not requested_domains.issubset(SYNC_DOMAINS)
         or not requested_domains.issubset(approved_domains)
@@ -311,7 +321,8 @@ class JsonPeerTrustStore(PeerTrustStore):
         finally:
             if fd >= 0:
                 self._os.close(fd)
-        if not isinstance(data, dict) or set(data) != {"version", "peers"} or data["version"] != 1:
+        if (not isinstance(data, dict) or set(data) != {"version", "peers"} or
+                type(data["version"]) is not int or data["version"] != 1):
             raise ValueError("Invalid trust registry schema")
         peers = data["peers"]
         if not isinstance(peers, list) or len(peers) > self.MAX_PEERS:
