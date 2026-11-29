@@ -44,7 +44,7 @@ data class OrionUpdateManifest(
         require(version.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+")))
         require(minCoreVersion.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+")))
         require(platform.matches(Regex("[A-Za-z0-9_.-]{2,40}")))
-        require(artifactSize in 1..(2L * 1024 * 1024 * 1024))
+        require(artifactSize > 0)
         require(sha256.matches(Regex("[a-fA-F0-9]{64}")))
     }
 }
@@ -53,6 +53,8 @@ object OrionUpdateEngine {
     fun assess(currentVersion: String, coreVersion: String, platform: String, update: OrionUpdateManifest): OrionUpdateDecision {
         if (!update.signatureVerified) return OrionUpdateDecision.SIGNATURE_INVALID
         if (update.platform != platform) return OrionUpdateDecision.PLATFORM_MISMATCH
+        if (update.artifactSize > 2L * 1024 * 1024 * 1024) return OrionUpdateDecision.SIZE_LIMIT
+        if (!currentVersion.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+")) || !coreVersion.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+"))) return OrionUpdateDecision.CORE_TOO_OLD
         if (compareVersion(coreVersion, update.minCoreVersion) < 0) return OrionUpdateDecision.CORE_TOO_OLD
         val cmp = compareVersion(update.version, currentVersion)
         return when {
@@ -95,7 +97,7 @@ object OrionBackupEngine {
             }
         }
         val prune = snapshots.map { it.id }.filterNot { it in keep }.toSet()
-        val freed = snapshots.filter { it.id in prune }.sumOf { it.bytes }
+        val freed = snapshots.filter { it.id in prune }.fold(0L) { total, item -> if (Long.MAX_VALUE - total < item.bytes) Long.MAX_VALUE else total + item.bytes }
         return OrionBackupPlan(keep, prune, freed)
     }
 }
@@ -113,7 +115,8 @@ class OrionResourceManager(private val profile: RuntimeCapabilityProfile, privat
         if (id in leases || leases.values.any { it.kind == kind && it.id == id }) return null
         val used = leases.values.sumOf { it.reservedBytes }
         if (bytes > budget - used) return null
-        return OrionResourceLease(id, kind, bytes, now() + ttlMillis).also { leases[id] = it }
+        val expiry = runCatching { Math.addExact(now(), ttlMillis) }.getOrNull() ?: return null
+        return OrionResourceLease(id, kind, bytes, expiry).also { leases[id] = it }
     }
     @Synchronized fun release(id: String): Boolean = leases.remove(id) != null
     @Synchronized fun currentLeases(): List<OrionResourceLease> { purgeExpired(); return leases.values.toList() }
@@ -235,7 +238,7 @@ class OrionApiGateway(routes: List<OrionApiRoute>, private val maxRequestsPerMin
         if (identity == null) return OrionApiDecision.AUTH_REQUIRED
         if (!OrionIdentityEngine.can(identity, route.requiredPermission)) return OrionApiDecision.FORBIDDEN
         if (!correlationId.matches(Regex("[A-Za-z0-9_.:-]{8,100}"))) return OrionApiDecision.AUTH_REQUIRED
-        val key = identity.id + ":" + correlationId
+        val key = identity.id
         val window = requests.getOrPut(key) { ArrayDeque() }; val t = now()
         while (window.isNotEmpty() && window.first() <= t - 60_000) window.removeFirst()
         if (window.size >= maxRequestsPerMinute) return OrionApiDecision.RATE_LIMITED
