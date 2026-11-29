@@ -8,6 +8,11 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.os.Build
 import androidx.work.workDataOf
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
@@ -300,22 +305,44 @@ class PortableDataBackupWorker(
 
         val dataRoot = context.filesDir.toPath().resolve("data")
         val snapshot = runCatching {
-            if (!java.nio.file.Files.isDirectory(dataRoot, java.nio.file.LinkOption.NOFOLLOW_LINKS) ||
-                java.nio.file.Files.isSymbolicLink(dataRoot)) {
-                null
-            } else {
-                val estimatedBytes = estimateDataBytes(dataRoot, schedule.maxEntries, schedule.maxSnapshotBytes)
-                    ?: return@runCatching null
-                val freeBytes = android.os.StatFs(context.filesDir.absolutePath).availableBytes
-                val reserve = 128L * 1024L * 1024L
-                if (freeBytes < estimatedBytes + reserve) return@runCatching null
-                PortableDataSnapshotStore(context.filesDir.toPath()).createSnapshot(
-                    createdAtEpochMillis = System.currentTimeMillis(),
-                    maxEntries = schedule.maxEntries,
-                    maxTotalBytes = schedule.maxSnapshotBytes
-                )
+            when {
+                !java.nio.file.Files.exists(dataRoot, java.nio.file.LinkOption.NOFOLLOW_LINKS) ->
+                    PortableDataSnapshotResult(
+                        PortableDataSnapshotStatus.DATA_ROOT_MISSING,
+                        detail = "Portable data/ directory does not exist."
+                    )
+                java.nio.file.Files.isSymbolicLink(dataRoot) ||
+                    !java.nio.file.Files.isDirectory(dataRoot, java.nio.file.LinkOption.NOFOLLOW_LINKS) ->
+                    PortableDataSnapshotResult(
+                        PortableDataSnapshotStatus.INVALID_DATA_TREE,
+                        detail = "Portable data/ is not a safe directory."
+                    )
+                else -> {
+                    val estimatedBytes = estimateDataBytes(dataRoot, schedule.maxEntries, schedule.maxSnapshotBytes)
+                        ?: return@runCatching PortableDataSnapshotResult(
+                            PortableDataSnapshotStatus.INVALID_DATA_TREE,
+                            detail = "Data tree scan failed, contains unsafe entries, or exceeds configured quotas."
+                        )
+                    val freeBytes = android.os.StatFs(context.filesDir.absolutePath).availableBytes
+                    val reserve = 128L * 1024L * 1024L
+                    if (freeBytes < estimatedBytes + reserve) {
+                        PortableDataSnapshotResult(
+                            PortableDataSnapshotStatus.QUOTA_EXCEEDED,
+                            detail = "Insufficient free storage for a safe snapshot and reserve."
+                        )
+                    } else PortableDataSnapshotStore(context.filesDir.toPath()).createSnapshot(
+                        createdAtEpochMillis = System.currentTimeMillis(),
+                        maxEntries = schedule.maxEntries,
+                        maxTotalBytes = schedule.maxSnapshotBytes
+                    )
+                }
             }
-        }.getOrNull()
+        }.getOrElse {
+            PortableDataSnapshotResult(
+                PortableDataSnapshotStatus.IO_FAILURE,
+                detail = "Snapshot worker failed safely: ${it.javaClass.simpleName}."
+            )
+        }
 
         val completedAt = System.currentTimeMillis()
         val updated = if (snapshot?.created == true) {
@@ -332,12 +359,38 @@ class PortableDataBackupWorker(
             )
         }
         val statePersisted = PortableDataBackupWorkScheduler.writeState(context, updated)
+        notifyBackupResult(context, snapshot?.created == true, updated.lastResultCode ?: "UNKNOWN")
         if (!manual && schedule.enabled) {
             PortableDataBackupWorkScheduler.enqueueNext(context, schedule, updated, completedAt)
         } else if (manual && automaticSchedule != null) {
             PortableDataBackupWorkScheduler.enqueueNext(context, automaticSchedule, updated, completedAt)
         }
         return if (statePersisted) Result.success() else Result.retry()
+    }
+
+    private fun notifyBackupResult(context: Context, success: Boolean, resultCode: String) {
+        runCatching {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val channelId = "orion_backup_status"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                manager.getNotificationChannel(channelId) == null) {
+                manager.createNotificationChannel(
+                    NotificationChannel(channelId, "Sauvegardes ORION", NotificationManager.IMPORTANCE_LOW)
+                )
+            }
+            val notification = NotificationCompat.Builder(context, channelId)
+                .setSmallIcon(android.R.drawable.stat_sys_upload_done)
+                .setContentTitle(if (success) "Sauvegarde ORION terminée" else "Sauvegarde ORION non effectuée")
+                .setContentText(resultCode)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(
+                    if (success) "Snapshot local créé et vérifié : $resultCode"
+                    else "Aucun snapshot réussi. Résultat : $resultCode"
+                ))
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .build()
+            NotificationManagerCompat.from(context).notify(0x4F52494F, notification)
+        }
     }
 
     private fun estimateDataBytes(root: java.nio.file.Path, maxEntries: Int, maxBytes: Long): Long? {
