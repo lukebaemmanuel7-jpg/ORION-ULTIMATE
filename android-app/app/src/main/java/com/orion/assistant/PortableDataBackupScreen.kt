@@ -180,7 +180,7 @@ fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, back
                     val result = withContext(Dispatchers.IO) {
                         runCatching {
                             val now = System.currentTimeMillis()
-                            val config = PortableDataBackupSchedule(
+                            val candidate = PortableDataBackupSchedule(
                                 enabled = enabled, cadence = cadence,
                                 createdAtEpochMillis = saved?.createdAtEpochMillis ?: now,
                                 intervalMinutes = interval.toLongOrNull() ?: -1L,
@@ -196,6 +196,13 @@ fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, back
                                 retentionMaxBytes = saved?.retentionMaxBytes ?: PortableDataPathPolicy.MAX_BUNDLE_BYTES,
                                 retentionKeepLatest = saved?.retentionKeepLatest ?: 5
                             )
+                            // A material schedule edit starts a new cadence window.
+                            // Merely reopening and saving an unchanged configuration
+                            // keeps its original anchor.
+                            val config = if (saved != null &&
+                                candidate.copy(createdAtEpochMillis = saved.createdAtEpochMillis) != saved) {
+                                candidate.copy(createdAtEpochMillis = now)
+                            } else candidate
                             val errors = PortableDataBackupSchedulePlanner.validate(config)
                             if (errors.isNotEmpty()) error(errors.joinToString("\n"))
                             if (!scheduler.configure(config)) error("Impossible d'enregistrer le planning.")
