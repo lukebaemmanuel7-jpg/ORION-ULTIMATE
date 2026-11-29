@@ -425,3 +425,29 @@ class PortableDataFileSystemStoreTest {
     }
 
 }
+
+    @Test fun rollbackDeletesStagingSymlinkWithoutFollowingItsTarget() {
+        val root = root()
+        val outside = Files.createTempDirectory("orion-outside-staging-")
+        val sentinel = outside.resolve("keep.txt")
+        Files.write(sentinel, byteArrayOf(42))
+        val store = PortableDataFileSystemStore(root)
+        val session = store.begin("b".repeat(32))
+        val sessionDirectory = Files.list(root.resolve(".orion-staging")).use { items ->
+            items.filter { it.fileName.toString().startsWith("b".repeat(32) + "-") }
+                .findFirst().orElseThrow()
+        }
+        val link = sessionDirectory.resolve("payload/external")
+        try {
+            Files.createSymbolicLink(link, outside)
+        } catch (_: Exception) {
+            session.rollback()
+            return // Symlink creation is unavailable on this platform.
+        }
+
+        session.rollback()
+
+        assertTrue(Files.exists(sentinel))
+        assertEquals(listOf(42), Files.readAllBytes(sentinel).toList())
+        assertTrue(!Files.exists(link, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+    }
