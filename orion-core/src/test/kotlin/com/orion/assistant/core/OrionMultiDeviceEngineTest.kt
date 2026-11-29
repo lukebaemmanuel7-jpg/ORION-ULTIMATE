@@ -4,7 +4,6 @@ import java.security.MessageDigest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class OrionMultiDeviceEngineTest {
@@ -73,8 +72,9 @@ class OrionMultiDeviceEngineTest {
         engine.observe(OrionPeerObservation(peer, 150))
         assertEquals(OrionMultiDeviceStatus.READY,
             engine.planSync(request, consent, listOf(item), emptyMap(), 150).status)
-        assertEquals(1, engine.planSync(request.copy(domains = setOf(OrionSyncDomain.DOCUMENTS)),
-            consent, listOf(item), emptyMap(), 150).batches.size)
+        assertEquals(OrionMultiDeviceStatus.DENIED, engine.planSync(
+            request.copy(domains = setOf(OrionSyncDomain.DOCUMENTS)), consent,
+            listOf(item), emptyMap(), 150).status)
     }
 
     @Test fun concurrentConflictStopsPlanForExplicitArbitration() {
