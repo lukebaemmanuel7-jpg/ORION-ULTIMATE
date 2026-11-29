@@ -64,10 +64,10 @@ object PortableDataSnapshotObjectGcPlanner {
                 age < minimumAgeMillis -> PortableDataSnapshotObjectRetentionReason.TOO_RECENT
                 else -> PortableDataSnapshotObjectRetentionReason.OLD_UNREFERENCED_OBJECT
             }
-            val eligible = reason == PortableDataSnapshotObjectRetentionReason.NOT_CONFIRMED_ORPHAN &&
+            val eligible = reason == PortableDataSnapshotObjectRetentionReason.OLD_UNREFERENCED_OBJECT &&
                 item.sizeBytes <= maxEligibleBytes - budget
             if (eligible) budget += item.sizeBytes
-            val finalReason = if (reason == PortableDataSnapshotObjectRetentionReason.NOT_CONFIRMED_ORPHAN && !eligible)
+            val finalReason = if (reason == PortableDataSnapshotObjectRetentionReason.OLD_UNREFERENCED_OBJECT && !eligible)
                 PortableDataSnapshotObjectRetentionReason.ELIGIBLE_BYTE_BUDGET_EXCEEDED else reason
             PortableDataSnapshotObjectGcDecision(item.sha256, item.sizeBytes, eligible, finalReason)
         }
