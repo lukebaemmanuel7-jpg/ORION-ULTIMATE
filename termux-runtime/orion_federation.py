@@ -286,9 +286,11 @@ class JsonPeerTrustStore(PeerTrustStore):
 
     def _read(self):
         import json
+        if self._path.is_symlink():
+            raise ValueError("Unsafe trust registry symlink")
         if not self._path.exists():
             return {}
-        if self._path.is_symlink() or not self._path.is_file():
+        if not self._path.is_file():
             raise ValueError("Unsafe trust registry path")
         flags = self._os.O_RDONLY | getattr(self._os, "O_NOFOLLOW", 0)
         fd = self._os.open(str(self._path), flags)
@@ -298,7 +300,7 @@ class JsonPeerTrustStore(PeerTrustStore):
                 raise ValueError("Trust registry exceeds size limit")
             with self._os.fdopen(fd, "r", encoding="utf-8") as stream:
                 fd = -1
-                data = json.load(stream)
+                data = json.load(stream, object_pairs_hook=self._reject_duplicate_keys)
         finally:
             if fd >= 0:
                 self._os.close(fd)
@@ -319,6 +321,15 @@ class JsonPeerTrustStore(PeerTrustStore):
             if not peer.valid() or peer.signing_key_id != item["key_id"] or peer.device_id in result:
                 raise ValueError("Invalid peer fingerprint or duplicate identity")
             result[peer.device_id] = peer
+        return result
+
+    @staticmethod
+    def _reject_duplicate_keys(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("Duplicate trust registry key")
+            result[key] = value
         return result
 
     def _write(self, peers):
