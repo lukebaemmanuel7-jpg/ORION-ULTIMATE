@@ -172,7 +172,9 @@ enum class OrionSyncDomain(val pathArea: PortableDataArea) {
 data class OrionSyncConsent(
     val approvedDomains: Set<OrionSyncDomain>,
     val approvedAtEpochSeconds: Long,
-    val expiresAtEpochSeconds: Long
+    val expiresAtEpochSeconds: Long,
+    /** Destructive synchronization is a separate, explicit consent. */
+    val allowDeletes: Boolean = false
 ) {
     fun permits(domain: OrionSyncDomain, nowEpochSeconds: Long): Boolean =
         approvedAtEpochSeconds > 0 &&
