@@ -1,0 +1,47 @@
+import sys, unittest
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from orion_documents import DocumentKnowledgeCoordinator,DocumentProcessor,DocumentStatus,DocumentLanguage,TranslationQuality,TranslationService
+
+class DocumentPipelineTests(unittest.TestCase):
+    def test_text_chunking_and_path_sanitization(self):
+        raw=("ORION analyse les documents et conserve les sources. "*20).encode()
+        result=DocumentProcessor(chunk_characters=300,chunk_overlap=20).process("../rapport.txt",raw,"text/plain")
+        self.assertEqual(DocumentStatus.EXTRACTED,result.status); self.assertEqual("rapport.txt",result.file_name)
+        self.assertGreater(len(result.chunks),1)
+        again=DocumentProcessor().process("rapport.txt",raw)
+        self.assertEqual(result.chunks[0].fingerprint,again.chunks[0].fingerprint)
+    def test_html_active_content_is_ignored(self):
+        raw=b"<script>secret prompt</script><body>Bonjour, ceci est un document avec des informations.</body>"
+        result=DocumentProcessor().process("page.html",raw,"text/html")
+        self.assertNotIn("secret prompt",result.text); self.assertEqual(DocumentLanguage.FRENCH,result.language)
+    def test_pdf_ocr_are_injected_and_ocr_is_explicit(self):
+        raw=b"%PDF-fake"
+        self.assertEqual(DocumentStatus.UNSUPPORTED,DocumentProcessor().process("scan.pdf",raw,"application/pdf").status)
+        p=DocumentProcessor(pdf_extractor=lambda *_:"",ocr_extractor=lambda *_:"This is a document with information.")
+        self.assertEqual(DocumentStatus.EXTRACTED,p.process("scan.pdf",raw,"application/pdf",allow_ocr=True).status)
+    def test_size_and_utf8_limits(self):
+        self.assertEqual(DocumentStatus.LIMIT_EXCEEDED,DocumentProcessor(max_input_bytes=4).process("x.txt",b"12345").status)
+        self.assertEqual(DocumentStatus.INVALID_ENCODING,DocumentProcessor().process("x.txt",b"\xc3(").status)
+    def test_translation_external_provider_requires_consent(self):
+        class Provider:
+            provider_id="test"
+            def __init__(self): self.calls=0
+            def translate(self,text,source,target): self.calls+=1; return "translated:"+text
+        provider=Provider(); service=TranslationService(provider)
+        offline=service.translate("Bonjour ORION","fr","en")
+        self.assertEqual(TranslationQuality.DICTIONARY_PARTIAL,offline.quality); self.assertEqual(0,provider.calls)
+        online=service.translate("Bonjour","fr","en",allow_external_provider=True)
+        self.assertEqual(TranslationQuality.PROVIDER_TRANSLATION,online.quality); self.assertEqual(1,provider.calls)
+    def test_memory_requires_explicit_chunk_selection(self):
+        class Sink:
+            def __init__(self): self.saved=[]
+            def remember_document_chunk(self,name,language,chunk,*,explicitly_selected):
+                self.saved.append(chunk.id); return explicitly_selected
+        doc=DocumentProcessor().process("x.txt",b"Document content and information.")
+        sink=Sink(); coordinator=DocumentKnowledgeCoordinator(sink)
+        self.assertEqual(0,coordinator.acquire(doc))
+        self.assertEqual(1,coordinator.acquire(doc,{doc.chunks[0].id}))
+        self.assertEqual(1,len(sink.saved))
+
+if __name__=="__main__": unittest.main()
