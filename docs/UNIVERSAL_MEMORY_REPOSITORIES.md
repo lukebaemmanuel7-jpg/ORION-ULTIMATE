@@ -2,43 +2,80 @@
 
 ## Objectif
 
-Le point 6 introduit un contrat commun de mémoire pour les environnements ORION. Les plateformes ne doivent plus définir chacune leur propre sémantique de mémorisation, d'identité, de consentement et de recherche. Elles fournissent des adaptateurs de persistance derrière `UniversalMemoryRepository`.
+Le point 6 établit un contrat commun de mémoire pour les environnements ORION. Les plateformes partagent les mêmes identifiants, domaines, règles de consentement, validation et sémantique de suppression. Les adaptateurs fournissent la persistance.
 
 ## Domaines canoniques
 
-| Domaine logique | Zone portable `data/` |
-|---|---|
-| PERSONAL | `data/memory/` |
-| KNOWLEDGE | `data/knowledge/` |
-| CONVERSATION | `data/conversations/` |
-| DOCUMENT | `data/documents/` |
-| TASK | `data/tasks/` |
-| SYSTEM | `data/security/` |
+| Domaine logique | Zone portable | Sous-dossier |
+|---|---|---|
+| PERSONAL | `data/memory/` | `personal/` |
+| KNOWLEDGE | `data/knowledge/` | `knowledge/` |
+| CONVERSATION | `data/conversations/` | `conversation/` |
+| DOCUMENT | `data/documents/` | `document/` |
+| TASK | `data/tasks/` | `task/` |
+| SYSTEM | `data/security/` | `system/` |
 
-Ces correspondances réutilisent `PortableDataArea`; elles ne créent pas encore ces dossiers et ne migrent aucune base existante.
+Chaque mémoire persistante utilise un fichier `<id>.ormem`. Les identifiants sont déterministes et incluent le domaine dans leur dérivation : un même fait dans PERSONAL et KNOWLEDGE ne peut donc pas se remplacer par collision d'identifiant.
 
 ## Contrat partagé
 
-- `MemoryRecord` : identifiant stable, domaine, catégorie, sujet, contenu, source, tags, dates, importance et empreinte.
-- `UniversalMemoryRepository` : upsert, lecture par identifiant, détection de doublon, recherche, comptage.
-- `UniversalMemoryCoordinator` : validation de taille/métadonnées, empreinte SHA-256 déterministe, déduplication par domaine, consentement explicite pour les faits personnels et classement de recherche reproductible.
-- `InMemoryUniversalMemoryRepository` : adaptateur de référence éphémère pour tests et sessions non persistantes uniquement.
+- `MemoryRecord` : identifiant stable, domaine, catégorie, sujet, contenu, source, tags, dates, importance et empreinte SHA-256.
+- `UniversalMemoryRepository` : upsert, lecture par identifiant, recherche par empreinte, recherche, comptage et suppression exacte par identifiant.
+- `UniversalMemoryCoordinator` : validation de taille/métadonnées, empreinte normalisée, déduplication par domaine, consentement personnel explicite, refus d'horodatage rétrograde et classement déterministe.
+- `InMemoryUniversalMemoryRepository` : adaptateur éphémère réservé aux tests et sessions temporaires.
+- `PortableFileUniversalMemoryRepository` : adaptateur persistant JVM/Termux-compatible sur système de fichiers, sous la racine portable fournie par l'hôte.
+
+## Format portable `.ormem` v1
+
+Le fichier est binaire et indépendant de Room/SQLite :
+1. octets ASCII `ORION-MEMORY`;
+2. version entière 32 bits big-endian (= 1);
+3. champs dans l'ordre : id, domaine, catégorie, sujet, contenu, source (chaque chaîne = longueur 32 bits big-endian puis octets UTF-8);
+4. nombre de tags (int32), puis tags triés selon le même encodage chaîne;
+5. création (int64), mise à jour (int64), importance (int32), empreinte SHA-256 hexadécimale;
+6. SHA-256 brut de tous les octets précédents (32 octets).
+
+Les longueurs et tailles sont bornées avant allocation/lecture; UTF-8 malformé, version inconnue, octets surnuméraires, empreinte incorrecte, métadonnées invalides et collisions de tags font échouer la lecture. Les fichiers sont écrits dans un temporaire, synchronisés avec `force(true)`, puis publiés par déplacement atomique obligatoire. Un verrou commun de la racine sérialise les opérations entre instances coopérantes.
 
 ## Règles de sûreté
 
-- Un fait personnel n'est accepté que si la requête de mémorisation est explicite ET si le réglage de mémoire personnelle est activé.
-- Les domaines sont filtrés avant le classement; une recherche Knowledge ne doit pas retourner des souvenirs personnels.
-- La source et les dates sont conservées dans le contrat pour permettre la traçabilité.
-- L'adaptateur éphémère n'est pas un stockage de production et ne prétend pas chiffrer les données.
-- Les adaptateurs durables doivent appliquer le chiffrement au repos, les quotas de `PortableDataPathPolicy`, les transactions et les sauvegardes existantes.
+- Une mémoire personnelle n'est acceptée que si la demande est explicite ET si le réglage de mémoire personnelle est activé.
+- Une recherche limitée à KNOWLEDGE ne retourne pas PERSONAL.
+- La suppression est ciblée sur un identifiant valide; elle ne déclenche jamais une purge de domaine.
+- Les liens symboliques et fichiers non réguliers sont refusés.
+- L'intégrité du fichier est vérifiée par SHA-256; ce checksum détecte la corruption accidentelle, mais n'est pas une signature et ne protège pas contre un attaquant capable de réécrire fichier et checksum.
+- L'adaptateur fichier ne chiffre PAS les données au repos. Il doit être utilisé dans un espace privé contrôlé par l'hôte ou enveloppé par un adaptateur cryptographique. Ne pas y stocker des mémoires personnelles sensibles en clair dans un dossier partagé.
+- Le verrou OS est consultatif et les garanties dépendent du système de fichiers; une application non coopérative peut encore créer des courses/TOCTOU.
+- Les opérations sur un stockage partagé doivent être limitées à un seul propriétaire autorisé; le format portable ne remplace pas l'authentification des appareils.
 
 ## État d'intégration
 
-Cette livraison établit le contrat partagé et sa référence testable. Elle ne remplace pas encore `LocalMemoryStore`, `NativeOrionEngine`, `DocumentStore` ni la mémoire Python de Termux. L'adaptateur Android chiffré, l'adaptateur Termux SQLite, le format portable commun, l'index de recherche, la migration sans perte et l'intégration dans `OrionCore.respond()` restent des sous-étapes du point 6.
+Livré dans cette itération :
+- contrat et coordinateur communs;
+- adaptateur éphémère de référence;
+- adaptateur persistant portable JVM/Termux en fichiers `.ormem`;
+- identifiants distincts par domaine, suppression exacte, contrôle de corruption et verrou de racine;
+- tests ciblés de la coordination et de la persistance;
+- format de fichier documenté pour permettre un lecteur Python/Termux indépendant.
+
+Pas encore livré :
+- adaptateur Android Room chiffré et raccordement Keystore;
+- adaptateur Termux SQLite/migration de la base historique;
+- pont d'interopérabilité Python lisant/écrivant le format `.ormem`;
+- chiffrement au repos de l'adaptateur fichier;
+- index plein texte/hybride et index inversé persistant;
+- graphe de relations entre souvenirs, documents et sources;
+- politique de rétention/oubli, export sélectif et migration sans perte depuis les magasins historiques;
+- intégration dans `OrionCore.respond()`, VoiceService et les écrans de mémoire.
+
+Aucune mémoire existante, base SQLite ou conversation historique n'a été migrée, remplacée ou supprimée. Aucun changement n'a été appliqué au téléphone ou à Termux.
 
 ## Validation
 
-- 5 tests JUnit ajoutés : consentement, déduplication, classement, isolation des domaines, validation des limites.
-- Tests ajoutés mais non exécutés faute de runner CI exploitable.
-- Compilation Gradle/Kotlin et tests JUnit : NOT RUN.
-- Android/Termux, migration et validation matérielle : NOT TESTED.
+- Tests de contrat/coordinator : 8 présents.
+- Tests adaptateur persistant : 7 présents.
+- Total point 6 : 15 tests ciblés présents dans ces deux suites; ils sont **ADDED / NOT RUN**.
+- Revue statique des fichiers modifiés : effectuée, mais pas équivalente à une compilation.
+- Kotlin/Gradle/JUnit : **NOT RUN** (runner GitHub indisponible dans les tentatives observées).
+- Android Room/Keystore, Termux réel, migration et validation Infinix : **NOT TESTED**.
+- Aucun APK construit ni distribué.
