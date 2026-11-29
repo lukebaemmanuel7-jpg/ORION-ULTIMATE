@@ -34,7 +34,9 @@ data class PortableDataSnapshotResult(
     val objectCountCreated: Int = 0,
     val objectCountReused: Int = 0,
     val orphanObjectIds: List<String> = emptyList(),
-    val detail: String
+    val detail: String,
+    /** Deterministic incremental plan audited against the verified previous snapshot. */
+    val incrementalPlan: PortableDataIncrementalBackupPlan? = null
 ) {
     val created: Boolean get() = status == PortableDataSnapshotStatus.CREATED
 }
@@ -117,7 +119,17 @@ class PortableDataSnapshotStore(rootDirectory: Path) {
                 if (generation <= 0L) return@use failure(
                     PortableDataSnapshotStatus.SNAPSHOT_HISTORY_INVALID, "Snapshot generation overflow."
                 )
-                val parent = history.maxByOrNull { it.generation }?.snapshotId
+                val previous = history.maxByOrNull { it.generation }
+                // Never trust an incremental baseline until every referenced object is re-hashed.
+                if (previous != null && !previous.files.all { (_, expectedFile) ->
+                    val objectPath = objectsRoot.resolve(expectedFile.sha256 + ".blob")
+                    isSafeRegularFile(objectPath, objectsRoot) &&
+                        verifyFile(objectPath, expectedFile.sizeBytes, expectedFile.sha256)
+                }) return@use failure(
+                    PortableDataSnapshotStatus.OBJECT_STORE_CORRUPT,
+                    "Latest snapshot cannot be trusted as an incremental baseline; no new manifest was published."
+                )
+                val parent = previous?.snapshotId
                 val snapshotId = randomId()
                 val expected = linkedMapOf<String, PortableDataExpectedFile>()
                 val orphanIds = mutableListOf<String>()
@@ -157,6 +169,28 @@ class PortableDataSnapshotStore(rootDirectory: Path) {
                     expected[source.relativePath] = PortableDataExpectedFile(source.size, captured.hash)
                 }
 
+                // Content-addressed storage performs physical deduplication during capture.
+                // This planner independently classifies path-level copy/reuse/removal actions.
+                val incrementalPlan = PortableDataIncrementalBackupPlanner.plan(
+                    currentExpected = expected,
+                    previous = previous,
+                    maxSnapshotBytes = maxTotalBytes
+                )
+                if (!incrementalPlan.canCreateSnapshot) {
+                    val status = when (incrementalPlan.status) {
+                        PortableDataIncrementalBackupStatus.DATA_BUDGET_EXCEEDED -> PortableDataSnapshotStatus.QUOTA_EXCEEDED
+                        PortableDataIncrementalBackupStatus.INVALID_BASELINE -> PortableDataSnapshotStatus.SNAPSHOT_HISTORY_INVALID
+                        else -> PortableDataSnapshotStatus.INVALID_DATA_TREE
+                    }
+                    return@use PortableDataSnapshotResult(
+                        status,
+                        objectCountCreated = createdObjects,
+                        objectCountReused = reusedObjects,
+                        orphanObjectIds = orphanIds,
+                        detail = "Incremental backup plan rejected before manifest publication: " + incrementalPlan.reasons.joinToString()
+                    )
+                }
+
                 val manifest = PortableDataVersionManifest(
                     snapshotId = snapshotId,
                     generation = generation,
@@ -176,7 +210,8 @@ class PortableDataSnapshotStore(rootDirectory: Path) {
                     PublishStatus.PUBLISHED -> PortableDataSnapshotResult(
                         PortableDataSnapshotStatus.CREATED, manifest,
                         createdObjects, reusedObjects, emptyList(),
-                        "Snapshot manifest committed after all immutable objects were verified. Total bytes: $total."
+                        "Snapshot manifest committed after all immutable objects were verified. Total bytes: " + total + "; new bytes: " + incrementalPlan.bytesToCopy + "; reusable bytes: " + incrementalPlan.bytesReusable + "; removed paths: " + incrementalPlan.removedFileCount + ".",
+                        incrementalPlan = incrementalPlan
                     )
                     PublishStatus.ATOMIC_UNAVAILABLE -> PortableDataSnapshotResult(
                         PortableDataSnapshotStatus.ATOMIC_COMMIT_UNAVAILABLE,
