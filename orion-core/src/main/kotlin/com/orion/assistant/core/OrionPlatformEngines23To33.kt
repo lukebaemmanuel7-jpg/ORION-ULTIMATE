@@ -108,7 +108,7 @@ data class OrionResourceLease(val id: String, val kind: OrionResourceKind, val r
 class OrionResourceManager(private val profile: RuntimeCapabilityProfile, private val now: () -> Long = System::currentTimeMillis) {
     private val leases = linkedMapOf<String, OrionResourceLease>()
     private val budget: Long = if (!profile.hasKnownRam || profile.lowMemory || profile.thermalSeverity >= 3) 0L
-        else (profile.availableRamBytes - maxOf(384L * 1024 * 1024, profile.totalRamBytes / 10)).coerceAtLeast(0L)
+        else (profile.availableRamBytes.coerceAtMost(profile.totalRamBytes) - maxOf(384L * 1024 * 1024, profile.totalRamBytes / 10)).coerceAtLeast(0L)
     @Synchronized fun reserve(id: String, kind: OrionResourceKind, bytes: Long, ttlMillis: Long = 60_000): OrionResourceLease? {
         purgeExpired()
         if (!id.matches(Regex("[A-Za-z0-9_.:-]{8,100}")) || bytes <= 0 || ttlMillis !in 1_000..3_600_000 || bytes > budget) return null
@@ -220,9 +220,9 @@ data class OrionApiRoute(val method: String, val path: String, val requiredPermi
 enum class OrionApiDecision { ALLOW, ROUTE_NOT_FOUND, METHOD_NOT_ALLOWED, AUTH_REQUIRED, FORBIDDEN, RATE_LIMITED, BODY_TOO_LARGE, DISABLED }
 class OrionApiGateway(routes: List<OrionApiRoute>, private val maxRequestsPerMinute: Int = 60, private val now: () -> Long = System::currentTimeMillis) {
     private val routeMap: Map<String, OrionApiRoute>
-    private val requests = mutableMapOf<String, ArrayDeque<Long>>()
+    private val requests = linkedMapOf<String, ArrayDeque<Long>>()
     init {
-        require(routes.size <= 512 && maxRequestsPerMinute in 1..600)
+        require(routes.size <= 512 && maxRequestsPerMinute in 1..120)
         require(routes.map { it.method.uppercase() + " " + it.path }.distinct().size == routes.size)
         routes.forEach { require(it.method in setOf("GET","POST","PUT","DELETE") && it.path.startsWith("/") && !it.path.contains("..") && it.maxBodyBytes in 0..(2*1024*1024)) }
         routeMap = routes.associateBy { it.method.uppercase() + " " + it.path }
@@ -239,7 +239,7 @@ class OrionApiGateway(routes: List<OrionApiRoute>, private val maxRequestsPerMin
         if (!OrionIdentityEngine.can(identity, route.requiredPermission)) return OrionApiDecision.FORBIDDEN
         if (!correlationId.matches(Regex("[A-Za-z0-9_.:-]{8,100}"))) return OrionApiDecision.AUTH_REQUIRED
         val key = identity.id
-        val window = requests.getOrPut(key) { ArrayDeque() }; val t = now()
+        if (key !in requests && requests.size >= 1024) requests.remove(requests.keys.first())\n        val window = requests.getOrPut(key) { ArrayDeque() }; val t = now()
         while (window.isNotEmpty() && window.first() <= t - 60_000) window.removeFirst()
         if (window.size >= maxRequestsPerMinute) return OrionApiDecision.RATE_LIMITED
         window.addLast(t)
