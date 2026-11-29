@@ -167,6 +167,6 @@ Aucune compilation Gradle, aucun test JUnit, aucune instrumentation Android, auc
 
 - Une clarification en attente expire après 10 minutes (configurable, bornée entre 30 secondes et une heure); une réponse tardive ne peut plus être associée à une ancienne demande.
 - Une suppression ciblée exige maintenant une confirmation unique exacte (« CONFIRMER LA SUPPRESSION »), valable deux minutes. Toute autre demande ou annulation invalide l'autorisation; le CORE ne supprime rien avant cette confirmation.
-- Après confirmation, la suppression ciblée est appliquée au magasin local historique et aux enregistrements PERSONAL universels correspondants; la suppression globale continue de passer par l'écran Mémoire et sa confirmation dédiée.
+- Après confirmation, la suppression ciblée est appliquée au magasin local historique et aux enregistrements PERSONAL universels correspondants. Limite résiduelle : le bouton de suppression globale de l'écran Mémoire purge encore uniquement le magasin historique; l'effacement global du domaine PERSONAL universel reste à finaliser dans l'intégration des dépôts (point 14).
 - Les formulations ordinaires comme « oublie de me prévenir » ne sont pas classées comme une suppression mémoire.
 - Tests de confirmation à usage unique et expiration ajoutés; tous ADDED / NOT RUN.
