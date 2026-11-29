@@ -50,6 +50,7 @@ import com.orion.assistant.core.AndroidCapabilityProfiler
 import com.orion.assistant.core.AdaptiveResourcePolicy
 import com.orion.assistant.core.RuntimeCapabilityProfile
 import com.orion.assistant.core.ReminderScheduler
+import com.orion.assistant.core.OrionAutomationScheduler
 import com.orion.assistant.core.WebSearchClient
 import com.orion.assistant.core.AndroidDocumentImportBridge
 import com.orion.assistant.core.OrionDocumentProcessor
@@ -1146,20 +1147,68 @@ private fun TasksScreen(context:Context, theme:OrionTheme, reminders:List<Triple
     var title by remember { mutableStateOf("") }
     var minutes by remember { mutableStateOf("30") }
     var error by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement=Arrangement.spacedBy(10.dp)) {
-        Text("RAPPELS LOCAUX", color=theme.accent, fontWeight=FontWeight.Bold)
-        OutlinedTextField(title, {title=it}, Modifier.fillMaxWidth(), label={Text("Titre du rappel")})
-        OutlinedTextField(minutes, {minutes=it.filter(Char::isDigit)}, Modifier.fillMaxWidth(), label={Text("Dans combien de minutes ?")}, keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
-        Button(onClick={
-            runCatching {
-                ReminderScheduler(context).schedule((System.currentTimeMillis()%Int.MAX_VALUE).toInt().coerceAtLeast(1), title, minutes.toLong())
-                title=""; error="Rappel programmé."; refresh()
-            }.onFailure { error=it.message ?: "Erreur" }
-        }, enabled=title.isNotBlank() && (minutes.toLongOrNull() ?: 0L)>0, modifier=Modifier.fillMaxWidth()) { Text("PROGRAMMER") }
-        Text(error, color=theme.accent, fontSize=12.sp)
-        reminders.forEach { (id,name,time) ->
-            Text("• $name — ${SimpleDateFormat("dd/MM HH:mm",Locale.FRANCE).format(Date(time))}", color=Color.White, fontSize=12.sp)
+    var routineInterval by remember { mutableStateOf("60") }
+    var routines by remember { mutableStateOf(OrionAutomationScheduler(context).all()) }
+    fun refreshRoutines() { routines = OrionAutomationScheduler(context).all() }
+
+    LazyColumn(
+        Modifier.fillMaxSize().padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(bottom = 24.dp)
+    ) {
+        item { Text("RAPPELS LOCAUX", color=theme.accent, fontWeight=FontWeight.Bold) }
+        item { OutlinedTextField(title, {title=it}, Modifier.fillMaxWidth(), label={Text("Titre du rappel")}) }
+        item { OutlinedTextField(minutes, {minutes=it.filter(Char::isDigit)}, Modifier.fillMaxWidth(), label={Text("Dans combien de minutes ?")}, keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number)) }
+        item {
+            Button(onClick={
+                runCatching {
+                    ReminderScheduler(context).schedule((System.currentTimeMillis()%Int.MAX_VALUE).toInt().coerceAtLeast(1), title, minutes.toLong())
+                    title=""; error="Rappel programmé."; refresh()
+                }.onFailure { error=it.message ?: "Erreur" }
+            }, enabled=title.isNotBlank() && (minutes.toLongOrNull() ?: 0L)>0, modifier=Modifier.fillMaxWidth()) { Text("PROGRAMMER") }
         }
+        items(reminders) { (id,name,time) ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
+                Text("• $name — ${SimpleDateFormat("dd/MM HH:mm",Locale.FRANCE).format(Date(time))}", Modifier.weight(1f), color=Color.White, fontSize=12.sp)
+                TextButton(onClick={ ReminderScheduler(context).cancel(id); refresh() }) { Text("ANNULER", color=theme.accent) }
+            }
+        }
+        item { HorizontalDivider(color=theme.accent.copy(alpha=.35f)); Spacer(Modifier.height(4.dp)); Text("ROUTINES AUTOMATIQUES", color=theme.accent, fontWeight=FontWeight.Bold) }
+        item { Text("ORION peut vérifier périodiquement l'état de l'appareil ou du moteur IA. Ces routines sont locales, en lecture seule et ne chargent jamais un modèle en arrière-plan.", color=Color.LightGray, fontSize=12.sp) }
+        item { OutlinedTextField(routineInterval, { routineInterval=it.filter(Char::isDigit).take(6) }, Modifier.fillMaxWidth(), label={Text("Intervalle en minutes (15 à 525600)")}, keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number)) }
+        item {
+            Row(horizontalArrangement=Arrangement.spacedBy(8.dp), modifier=Modifier.fillMaxWidth()) {
+                Button(onClick={
+                    runCatching { OrionAutomationScheduler(context).create("device.status", routineInterval.toLong()) }
+                        .onSuccess { error="Routine de surveillance appareil créée."; refreshRoutines() }
+                        .onFailure { error=it.message ?: "Création impossible." }
+                }, modifier=Modifier.weight(1f), enabled=(routineInterval.toLongOrNull() ?: 0L) in 15L..525600L) { Text("ÉTAT APPAREIL") }
+                Button(onClick={
+                    runCatching { OrionAutomationScheduler(context).create("model.status", routineInterval.toLong()) }
+                        .onSuccess { error="Routine de surveillance IA créée."; refreshRoutines() }
+                        .onFailure { error=it.message ?: "Création impossible." }
+                }, modifier=Modifier.weight(1f), enabled=(routineInterval.toLongOrNull() ?: 0L) in 15L..525600L) { Text("ÉTAT IA") }
+            }
+        }
+        item { Text(error, color=theme.accent, fontSize=12.sp) }
+        items(routines, key={it.id}) { rule ->
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(theme.panel).padding(12.dp)) {
+                Text(if(rule.skillId=="device.status") "Surveillance de l'appareil" else "Surveillance du moteur IA", color=Color.White, fontWeight=FontWeight.Bold)
+                Text("Toutes les ${rule.intervalMinutes} minutes · ${if(rule.enabled) "activée" else "en pause"}", color=Color.LightGray, fontSize=11.sp)
+                if(rule.lastRunEpochMillis!=null) {
+                    Text("Dernière vérification : ${SimpleDateFormat("dd/MM HH:mm",Locale.FRANCE).format(Date(rule.lastRunEpochMillis))}", color=Color.LightGray, fontSize=10.sp)
+                    if(rule.lastResult.isNotBlank()) Text(rule.lastResult, color=Color.White, fontSize=11.sp)
+                } else Text("Première vérification en attente.", color=Color.Gray, fontSize=10.sp)
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Text("Activer", Modifier.weight(1f), color=Color.White, fontSize=12.sp)
+                    Switch(checked=rule.enabled, onCheckedChange={ enabled ->
+                        OrionAutomationScheduler(context).setEnabled(rule.id, enabled); refreshRoutines()
+                    })
+                    TextButton(onClick={ OrionAutomationScheduler(context).delete(rule.id); refreshRoutines() }) { Text("SUPPRIMER", color=theme.accent) }
+                }
+            }
+        }
+        item { Text("Limites Android : WorkManager respecte les fenêtres d'exécution du système et peut différer une vérification si la batterie est faible ou si Android impose des restrictions.", color=Color.Gray, fontSize=10.sp) }
     }
 }
 
