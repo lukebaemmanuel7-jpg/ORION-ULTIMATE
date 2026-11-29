@@ -23,6 +23,16 @@ class OrionCore private constructor(context: Context) {
 
     private val appContext = context.applicationContext
     val memory = NativeOrionEngine(appContext)
+    private val skillRuntime: AndroidOrionSkillRuntime by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        AndroidOrionSkillRuntime(appContext, this)
+    }
+
+    /** Public typed entry point for UI, voice and future automation adapters. */
+    fun requestSkill(skillId: String, arguments: Map<String, String> = emptyMap()): String =
+        skillRuntime.request(skillId, arguments)
+
+    fun resolveSkillConfirmation(phrase: String): String = skillRuntime.confirm(phrase)
+    fun cancelPendingSkill() = skillRuntime.cancel()
     /** Lazy so a Keystore/database provider failure cannot prevent basic ORION startup. */
     val universalMemoryRepository: AndroidEncryptedUniversalMemoryRepository by lazy {
         AndroidEncryptedUniversalMemoryRepository(appContext)
@@ -250,6 +260,24 @@ class OrionCore private constructor(context: Context) {
     fun respond(message: String): String = responseLock.withLock {
         val clean = message.trim().take(1600)
         if (clean.isBlank()) return@withLock "Je n'ai pas reçu de demande."
+        // Les confirmations de compétences sont traitées avant toute autre interprétation.
+        if (skillRuntime.hasPendingConfirmation()) {
+            val confirmationAnswer = skillRuntime.confirm(clean)
+            memory.saveConversationEntry("MOI: $clean")
+            memory.saveConversationEntry("ORION: $confirmationAnswer")
+            saveUniversalConversation("user", clean)
+            saveUniversalConversation("assistant", confirmationAnswer)
+            return@withLock confirmationAnswer
+        }
+        // Quelques compétences de diagnostic sont directement accessibles par phrase exacte.
+        val skillAnswer = skillRuntime.dispatchExactPhrase(clean)
+        if (skillAnswer != null) {
+            memory.saveConversationEntry("MOI: $clean")
+            memory.saveConversationEntry("ORION: $skillAnswer")
+            saveUniversalConversation("user", clean)
+            saveUniversalConversation("assistant", skillAnswer)
+            return@withLock skillAnswer
+        }
         // Les résultats exposés à l'interface appartiennent à la requête courante seulement.
         latestWebResults = emptyList()
 
