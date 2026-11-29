@@ -30,7 +30,7 @@ class PortableDataSafBundleAccess(private val context: Context) {
     data class SafExportResult(val bundleId: String, val files: Int, val bytes: Long)
 
     companion object {
-        const val MAX_ARCHIVE_BYTES = PortableDataPathPolicy.MAX_BUNDLE_BYTES + 2L * 1024L * 1024L
+        const val MAX_ARCHIVE_BYTES = PortableDataPathPolicy.MAX_BUNDLE_BYTES + 10L * 1024L * 1024L
 
         fun createDocumentIntent(fileName: String = "ORION-data.orionzip"): Intent =
             Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
