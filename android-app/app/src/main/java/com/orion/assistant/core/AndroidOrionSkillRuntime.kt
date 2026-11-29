@@ -12,6 +12,7 @@ class AndroidOrionSkillRuntime(
     private val core: OrionCore
 ) {
     private val registry = OrionBuiltinSkills.registry()
+    private val argumentCollector = OrionSkillArgumentCollector()
     private val speechOutput = AndroidOrionTtsOutput(context)
     @Volatile private var selectedDocument: OrionDocumentExtraction? = null
 
@@ -25,24 +26,39 @@ class AndroidOrionSkillRuntime(
     )
 
     fun hasPendingConfirmation(): Boolean = coordinator.hasPendingConfirmation()
+    fun hasPendingArgumentCollection(): Boolean = argumentCollector.hasPending()
 
     fun dispatchExactPhrase(phrase: String): String? {
         return when (val match = registry.match(phrase)) {
             OrionSkillMatch.None -> null
             is OrionSkillMatch.Ambiguous -> "Plusieurs compétences correspondent à cette demande. Précise ce que tu souhaites faire; aucune action n'a été exécutée."
-            is OrionSkillMatch.Unique -> when (match.skill.id) {
-                "device.status", "model.status", "document.read_selected" -> render(coordinator.request(OrionSkillInvocation(match.skill.id)))
-                else -> null
-            }
+            is OrionSkillMatch.Unique -> beginSkill(match.skill.id)
         }
     }
 
     fun request(skillId: String, arguments: Map<String, String> = emptyMap()): String =
-        render(coordinator.request(OrionSkillInvocation(skillId, arguments)))
+        renderArguments(argumentCollector.begin(skillId, arguments))
+
+    fun continueArguments(answer: String): String = renderArguments(argumentCollector.accept(answer))
 
     fun confirm(phrase: String): String = render(coordinator.resolveConfirmation(phrase))
 
-    fun cancel() = coordinator.cancelPending()
+    fun cancel() {
+        argumentCollector.cancel()
+        coordinator.cancelPending()
+    }
+
+    private fun beginSkill(skillId: String): String =
+        renderArguments(argumentCollector.begin(skillId))
+
+    private fun renderArguments(progress: OrionSkillArgumentProgress): String = when (progress) {
+        is OrionSkillArgumentProgress.NeedInput -> progress.question
+        is OrionSkillArgumentProgress.Ready ->
+            render(coordinator.request(OrionSkillInvocation(progress.skillId, progress.arguments)))
+        OrionSkillArgumentProgress.Cancelled -> "Demande de compétence annulée. Aucune action n'a été exécutée."
+        OrionSkillArgumentProgress.Expired -> "La collecte des paramètres a expiré. Relance la demande."
+        is OrionSkillArgumentProgress.Rejected -> "Demande de compétence refusée : ${progress.reason}."
+    }
 
     private fun isGranted(capability: OrionSkillCapability): Boolean = runCatching {
         when (capability) {
