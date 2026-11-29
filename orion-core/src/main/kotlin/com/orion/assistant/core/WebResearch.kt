@@ -172,7 +172,8 @@ class WebResearchService(
             val canonical = ResearchSourceUrlPolicy.canonicalize(hit.url) ?: return@mapNotNull null
             val title = hit.title.cleanBounded(240)
             val snippet = hit.snippet.cleanBounded(1_200)
-            if (title.isBlank() || snippet.isBlank()) return@mapNotNull null
+            val providerId = hit.providerId.cleanBounded(80)
+            if (title.isBlank() || snippet.isBlank() || providerId.isBlank()) return@mapNotNull null
             val contentHash = sha256((title.lowercase(Locale.ROOT) + "\n" + snippet.lowercase(Locale.ROOT)).toByteArray())
             if (!seenUrls.add(canonical) || !seenContent.add(contentHash)) return@mapNotNull null
             RankedResearchResult(
@@ -180,7 +181,7 @@ class WebResearchService(
                 originalUrl = hit.url.take(2_000),
                 title = title,
                 snippet = snippet,
-                providerId = hit.providerId.take(80),
+                providerId = providerId,
                 relevance = relevance(query, title, snippet),
                 contentFingerprint = contentHash,
                 collectedAtEpochMillis = now,
