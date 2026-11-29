@@ -40,7 +40,6 @@ object ResearchEvidencePolicy {
             .filter { it.isNotEmpty() }.toSet()
         val dates = bounded.mapNotNull { it.publishedAtEpochMillis?.takeIf { date -> date >= 0L } }
         val newest = dates.maxOrNull()
-        val oldest = dates.minOrNull()
         val hasUndated = dates.size < bounded.size
         val hasFutureDate = dates.any { it > nowEpochMillis + 5 * 60_000L }
         val staleCount = dates.count { nowEpochMillis - it > maxAgeMillis }
