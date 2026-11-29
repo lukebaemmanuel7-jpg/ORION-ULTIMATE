@@ -4,7 +4,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from orion_voice import VoiceEvent, VoiceState, VoicePrivacyPolicy, evaluate
 from orion_voice_adapter import TermuxVoiceAdapter
-from orion_voice_adapter import TermuxVoiceAdapter
 
 
 class VoiceActivationTests(unittest.TestCase):
