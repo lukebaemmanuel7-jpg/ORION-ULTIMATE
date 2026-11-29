@@ -71,7 +71,7 @@ private val themes = listOf(
 )
 private enum class Page(val label: String) {
     HOME("ACCUEIL"), CHAT("CONVERSATION"), INTELLIGENCE("INTELLIGENCE"),
-    DOCUMENTS("DOCUMENTS"), WEB("RECHERCHE WEB"), MEMORY("MÉMOIRE"), TASKS("RAPPELS"),
+    DOCUMENTS("DOCUMENTS"), WEB("RECHERCHE WEB"), MEMORY("MÉMOIRE"), TASKS("RAPPELS"), BACKUPS("SAUVEGARDES"),
     COMMUNICATIONS("COMMUNICATIONS"), TRANSLATOR("TRADUCTEUR EN/FR"), EDITOR("ÉDITEUR"), SETTINGS("RÉGLAGES")
 }
 
@@ -320,7 +320,7 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                             memoryText = "Mémoire effacée : $result élément(s)."
                         }
                     })
-                    Page.TASKS -> TasksScreen(context, theme, reminders) { reminders = ReminderScheduler(context).pending() }
+                    Page.TASKS -> TasksScreen(context, theme, reminders) { reminders = ReminderScheduler(context).pending() }\n                    Page.BACKUPS -> PortableDataBackupScreen(context, theme.accent, theme.panel, theme.bg)
                     Page.COMMUNICATIONS -> CommunicationsScreen(context, theme)
                     Page.EDITOR -> EditorScreen(theme, themes, themeName, { name ->
                         themeName = name; prefs.edit().putString("theme", name).apply()
@@ -481,7 +481,7 @@ private fun ModuleCard(page: Page, theme: OrionTheme, onClick: () -> Unit) {
         Page.DOCUMENTS -> Icons.Default.Folder
         Page.WEB -> Icons.Default.Search
         Page.MEMORY -> Icons.Default.Psychology
-        Page.TASKS -> Icons.Default.Alarm
+        Page.TASKS -> Icons.Default.Alarm\n        Page.BACKUPS -> Icons.Default.Backup
         Page.COMMUNICATIONS -> Icons.Default.Message
         Page.EDITOR -> Icons.Default.Tune
         else -> Icons.Default.Settings
