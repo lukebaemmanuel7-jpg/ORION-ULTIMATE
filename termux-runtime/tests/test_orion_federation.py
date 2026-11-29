@@ -129,5 +129,17 @@ class FederationTests(unittest.TestCase):
                 store.pin(device("device-E-001"))
 
 
+    def test_delete_sync_requires_separate_explicit_consent(self):
+        peer, trust = device("device-F-001"), Trust()
+        trust.pin(peer)
+        common = dict(consent_approved_at=100, consent_expires_at=200, now=150)
+        self.assertFalse(sync_permitted(peer.device_id, peer.signing_key_id, "device-A-001",
+                                        {"MEMORY"}, {"MEMORY"}, trust,
+                                        include_deletes=True, **common))
+        self.assertTrue(sync_permitted(peer.device_id, peer.signing_key_id, "device-A-001",
+                                       {"MEMORY"}, {"MEMORY"}, trust,
+                                       include_deletes=True, allow_deletes=True, **common))
+
+
 if __name__ == "__main__":
     unittest.main()
