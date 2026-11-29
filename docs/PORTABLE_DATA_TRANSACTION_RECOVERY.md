@@ -497,3 +497,36 @@ validation Infinix : **NOT RUN / NOT TESTED**.
 - 5 tests GC et 5 tests d'inspection ajoutés : objets orphelins conservés, références absentes, corruption hash, répertoire symbolique, limites de scan, épinglage, âge minimum, budget, métadonnées invalides et ordre stable. **NOT RUN**.
 - Aucun garbage collector effectif n'est implémenté. Toute suppression future devra exiger un scan complet immédiatement précédent, un verrou racine exclusif, une nouvelle vérification de non-référence, une autorisation explicite et un protocole résistant aux interruptions. Les scans restent non atomiques contre les processus externes non coopératifs.
 - Kotlin/JVM, JUnit/Gradle, Android/NDK/SAF et validation Infinix : **NOT RUN / NOT TESTED**.
+
+
+## Snapshot restore payload staging — 29/11/2026
+
+`PortableDataSnapshotRestoreStaging` now materializes a READY snapshot restore
+plan into a private session under `.orion-staging` without publishing to live
+`data/`:
+
+- Acquires the shared root lock for manifest/object verification and staging.
+- Re-reads and decodes the canonical stored manifest; snapshot ID, generation,
+  and every planned file fingerprint must match the persisted snapshot.
+- Revalidates every object referenced by the complete snapshot, not merely the
+  selected subset, before creating a batch.
+- Checks each operation's action and compare-and-swap metadata. CREATE must
+  expect an absent target; REPLACE must carry an exact existing-file
+  fingerprint; KEEP_IDENTICAL must match the snapshot fingerprint.
+- Copies only CREATE/REPLACE payloads to a unique staging session, enforces
+  the exact manifest size during streaming, computes SHA-256, checks source
+  identity/metadata before and after the read, forces the staged file, then
+  re-reads and verifies the staged bytes.
+- Returns an AutoCloseable batch. Closing removes only that session. The class
+  exposes no publish operation and never mutates live data or snapshot objects.
+
+Five focused tests were added for byte-accurate staging and live-data
+preservation, corrupt object rejection, stale plan rejection, KEEP_IDENTICAL
+no-op staging, and unresolved conflict rejection. **ADDED / NOT RUN**.
+
+**Remaining boundary:** there is still no concrete snapshot restore publisher.
+The future publisher must re-check live target absence or exact size/SHA
+preconditions under the root lock and use the durable PREPARED/COMMITTED
+journal transaction. This staging component alone is not a restore operation.
+It is JVM NIO only; Android SAF, compilation, JUnit/Gradle and Infinix
+validation remain **NOT RUN / NOT TESTED**.
