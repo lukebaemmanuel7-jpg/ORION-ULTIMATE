@@ -71,6 +71,7 @@ object AndroidCapabilityProfiler {
                 deviceName = "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
                 osVersion = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
                 cpuArchitecture = Build.SUPPORTED_ABIS.firstOrNull() ?: System.getProperty("os.arch").orEmpty(),
+                cpuModel = if (Build.VERSION.SDK_INT >= 31) Build.SOC_MODEL else Build.HARDWARE,
                 logicalProcessors = Runtime.getRuntime().availableProcessors().coerceAtLeast(1),
                 totalRamBytes = memory.totalMem,
                 availableRamBytes = memory.availMem,
