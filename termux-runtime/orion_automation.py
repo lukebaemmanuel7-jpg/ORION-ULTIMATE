@@ -172,7 +172,7 @@ class TermuxAutomationStore:
         return "".join(json.dumps({
             "timestamp_ms": event.timestamp_ms, "rule_id": event.rule_id,
             "skill_id": event.skill_id, "status": event.status, "message": event.message,
-        }, ensure_ascii=False, sort_keys=True) + "\\n" for event in self.history(limit))
+        }, ensure_ascii=False, sort_keys=True) + "\n" for event in self.history(limit))
 
     def run_due(
         self,
