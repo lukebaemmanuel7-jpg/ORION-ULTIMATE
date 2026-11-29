@@ -65,7 +65,9 @@ class ConversationUnderstandingTests(unittest.TestCase):
 
     def test_memory_write_and_recall_are_distinct(self):
         self.assertEqual(Intent.MEMORY_WRITE, analyze("Souviens-toi que je préfère le français").intent)
-        self.assertEqual(Intent.MEMORY_RECALL, analyze("Que sais-tu de la télécommunication ?").intent)
+        self.assertEqual(Intent.MEMORY_RECALL, analyze("Que sais-tu de moi ?").intent)
+        self.assertEqual(Intent.EXPLANATION, analyze("Que sais-tu de la télécommunication ?").intent)
+        self.assertEqual(Intent.EXPLANATION, analyze("Quelle information possèdes-tu sur la 5G ?").intent)
 
 
 if __name__ == "__main__":
