@@ -33,10 +33,10 @@ Dernière mise à jour : 2026-11-29.
 ### Format de manifeste pour les sauvegardes portables data/
 - Nouveau codec partagé `PortableDataBundleManifestCodec`, format versionné `ORION-DATA-BUNDLE/1`, sans dépendance Android.
 - Chaque entrée déclare un chemin relatif autorisé, la taille non compressée et un SHA-256 minuscule; identifiant de bundle de 128 bits et horodatage positif.
-- Encodage déterministe (entrées triées), chemins UTF-8 encodés en Base64 URL-safe, décodage UTF-8 strict, refus des champs supplémentaires, entrées dupliquées ou collisions de casse, chemins hors politique, tailles négatives/sur quota, hashes mal formés, manifestes tronqués/corrompus et manifestes de plus de 1 Mio.
+- Encodage déterministe (entrées triées), chemins UTF-8 encodés en Base64 URL-safe, décodage UTF-8 strict, refus des champs supplémentaires, nombres non canoniques, entrées dupliquées ou collisions de casse (insensibles à la locale), chemins hors politique, noms de périphériques Windows réservés, segments terminés par un point/espace, tailles négatives/sur quota, hashes mal formés, manifestes tronqués/corrompus et manifestes de plus de 1 Mio.
 - Maximum 4 096 entrées et plafond global de 4 Gio vérifié sans addition débordante; les quotas par catégorie sont appliqués à chaque entrée.
 - Le codec est une enveloppe de métadonnées, pas une signature : un SHA-256 comparé à un manifeste non authentifié ne prouve pas la provenance et ne protège pas contre une falsification coordonnée du fichier et du manifeste.
-- Tests ajoutés pour aller-retour déterministe, chemins malveillants, doublons/collisions Windows, limites, en-têtes et troncature. **Tests JUnit ajoutés mais non exécutés** dans cette branche.
+- Tests ajoutés pour aller-retour déterministe, chemins malveillants, doublons/collisions Windows, nombres non canoniques, limites, en-têtes et troncature. **Tests JUnit ajoutés mais non exécutés** dans cette branche.
 
 ### Windows / Linux — JVM
 - Module `desktop-runtime-jvm`, construit sur le même `orion-core`.
