@@ -60,9 +60,11 @@ object PortableDataEncryptedZipBundleArchive {
                 temporary, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE
             )).use { output ->
                 output.write(aad)
-                encryptedPayloadBytes = PortableDataBundleCrypto.encrypt(
-                    Files.newInputStream(plainZip), output, key, aad, MAX_ARCHIVE_BYTES
-                )
+                Files.newInputStream(plainZip).use { input ->
+                    encryptedPayloadBytes = PortableDataBundleCrypto.encrypt(
+                        input, output, key, aad, MAX_ARCHIVE_BYTES
+                    )
+                }
                 output.flush()
             }
             moveAtomically(temporary, target)
