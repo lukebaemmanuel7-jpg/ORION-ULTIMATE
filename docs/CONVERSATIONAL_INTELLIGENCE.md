@@ -115,7 +115,7 @@ Aucune compilation Gradle, aucun test JUnit, aucune instrumentation Android, auc
 - Le chemin Android applique désormais une politique centralisée : clarification des demandes incomplètes; aucune action externe/destructive n'est exécutée sans exécuteur autorisé. Comme aucun exécuteur n'est branché à ce chemin, ORION dit explicitement qu'aucune action n'a été réalisée.
 - Les demandes de précision sont conservées temporairement dans une session bornée; la réponse à la clarification est recombinée avec la demande initiale. « Annule » efface la clarification en attente.
 - Le constructeur de prompt distingue la demande utilisateur (tâche à traiter dans les limites des règles) des extraits récupérés non fiables (conversation, mémoire, documents). Les délimiteurs ne sont pas une garantie absolue contre les injections.
-- Tests ajoutés pour cette extension : 16 tests Kotlin/JVM + 18 tests Python (comptage source; tous NOT RUN). Tous ADDED / NOT RUN.
+- Tests ajoutés pour cette extension : 17 tests Kotlin/JVM + 19 tests Python (comptage source; tous NOT RUN). Tous ADDED / NOT RUN.
 
 
 ## Correctifs de clôture du point 7 — 29/11/2026
@@ -147,3 +147,9 @@ Aucune compilation Gradle, aucun test JUnit, aucune instrumentation Android, auc
 ### Dernière extension des tests — alias mémoire (29/11/2026)
 - Tests ajoutés pour les formulations FR/EN de rappel explicite dans les deux analyseurs.
 - Inventaire source : **16 tests Kotlin/JVM + 18 tests Python**. Ils restent **ADDED / NOT RUN**.
+
+
+### Comptage final actualisé des tests source — 29/11/2026
+- Kotlin/JVM : 17 méthodes de test dédiées au point 7.
+- Termux Python : 19 méthodes de test dédiées au point 7.
+- Les deux suites restent **NOT RUN** faute d'exécution CI disponible; ces nombres désignent uniquement les tests présents dans les sources.
