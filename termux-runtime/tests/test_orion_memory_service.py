@@ -92,6 +92,9 @@ class OrionMemoryServiceTests(unittest.TestCase):
         self.assertTrue(service.remember_document_chunk("notes.txt", document.language.value, chunk,
                                                          explicitly_selected=True))
         self.assertEqual(1, service.count("DOCUMENT"))
+        self.assertTrue(service.remember_document_chunk(r"C:\\temp\\résumé.txt", document.language.value, chunk,
+                                                         explicitly_selected=True))
+        self.assertEqual(2, service.count("DOCUMENT"))
         tampered = type(chunk)(chunk.id, chunk.index, "tampered", chunk.fingerprint)
         self.assertFalse(service.remember_document_chunk("notes.txt", document.language.value, tampered,
                                                          explicitly_selected=True))
