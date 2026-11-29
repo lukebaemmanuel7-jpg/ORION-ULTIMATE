@@ -56,6 +56,7 @@ class PortableDataSnapshotGcServiceTest {
         val cleaned = service.execute(preview, assertNotNull(preview.confirmationToken), now)
         assertEquals(PortableDataSnapshotGcStatus.CLEANED, cleaned.status)
         assertFalse(Files.exists(orphan))
+        assertEquals("COMMITTED", service.listAuditRecords().single().outcome)
         assertTrue(Files.exists(root.resolve("data/memory/profile.json")))
         assertTrue(Files.list(root.resolve(".orion-snapshots/manifests")).use { it.count() } == 1L)
     }
@@ -133,6 +134,7 @@ class PortableDataSnapshotGcServiceTest {
         assertEquals(PortableDataSnapshotGcStatus.RECOVERY_COMPLETED, recovered.status)
         assertTrue(Files.exists(original))
         assertFalse(Files.exists(transaction))
+        assertEquals("ROLLED_BACK", PortableDataSnapshotGcService(root).listAuditRecords().single().outcome)
     }
 
     @Test fun recoveryFinalizesAnAlreadyCommittedQuarantine() = withRoot { root ->
@@ -154,6 +156,7 @@ class PortableDataSnapshotGcServiceTest {
         assertEquals(PortableDataSnapshotGcStatus.RECOVERY_COMPLETED, recovered.status)
         assertFalse(Files.exists(original))
         assertFalse(Files.exists(transaction))
+        assertEquals("COMMITTED", PortableDataSnapshotGcService(root).listAuditRecords().single().outcome)
     }
 
     @Test fun recoveryWithNoPendingTransactionIsSafeAndIdempotent() = withRoot { root ->
