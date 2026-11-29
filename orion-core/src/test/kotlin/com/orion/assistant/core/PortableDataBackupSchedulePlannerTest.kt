@@ -117,6 +117,12 @@ class PortableDataBackupSchedulePlannerTest {
             PortableDataBackupSchedulePlanner.decide(schedule(), futureState, now, environment).status)
     }
 
+    @Test fun retentionLimitsMatchSupportedPlannerCapacity() {
+        val invalid = schedule().copy(retentionMaxSnapshots = 257, retentionKeepLatest = 5)
+        assertEquals(PortableDataBackupScheduleStatus.INVALID_SCHEDULE,
+            PortableDataBackupSchedulePlanner.decide(invalid, PortableDataBackupRunState(), now, environment).status)
+    }
+
     @Test fun weeklyDayMustUseIsoRange() {
         assertEquals(PortableDataBackupScheduleStatus.INVALID_SCHEDULE,
             PortableDataBackupSchedulePlanner.decide(schedule(PortableDataBackupCadence.WEEKLY).copy(dayOfWeekIso = 8),
