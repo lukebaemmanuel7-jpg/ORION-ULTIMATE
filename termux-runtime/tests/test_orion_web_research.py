@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from orion_conversation import analyze
 from orion_web_research import (
     DuckDuckGoHtmlProvider, SearchHit, WebResearchService, _DuckDuckGoResultParser,
-    canonicalize_url, may_save_knowledge, plan_query, should_fallback_to_web, should_fallback_to_web,
+    canonicalize_url, may_save_knowledge, plan_query, should_fallback_to_web,
 )
 
 
