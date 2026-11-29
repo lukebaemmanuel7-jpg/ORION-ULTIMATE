@@ -34,6 +34,11 @@ class SkillConfigurationTests(unittest.TestCase):
             origin.set_enabled("web.search", False)
             origin.set_triggers("memory.search", ["retrouve mes notes"])
             bundle = origin.export_signed("phrase secrète suffisamment longue")
+            payload = base64.b64decode(json.loads(bundle)["payload"]).decode("utf-8")
+            self.assertEqual(
+                '{"grants":{"memory.search":true},"skills":{"memory.search":{"enabled":true,"triggers":["retrouve mes notes"]}},"version":1}',
+                payload,
+            )
             destination = SkillConfigurationStore(target)
             destination.import_signed(bundle, "phrase secrète suffisamment longue")
             self.assertTrue(destination.is_granted("memory.search"))
