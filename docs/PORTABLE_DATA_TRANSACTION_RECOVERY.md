@@ -447,3 +447,40 @@ Cinq tests ajoutés : différentiel new/changed/reuse/removal, sauvegarde compl�
 **Limites :** adaptateur Java NIO/JVM uniquement, pas Android SAF ni intégration UI. Le verrou protège les écrivains ORION coopératifs ; un processus externe qui modifie directement `data/` peut encore créer une course, même si taille, date de modification et identité de fichier sont contrôlées après copie. Le stockage doit rester privé. Les manifestes locaux ne sont pas signés par ce composant : l'authentification et l'anti-rollback nécessitent les mécanismes de confiance existants et un compteur protégé indépendant. La durabilité des répertoires dépend du système de fichiers. Aucun garbage collector, restauration, chiffrement ou synchronisation distante n'est exécuté.
 
 Six tests ajoutés : création/vérification, réutilisation d'objets et lien parent, détection d'objet corrompu, rejet des liens symboliques, refus d'historique corrompu et snapshot vide. **NOT RUN** : compilation Kotlin/JVM, JUnit/Gradle, tests Android/NDK et validation matérielle.
+
+
+## Planificateur de restauration depuis snapshots immuables — 29/11/2026
+
+`PortableDataSnapshotRestorePlanner` prépare une restauration complète ou
+sélective depuis un manifeste de snapshot dont l'intégrité a déjà été vérifiée.
+
+- Le plan refuse tout snapshot non vérifié, identifiant/génération invalide,
+  index live malformé, sélection vide ou chemin absent du snapshot.
+- Les chemins demandés sont canoniques et limités à `data/<zone>/...`.
+- Les fichiers absents deviennent `CREATE`; les fichiers live identiques
+  deviennent `KEEP_IDENTICAL`; les contenus différents deviennent
+  `CONFLICT` par défaut.
+- Le remplacement n'est proposé qu'avec la politique explicite
+  `REPLACE_EXISTING`.
+- Chaque opération transporte une précondition live : cible attendue absente,
+  ou taille + SHA-256 exacts du fichier live attendu. Un futur publisher doit
+  comparer cette précondition sous le verrou racine juste avant le commit
+  transactionnel; un remplacement aveugle est interdit.
+- Le plan calcule séparément les octets à écrire et ceux déjà présents, et
+  fournit la liste déterministe des conflits.
+
+Le planner est pur : il ne lit pas les objets snapshot, ne copie aucun fichier,
+ne réserve pas d'espace, ne prend pas de verrou et ne modifie jamais `data/`.
+L'appelant doit exécuter `verifySnapshot(snapshotId)` immédiatement avant
+la planification, puis revalider les objets et l'espace disponible au moment
+de l'exécution.
+
+Huit tests ciblés ont été ajoutés : création, conservation identique, conflit
+par défaut, remplacement explicite avec précondition CAS, sélection invalide,
+snapshot non vérifié, index live invalide et ordre déterministe. **NOT RUN**.
+
+**Non implémenté** : résolution des objets snapshot vers le staging, publisher
+concret, commit multi-fichier, rollback/reprise, interface Android SAF, export
+ZIP, chiffrement et synchronisation. Aucun fichier live n'est restauré par
+cette extension. Compilation Kotlin/JVM, JUnit/Gradle, Android/NDK et
+validation Infinix : **NOT RUN / NOT TESTED**.
