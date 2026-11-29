@@ -52,7 +52,11 @@ def _prefix(value: str, phrases: tuple[str, ...] | list[str]) -> str | None:
     return next((p for p in phrases if value == p or value.startswith(p + " ")), None)
 
 
-def evaluate(text: str, state: VoiceState = VoiceState.STANDBY) -> VoiceDecision:
+def evaluate(
+    text: str,
+    state: VoiceState = VoiceState.STANDBY,
+    additional_wake_phrases: tuple[str, ...] | list[str] = (),
+) -> VoiceDecision:
     value = normalize(text)
     if not value:
         return VoiceDecision(VoiceEvent.NONE, state)
@@ -60,7 +64,11 @@ def evaluate(text: str, state: VoiceState = VoiceState.STANDBY) -> VoiceDecision
     if sleep and state == VoiceState.ACTIVE:
         return VoiceDecision(VoiceEvent.SLEEP, VoiceState.STANDBY)
     if state == VoiceState.STANDBY:
-        wake = _prefix(value, _WAKE)
+        custom = sorted({
+            phrase for phrase in (normalize(item) for item in list(additional_wake_phrases)[:32])
+            if 3 <= len(phrase) <= 64 and len(phrase.split()) <= 8
+        }, key=len, reverse=True)
+        wake = _prefix(value, sorted(set(_WAKE + custom), key=len, reverse=True))
         if wake:
             return VoiceDecision(VoiceEvent.WAKE, VoiceState.ACTIVE, value[len(wake):].strip())
     return VoiceDecision(VoiceEvent.NONE, state)
