@@ -5,11 +5,16 @@ Provider results are untrusted. This module does not fetch arbitrary result URLs
 from __future__ import annotations
 
 import hashlib
+import html
 import ipaddress
 import re
 import socket
 import time
 import unicodedata
+from html.parser import HTMLParser
+from urllib.error import HTTPError, URLError
+from urllib.parse import parse_qs, urljoin
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 from dataclasses import dataclass
 from typing import Callable, Protocol
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -144,13 +149,15 @@ def _score(query: str, title: str, snippet: str) -> float:
 
 class WebResearchService:
     def __init__(self, provider: SearchProvider, max_results: int = 8,
-                 cache_ttl_seconds: int = 300, clock: Callable[[], float] = time.monotonic):
+                 cache_ttl_seconds: int = 300, clock: Callable[[], float] = time.monotonic,
+                 wall_clock: Callable[[], float] = time.time):
         if not 1 <= max_results <= 20 or not 10 <= cache_ttl_seconds <= 86400:
             raise ValueError("Invalid research service bounds.")
         self.provider = provider
         self.max_results = max_results
         self.cache_ttl_seconds = cache_ttl_seconds
         self.clock = clock
+        self.wall_clock = wall_clock
         self._cache: dict[str, tuple[float, ResearchResponse]] = {}
 
     def search(self, raw_query: str) -> ResearchResponse:
@@ -184,7 +191,7 @@ class WebResearchService:
                 canonical_url=canonical, original_url=str(hit.url)[:2000],
                 title=title, snippet=snippet, provider_id=str(hit.provider_id)[:80],
                 relevance=_score(query, title, snippet), fingerprint=fingerprint,
-                collected_at=now, published_at=hit.published_at
+                collected_at=self.wall_clock(), published_at=hit.published_at
             ))
         results.sort(key=lambda item: item.relevance, reverse=True)
         response = ResearchResponse(query, tuple(results[:self.max_results]),
@@ -198,3 +205,101 @@ class WebResearchService:
 def may_save_knowledge(relevance: float, explicitly_selected: bool,
                        auto_save_enabled: bool) -> bool:
     return 0.25 <= relevance <= 1.0 and (explicitly_selected or auto_save_enabled)
+
+
+class _DuckDuckGoResultParser(HTMLParser):
+    """Small bounded parser for the search-result HTML only; never parses/fetches pages."""
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.results: list[dict[str, str]] = []
+        self._capture: str | None = None
+        self._buffer: list[str] = []
+        self._target_index: int | None = None
+
+    def handle_starttag(self, tag: str, attrs):
+        values = dict(attrs)
+        classes = set((values.get("class") or "").split())
+        if tag == "a" and "result__a" in classes:
+            href = values.get("href", "")
+            parsed = urlsplit(urljoin("https://html.duckduckgo.com", href))
+            target = parse_qs(parsed.query).get("uddg", [None])[0]
+            if target is None and parsed.scheme == "https":
+                target = parsed.geturl()
+            self.results.append({"url": target or "", "title": "", "snippet": ""})
+            self._target_index = len(self.results) - 1
+            self._capture, self._buffer = "title", []
+        elif "result__snippet" in classes and self.results:
+            self._target_index = len(self.results) - 1
+            self._capture, self._buffer = "snippet", []
+
+    def handle_data(self, data: str):
+        if self._capture:
+            self._buffer.append(data)
+
+    def handle_endtag(self, tag: str):
+        if self._capture == "title" and tag == "a":
+            if self._target_index is not None:
+                self.results[self._target_index]["title"] = html.unescape(" ".join(self._buffer))
+            self._capture, self._buffer = None, []
+        elif self._capture == "snippet" and tag in {"div", "a"}:
+            if self._target_index is not None:
+                self.results[self._target_index]["snippet"] = html.unescape(" ".join(self._buffer))
+            self._capture, self._buffer = None, []
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+class DuckDuckGoHtmlProvider:
+    """Optional keyless Termux search adapter; fixed HTTPS origin, bounded and rate-limited."""
+    provider_id = "duckduckgo-html"
+    ENDPOINT = "https://html.duckduckgo.com/html/"
+    MAX_RESPONSE_BYTES = 1_048_576
+
+    def __init__(self, timeout_seconds: float = 8.0, min_interval_seconds: float = 2.0,
+                 opener=None, clock: Callable[[], float] = time.monotonic):
+        if not 2 <= timeout_seconds <= 20 or not 1 <= min_interval_seconds <= 30:
+            raise ValueError("Invalid provider bounds.")
+        self.timeout_seconds = timeout_seconds
+        self.min_interval_seconds = min_interval_seconds
+        self.opener = opener or build_opener(_NoRedirect())
+        self.clock = clock
+        self._last_request = float("-inf")
+
+    def search(self, query: str, limit: int) -> list[SearchHit]:
+        if not 1 <= limit <= 20:
+            raise ValueError("Invalid result limit.")
+        now = self.clock()
+        if now - self._last_request < self.min_interval_seconds:
+            raise RuntimeError("Search provider rate limit.")
+        self._last_request = now
+        from urllib.parse import urlencode
+        url = self.ENDPOINT + "?" + urlencode({"q": query, "kl": "wt-wt"})
+        request = Request(url, headers={
+            "User-Agent": "ORION-Research/1.0",
+            "Accept": "text/html",
+        })
+        response = self.opener.open(request, timeout=self.timeout_seconds)
+        try:
+            status = getattr(response, "status", 200)
+            if status != 200:
+                raise RuntimeError("Unexpected search provider status.")
+            content_type = response.headers.get("Content-Type", "")
+            if "text/html" not in content_type.lower():
+                raise RuntimeError("Unexpected search provider content type.")
+            payload = response.read(self.MAX_RESPONSE_BYTES + 1)
+            if len(payload) > self.MAX_RESPONSE_BYTES:
+                raise RuntimeError("Search response exceeds the size limit.")
+        finally:
+            response.close()
+        parser = _DuckDuckGoResultParser()
+        parser.feed(payload.decode("utf-8", errors="replace"))
+        hits = []
+        for item in parser.results:
+            if item["url"] and item["title"] and item["snippet"]:
+                hits.append(SearchHit(item["url"], item["title"], item["snippet"], self.provider_id))
+            if len(hits) >= limit:
+                break
+        return hits
