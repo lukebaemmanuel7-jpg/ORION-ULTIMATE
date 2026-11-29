@@ -46,4 +46,21 @@ class PortableDataPassphraseKeyDerivationTest {
     private fun assertEqualsBytes(expected: ByteArray, actual: ByteArray) {
         assertTrue(MessageDigest.isEqual(expected, actual))
     }
+    @Test fun matchesStandardPbkdf2HmacSha256ForAsciiPassphrases() {
+        val passphrase = "correct horse battery staple".toCharArray()
+        val salt = ByteArray(16) { (it * 7).toByte() }
+        val iterations = 210_000
+        val spec = javax.crypto.spec.PBEKeySpec(passphrase, salt, iterations, 256)
+        val expected = try {
+            javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+                .generateSecret(spec).encoded
+        } finally {
+            spec.clearPassword()
+        }
+        val actual = PortableDataPassphraseKeyDerivation.deriveAes256(
+            passphrase, salt, iterations
+        ).encoded
+        assertTrue(MessageDigest.isEqual(expected, actual))
+    }
+
 }
