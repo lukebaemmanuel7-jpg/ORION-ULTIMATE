@@ -48,5 +48,33 @@ class RuntimeIntegrationTests(unittest.TestCase):
             LocalQwenClient("http://example.com:8080")
 
 
+    def test_document_import_saves_only_explicitly_selected_chunks(self):
+        with tempfile.TemporaryDirectory() as root:
+            model = FakeModel()
+            runtime = OrionTermuxRuntime(root, model=model, search_provider=type("P", (), {"search": lambda *_: []})())
+            document_path = Path(root) / "sample.txt"
+            document_path.write_text("La télécommunication transmet des informations à distance. " * 30, encoding="utf-8")
+            result = runtime.import_document(document_path)
+            self.assertEqual("extracted", result.status.value)
+            self.assertGreater(len(result.chunks), 0)
+            self.assertEqual(1, runtime.save_document_chunks([result.chunks[0].id]))
+            self.assertEqual(1, runtime.memory.count("DOCUMENT"))
+            runtime.close()
+
+    def test_pdf_extractor_is_injected_and_bounded(self):
+        with tempfile.TemporaryDirectory() as root:
+            model = FakeModel()
+            runtime = OrionTermuxRuntime(
+                root, model=model, search_provider=type("P", (), {"search": lambda *_: []})(),
+                pdf_extractor=lambda data, maximum: "Texte PDF extrait."
+            )
+            pdf_path = Path(root) / "sample.pdf"
+            pdf_path.write_bytes(b"%PDF-test")
+            result = runtime.import_document(pdf_path)
+            self.assertEqual("extracted", result.status.value)
+            self.assertIn("Texte PDF", result.text)
+            runtime.close()
+
+
 if __name__ == "__main__":
     unittest.main()
