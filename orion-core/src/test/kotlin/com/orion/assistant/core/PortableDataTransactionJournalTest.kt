@@ -6,10 +6,14 @@ import kotlin.test.assertNull
 import kotlin.test.assertNotNull
 
 class PortableDataTransactionJournalTest {
+    private fun hash(bytes: ByteArray) =
+        java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it) }
+
     @Test fun canonicalJournalRoundTripsDeterministically() {
         val entries = listOf(
             PortableDataTransactionEntry("data/knowledge/facts.txt", false),
-            PortableDataTransactionEntry("data/memory/profile.txt", true)
+            PortableDataTransactionEntry("data/memory/profile.txt", true, 1L, hash(byteArrayOf(1)))
         )
         val first = PortableDataTransactionJournalCodec.encode(entries)
         val second = PortableDataTransactionJournalCodec.encode(entries.reversed())
