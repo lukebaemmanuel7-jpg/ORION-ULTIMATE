@@ -231,7 +231,10 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
             }
             writeDurableNew(transaction.resolve("COMMITTED"), "ORION-GC-COMMITTED\n".toByteArray(StandardCharsets.UTF_8))
             committed = true
-            finalizeCommitted(transaction, entries)
+            if (!finalizeCommitted(transaction, entries)) {
+                return result(PortableDataSnapshotGcStatus.CLEANUP_PENDING,
+                    "GC was committed, but verified quarantine cleanup remains pending.")
+            }
             return PortableDataSnapshotGcResult(
                 PortableDataSnapshotGcStatus.CLEANED,
                 entries.map { it.sha256 },
