@@ -355,7 +355,7 @@ class OrionTranslationService(
         while (start < text.length) {
             var end = minOf(text.length, start + maxProviderChunkCharacters)
             if (end < text.length) {
-                val boundary = text.lastIndexOfAny(charArrayOf('\\n', '.', '!', '?', ' '), end - 1)
+                val boundary = text.lastIndexOfAny(charArrayOf('\n', '.', '!', '?', ' '), end - 1)
                 if (boundary >= start + maxProviderChunkCharacters / 2) end = boundary + 1
             }
             chunks += text.substring(start, end)
