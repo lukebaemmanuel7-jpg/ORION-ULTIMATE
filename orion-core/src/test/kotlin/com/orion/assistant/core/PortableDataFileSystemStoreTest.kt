@@ -551,4 +551,69 @@ class PortableDataFileSystemStoreTest {
         assertEquals(listOf(81, 82), read(root, ".orion-staging/${"f".repeat(32)}-missing-original/payload/memory/profile.bin").toList())
     }
 
+
+
+    @Test fun injectedFailureAfterBackupRestoresOriginalImmediately() {
+        val root = root()
+        Files.createDirectories(root.resolve("data/memory"))
+        val original = byteArrayOf(1, 2, 3)
+        val replacement = byteArrayOf(7, 8, 9)
+        Files.write(root.resolve("data/memory/profile.bin"), original)
+        val store = PortableDataFileSystemStore(root, PortableDataFaultInjector { point ->
+            if (point == PortableDataFaultPoint.AFTER_ORIGINAL_BACKUP) {
+                throw IllegalStateException("injected interruption after backup")
+            }
+        })
+        val session = store.begin("1".repeat(32))
+        try {
+            session.stage("data/memory/profile.bin", ByteArrayInputStream(replacement), 128)
+            assertFailsWith<IllegalStateException> {
+                session.commit(PortableDataConflictPolicy.REPLACE_EXISTING)
+            }
+            session.rollback()
+            assertEquals(original.toList(), read(root, "data/memory/profile.bin").toList())
+        } finally {
+            session.rollback()
+        }
+    }
+
+    @Test fun injectedFailureAfterNewPayloadPublicationRemovesOnlyPublishedPayload() {
+        val root = root()
+        val bytes = byteArrayOf(11, 12, 13)
+        val store = PortableDataFileSystemStore(root, PortableDataFaultInjector { point ->
+            if (point == PortableDataFaultPoint.AFTER_PAYLOAD_PUBLISHED) {
+                throw IllegalStateException("injected interruption after publication")
+            }
+        })
+        val session = store.begin("2".repeat(32))
+        try {
+            session.stage("data/memory/new.bin", ByteArrayInputStream(bytes), 128)
+            assertFailsWith<IllegalStateException> {
+                session.commit(PortableDataConflictPolicy.REJECT_EXISTING)
+            }
+            session.rollback()
+            assertTrue(!Files.exists(root.resolve("data/memory/new.bin")))
+        } finally {
+            session.rollback()
+        }
+    }
+
+    @Test fun injectedFailureAfterCommittedMarkerKeepsPublishedData() {
+        val root = root()
+        val bytes = byteArrayOf(21, 22, 23)
+        val store = PortableDataFileSystemStore(root, PortableDataFaultInjector { point ->
+            if (point == PortableDataFaultPoint.AFTER_COMMITTED_MARKER) {
+                throw IllegalStateException("injected interruption after commit marker")
+            }
+        })
+        val session = store.begin("3".repeat(32))
+        try {
+            session.stage("data/memory/committed.bin", ByteArrayInputStream(bytes), 128)
+            assertEquals(1, session.commit(PortableDataConflictPolicy.REJECT_EXISTING))
+            assertEquals(bytes.toList(), read(root, "data/memory/committed.bin").toList())
+        } finally {
+            session.rollback()
+        }
+    }
+
 }
