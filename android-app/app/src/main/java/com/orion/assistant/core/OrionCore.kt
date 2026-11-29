@@ -49,6 +49,16 @@ class OrionCore private constructor(context: Context) {
         models.activateLibraryModel(file)
     }
 
+    /** Déclare explicitement les tâches d'un modèle; aucune licence ni provenance n'est déduite. */
+    fun declareLibraryModelCapabilities(
+        modelId: String,
+        displayName: String,
+        maxContextTokens: Int,
+        tasks: Set<ModelTask>
+    ): ModelCatalogEntry = modelOperationLock.withLock {
+        modelLibrary.declareCapabilities(modelId, displayName, maxContextTokens, tasks)
+    }
+
     /** Activation et chargement indivisibles vis-à-vis des autres opérations du moteur. */
     fun activateAndLoadLibraryModel(modelId: String): Boolean = modelOperationLock.withLock {
         val file = modelLibrary.findById(modelId)
