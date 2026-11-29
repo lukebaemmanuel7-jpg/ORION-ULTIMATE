@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.sp
 import com.orion.assistant.core.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
@@ -47,6 +48,36 @@ fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, back
     val muted = Color(0xFF9EB0C2)
 
     fun refresh() { saved = scheduler.currentSchedule(); runState = scheduler.currentState() }
+    var snapshotRows by remember { mutableStateOf<List<String>>(emptyList()) }
+    var dataDirectoryExists by remember {
+        mutableStateOf(java.nio.file.Files.isDirectory(context.filesDir.toPath().resolve("data")))
+    }
+
+    LaunchedEffect(scheduler) {
+        while (true) {
+            delay(3000L)
+            val current = withContext(Dispatchers.IO) {
+                val root = context.filesDir.toPath()
+                val dataExists = java.nio.file.Files.isDirectory(root.resolve("data"),
+                    java.nio.file.LinkOption.NOFOLLOW_LINKS) &&
+                    !java.nio.file.Files.isSymbolicLink(root.resolve("data"))
+                val summaries = if (java.nio.file.Files.isDirectory(root.resolve(".orion-snapshots"))) {
+                    runCatching {
+                        val store = PortableDataSnapshotStore(root)
+                        store.listSnapshots()?.takeLast(5)?.asReversed()?.map { manifest ->
+                            val verified = store.verifySnapshot(manifest.snapshotId)
+                            "${manifest.snapshotId.take(8)} • ${manifest.files.size} fichier(s) • ${formatBackupTime(manifest.createdAtEpochMillis)} • ${if (verified) "VÉRIFIÉ" else "À CONTRÔLER"}"
+                        }.orEmpty()
+                    }.getOrDefault(emptyList())
+                } else emptyList()
+                Triple(scheduler.currentSchedule(), scheduler.currentState(), dataExists to summaries)
+            }
+            saved = current.first
+            runState = current.second
+            dataDirectoryExists = current.third.first
+            snapshotRows = current.third.second
+        }
+    }
 
     Column(
         Modifier.fillMaxSize().background(background).verticalScroll(rememberScrollState())
@@ -115,8 +146,10 @@ fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, back
                 Text("Maximum : 4 096 fichiers et quota du moteur de snapshots. Les sauvegardes créent des objets immuables. Cette interface ne lance aucune suppression automatique.",
                     color = muted, fontSize = 11.sp)
                 Text("Source attendue : ${context.filesDir.absolutePath}/data/", color = muted, fontSize = 10.sp)
-                Text("Le dossier data/ doit déjà exister. S'il est absent ou invalide, le worker refuse la capture au lieu de créer une sauvegarde vide.",
-                    color = muted, fontSize = 11.sp)
+                Text(if (dataDirectoryExists) "Dossier data/ : DISPONIBLE" else "Dossier data/ : ABSENT — les captures seront refusées.",
+                    color = if (dataDirectoryExists) accent else Color(0xFFFFB36B), fontSize = 11.sp)
+                Text("Le stockage utilisé est actuellement le stockage privé de l'application. L'export portable vers un emplacement choisi sera raccordé au pipeline du point 4.",
+                    color = muted, fontSize = 10.sp)
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -181,6 +214,9 @@ fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, back
                 Text("Échecs consécutifs : ${runState.consecutiveFailures}", color = muted, fontSize = 11.sp)
                 Text("Dernier résultat : ${runState.lastResultCode ?: "AUCUN"}", color = muted, fontSize = 11.sp)
                 Text("Snapshot : ${runState.lastSnapshotId ?: "AUCUN"}", color = muted, fontSize = 10.sp)
+                Text("Historique récent", color = accent, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                if (snapshotRows.isEmpty()) Text("Aucun snapshot local détecté.", color = muted, fontSize = 10.sp)
+                else snapshotRows.forEach { row -> Text(row, color = muted, fontSize = 10.sp) }
                 TextButton(onClick = { refresh(); message = "État actualisé." }) { Text("Actualiser", color = accent) }
             }
         }
