@@ -38,11 +38,11 @@ class ModelManifestCodecTest {
     @Test fun validManifestCreatesOnlyDeclaredCapabilities() {
         val (model, _) = fixture()
         val entry = ModelManifestCodec.decode(model)
-        assertNotNull(entry)
-        assertEquals(setOf(ModelTask.GENERAL_CHAT), entry!!.tasks)
-        assertEquals("unknown", entry.family)
-        assertEquals("unknown", entry.licenseId)
-        assertEquals(FileSha256.of(model), entry.sha256)
+        val valid = requireNotNull(entry)
+        assertEquals(setOf(ModelTask.GENERAL_CHAT), valid.tasks)
+        assertEquals("unknown", valid.family)
+        assertEquals("unknown", valid.licenseId)
+        assertEquals(FileSha256.of(model), valid.sha256)
     }
 
     @Test fun missingRequiredFieldIsRejected() {
