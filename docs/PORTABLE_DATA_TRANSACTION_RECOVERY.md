@@ -484,3 +484,16 @@ concret, commit multi-fichier, rollback/reprise, interface Android SAF, export
 ZIP, chiffrement et synchronisation. Aucun fichier live n'est restauré par
 cette extension. Compilation Kotlin/JVM, JUnit/Gradle, Android/NDK et
 validation Infinix : **NOT RUN / NOT TESTED**.
+
+
+### Inspection des objets snapshot et planification GC non destructive — 29/11/2026
+- Ajout de `PortableDataSnapshotObjectInspector` : inspection bornée du magasin d'objets et des manifestes, sous le verrou racine partagé.
+- Vérifie les manifestes canoniques, l'unicité des générations/identifiants et la chaîne parentale; recense les empreintes référencées par tous les snapshots.
+- Pour chaque objet référencé, vérifie l'existence, la taille et le SHA-256 réel en streaming. Détecte les objets manquants, altérés, non référencés, noms invalides, entrées non sûres, fichiers temporaires et manifestes malformés.
+- Limites réglables et bornées : 10 000 manifestes, 100 000 objets, budget de hachage maximal configurable. Un scan interrompu par limite est explicitement SCAN_INCOMPLETE, jamais présenté comme complet.
+- L'inspecteur ne supprime ni ne répare aucun objet. Il prend le verrou partagé; l'ouverture de ce verrou peut créer le fichier de coordination `.orion-staging/.root.lock`, mais aucun contenu `data/`, objet snapshot ou manifeste n'est modifié.
+- Ajout de `PortableDataSnapshotObjectGcPlanner`, planificateur pur : propose uniquement des identifiants non référencés, non épinglés et plus anciens que le délai de grâce, dans un budget total borné. Les timestamps futurs/inconnus, doublons, métadonnées invalides et objets récents sont exclus.
+- Les décisions indiquent explicitement le motif de conservation ou d'éligibilité, y compris le dépassement du budget. `performedDeletion` reste toujours false.
+- 5 tests GC et 5 tests d'inspection ajoutés : objets orphelins conservés, références absentes, corruption hash, répertoire symbolique, limites de scan, épinglage, âge minimum, budget, métadonnées invalides et ordre stable. **NOT RUN**.
+- Aucun garbage collector effectif n'est implémenté. Toute suppression future devra exiger un scan complet immédiatement précédent, un verrou racine exclusif, une nouvelle vérification de non-référence, une autorisation explicite et un protocole résistant aux interruptions. Les scans restent non atomiques contre les processus externes non coopératifs.
+- Kotlin/JVM, JUnit/Gradle, Android/NDK/SAF et validation Infinix : **NOT RUN / NOT TESTED**.
