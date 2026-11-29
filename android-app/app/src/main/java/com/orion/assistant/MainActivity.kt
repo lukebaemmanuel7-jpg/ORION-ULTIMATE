@@ -216,27 +216,34 @@ private fun OrionApp(activity: ComponentActivity, core: OrionCore) {
                 val result = withContext(Dispatchers.IO) {
                     runCatching { documentBridge.importSelected(uri, allowOcr = documentOcrEnabled) }
                 }
-                result.onSuccess { imported ->
-                    when (imported) {
-                        is com.orion.assistant.core.AndroidDocumentImportResult.Rejected ->
-                            notice = imported.reason
-                        is com.orion.assistant.core.AndroidDocumentImportResult.Processed -> {
-                            documentExtraction = imported.extraction
-                            selectedDocumentChunks = emptySet()
-                            if (imported.extraction.status == DocumentExtractionStatus.EXTRACTED) {
-                                val stored = withContext(Dispatchers.IO) {
-                                    core.documents.importExtractedText(imported.extraction.fileName, imported.extraction.text)
+                try {
+                    if (result.isFailure) {
+                        notice = "Import impossible : ${result.exceptionOrNull()?.message ?: "erreur inconnue"}"
+                    } else {
+                        when (val imported = result.getOrThrow()) {
+                            is com.orion.assistant.core.AndroidDocumentImportResult.Rejected ->
+                                notice = imported.reason
+                            is com.orion.assistant.core.AndroidDocumentImportResult.Processed -> {
+                                documentExtraction = imported.extraction
+                                selectedDocumentChunks = emptySet()
+                                if (imported.extraction.status == DocumentExtractionStatus.EXTRACTED) {
+                                    val stored = withContext(Dispatchers.IO) {
+                                        core.documents.importExtractedText(imported.extraction.fileName, imported.extraction.text)
+                                    }
+                                    documentCount = core.documents.list().size
+                                    notice = "Document analysé et indexé : ${stored.name} · ${imported.extraction.chunks.size} extrait(s)."
+                                } else {
+                                    notice = imported.extraction.warnings.firstOrNull()
+                                        ?: "Document non exploitable : ${imported.extraction.status}."
                                 }
-                                documentCount = core.documents.list().size
-                                notice = "Document analysé et indexé : ${stored.name} · ${imported.extraction.chunks.size} extrait(s)."
-                            } else {
-                                notice = imported.extraction.warnings.firstOrNull()
-                                    ?: "Document non exploitable : ${imported.extraction.status}."
                             }
                         }
                     }
-                }.onFailure { notice = "Import impossible : ${it.message ?: "erreur inconnue"}" }
-                busy = false
+                } catch (error: Exception) {
+                    notice = "Import interrompu : ${error.message ?: error.javaClass.simpleName}"
+                } finally {
+                    busy = false
+                }
             }
         }
     }
