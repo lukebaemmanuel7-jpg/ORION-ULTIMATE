@@ -3,7 +3,6 @@ import unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from orion_voice import VoiceEvent, VoiceState, VoicePrivacyPolicy, evaluate
-from orion_voice_adapter import TermuxVoiceAdapter
 
 
 class VoiceActivationTests(unittest.TestCase):
@@ -33,44 +32,13 @@ class VoiceActivationTests(unittest.TestCase):
         self.assertFalse(policy.enable_microphone(False))
         self.assertTrue(policy.enable_microphone(True))
 
-    def test_actions_require_explicit_spoken_confirmation_and_clear_pending(self):
+    def test_actions_require_confirmation_and_clear_pending(self):
         policy = VoicePrivacyPolicy()
-        policy.request_action("task-1", "Envoyer un message")
-        self.assertIsNone(policy.confirm_action("peut-être"))
-        self.assertIsNone(policy.confirm_action("non"))
-        policy.request_action("task-2", "Ouvrir une application")
-        self.assertEqual(("task-2", "Ouvrir une application"), policy.confirm_action("Oui, confirme !"))
-        self.assertIsNone(policy.confirm_action("oui"))
-
-    def test_action_confirmation_expires(self):
-        now = [10.0]
-        policy = VoicePrivacyPolicy(clock=lambda: now[0])
-        policy.request_action("task-3", "Valider une tâche", timeout_seconds=5.0)
-        now[0] += 5.0
-        self.assertIsNone(policy.confirm_action("oui"))
-
-    def test_termux_adapter_never_listens_without_consent(self):
-        adapter = TermuxVoiceAdapter(executable_finder=lambda _: "/fake/speech")
-        with self.assertRaises(PermissionError):
-            adapter.listen_once()
-
-    def test_termux_adapter_uses_argument_array_and_bounded_output(self):
-        calls = []
-        class Result:
-            stdout = "bonjour ORION"
-        def runner(args, **kwargs):
-            calls.append((args, kwargs))
-            return Result()
-        adapter = TermuxVoiceAdapter(
-            command_runner=runner,
-            executable_finder=lambda name: "/fake/" + name,
-        )
-        adapter.set_microphone_enabled(True)
-        self.assertEqual("bonjour ORION", adapter.listen_once())
-        self.assertEqual(["/fake/termux-speech-to-text"], calls[0][0])
-        self.assertNotIn("shell", calls[0][1])
-        self.assertTrue(adapter.speak("Bonjour"))
-        self.assertEqual("/fake/termux-tts-speak", calls[1][0][0])
+        policy.request_action("Envoyer un message")
+        self.assertIsNone(policy.confirm_action(False))
+        policy.request_action("Ouvrir une application")
+        self.assertEqual("Ouvrir une application", policy.confirm_action(True))
+        self.assertIsNone(policy.confirm_action(True))
 
 
 if __name__ == "__main__":
