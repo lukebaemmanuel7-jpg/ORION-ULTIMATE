@@ -165,10 +165,17 @@ object PortableDataBackupSchedulePlanner {
                     localTime, zone).toInstant().toEpochMilli()
             } else first.toInstant().toEpochMilli()
         }
-        if (lastSuccess != null && due <= lastSuccess.toEpochMilli()) {
-            val nextDate = Instant.ofEpochMilli(due).atZone(zone).toLocalDate()
-                .plusDays(if (schedule.cadence == PortableDataBackupCadence.DAILY) 1 else 7)
-            due = resolveLocal(nextDate, localTime, zone).toInstant().toEpochMilli()
+        if (lastSuccess != null) {
+            val lastSuccessDate = lastSuccess.atZone(zone).toLocalDate()
+            val daysToConfiguredDay = if (schedule.cadence == PortableDataBackupCadence.DAILY) 0L
+                else ((schedule.dayOfWeekIso - lastSuccessDate.dayOfWeek.value + 7) % 7).toLong()
+            var nextDate = lastSuccessDate.plusDays(daysToConfiguredDay)
+            var next = resolveLocal(nextDate, localTime, zone).toInstant()
+            if (next <= lastSuccess) {
+                nextDate = nextDate.plusDays(if (schedule.cadence == PortableDataBackupCadence.DAILY) 1 else 7)
+                next = resolveLocal(nextDate, localTime, zone).toInstant()
+            }
+            due = next.toEpochMilli()
         }
         return due
     }
