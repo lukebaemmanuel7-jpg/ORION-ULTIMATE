@@ -260,14 +260,11 @@ class LocalModelLibrary(private val context: Context) {
                     require(entryCount <= MAX_MODELS * 2) { "Archive trop complexe." }
                     require(!item.isDirectory) { "Les dossiers ne sont pas autorisés dans l'archive." }
                     val name = item.name
-                    require(!name.contains('/') && !name.contains('\\') && name.length <= 96 &&
-                        name == name.lowercase(Locale.ROOT)) {
-                        "Chemin d'archive interdit."
-                    }
-                    val isModel = Regex("[a-fA-F0-9]{64}\\.gguf").matches(name)
-                    val isSidecar = Regex("[a-fA-F0-9]{64}\\.gguf\\.orion\\.properties").matches(name)
-                    require(isModel || isSidecar) { "Entrée d'archive non reconnue : $name" }
-                    val key = name.substringBefore(".gguf") + ".gguf"
+                    val archiveEntry = PortableModelArchivePolicy.parse(name)
+                        ?: throw IllegalArgumentException("Entrée d'archive interdite : $name")
+                    val isModel = archiveEntry.kind == PortableArchiveEntryKind.MODEL
+                    val isSidecar = archiveEntry.kind == PortableArchiveEntryKind.MANIFEST
+                    val key = archiveEntry.modelFileName
                     if (isModel) require(!stagedModels.containsKey(name)) { "Modèle dupliqué dans l'archive." }
                     if (isSidecar) require(!stagedSidecars.containsKey(key)) { "Manifeste dupliqué dans l'archive." }
                     val limit = if (isModel) MAX_MODEL_BYTES else ModelManifestCodec.MAX_MANIFEST_BYTES
