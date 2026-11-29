@@ -6,7 +6,7 @@ package com.orion.assistant.core
  * after an explicit affirmative phrase is recognized.
  */
 class VoiceActionConfirmationGate(
-    private val nowMillis: () -> Long = System::currentTimeMillis,
+    private val nowMillis: () -> Long = { System.nanoTime() / 1_000_000L },
     private val timeoutMillis: Long = 30_000L
 ) {
     enum class Status { PENDING, CONFIRMED, CANCELLED, EXPIRED, NO_PENDING, IGNORED }
