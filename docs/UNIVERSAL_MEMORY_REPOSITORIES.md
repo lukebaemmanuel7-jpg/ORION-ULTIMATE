@@ -25,6 +25,7 @@ Chaque mémoire persistante utilise un fichier `<id>.ormem`. Les identifiants so
 - `InMemoryUniversalMemoryRepository` : adaptateur éphémère réservé aux tests et sessions temporaires.
 - `PortableFileUniversalMemoryRepository` : adaptateur persistant JVM/Termux-compatible sur système de fichiers, sous la racine portable fournie par l'hôte.
 - `AndroidEncryptedUniversalMemoryRepository` : adaptateur SQLite Android, payloads complets chiffrés AES-256-GCM via `AndroidPortableDataKeyManager`; seuls l'identifiant opaque, la version de clé et le ciphertext sont stockés en colonnes.
+- `termux-runtime/orion_memory.py` : lecteur/écrivain Python Termux du format binaire `.ormem` v1, avec mêmes domaines, empreintes, identifiants déterministes, checksum, verrou POSIX partagé et publication atomique.
 - `OrionCore` expose les deux points d'entrée paresseux `universalMemoryRepository` et `universalMemoryCoordinator`, plus `rememberUniversal()` et `searchUniversalMemory()`. L'initialisation paresseuse évite qu'une panne du Keystore ou SQLite bloque le démarrage des fonctions de base.
 
 ## Format portable `.ormem` v1
@@ -62,7 +63,7 @@ Livré dans cette itération :
 
 Pas encore livré :
 - intégration fonctionnelle de la nouvelle mémoire dans le flux conversationnel et les commandes vocales (l'ancien stockage chiffré reste la source active pour le moment);
-- adaptateur Termux SQLite/migration de la base historique et lecteur/écrivain Python du format `.ormem`;
+- adaptateur Termux SQLite/migration de la base historique et intégration à `brain.py` restent à faire; le nouvel adaptateur Python portable est livré séparément et n'altère pas la base historique;
 - pont d'interopérabilité Python lisant/écrivant le format `.ormem`;
 - chiffrement au repos de l'adaptateur fichier;
 - index plein texte/hybride et index inversé persistant;
