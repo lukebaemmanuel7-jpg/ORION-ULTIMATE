@@ -1,0 +1,226 @@
+package com.orion.assistant.core
+
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.time.Instant
+
+/** Stable identity of one ORION installation. No private key is portable. */
+data class OrionFederatedDevice(
+    val deviceId: String,
+    val displayName: String,
+    val signingKeyId: String,
+    val signingPublicKey: ByteArray,
+    val protocolVersion: Int = 1
+) {
+    fun isValid(): Boolean =
+        deviceId.matches(Regex("[a-zA-Z0-9._-]{8,80}")) &&
+            displayName.length in 1..80 &&
+            displayName.none { it.code < 0x20 || it.code == 0x7f } &&
+            signingKeyId.matches(Regex("[a-f0-9]{64}")) &&
+            signingPublicKey.size in 1..512 &&
+            protocolVersion == 1 &&
+            sha256(signingPublicKey) == signingKeyId
+
+    companion object {
+        private fun sha256(bytes: ByteArray) =
+            MessageDigest.getInstance("SHA-256").digest(bytes)
+                .joinToString("") { "%02x".format(it) }
+    }
+}
+
+data class OrionPairingInvitation(
+    val initiator: OrionFederatedDevice,
+    val invitationId: String,
+    val nonce: ByteArray,
+    val createdAtEpochSeconds: Long,
+    val expiresAtEpochSeconds: Long
+) {
+    fun isValid(nowEpochSeconds: Long): Boolean =
+        initiator.isValid() &&
+            invitationId.matches(Regex("[a-f0-9-]{36}")) &&
+            nonce.size == NONCE_BYTES &&
+            createdAtEpochSeconds > 0 &&
+            expiresAtEpochSeconds > createdAtEpochSeconds &&
+            expiresAtEpochSeconds - createdAtEpochSeconds <= MAX_INVITATION_LIFETIME_SECONDS &&
+            nowEpochSeconds in createdAtEpochSeconds..expiresAtEpochSeconds
+
+    companion object {
+        const val NONCE_BYTES = 32
+        const val MAX_INVITATION_LIFETIME_SECONDS = 300L
+        fun create(device: OrionFederatedDevice, now: Instant, random: SecureRandom = SecureRandom()): OrionPairingInvitation {
+            require(device.isValid())
+            val nonce = ByteArray(NONCE_BYTES).also(random::nextBytes)
+            return OrionPairingInvitation(device, java.util.UUID.randomUUID().toString(), nonce,
+                now.epochSecond, now.epochSecond + MAX_INVITATION_LIFETIME_SECONDS)
+        }
+    }
+}
+
+data class OrionPairingChallenge(
+    val invitationId: String,
+    val responder: OrionFederatedDevice,
+    val challengeNonce: ByteArray,
+    val signature: ByteArray
+)
+
+fun interface OrionSignatureVerifier {
+    fun verify(device: OrionFederatedDevice, message: ByteArray, signature: ByteArray): Boolean
+}
+
+/** Persistence is injected; implementations must commit atomically and never TOFU-pin. */
+interface OrionPeerTrustStore {
+    fun isTrusted(deviceId: String, keyId: String): Boolean
+    fun pin(device: OrionFederatedDevice): Boolean
+    fun revoke(deviceId: String, explicitlyApproved: Boolean): Boolean
+}
+
+enum class OrionPairingStatus { CHALLENGE_VALID, APPROVAL_REQUIRED, PAIRED, REJECTED, EXPIRED }
+
+data class OrionPairingResult(val status: OrionPairingStatus, val reason: String)
+
+/**
+ * Stateless pairing verifier. The caller must show both fingerprints to the user
+ * through an independent channel and pass explicitApproval=true only after approval.
+ */
+object OrionPairingProtocol {
+    fun challengePayload(invitation: OrionPairingInvitation, responder: OrionFederatedDevice,
+                         challengeNonce: ByteArray): ByteArray {
+        require(invitation.initiator.isValid() && responder.isValid())
+        require(challengeNonce.size == OrionPairingInvitation.NONCE_BYTES)
+        val text = listOf("ORION-PAIR-V1", invitation.invitationId, invitation.initiator.deviceId,
+            invitation.initiator.signingKeyId, responder.deviceId, responder.signingKeyId,
+            hex(invitation.nonce), hex(challengeNonce)).joinToString("\n")
+        return text.toByteArray(StandardCharsets.UTF_8)
+    }
+
+    fun verify(invitation: OrionPairingInvitation, challenge: OrionPairingChallenge,
+               now: Instant, verifier: OrionSignatureVerifier, trustStore: OrionPeerTrustStore,
+               explicitApproval: Boolean): OrionPairingResult {
+        if (!invitation.isValid(now.epochSecond)) return OrionPairingResult(OrionPairingStatus.EXPIRED, "Invitation expirée ou invalide.")
+        if (challenge.invitationId != invitation.invitationId ||
+            !challenge.responder.isValid() ||
+            challenge.challengeNonce.size != OrionPairingInvitation.NONCE_BYTES ||
+            challenge.signature.size !in 32..128) {
+            return OrionPairingResult(OrionPairingStatus.REJECTED, "Challenge malformé ou lié à une autre invitation.")
+        }
+        val payload = runCatching { challengePayload(invitation, challenge.responder, challenge.challengeNonce) }.getOrNull()
+            ?: return OrionPairingResult(OrionPairingStatus.REJECTED, "Identité invalide.")
+        if (!verifier.verify(challenge.responder, payload, challenge.signature))
+            return OrionPairingResult(OrionPairingStatus.REJECTED, "Preuve de possession de la clé invalide.")
+        if (trustStore.isTrusted(challenge.responder.deviceId, challenge.responder.signingKeyId))
+            return OrionPairingResult(OrionPairingStatus.PAIRED, "Cet appareil est déjà approuvé.")
+        if (!explicitApproval)
+            return OrionPairingResult(OrionPairingStatus.APPROVAL_REQUIRED, "Vérifier l'empreinte par un canal indépendant puis approuver explicitement.")
+        val pinned = runCatching { trustStore.pin(challenge.responder) }.getOrDefault(false)
+        return if (pinned) OrionPairingResult(OrionPairingStatus.PAIRED, "Appareil appairé et clé épinglée.")
+        else OrionPairingResult(OrionPairingStatus.REJECTED, "Échec de persistance de la confiance; aucun appairage confirmé.")
+    }
+
+    private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it) }
+}
+
+/** Strict per-session sequence guard. Call only after authenticated decryption succeeds. */
+class OrionReplayGuard(private val maxFutureGap: Long = 64L) {
+    private val highestBySession = mutableMapOf<String, Long>()
+    @Synchronized fun accept(sessionId: String, sequence: Long): Boolean {
+        if (!sessionId.matches(Regex("[a-f0-9-]{16,64}")) || sequence < 0) return false
+        val previous = highestBySession[sessionId] ?: -1L
+        if (sequence <= previous || sequence > previous + maxFutureGap) return false
+        highestBySession[sessionId] = sequence
+        return true
+    }
+    @Synchronized fun forget(sessionId: String) { highestBySession.remove(sessionId) }
+}
+
+/** Only these user-data domains may be synchronized; credentials and executable code are excluded. */
+enum class OrionSyncDomain(val pathArea: PortableDataArea) {
+    MEMORY(PortableDataArea.MEMORY),
+    KNOWLEDGE(PortableDataArea.KNOWLEDGE),
+    DOCUMENTS(PortableDataArea.DOCUMENTS),
+    CONVERSATIONS(PortableDataArea.CONVERSATIONS),
+    TASKS(PortableDataArea.TASKS),
+    SETTINGS(PortableDataArea.SETTINGS)
+}
+
+data class OrionSyncConsent(val approvedDomains: Set<OrionSyncDomain>, val approvedAtEpochSeconds: Long) {
+    fun permits(domain: OrionSyncDomain): Boolean = approvedAtEpochSeconds > 0 && domain in approvedDomains
+}
+
+data class OrionSyncRequest(val peerDeviceId: String, val domains: Set<OrionSyncDomain>, val includeDeletes: Boolean = true)
+
+object OrionSyncPolicy {
+    fun validate(request: OrionSyncRequest, localDeviceId: String, consent: OrionSyncConsent,
+                 trustStore: OrionPeerTrustStore): Boolean {
+        if (request.peerDeviceId == localDeviceId ||
+            !request.peerDeviceId.matches(Regex("[a-zA-Z0-9._-]{8,80}")) ||
+            request.domains.isEmpty() || request.domains.size > OrionSyncDomain.entries.size) return false
+        if (!runCatching { trustStore.isTrusted(request.peerDeviceId, "") }.getOrDefault(false)) {
+            // Trust stores may key by fingerprint; callers must perform the exact-key check
+            // before reaching this policy. This branch intentionally never grants trust.
+            return false
+        }
+        return request.domains.all(consent::permits)
+    }
+}
+
+/** Vector clock for deterministic causal comparison; missing counters are zero. */
+data class OrionVectorClock(val counters: Map<String, Long>) {
+    fun isValid(): Boolean = counters.size <= 64 &&
+        counters.all { (id, value) -> id.matches(Regex("[a-zA-Z0-9._-]{8,80}")) && value >= 0L }
+    fun compare(other: OrionVectorClock): CausalOrder {
+        require(isValid() && other.isValid())
+        val ids = counters.keys + other.counters.keys
+        val less = ids.any { (counters[it] ?: 0L) < (other.counters[it] ?: 0L) }
+        val greater = ids.any { (counters[it] ?: 0L) > (other.counters[it] ?: 0L) }
+        return when {
+            !less && !greater -> CausalOrder.EQUAL
+            less && !greater -> CausalOrder.BEFORE
+            !less && greater -> CausalOrder.AFTER
+            else -> CausalOrder.CONCURRENT
+        }
+    }
+    fun merge(other: OrionVectorClock): OrionVectorClock {
+        require(isValid() && other.isValid())
+        return OrionVectorClock((counters.keys + other.counters.keys).associateWith {
+            maxOf(counters[it] ?: 0L, other.counters[it] ?: 0L)
+        })
+    }
+}
+
+enum class CausalOrder { BEFORE, AFTER, EQUAL, CONCURRENT }
+enum class OrionConflictDecision { KEEP_LOCAL, ACCEPT_REMOTE, MERGE_REQUIRED, IDENTICAL }
+
+data class OrionSyncRecordVersion(val recordId: String, val contentHash: String,
+                                  val clock: OrionVectorClock, val tombstone: Boolean = false)
+
+object OrionSyncConflictResolver {
+    fun decide(local: OrionSyncRecordVersion, remote: OrionSyncRecordVersion): OrionConflictDecision {
+        if (!local.recordId.matches(Regex("[A-Za-z0-9._-]{1,128}")) ||
+            local.recordId != remote.recordId ||
+            !local.contentHash.matches(Regex("[a-f0-9]{64}")) ||
+            !remote.contentHash.matches(Regex("[a-f0-9]{64}")) ||
+            !local.clock.isValid() || !remote.clock.isValid()) return OrionConflictDecision.MERGE_REQUIRED
+        if (local.contentHash == remote.contentHash && local.tombstone == remote.tombstone)
+            return OrionConflictDecision.IDENTICAL
+        return when (local.clock.compare(remote.clock)) {
+            CausalOrder.BEFORE -> OrionConflictDecision.ACCEPT_REMOTE
+            CausalOrder.AFTER -> OrionConflictDecision.KEEP_LOCAL
+            CausalOrder.EQUAL, CausalOrder.CONCURRENT -> OrionConflictDecision.MERGE_REQUIRED
+        }
+    }
+}
+
+/** Network adapters must guarantee authenticated encryption and peer-key pinning. */
+interface OrionSecurePeerChannel : AutoCloseable {
+    val peerDeviceId: String
+    val isAuthenticated: Boolean
+    val isEncrypted: Boolean
+    fun send(frame: ByteArray)
+    fun receive(maxBytes: Int): ByteArray?
+}
+
+object OrionFederationChannelPolicy {
+    fun mayExchange(channel: OrionSecurePeerChannel, expectedPeerId: String): Boolean =
+        channel.peerDeviceId == expectedPeerId && channel.isAuthenticated && channel.isEncrypted
+}
