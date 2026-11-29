@@ -198,3 +198,14 @@ Limites restantes : verrou consultatif, valable seulement pour les processus qui
 - Ajout d'un état de préservation en mémoire : si la restauration échoue, le nettoyage final conserve la session même si l'écriture du marqueur `rollback.failed` échoue elle-même. Cela évite que l'échec de création du marqueur entraîne la suppression des seules sauvegardes disponibles.
 - Le test du cycle complet est ajouté mais **NOT RUN**. Les tests du verrou et du stockage restent tous non exécutés.
 - Limites inchangées : aucun journal durable, aucune reprise automatique après crash, pas de garantie multi-fichiers crash-consistent; le verrou OS est consultatif et dépend du système de fichiers; TOCTOU résiduel; aucun adaptateur Android SAF.
+
+
+### Journal durable et récupération au démarrage — implémentation source (29/11/2026)
+- Ajout de `PortableDataTransactionJournalCodec` : journal PREPARED strict, UTF-8, Base64URL canonique, chemins `data/` revalidés, doublons refusés, 4 096 entrées et 1 Mio maximum.
+- Le stockage écrit le journal et force son contenu avant de commencer les déplacements vers `data/`. Les fichiers existants remplacés sont déplacés dans un répertoire backup; les nouveaux fichiers sont publiés depuis le staging.
+- Après publication complète, un marqueur vide `COMMITTED` est créé et forcé. Au démarrage, sous verrou racine, les sessions PREPARED sont annulées, les sessions COMMITTED sont conservées et nettoyées, et les sessions interrompues avant PREPARED sont supprimées.
+- La récupération vérifie les chemins, les liens symboliques, les types de fichiers et la présence des sauvegardes; en cas d'état ambigu ou de journal invalide, elle échoue fermée et conserve la session au lieu de supprimer des données.
+- Les marqueurs `rollback.failed` sont désormais réessayés via le journal au prochain démarrage; si la récupération échoue encore, l'initialisation est bloquée.
+- Tests ajoutés pour codec déterministe/malformé, annulation d'un nouveau fichier interrompu, restauration d'une ancienne version, conservation d'un commit et nettoyage d'une session pré-PREPARED. **NOT RUN**.
+- **Limites** : synchronisation des répertoires best-effort selon le système de fichiers; aucune garantie absolue contre perte matérielle/coupure électrique; verrou OS consultatif; accès externe non coopératif et TOCTOU résiduels; pas encore Android SAF. L'implémentation JVM n'est ni un moteur de base de données ni une preuve de durabilité sur tous les OS.
+- Validation réelle : JUnit/Gradle **NOT RUN**, compilation JVM complète **NOT RUN**, Android/NDK **NOT TESTED**, Windows/Linux/Android physiques **NOT TESTED**, Infinix X6725 **NOT TESTED**.
