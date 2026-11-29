@@ -112,7 +112,7 @@ def analyze(text: str, previous_user_text: str | None = None) -> Analysis:
         intent = Intent.MEMORY_WRITE
     elif value.startswith(("oublie ", "supprime de ma memoire", "efface de ma memoire", "supprime tous mes souvenirs", "efface toute ma memoire", "delete all my memories", "forget ")):
         intent = Intent.MEMORY_DELETE
-    elif has("que sais tu de", "qu est ce que tu sais de", "what do you know about", "mes souvenirs", "ma memoire"):
+    elif has("que sais tu de moi", "qu est ce que tu sais de moi", "what do you know about me", "mes souvenirs", "ma memoire"):
         intent = Intent.MEMORY_RECALL
     elif value.startswith(("cherche sur internet", "recherche sur internet", "cherche sur le web", "recherche sur le web", "search the web", "look up online")):
         intent = Intent.WEB_RESEARCH
@@ -130,7 +130,7 @@ def analyze(text: str, previous_user_text: str | None = None) -> Analysis:
         intent = Intent.PLANNING
     elif has("raisonne", "raisonnement", "preuve", "demontrer", "etape par etape", "reason step by step"):
         intent = Intent.REASONING
-    elif has("explique", "definition", "qu est ce que", "comment fonctionne", "how does", "explain", "what is"):
+    elif has("explique", "definition", "qu est ce que", "que sais tu de", "quelle info possedes tu", "quelles informations possedes tu", "quelle information as tu sur", "what information do you have about", "comment fonctionne", "how does", "explain", "what is"):
         intent = Intent.EXPLANATION
     elif has("etat du systeme", "diagnostic", "system status"):
         intent = Intent.STATUS
