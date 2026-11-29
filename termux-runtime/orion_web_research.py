@@ -62,7 +62,10 @@ _PREFIXES = (
     "recherche sur le web", "search the web", "look up online", "find online",
 )
 _TRACKING = {"fbclid", "gclid", "mc_cid", "mc_eid", "ref", "source"}
-_BLOCKED_HOSTS = {"localhost", "localhost.localdomain", "metadata.google.internal"}
+_BLOCKED_HOSTS = {
+    "localhost", "localhost.localdomain", "metadata.google.internal",
+    "duckduckgo.com", "html.duckduckgo.com", "lite.duckduckgo.com", "bing.com", "www.bing.com",
+}
 
 
 def plan_query(raw: str) -> str | None:
