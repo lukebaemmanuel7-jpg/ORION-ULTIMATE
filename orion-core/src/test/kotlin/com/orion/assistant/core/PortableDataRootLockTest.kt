@@ -85,3 +85,27 @@ class PortableDataRootLockTest {
         lock.acquire().use { }
     }
 }
+
+    @Test fun interruptedWaiterDoesNotLeakTheRootGate() {
+        val root = Files.createTempDirectory("orion-root-lock-interrupted-")
+        val lock = PortableDataRootLock(root, root.resolve(".orion-staging"))
+        val held = lock.acquire()
+        val executor = Executors.newSingleThreadExecutor()
+        val waiting = CountDownLatch(1)
+        try {
+            val future = executor.submit {
+                waiting.countDown()
+                lock.acquire().use { }
+            }
+            assertTrue(waiting.await(2, TimeUnit.SECONDS))
+            // Give the worker time to block on the held root lease, then interrupt it.
+            Thread.sleep(100)
+            assertTrue(future.cancel(true))
+            held.close()
+            // The interrupted acquisition must not retain the semaphore permit.
+            lock.acquire().use { }
+        } finally {
+            held.close()
+            executor.shutdownNow()
+        }
+    }
