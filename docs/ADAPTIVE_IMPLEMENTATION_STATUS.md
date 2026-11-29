@@ -38,7 +38,7 @@ Dernière mise à jour : 2026-11-29.
 - Aucun transfert réseau, appairage, service de fond ou accès aux documents personnels n'est réalisé par ces packages.
 
 ## Tests ajoutés, exécution non confirmée
-- JUnit partagé : tests adaptatifs/broker précédents, 11 tests du catalogue Kotlin (dont les contrôles d'en-tête et de checksum pour les imports locaux), 6 tests d'inventaire local GGUF, 6 tests du codec de manifeste local et 4 tests pour l'utilitaire SHA-256.
+- JUnit partagé : tests adaptatifs/broker précédents, 11 tests du catalogue Kotlin (dont les contrôles d'en-tête et de checksum pour les imports locaux), 7 tests d'inventaire local GGUF, 8 tests du codec de manifeste local et 4 tests pour l'utilitaire SHA-256.
 - JUnit desktop JVM : 1 test de profilage.
 - Python unittest : 11 tests précédents, plus 7 tests pour le catalogue Python.
 - **Statut d'exécution : NOT RUN dans cette session.** Aucun résultat de compilation Android/NDK, de test Gradle/JUnit ou de test Python n'est revendiqué.
