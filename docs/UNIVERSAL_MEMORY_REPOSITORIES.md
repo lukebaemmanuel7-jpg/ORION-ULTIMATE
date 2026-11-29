@@ -24,6 +24,8 @@ Chaque mémoire persistante utilise un fichier `<id>.ormem`. Les identifiants so
 - `UniversalMemoryCoordinator` : validation de taille/métadonnées, empreinte normalisée, déduplication par domaine, consentement personnel explicite, refus d'horodatage rétrograde et classement déterministe.
 - `InMemoryUniversalMemoryRepository` : adaptateur éphémère réservé aux tests et sessions temporaires.
 - `PortableFileUniversalMemoryRepository` : adaptateur persistant JVM/Termux-compatible sur système de fichiers, sous la racine portable fournie par l'hôte.
+- `AndroidEncryptedUniversalMemoryRepository` : adaptateur SQLite Android, payloads complets chiffrés AES-256-GCM via `AndroidPortableDataKeyManager`; seuls l'identifiant opaque, la version de clé et le ciphertext sont stockés en colonnes.
+- `OrionCore` expose les deux points d'entrée paresseux `universalMemoryRepository` et `universalMemoryCoordinator`, plus `rememberUniversal()` et `searchUniversalMemory()`. L'initialisation paresseuse évite qu'une panne du Keystore ou SQLite bloque le démarrage des fonctions de base.
 
 ## Format portable `.ormem` v1
 
@@ -59,8 +61,8 @@ Livré dans cette itération :
 - format de fichier documenté pour permettre un lecteur Python/Termux indépendant.
 
 Pas encore livré :
-- adaptateur Android Room chiffré et raccordement Keystore;
-- adaptateur Termux SQLite/migration de la base historique;
+- intégration fonctionnelle de la nouvelle mémoire dans le flux conversationnel et les commandes vocales (l'ancien stockage chiffré reste la source active pour le moment);
+- adaptateur Termux SQLite/migration de la base historique et lecteur/écrivain Python du format `.ormem`;
 - pont d'interopérabilité Python lisant/écrivant le format `.ormem`;
 - chiffrement au repos de l'adaptateur fichier;
 - index plein texte/hybride et index inversé persistant;
@@ -74,8 +76,10 @@ Aucune mémoire existante, base SQLite ou conversation historique n'a été migr
 
 - Tests de contrat/coordinator : 8 présents.
 - Tests adaptateur persistant : 7 présents.
-- Total point 6 : 15 tests ciblés présents dans ces deux suites; ils sont **ADDED / NOT RUN**.
+- Migration planner : 5 tests présents.
+- Total Kotlin/JVM point 6 : 20 tests ciblés présents; **ADDED / NOT RUN**.
+- Android Keystore/SQLite instrumentation : 2 tests présents; **ADDED / NOT RUN**.
 - Revue statique des fichiers modifiés : effectuée, mais pas équivalente à une compilation.
 - Kotlin/Gradle/JUnit : **NOT RUN** (runner GitHub indisponible dans les tentatives observées).
-- Android Room/Keystore, Termux réel, migration et validation Infinix : **NOT TESTED**.
+- Android SQLite/Keystore instrumentation, Termux réel, migration et validation Infinix : **NOT TESTED**.
 - Aucun APK construit ni distribué.
