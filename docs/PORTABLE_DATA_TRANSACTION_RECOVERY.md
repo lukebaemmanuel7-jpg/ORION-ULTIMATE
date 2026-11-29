@@ -350,3 +350,24 @@ Le codec `PortableDataTrustedIndexCodec` sérialise les couples chemin/taille/SH
 **Frontière de confiance et anti-rollback :** la clé publique doit être épinglée par une configuration de confiance externe à l'archive. Le plancher de génération doit lui-même être conservé dans un stockage protégé et mis à jour de façon atomique après acceptation d'une nouvelle baseline. Si l'appelant passe une constante ou relit ce plancher depuis le même fichier non protégé, cela ne fournit aucune protection anti-rollback durable. Cette extension ne crée pas encore de keystore Android, de gestion de clés, de rotation/révocation, ni de stockage atomique de la baseline. Elle ne modifie pas automatiquement les données et ne lance pas d'audit.
 
 Tests ajoutés : aller-retour signé avec clé épinglée, refus d'une autre clé, altération, génération ancienne et paire de clés incohérente. **NOT RUN** : compilation Kotlin/JVM et JUnit/Gradle.
+
+
+## Persistance atomique de la baseline signée
+
+`PortableDataTrustedIndexStore` ajoute une persistance locale du fichier `.orion-integrity/trusted-index.orion` :
+
+- toute baseline est vérifiée avec la clé publique épinglée avant écriture ;
+- les octets fournis par l'appelant sont copiés une seule fois, puis les mêmes octets immuables sont vérifiés et persistés ;
+- la génération doit être strictement supérieure à la baseline actuellement lisible et vérifiée ;
+- l'écriture passe par un fichier temporaire privé, `FileChannel.force(true)`, puis un renommage `ATOMIC_MOVE` ; si le système de fichiers ne prend pas en charge le renommage atomique, l'opération échoue au lieu de dégrader silencieusement la garantie ;
+- le répertoire et le fichier sont contrôlés contre les liens symboliques et les types inattendus ; permissions POSIX propriétaire uniquement lorsque disponibles ;
+- lecture et écriture utilisent le verrou racine partagé avec le stockage portable ORION.
+
+**Limites de sécurité à ne pas masquer :**
+- Le verrou racine est consultatif et ne protège pas contre un processus hostile qui possède les droits d'écriture sur la racine ORION. Le répertoire doit rester privé.
+- Le forçage du fichier est demandé; le forçage du répertoire est best-effort et dépend du système de fichiers. Cela ne constitue pas une garantie contre toute panne matérielle.
+- La génération courante dans ce même fichier empêche les régressions accidentelles lors d'une utilisation coopérative, mais un attaquant pouvant restaurer une ancienne copie valide du fichier peut rejouer une ancienne baseline signée. Pour une vraie résistance anti-rollback, l'appelant doit fournir `minimumGeneration` depuis un compteur indépendant protégé (par exemple stockage Android Keystore/StrongBox si disponible, ou un service de confiance explicitement appairé). Ce compteur protégé n'est pas encore implémenté.
+- Le store ne génère, n'exporte, ne tourne et ne révoque aucune clé. Il n'a pas encore d'adaptateur Android Keystore ni d'UI de récupération.
+- Aucun audit n'est lancé automatiquement et aucune donnée métier n'est modifiée.
+
+Tests ajoutés : sauvegarde/lecture signée, génération strictement croissante, mauvaise clé, baseline corrompue non écrasée et chemin symbolique. **NOT RUN** : compilation Kotlin/JVM, JUnit/Gradle et validation Android/appareil.
