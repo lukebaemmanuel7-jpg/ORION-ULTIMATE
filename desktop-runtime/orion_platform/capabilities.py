@@ -4,7 +4,6 @@ import os
 import platform
 import shutil
 import socket
-import subprocess
 import sys
 import time
 from dataclasses import dataclass
@@ -132,20 +131,7 @@ def _cpu_model() -> str:
 
 
 def _gpu_name() -> Optional[str]:
-    """Best-effort read-only detection. Never installs drivers or changes GPU settings."""
-    executable = shutil.which("nvidia-smi")
-    if executable:
-        try:
-            result = subprocess.run(
-                [executable, "--query-gpu=name", "--format=csv,noheader"],
-                capture_output=True, text=True, timeout=2, check=False,
-            )
-            names = [line.strip() for line in result.stdout.splitlines() if line.strip()]
-            if result.returncode == 0 and names:
-                return "; ".join(names)[:240]
-        except (OSError, subprocess.TimeoutExpired):
-            pass
-
+    """Best-effort read-only detection using Linux sysfs; never runs external commands."""
     if sys.platform.startswith("linux"):
         vendors: set[str] = set()
         for vendor_file in Path("/sys/class/drm").glob("card*/device/vendor"):
@@ -161,7 +147,6 @@ def _gpu_name() -> Optional[str]:
         if vendors:
             return " / ".join(sorted(vendors)) + " (modèle non identifié)"
     return None
-
 
 def _battery() -> tuple[Optional[int], Optional[bool]]:
     if sys.platform == "win32":
