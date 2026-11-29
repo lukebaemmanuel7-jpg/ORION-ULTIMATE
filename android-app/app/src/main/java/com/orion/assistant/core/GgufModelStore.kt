@@ -10,7 +10,10 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
 /** Importe un GGUF explicitement choisi vers le stockage privé, sans exposer le chemin externe au moteur. */
-class GgufModelStore(private val context: Context) {
+class GgufModelStore(
+    private val context: Context,
+    private val beforeActiveModelReplacement: () -> Unit = {}
+) {
     private val prefs = context.getSharedPreferences("orion_models", Context.MODE_PRIVATE)
     private val dir = File(context.filesDir, "models").apply { mkdirs() }
 
@@ -82,6 +85,9 @@ class GgufModelStore(private val context: Context) {
                     ((header[7].toInt() and 0xff) shl 24)
                 require(version in 2..3) { "Version GGUF non prise en charge : $version." }
             }
+            // llama.cpp peut conserver le fichier en mémoire mappée. Le décharger avant
+            // de remplacer le chemin actif évite de garder un ancien inode chargé.
+            if (target.exists()) beforeActiveModelReplacement()
             try {
                 Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
             } catch (_: Exception) {
