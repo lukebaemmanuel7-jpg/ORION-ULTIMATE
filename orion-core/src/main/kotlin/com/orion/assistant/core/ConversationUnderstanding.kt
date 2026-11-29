@@ -50,12 +50,26 @@ data class ConversationAnalysis(
  */
 object ConversationUnderstanding {
     private val greetings = setOf("bonjour", "salut", "bonsoir", "coucou", "hello", "hi", "good morning", "good evening")
-    private val memoryRecall = listOf("que sais tu de moi", "qu est ce que tu sais de moi", "what do you know about me", "que te rappelles tu de moi", "retrouve dans ma memoire", "what do you remember about me")
+    private val memoryRecall = listOf(
+        "que sais tu de moi", "qu est ce que tu sais de moi", "what do you know about me",
+        "que te rappelles tu de moi", "qu est ce que tu te rappelles de moi",
+        "retrouve dans ma memoire", "montre mes souvenirs", "what do you remember about me",
+        "show my memories", "recall my personal memory"
+    )
     private val memoryWrite = listOf("souviens toi que", "retiens que", "memorise que", "n oublie pas que")
-    private val memoryDelete = listOf("oublie ", "supprime de ma memoire", "efface de ma memoire", "supprime tous mes souvenirs", "efface toute ma memoire", "delete all my memories", "forget ", "delete my memory")
+    private val memoryDelete = listOf(
+        "supprime de ma memoire", "efface de ma memoire", "supprime tous mes souvenirs",
+        "efface toute ma memoire", "delete all my memories", "delete my memory"
+    )
     private val webResearch = listOf("cherche sur internet", "recherche sur internet", "cherche sur le web", "recherche sur le web", "search the web", "look up online", "find online")
     private val documentQuery = listOf("dans mes documents", "dans ce document", "dans le pdf", "in my documents", "in this document", "from this file")
-    private val followUps = setOf("et pourquoi", "pourquoi", "et ensuite", "continue", "continue", "developpe", "developpe davantage", "explique davantage", "plus de details", "et ca", "et cela", "developpe ta reponse", "explique ta reponse", "what about that", "and why", "continue", "go on", "explain more", "what did you mean", "more details", "do that again", "same for this")
+    private val followUps = setOf(
+        "et pourquoi", "pourquoi", "why", "et ensuite", "continue", "encore",
+        "developpe", "developpe davantage", "explique davantage", "plus de details",
+        "et ca", "et cela", "developpe ta reponse", "explique ta reponse",
+        "what about that", "and why", "go on", "explain more", "what did you mean",
+        "more details", "do that again", "same for this"
+    )
 
     fun normalize(text: String): String = Normalizer.normalize(text.lowercase(Locale.ROOT), Normalizer.Form.NFD)
         .replace(Regex("\\p{Mn}+"), "")
@@ -86,8 +100,8 @@ object ConversationUnderstanding {
             hasAny(value, "quelle heure", "donne moi l heure", "what time is it", "current time") -> ConversationIntent.TIME
             hasAny(value, "quelle date", "quel jour sommes nous", "what is the date", "today date") -> ConversationIntent.DATE
             memoryWrite.any(value::startsWith) -> ConversationIntent.MEMORY_WRITE
-            memoryDelete.any(value::startsWith) -> ConversationIntent.MEMORY_DELETE
-            memoryRecall.any(value::contains) || hasAny(value, "ma memoire", "mes souvenirs") -> ConversationIntent.MEMORY_RECALL
+            isMemoryDeletionRequest(value) -> ConversationIntent.MEMORY_DELETE
+            memoryRecall.any(value::contains) -> ConversationIntent.MEMORY_RECALL
             webResearch.any(value::startsWith) -> ConversationIntent.WEB_RESEARCH
             documentQuery.any(value::contains) -> ConversationIntent.DOCUMENT_QUERY
             hasAny(value, "traduis", "traduire", "translate", "translation") -> ConversationIntent.TRANSLATION
@@ -95,10 +109,10 @@ object ConversationUnderstanding {
             hasAny(value, "ecris du code", "ecris une fonction", "fonction", "function", "programme", "debug", "corrige ce code", "write code", "debug this", "kotlin", "python", "javascript") -> ConversationIntent.CODING
             hasAny(value, "compare", "comparaison", "difference entre", "compare") -> ConversationIntent.COMPARISON
             hasAny(value, "planifie", "organise", "prepare un plan", "make a plan", "plan my") -> ConversationIntent.PLANNING
-            hasAny(value, "raisonne", "raisonnement", "preuve", "demontrer", "etape par etape", "reason step by step", "why") -> ConversationIntent.REASONING
-            hasAny(value, "explique", "definition", "qu est ce que", "que sais tu de", "quelle info possedes tu", "quelles informations possedes tu", "quelle information possedes tu", "quelle information as tu sur", "what information do you have about", "comment fonctionne", "how does", "explain", "what is") -> ConversationIntent.EXPLANATION
             hasAny(value, "etat du systeme", "diagnostic", "status", "system status") -> ConversationIntent.STATUS
             followUp -> ConversationIntent.FOLLOW_UP
+            hasAny(value, "raisonne", "raisonnement", "preuve", "demontrer", "etape par etape", "reason step by step", "why") -> ConversationIntent.REASONING
+            hasAny(value, "explique", "definition", "qu est ce que", "que sais tu de", "quelle info possedes tu", "quelles informations possedes tu", "quelle information possedes tu", "quelle information as tu sur", "what information do you have about", "comment fonctionne", "how does", "explain", "what is") -> ConversationIntent.EXPLANATION
             hasAny(value, "ouvre", "envoie", "publie", "supprime", "achete", "open ", "send ", "post ", "delete ", "buy ") -> ConversationIntent.ACTION_REQUEST
             else -> ConversationIntent.GENERAL
         }
@@ -126,6 +140,7 @@ object ConversationUnderstanding {
             intent == ConversationIntent.MEMORY_WRITE && memoryWrite.any { value == it } -> "Quelle information souhaites-tu que je retienne ?"
             intent == ConversationIntent.WEB_RESEARCH && value in webResearch -> "Quel sujet dois-je rechercher sur le Web ?"
             intent == ConversationIntent.TRANSLATION && targetLanguage == null -> "Vers quelle langue souhaites-tu traduire ce texte ?"
+            intent == ConversationIntent.TRANSLATION && value in setOf("traduis", "traduire", "translate", "translation") -> "Quel texte souhaites-tu traduire ?"
             intent == ConversationIntent.COMPARISON && subject == null -> "Quels éléments souhaites-tu comparer ?"
             intent == ConversationIntent.ACTION_REQUEST && risk == ConversationRisk.EXTERNAL_SIDE_EFFECT -> "Confirme l'action exacte et son destinataire avant toute exécution."
             followUp && previousUserText.isNullOrBlank() -> "À quelle demande précédente fais-tu référence ?"
@@ -153,14 +168,35 @@ object ConversationUnderstanding {
     }
 
     private fun hasAny(value: String, vararg phrases: String) = phrases.any { value.contains(it) }
+
+    private fun isMemoryDeletionRequest(value: String): Boolean {
+        if (memoryDelete.any(value::startsWith)) return true
+        if (value.startsWith("oublie ") || value.startsWith("forget ")) {
+            // « oublie de… » est souvent une formulation ordinaire, pas une demande
+            // explicite d'effacement d'un souvenir personnel.
+            return !value.startsWith("oublie de ") && !value.startsWith("forget to ")
+        }
+        return false
+    }
+
     private fun isShortReference(value: String) = value.split(" ").size <= 5 &&
         (value.startsWith("et ") || value.startsWith("ce ") || value.startsWith("cela") ||
             value.startsWith("ca ") || value.startsWith("it ") || value.startsWith("that ") ||
-            value in setOf("pourquoi", "continue", "encore", "developpe", "and why", "go on"))
+            value in setOf("pourquoi", "why", "continue", "encore", "developpe", "and why", "go on"))
     private fun detectLanguage(value: String): ConversationLanguage {
-        val fr = listOf("bonjour", "salut", "pourquoi", "comment", "explique", "est ce", "avec", "dans", "que", "quelle").count(value::contains)
-        val en = listOf("hello", "what", "why", "how", "explain", "with", "the", "and", "please").count(value::contains)
-        return when { fr > 0 && en > 0 -> ConversationLanguage.MIXED; fr > en -> ConversationLanguage.FRENCH; en > fr -> ConversationLanguage.ENGLISH; else -> ConversationLanguage.UNKNOWN }
+        // Comparaison par mots entiers : évite de détecter « the » dans « other »
+        // ou « que » au milieu d'un mot.
+        val words = value.split(' ').filter(String::isNotBlank).toSet()
+        val french = setOf("bonjour", "salut", "pourquoi", "comment", "explique", "avec", "dans", "que", "quelle", "les", "des", "est", "une", "pour")
+        val english = setOf("hello", "what", "why", "how", "explain", "with", "the", "and", "please", "this", "that", "are", "you", "for")
+        val fr = words.count { it in french }
+        val en = words.count { it in english }
+        return when {
+            fr > 0 && en > 0 -> ConversationLanguage.MIXED
+            fr > en -> ConversationLanguage.FRENCH
+            en > fr -> ConversationLanguage.ENGLISH
+            else -> ConversationLanguage.UNKNOWN
+        }
     }
     private fun extractTargetLanguage(value: String): String? = when {
         hasAny(value, "anglais", "english", "en anglais", "to english") -> "English"
