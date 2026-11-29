@@ -11,12 +11,17 @@ Cette version fusionne les composants Android de Open Jarvis et le moteur ORION 
 
 Lire `docs/FUSION_OPEN_JARVIS_ORION_0.7.0.md` avant la compilation. La compilation et les tests sur appareil restent à effectuer; cette archive ne constitue pas un APK validé.
 
+## Règle obligatoire — architecture adaptative multiplateforme
+
+ORION doit s'adapter à presque tout environnement compatible : Android, Windows et Linux, sur téléphone, PC portable, PC fixe ou serveur. Il doit détecter les capacités réelles de l'appareil, choisir automatiquement les modèles et fonctionnalités compatibles, ajuster sa consommation et rester autonome lorsque les autres appareils ou Internet sont indisponibles.
+
+La spécification complète et les portes de validation sont définies dans [docs/ADAPTIVE_MULTIPLATFORM_ARCHITECTURE.md](docs/ADAPTIVE_MULTIPLATFORM_ARCHITECTURE.md). Cette règle s'applique à toute nouvelle fonctionnalité, intégration, modèle et correction. Elle ne signifie pas que toutes les plateformes sont déjà implémentées ou validées : chaque plateforme doit réussir ses propres tests avant d'être annoncée comme prise en charge.
+
 ## Chantier 0.8.0 — mémoire personnelle et contrôle applicatif
 
 La mémoire personnelle conserve les faits explicitement confiés à ORION (« Souviens-toi que… »), dans le stockage local chiffré. La mémorisation personnelle est désactivée par défaut et doit être activée dans l’écran Mémoire. Les mots de passe, codes de validation, clés privées, phrases de récupération, données de paiement/médicales et identifiants personnels sensibles sont refusés. La mémorisation peut être désactivée dans l'écran Mémoire.
 
 Le pilotage d'applications utilise le service Accessibilité Android activé manuellement. Les champs de mot de passe et les zones de rédaction des applications de messagerie/e-mail/navigateur/paiement ne sont pas remplis automatiquement; les boutons d'envoi, publication, suppression, achat, transfert et soumission sont bloqués dans cette version. Les connexions à des comptes tiers devront être ajoutées individuellement via des mécanismes officiels avec consentement et révocation.
-
 
 ## Révision 0.8.2-dev — intégration de la recherche Web
 
@@ -25,7 +30,6 @@ Le pilotage d'applications utilise le service Accessibilité Android activé man
 - Version source portée à `0.8.2-dev` (`versionCode=15`).
 - Les tests Python de référence et de cohérence source passent : 44 tests et 4 sous-tests.
 - La compilation Android/NDK et le test sur Infinix restent des portes de validation obligatoires.
-
 
 ## Durcissements 0.8.2-dev
 
