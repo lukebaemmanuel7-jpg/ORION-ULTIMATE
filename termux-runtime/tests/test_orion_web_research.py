@@ -4,7 +4,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from orion_web_research import (
-    SearchHit, WebResearchService, canonicalize_url, may_save_knowledge, plan_query,
+    DuckDuckGoHtmlProvider, SearchHit, WebResearchService, _DuckDuckGoResultParser,
+    canonicalize_url, may_save_knowledge, plan_query,
 )
 
 
@@ -55,6 +56,24 @@ class WebResearchTests(unittest.TestCase):
         self.assertTrue(service.search("5G mobile network").from_cache)
         now[0] += 400
         self.assertFalse(service.search("5G mobile network").from_cache)
+
+    def test_duckduckgo_parser_extracts_title_snippet_and_target_url(self):
+        parser = _DuckDuckGoResultParser()
+        parser.feed("""
+            <div class="result">
+              <a class="result__a" href="https://html.duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.org%2F5g">5G networks</a>
+              <div class="result__snippet">Mobile <b>5G</b> network coverage.</div>
+            </div>
+        """)
+        self.assertEqual("https://example.org/5g", parser.results[0]["url"])
+        self.assertEqual("5G networks", parser.results[0]["title"])
+        self.assertIn("Mobile 5G network", parser.results[0]["snippet"])
+
+    def test_provider_has_fixed_https_origin_and_bounded_settings(self):
+        provider = DuckDuckGoHtmlProvider()
+        self.assertEqual("https://html.duckduckgo.com/html/", provider.ENDPOINT)
+        with self.assertRaises(ValueError):
+            DuckDuckGoHtmlProvider(timeout_seconds=99)
 
     def test_save_requires_opt_in_or_selection_and_relevance(self):
         self.assertFalse(may_save_knowledge(0.9, False, False))
