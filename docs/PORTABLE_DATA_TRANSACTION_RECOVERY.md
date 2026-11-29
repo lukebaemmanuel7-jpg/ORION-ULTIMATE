@@ -334,3 +334,19 @@ l'index comme référence de confiance qu'après lecture depuis un stockage loca
 protégé ou validation cryptographique (par exemple signature Ed25519 via le
 mécanisme existant). Ne jamais faire confiance à un index simplement parce que
 son décodage réussit.
+
+
+## Index d'intégrité signé et versionné
+
+Le codec `PortableDataTrustedIndexCodec` sérialise les couples chemin/taille/SHA-256, mais ne constitue pas une preuve d'authenticité. `PortableDataTrustedIndexEnvelope` ajoute une enveloppe Ed25519 canonique autour de cet index :
+
+- génération strictement positive et horodatage strictement positif ;
+- empreinte SHA-256 de la clé publique épinglée, sans accepter de clé fournie par l'enveloppe ;
+- signature Ed25519 des octets canoniques contenant l'en-tête, la version, la génération, l'horodatage, l'identifiant de clé et l'index encodé ;
+- parsing UTF-8 strict, Base64URL canonique, taille maximale bornée et validation complète de l'index interne ;
+- vérification de signature avant de retourner les métadonnées attendues à l'auditeur ;
+- rejet si la génération est inférieure au plancher `minimumGeneration` fourni par l'appelant.
+
+**Frontière de confiance et anti-rollback :** la clé publique doit être épinglée par une configuration de confiance externe à l'archive. Le plancher de génération doit lui-même être conservé dans un stockage protégé et mis à jour de façon atomique après acceptation d'une nouvelle baseline. Si l'appelant passe une constante ou relit ce plancher depuis le même fichier non protégé, cela ne fournit aucune protection anti-rollback durable. Cette extension ne crée pas encore de keystore Android, de gestion de clés, de rotation/révocation, ni de stockage atomique de la baseline. Elle ne modifie pas automatiquement les données et ne lance pas d'audit.
+
+Tests ajoutés : aller-retour signé avec clé épinglée, refus d'une autre clé, altération, génération ancienne et paire de clés incohérente. **NOT RUN** : compilation Kotlin/JVM et JUnit/Gradle.
