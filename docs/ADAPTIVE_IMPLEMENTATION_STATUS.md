@@ -190,3 +190,11 @@ Une vérification directe des fichiers présents sur la branche a révélé que 
 Limites restantes : verrou consultatif, valable seulement pour les processus qui respectent ce mécanisme; pas de protection absolue contre un processus hostile ayant accès en écriture à la racine; risques TOCTOU résiduels lors des opérations de fichiers; pas de journal de reprise; pas de crash consistency multi-fichiers garantie; pas d'adaptateur Android SAF. La racine ORION doit rester privée et les importations concurrentes doivent passer par ce verrou.
 
 **Statut corrigé :** verrouillage JVM/interprocessus coopératif **IMPLEMENTED IN SOURCE — NOT TESTED**; rollback best-effort avec blocage après échec détecté **IMPLEMENTED IN SOURCE — NOT TESTED**; journal PREPARED/COMMITTED et récupération automatique **NOT IMPLEMENTED**; tests JUnit **NOT RUN**; build Android/NDK et validation Infinix **NOT TESTED**. Cette section prévaut sur les descriptions antérieures du journal et de la récupération.
+
+
+### Durcissement complémentaire du cycle de verrouillage — 29/11/2026
+- Déplacé le contrôle des marqueurs `rollback.failed` depuis le constructeur vers `begin()`, après acquisition du verrou racine. Le scan de récupération ne peut donc plus observer une session active d'une autre instance avant la sérialisation.
+- Ajout d'un test qui vérifie que le verrou est détenu pendant toute la session d'importation, entre `begin()` et `rollback()`, même lorsque deux instances distinctes du stockage partagent la même racine.
+- Ajout d'un état de préservation en mémoire : si la restauration échoue, le nettoyage final conserve la session même si l'écriture du marqueur `rollback.failed` échoue elle-même. Cela évite que l'échec de création du marqueur entraîne la suppression des seules sauvegardes disponibles.
+- Le test du cycle complet est ajouté mais **NOT RUN**. Les tests du verrou et du stockage restent tous non exécutés.
+- Limites inchangées : aucun journal durable, aucune reprise automatique après crash, pas de garantie multi-fichiers crash-consistent; le verrou OS est consultatif et dépend du système de fichiers; TOCTOU résiduel; aucun adaptateur Android SAF.
