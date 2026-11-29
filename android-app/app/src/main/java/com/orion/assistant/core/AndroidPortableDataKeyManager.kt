@@ -449,7 +449,7 @@ class AndroidPortableDataKeyManager(context: Context) {
                 lines.last().isNotEmpty()) return null
             val generation = lines[2].toLongOrNull()?.takeIf { it >= 0L && it.toString() == lines[2] } ?: return null
             val count = lines[3].toIntOrNull()?.takeIf { it in 0..MAX_HISTORY } ?: return null
-            if (lines.size != count + 5) return null
+            if (lines.size != count + 6) return null
             val ids = lines.subList(4, 4 + count)
             if (!validHistory(ids, generation)) return null
             val macText = lines[4 + count]
