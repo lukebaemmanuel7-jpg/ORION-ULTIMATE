@@ -90,7 +90,11 @@ class VoiceService : Service() {
                 updateNotification("Veille — dites « ORION, réveille-toi » pour activer")
                 startRecognition()
             }
-            ACTION_SLEEP -> { active = false; updateNotification("Veille — dites « ORION, réveille-toi » pour activer") }
+            ACTION_SLEEP -> {
+                active = false
+                mainHandler.removeCallbacks(sessionTimeout)
+                updateNotification("Veille — dites « ORION, réveille-toi » pour activer")
+            }
             ACTION_STOP -> { stopRecognition(); stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
         }
         return START_NOT_STICKY
@@ -137,6 +141,7 @@ class VoiceService : Service() {
                 override fun onBufferReceived(buffer: ByteArray?) {}
                 override fun onEndOfSpeech() { listening = false }
                 override fun onError(error: Int) {
+                    if (!serviceRunning) return
                     listening = false
                     if (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
                         error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE) {
@@ -149,6 +154,7 @@ class VoiceService : Service() {
                     }
                 }
                 override fun onResults(results: android.os.Bundle?) {
+                    if (!serviceRunning) return
                     listening = false
                     val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
                     if (text.isNotBlank()) retryCount = 0
