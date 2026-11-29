@@ -1279,6 +1279,48 @@ private fun SkillsScreen(
     ) {
         item { Text("CATALOGUE DES COMPÉTENCES", color=theme.accent, fontWeight=FontWeight.Bold, letterSpacing=1.sp) }
         item { Text("Les recherches sont en lecture seule. Toute modification locale passe par une confirmation. Les capacités non raccordées restent bloquées.", color=Color.LightGray, fontSize=12.sp) }
+        item { Text("ÉDITEUR DES COMPÉTENCES", color=theme.accent, fontWeight=FontWeight.Bold) }
+        item { Text("Active ou désactive une compétence, gère son autorisation persistante et personnalise ses déclencheurs. Les capacités et niveaux de risque restent verrouillés.", color=Color.LightGray, fontSize=11.sp) }
+        items(skillDefinitions, key = { it.id }) { skill ->
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(theme.panel).padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.weight(1f)) {
+                        Text(skill.name, color=Color.White, fontWeight=FontWeight.Bold)
+                        Text(skill.id + " · " + skill.capability.name + " · " + skill.risk.name, color=Color.LightGray, fontSize=9.sp)
+                    }
+                    Switch(checked=skill.enabled, onCheckedChange={ value ->
+                        runCatching { core.setSkillEnabled(skill.id, value); refreshSkills() }
+                            .onFailure { output = "Modification refusée : " + (it.message ?: "erreur") }
+                    })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (skillGrants[skill.id] == true) "Autorisation accordée" else "Autorisation retirée", color=Color.LightGray, fontSize=11.sp, modifier=Modifier.weight(1f))
+                    Switch(checked=skillGrants[skill.id] == true, onCheckedChange={ value ->
+                        runCatching { if (value) core.grantSkill(skill.id) else core.revokeSkill(skill.id); refreshSkills() }
+                            .onFailure { output = "Autorisation refusée : " + (it.message ?: "erreur") }
+                    })
+                }
+                OutlinedTextField(value=skillTriggers[skill.id] ?: "", onValueChange={ value -> skillTriggers = skillTriggers + (skill.id to value) }, modifier=Modifier.fillMaxWidth(), label={ Text("Déclencheurs séparés par |") })
+                OutlinedButton(onClick={
+                    runCatching { core.setSkillTriggers(skill.id, (skillTriggers[skill.id] ?: "").split("|").map { it.trim() }); refreshSkills(); output = "Déclencheurs enregistrés." }
+                        .onFailure { output = "Déclencheurs refusés : " + (it.message ?: "erreur") }
+                }, modifier=Modifier.fillMaxWidth()) { Text("ENREGISTRER LES DÉCLENCHEURS") }
+            }
+        }
+        item { HorizontalDivider(color=theme.accent.copy(alpha=.3f)); Text("CONFIGURATION SIGNÉE", color=theme.accent, fontWeight=FontWeight.Bold) }
+        item { OutlinedTextField(configPassphrase, { configPassphrase=it }, Modifier.fillMaxWidth(), label={ Text("Phrase secrète (12 caractères minimum)") }, visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation()) }
+        item { OutlinedButton(onClick={
+            runCatching { configBundle = core.exportSkillConfiguration(configPassphrase.toCharArray()); output = "Configuration exportée et signée. Copie le bundle ci-dessous." }
+                .onFailure { output = "Export refusé : " + (it.message ?: "erreur") }
+        }, enabled=configPassphrase.length >= 12, modifier=Modifier.fillMaxWidth()) { Text("EXPORTER LA CONFIGURATION SIGNÉE") } }
+        item { OutlinedTextField(configBundle, { configBundle=it }, Modifier.fillMaxWidth(), label={ Text("Bundle à importer / exporter") }, minLines=3) }
+        item { OutlinedButton(onClick={
+            runCatching { core.importSkillConfiguration(configBundle, configPassphrase.toCharArray()); refreshSkills(); output = "Configuration importée après vérification de signature." }
+                .onFailure { output = "Import refusé : " + (it.message ?: "erreur") }
+        }, enabled=configPassphrase.length >= 12 && configBundle.isNotBlank(), modifier=Modifier.fillMaxWidth()) { Text("VÉRIFIER ET IMPORTER") } }
+        item { HorizontalDivider(color=theme.accent.copy(alpha=.3f)); Text("HISTORIQUE DES COMPÉTENCES", color=theme.accent, fontWeight=FontWeight.Bold) }
+        item { OutlinedButton(onClick={ auditExport = core.exportSkillHistory(100) }, modifier=Modifier.fillMaxWidth()) { Text("CHARGER LES 100 DERNIÈRES EXÉCUTIONS") } }
+        item { SelectionContainer { Text(auditExport.ifBlank { "Aucun historique chargé. Les journaux ne conservent pas les valeurs des arguments, uniquement leurs noms." }, color=Color.LightGray, fontSize=10.sp) } }
         item { Text("MÉMOIRE", color=theme.accent, fontWeight=FontWeight.Bold) }
         item { OutlinedTextField(memoryQuery, {memoryQuery=it}, Modifier.fillMaxWidth(), label={Text("Mots à rechercher")}) }
         item { Button(onClick={invoke("memory.search", mapOf("query" to memoryQuery))}, enabled=!busy && memoryQuery.length>=2, modifier=Modifier.fillMaxWidth()) { Text("RECHERCHER DANS LA MÉMOIRE") } }
