@@ -1,0 +1,218 @@
+"""Offline-first, bounded document extraction and FR/EN translation primitives.
+
+PDF/OCR and network translators are injected adapters. Documents are never executed.
+"""
+from __future__ import annotations
+import hashlib, html, json, re, unicodedata
+from dataclasses import dataclass
+from enum import Enum
+from html.parser import HTMLParser
+from pathlib import PurePath
+
+
+class DocumentStatus(str, Enum):
+    EXTRACTED="extracted"; EMPTY="empty"; UNSUPPORTED="unsupported"
+    LIMIT_EXCEEDED="limit_exceeded"; INVALID_ENCODING="invalid_encoding"; EXTRACTION_FAILED="extraction_failed"
+class DocumentLanguage(str, Enum):
+    FRENCH="fr"; ENGLISH="en"; MIXED="mixed"; UNKNOWN="unknown"
+class TranslationQuality(str, Enum):
+    PROVIDER_TRANSLATION="provider_translation"; DICTIONARY_PARTIAL="dictionary_partial"
+    UNSUPPORTED="unsupported"; REJECTED="rejected"
+
+@dataclass(frozen=True)
+class DocumentChunk:
+    id: str
+    index: int
+    text: str
+    fingerprint: str
+@dataclass(frozen=True)
+class DocumentResult:
+    status: DocumentStatus
+    file_name: str
+    format: str
+    language: DocumentLanguage
+    text: str
+    chunks: tuple[DocumentChunk, ...]
+    warnings: tuple[str, ...]=()
+@dataclass(frozen=True)
+class TranslationResult:
+    source_language: str
+    target_language: str
+    text: str
+    quality: TranslationQuality
+    coverage: float
+    provider_id: str
+    warnings: tuple[str, ...]=()
+
+
+class _VisibleHtml(HTMLParser):
+    BLOCKED={"script","style","noscript","iframe","svg"}
+    def __init__(self):
+        super().__init__(convert_charrefs=True); self.depth=0; self.parts=[]
+    def handle_starttag(self, tag, attrs):
+        tag=tag.lower()
+        if tag in self.BLOCKED: self.depth+=1
+        elif tag in {"p","br","div","li","tr","h1","h2","h3"}: self.parts.append("\n")
+    def handle_endtag(self, tag):
+        tag=tag.lower()
+        if tag in self.BLOCKED and self.depth: self.depth-=1
+        elif tag in {"p","div","li","tr","h1","h2","h3"}: self.parts.append("\n")
+    def handle_data(self, data):
+        if not self.depth: self.parts.append(data)
+
+
+def _clean_name(name):
+    value=PurePath(str(name).replace("\\","/")).name
+    value="".join("_" if unicodedata.category(ch).startswith("C") else ch for ch in value)
+    return value.strip()[:120] or "document"
+def _format(name,mime):
+    ext=name.rsplit(".",1)[-1].lower() if "." in name else ""
+    mime=(mime or "").lower()
+    for exts, mt, fmt in [
+        ({"pdf"},{"application/pdf"},"pdf"),
+        ({"txt","log"},{"text/plain"},"txt"),
+        ({"md","markdown"},set(),"markdown"),
+        ({"html","htm"},{"text/html"},"html"),
+        ({"csv"},{"text/csv"},"csv"),
+        ({"json"},{"application/json"},"json")]:
+        if ext in exts or mime in mt: return fmt
+    return "unknown"
+def _normalize(text):
+    text=str(text).replace("\r\n","\n").replace("\r","\n")
+    text="".join(ch if ch in "\n\t" or not unicodedata.category(ch).startswith("C") else " " for ch in text)
+    return re.sub(r"\n{3,}","\n\n",re.sub(r"[ \t]+"," ",text)).strip()
+def _norm_lang(text):
+    v=unicodedata.normalize("NFD",text.casefold())
+    return "".join(ch for ch in v if unicodedata.category(ch)!="Mn")
+def detect_language(text):
+    words=re.findall(r"[a-z]+",_norm_lang(text))
+    fr=sum(w in {"le","la","les","des","une","est","dans","pour","avec","qui","que","sur","et","du","ce"} for w in words)
+    en=sum(w in {"the","and","is","are","in","for","with","that","this","from","you","of","to","on"} for w in words)
+    if not fr and not en: return DocumentLanguage.UNKNOWN
+    if fr and en and min(fr,en)*3>=max(fr,en): return DocumentLanguage.MIXED
+    return DocumentLanguage.FRENCH if fr>en else DocumentLanguage.ENGLISH
+def _chunks(text,size,overlap):
+    out=[]; start=0
+    while start<len(text):
+        end=min(len(text),start+size)
+        if end<len(text):
+            candidates=[text.rfind(mark,start+size//2,end) for mark in ("\n",".","!","?"," ")]
+            boundary=max(candidates)
+            if boundary>start+size//2: end=boundary+1
+        part=text[start:end].strip()
+        if part:
+            digest=hashlib.sha256(part.encode()).hexdigest()
+            out.append(DocumentChunk(digest[:32],len(out),part,digest))
+        if end>=len(text): break
+        start=max(start+1,end-overlap)
+    return tuple(out)
+
+
+class DocumentProcessor:
+    def __init__(self,pdf_extractor=None,ocr_extractor=None,max_input_bytes=12*1024*1024,
+                 max_characters=500_000,chunk_characters=2400,chunk_overlap=180):
+        if not 1<=max_input_bytes<=64*1024*1024 or not 1<=max_characters<=2_000_000:
+            raise ValueError("Invalid document bounds.")
+        if not 256<=chunk_characters<=8000 or not 0<=chunk_overlap<chunk_characters:
+            raise ValueError("Invalid chunk bounds.")
+        self.pdf_extractor=pdf_extractor; self.ocr_extractor=ocr_extractor
+        self.max_input_bytes=max_input_bytes; self.max_characters=max_characters
+        self.chunk_characters=chunk_characters; self.chunk_overlap=chunk_overlap
+    def process(self,file_name,data,mime_type=None,*,allow_ocr=False):
+        name=_clean_name(file_name); fmt=_format(name,mime_type)
+        def result(status,text="",warnings=()):
+            return DocumentResult(status,name,fmt,DocumentLanguage.UNKNOWN,text,(),tuple(warnings))
+        if len(data)>self.max_input_bytes: return result(DocumentStatus.LIMIT_EXCEEDED)
+        if not data: return result(DocumentStatus.EMPTY)
+        try:
+            if fmt in {"txt","markdown","csv"}: text=data.decode("utf-8-sig","strict")
+            elif fmt=="json": text=json.dumps(json.loads(data.decode("utf-8-sig","strict")),ensure_ascii=False,indent=2)
+            elif fmt=="html":
+                parser=_VisibleHtml(); parser.feed(data.decode("utf-8-sig","strict")); parser.close()
+                text="".join(parser.parts)
+            elif fmt=="pdf":
+                if self.pdf_extractor is None: return result(DocumentStatus.UNSUPPORTED,warnings=("Aucun extracteur PDF configuré.",))
+                text=self.pdf_extractor(data,self.max_characters)
+            else: return result(DocumentStatus.UNSUPPORTED)
+        except UnicodeDecodeError: return result(DocumentStatus.INVALID_ENCODING)
+        except Exception: return result(DocumentStatus.EXTRACTION_FAILED)
+        warnings=[]; text=_normalize(text)
+        if not text and allow_ocr and self.ocr_extractor:
+            try: text=_normalize(self.ocr_extractor(name,mime_type,data,self.max_characters))
+            except Exception: warnings.append("Échec de l'extraction OCR.")
+        elif not text and fmt=="pdf": warnings.append("PDF sans texte; OCR soumis à autorisation.")
+        if len(text)>self.max_characters:
+            text=text[:self.max_characters]; warnings.append("Texte tronqué à la limite configurée.")
+        if not text: return result(DocumentStatus.EMPTY,warnings=warnings)
+        return DocumentResult(DocumentStatus.EXTRACTED,name,fmt,detect_language(text),text,
+                              _chunks(text,self.chunk_characters,self.chunk_overlap),tuple(warnings))
+
+
+_FR_EN={
+"bonjour":"hello","salut":"hi","merci":"thank you","oui":"yes","non":"no","eau":"water",
+"maison":"house","livre":"book","ordinateur":"computer","telephone":"phone","reseau":"network",
+"securite":"security","donnees":"data","document":"document","recherche":"research",
+"connaissance":"knowledge","temps":"time","jour":"day","nuit":"night","monde":"world",
+"travail":"work","apprendre":"learn","comprendre":"understand","question":"question",
+"reponse":"answer","fichier":"file","dossier":"folder","memoire":"memory","langue":"language",
+"francais":"French","anglais":"English","important":"important","nouveau":"new","ancien":"old",
+"rapide":"fast","lent":"slow","grand":"large","petit":"small","ouvrir":"open","fermer":"close",
+"chercher":"search","enregistrer":"save","traduire":"translate"}
+_EN_FR={v.casefold():k for k,v in _FR_EN.items()}
+def dictionary_translate(text,source,target):
+    if {source,target}!={"fr","en"}: return "",0.0
+    dictionary=_FR_EN if source=="fr" else _EN_FR
+    tokens=re.findall(r"[^\W_]+|[^\w]+",text,flags=re.UNICODE); total=done=0; output=[]
+    for token in tokens:
+        if token and token[0].isalpha():
+            total+=1; key=_norm_lang(token); value=dictionary.get(key)
+            if value is not None:
+                done+=1
+                if token[0].isupper(): value=value[:1].upper()+value[1:]
+                output.append(value)
+            else: output.append(token)
+        else: output.append(token)
+    return "".join(output),done/total if total else 0.0
+
+class TranslationService:
+    def __init__(self,provider=None,max_input_characters=100_000,max_provider_chunk=3500):
+        if not 1<=max_input_characters<=500_000 or not 256<=max_provider_chunk<=8000:
+            raise ValueError("Invalid translation bounds.")
+        self.provider=provider; self.max_input_characters=max_input_characters; self.max_provider_chunk=max_provider_chunk
+    def translate(self,text,source_language,target_language,*,allow_external_provider=False):
+        if (not text.strip() or len(text)>self.max_input_characters or source_language not in {"fr","en"}
+            or target_language not in {"fr","en"} or source_language==target_language):
+            return TranslationResult(source_language,target_language,"",TranslationQuality.REJECTED,0,"none",
+                                     ("Texte vide, trop long ou langues invalides.",))
+        if allow_external_provider and self.provider:
+            try:
+                chunks=[self.provider.translate(text[i:i+self.max_provider_chunk],source_language,target_language)
+                        for i in range(0,len(text),self.max_provider_chunk)]
+                return TranslationResult(source_language,target_language,"\n".join(chunks)[:self.max_input_characters*2],
+                    TranslationQuality.PROVIDER_TRANSLATION,1,getattr(self.provider,"provider_id","configured-provider"))
+            except Exception:
+                return TranslationResult(source_language,target_language,"",TranslationQuality.UNSUPPORTED,0,
+                    "configured-provider",("Fournisseur indisponible; aucune traduction inventée.",))
+        translated,coverage=dictionary_translate(text,source_language,target_language)
+        quality=TranslationQuality.DICTIONARY_PARTIAL if coverage>0 else TranslationQuality.UNSUPPORTED
+        return TranslationResult(source_language,target_language,translated,quality,coverage,
+            "orion-offline-dictionary",("Traduction lexicale partielle; syntaxe et contexte à réviser.",))
+
+
+class DocumentKnowledgeCoordinator:
+    """Persists only explicitly selected document chunks through a supplied memory sink."""
+    def __init__(self,sink,max_chunks=100):
+        if not 1<=max_chunks<=500: raise ValueError("Invalid document memory bound.")
+        self.sink=sink; self.max_chunks=max_chunks
+    def acquire(self,document,selected_chunk_ids=()):
+        if document.status!=DocumentStatus.EXTRACTED: return 0
+        selected={x for x in list(selected_chunk_ids)[:self.max_chunks]
+                  if isinstance(x,str) and re.fullmatch(r"[a-f0-9]{32}",x)}
+        saved=0
+        for chunk in document.chunks[:self.max_chunks]:
+            if chunk.id not in selected: continue
+            try:
+                saved+=bool(self.sink.remember_document_chunk(document.file_name,document.language.value,
+                    chunk,explicitly_selected=True))
+            except Exception: continue
+        return saved
