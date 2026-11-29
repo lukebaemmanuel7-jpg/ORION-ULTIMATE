@@ -1,0 +1,109 @@
+# ORION — Intelligence conversationnelle avancée (Point 7)
+
+## Objectif et périmètre
+
+Le point 7 ajoute une couche conversationnelle déterministe, locale et partagée Kotlin/JVM + Termux Python. Elle analyse les demandes, choisit une tâche modèle, conserve un contexte de session borné, résout certains suivis, demande les précisions manquantes et empêche le moteur conversationnel de prétendre avoir exécuté des actions.
+
+Cette couche est un routeur/gestionnaire de dialogue, pas un modèle de langage et ne prétend pas comprendre parfaitement le langage naturel.
+
+## 1. Compréhension et classification
+
+Intentions reconnues :
+- salutations, identité, aide, heure/date, état;
+- rappel de mémoire personnelle, mémorisation explicite et suppression;
+- recherche documentaire et recherche Web;
+- traduction, résumé, code, raisonnement, explication;
+- comparaison, planification, suivi de conversation et demande d'action.
+
+L'analyse retourne :
+- texte brut et forme normalisée (accents, ponctuation, espaces);
+- intention, tâche modèle, langue probable et score de confiance;
+- entités bornées : citation, cible, langue cible, sujet, quantité et expression temporelle;
+- niveau de risque;
+- question de clarification éventuelle;
+- résolution d'un suivi uniquement si un contexte précédent existe.
+
+Les décisions de routage sont conservatrices : les demandes inconnues ou ambiguës ne sont pas présentées comme comprises.
+
+## 2. Distinction essentielle : connaissance générale vs mémoire personnelle
+
+- « Que sais-tu de la télécommunication ? » et « Quelle information possèdes-tu sur la 5G ? » sont des questions de connaissance générale.
+- « Que sais-tu de moi ? », « retrouve dans ma mémoire » et « montre mes souvenirs » sont des demandes de rappel personnel.
+- Les questions générales ne déclenchent jamais une écriture de mémoire personnelle.
+- Les formulations de mémorisation explicite restent soumises au contrôle de mémoire personnelle existant.
+
+Le prompt n'injecte pas le résumé de l'ancien magasin de souvenirs si le réglage de mémoire personnelle est désactivé. Les souvenirs universels PERSONAL sont eux aussi exclus dans cet état.
+
+## 3. Dialogue et clarifications
+
+- Historique de session en mémoire vive, plafonné à 12 tours par défaut.
+- Longueur maximale de chaque tour et du contexte strictement bornée.
+- Suivis tels que « pourquoi ? », « continue » ou « développe » reliés à la demande précédente seulement lorsqu'elle existe.
+- Clarification à une question à la fois.
+- Réponse à une clarification recomposée avec la demande originale.
+- Annulation d'une demande en attente par « annule » / « cancel ».
+- Aucun fait personnel durable n'est créé par la simple présence d'un tour de conversation.
+
+Le contexte de dialogue est temporaire et n'est pas confondu avec le dépôt universel de mémoire.
+
+## 4. Routage des modèles
+
+Le routeur historique `ModelTaskRouter` devient une façade vers l'analyseur partagé :
+- TRANSLATION pour traduction;
+- SUMMARIZATION pour résumé;
+- CODING pour programmation;
+- REASONING pour raisonnement, comparaison et planification;
+- GENERAL_CHAT pour le reste.
+
+Le catalogue et le broker existants continuent de décider si un modèle installé, vérifié et compatible peut être chargé. L'analyse d'intention n'autorise pas le téléchargement ni le chargement arbitraire d'un modèle.
+
+## 5. Prompts et fiabilité
+
+Le constructeur de prompt :
+- borne la persona, le contexte, les souvenirs, les documents et la demande;
+- sépare les extraits récupérés dans des blocs de données non fiables;
+- neutralise les marqueurs de bloc injectés dans les données et les caractères de contrôle;
+- rappelle au modèle de ne pas inventer de faits, sources, souvenirs ou actions;
+- lui demande de répondre dans la langue détectée et de poser une seule question utile lorsque nécessaire.
+
+Ces séparateurs réduisent les confusions mais ne constituent pas une défense cryptographique contre toutes les injections de prompt. Le modèle peut encore produire des erreurs; les outils et permissions restent les véritables frontières de sécurité.
+
+## 6. Actions et confirmations
+
+Les actions externes (envoi, publication, appel, achat, transfert) et suppressions destructives sont identifiées comme risquées. Le chemin conversationnel actuel n'a pas d'exécuteur d'actions branché : il indique clairement qu'aucune action n'a été effectuée. Une confirmation textuelle seule ne déclenche jamais une action.
+
+Les actions réelles nécessiteront un exécuteur distinct, des permissions minimales, une confirmation contextualisée, une validation des paramètres et une preuve de résultat.
+
+## 7. Intégration
+
+### Android
+- `OrionCore.respond()` utilise désormais `ConversationUnderstanding`, `ConversationSession`, `ConversationClarificationPolicy` et `ConversationPromptBuilder`.
+- Les tâches sont routées via `ConversationAnalysis.modelTask`.
+- Le contexte de session et les clarifications sont partagés entre le chemin texte et le chemin vocal qui appelle le même CORE.
+- Les commandes de mémoire restent déterministes et conservent leurs confirmations natives.
+- Le résumé des souvenirs personnels n'est injecté que lorsque le réglage correspondant est activé.
+
+### Termux
+- `termux-runtime/orion_conversation.py` fournit la même famille de décisions, un état de dialogue borné, les clarifications, l'annulation, le prompt borné et un orchestrateur qui ne réalise aucune action externe.
+- Le module est opt-in. Il n'a pas été branché au `brain.py` historique ni à une API LLM active afin de préserver les sources de référence et d'éviter de casser le runtime existant.
+- L'intégration opérationnelle au serveur Termux appartient à la finalisation du point 13.
+
+## 8. Tests source ajoutés
+
+- Kotlin/JVM : intentions FR/EN, normalisation, suivis, risque et confirmation, demandes incomplètes, routage de tâche, session bornée, séparateurs de prompt, distinction mémoire personnelle/connaissance générale.
+- Python : équivalents Termux, clarification multi-tour, annulation, blocage des actions externes et prompts bornés.
+- Tests **ADDED / NOT RUN** tant que le runner CI ne démarre pas.
+
+## 9. Limites connues
+
+- Classification fondée sur des règles et expressions, non sur une compréhension sémantique complète.
+- Détection de langue indicative; pas de détection linguistique statistique.
+- Extraction d'entités volontairement simple; dates et quantités nécessitent un parseur spécialisé pour les cas ambigus.
+- Pas de mémoire sémantique vectorielle, de résumé automatique multi-session ni de graphe conversationnel durable.
+- Pas de vérification factuelle automatique des réponses générées.
+- Pas d'exécution d'actions système, d'appels, d'envois, d'achats ou de publications.
+- Les capacités réelles restent dépendantes du modèle GGUF chargé et de ses limites matérielles.
+
+## 10. Validation
+
+Aucune compilation Gradle, aucun test JUnit, aucune instrumentation Android, aucun pytest et aucun test sur Infinix n'ont été exécutés pour cette extension. Le dernier historique CI du dépôt indique que les jobs échouent avant le démarrage des étapes (`steps: null`). Statut : source ajoutée et revue statique partielle; **BUILD NOT RUN / TESTS NOT RUN / DEVICE NOT TESTED**.
