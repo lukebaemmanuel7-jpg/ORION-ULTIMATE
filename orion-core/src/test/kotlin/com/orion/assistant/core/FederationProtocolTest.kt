@@ -31,7 +31,7 @@ class FederationProtocolTest {
         val b = device("device-B-0001")
         val now = Instant.parse("2026-11-29T12:00:00Z")
         val invite = OrionPairingInvitation.create(a, now)
-        val challenge = OrionPairingChallenge(invite.invitationId, b, ByteArray(32) { 7 }, byteArrayOf(1, 2, 3) + ByteArray(61))
+        val challenge = OrionPairingChallenge(invite.invitationId, b, ByteArray(32) { 7 }, byteArrayOf(1, 2, 3) + ByteArray(61), ByteArray(64) { 9 })
         val trust = Trust()
         val verifier = OrionSignatureVerifier { _, _, signature -> signature.size == 64 }
         assertEquals(OrionPairingStatus.APPROVAL_REQUIRED,
@@ -46,7 +46,7 @@ class FederationProtocolTest {
         val b = device("device-B-0001")
         val now = Instant.parse("2026-11-29T12:00:00Z")
         val invite = OrionPairingInvitation.create(a, now)
-        val challenge = OrionPairingChallenge(invite.invitationId, b, ByteArray(32), ByteArray(64))
+        val challenge = OrionPairingChallenge(invite.invitationId, b, ByteArray(32), ByteArray(64), ByteArray(64))
         val trust = Trust()
         assertEquals(OrionPairingStatus.REJECTED,
             OrionPairingProtocol.verify(invite, challenge, now, OrionSignatureVerifier { _, _, _ -> false }, trust, true).status)
