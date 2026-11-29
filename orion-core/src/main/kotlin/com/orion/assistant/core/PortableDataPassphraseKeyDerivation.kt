@@ -1,8 +1,10 @@
 package com.orion.assistant.core
 
+import java.nio.ByteBuffer
+import java.nio.CharBuffer
+import java.nio.charset.StandardCharsets
+import javax.crypto.Mac
 import javax.crypto.SecretKey
-import javax.crypto.SecretKeyFactory
-import javax.crypto.spec.PBEKeySpec
 import javax.crypto.spec.SecretKeySpec
 
 /**
@@ -13,10 +15,10 @@ import javax.crypto.spec.SecretKeySpec
  * use a fresh random salt and a user-supplied passphrase-derived AES-256 key.
  * The passphrase is never persisted by this class.
  *
- * This is separate from the device-local Keystore key path. The caller must store
- * salt + iteration count in the authenticated archive header and bind that header
- * into the payload AAD. Never reuse one salt/passphrase pair as a general-purpose
- * key-management substitute.
+ * PBKDF2-HMAC-SHA-256 is implemented over explicit UTF-8 passphrase bytes so
+ * Android/JVM providers cannot silently choose different character encodings.
+ * The caller must store salt + iteration count in the authenticated archive
+ * header and bind that header into payload AAD.
  */
 object PortableDataPassphraseKeyDerivation {
     const val DEFAULT_ITERATIONS = 600_000
@@ -25,6 +27,7 @@ object PortableDataPassphraseKeyDerivation {
     const val SALT_BYTES = 16
     const val MAX_SALT_BYTES = 64
     const val KEY_BYTES = 32
+    private const val HASH_BYTES = 32
 
     fun deriveAes256(
         passphrase: CharArray,
@@ -40,18 +43,32 @@ object PortableDataPassphraseKeyDerivation {
         require(iterations in MIN_ITERATIONS..MAX_ITERATIONS) {
             "PBKDF2 iteration count is outside the accepted security policy."
         }
-        val spec = PBEKeySpec(passphrase, salt.copyOf(), iterations, KEY_BYTES * 8)
-        return try {
-            val encoded = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-                .generateSecret(spec).encoded
-            try {
-                require(encoded.size == KEY_BYTES) { "PBKDF2 did not return a 256-bit key." }
-                SecretKeySpec(encoded, "AES")
-            } finally {
-                encoded.fill(0)
+
+        val passwordBuffer = StandardCharsets.UTF_8.newEncoder().encode(CharBuffer.wrap(passphrase))
+        val passwordBytes = ByteArray(passwordBuffer.remaining()).also(passwordBuffer::get)
+        val blockInput = ByteBuffer.allocate(salt.size + 4)
+        blockInput.put(salt)
+        blockInput.putInt(1) // PBKDF2 block index, network byte order.
+        val saltAndBlock = blockInput.array()
+        val mac = Mac.getInstance("HmacSHA256")
+        var u = ByteArray(0)
+        val derived = ByteArray(HASH_BYTES)
+        try {
+            mac.init(SecretKeySpec(passwordBytes, "HmacSHA256"))
+            u = mac.doFinal(saltAndBlock)
+            u.copyInto(derived)
+            repeat(iterations - 1) {
+                u = mac.doFinal(u)
+                for (index in derived.indices) derived[index] =
+                    (derived[index].toInt() xor u[index].toInt()).toByte()
             }
+            return SecretKeySpec(derived, "AES")
         } finally {
-            spec.clearPassword()
+            passwordBytes.fill(0)
+            saltAndBlock.fill(0)
+            u.fill(0)
+            derived.fill(0)
+            if (passwordBuffer.hasArray()) passwordBuffer.array().fill(0)
         }
     }
 
