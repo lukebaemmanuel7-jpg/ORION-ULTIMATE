@@ -130,7 +130,7 @@ class OrionSkillExecutionCoordinator(
         if (invocation.requestId in completedRequestIds) {
             return OrionSkillRequestResult.Rejected("DUPLICATE_REQUEST")
         }
-        if (!permission.isGranted(skill.capability)) {
+        if (!runCatching { permission.isGranted(skill.capability) }.getOrDefault(false)) {
             return OrionSkillRequestResult.Rejected("PERMISSION_REQUIRED")
         }
         if (skill.risk == OrionSkillRisk.READ_ONLY) {
@@ -162,7 +162,7 @@ class OrionSkillExecutionCoordinator(
         val skill = registry.get(invocation.skillId)
             ?: return OrionSkillRequestResult.Rejected("SKILL_UNAVAILABLE")
         // Permissions are rechecked at the moment of execution, not only at request time.
-        if (!permission.isGranted(skill.capability)) {
+        if (!runCatching { permission.isGranted(skill.capability) }.getOrDefault(false)) {
             return OrionSkillRequestResult.Rejected("PERMISSION_REVOKED")
         }
         return run(skill, invocation)
