@@ -1,0 +1,219 @@
+package com.orion.assistant.core
+
+import java.io.InputStream
+import java.nio.channels.FileChannel
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
+import java.util.UUID
+
+/**
+ * JVM filesystem adapter for the portable data import transaction.
+ *
+ * The supplied root is ORION-owned storage. Imports are staged below that root,
+ * verified before commit, and never extracted directly into data/. This adapter
+ * rejects symlinks in every traversed component. It provides rollback for
+ * ordinary process/runtime failures; it is not a crash-consistent multi-file
+ * database transaction and must not be used as an Android SAF adapter.
+ */
+class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStore {
+    private val root: Path
+    private val stagingRoot: Path
+    private val dataRoot: Path
+    private val commitLock = Any()
+
+    init {
+        Files.createDirectories(rootDirectory)
+        root = rootDirectory.toRealPath()
+        stagingRoot = root.resolve(".orion-staging")
+        dataRoot = root.resolve("data")
+        ensureSafeDirectory(root, stagingRoot)
+        ensureSafeDirectory(root, dataRoot)
+    }
+
+    override fun begin(bundleId: String): PortableDataStagingSession {
+        require(bundleId.matches(Regex("[a-f0-9]{32}"))) { "Invalid bundle id." }
+        val sessionDirectory = stagingRoot.resolve("$bundleId-${UUID.randomUUID()}")
+        Files.createDirectory(sessionDirectory)
+        val payloadDirectory = sessionDirectory.resolve("payload")
+        val backupDirectory = sessionDirectory.resolve("backup")
+        Files.createDirectory(payloadDirectory)
+        Files.createDirectory(backupDirectory)
+        return Session(sessionDirectory, payloadDirectory, backupDirectory)
+    }
+
+    private inner class Session(
+        private val sessionDirectory: Path,
+        private val payloadDirectory: Path,
+        private val backupDirectory: Path
+    ) : PortableDataStagingSession {
+        private val staged = linkedMapOf<String, Path>()
+        private var finished = false
+
+        override fun stage(path: String, input: InputStream, maxBytes: Long): PortableDataPayload {
+            check(!finished) { "Import session is already closed." }
+            val parsed = parseStoredPath(path) ?: throw IllegalArgumentException("Unsafe data path.")
+            require(maxBytes >= 0L && maxBytes <= parsed.area.maxEntryBytes)
+            require(path == parsed.normalizedPath) { "Path is not canonical." }
+            require(!staged.containsKey(path)) { "Duplicate staged path." }
+
+            val destination = resolveUnder(payloadDirectory, parsed.relativePath)
+            createSafeParents(payloadDirectory, destination.parent)
+            val temporary = destination.resolveSibling(destination.fileName.toString() + ".part")
+            var count = 0L
+            try {
+                input.use { source ->
+                    FileChannel.open(
+                        temporary,
+                        StandardOpenOption.CREATE_NEW,
+                        StandardOpenOption.WRITE
+                    ).use { channel ->
+                        val buffer = ByteArray(32 * 1024)
+                        while (true) {
+                            val read = source.read(buffer)
+                            if (read < 0) break
+                            if (read == 0) continue
+                            val next = count + read.toLong()
+                            if (next < count || next > maxBytes) {
+                                throw IllegalArgumentException("Entry exceeds its streaming quota.")
+                            }
+                            var byteBuffer = java.nio.ByteBuffer.wrap(buffer, 0, read)
+                            while (byteBuffer.hasRemaining()) channel.write(byteBuffer)
+                            count = next
+                        }
+                        channel.force(true)
+                    }
+                }
+                move(temporary, destination)
+                staged[path] = destination
+            } catch (failure: Exception) {
+                Files.deleteIfExists(temporary)
+                throw failure
+            }
+            return PortableDataPayload { Files.newInputStream(destination) }
+        }
+
+        override fun commit(conflictPolicy: PortableDataConflictPolicy): Int = synchronized(commitLock) {
+            check(!finished) { "Import session is already closed." }
+            val destinations = staged.keys.associateWith { key ->
+                val parsed = parseStoredPath(key) ?: error("Staged path became invalid.")
+                resolveUnder(dataRoot, parsed.relativePath)
+            }
+
+            // Preflight every destination before the first live-tree mutation.
+            destinations.values.forEach { destination ->
+                verifyNoSymlinkComponents(dataRoot, destination)
+                if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS) &&
+                    conflictPolicy == PortableDataConflictPolicy.REJECT_EXISTING) {
+                    throw IllegalStateException("Destination already exists.")
+                }
+                if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS) &&
+                    !Files.isRegularFile(destination, LinkOption.NOFOLLOW_LINKS)) {
+                    throw IllegalStateException("Destination is not a regular file.")
+                }
+            }
+
+            val publish = destinations.filter { (key, destination) ->
+                conflictPolicy != PortableDataConflictPolicy.KEEP_EXISTING ||
+                    !Files.exists(destination, LinkOption.NOFOLLOW_LINKS)
+            }
+            val installed = mutableListOf<Path>()
+            val backedUp = mutableListOf<Pair<Path, Path>>()
+            try {
+                publish.forEach { (key, destination) ->
+                    createSafeParents(dataRoot, destination.parent)
+                    if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
+                        val backup = resolveUnder(backupDirectory, key.removePrefix("data/"))
+                        createSafeParents(backupDirectory, backup.parent)
+                        move(destination, backup)
+                        backedUp += destination to backup
+                    }
+                    move(staged.getValue(key), destination)
+                    installed += destination
+                }
+                finished = true
+                deleteTree(sessionDirectory)
+                publish.size
+            } catch (failure: Exception) {
+                // Reverse in the opposite order to restore the exact pre-import state.
+                installed.asReversed().forEach { runCatching { Files.deleteIfExists(it) } }
+                backedUp.asReversed().forEach { (destination, backup) ->
+                    runCatching {
+                        createSafeParents(dataRoot, destination.parent)
+                        move(backup, destination)
+                    }
+                }
+                throw failure
+            }
+        }
+
+        override fun rollback() {
+            if (finished) return
+            finished = true
+            deleteTree(sessionDirectory)
+        }
+    }
+
+    private fun parseStoredPath(path: String): PortableDataPath? {
+        if (!path.startsWith("data/")) return null
+        return PortableDataPathPolicy.parse(path.removePrefix("data/"))
+    }
+
+    private fun resolveUnder(base: Path, relative: String): Path {
+        val resolved = base.resolve(relative).normalize()
+        require(resolved.startsWith(base.normalize())) { "Path escapes storage root." }
+        return resolved
+    }
+
+    private fun createSafeParents(base: Path, parent: Path) {
+        require(parent.normalize().startsWith(base.normalize()))
+        var current = base
+        val relative = base.relativize(parent)
+        for (part in relative) {
+            current = current.resolve(part)
+            if (Files.exists(current, LinkOption.NOFOLLOW_LINKS)) {
+                require(!Files.isSymbolicLink(current) && Files.isDirectory(current, LinkOption.NOFOLLOW_LINKS)) {
+                    "Unsafe directory component."
+                }
+            } else {
+                Files.createDirectory(current)
+            }
+        }
+    }
+
+    private fun verifyNoSymlinkComponents(base: Path, target: Path) {
+        require(target.normalize().startsWith(base.normalize()))
+        var current = base
+        for (part in base.relativize(target)) {
+            current = current.resolve(part)
+            require(!Files.isSymbolicLink(current)) { "Symbolic link in destination path." }
+        }
+    }
+
+    private fun ensureSafeDirectory(base: Path, directory: Path) {
+        if (Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
+            require(!Files.isSymbolicLink(directory) && Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS))
+        } else {
+            Files.createDirectory(directory)
+        }
+        require(directory.toRealPath().startsWith(base))
+    }
+
+    private fun move(source: Path, destination: Path) {
+        try {
+            Files.move(source, destination, StandardCopyOption.ATOMIC_MOVE)
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(source, destination)
+        }
+    }
+
+    private fun deleteTree(path: Path) {
+        if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) return
+        Files.walk(path).use { paths ->
+            paths.sorted(Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) }
+        }
+    }
+}
