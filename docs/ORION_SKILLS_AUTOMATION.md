@@ -208,3 +208,32 @@ Le point 11 possède maintenant un raccordement Android réel pour le catalogue 
 - Python : persistance des permissions, activation/désactivation, alias, transfert signé, détection de falsification, confidentialité de l'audit, révocation avant confirmation et collecte multi-tour.
 - Android instrumenté : persistance, alias, autorisations, import/export signé, détection de falsification et audit sans valeurs de paramètres.
 - Tous ces tests sont **ADDED / NOT RUN**; aucune compilation ni validation appareil n'est revendiquée.
+
+
+## 14. Compléments de clôture du point 11 (29/11/2026)
+
+### Éditeur et configuration persistante
+- Android : `OrionSkillSettingsStore` stocke les réglages dans `files/data/skills/skill-settings.json` avec écriture atomique, validation de schéma, refus des liens symboliques et limites strictes.
+- L'écran COMPÉTENCES permet d'activer/désactiver les compétences intégrées, de modifier leurs déclencheurs (1 à 24 par compétence, normalisés et sans doublons), et d'accorder/révoquer une autorisation explicite par compétence. Les capacités et niveaux de risque ne sont pas éditables.
+- Termux : `SkillConfigurationStore` fournit les mêmes réglages persistants et les méthodes `set_skill_enabled`, `set_skill_triggers`, `grant_skill`, `revoke_skill`, `skill_settings`.
+- Une modification de configuration annule les confirmations et collectes d'arguments en attente; la révocation d'une autorisation annule aussi la demande Termux en cours.
+- Le catalogue reste fermé aux scripts et compétences arbitraires. Seules les compétences intégrées typées peuvent être activées/configurées.
+
+### Transfert de configuration
+- Import/export de bundles authentifiés par passphrase, PBKDF2-HMAC-SHA256 (310 000 itérations) et HMAC-SHA256; format JSON canonique partagé entre Android et Termux.
+- Vérification de l'enveloppe, du format, de la version, du sel, de la signature, de la taille, du schéma et des déclencheurs avant remplacement de la configuration.
+- Le bundle assure l'authenticité/intégrité pour les détenteurs de la passphrase; il ne s'agit pas d'une signature asymétrique à clé publique. La passphrase doit être conservée séparément du bundle.
+
+### Audit des compétences et des routines
+- Journal des compétences sur Android et Termux : compétence, capacité, risque, statut, durée et noms des paramètres uniquement. Les valeurs de requêtes, documents, contenus mémoire et autres arguments ne sont pas enregistrés.
+- Rétention bornée à 5000 événements / 180 jours et export JSONL.
+- Historique d'automatisation ajouté : Android dans `data/automation/automation-history.json`; Termux dans la table SQLite `run_events`. Chaque exécution conserve l'heure, l'identifiant de règle, la compétence, le statut et un message borné.
+- L'écran RAPPELS Android expose l'export des 500 dernières exécutions. La façade Termux expose `automation_history()` et `export_automation_history()`.
+- Une routine Android exige désormais une autorisation explicite de la compétence lors de sa création et recontrôle cette autorisation juste avant l'exécution en arrière-plan. Une révocation bloque donc les exécutions futures.
+
+### Limites restantes, non masquées
+- Le serveur Termux historique `brain.py` installé sur le téléphone n'est pas inclus dans cette branche. Le raccordement du runtime, du collecteur multi-tour et du déclencheur périodique au serveur réel reste au point 13.
+- La façade Termux ne lance aucun démon ni cron caché : l'hôte doit appeler explicitement `run_due_automations()`.
+- Le catalogue ne permet pas de créer du code de compétence personnalisé; seuls les déclencheurs et l'activation des compétences intégrées sont personnalisables. C'est une limite de sécurité volontaire.
+- Les tests de configuration, de transfert signé, d'audit et d'historique ont été ajoutés ou étendus, mais restent **ADDED / NOT RUN** dans cette session.
+- Compilation Android/Gradle, tests instrumentés, exécution Python/Termux sur téléphone et validation sur Infinix X6725 restent **NOT RUN / NOT TESTED**.
