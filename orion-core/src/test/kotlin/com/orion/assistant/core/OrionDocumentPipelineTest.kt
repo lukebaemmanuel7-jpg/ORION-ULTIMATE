@@ -2,6 +2,9 @@ package com.orion.assistant.core
 
 import org.junit.Assert.*
 import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class OrionDocumentPipelineTest {
     @Test fun extractsAndChunksPlainTextWithStableFingerprints() {
@@ -23,7 +26,25 @@ class OrionDocumentPipelineTest {
         assertEquals(OrionDocumentLanguage.FRENCH, result.language)
     }
 
-    @Test fun pdfRequiresExplicitPlatformExtractorAndOcr() {
+
+    @Test fun docxReadsOnlyAllowlistedTextXml() {
+        val output = ByteArrayOutputStream()
+        ZipOutputStream(output).use { zip ->
+            zip.putNextEntry(ZipEntry("word/document.xml"))
+            zip.write("<w:document><w:p><w:r><w:t>Bonjour document ORION</w:t></w:r></w:p></w:document>".toByteArray())
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("word/embeddings/ignored.xml"))
+            zip.write("<evil>must not be read</evil>".toByteArray())
+            zip.closeEntry()
+        }
+        val result = OrionDocumentProcessor().process(
+            OrionDocumentInput("report.docx", null, output.toByteArray())
+        )
+        assertEquals(DocumentExtractionStatus.EXTRACTED, result.status)
+        assertTrue(result.text.contains("Bonjour document ORION"))
+        assertFalse(result.text.contains("must not be read"))
+    }
+\n    @Test fun pdfRequiresExplicitPlatformExtractorAndOcr() {
         val bytes = byteArrayOf(1, 2, 3)
         val noAdapter = OrionDocumentProcessor().process(OrionDocumentInput("scan.pdf", "application/pdf", bytes))
         assertEquals(DocumentExtractionStatus.UNSUPPORTED, noAdapter.status)
