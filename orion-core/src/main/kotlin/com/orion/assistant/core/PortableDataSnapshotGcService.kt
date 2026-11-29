@@ -497,6 +497,11 @@ class PortableDataSnapshotGcService(
             PortableDataSnapshotGcStatus.SCAN_INCOMPLETE, "Manifest scan limit reached.")
         val manifests = mutableListOf<PortableDataVersionManifest>()
         val manifestFingerprints = mutableListOf<String>()
+        if (manifestTrustVerifier != null &&
+            !manifestTrustVerifier.trustDomainId.matches(Regex("[a-f0-9]{64}"))) {
+            return ScanResult.failure(PortableDataSnapshotGcStatus.TRUST_REQUIRED,
+                "Configured manifest trust-domain fingerprint is invalid.")
+        }
         var manifestsTrusted = manifestPaths.isEmpty() || manifestTrustVerifier != null
         var totalManifestBytes = 0L
         var totalManifestEntries = 0
