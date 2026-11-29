@@ -44,7 +44,7 @@ class FederationTests(unittest.TestCase):
     def test_bad_signature_and_expiry_fail_closed(self):
         a, b, trust = device("device-A-001"), device("device-B-001"), Trust()
         invite = PairingInvitation.create(a, 1000)
-        challenge = PairingChallenge(invite.invitation_id, b, b"x" * 32, b"s" * 64)
+        challenge = PairingChallenge(invite.invitation_id, b, b"x" * 32, b"s" * 64, b"i" * 64)
         self.assertEqual(PairingStatus.REJECTED,
                          verify_pairing(invite, challenge, verifier=lambda *_: False,
                                         trust_store=trust, explicit_approval=True, now=1001).status)
