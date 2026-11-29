@@ -204,7 +204,9 @@ class AndroidPortableDataKeyManager(context: Context) {
             if (!validHistory(snapshotIdsInGenerationOrder, highestGeneration)) return false
             return synchronized(LOCK) {
                 runCatching {
+                    val anchorAlreadyExists = anchorFile.exists()
                     val previous = readAnchor()
+                    if (anchorAlreadyExists && previous == null) return@runCatching false
                     if (previous != null) {
                         if (highestGeneration <= previous.second) return@runCatching false
                         if (snapshotIdsInGenerationOrder.size < previous.first.size ||
@@ -213,6 +215,11 @@ class AndroidPortableDataKeyManager(context: Context) {
                     writeAnchor(snapshotIdsInGenerationOrder, highestGeneration)
                 }.getOrDefault(false)
             }
+        }
+
+        /** Returns the authenticated local anchor state, or null if not initialized/invalid. */
+        fun currentSnapshotHistory(): Pair<List<String>, Long>? = synchronized(LOCK) {
+            runCatching { readAnchor() }.getOrNull()
         }
 
         override fun verifySnapshotHistory(
