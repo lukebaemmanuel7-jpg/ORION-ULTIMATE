@@ -362,13 +362,14 @@ class PortableDataBackupWorker(
             )
         }
         val statePersisted = PortableDataBackupWorkScheduler.writeState(context, updated)
-        notifyBackupResult(context, snapshot?.created == true, updated.lastResultCode ?: "UNKNOWN")
+        if (!statePersisted) return Result.retry()
+        notifyBackupResult(context, snapshot.created, updated.lastResultCode ?: "UNKNOWN")
         if (!manual && schedule.enabled) {
             PortableDataBackupWorkScheduler.enqueueNext(context, schedule, updated, completedAt)
         } else if (manual && automaticSchedule != null) {
             PortableDataBackupWorkScheduler.enqueueNext(context, automaticSchedule, updated, completedAt)
         }
-        return if (statePersisted) Result.success() else Result.retry()
+        return Result.success()
     }
 
     private fun notifyBackupResult(context: Context, success: Boolean, resultCode: String) {
