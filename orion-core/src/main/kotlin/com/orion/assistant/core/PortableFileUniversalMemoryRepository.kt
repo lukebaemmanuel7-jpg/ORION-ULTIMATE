@@ -70,6 +70,17 @@ class PortableFileUniversalMemoryRepository(rootDirectory: Path) : UniversalMemo
             .take(request.limit).toList()
     }
 
+    override fun delete(id: String): Boolean = withLock {
+        if (!ID_PATTERN.matches(id)) return@withLock false
+        val matches = MemoryDomain.entries.map { domain -> domainDirectory(domain).resolve(id + ".ormem") }
+            .filter { Files.exists(it, LinkOption.NOFOLLOW_LINKS) }
+        if (matches.size != 1) return@withLock false
+        val target = matches.single()
+        if (!safeRegularFile(target)) return@withLock false
+        Files.delete(target)
+        true
+    }
+
     override fun count(domain: MemoryDomain?): Long = withLock {
         (domain?.let { listOf(it) } ?: MemoryDomain.entries).sumOf { scanDomain(it).size.toLong() }
     }
