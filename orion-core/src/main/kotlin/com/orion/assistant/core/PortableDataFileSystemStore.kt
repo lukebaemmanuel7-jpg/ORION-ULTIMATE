@@ -20,7 +20,30 @@ import java.util.UUID
  * supports startup rollback of interrupted publication; directory durability is
  * best-effort and this is not an Android SAF adapter.
  */
-class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStore {
+internal enum class PortableDataFaultPoint {
+    AFTER_PREPARED_JOURNAL,
+    AFTER_ORIGINAL_BACKUP,
+    AFTER_PAYLOAD_PUBLISHED,
+    BEFORE_COMMITTED_MARKER,
+    AFTER_COMMITTED_MARKER
+}
+
+internal fun interface PortableDataFaultInjector {
+    fun hit(point: PortableDataFaultPoint)
+}
+
+class PortableDataFileSystemStore private constructor(
+    rootDirectory: Path,
+    private val faultInjector: PortableDataFaultInjector,
+    @Suppress("UNUSED_PARAMETER") testSeam: Unit
+) : PortableDataStagingStore {
+    constructor(rootDirectory: Path) : this(rootDirectory, PortableDataFaultInjector { }, Unit)
+
+    internal constructor(
+        rootDirectory: Path,
+        faultInjector: PortableDataFaultInjector
+    ) : this(rootDirectory, faultInjector, Unit)
+
     private val root: Path
     private val stagingRoot: Path
     private val dataRoot: Path
@@ -171,21 +194,26 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
                 ?: throw IllegalStateException("Transaction journal exceeds limits or contains invalid paths.")
             try {
                 writePreparedJournal(sessionDirectory, journalBytes)
+                faultInjector.hit(PortableDataFaultPoint.AFTER_PREPARED_JOURNAL)
                 publish.forEach { (key, destination) ->
                     createSafeParents(dataRoot, destination.parent)
                     if (Files.exists(destination, LinkOption.NOFOLLOW_LINKS)) {
                         val backup = resolveUnder(backupDirectory, key.removePrefix("data/"))
                         createSafeParents(backupDirectory, backup.parent)
                         move(destination, backup)
+                        faultInjector.hit(PortableDataFaultPoint.AFTER_ORIGINAL_BACKUP)
                         forceDirectory(destination.parent)
                         forceDirectory(backup.parent)
                     }
                     move(staged.getValue(key), destination)
+                    faultInjector.hit(PortableDataFaultPoint.AFTER_PAYLOAD_PUBLISHED)
                     forceDirectory(destination.parent)
                 }
                 // A durable commit marker is written only after every payload
                 // rename succeeds. Without it, startup recovery rolls back.
+                faultInjector.hit(PortableDataFaultPoint.BEFORE_COMMITTED_MARKER)
                 writeCommittedMarker(sessionDirectory)
+                faultInjector.hit(PortableDataFaultPoint.AFTER_COMMITTED_MARKER)
                 finished = true
                 // Cleanup failure must not undo committed user data.
                 runCatching { cleanupCommittedSession(sessionDirectory) }
