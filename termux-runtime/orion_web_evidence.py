@@ -6,7 +6,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
-from urllib.parse import urlsplit\nfrom datetime import datetime, timezone\nfrom email.utils import parsedate_to_datetime
+from urllib.parse import urlsplit
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 
 
 class EvidenceLevel(str, Enum):
@@ -19,7 +21,8 @@ class Freshness(str, Enum):
     CURRENT_ENOUGH = "current_enough"
     STALE = "stale"
     UNDATED = "undated"
-    MIXED = "mixed"\n    UNKNOWN = "unknown"
+    MIXED = "mixed"
+    UNKNOWN = "unknown"
 
 
 @dataclass(frozen=True)
