@@ -24,6 +24,14 @@ import java.text.DateFormat
 import java.util.Date
 import java.time.ZoneId
 
+private data class BackupScreenRefresh(
+    val schedule: PortableDataBackupSchedule?,
+    val runState: PortableDataBackupRunState,
+    val dataDirectoryExists: Boolean,
+    val snapshotRows: List<String>,
+    val retentionSummary: String
+)
+
 @Composable
 fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, background: Color) {
     val scheduler = remember(context) { PortableDataBackupWorkScheduler.get(context) }
@@ -81,14 +89,13 @@ fun PortableDataBackupScreen(context: Context, accent: Color, panel: Color, back
                         "${plan.status} • ${plan.pruneCandidates.size} candidat(s) • ${AdaptiveResourcePolicy.formatBytes(plan.retainedBytes)} retenus • aucune suppression"
                     }.getOrElse { "APERÇU BLOQUÉ : ${it.javaClass.simpleName}" }
                 } else "Aucun historique à planifier."
-                listOf(config, scheduler.currentState(), dataExists, summaries, retention)
+                BackupScreenRefresh(config, scheduler.currentState(), dataExists, summaries, retention)
             }
-            saved = current[0] as PortableDataBackupSchedule?
-            runState = current[1] as PortableDataBackupRunState
-            dataDirectoryExists = current[2] as Boolean
-            @Suppress("UNCHECKED_CAST")
-            snapshotRows = current[3] as List<String>
-            retentionSummary = current[4] as String
+            saved = current.schedule
+            runState = current.runState
+            dataDirectoryExists = current.dataDirectoryExists
+            snapshotRows = current.snapshotRows
+            retentionSummary = current.retentionSummary
         }
     }
 
