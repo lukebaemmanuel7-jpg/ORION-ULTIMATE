@@ -49,7 +49,7 @@ class OrionMemoryServiceTests(unittest.TestCase):
 
         title = "5G mobile networks"
         snippet = "Deployment of mobile 5G networks and coverage."
-        fingerprint = hashlib.sha256((title.casefold() + "\\n" + snippet.casefold()).encode("utf-8")).hexdigest()
+        fingerprint = hashlib.sha256((title.casefold() + "\n" + snippet.casefold()).encode("utf-8")).hexdigest()
         result = SimpleNamespace(
             canonical_url="https://example.org/5g?utm_source=tracker",
             title=title, snippet=snippet, provider_id="duckduckgo-html",
@@ -68,7 +68,7 @@ class OrionMemoryServiceTests(unittest.TestCase):
         from types import SimpleNamespace
 
         title, snippet = "Research", "A relevant research snippet."
-        fingerprint = hashlib.sha256((title.casefold() + "\\n" + snippet.casefold()).encode("utf-8")).hexdigest()
+        fingerprint = hashlib.sha256((title.casefold() + "\n" + snippet.casefold()).encode("utf-8")).hexdigest()
         result = SimpleNamespace(
             canonical_url="https://example.org/research", title=title, snippet=snippet,
             provider_id="test", relevance=0.9, fingerprint=fingerprint,
