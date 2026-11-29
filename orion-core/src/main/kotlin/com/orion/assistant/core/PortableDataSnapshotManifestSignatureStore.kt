@@ -58,7 +58,7 @@ class PortableDataSnapshotManifestSignatureStore(
 
     /** Signs an existing canonical manifest. Existing sidecars are never silently replaced. */
     fun signSnapshot(snapshotId: String, privateKey: PrivateKey, publicKey: PublicKey): Boolean {
-        if (!ID_PATTERN.matches(snapshotId) || keyId(publicKey) != trustDomainId) return false
+        if (!ID_PATTERN.matches(snapshotId) || keyId(publicKey) != keyId(trustedPublicKey)) return false
         return runCatching {
             lock.acquire().use {
                 verifyDirectories()
@@ -79,7 +79,7 @@ class PortableDataSnapshotManifestSignatureStore(
                     verify(signature)
                 }
                 if (!selfCheck) return@use false
-                val envelope = encodeEnvelope(trustDomainId, signature)
+                val envelope = encodeEnvelope(keyId(publicKey), signature)
                 val target = signaturesRoot.resolve("$snapshotId.sig")
                 if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
                     if (!safeFile(target, signaturesRoot)) return@use false
@@ -164,7 +164,7 @@ class PortableDataSnapshotManifestSignatureStore(
         if (!text.endsWith("\n")) return null
         val lines = text.split('\n')
         if (lines.size != 5 || lines[0] != HEADER || lines[1] != VERSION ||
-            lines[2] != trustDomainId || lines.last().isNotEmpty()) return null
+            lines[2] != keyId(trustedPublicKey) || lines.last().isNotEmpty()) return null
         val signature = try { decoder.decode(lines[3]) } catch (_: Exception) { return null }
         return signature.takeIf { it.size == 64 && encoder.encodeToString(it) == lines[3] }
     }
