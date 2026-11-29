@@ -49,7 +49,8 @@ class AndroidPortableDataKeyManager(context: Context) {
         val version: Int,
         val key: SecretKey,
         val hardwareBacked: Boolean,
-        val strongBoxBacked: Boolean
+        val strongBoxBacked: Boolean,
+        val securityLevel: String
     )
 
     data class KeyInventory(
@@ -157,21 +158,34 @@ class AndroidPortableDataKeyManager(context: Context) {
         return runCatching { keyStore.getCertificate(signingAlias(version))?.publicKey }.getOrNull()
     }
 
-    /** Revocation deletes the private alias; the public key may be archived separately. */
+    /**
+     * Revocation removes a private identity only after choosing a valid next
+     * active generation. A max-version key with no successor is not deleted.
+     */
     fun revokeSigningKey(version: Int): Boolean {
-        if (version !in 1..MAX_KEY_VERSION) return false
+        if (version !in 1..MAX_KEY_VERSION || Build.VERSION.SDK_INT < 33) return false
         synchronized(LOCK) {
             return runCatching {
+                val store = keyStore
                 val alias = signingAlias(version)
-                if (keyStore.containsAlias(alias)) keyStore.deleteEntry(alias)
-                if (prefs.getInt(KEY_SIGNING_VERSION, 1) == version) {
-                    val prefix = SIGNING_ALIAS_PREFIX
-                    val remaining = keyStore.aliases().toList().mapNotNull { candidate ->
-                        candidate.removePrefix(prefix).takeIf { candidate.startsWith(prefix) }?.toIntOrNull()
-                    }.filter { it != version }
-                    val nextActive = remaining.maxOrNull() ?: (version + 1)
-                    prefs.edit().putInt(KEY_SIGNING_VERSION, nextActive).commit()
-                } else true
+                if (!store.containsAlias(alias)) return false
+                val highest = highestSigningVersion(store) ?: return false
+                val pointer = prefs.getInt(KEY_SIGNING_VERSION, 1).coerceIn(1, MAX_KEY_VERSION)
+                val isActive = version == maxOf(pointer, highest)
+                var nextActive: Int? = null
+                if (isActive) {
+                    val remaining = store.aliases().toList().mapNotNull { candidate ->
+                        candidate.removePrefix(SIGNING_ALIAS_PREFIX)
+                            .takeIf { candidate.startsWith(SIGNING_ALIAS_PREFIX) }?.toIntOrNull()
+                    }.filter { it in 1..MAX_KEY_VERSION && it != version }
+                    nextActive = remaining.maxOrNull() ?: version.takeIf { it < MAX_KEY_VERSION }?.plus(1)
+                    if (nextActive == null) return false
+                }
+                store.deleteEntry(alias)
+                if (nextActive != null && !prefs.edit().putInt(KEY_SIGNING_VERSION, nextActive).commit()) {
+                    return false
+                }
+                true
             }.getOrDefault(false)
         }
     }
@@ -208,6 +222,7 @@ class AndroidPortableDataKeyManager(context: Context) {
             val alias = encryptionAlias(version)
             val store = keyStore
             var key = store.getKey(alias, null) as? SecretKey
+            val created = key == null
             if (key == null) {
                 val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEY_STORE)
                 val builder = KeyGenParameterSpec.Builder(
@@ -233,10 +248,18 @@ class AndroidPortableDataKeyManager(context: Context) {
             val strongBoxBacked = if (Build.VERSION.SDK_INT >= 28) {
                 runCatching { info.isStrongBoxBacked }.getOrDefault(false)
             } else false
-            check(!requireStrongBox || strongBoxBacked) {
-                "La clé demandée StrongBox n'est pas réellement protégée par StrongBox."
+            if (requireStrongBox && !strongBoxBacked) {
+                if (created) runCatching { store.deleteEntry(alias) }
+                throw IllegalStateException(
+                    "La clé demandée StrongBox n'est pas réellement protégée par StrongBox."
+                )
             }
-            return EncryptionKeyMaterial(version, key, hardwareBacked, strongBoxBacked)
+            val securityLevel = when {
+                strongBoxBacked -> "STRONGBOX"
+                hardwareBacked -> "TEE_OR_HARDWARE"
+                else -> "SOFTWARE_BACKED"
+            }
+            return EncryptionKeyMaterial(version, key, hardwareBacked, strongBoxBacked, securityLevel)
         }
     }
 
@@ -250,7 +273,10 @@ class AndroidPortableDataKeyManager(context: Context) {
                     .getKeySpec(key, KeyInfo::class.java) as KeyInfo
                 EncryptionKeyMaterial(
                     version, key, info.isInsideSecureHardware,
-                    if (Build.VERSION.SDK_INT >= 28) runCatching { info.isStrongBoxBacked }.getOrDefault(false) else false
+                    if (Build.VERSION.SDK_INT >= 28) runCatching { info.isStrongBoxBacked }.getOrDefault(false) else false,
+                    if (Build.VERSION.SDK_INT >= 28 && runCatching { info.isStrongBoxBacked }.getOrDefault(false)) {
+                        "STRONGBOX"
+                    } else if (info.isInsideSecureHardware) "TEE_OR_HARDWARE" else "SOFTWARE_BACKED"
                 )
             }
         }.getOrNull()
