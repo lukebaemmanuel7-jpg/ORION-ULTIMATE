@@ -100,3 +100,11 @@ Ajouter une chaîne de recherche hors ligne par défaut, avec fournisseur interc
 - Aucun test/build n'a été exécuté dans cette extension. Gradle/JUnit/pytest/Android/NDK/Infinix : **NOT RUN / NOT TESTED**.
 
 - Le client Android agrège maintenant les résultats de DuckDuckGo HTML, DuckDuckGo Lite et Bing RSS au lieu de s'arrêter au premier fournisseur non vide; la déduplication commune conserve la provenance de chaque résultat et permet d'évaluer la diversité des fournisseurs. Coût possible : jusqu'à trois délais réseau successifs (environ 24 secondes au plafond actuel), sur dispatcher IO uniquement.
+
+
+## Durcissement qualité des preuves — 29/11/2026
+- La fraîcheur n'est plus calculée à partir de la seule publication la plus récente : les résultats datés périmés et récents sont distingués. L'état MIXED est utilisé lorsqu'un lot mélange des publications récentes/périmées ou des résultats datés et non datés.
+- Le parseur Termux accepte les timestamps epoch en secondes ou millisecondes ainsi que les dates ISO-8601 et RFC; les dates impossibles ou futures restent UNKNOWN.
+- Les réponses mises en cache Termux conservent désormais leur évaluation de preuve au lieu de la perdre lors du cache hit.
+- Les dates manquantes ne sont pas converties artificiellement en « aujourd'hui ». Les niveaux de preuve restent des signaux heuristiques, pas des attestations d'exactitude.
+- Tests ajoutés pour les lots à fraîcheur mixte, les dates ISO et la conservation des métadonnées d'évidence dans le cache. **ADDED / NOT RUN**.
