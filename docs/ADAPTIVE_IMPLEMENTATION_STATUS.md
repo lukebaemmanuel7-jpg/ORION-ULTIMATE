@@ -38,6 +38,14 @@ Dernière mise à jour : 2026-11-29.
 - Le codec est une enveloppe de métadonnées, pas une signature : un SHA-256 comparé à un manifeste non authentifié ne prouve pas la provenance et ne protège pas contre une falsification coordonnée du fichier et du manifeste.
 - Tests ajoutés pour aller-retour déterministe, chemins malveillants, doublons/collisions Windows, nombres non canoniques, limites, en-têtes et troncature. **Tests JUnit ajoutés mais non exécutés** dans cette branche.
 
+### Vérification en flux du contenu des bundles data/
+- Nouveau composant pur Kotlin/JVM `PortableDataBundleVerifier` : reçoit les flux de fichiers non compressés fournis par un futur lecteur ZIP, sans extraction ni écriture disque.
+- Revalide le manifeste, refuse les chemins invalides, entrées inattendues, doublons/collisions de casse et fichiers manquants.
+- Compte les octets réellement lus (et non les tailles annoncées par l'en-tête ZIP), arrête la lecture dès qu'une entrée dépasse sa taille déclarée ou son quota, applique le plafond global de 4 Gio pendant le flux et compare taille exacte + SHA-256.
+- Les flux sont consommés une seule fois et fermés; une erreur de lecture échoue de manière fermée. Le résultat donne un motif de rejet sans publier de données.
+- 5 tests JUnit ajoutés : intégrité et total, entrées manquantes/supplémentaires, doublons, tailles réelles trop grandes/petites, empreinte incorrecte et chemin non sûr.
+- **Limite importante :** ce vérificateur ne lit pas lui-même le format ZIP, ne protège pas contre les métadonnées ZIP malformées avant ouverture du flux, ne crée pas de zone de staging et ne réalise aucune publication atomique. Le lecteur ZIP Android devra imposer ses propres limites sur le nombre d'entrées, les tailles compressées, les répertoires, les méthodes de compression et les ressources CPU avant de transmettre les flux ici.
+
 ### Windows / Linux — JVM
 - Module `desktop-runtime-jvm`, construit sur le même `orion-core`.
 - Profil en lecture seule : système, architecture CPU, cœurs logiques, RAM physique lorsque la JVM l'expose, stockage et interfaces réseau actives.
@@ -52,7 +60,7 @@ Dernière mise à jour : 2026-11-29.
 - Aucun transfert réseau, appairage, service de fond ou accès aux documents personnels n'est réalisé par ces packages.
 
 ## Tests ajoutés, exécution non confirmée
-- JUnit partagé : tests adaptatifs/broker précédents, 13 tests du catalogue Kotlin (dont les contrôles d'en-tête et de checksum pour les imports locaux), 7 tests d'inventaire local GGUF, 10 tests du codec de manifeste local, 5 tests du routeur de tâches, 5 tests de politique d'archive portable et 4 tests pour l'utilitaire SHA-256.
+- JUnit partagé : tests adaptatifs/broker précédents, 5 tests du vérificateur de bundles data/, 13 tests du catalogue Kotlin (dont les contrôles d'en-tête et de checksum pour les imports locaux), 7 tests d'inventaire local GGUF, 10 tests du codec de manifeste local, 5 tests du routeur de tâches, 5 tests de politique d'archive portable et 4 tests pour l'utilitaire SHA-256.
 - JUnit desktop JVM : 1 test de profilage.
 - Python unittest : 11 tests précédents, plus 7 tests pour le catalogue Python.
 - **Statut d'exécution : NOT RUN pour les suites Gradle/JUnit et Python.** Le routeur de tâches et la politique de noms ZIP ont été compilés ensemble dans un harnais Kotlin isolé; 12 contrôles de fumée ont réussi. Aucun résultat de compilation Android/NDK n'est revendiqué.
@@ -60,7 +68,7 @@ Dernière mise à jour : 2026-11-29.
 ## Non implémenté / portes restantes
 - Compilation Gradle/NDK et essais sur Infinix X6725.
 - Exécution des tests JUnit et Python dans les environnements correspondants.
-- Migration complète vers le dossier utilisateur portable `data/` et migration multi-appareils; la sauvegarde/restauration ZIP de la seule bibliothèque GGUF est implémentée séparément, mais n'a pas encore été testée sur Android. Le sidecar est lié au hash du fichier, mais il n'est pas signé : les affirmations de licence/provenance ne sont pas authentifiées. La politique de noms d'archive dispose de 5 tests JVM; les tests d'intégration du flux ZIP Android/SAF restent à écrire. Un seul GGUF est encore actif à la fois; le routage actuel est déterministe par mots-clés, sans classification sémantique avancée.
+- Lecteur ZIP sécurisé + transaction d'import/staging/rollback pour les bundles data/; création/migration réelle du dossier utilisateur portable `data/` et migration multi-appareils; la sauvegarde/restauration ZIP de la seule bibliothèque GGUF est implémentée séparément, mais n'a pas encore été testée sur Android. Le sidecar est lié au hash du fichier, mais il n'est pas signé : les affirmations de licence/provenance ne sont pas authentifiées. La politique de noms d'archive dispose de 5 tests JVM; les tests d'intégration du flux ZIP Android/SAF restent à écrire. Un seul GGUF est encore actif à la fois; le routage actuel est déterministe par mots-clés, sans classification sémantique avancée.
 - Catalogue prérempli : aucune entrée de modèle n'est ajoutée sans fichier ou source inspecté, licence, taille, quantification, compatibilité et tests vérifiés.
 - Classification sémantique avancée au-delà des mots-clés déterministes, intégration de la sauvegarde ZIP dans le dossier global `data/`, migration multi-appareils, classification sémantique avancée et politique de préchargement/déchargement selon la mémoire native réellement mesurée.
 - Installateur, interface et service Windows natifs.
@@ -89,3 +97,7 @@ Dernière mise à jour : 2026-11-29.
 - APK sur Infinix : **NOT TESTED**
 - Applications desktop complètes : **NOT IMPLEMENTED**
 - Fédération réelle des appareils : **PLANNER ONLY — TRANSPORT NOT IMPLEMENTED**
+
+
+### Dernière extension du 29 novembre 2026
+- `PortableDataBundleVerifier` ajouté pour vérifier les octets réellement décompressés avant toute future écriture. Les suites Gradle/JUnit restent NOT RUN; aucune compilation Android/NDK ni validation sur téléphone n'est revendiquée.
