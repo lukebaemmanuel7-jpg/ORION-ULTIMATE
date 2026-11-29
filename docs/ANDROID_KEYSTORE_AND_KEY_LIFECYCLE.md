@@ -226,3 +226,8 @@ Une correction de revue a aussi ajusté le parseur de l'ancre locale : le nombre
 
 ### Dernier essai CI observé
 Sur le commit `b06d775cbd7028c774251d2feb0ef5b0a6e770bf`, le workflow JVM #217 (run `46263439775`) a échoué sans aucune étape (`steps: null`). La relance du job `141348070818` a reproduit le même état; les logs renvoient `BlobNotFound`. Les commits de durcissement postérieurs, jusqu'au HEAD actuel, n'ont pas de run CI observé. **Aucune compilation ni aucun test n'est donc déclaré PASS.**
+
+
+### Nouvelle tentative CI sur le HEAD intermédiaire
+
+Le workflow JVM #223 (run `46263702517`) a lui aussi échoué avant la première étape (`steps: null`). La relance du job `141348918256` a reproduit le même résultat et les journaux sont indisponibles (`BlobNotFound`). Ce run ne correspond pas aux derniers commits de documentation/PR et n'a jamais commencé une compilation. Les commits ultérieurs ne disposent pas d'un résultat CI observé.
