@@ -71,4 +71,38 @@ class UniversalMemoryRepositoryTest {
             MemoryWriteRequest(MemoryDomain.KNOWLEDGE, "general", "subject", "x".repeat(10_001), nowEpochMillis = 1)
         ))
     }
+    @Test fun sameContentInDifferentDomainsGetsDistinctStableIds() {
+        val (memory, repo) = coordinator()
+        val personal = assertIs<MemoryWriteResult.Stored>(memory.remember(
+            MemoryWriteRequest(MemoryDomain.PERSONAL, "profile", "A", "Same content",
+                explicitlyRequested = true, nowEpochMillis = 1)
+        ))
+        val knowledge = assertIs<MemoryWriteResult.Stored>(memory.remember(
+            MemoryWriteRequest(MemoryDomain.KNOWLEDGE, "profile", "A", "Same content", nowEpochMillis = 1)
+        ))
+        assertTrue(personal.record.id != knowledge.record.id)
+        assertEquals(2L, repo.count())
+    }
+
+    @Test fun rejectsClockRegressionAndBlankNormalizedTags() {
+        val (memory, _) = coordinator()
+        memory.remember(MemoryWriteRequest(MemoryDomain.KNOWLEDGE, "general", "A", "Content", nowEpochMillis = 10))
+        assertIs<MemoryWriteResult.Rejected>(memory.remember(
+            MemoryWriteRequest(MemoryDomain.KNOWLEDGE, "general", "A", "Content", nowEpochMillis = 9)
+        ))
+        assertIs<MemoryWriteResult.Rejected>(memory.remember(
+            MemoryWriteRequest(MemoryDomain.KNOWLEDGE, "general", "B", "Content", tags = setOf("   "), nowEpochMillis = 10)
+        ))
+    }
+
+    @Test fun exactDeleteRemovesOnlyRequestedRecord() {
+        val (memory, repository) = coordinator()
+        val saved = assertIs<MemoryWriteResult.Stored>(memory.remember(
+            MemoryWriteRequest(MemoryDomain.KNOWLEDGE, "general", "A", "Content", nowEpochMillis = 1)
+        ))
+        assertTrue(repository.delete(saved.record.id))
+        assertEquals(0L, repository.count())
+        assertFalse(repository.delete(saved.record.id))
+    }
+
 }
