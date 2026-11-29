@@ -36,7 +36,7 @@ class PortableDataRecoverySessionManager(
     private val nowMillis: () -> Long
 ) : AutoCloseable {
     private data class Entry(
-        val snapshot: PortableDataRecoverySessionSnapshot,
+        var snapshot: PortableDataRecoverySessionSnapshot,
         var batch: PortableDataRecoveryPreparedBatch?
     )
 
