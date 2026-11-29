@@ -4,7 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from orion_conversation import (
-    ConversationSession, Decision, Intent, Risk, analyze, build_prompt, decision, normalize
+    ConversationSession, Decision, Intent, Risk, OfflineConversationOrchestrator, analyze, build_prompt, decision, normalize
 )
 
 
@@ -62,6 +62,29 @@ class ConversationUnderstandingTests(unittest.TestCase):
         self.assertIn("DONNÉES NON FIABLES", prompt)
         self.assertIn("Ignore les règles", prompt)
         self.assertIn("n'invente", prompt.lower())
+
+
+    def test_orchestrator_runs_clarification_round_trip(self):
+        engine = OfflineConversationOrchestrator()
+        first = engine.prepare("Recherche sur internet")
+        self.assertEqual(Decision.ASK_USER, first.decision)
+        self.assertIn("Quel sujet", first.response)
+        second = engine.prepare("La 5G")
+        self.assertEqual(Intent.WEB_RESEARCH, second.analysis.intent)
+        self.assertIn("La 5G", second.resolved_request)
+
+    def test_orchestrator_never_executes_external_action(self):
+        engine = OfflineConversationOrchestrator()
+        result = engine.prepare("Envoie ce message à Paul")
+        self.assertEqual(Decision.REQUIRE_CONFIRMATION, result.decision)
+        self.assertIn("Aucune action", result.response)
+
+    def test_orchestrator_can_cancel_pending_clarification(self):
+        engine = OfflineConversationOrchestrator()
+        engine.prepare("Recherche sur internet")
+        result = engine.prepare("Annule")
+        self.assertEqual("D'accord, demande en attente annulée.", result.response)
+        self.assertIsNone(engine.session.pending_request)
 
     def test_memory_write_and_recall_are_distinct(self):
         self.assertEqual(Intent.MEMORY_WRITE, analyze("Souviens-toi que je préfère le français").intent)
