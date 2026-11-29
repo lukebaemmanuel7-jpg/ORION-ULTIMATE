@@ -27,7 +27,7 @@ class OrionAutomationWorker(
         )
         if (!OrionAutomationPolicy.isDue(policyRule, skill, now)) return Result.success()
 
-        val result = runCatching {
+        val outcome = runCatching {
             when (rule.skillId) {
                 "device.status" -> {
                     val profile = AndroidCapabilityProfiler.collect(applicationContext, forceRefresh = true)
@@ -39,8 +39,10 @@ class OrionAutomationWorker(
                 }
                 else -> return Result.failure()
             }
-        }.getOrElse { "Vérification indisponible : ${it.javaClass.simpleName}." }
-        if (!store.recordRun(id, now, result)) return Result.success()
+        }
+        val status = if (outcome.isSuccess) "completed" else "failed"
+        val message = outcome.getOrElse { "Vérification indisponible : ${it.javaClass.simpleName}." }
+        if (!store.recordRun(id, now, status, message)) return Result.success()
         return Result.success()
     }
 
