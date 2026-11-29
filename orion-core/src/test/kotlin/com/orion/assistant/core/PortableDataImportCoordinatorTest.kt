@@ -129,6 +129,33 @@ class PortableDataImportCoordinatorTest {
         assertTrue(store.rolledBack)
     }
 
+    @Test fun signatureIsRequiredUnlessLegacyModeIsExplicit() {
+        val bytes = byteArrayOf(4, 5)
+        val store = FakeStore()
+        val result = PortableDataImportCoordinator.import(
+            manifest("memory/signed.bin", bytes),
+            listOf(importEntry("memory/signed.bin", bytes)), store
+        )
+        assertEquals(PortableDataImportResult.Reason.SIGNATURE_REQUIRED_OR_UNTRUSTED,
+            assertIs<PortableDataImportResult.Rejected>(result).reason)
+        assertTrue(store.live.isEmpty())
+    }
+
+    @Test fun trustedSignatureAllowsImport() {
+        val bytes = byteArrayOf(6, 7)
+        val bundleManifest = manifest("memory/signed.bin", bytes)
+        val manifestBytes = PortableDataBundleManifestCodec.encode(bundleManifest)
+        val pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
+        val signature = PortableDataBundleSignature.sign(manifestBytes, pair.private, pair.public)
+        val store = FakeStore()
+        val result = PortableDataImportCoordinator.import(
+            bundleManifest, listOf(importEntry("memory/signed.bin", bytes)), store,
+            signatureEnvelope = signature, trustedPublicKey = pair.public
+        )
+        assertIs<PortableDataImportResult.Imported>(result)
+        assertTrue(store.committed)
+    }
+
     @Test fun archivePreflightRejectsBeforeStagingBegins() {
         val bytes = byteArrayOf(1)
         val store = FakeStore()
