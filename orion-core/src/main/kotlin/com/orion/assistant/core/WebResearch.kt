@@ -25,6 +25,7 @@ data class RankedResearchResult(
     val providerId: String,
     val relevance: Double,
     val contentFingerprint: String,
+    val collectedAtEpochMillis: Long,
     val publishedAtEpochMillis: Long?
 )
 
@@ -171,6 +172,7 @@ class WebResearchService(
                 providerId = hit.providerId.take(80),
                 relevance = relevance(query, title, snippet),
                 contentFingerprint = contentHash,
+                collectedAtEpochMillis = now,
                 publishedAtEpochMillis = hit.publishedAtEpochMillis?.takeIf { it >= 0L }
             )
         }.sortedByDescending { it.relevance }.take(maxResults)
