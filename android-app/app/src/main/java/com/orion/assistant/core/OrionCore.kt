@@ -41,13 +41,14 @@ class OrionCore private constructor(context: Context) {
     fun rememberResearchResults(results: List<WebSearchClient.Result>): Int {
         var stored = 0
         results.take(10).forEach { result ->
+            val safeUrl = ResearchSourceUrlPolicy.canonicalize(result.url) ?: return@forEach
             if (!KnowledgeAcquisitionPolicy.maySave(result.relevance, explicitlySelected = true, autoSaveEnabled = false)) {
                 return@forEach
             }
             val now = System.currentTimeMillis().coerceAtLeast(0L)
             val content = buildString {
                 append(result.snippet.take(1_200))
-                append("\\n\\nSource : ").append(result.url.take(1_200))
+                append("\\n\\nSource : ").append(safeUrl.take(1_200))
                 append("\\nFournisseur : ").append(result.providerId.take(80))
                 append("\\nEmpreinte : ").append(result.fingerprint.take(64))
                 append("\\nCollecté le : ").append(result.collectedAtEpochMillis)
@@ -60,7 +61,7 @@ class OrionCore private constructor(context: Context) {
                         category = "web_research",
                         subject = result.title.take(300),
                         content = content,
-                        source = result.url.take(1_000),
+                        source = safeUrl.take(1_000),
                         tags = setOf("web", "research", result.providerId.take(48)),
                         importance = 55,
                         explicitlyRequested = true,
