@@ -8,7 +8,7 @@ from orion_platform.policy import (
 )
 
 
-def profile(total_gib=4, available_mib=1600, low=False, thermal=None, battery=80, charging=False, cpus=8):
+def profile(total_gib=4, available_mib=1600, low=False, thermal=None, battery=80, charging=False, cpus=8, power_save=None):
     return CapabilityProfile(
         os_name="TestOS", os_release="test", machine="x86_64", cpu_model="test-cpu",
         logical_cpus=cpus, total_memory_bytes=total_gib * 1024**3,
@@ -16,7 +16,7 @@ def profile(total_gib=4, available_mib=1600, low=False, thermal=None, battery=80
         total_storage_bytes=20 * 1024**3, free_storage_bytes=10 * 1024**3,
         gpu_name=None, gpu_memory_bytes=None, npu_status="unknown",
         battery_percent=battery, charging=charging, thermal_celsius=thermal,
-        thermal_status="test", thermal_severity=-1, power_save_mode=None,
+        thermal_status="test", thermal_severity=-1, power_save_mode=power_save,
         network_state="not-tested", low_memory=low, captured_at_epoch_ms=0,
     )
 
@@ -43,6 +43,9 @@ class AdaptivePolicyTests(unittest.TestCase):
 
     def test_low_memory_selects_eco(self):
         self.assertEqual(recommend_mode(profile(low=True)), ExecutionMode.ECO)
+
+    def test_power_saver_selects_eco(self):
+        self.assertEqual(recommend_mode(profile(power_save=True)), ExecutionMode.ECO)
 
     def test_hot_device_selects_eco(self):
         self.assertEqual(recommend_mode(profile(thermal=82.0)), ExecutionMode.ECO)
