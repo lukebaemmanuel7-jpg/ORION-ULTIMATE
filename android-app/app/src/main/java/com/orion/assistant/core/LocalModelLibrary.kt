@@ -281,7 +281,7 @@ class LocalModelLibrary(private val context: Context) {
                             totalBytes += count
                             require(copied <= limit) { "Entrée trop volumineuse : $name" }
                             require(totalBytes <= MAX_LIBRARY_BYTES) { "Archive supérieure à 8 Gio." }
-                            require(root.usableSpace > totalBytes + MIN_FREE_BYTES) {
+                            require(root.usableSpace > MIN_FREE_BYTES) {
                                 "Import interrompu pour préserver 512 Mio libres."
                             }
                             output.write(buffer, 0, count)
@@ -342,12 +342,20 @@ class LocalModelLibrary(private val context: Context) {
                 }
                 val stagedManifest = ModelManifestCodec.sidecarFor(staged)
                 val destinationManifest = ModelManifestCodec.sidecarFor(destination)
-                java.nio.file.Files.move(staged.toPath(), destination.toPath(),
-                    java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+                try {
+                    java.nio.file.Files.move(staged.toPath(), destination.toPath(),
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+                } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                    java.nio.file.Files.move(staged.toPath(), destination.toPath())
+                }
                 published.add(destination)
                 if (stagedManifest.isFile) {
-                    java.nio.file.Files.move(stagedManifest.toPath(), destinationManifest.toPath(),
-                        java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+                    try {
+                        java.nio.file.Files.move(stagedManifest.toPath(), destinationManifest.toPath(),
+                            java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+                    } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                        java.nio.file.Files.move(stagedManifest.toPath(), destinationManifest.toPath())
+                    }
                     published.add(destinationManifest)
                 } else {
                     ensureDefaultManifest(destination, name.removeSuffix(".gguf"), name)
