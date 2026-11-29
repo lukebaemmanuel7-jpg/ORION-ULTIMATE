@@ -8,6 +8,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 from enum import Enum
+import time
 
 
 class VoiceState(str, Enum):
