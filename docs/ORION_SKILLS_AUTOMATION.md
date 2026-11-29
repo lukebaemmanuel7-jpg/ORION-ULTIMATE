@@ -1,6 +1,6 @@
 # ORION — Point 11 : automatisation et compétences
 
-État de cette livraison : **fondation CORE ajoutée, raccordement applicatif et validation complète encore nécessaires**.
+État de cette livraison : **CORE, adaptateurs Android, interface des compétences, routines Android et façade Termux ajoutés; intégration hôte Termux et validation complète encore nécessaires**.
 
 ## 1. Objectif et architecture
 
@@ -110,9 +110,10 @@ Il ne démarre pas le microphone, n'utilise pas le shell et n'exécute aucun scr
 - `orion-core/.../OrionSkillAutomationTest.kt` : tests ciblés de correspondance, ambiguïté, permissions, confirmations et planification.
 - `android-app/.../AndroidOrionSkillRuntime.kt` : adaptateurs Android et point d'entrée de compétences.
 - `android-app/.../OrionAutomationStore.kt`, `OrionAutomationScheduler.kt`, `OrionAutomationWorker.kt` : persistance, WorkManager et exécution périodique Android.
-- `android-app/.../OrionCore.kt` et `MainActivity.kt` : intégration chat/diagnostic et interface des routines.
+- `android-app/.../OrionCore.kt` et `MainActivity.kt` : intégration chat/diagnostic, interface des routines et écran COMPÉTENCES.
 - `termux-runtime/orion_skills.py` : registre et gate Termux.
 - `termux-runtime/orion_automation.py` : dépôt SQLite et exécuteur des routines dues.
+- `termux-runtime/orion_skills_runtime.py` : façade Termux réunissant registre, permissions, confirmation et routines.
 - `termux-runtime/tests/test_orion_skills.py`, `test_orion_automation.py` : tests Python.
 - `docs/ORION_SKILLS_AUTOMATION.md` : architecture, limites et contrats.
 
@@ -131,13 +132,14 @@ Il ne démarre pas le microphone, n'utilise pas le shell et n'exécute aucun scr
 - `OrionAutomationStore.kt` persiste les règles sous `files/data/automation/automation-rules.json`, avec écriture atomique, contrôle de chemin, validation stricte, maximum 32 règles et aucune suppression silencieuse si le fichier est corrompu.
 - `OrionAutomationScheduler.kt` programme les tâches périodiques avec WorkManager, délai initial et contrainte batterie non faible.
 - `OrionAutomationWorker.kt` exécute uniquement les contrôles locaux en lecture seule `device.status` et `model.status`; il ne charge jamais le modèle GGUF, ne fait pas de réseau et ne déclenche aucune modification.
-- L'écran existant RAPPELS expose maintenant les deux routines, leur intervalle, activation/pause, dernière exécution et résultat. Les rappels ponctuels sont conservés.
+- L'écran RAPPELS expose les deux routines, leur intervalle, activation/pause, dernière exécution et résultat. L'écran COMPÉTENCES permet de lancer les recherches mémoire/Web, enregistrer une information, créer/annuler un rappel et ouvrir une application avec confirmation. Les rappels ponctuels sont conservés.
 - Les intervalles sont limités à 15 minutes–365 jours, conformément au planificateur Android.
 
 ### Termux
 - `orion_skills.py` possède un dispatch de phrase, un refus d'ambiguïté, des identifiants de requête idempotents, un verrou local et une vérification de permission fail-closed.
 - `orion_automation.py` ajoute un dépôt SQLite sous `data/automation/`, protégé par permissions de fichier, transactions, limite de règles et contrôle strict des deux capacités de diagnostic en lecture seule.
 - `TermuxAutomationStore.run_due()` exécute les seules règles arrivées à échéance après validation de la compétence, de son risque et de sa capacité. Les exécutions sont réclamées transactionnellement avant appel pour éviter les répétitions après crash.
+- `OrionTermuxSkillsRuntime` réunit les handlers typés injectés, le registre, la permission, le gate de confirmation et le runner d'automatisations.
 - Ce module expose un point d'exécution périodique, mais ne crée pas de démon, cron ou job Termux caché.
 
 ## 11. Limites restantes, explicites
@@ -152,8 +154,8 @@ Il ne démarre pas le microphone, n'utilise pas le shell et n'exécute aucun scr
 - Les actions sensibles, paiements, envois de messages, achats, suppressions globales et actions irréversibles ne sont pas proposées dans le catalogue.
 
 
-## 11. Validation
+## 12. Validation
 
 Tests ajoutés mais **NOT RUN** dans cette session. Aucune compilation Gradle/Kotlin, aucun test Android instrumenté, aucun test sur Infinix X6725 et aucune validation réelle Termux n'ont été effectués. La suite GitHub Actions n'est pas considérée comme une preuve de validation tant qu'un job de compilation/test effectif n'a pas produit ses résultats.
 
-Le point 11 constitue donc une fondation de sécurité et d'orchestration. Il ne doit pas être présenté comme un moteur d'automatisation entièrement raccordé tant que les éléments de la section 10 ne sont pas terminés.
+Le point 11 possède maintenant un raccordement Android réel pour le catalogue pris en charge et un moteur Termux réutilisable. Il n'est pas déclaré intégralement achevé tant que l'hôte Termux installé, les adaptateurs document/TTS, les déclencheurs périodiques Termux et les validations sur appareils ne sont pas raccordés.
