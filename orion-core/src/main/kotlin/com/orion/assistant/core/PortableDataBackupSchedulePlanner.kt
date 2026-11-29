@@ -101,6 +101,9 @@ object PortableDataBackupSchedulePlanner {
             listOfNotNull(state.lastAttemptEpochMillis, state.lastSuccessEpochMillis).any {
                 it <= 0L || it > nowEpochMillis
             } ||
+            (state.consecutiveFailures > 0 && state.lastAttemptEpochMillis == null) ||
+            (state.lastSuccessEpochMillis != null && state.lastAttemptEpochMillis == null) ||
+            (state.lastSnapshotId != null && state.lastSuccessEpochMillis == null) ||
             (state.lastSnapshotId != null && !state.lastSnapshotId.matches(Regex("[a-f0-9]{32}")))) {
             return decision(PortableDataBackupScheduleStatus.INVALID_STATE, "Persisted backup state is inconsistent.")
         }
