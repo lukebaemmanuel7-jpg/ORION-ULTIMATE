@@ -148,10 +148,10 @@ class PortableDataSnapshotManifestSignatureStore(
             lock.acquire().use {
                 verifyDirectories()
                 val manifestPaths = Files.list(manifestsRoot).use { it.toList() }
+                val expectedNames = snapshotIdsInGenerationOrder.map { "$it.manifest" }.toSet()
                 if (manifestPaths.size != snapshotIdsInGenerationOrder.size ||
                     manifestPaths.any { path ->
-                        path.fileName.toString() !in snapshotIdsInGenerationOrder.map { "$it.manifest" }.toSet() ||
-                            !safeFile(path, manifestsRoot)
+                        path.fileName.toString() !in expectedNames || !safeFile(path, manifestsRoot)
                     }) return@use false
                 var previous: PortableDataVersionManifest? = null
                 for (snapshotId in snapshotIdsInGenerationOrder) {
