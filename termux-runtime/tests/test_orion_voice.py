@@ -27,6 +27,14 @@ class VoiceActivationTests(unittest.TestCase):
     def test_unrelated_speech_does_not_wake(self):
         self.assertEqual(VoiceState.STANDBY, evaluate("Bonjour, comment vas-tu ?").state)
 
+    def test_custom_wake_alias_is_normalized_and_bounded(self):
+        self.assertEqual(VoiceEvent.WAKE, evaluate(
+            "Salut ordinateur", additional_wake_phrases=["Salut ordinateur"]
+        ).event)
+        self.assertEqual(VoiceEvent.NONE, evaluate(
+            "ab", additional_wake_phrases=["ab"]
+        ).event)
+
     def test_microphone_requires_explicit_enable(self):
         policy = VoicePrivacyPolicy()
         self.assertFalse(policy.microphone_enabled)
