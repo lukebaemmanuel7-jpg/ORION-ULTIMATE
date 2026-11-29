@@ -66,7 +66,7 @@ Ce tableau ne signifie pas que tous les sous-composants sont terminés. Les limi
 - Le CORE utilise Kotlin/JVM et Java 17; l'application Android utilise SDK 35, minSdk 26, Java 17 et ABI `arm64-v8a`.
 - L'application Android dépend du projet `:orion-core`; le CORE n'est pas configuré comme module Android.
 - Trois workflows sont maintenant définis : validation Kotlin/JVM du CORE, tests Python Termux avec audit structurel, et compilation Kotlin Android/tests unitaires/CMake-JNI sans livraison APK. Leur présence ne signifie pas que les runners les ont exécutés; les résultats CI du commit courant restent la preuve nécessaire. Voir `docs/POINT_14_CI_AND_STATIC_AUDIT.md`.
-- Les workflows observés précédemment ont échoué avant l'exécution des étapes (aucun runner/steps/logs accessibles). Cela ne constitue ni un échec de compilation du code ni un résultat de test.
+- Sur le HEAD `9c0dc0bbe01c0c704dc73a0d56a6952575374682`, les runs `46290435965` (CORE), `46290435992` (Python) et `46290435960` (Android) sont terminés en échec avec `steps=[]`. Ils se sont arrêtés avant toute étape; aucun test ni compilation n'a donc été exécuté. Ce constat indique un blocage d'infrastructure/runner, pas un échec démontré du code.
 - Le README décrit encore des validations historiques et des versions antérieures. Les documents de validation datés et ce registre doivent être consultés avant de reprendre des nombres de tests ou des affirmations de réussite.
 
 Aucune incohérence ne doit être corrigée par suppression massive ou réécriture d'historique. Toute correction ultérieure doit être ciblée, avec comparaison de la branche et conservation des sources originales.
@@ -171,8 +171,10 @@ Effectuer une revue des entrées non fiables (ZIP, JSON, HTML, documents, URL, r
 | Élément | Source présente | Exécution confirmée dans cette revue | Verdict |
 |---|---:|---:|---|
 | Revue de configuration Gradle/Android/CORE | oui | lecture statique | PASS statique seulement |
-| Workflow CORE JVM | oui | non | NOT RUN / CI indisponible avant steps |
-| Workflow Python Termux | oui | non | NOT RUN / CI indisponible avant steps |
+| Workflow CORE JVM | oui | non | BLOCKED / run arrêté avant la première étape |
+| Workflow Python Termux | oui | non | BLOCKED / run arrêté avant la première étape |
+| Workflow Android Kotlin + CMake/JNI | oui | non | BLOCKED / run arrêté avant la première étape |
+| Audit structurel en lecture seule | oui | non | ADDED / NOT RUN |
 | Tests fédération Kotlin/Python | oui | non | ADDED / NOT RUN |
 | Tests runtime Termux | oui | non | ADDED / NOT RUN |
 | Tests Android instrumentés | oui | non | ADDED / NOT RUN |
