@@ -312,8 +312,9 @@ class LocalModelLibrary(private val context: Context) {
                 }
                 require(headerValid) { "En-tête GGUF invalide : $name." }
                 stagedSidecars[name]?.let { stagedManifest ->
-                    val targetManifest = ModelManifestCodec.sidecarFor(model)
-                    require(stagedManifest.renameTo(targetManifest)) { "Impossible de préparer le manifeste $name." }
+                    require(stagedManifest.canonicalFile == ModelManifestCodec.sidecarFor(model).canonicalFile) {
+                        "Chemin de manifeste incohérent pour $name."
+                    }
                     require(ModelManifestCodec.decode(model)?.sha256 == expected) {
                         "Manifeste invalide ou non lié au modèle $name."
                     }
