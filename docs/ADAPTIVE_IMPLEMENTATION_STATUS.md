@@ -231,3 +231,10 @@ Limites restantes : verrou consultatif, valable seulement pour les processus qui
 - Si la création/fermeture du marqueur COMMITTED signale une erreur après que le fichier vide a effectivement été créé, le commit vérifie le marqueur. Comme toutes les publications précèdent cette étape, un marqueur valide signifie que les données sont déjà entièrement publiées : le commit est conservé et n'est pas annulé.
 - Cela évite qu'une erreur de fermeture du canal déclenche un rollback alors qu'un marqueur de commit visible pourrait conduire la reprise au prochain démarrage à conserver les nouvelles données.
 - Correctif source ajouté; **NOT TESTED** par exécution.
+
+
+### Quotas appliquées directement par le stockage de fichiers
+- Le staging JVM impose maintenant lui-même le plafond agrégé de 4 Gio et 4 096 fichiers, en plus du quota par fichier/zone, pendant la copie en flux.
+- Cette défense en profondeur évite qu'un futur appelant du contrat de stockage contourne les limites globales simplement en n'utilisant pas le coordinateur d'import.
+- Le compteur agrégé n'est incrémenté qu'après l'écriture complète d'un fichier; un échec ne consomme pas le budget logique de la session.
+- Code ajouté; tests/compilation **NOT RUN**.
