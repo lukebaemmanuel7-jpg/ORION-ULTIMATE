@@ -68,6 +68,12 @@ class OrionMultiDeviceEngineTest {
         assertFalse(engine.revoke(peer.deviceId, false))
         assertTrue(engine.revoke(peer.deviceId, true))
         assertEquals(OrionPeerLifecycle.REVOKED, engine.snapshots(282).single().lifecycle)
+        assertEquals(OrionPeerLifecycle.REVOKED,
+            engine.observe(OrionPeerObservation(peer, 283))?.lifecycle)
+        assertFalse(engine.confirmPaired(peer, true, 284))
+        assertTrue(trust.pin(peer))
+        assertTrue(engine.confirmPaired(peer, true, 284))
+        assertEquals(OrionPeerLifecycle.PAIRED, engine.peer(peer.deviceId, 285)?.lifecycle)
     }
 
     @Test fun syncPlanRequiresPairedPeerAndDomainConsent() {
