@@ -115,7 +115,7 @@ Aucune compilation Gradle, aucun test JUnit, aucune instrumentation Android, auc
 - Le chemin Android applique désormais une politique centralisée : clarification des demandes incomplètes; aucune action externe/destructive n'est exécutée sans exécuteur autorisé. Comme aucun exécuteur n'est branché à ce chemin, ORION dit explicitement qu'aucune action n'a été réalisée.
 - Les demandes de précision sont conservées temporairement dans une session bornée; la réponse à la clarification est recombinée avec la demande initiale. « Annule » efface la clarification en attente.
 - Le constructeur de prompt distingue la demande utilisateur (tâche à traiter dans les limites des règles) des extraits récupérés non fiables (conversation, mémoire, documents). Les délimiteurs ne sont pas une garantie absolue contre les injections.
-- Tests ajoutés pour cette extension : 11 tests Kotlin/JVM + 12 tests Python. Tous ADDED / NOT RUN.
+- Tests ajoutés pour cette extension : 15 tests Kotlin/JVM + 17 tests Python (comptage source; tous NOT RUN). Tous ADDED / NOT RUN.
 
 
 ## Correctifs de clôture du point 7 — 29/11/2026
@@ -124,3 +124,14 @@ Aucune compilation Gradle, aucun test JUnit, aucune instrumentation Android, auc
 - **Suppression mémoire fail-closed** : les demandes « oublie… » / « supprime de ma mémoire… » sont classées destructives. Le chemin conversationnel Android et le moteur natif ne suppriment plus directement un souvenir à partir d'une simple phrase; l'utilisateur doit passer par l'écran Mémoire et sa confirmation explicite. Les demandes de suppression globale conservent également le parcours de confirmation existant.
 - **Tests source supplémentaires** : expiration de clarification et classification destructive des suppressions ciblées. Ces tests sont **ADDED / NOT RUN**.
 - **Limite assumée** : le point 7 ne branche pas encore l'orchestrateur Termux au serveur historique brain.py; cette intégration appartient au point 13. Aucun exécuteur d'action externe n'est ajouté.
+
+
+## Compléments de clôture — 29/11/2026
+
+- Le rappel de mémoire personnelle n'est plus déclenché par toute occurrence de « ma mémoire » ou « mes souvenirs » : seules des formulations explicites de rappel personnel sont routées vers ce domaine.
+- « Oublie de me prévenir… » n'est plus confondu avec « Oublie mon ancien souvenir… ». Le moteur Android et le routeur partagé appliquent la même distinction.
+- Les suivis anglais courts (« Why? ») sont classés avant les requêtes générales de raisonnement et réutilisent le contexte de la question et de la réponse précédentes.
+- La détection FR/EN compare des mots entiers au lieu de sous-chaînes, réduisant les faux positifs comme « the » détecté dans « other ».
+- Termux applique maintenant aussi une expiration des clarifications (10 minutes par défaut, limites de 30 secondes à 1 heure) et conserve le contexte de la réponse précédente pour les suivis.
+- Une traduction sans langue cible demande la langue; une traduction sans texte demande le texte. Les deux cas sont distincts.
+- Les tests source ont été étendus. Leur présence ne signifie pas qu'ils ont été exécutés : **Kotlin/JUnit NOT RUN, Python NOT RUN, Gradle BUILD NOT RUN, appareil NOT TESTED**.
