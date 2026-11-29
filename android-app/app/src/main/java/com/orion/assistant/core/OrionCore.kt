@@ -63,9 +63,14 @@ class OrionCore private constructor(context: Context) {
     fun loadActiveModel(contextSize: Int = 640): Boolean = modelOperationLock.withLock {
         if (!LlamaCppBridge.available) return@withLock false
         val model = models.activeFile() ?: return@withLock false
-        // Ne pas réévaluer la RAM après le chargement : le modèle occupe déjà cette mémoire.
-        if (llama.isLoadedFrom(model, models.activeSha256())) return@withLock true
         val profile = capabilityProvider.collect()
+        // Ne pas réévaluer la RAM après le chargement : le modèle occupe déjà cette mémoire.
+        // En revanche, une pression mémoire explicite ou une température critique impose l'arrêt.
+        if (profile.lowMemory || profile.thermalSeverity >= 4) {
+            if (llama.isLoaded()) llama.unload()
+            return@withLock false
+        }
+        if (llama.isLoadedFrom(model, models.activeSha256())) return@withLock true
         val requestedContext = contextSize.coerceIn(512, 768)
         val safeContext = when (AdaptiveResourcePolicy.recommendMode(profile)) {
             OrionPerformanceMode.ECO -> 512
