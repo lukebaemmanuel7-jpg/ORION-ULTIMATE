@@ -60,6 +60,24 @@ class AdaptiveModelBrokerTest {
         assertEquals("portable", AdaptiveModelBroker.choose(profile("Android"), listOf(portable)).selected?.id)
     }
 
+    @Test fun rejectsModelForIncompatibleCpuArchitecture() {
+        val x86Only = ModelRuntimeCandidate(
+            "x86-only", 200L * 1024L * 1024L, 512,
+            supportedArchitectures = setOf("x86_64")
+        )
+        assertNull(AdaptiveModelBroker.choose(profile(), listOf(x86Only)).selected)
+    }
+
+    @Test fun recognizesEquivalentArm64ArchitectureNames() {
+        val armModel = ModelRuntimeCandidate(
+            "arm-model", 200L * 1024L * 1024L, 512,
+            supportedArchitectures = setOf("aarch64")
+        )
+        assertEquals("arm-model", AdaptiveModelBroker.choose(
+            profile().copy(cpuArchitecture = "arm64-v8a"), listOf(armModel)
+        ).selected?.id)
+    }
+
     @Test fun emptyCatalogReturnsExplicitDecision() {
         val result = AdaptiveModelBroker.choose(profile(), emptyList())
         assertNull(result.selected)
