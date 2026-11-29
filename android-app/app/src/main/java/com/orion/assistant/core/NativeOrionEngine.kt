@@ -49,10 +49,7 @@ class NativeOrionEngine(context: Context) {
             return "Pour protéger tes données, confirme cette suppression dans le bouton Mémoire de l'application."
         }
         if (text.startsWith("oublie") || text.startsWith("supprime de ma memoire") || text.startsWith("efface de ma memoire")) {
-            val query = raw.substringAfter(" ", "").trim()
-            if (query.isBlank()) return "Précise quel souvenir tu souhaites oublier."
-            val deleted = memory.forget(query)
-            return if (deleted > 0) "$deleted souvenir(s) correspondant(s) supprimé(s)." else "Aucun souvenir correspondant n'a été trouvé."
+            return "La suppression directe depuis le moteur conversationnel est désactivée. Ouvre l'écran Mémoire pour examiner l'élément et confirmer sa suppression. Aucune donnée n'a été supprimée."
         }
 
         if (text.contains("qu est ce que tu sais de moi") || text.contains("que sais tu de moi") || text.contains("retrouve dans ma memoire")) {
