@@ -31,7 +31,7 @@ class PortableDataPathPolicyTest {
     @Test fun rejectsUnknownRootsHiddenAndUriLikePaths() {
         listOf(
             "unknown/file", ".memory/file", "memory/.staging", "memory/a:b",
-            "memory/file\u0000name", "memory/file\nname"
+            "memory/file\u0000name", "memory/file\nname", "documents/CON.txt", "documents/aux", "memory/trailing.", "memory/trailing "
         ).forEach { assertNull(PortableDataPathPolicy.parse(it), it) }
     }
 
