@@ -50,9 +50,8 @@ object PortableDataBundleCrypto {
         val buffer = ByteArray(BUFFER_BYTES)
         var total = 0L
         while (true) {
-            val read = input.read(buffer)
+            val read = readProgress(input, buffer)
             if (read < 0) break
-            if (read == 0) continue
             if (total > maxPlaintextBytes - read.toLong()) {
                 throw IllegalArgumentException("Plaintext exceeds the configured quota.")
             }
@@ -95,9 +94,8 @@ object PortableDataBundleCrypto {
         var encryptedBytes = 0L
         var plaintextBytes = 0L
         while (true) {
-            val read = input.read(buffer)
+            val read = readProgress(input, buffer)
             if (read < 0) break
-            if (read == 0) continue
             if (encryptedBytes > maxPlaintextBytes + TAG_BYTES - read.toLong()) {
                 throw IllegalArgumentException("Encrypted payload exceeds the configured quota.")
             }
@@ -136,13 +134,32 @@ object PortableDataBundleCrypto {
         }
     }
 
+    /**
+     * InputStream implementations should make progress for a non-empty buffer,
+     * but defensive adapters may return zero. Force a one-byte read in that case
+     * so a malformed stream cannot pin an import/export worker in a busy loop.
+     */
+    private fun readProgress(input: InputStream, buffer: ByteArray): Int {
+        val read = input.read(buffer)
+        if (read != 0) return read
+        val single = input.read()
+        if (single < 0) return -1
+        buffer[0] = single.toByte()
+        return 1
+    }
+
     private fun readFully(input: InputStream, target: ByteArray) {
         var offset = 0
         while (offset < target.size) {
             val read = input.read(target, offset, target.size - offset)
             if (read < 0) throw EOFException("Truncated ORION encrypted payload header.")
-            if (read == 0) continue
-            offset += read
+            if (read == 0) {
+                val single = input.read()
+                if (single < 0) throw EOFException("Truncated ORION encrypted payload header.")
+                target[offset++] = single.toByte()
+            } else {
+                offset += read
+            }
         }
     }
 }
