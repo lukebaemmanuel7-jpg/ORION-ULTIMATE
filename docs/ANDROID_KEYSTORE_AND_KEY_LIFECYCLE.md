@@ -85,3 +85,7 @@ Ces tests sont instrumentés et exigent un appareil/émulateur Android réel. Il
 - Les tests instrumentés, compilation Android et vérification Gradle sont NOT RUN tant que CI ne démarre pas correctement.
 
 **Verdict :** fournisseur de clés Android et ancre locale authentifiée développés; aucune certification sécurité ou matérielle n'est revendiquée.
+
+## Tentative de validation CI
+
+Workflow JVM #157 (run 46261405729) sur le commit du point 5 : échec immédiat du job; `steps: null`, aucun log exploitable (BlobNotFound). La relance du job (141341789138) a échoué de la même manière, toujours sans étapes. Ce workflow compile le CORE JVM et ne constitue de toute façon pas une validation Android Keystore. **Compilation Android et tests instrumentés : NOT RUN.** La raison exacte de l'échec avant étapes n'est pas exposée; aucune cause de facturation/quota n'est supposée.
