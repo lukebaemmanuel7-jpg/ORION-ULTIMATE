@@ -30,6 +30,22 @@ class PortableDataSnapshotRestorePublisherTest {
         return PortableDataExpectedFile(bytes.size.toLong(), hash)
     }
 
+    @Test fun filesystemStoreRecoveryDoesNotDeleteAnActiveRestoreBatch() = withRoot { root ->
+        val manifest = createSnapshot(root)
+        Files.delete(root.resolve("data/memory/profile.json"))
+        val plan = PortableDataSnapshotRestorePlanner.plan(manifest, true, emptyMap())
+        val batch = PortableDataSnapshotRestoreStaging(root).stage(plan)
+        try {
+            // The import store performs startup recovery when constructed. An active
+            // restore batch must not be classified as an abandoned import session.
+            PortableDataFileSystemStore(root)
+            assertTrue(Files.exists(batch.stagedFiles.single().stagedPath))
+            val result = PortableDataSnapshotRestorePublisher(root).publish(plan, batch)
+            assertEquals(PortableDataSnapshotRestorePublishStatus.PUBLISHED, result.status)
+            assertEquals("snapshot value", Files.readString(root.resolve("data/memory/profile.json")))
+        } finally { batch.close() }
+    }
+
     @Test fun publishesCreateThroughJournaledFilesystemStore() = withRoot { root ->
         val manifest = createSnapshot(root)
         Files.delete(root.resolve("data/memory/profile.json"))
