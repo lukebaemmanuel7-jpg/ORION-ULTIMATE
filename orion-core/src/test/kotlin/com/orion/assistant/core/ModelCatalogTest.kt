@@ -98,6 +98,15 @@ class ModelCatalogTest {
         assertNull(result.entry)
     }
 
+    @Test fun architectureAliasesAreResolvedByAdaptiveBroker() {
+        val catalog = ModelCatalog(listOf(entry(architectures = setOf("aarch64"))))
+        val result = catalog.select(
+            profile(arch = "arm64-v8a"),
+            ModelCatalogRequest(ModelTask.GENERAL_CHAT, 1024, "llama.cpp")
+        )
+        assertEquals("qwen-small", result.entry?.id)
+    }
+
     @Test fun rejectsContextAboveModelLimit() {
         val catalog = ModelCatalog(listOf(entry(maxContext = 1024)))
         val result = catalog.select(profile(), ModelCatalogRequest(ModelTask.GENERAL_CHAT, 2048, "llama.cpp"))
