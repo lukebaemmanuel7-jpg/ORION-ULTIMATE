@@ -145,3 +145,14 @@ Dernière mise à jour : 2026-11-29.
 - Ajout de 5 tests JUnit : aller-retour, mauvais contexte AAD, ciphertext modifié, dépassement de quota et en-tête/tag tronqué.
 - **NOT RUN** : tests JUnit/Gradle. **NOT TESTED** : fournisseur cryptographique Android, clé Keystore non exportable, intégration au coordinateur d'import, stockage desktop et appareil Infinix.
 - Le composant ne crée, ne stocke ni ne partage les clés; la génération, sauvegarde sécurisée, appairage, rotation et révocation restent à implémenter.
+
+
+## ORION DATA — adaptateur de stockage transactionnel JVM (29/11/2026)
+
+- Ajout de `PortableDataFileSystemStore`, adaptateur concret du contrat de staging : écrit les flux dans un répertoire temporaire privé au stockage ORION, applique les quotas pendant la copie, force les écritures de fichiers, puis relit les octets staged à travers le vérificateur existant avant publication.
+- Les chemins sont reparsés par `PortableDataPathPolicy`, limités à `data/<zone>/...` et résolus sous la racine canonique. Les composants existants sont contrôlés contre les liens symboliques; les fichiers non réguliers et destinations conflictuelles sont refusés.
+- Le commit prévalide l'ensemble des destinations, gère REJECT/KEEP/REPLACE et conserve temporairement les anciennes versions pour permettre un rollback en cas d'échec de déplacement.
+- Ajout de 5 tests JVM ciblés : publication vérifiée, conflit par défaut sans écrasement, remplacement explicite, KEEP_EXISTING et rejet d'un dossier destination symbolique.
+- **Portée exacte** : adaptateur Java NIO pour stockage local JVM uniquement. Il ne constitue pas l'adaptateur Android SAF. Le commit multi-fichiers n'est pas une transaction résistante à une coupure électrique ou à un arrêt brutal du processus; une journalisation/reprise au redémarrage reste nécessaire. Le stockage doit être privé à ORION et ne doit pas être exposé à des processus non fiables.
+- **NOT RUN** : tests JUnit/Gradle et compilation complète. **NOT TESTED** : ZIP réel, Android/SAF/Keystore, Windows/Linux réels et Infinix.
+
