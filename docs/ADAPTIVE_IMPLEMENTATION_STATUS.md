@@ -1,0 +1,54 @@
+# ORION — état d'implémentation de l'architecture adaptative
+
+Dernière mise à jour de cette branche : 2026-11-29.
+
+## Implémenté dans les sources
+
+### Android
+- Profil local en lecture seule : modèle de l'appareil, version Android/API, ABI, processeurs logiques, RAM totale/disponible, indicateur de pression mémoire, espace libre du volume applicatif, batterie, charge, mode économie d'énergie, état thermique et type de réseau.
+- Détection informative du renderer GPU via un contexte EGL temporaire. Si la détection échoue, la valeur reste inconnue.
+- Le statut NPU est explicitement « non exposé par une API Android universelle » ; aucune présence NPU n'est inventée.
+- Le HUD actualise le profil à intervalle régulier et affiche le mode conseillé.
+- La politique centrale de chargement GGUF estime une enveloppe mémoire (taille du fichier + marge runtime/contexte), garde une réserve pour le système et refuse le chargement si le budget mesuré est insuffisant ou si l'état thermique est critique.
+- Le contexte est réduit à 512 tokens en mode ECO.
+- Un modèle déjà chargé et inchangé n'est pas bloqué par la baisse normale de RAM disponible après son chargement.
+- Le runtime llama.cpp actuel reste CPU-only. La détection d'un GPU ne signifie pas que l'inférence l'utilise.
+
+### Windows / Linux / Termux
+- Nouveau package Python standard-library dans `desktop-runtime/orion_platform/`.
+- Profil en lecture seule : OS, version, architecture, processeur, cœurs logiques, RAM, stockage libre, GPU détectable via sysfs Linux, batterie/température lorsque l'OS expose ces informations.
+- Le profil n'effectue aucun test Internet et ne transmet aucune donnée.
+- Politique portable de sélection du mode et d'estimation mémoire.
+- Planification locale/distante : un nœud distant doit être joignable et déjà appairé. Le plan distant est marqué `remote_pending_approval` et exige une approbation avant tout transfert. Aucun transfert réseau n'est encore implémenté.
+
+## Tests ajoutés, exécution non confirmée
+
+- JUnit : six tests de politique Android (mode ECO, économie d'énergie, ressources élevées, modèle trop volumineux, petit modèle, température critique).
+- Python unittest : sept tests (modes, garde mémoire, refus des nœuds non appairés et approbation d'un nœud distant).
+- **Statut d'exécution : NOT RUN dans cette session.** Aucun résultat de compilation Android, d'exécution JUnit ou de test Python n'est revendiqué.
+
+## Non implémenté / portes restantes
+
+- Compilation Gradle/NDK et essais sur Infinix X6725.
+- Validation du profil sur plusieurs versions Android et plusieurs fabricants.
+- Installateur, interface et service Windows natifs.
+- Service Linux natif et intégration réelle du package Python au serveur ORION existant.
+- Accélération GPU/NPU pour l'inférence ; les backends doivent être validés séparément par appareil.
+- Appairage de nœuds, authentification mutuelle, transport chiffré, révocation et synchronisation réelle.
+- Catalogue de modèles mesuré (RAM réelle, contexte, latence, licence, provenance) et calibration des estimations.
+
+## Limites connues
+
+- La mémoire disponible est un instantané qui peut changer immédiatement.
+- L'estimation mémoire est un garde-fou initial, pas une garantie de chargement réussi. Les mesures réelles sur chaque runtime et modèle restent nécessaires.
+- La présence d'un GPU ne prouve pas la compatibilité avec un backend d'inférence.
+- Les données matérielles non exposées par une API stable restent « inconnues ».
+- Les profils et politiques sont une fondation multiplateforme ; cela ne signifie pas que les installateurs et interfaces Windows/Linux sont déjà livrés.
+
+## Statut honnête
+
+- Sources Android adaptatives : **IMPLEMENTED — NOT BUILT**
+- Package de profil Windows/Linux/Termux : **IMPLEMENTED — NOT EXECUTED**
+- Tests automatisés : **ADDED — NOT RUN**
+- APK sur Infinix : **NOT TESTED**
+- Fédération réelle des appareils : **NOT IMPLEMENTED**
