@@ -62,7 +62,10 @@ L'historique affiché automatiquement ne re-hashe pas les objets toutes les dix 
 
 ## Tests et validation
 
-Les tests JUnit du planificateur couvrent les fréquences, la désactivation, la réussite, les timestamps de fin postérieurs au début, les contraintes, le backoff et les entrées invalides. Ils ne sont pas PASS tant qu'ils n'ont pas été exécutés.
+20 tests JUnit du planificateur couvrent les fréquences, la désactivation, les timestamps de réussite postérieurs au début, les reconfigurations, le rattrapage après plusieurs périodes manquées, le jour ISO, les fuseaux, le passage à l'heure d'été, les contraintes inconnues, le backoff plafonné à 24 h, la rétention et les états invalides. Ils ne sont pas PASS tant qu'ils n'ont pas été exécutés.
+- Une modification matérielle du planning redémarre sa fenêtre de cadence à l'instant de sauvegarde. Une réussite issue d'un ancien planning ne peut plus déclencher immédiatement le nouveau.
+- Si le planning est inchangé, son ancre d'origine est conservée. Le CORE applique max(createdAt, lastSuccess) pour les cadences intervalle/quotidienne/hebdomadaire.
+- Les heures locales inexistantes lors d'un saut DST suivent la résolution java.time vers le premier instant local valide; les heures ambiguës suivent l'offset antérieur choisi par ZonedDateTime. Le test ajouté couvre le saut de printemps.
 
 État de validation de cette branche :
 - Code CORE et Android écrit : PASS (présence des fichiers et commits GitHub vérifiés).
@@ -71,11 +74,16 @@ Les tests JUnit du planificateur couvrent les fréquences, la désactivation, la
 - Exécution réelle et notifications sur Infinix X6725 : NOT TESTED.
 - CI GitHub : BLOCKED avant les étapes de job, sans logs exploitables; cause exacte non confirmée.
 
-## Prochaine étape pour finaliser le point 3
+## État de finalisation et dépendances restantes
 
-- Tests WorkManager : configuration, remplacement, désactivation, redémarrage, reprise, chaîne unique et worker manuel.
-- Tests de panne/crash autour de la publication du manifeste et de la persistance d'état.
-- Pipeline incrémental explicite avec audit préalable et authentification de la baseline.
-- Connexion au fournisseur de clés protégé et à l'ancre antirollback du point 5.
-- Rétention planifiée mais strictement non destructive tant que le point 2 et le point 5 n'ont pas validé toutes les conditions de confiance.
-- Tests sur appareil réel et mesure de l'impact batterie/RAM/température.
+Le scheduler local et le worker de capture forment une première chaîne opérationnelle, mais le point 3 ne peut pas être déclaré certifié/finalisé tant que les validations Android et les dépendances de confiance/portabilité ne sont pas terminées.
+
+- Tests WorkManager/instrumentation : configuration, remplacement, désactivation, redémarrage, reprise, chaîne unique et worker manuel — **NOT WRITTEN / NOT RUN**.
+- Tests de panne/crash automatisés autour de la publication du manifeste et de la persistance d'état — **PARTIAL** : la réconciliation existe dans le worker, mais les scénarios Android réels ne sont pas validés.
+- Le moteur de snapshot réutilise les objets immuables identiques par SHA-256, mais effectue encore un scan/hachage complet; le PortableDataIncrementalBackupPlanner pur n'est pas raccordé au worker comme plan d'exécution explicite.
+- Le stockage cible reste filesDir/data/, non partagé directement avec Termux. Le pipeline SAF/portable du point 4 doit fournir le vrai emplacement commun.
+- La signature des snapshots, la clé privée protégée et l'ancre monotone antirollback dépendent du point 5. Aucune suppression automatique n'est activée; la rétention reste un aperçu non destructif jusqu'à validation du point 2 + point 5.
+- Tests sur appareil réel et mesure de l'impact batterie/RAM/température — **NOT TESTED**.
+- WorkManager reste volontairement inexact : Android/Doze et les politiques constructeur peuvent retarder une tâche. Aucun mécanisme ne peut promettre une heure exacte sur un téléphone en veille.
+
+**Décision honnête :** la logique CORE du planning a été renforcée et dispose de 20 tests source; la chaîne Android est implémentée mais non certifiée. Le point 3 reste dépendant des points 4/5 et de l'exécution des tests avant d'être marqué « terminé ».
