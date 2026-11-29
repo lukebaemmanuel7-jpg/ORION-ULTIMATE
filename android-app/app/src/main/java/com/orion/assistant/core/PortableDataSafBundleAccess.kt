@@ -52,6 +52,74 @@ class PortableDataSafBundleAccess(private val context: Context) {
         return exportToDocument(dataRoot, destination, signing.privateKey, signing.publicKey)
     }
 
+    /**
+     * Export a signed and passphrase-encrypted archive for migration to another device.
+     * The passphrase is supplied by the UI and is never stored by this bridge.
+     */
+    fun exportEncryptedToDocument(
+        dataRoot: Path,
+        destination: Uri,
+        keyManager: AndroidPortableDataKeyManager,
+        passphrase: CharArray
+    ): SafExportResult {
+        val signing = keyManager.getOrCreateSigningKey()
+        val cache = createPrivateTemp("orion-encrypted-export")
+        try {
+            val result = PortableDataEncryptedZipBundleArchive.export(
+                dataRoot, cache.toPath(), signing.privateKey, signing.publicKey, passphrase
+            )
+            val output = context.contentResolver.openOutputStream(destination, "w")
+                ?: throw IllegalStateException("Impossible d'ouvrir le document SAF en écriture.")
+            output.use { target ->
+                FileInputStream(cache).use { source -> source.copyBoundedTo(target, MAX_ARCHIVE_BYTES) }
+                target.flush()
+            }
+            return SafExportResult(result.bundleId, result.files, result.encryptedBytes)
+        } finally {
+            cache.delete()
+        }
+    }
+
+    /** Import a passphrase-encrypted archive, trusting only a locally pinned signing key version. */
+    fun importEncryptedFromDocument(
+        source: Uri,
+        keyManager: AndroidPortableDataKeyManager,
+        trustedSigningKeyVersion: Int,
+        passphrase: CharArray,
+        options: PortableDataZipBundleArchive.ImportOptions = PortableDataZipBundleArchive.ImportOptions()
+    ): PortableDataImportResult {
+        val trusted = keyManager.getSigningPublicKey(trustedSigningKeyVersion)
+            ?: return PortableDataImportResult.Rejected(
+                PortableDataImportResult.Reason.SIGNATURE_REQUIRED_OR_UNTRUSTED
+            )
+        val cache = createPrivateTemp("orion-encrypted-import")
+        return try {
+            val input = context.contentResolver.openInputStream(source)
+                ?: return PortableDataImportResult.Rejected(
+                    PortableDataImportResult.Reason.ARCHIVE_POLICY_REJECTED
+                )
+            input.use { stream ->
+                FileOutputStream(cache, false).use { output ->
+                    stream.copyBoundedTo(output, MAX_ARCHIVE_BYTES)
+                    output.fd.sync()
+                }
+            }
+            PortableDataEncryptedZipBundleArchive.import(
+                cache.toPath(),
+                PortableDataFileSystemStore(context.filesDir.toPath()),
+                trusted,
+                passphrase,
+                options
+            )
+        } catch (_: SecurityException) {
+            PortableDataImportResult.Rejected(
+                PortableDataImportResult.Reason.ARCHIVE_POLICY_REJECTED
+            )
+        } finally {
+            cache.delete()
+        }
+    }
+
     /** Import using a locally pinned signing key version; never trust a key from the archive. */
     fun importFromDocument(
         source: Uri,
