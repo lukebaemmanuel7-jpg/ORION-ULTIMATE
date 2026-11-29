@@ -115,7 +115,7 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
                 maxSnapshots, maxRetainedSnapshotBytes, keepLatest
             )
         }.getOrNull()
-        val token = fingerprint(scanned.manifestFingerprints, scanned.candidates)
+        val token = fingerprint(scanned.manifestFingerprints, scanned.candidates, nowEpochMillis, minimumAgeMillis, maxEligibleBytes)
         val eligible = objectPlan.eligibleObjectIds.toList()
         return PortableDataSnapshotGcPreview(
             if (eligible.isEmpty()) PortableDataSnapshotGcStatus.NOTHING_TO_CLEAN
@@ -161,7 +161,7 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
                 if (current.status != PortableDataSnapshotGcStatus.READY) {
                     return@use result(current.status, current.detail)
                 }
-                val currentToken = fingerprint(current.manifestFingerprints, current.candidates)
+                val currentToken = fingerprint(current.manifestFingerprints, current.candidates, nowEpochMillis, minimumAgeMillis, maxEligibleBytes)
                 if (!constantTimeEquals(preview.confirmationToken, currentToken)) {
                     return@use result(PortableDataSnapshotGcStatus.STALE_PREVIEW,
                         "Snapshot history or object metadata changed after preview. Generate a new preview.")
@@ -261,8 +261,21 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
                 !transaction.fileName.toString().matches(Regex("[a-f0-9]{32}"))) {
                 return PortableDataSnapshotGcStatus.RECOVERY_BLOCKED
             }
-            val parsed = readJournal(transaction) ?: return PortableDataSnapshotGcStatus.RECOVERY_BLOCKED
+            val journalPath = transaction.resolve("journal.orion")
             val marker = transaction.resolve("COMMITTED")
+            if (!Files.exists(journalPath, LinkOption.NOFOLLOW_LINKS)) {
+                // Journal creation precedes every object move. A journal-less
+                // transaction is removable only when its payload directory is empty.
+                if (Files.exists(marker, LinkOption.NOFOLLOW_LINKS)) return PortableDataSnapshotGcStatus.RECOVERY_BLOCKED
+                val payload = transaction.resolve("objects")
+                if (!safeDirectory(payload, transaction)) return PortableDataSnapshotGcStatus.RECOVERY_BLOCKED
+                val empty = runCatching { Files.list(payload).use { !it.findAny().isPresent } }.getOrDefault(false)
+                if (!empty) return PortableDataSnapshotGcStatus.RECOVERY_BLOCKED
+                Files.delete(payload)
+                Files.delete(transaction)
+                continue
+            }
+            val parsed = readJournal(transaction) ?: return PortableDataSnapshotGcStatus.RECOVERY_BLOCKED
             if (Files.exists(marker, LinkOption.NOFOLLOW_LINKS)) {
                 if (!safeFile(marker, transaction) ||
                     !Files.readAllBytes(marker).contentEquals("ORION-GC-COMMITTED\n".toByteArray(StandardCharsets.UTF_8)))
@@ -491,8 +504,16 @@ class PortableDataSnapshotGcService(rootDirectory: Path) {
         !Files.isSymbolicLink(path) && Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) &&
             runCatching { path.toRealPath().startsWith(parent.toRealPath()) }.getOrDefault(false)
 
-    private fun fingerprint(manifests: List<String>, candidates: List<PortableDataSnapshotObjectCandidate>): String {
+    private fun fingerprint(
+        manifests: List<String>,
+        candidates: List<PortableDataSnapshotObjectCandidate>,
+        nowEpochMillis: Long,
+        minimumAgeMillis: Long,
+        maxEligibleBytes: Long
+    ): String {
         val canonical = buildString {
+            append("P:").append(nowEpochMillis).append(':').append(minimumAgeMillis)
+                .append(':').append(maxEligibleBytes).append('\n')
             manifests.sorted().forEach { append("M:").append(it).append('\n') }
             candidates.sortedBy { it.sha256 }.forEach {
                 append("O:").append(it.sha256).append(':').append(it.sizeBytes).append(':')
