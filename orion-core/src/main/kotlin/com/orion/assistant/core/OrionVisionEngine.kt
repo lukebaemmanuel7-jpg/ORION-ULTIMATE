@@ -9,14 +9,15 @@ data class OrionVisionInput(
 
 data class OrionVisionTextBlock(
     val text: String,
-    val confidence: Float,
+    /** Null means the platform OCR adapter does not expose a calibrated confidence. */
+    val confidence: Float?,
     val left: Float,
     val top: Float,
     val right: Float,
     val bottom: Float
 ) {
     fun isValid(): Boolean = text.isNotBlank() && text.length <= OrionVisionEngine.MAX_BLOCK_CHARS &&
-        confidence.isFinite() && confidence in 0f..1f &&
+        (confidence == null || (confidence.isFinite() && confidence in 0f..1f)) &&
         listOf(left, top, right, bottom).all { it.isFinite() && it in 0f..1f } &&
         left <= right && top <= bottom
 }
