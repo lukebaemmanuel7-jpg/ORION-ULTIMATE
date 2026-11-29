@@ -1,10 +1,10 @@
 package com.orion.assistant.core
 
-import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
 import java.util.Base64
+import java.util.Locale
 
 data class PortableDataBundleEntry(
     val path: String,
@@ -16,9 +16,7 @@ data class PortableDataBundleManifest(
     val bundleId: String,
     val createdAtEpochMillis: Long,
     val entries: List<PortableDataBundleEntry>
-) {
-    val totalBytes: Long get() = entries.sumOf { it.sizeBytes }
-}
+)
 
 /**
  * Small deterministic, dependency-free manifest codec for a future data/ bundle.
@@ -109,7 +107,7 @@ object PortableDataBundleManifestCodec {
                 "Entry exceeds its area quota: ${entry.path}"
             }
             require(entry.sha256.matches(Regex(HASH_PATTERN))) { "Invalid SHA-256 for ${entry.path}." }
-            val portableKey = parsed.normalizedPath.lowercase()
+            val portableKey = parsed.normalizedPath.lowercase(Locale.ROOT)
             require(seen.add(portableKey)) { "Duplicate or case-colliding path: ${entry.path}" }
             require(total <= PortableDataPathPolicy.MAX_BUNDLE_BYTES - entry.sizeBytes) {
                 "Bundle exceeds its total uncompressed quota."
