@@ -149,3 +149,5 @@ The repository source is progressing, but the Termux runtime has not yet passed 
 - Widget installer idempotence, generated-script syntax and protection of a foreign ORION.sh were exercised in a temporary HOME: PASS.
 
 - Qwen supervisor now refuses any unmanaged service already answering on port 8080, even after verifying the configured GGUF checksum. A focused regression test is added; NOT RUN.
+
+- Connected the Termux translator to the local Qwen model. Text is chunked at whitespace boundaries; model output is labelled as model-generated with a terminology review warning. If the model is unavailable, ORION falls back to the clearly labelled partial offline dictionary. Unit tests added; NOT RUN.
