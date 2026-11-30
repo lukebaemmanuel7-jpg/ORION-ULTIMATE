@@ -118,7 +118,12 @@ class OrionTermuxRuntime:
             knowledge_auto_save_enabled=knowledge_auto_save_enabled,
         )
         self.dialogue = OfflineConversationOrchestrator()
-        self.documents = DocumentProcessor(pdf_extractor=pdf_extractor, ocr_extractor=ocr_extractor)
+        from orion_termux_document_adapters import TermuxDocumentAdapters
+        document_adapters = TermuxDocumentAdapters()
+        self.documents = DocumentProcessor(
+            pdf_extractor=pdf_extractor if pdf_extractor is not None else document_adapters.available_pdf_extractor(),
+            ocr_extractor=ocr_extractor if ocr_extractor is not None else document_adapters.available_ocr_extractor(),
+        )
         self.translation = TranslationService()
         provider = search_provider or DuckDuckGoHtmlProvider()
         self.research = WebResearchOrchestrator(
