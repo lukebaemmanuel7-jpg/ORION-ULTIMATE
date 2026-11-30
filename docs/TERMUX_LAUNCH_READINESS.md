@@ -35,7 +35,8 @@ its behaviour is checked on the target Infinix X6725.
 - [x] Optional conversation persistence and bounded `/api/history` restore in the UI.
 - [ ] Run all web-console tests in Termux.
 - [ ] Verify browser launch, mobile layout and history restoration on Android.
-- [ ] Complete memory, documents, skills, automations, settings and voice screens.
+- [x] Add a skills catalog panel with explicit grant/revoke and enable/disable controls outside the conversation.
+- [ ] Complete memory, documents, automations, settings and remaining voice screens.
 
 ## P5 — Shared memory
 - [x] Verify portable Kotlin contract: `<root>/data/<area>/<domain>/`.
@@ -55,7 +56,9 @@ its behaviour is checked on the target Infinix X6725.
 - [x] CLI requires `/document --ocr PATH` before OCR can run.
 - [x] Offline dictionary translation reports quality and coverage as partial.
 - [ ] Run real Web provider tests and verify explicit selection before memory save.
-- [ ] Add concrete, permission-gated Termux skill handlers; empty handler maps are not phone-action integration.
+- [x] Add concrete grant-gated handlers for memory search, Web search, selected-document reading, model/device status, TTS and Android app launch; local-change skills still require explicit confirmation.
+- [x] Add explicit personal-memory opt-in; default remains disabled.
+- [ ] Implement reminder create/cancel handlers and test Android notification delivery.
 - [ ] Verify document import, permissions, corruption handling and quotas on-device.
 
 ## P7 — Voice
@@ -94,6 +97,7 @@ its behaviour is checked on the target Infinix X6725.
 - Real Poppler rendering + Tesseract OCR smoke test: PASS.
 - Widget installer and generated shortcut Bash syntax: PASS in temporary HOME.
 - New repository unit tests: ADDED; NOT RUN as a complete suite.
+- Focused isolated harnesses: PDF/OCR 4 PASS; migration 5 PASS; instance lock 3 PASS; Qwen supervisor 6 PASS; cleanup 2 PASS. These harnesses do not replace the repository test runner.
 - `run_termux_checks.sh`: ADDED; NOT RUN in Termux.
 - llama.cpp/Qwen actual startup, browser, Widget, voice and Android lifecycle: NOT TESTED on device.
 - Android APK build and Infinix acceptance: NOT TESTED.
@@ -153,3 +157,11 @@ The repository source is progressing, but the Termux runtime has not yet passed 
 - Connected the Termux translator to the local Qwen model. Text is chunked at whitespace boundaries; model output is labelled as model-generated with a terminology review warning. If the model is unavailable, ORION falls back to the clearly labelled partial offline dictionary. Unit tests added; NOT RUN.
 
 - Audited the existing one-touch launcher, data-layout migration and concrete default skill handlers. Added a regression test for the migration destination-parent symlink preflight and a new test module for safe device status / Android app-launch handlers. Both NOT RUN.
+
+
+## Latest skill integration iteration
+- Added concrete handlers for memory search, Web search, the explicitly selected document, local model health, device resource summary, TTS, explicit personal-memory saving and Android app launch. No arbitrary shell execution or user-supplied script support was added.
+- Every skill still requires a persistent per-skill grant. Local-change capabilities (personal memory save and app launch) also require the existing explicit confirmation gate. Personal memory remains disabled unless `ORION_ENABLE_PERSONAL_MEMORY=1` is set deliberately.
+- Exact skill triggers and follow-up argument/confirmation turns now route through the skill runtime instead of falling back into ordinary chat.
+- Added a skills panel outside the conversation with grant/revoke and enable/disable controls, plus loopback JSON routes that require an explicit `confirm: true` field and reject grants when an adapter is unavailable.
+- Added runtime and web-console regression tests; the full repository test suite remains NOT RUN.
