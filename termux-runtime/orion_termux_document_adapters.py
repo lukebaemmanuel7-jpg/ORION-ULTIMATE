@@ -24,7 +24,15 @@ class TermuxDocumentAdapters:
         self.max_pages = max_pages
         self.timeout = timeout_seconds
 
+    @staticmethod
+    def _validate_input(data: bytes, max_characters: int) -> None:
+        if not isinstance(data, bytes) or not data or len(data) > 12 * 1024 * 1024:
+            raise ValueError("Document PDF vide ou supérieur à 12 Mio.")
+        if not isinstance(max_characters, int) or isinstance(max_characters, bool) or not 1 <= max_characters <= 500_000:
+            raise ValueError("Limite de texte PDF invalide.")
+
     def extract_pdf_text(self, data: bytes, max_characters: int) -> str:
+        self._validate_input(data, max_characters)
         try:
             from pypdf import PdfReader
         except ImportError as exc:
@@ -49,6 +57,7 @@ class TermuxDocumentAdapters:
 
     def extract_pdf_ocr(self, file_name: str, mime_type: str | None,
                         data: bytes, max_characters: int) -> str:
+        self._validate_input(data, max_characters)
         pdftoppm = self.find("pdftoppm")
         tesseract = self.find("tesseract")
         if not pdftoppm or not tesseract:
@@ -60,7 +69,7 @@ class TermuxDocumentAdapters:
             self.run(
                 [pdftoppm, "-f", "1", "-l", str(self.max_pages), "-scale-to", "1600",
                  "-png", "-", prefix],
-                input=data, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                input=data, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 timeout=self.timeout, check=True,
             )
             images = sorted(Path(directory).glob("page-*.png"))
@@ -75,7 +84,7 @@ class TermuxDocumentAdapters:
                 output_prefix = Path(directory) / ("ocr-" + str(len(parts)))
                 self.run(
                     [tesseract, str(image), str(output_prefix), "-l", "fra+eng", "--psm", "3"],
-                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                     timeout=self.timeout, check=True,
                 )
                 output_file = output_prefix.with_suffix(".txt")
