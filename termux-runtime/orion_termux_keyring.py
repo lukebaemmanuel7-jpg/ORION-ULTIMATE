@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import base64
 import json
+import hashlib
+import hmac
 import os
 from pathlib import Path
 import re
@@ -64,7 +66,7 @@ class TermuxPassphraseKeyring:
         ).derive(passphrase)
 
     @classmethod
-    def _canonical_metadata(cls, active, salts):
+    def _canonical_metadata(cls, active, salts, verifiers):
         return {
             "format": cls.FORMAT,
             "version": cls.FORMAT_VERSION,
@@ -74,6 +76,7 @@ class TermuxPassphraseKeyring:
                 str(version): base64.b64encode(salts[version]).decode("ascii")
                 for version in sorted(salts)
             },
+            "verifiers": {str(version): verifiers[version] for version in sorted(verifiers)},
         }
 
     def _read_metadata(self):
@@ -82,7 +85,7 @@ class TermuxPassphraseKeyring:
         if not 1 <= len(raw) <= 16 * 1024:
             raise ValueError("Métadonnées de trousseau hors limites.")
         data = json.loads(raw.decode("utf-8"))
-        expected = {"format", "version", "active_key_version", "scrypt", "salts"}
+        expected = {"format", "version", "active_key_version", "scrypt", "salts", "verifiers"}
         if not isinstance(data, dict) or set(data) != expected:
             raise ValueError("Schéma de trousseau invalide.")
         if data["format"] != self.FORMAT or data["version"] != self.FORMAT_VERSION:
@@ -103,10 +106,15 @@ class TermuxPassphraseKeyring:
             if len(salt) != self.SALT_BYTES or base64.b64encode(salt).decode("ascii") != encoded:
                 raise ValueError("Sel de clé invalide.")
             salts[version] = salt
+        verifiers = data["verifiers"]
+        if not isinstance(verifiers, dict) or set(verifiers) != set(salts):
+            raise ValueError("Vérificateurs de clé incohérents.")
+        if any(not isinstance(v, str) or not re.fullmatch(r"[a-f0-9]{64}", v) for v in verifiers.values()):
+            raise ValueError("Vérificateur de clé invalide.")
         active = data["active_key_version"]
         if type(active) is not int or active not in salts or sorted(salts) != list(range(1, max(salts) + 1)):
             raise ValueError("Version active ou historique incohérent.")
-        return self._canonical_metadata(active, salts)
+        return self._canonical_metadata(active, salts, {int(k): v for k, v in verifiers.items()})
 
     def _write_metadata(self, metadata, *, create=False):
         self._check_path()
@@ -157,10 +165,10 @@ class TermuxPassphraseKeyring:
         with self._lock:
             if self._metadata is not None or self.path.exists():
                 raise FileExistsError("Un trousseau existe déjà.")
-            metadata = self._canonical_metadata(1, {1: secrets.token_bytes(self.SALT_BYTES)})
-            # Derive once before writing so an unavailable KDF fails without
-            # leaving an apparently initialized but unusable keyring.
-            key = self._derive(raw, base64.b64decode(metadata["salts"]["1"]))
+            salt = secrets.token_bytes(self.SALT_BYTES)
+            key = self._derive(raw, salt)
+            verifier = hmac.new(key, b"ORION-TERMUX-KEYRING-CHECK-V1", hashlib.sha256).hexdigest()
+            metadata = self._canonical_metadata(1, {1: salt}, {1: verifier})
             self._write_metadata(metadata, create=True)
             self._metadata = metadata
             self._passphrase = bytearray(raw)
@@ -176,9 +184,13 @@ class TermuxPassphraseKeyring:
             derived = {}
             try:
                 for label, encoded in salts.items():
-                    derived[int(label)] = bytearray(
-                        self._derive(raw, base64.b64decode(encoded))
-                    )
+                    version = int(label)
+                    key = self._derive(raw, base64.b64decode(encoded))
+                    verifier = hmac.new(key, b"ORION-TERMUX-KEYRING-CHECK-V1", hashlib.sha256).hexdigest()
+                    expected = self._metadata["verifiers"][label]
+                    if not hmac.compare_digest(verifier, expected):
+                        raise ValueError("Phrase secrète incorrecte.")
+                    derived[version] = bytearray(key)
             except Exception:
                 for key in derived.values():
                     key[:] = b"\x00" * len(key)
@@ -216,7 +228,11 @@ class TermuxPassphraseKeyring:
             salt = secrets.token_bytes(self.SALT_BYTES)
             key = self._derive(bytes(self._passphrase), salt)
             salts[next_version] = salt
-            metadata = self._canonical_metadata(next_version, salts)
+            verifiers = dict(self._metadata["verifiers"])
+            verifiers[str(next_version)] = hmac.new(
+                key, b"ORION-TERMUX-KEYRING-CHECK-V1", hashlib.sha256
+            ).hexdigest()
+            metadata = self._canonical_metadata(next_version, salts, {int(k): v for k, v in verifiers.items()})
             self._write_metadata(metadata)
             self._metadata = metadata
             self._keys[next_version] = bytearray(key)
