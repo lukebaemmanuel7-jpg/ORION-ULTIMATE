@@ -756,10 +756,12 @@ class OrionTermuxRuntime:
         replay_guard = getattr(self, "_sync_replay_guard", None)
         self._sync_inbox = None
         self._sync_replay_guard = None
-        if inbox is not None:
-            inbox.close()
-        if replay_guard is not None:
-            replay_guard.close()
+        try:
+            if inbox is not None:
+                inbox.close()
+        finally:
+            if replay_guard is not None:
+                replay_guard.close()
 
     def rotate_sync_key(self) -> int:
         if self._sync_keyring is None:
@@ -779,8 +781,10 @@ class OrionTermuxRuntime:
                 keyring.lock()
 
     def close(self) -> None:
-        self.lock_sync_journal()
-        self.skills.cancel()
+        try:
+            self.lock_sync_journal()
+        finally:
+            self.skills.cancel()
 
     def create_sync_https_server(
         self, host: str, port: int, *, ssl_context, receive_handler,
