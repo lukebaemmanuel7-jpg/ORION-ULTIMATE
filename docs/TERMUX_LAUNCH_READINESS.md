@@ -108,3 +108,12 @@ its behaviour is checked on the target Infinix X6725.
 - The Widget preflight and quick-start guide now require and explain the GGUF checksum.
 - The web console serializes concurrent chat requests to protect the shared dialogue/runtime state.
 - Added a concurrency test, PDF/OCR bound tests, and Qwen checksum tests. All remain NOT RUN until the Termux runner is executed.
+
+
+## Latest audit — memory migration and Termux safety
+- Legacy migration preview now checks every path component beneath its root and rejects symbolic-link parent directories, preventing a `data/` or `knowledge/` symlink from redirecting reads outside the selected legacy tree. Added a regression test; NOT RUN.
+- Added bounded PDF adapter input validation and moved Tesseract output from captured stdout into a private temporary file with a strict output-size check. OCR remains explicit opt-in. Added tests; NOT RUN.
+- Added serialized access to the shared dialogue runtime when concurrent browser requests arrive. Added a concurrency regression test; NOT RUN.
+- Fixed the conversation-restart test to assert role tags rather than the unique subject identifier.
+- Required GGUF SHA-256 verification before any local Qwen endpoint is reused. A healthy unrelated process on port 8080 cannot bypass the configured model checksum check.
+- No tests have been executed in this development environment. Run `bash run_termux_checks.sh` in Termux before first launch.
