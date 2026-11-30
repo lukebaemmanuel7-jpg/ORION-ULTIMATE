@@ -1,13 +1,28 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -euo pipefail
+umask 077
 
 SOURCE_DIR="$(cd "$(dirname "$0")" && pwd)"
 SHORTCUT_DIR="$HOME/.shortcuts"
+TARGET="$SHORTCUT_DIR/ORION.sh"
 mkdir -p "$SHORTCUT_DIR"
 chmod 700 "$SHORTCUT_DIR"
 
-cat > "$SHORTCUT_DIR/ORION.sh" <<EOF
+if [[ -e "$TARGET" && ! -f "$TARGET" ]]; then
+  echo "Refus : la cible existe et ne constitue pas un fichier régulier." >&2
+  exit 3
+fi
+if [[ -f "$TARGET" ]] && ! grep -Fq '# ORION-MANAGED-SHORTCUT v1' "$TARGET"; then
+  echo "Refus de remplacer un raccourci ORION.sh sans marqueur ORION." >&2
+  echo "Renommez-le manuellement avant installation si nécessaire." >&2
+  exit 4
+fi
+
+TEMP="$(mktemp "$SHORTCUT_DIR/.ORION.XXXXXX")"
+trap "rm -f \"$TEMP\"" EXIT
+cat > "$TEMP" <<EOF
 #!/data/data/com.termux/files/usr/bin/bash
+# ORION-MANAGED-SHORTCUT v1
 set -euo pipefail
 ENV_FILE="$HOME/.orion-env"
 if [[ -f "\$ENV_FILE" ]]; then
@@ -21,8 +36,10 @@ if [[ -z "\${ORION_LLAMA_SERVER:-}" || -z "\${ORION_GGUF_MODEL:-}" || -z "\${ORI
 fi
 exec python "$SOURCE_DIR/start_orion_termux.py" --manage-model --web --save-conversations --data "\${ORION_DATA_ROOT:-$HOME/ORION_DATA}"
 EOF
-chmod 700 "$SHORTCUT_DIR/ORION.sh"
+chmod 700 "$TEMP"
+mv -f "$TEMP" "$TARGET"
+trap - EXIT
 
-printf '%s\n' "Raccourci ORION créé dans : $SHORTCUT_DIR/ORION.sh"
-printf '%s\n' "Configurez d'abord ~/.orion-env, puis activez Termux:Widget et ajoutez son widget à l'écran d'accueil."
+printf '%s\n' "Raccourci ORION installé ou mis à jour : $TARGET"
+printf '%s\n' "Configurez ~/.orion-env, puis activez Termux:Widget et ajoutez son widget à l'écran d'accueil."
 printf '%s\n' "Qwen et l'interface seront démarrés à la demande; le microphone reste désactivé."
