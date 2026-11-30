@@ -133,6 +133,7 @@ class OrionTermuxRuntime:
         self._last_document = None
         self._sync_store = None
         self._sync_keyring = None
+        self._peer_trust_store = None
 
     def status(self) -> dict:
         model_ok = False
@@ -306,6 +307,36 @@ class OrionTermuxRuntime:
         self._sync_store = store
         self._sync_keyring = keyring
         return keyring.active_key_version
+
+
+    def prepare_sync_batch(
+        self, *, peer_device_id: str, peer_key_id: str, local_device_id: str,
+        requested_domains: set[str], approved_domains: set[str],
+        consent_approved_at: int, consent_expires_at: int,
+        now: int | None = None, batch_index: int = 0,
+    ):
+        """Queue a consented metadata batch; never sends it over the network."""
+        if self._sync_store is None:
+            raise RuntimeError("Déverrouillez d'abord le journal de synchronisation.")
+        from orion_federation import JsonPeerTrustStore
+        from orion_sync_batch import prepare_sync_batch
+        if self._peer_trust_store is None:
+            self._peer_trust_store = JsonPeerTrustStore(self.data_root / "data")
+        return prepare_sync_batch(
+            self.memory, self._sync_store, self._peer_trust_store,
+            peer_device_id=peer_device_id, peer_key_id=peer_key_id,
+            local_device_id=local_device_id,
+            requested_domains=requested_domains, approved_domains=approved_domains,
+            consent_approved_at=consent_approved_at,
+            consent_expires_at=consent_expires_at, now=now, batch_index=batch_index,
+        )
+
+    def reconstruct_sync_payload(self, entry_id: str) -> bytes:
+        """Return a queued batch only if current source records still match its digest."""
+        if self._sync_store is None:
+            raise RuntimeError("Déverrouillez d'abord le journal de synchronisation.")
+        from orion_sync_batch import reconstruct_pending_payload
+        return reconstruct_pending_payload(self.memory, self._sync_store, entry_id)
 
     def rotate_sync_key(self) -> int:
         if self._sync_keyring is None:
