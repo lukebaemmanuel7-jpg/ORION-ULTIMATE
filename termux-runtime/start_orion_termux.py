@@ -7,6 +7,7 @@ import getpass
 import os
 from pathlib import Path
 import sys
+from urllib.parse import urlsplit
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -16,7 +17,7 @@ from orion_termux_runtime import OrionTermuxRuntime
 def main() -> int:
     parser = argparse.ArgumentParser(description="ORION — assistant Termux")
     parser.add_argument("--data", default=os.environ.get("ORION_DATA_ROOT", str(Path.home() / "ORION_DATA")))
-    parser.add_argument("--model-url", default="http://127.0.0.1:8080")
+    parser.add_argument("--model-url", default=f"http://127.0.0.1:{os.environ.get('ORION_QWEN_PORT', '8080')}")
     parser.add_argument("--no-web", action="store_true")
     parser.add_argument("--web", action="store_true", help="Démarrer la console JARVIS locale dans le navigateur")
     parser.add_argument("--web-port", type=int, default=8002)
@@ -57,6 +58,7 @@ def main() -> int:
         if args.manage_model:
             from orion_qwen_supervisor import OrionQwenSupervisor
             supervisor = OrionQwenSupervisor.from_environment()
+            validate_model_endpoint(args.model_url, supervisor.port)
             supervisor.start()
 
         # Keep every operation after model startup inside this cleanup scope:
@@ -238,6 +240,17 @@ def main() -> int:
         return 0
     finally:
         cleanup_resources(runtime, supervisor, instance_lock)
+
+
+def validate_model_endpoint(model_url: str, supervisor_port: int) -> None:
+    """Fail before spawning Qwen if the inference client targets another port."""
+    try:
+        parsed = urlsplit(model_url)
+        effective_port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    except (TypeError, ValueError):
+        raise ValueError("Adresse du moteur local invalide.") from None
+    if parsed.hostname not in {"127.0.0.1", "localhost", "::1"} or effective_port != int(supervisor_port):
+        raise ValueError("Le port du client Qwen ne correspond pas au port du superviseur ORION.")
 
 
 def cleanup_resources(runtime, supervisor, instance_lock):
