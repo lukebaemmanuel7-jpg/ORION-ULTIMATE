@@ -58,6 +58,24 @@ class TermuxDocumentAdapterTests(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             adapter.extract_pdf_ocr("scan.pdf", "application/pdf", b"%PDF", 100)
+    def test_ocr_page_order_is_numeric_and_partial_result_is_marked(self):
+        def runner(command, **kwargs):
+            if command[0].endswith("pdftoppm"):
+                prefix = Path(command[-1])
+                for number in range(1, 14):
+                    (prefix.parent / f"page-{number}.png").write_bytes(b"image")
+            else:
+                page_number = Path(command[1]).stem.rsplit("-", 1)[1]
+                Path(command[2] + ".txt").write_text("page" + page_number, encoding="utf-8")
+            return types.SimpleNamespace(stdout=b"", stderr=b"")
+        adapter = TermuxDocumentAdapters(
+            executable_finder=lambda name: "/usr/bin/" + name,
+            command_runner=runner, max_pages=12,
+        )
+        result = adapter.extract_pdf_ocr("long.pdf", "application/pdf", b"%PDF", 500)
+        self.assertTrue(result.truncated)
+        self.assertTrue(result.startswith("page1\\npage2"))
+        self.assertNotIn("page13", result)
     def test_pdf_ocr_uses_bounded_page_render_and_tesseract(self):
         calls = []
         def runner(command, **kwargs):
