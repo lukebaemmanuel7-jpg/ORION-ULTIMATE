@@ -47,7 +47,7 @@ class TermuxDocumentAdapterTests(unittest.TestCase):
     def test_ocr_output_file_is_bounded(self):
         def runner(command, **kwargs):
             if command[-1] == "--list-langs":
-                return types.SimpleNamespace(stdout=b"List of available languages (2):\\neng\\nfra\\n", stderr=b"")
+                return types.SimpleNamespace(stdout=b"List of available languages (2):\neng\nfra\n", stderr=b"")
             if command[0].endswith("pdftoppm"):
                 prefix = Path(command[-1])
                 (prefix.parent / "page-1.png").write_bytes(b"fake-image")
@@ -63,7 +63,7 @@ class TermuxDocumentAdapterTests(unittest.TestCase):
     def test_ocr_page_order_is_numeric_and_partial_result_is_marked(self):
         def runner(command, **kwargs):
             if command[-1] == "--list-langs":
-                return types.SimpleNamespace(stdout=b"List of available languages (1):\\neng\\n", stderr=b"")
+                return types.SimpleNamespace(stdout=b"List of available languages (1):\neng\n", stderr=b"")
             if command[0].endswith("pdftoppm"):
                 prefix = Path(command[-1])
                 for number in range(1, 14):
@@ -78,6 +78,7 @@ class TermuxDocumentAdapterTests(unittest.TestCase):
         )
         result = adapter.extract_pdf_ocr("long.pdf", "application/pdf", b"%PDF", 500)
         self.assertTrue(result.truncated)
+        self.assertEqual("eng", result.ocr_languages)
         self.assertTrue(result.startswith("page1\npage2"))
         self.assertNotIn("page13", result)
     def test_pdf_ocr_uses_bounded_page_render_and_tesseract(self):
@@ -85,7 +86,7 @@ class TermuxDocumentAdapterTests(unittest.TestCase):
         def runner(command, **kwargs):
             calls.append(command)
             if command[-1] == "--list-langs":
-                return types.SimpleNamespace(stdout=b"List of available languages (2):\\neng\\nfra\\n", stderr=b"")
+                return types.SimpleNamespace(stdout=b"List of available languages (2):\neng\nfra\n", stderr=b"")
             if command[0] == "/usr/bin/pdftoppm":
                 prefix = Path(command[-1])
                 (prefix.parent / "page-1.png").write_bytes(b"fake-image")
