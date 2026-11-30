@@ -33,6 +33,10 @@ class RuntimeIntegrationTests(unittest.TestCase):
             try:
                 self.assertTrue((Path(root) / "data").is_dir())
                 self.assertTrue((Path(root) / "data" / "memory" / "personal").is_dir())
+                self.assertTrue((Path(root) / "data" / "skills").is_dir())
+                self.assertTrue((Path(root) / "data" / "automation").is_dir())
+                self.assertFalse((Path(root) / "skills").exists())
+                self.assertFalse((Path(root) / "automation").exists())
                 self.assertFalse((Path(root) / "data" / "data").exists())
                 self.assertEqual(str(Path(root)), runtime.status()["data_root"])
             finally:
@@ -95,6 +99,8 @@ class RuntimeIntegrationTests(unittest.TestCase):
                 self.assertEqual(1, runtime.unlock_sync_journal(
                     "correct-horse-battery-staple", initialize_if_missing=True
                 ))
+                self.assertTrue((Path(root) / "data" / "sync").is_dir())
+                self.assertFalse((Path(root) / "sync").exists())
                 self.assertEqual("unlocked", runtime.status()["sync_journal"])
                 self.assertEqual(2, runtime.rotate_sync_key())
                 self.assertEqual(0, runtime.status()["sync_entries"])
