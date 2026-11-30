@@ -135,20 +135,39 @@ def migrate_legacy_nested_data(data_container: str | os.PathLike[str], *,
             temp_path = Path(temporary)
             if _sha256(temp_path) != digest:
                 raise IOError("Empreinte incorrecte pendant la copie.")
+            target_fd = None
             try:
-                os.link(temp_path, target)
-            except FileExistsError:
-                if target.is_symlink() or not target.is_file() or _sha256(target) != digest:
-                    raise FileExistsError(f"Collision apparue pendant la copie: {target.name}")
-                report["identical"] += 1
-            else:
-                report["copied"] += 1
-            temp_path.unlink(missing_ok=True)
-            directory_fd = os.open(parent, os.O_RDONLY)
-            try:
-                os.fsync(directory_fd)
+                # Android/Termux may not expose os.link(). O_EXCL provides a
+                # portable no-overwrite creation primitive on the destination.
+                flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+                if hasattr(os, "O_NOFOLLOW"):
+                    flags |= os.O_NOFOLLOW
+                try:
+                    target_fd = os.open(target, flags, 0o600)
+                except FileExistsError:
+                    if target.is_symlink() or not target.is_file() or _sha256(target) != digest:
+                        raise FileExistsError(f"Collision apparue pendant la copie: {target.name}")
+                    report["identical"] += 1
+                else:
+                    with temp_path.open("rb") as source_stream, os.fdopen(target_fd, "wb") as output_stream:
+                        target_fd = None
+                        for chunk in iter(lambda: source_stream.read(1024 * 1024), b""):
+                            output_stream.write(chunk)
+                        output_stream.flush()
+                        os.fsync(output_stream.fileno())
+                    if _sha256(target) != digest:
+                        target.unlink(missing_ok=True)
+                        raise IOError("Empreinte incorrecte après copie.")
+                    report["copied"] += 1
+                temp_path.unlink(missing_ok=True)
+                directory_fd = os.open(parent, os.O_RDONLY)
+                try:
+                    os.fsync(directory_fd)
+                finally:
+                    os.close(directory_fd)
             finally:
-                os.close(directory_fd)
+                if target_fd is not None:
+                    os.close(target_fd)
         finally:
             if os.path.exists(temporary):
                 os.unlink(temporary)
