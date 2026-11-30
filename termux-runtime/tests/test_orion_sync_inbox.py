@@ -72,6 +72,40 @@ class SyncInboxTests(unittest.TestCase):
         ))
         self.assertEqual((), self.store.list_pending())
 
+    def test_keep_local_resolution_is_explicit_atomic_and_audited(self):
+        pending_id = self.store.stage(
+            b"conflicting-signed-wire", sender_device_id="device-sender-01",
+            sender_key_id="9" * 64,
+        )
+        with self.assertRaises(PermissionError):
+            self.store.resolve_conflict_keep_local(
+                pending_id, explicitly_confirmed=False, resolved_at=500,
+            )
+        self.assertEqual(1, len(self.store.list_pending()))
+
+        self.assertTrue(self.store.resolve_conflict_keep_local(
+            pending_id, explicitly_confirmed=True, resolved_at=501,
+        ))
+        self.assertEqual((), self.store.list_pending())
+        self.assertEqual(
+            {"action": "KEEP_LOCAL", "resolved_at": 501},
+            self.store.get_conflict_resolution(pending_id),
+        )
+        # Idempotent terminal behavior: a second decision cannot rewrite audit.
+        self.assertFalse(self.store.resolve_conflict_keep_local(
+            pending_id, explicitly_confirmed=True, resolved_at=999,
+        ))
+        self.assertEqual(
+            {"action": "KEEP_LOCAL", "resolved_at": 501},
+            self.store.get_conflict_resolution(pending_id),
+        )
+
+    def test_keep_local_unknown_pending_fails_without_audit(self):
+        with self.assertRaises(KeyError):
+            self.store.resolve_conflict_keep_local(
+                "a" * 64, explicitly_confirmed=True, resolved_at=500,
+            )
+
     def test_wrong_key_or_aad_fails_closed(self):
         pending_id = self.store.stage(
             b"wire-one", sender_device_id="device-sender-01",
