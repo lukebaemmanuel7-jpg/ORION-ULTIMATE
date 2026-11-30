@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import json
 import secrets
+import shutil
+import subprocess
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
@@ -145,7 +147,14 @@ class OrionWebConsole:
         self._thread.start()
         url = f"http://127.0.0.1:{actual_port}/"
         if open_browser:
-            webbrowser.open(url)
+            opener = shutil.which("termux-open-url")
+            if opener:
+                try:
+                    subprocess.Popen([opener, url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                except OSError:
+                    webbrowser.open(url)
+            else:
+                webbrowser.open(url)
         return url
 
     def stop(self):
