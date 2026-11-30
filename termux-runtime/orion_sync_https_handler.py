@@ -4,6 +4,7 @@ The handler acknowledges durable staging only. It never approves or imports memo
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import re
@@ -51,21 +52,29 @@ class OrionSyncHttpsReceiveHandler:
         peer = self.trust_store.get_trusted_device(sender_id, key_id)
         if not isinstance(peer, FederatedDevice) or not peer.valid():
             raise PermissionError("Appareil ou clé non approuvé.")
-        verified = self.receiver.receive(raw, expected_sender=peer)
+        # receive() verifies the signature, trust, recipient and replay
+        # state, then durably stages the envelope and returns its pending ID.
+        # Read the same already-verified wire fields to bind the ACK.
+        self.receiver.receive(raw, expected_sender=peer)
         try:
-            batch = json.loads(verified.payload.decode("utf-8"))
+            wire = json.loads(raw.decode("utf-8"))
+            payload = base64.b64decode(wire["payload_base64"], validate=True)
+            batch = json.loads(payload.decode("utf-8"))
             batch_id = batch["batch_id"]
-        except (UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError) as exc:
+            session_id = wire["session_id"]
+            sequence = wire["sequence"]
+        except (UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
             raise ValueError("Lot vérifié malformé.") from exc
-        if not isinstance(batch_id, str) or not re.fullmatch(r"batch-[a-f0-9]{32}", batch_id):
-            raise ValueError("Identifiant de lot invalide.")
+        if (not isinstance(batch_id, str) or not re.fullmatch(r"batch-[a-f0-9]{32}", batch_id)
+            or not isinstance(session_id, str) or type(sequence) is not int):
+            raise ValueError("Identifiants de lot ou de session invalides.")
         ack = build_signed_sync_ack(
             batch_id=batch_id,
-            batch_digest=hashlib.sha256(verified.payload).hexdigest(),
+            batch_digest=hashlib.sha256(payload).hexdigest(),
             sender=self.local_device,
-            recipient_device_id=verified.sender.device_id,
-            session_id=verified.session_id,
-            sequence=verified.sequence,
+            recipient_device_id=peer.device_id,
+            session_id=session_id,
+            sequence=sequence,
             signer=self.signer,
         )
         if not isinstance(ack, bytes) or not 1 <= len(ack) <= MAX_ACK_BYTES:
