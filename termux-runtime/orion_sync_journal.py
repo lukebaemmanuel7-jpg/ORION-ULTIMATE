@@ -264,7 +264,8 @@ class SQLiteSyncJournalStore:
                 key_version, ciphertext = row
                 clear = self._decrypt(ciphertext, self._aad(entry_id), key_version)
                 current = self._decode(entry_id, clear)
-                if current.state not in expected_states or now < current.updated_at:
+                if (current.state not in expected_states or now < current.updated_at
+                    or (new_state == SyncState.IN_FLIGHT and now < current.next_attempt_at)):
                     self._db.execute("ROLLBACK")
                     return False
                 attempts = current.attempts + 1 if new_state == SyncState.IN_FLIGHT else current.attempts
