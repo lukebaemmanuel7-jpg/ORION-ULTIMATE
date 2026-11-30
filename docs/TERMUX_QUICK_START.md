@@ -51,7 +51,18 @@ via `--save-conversations`. Le serveur écoute exclusivement sur
 superviseur. Le démarrage attend le endpoint `/health`; en cas d'échec, le
 processus géré est arrêté.
 
-## 3. Installer le raccourci
+## 3. Préserver les anciennes données Termux
+
+L'ancienne configuration pouvait créer les fichiers mémoire dans `data/data/`. Avant le premier lancement avec la nouvelle racine (`$HOME/ORION_DATA`), vérifiez si ce dossier existe. La migration est explicite, prévisualisée et non destructive :
+
+```sh
+cd "$HOME/chemin/vers/ORION-ULTIMATE/termux-runtime"
+python start_orion_termux.py --data "$HOME/ORION_DATA" --migrate-legacy-data
+```
+
+ORION affiche le nombre de fichiers et leur taille, puis attend que vous tapiez exactement `OUI`. Seules les catégories portables memory/, knowledge/, conversations/, documents/, tasks/ et security/ sont copiées. Les collisions différentes bloquent toute la migration avant la première copie; les fichiers déjà identiques sont ignorés. La source `data/data/` n'est jamais supprimée. Relancer la migration est sans danger.
+
+## 4. Installer le raccourci
 
 Depuis le répertoire `termux-runtime`, exécutez :
 `bash install_orion_shortcut.sh`.
