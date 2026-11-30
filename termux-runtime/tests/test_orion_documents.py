@@ -39,6 +39,14 @@ class DocumentPipelineTests(unittest.TestCase):
         self.assertEqual(DocumentStatus.UNSUPPORTED,DocumentProcessor().process("scan.pdf",raw,"application/pdf").status)
         p=DocumentProcessor(pdf_extractor=lambda *_:"",ocr_extractor=lambda *_:"This is a document with information.")
         self.assertEqual(DocumentStatus.EXTRACTED,p.process("scan.pdf",raw,"application/pdf",allow_ocr=True).status)
+    def test_explicit_ocr_can_handle_pdf_without_text_extractor(self):
+        processor = DocumentProcessor(ocr_extractor=lambda *_: "Texte reconnu par OCR.")
+        denied = processor.process("scan.pdf", b"%PDF-fake", allow_ocr=False)
+        self.assertEqual(DocumentStatus.UNSUPPORTED, denied.status)
+        allowed = processor.process("scan.pdf", b"%PDF-fake", allow_ocr=True)
+        self.assertEqual(DocumentStatus.EXTRACTED, allowed.status)
+        self.assertIn("OCR", allowed.text)
+
     def test_size_and_utf8_limits(self):
         self.assertEqual(DocumentStatus.LIMIT_EXCEEDED,DocumentProcessor(max_input_bytes=4).process("x.txt",b"12345").status)
         self.assertEqual(DocumentStatus.INVALID_ENCODING,DocumentProcessor().process("x.txt",b"\xc3(").status)
