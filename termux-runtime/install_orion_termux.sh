@@ -72,9 +72,12 @@ if [[ "$ENABLE_PDF" -eq 1 ]]; then
 fi
 if [[ "$ENABLE_OCR" -eq 1 ]]; then
   command -v pdftoppm >/dev/null && command -v tesseract >/dev/null
-  tesseract --list-langs 2>/dev/null | grep -qx "fra" || { echo "Langue Tesseract fra manquante." >&2; exit 15; }
-  tesseract --list-langs 2>/dev/null | grep -qx "eng" || { echo "Langue Tesseract eng manquante." >&2; exit 16; }
-  echo "OCR Poppler/Tesseract fra+eng : OK"
+  tesseract --list-langs 2>/dev/null | grep -qx "eng" || { echo "Données Tesseract eng manquantes." >&2; exit 16; }
+  if tesseract --list-langs 2>/dev/null | grep -qx "fra"; then
+    echo "OCR Poppler/Tesseract fra+eng : OK"
+  else
+    echo "AVERTISSEMENT : données Tesseract fra absentes; OCR disponible en anglais (eng) seulement."
+  fi
 fi
 if [[ "$ENABLE_VOICE" -eq 1 ]]; then
   for command_name in termux-speech-to-text termux-tts-speak termux-notification; do
