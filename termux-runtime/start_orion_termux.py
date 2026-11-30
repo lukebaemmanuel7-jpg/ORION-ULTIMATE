@@ -19,7 +19,7 @@ def main() -> int:
     parser.add_argument("--model-url", default="http://127.0.0.1:8080")
     parser.add_argument("--no-web", action="store_true")
     parser.add_argument("--web", action="store_true", help="Démarrer la console JARVIS locale dans le navigateur")
-    parser.add_argument("--web-port", type=int, default=8788)
+    parser.add_argument("--web-port", type=int, default=8002)
     parser.add_argument("--manage-model", action="store_true", help="Démarrer et arrêter Qwen via le superviseur ORION")
     parser.add_argument("--save-conversations", action="store_true", help="Persister les échanges dans data/")
     parser.add_argument("--enable-personal-memory", action="store_true", default=os.environ.get("ORION_ENABLE_PERSONAL_MEMORY") == "1", help="Autoriser la mémoire personnelle après demande explicite")
