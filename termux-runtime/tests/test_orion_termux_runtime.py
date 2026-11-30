@@ -93,6 +93,44 @@ class RuntimeIntegrationTests(unittest.TestCase):
                 self.assertIn("SOURCE TEXT", model.last_prompt)
             finally:
                 runtime.close()
+    def test_default_web_skill_uses_provider_without_saving_automatically(self):
+        from orion_web_research import SearchHit
+        class Provider:
+            provider_id = "test"
+            def search(self, query, limit):
+                return [SearchHit("https://example.org/5g", "Réseaux 5G", "Déploiement des réseaux mobiles 5G.", "test")]
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(root, model=FakeModel(), search_provider=Provider())
+            try:
+                runtime.skills.grant_skill("web.search")
+                self.assertIn("Que dois-je rechercher", runtime.respond("recherche sur le web"))
+                answer = runtime.respond("5G en RDC")
+                self.assertIn("Réseaux 5G", answer)
+                self.assertEqual(0, runtime.memory.count("KNOWLEDGE"))
+            finally:
+                runtime.close()
+
+    def test_personal_memory_skill_requires_opt_in_and_confirmation(self):
+        with tempfile.TemporaryDirectory() as root:
+            disabled = OrionTermuxRuntime(root, model=FakeModel(), search_provider=type("P", (), {"search": lambda *_: []})())
+            try:
+                disabled.skills.grant_skill("memory.save_explicit")
+                denied = disabled.skills.request("memory.save_explicit", {"subject": "préférence", "content": "réponse concise"})
+                self.assertEqual("rejected", denied.status)
+            finally:
+                disabled.close()
+        with tempfile.TemporaryDirectory() as root:
+            enabled = OrionTermuxRuntime(root, model=FakeModel(), search_provider=type("P", (), {"search": lambda *_: []})(), personal_memory_enabled=True)
+            try:
+                enabled.skills.grant_skill("memory.save_explicit")
+                pending = enabled.skills.request("memory.save_explicit", {"subject": "préférence", "content": "réponse concise"})
+                self.assertEqual("confirmation_required", pending.status)
+                saved = enabled.skills.confirm("oui, confirme")
+                self.assertEqual("completed", saved.status)
+                self.assertEqual(1, enabled.memory.count("PERSONAL"))
+            finally:
+                enabled.close()
+
     def test_personal_memory_and_conversation_persistence_are_opt_in(self):
         with tempfile.TemporaryDirectory() as root:
             model = FakeModel()
