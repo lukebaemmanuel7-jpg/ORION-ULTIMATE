@@ -448,3 +448,27 @@ class OrionTermuxRuntime:
     def close(self) -> None:
         self.lock_sync_journal()
         self.skills.cancel()
+
+    def create_sync_https_server(
+        self, host: str, port: int, *, ssl_context, receive_handler,
+        allow_lan: bool = False,
+    ):
+        """Create (but do not start) the opt-in mutual-TLS sync endpoint.
+
+        receive_handler must verify the signed ORION wire envelope and stage
+        it for explicit user approval. This method never auto-imports memory.
+        """
+        from orion_sync_transport import OrionSyncHttpsServer
+        return OrionSyncHttpsServer(
+            host, port, ssl_context=ssl_context,
+            receive_handler=receive_handler, allow_lan=allow_lan,
+        )
+
+    def send_sync_wire_https(
+        self, url: str, wire_message: bytes, *, ssl_context, timeout: float = 10.0,
+    ) -> bytes:
+        """Send an already-signed envelope; callers must verify the signed ACK."""
+        from orion_sync_transport import OrionSyncHttpsClient
+        return OrionSyncHttpsClient.post_wire(
+            url, wire_message, ssl_context=ssl_context, timeout=timeout,
+        )
