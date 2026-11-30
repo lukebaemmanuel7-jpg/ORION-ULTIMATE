@@ -30,10 +30,15 @@ def main() -> int:
         supervisor.start()
     from orion_termux_runtime import LocalQwenClient
     model = LocalQwenClient(args.model_url)
-    runtime = OrionTermuxRuntime(
-        args.data, model=model,
-        search_provider=OfflineProvider() if args.no_web else None,
-    )
+    try:
+        runtime = OrionTermuxRuntime(
+            args.data, model=model,
+            search_provider=OfflineProvider() if args.no_web else None,
+        )
+    except Exception:
+        if supervisor is not None:
+            supervisor.stop()
+        raise
     print("O.R.I.O.N. — Comprendre. Anticiper. Analyser. Agir.")
     print("Commandes : /status, /skills, /skill enable|disable|grant|revoke ID,")
     print("            /skill history, /automation run|history, /voice on|off, /listen, /speak TEXTE,")
