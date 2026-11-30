@@ -29,6 +29,7 @@ class SkillCapability(str, Enum):
     DOCUMENT_READ_SELECTED = "document_read_selected"
     REMINDER_CREATE = "reminder_create"
     REMINDER_CANCEL = "reminder_cancel"
+    REMINDER_LIST = "reminder_list"
     MEMORY_SAVE_EXPLICIT = "memory_save_explicit"
     MODEL_STATUS = "model_status"
     DEVICE_STATUS = "device_status"
@@ -339,6 +340,9 @@ def builtin_skills() -> SkillRegistry:
         SkillDefinition("reminder.cancel", "Annuler un rappel",
                         ("annule mon rappel", "supprime ce rappel"),
                         SkillCapability.REMINDER_CANCEL, SkillRisk.LOCAL_CHANGE),
+        SkillDefinition("reminder.list", "Consulter les rappels",
+                        ("liste mes rappels", "quels sont mes rappels"),
+                        SkillCapability.REMINDER_LIST, SkillRisk.READ_ONLY),
         SkillDefinition("memory.save_explicit", "Enregistrer en mémoire",
                         ("enregistre ceci en mémoire", "mémorise cette information"),
                         SkillCapability.MEMORY_SAVE_EXPLICIT, SkillRisk.LOCAL_CHANGE),
