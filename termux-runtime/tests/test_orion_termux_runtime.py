@@ -82,6 +82,26 @@ class RuntimeIntegrationTests(unittest.TestCase):
             finally:
                 runtime.close()
 
+    def test_document_save_token_survives_a_later_import(self):
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(root, model=FakeModel(), search_provider=type("P", (), {"search": lambda *_: []})())
+            doc_a = SimpleNamespace(file_name="a.txt", language=SimpleNamespace(value="fr"),
+                chunks=[SimpleNamespace(id="a" * 32, text="alpha")])
+            doc_b = SimpleNamespace(file_name="b.txt", language=SimpleNamespace(value="en"),
+                chunks=[SimpleNamespace(id="b" * 32, text="beta")])
+            runtime.documents.process = lambda name, data, allow_ocr=False: doc_a if name == "a.txt" else doc_b
+            saved = []
+            runtime.memory.remember_document_chunk = lambda name, language, chunk, explicitly_selected: saved.append((name, chunk.id)) or True
+            try:
+                runtime.import_document_bytes("a.txt", b"alpha")
+                token_a = runtime.last_document_token
+                runtime.import_document_bytes("b.txt", b"beta")
+                self.assertNotEqual(token_a, runtime.last_document_token)
+                self.assertEqual(1, runtime.save_document_chunks(["a" * 32], document_token=token_a))
+                self.assertEqual([("a.txt", "a" * 32)], saved)
+            finally:
+                runtime.close()
     def test_runtime_translation_uses_local_model_offline(self):
         with tempfile.TemporaryDirectory() as root:
             model = FakeModel()
