@@ -336,3 +336,9 @@ Les adaptateurs ne sont pas encore raccordés à un cycle de synchronisation ré
 - Le runtime Termux dispose maintenant d'un adaptateur Ed25519 réel pour signer les enveloppes et accusés ORION-SYNC, et vérifier les signatures des pairs épinglés.
 - La clé privée reste fournie par un callback externe; le module valide la preuve de possession contre la clé publique de l'identité avant d'autoriser la signature.
 - Tests ciblés ajoutés mais non exécutés. Cette avancée ne clôt pas le point 34 : custody de clé protégée, transport TLS, négociation de session, endpoints de réception, approbation d'import et tests Android/Termux restent à raccorder ou valider.
+
+### Point 34 — transport HTTPS/mTLS ajouté (30/11/2026)
+- Client et serveur HTTPS Termux ajoutés avec TLS mutuel obligatoire côté serveur, validation du certificat et du nom côté client, TLS 1.2 minimum et limites de taille/framing HTTP.
+- Serveur opt-in uniquement : aucune écoute automatique; boucle locale par défaut et activation LAN explicite.
+- Le callback de réception doit vérifier l'identité Ed25519 et mettre le lot en attente d'approbation. Le transport ne modifie pas la mémoire.
+- Code et tests ajoutés; exécution CI et essais réels : **NOT RUN / NOT TESTED**.
