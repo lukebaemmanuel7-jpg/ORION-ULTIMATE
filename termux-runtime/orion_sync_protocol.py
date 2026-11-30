@@ -18,7 +18,7 @@ from orion_memory import decode_record
 from orion_sync_batch import ALLOWED_RECORD_DOMAINS, MAX_BATCH_BYTES
 
 MAX_WIRE_BYTES = 6 * 1024 * 1024
-SESSION_RE = re.compile(r"[a-f0-9-]{16,64}")
+SESSION_RE = re.compile(r"[A-Za-z0-9-]{16,64}")
 DEVICE_RE = re.compile(r"[A-Za-z0-9._-]{8,80}")
 HASH_RE = re.compile(r"[a-f0-9]{64}")
 
