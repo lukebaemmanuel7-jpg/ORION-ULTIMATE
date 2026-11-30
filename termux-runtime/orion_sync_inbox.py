@@ -6,6 +6,7 @@ imports memory records. Key custody and signature verification are injected.
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import sqlite3
@@ -57,16 +58,33 @@ class SQLiteSyncInboxStore:
             ciphertext BLOB NOT NULL,
             state TEXT NOT NULL CHECK(state IN ('PENDING','REJECTED','APPLIED'))
         )""")
+        # Backward-compatible schema migration. Semantic identity is routing
+        # metadata only; the full signed envelope remains AEAD-encrypted.
+        columns = {row[1] for row in self.db.execute("PRAGMA table_info(sync_inbox)")}
+        if "batch_id" not in columns:
+            self.db.execute("ALTER TABLE sync_inbox ADD COLUMN batch_id TEXT")
+        if "batch_digest" not in columns:
+            self.db.execute("ALTER TABLE sync_inbox ADD COLUMN batch_digest TEXT")
+        self.db.execute("""CREATE UNIQUE INDEX IF NOT EXISTS
+            ux_sync_inbox_semantic_batch
+            ON sync_inbox(sender_device_id,sender_key_id,batch_id)
+            WHERE batch_id IS NOT NULL""")
         try:
             os.chmod(self.path, 0o600)
         except OSError:
             pass
 
     def stage(self, raw: bytes, *, sender_device_id: str, sender_key_id: str,
-              received_at: int | None = None) -> str:
+              received_at: int | None = None, batch_id: str | None = None,
+              batch_digest: str | None = None) -> str:
         if (not isinstance(raw, bytes) or not 1 <= len(raw) <= MAX_WIRE_BYTES
             or not isinstance(sender_device_id, str) or not DEVICE_ID_RE.fullmatch(sender_device_id)
-            or not isinstance(sender_key_id, str) or not re.fullmatch(r"[a-f0-9]{64}", sender_key_id)):
+            or not isinstance(sender_key_id, str) or not re.fullmatch(r"[a-f0-9]{64}", sender_key_id)
+            or ((batch_id is None) != (batch_digest is None))
+            or (batch_id is not None and (not isinstance(batch_id, str)
+                or not re.fullmatch(r"batch-[a-f0-9]{32}", batch_id)))
+            or (batch_digest is not None and (not isinstance(batch_digest, str)
+                or not re.fullmatch(r"[a-f0-9]{64}", batch_digest)))):
             raise ValueError("Enveloppe ou identité de pair invalide.")
         timestamp = int(time.time()) if received_at is None else received_at
         if type(timestamp) is not int or timestamp <= 0:
@@ -87,14 +105,26 @@ class SQLiteSyncInboxStore:
                         raise ValueError("Collision d'identité dans la boîte.")
                     self.db.execute("COMMIT")
                     return pending_id
+                if batch_id is not None:
+                    semantic = self.db.execute(
+                        """SELECT pending_id,batch_digest FROM sync_inbox
+                           WHERE sender_device_id=? AND sender_key_id=? AND batch_id=?""",
+                        (sender_device_id, sender_key_id, batch_id)).fetchone()
+                    if semantic:
+                        if semantic[1] != batch_digest:
+                            raise ValueError("Conflit d'intégrité: identifiant de lot réutilisé avec un autre contenu.")
+                        self.db.execute("COMMIT")
+                        return semantic[0]
                 count = self.db.execute(
                     "SELECT COUNT(*) FROM sync_inbox WHERE state='PENDING'").fetchone()[0]
                 if count >= self.capacity:
                     raise OverflowError("Boîte d'approbation pleine.")
                 self.db.execute("""INSERT INTO sync_inbox
-                    (pending_id,sender_device_id,sender_key_id,received_at,key_version,ciphertext,state)
-                    VALUES(?,?,?,?,?,?, 'PENDING')""",
-                    (pending_id, sender_device_id, sender_key_id, timestamp, version, ciphertext))
+                    (pending_id,sender_device_id,sender_key_id,received_at,key_version,ciphertext,state,
+                     batch_id,batch_digest)
+                    VALUES(?,?,?,?,?,?, 'PENDING',?,?)""",
+                    (pending_id, sender_device_id, sender_key_id, timestamp, version, ciphertext,
+                     batch_id, batch_digest))
                 self.db.execute("COMMIT")
                 return pending_id
             except Exception:
@@ -162,7 +192,14 @@ class OrionSyncReceiver:
         )
         if not isinstance(verified, VerifiedSyncMessage):
             raise PermissionError("Message non vérifié.")
+        # The protocol verifier has already validated the complete batch
+        # schema and exact payload digest. Derive a stable semantic key so a
+        # retransmission in a new session cannot create another approval row.
+        batch = json.loads(verified.payload.decode("utf-8"))
+        batch_id = batch["batch_id"]
+        batch_digest = hashlib.sha256(verified.payload).hexdigest()
         return self.inbox.stage(
             raw, sender_device_id=verified.sender.device_id,
             sender_key_id=verified.sender.signing_key_id,
+            batch_id=batch_id, batch_digest=batch_digest,
         )
