@@ -19,7 +19,7 @@ if [[ -f "$TARGET" ]] && ! grep -Fq '# ORION-MANAGED-SHORTCUT v1' "$TARGET"; the
 fi
 
 TEMP="$(mktemp "$SHORTCUT_DIR/.ORION.XXXXXX")"
-trap "rm -f \"$TEMP\"" EXIT
+trap 'rm -f -- "$TEMP"' EXIT
 cat > "$TEMP" <<EOF
 #!/data/data/com.termux/files/usr/bin/bash
 # ORION-MANAGED-SHORTCUT v1
