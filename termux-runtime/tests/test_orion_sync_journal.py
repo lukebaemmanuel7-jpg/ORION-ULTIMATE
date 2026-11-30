@@ -42,6 +42,7 @@ class SQLiteSyncJournalStoreTests(unittest.TestCase):
             second = SQLiteSyncJournalStore(path, encrypt=test_encrypt, decrypt=test_decrypt)
             try:
                 self.assertEqual(sample(), second.load_all()[0])
+                self.assertEqual(1, second.count())
                 raw = sqlite3.connect(path)
                 try:
                     row = raw.execute(
@@ -55,6 +56,7 @@ class SQLiteSyncJournalStoreTests(unittest.TestCase):
                     raw.close()
                 self.assertTrue(second.remove("batch-00000001"))
                 self.assertEqual([], second.load_all())
+                self.assertEqual(0, second.count())
             finally:
                 second.close()
 
