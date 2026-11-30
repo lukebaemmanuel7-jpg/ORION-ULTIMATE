@@ -82,6 +82,17 @@ class RuntimeIntegrationTests(unittest.TestCase):
             finally:
                 runtime.close()
 
+    def test_runtime_translation_uses_local_model_offline(self):
+        with tempfile.TemporaryDirectory() as root:
+            model = FakeModel()
+            runtime = OrionTermuxRuntime(root, model=model, search_provider=type("P", (), {"search": lambda *_: []})())
+            try:
+                result = runtime.translate("Bonjour le monde", "fr", "en")
+                from orion_documents import TranslationQuality
+                self.assertEqual(TranslationQuality.LOCAL_MODEL_TRANSLATION, result.quality)
+                self.assertIn("SOURCE TEXT", model.last_prompt)
+            finally:
+                runtime.close()
     def test_personal_memory_and_conversation_persistence_are_opt_in(self):
         with tempfile.TemporaryDirectory() as root:
             model = FakeModel()
