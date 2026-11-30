@@ -131,6 +131,8 @@ class OrionTermuxRuntime:
             permission_check=permission_check or (lambda _capability: False),
         )
         self._last_document = None
+        self._sync_store = None
+        self._sync_keyring = None
 
     def status(self) -> dict:
         model_ok = False
@@ -146,6 +148,8 @@ class OrionTermuxRuntime:
             "data_root": str(self.data_root),
             "automation": "manual-run-due-only",
             "background_daemon": False,
+            "sync_journal": "unlocked" if self._sync_store is not None else "locked",
+            "sync_entries": len(self._sync_store.load_all()) if self._sync_store is not None else 0,
         }
 
     def respond(self, text: str, *, save_conversation: bool | None = None) -> str:
@@ -272,5 +276,47 @@ class OrionTermuxRuntime:
         # No daemon: the host/user must explicitly invoke this method.
         return self.skills.run_due_automations()
 
+
+    def unlock_sync_journal(self, passphrase: str, *, initialize_if_missing: bool = False) -> int:
+        """Unlock the encrypted local outbox; no network transfer is started."""
+        if self._sync_store is not None:
+            raise RuntimeError("Journal de synchronisation déjà déverrouillé.")
+        sync_root = self.data_root / "sync"
+        sync_root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if sync_root.is_symlink() or not sync_root.is_dir():
+            raise ValueError("Répertoire sync/ non sûr.")
+        from orion_sync_aead import open_passphrase_protected_sync_journal
+        store, keyring = open_passphrase_protected_sync_journal(
+            sync_root / "orion-sync-journal.db",
+            sync_root / "keyring.json",
+            passphrase,
+            initialize_if_missing=initialize_if_missing,
+        )
+        try:
+            # Decrypt every existing row before exposing the store to the host.
+            store.load_all()
+        except Exception:
+            store.close()
+            keyring.lock()
+            raise
+        self._sync_store = store
+        self._sync_keyring = keyring
+        return keyring.active_key_version
+
+    def rotate_sync_key(self) -> int:
+        if self._sync_keyring is None:
+            raise RuntimeError("Déverrouillez d'abord le journal de synchronisation.")
+        return self._sync_keyring.rotate()
+
+    def lock_sync_journal(self) -> None:
+        store, keyring = self._sync_store, self._sync_keyring
+        self._sync_store = None
+        self._sync_keyring = None
+        if store is not None:
+            store.close()
+        if keyring is not None:
+            keyring.lock()
+
     def close(self) -> None:
+        self.lock_sync_journal()
         self.skills.cancel()
