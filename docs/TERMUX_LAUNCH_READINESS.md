@@ -200,3 +200,6 @@ The focused PASS harnesses listed above belong to earlier isolated revisions of 
 - Added API health and occupied-port regression tests. The repository web/API tests remain NOT RUN; JavaScript syntax check PASS in the development container.
 
 - Document selections are now tied to a random per-import token (bounded to the eight most recent imports), so importing a second file cannot accidentally save excerpts from the wrong document. The web API serializes import/save operations and returns the token to the browser. Runtime and API regression tests added; NOT RUN.
+- Web authority validation now parses the complete `Host` and `Origin` authorities, rejects credentials, malformed ports, non-loopback hosts and mismatched ports. Four hostile-header cases are covered by a new API regression test; **NOT RUN**.
+- `reminder.list` is now a concrete Termux skill, with persistent-grant checks and a runtime integration test. The test is **ADDED / NOT RUN**.
+- Current Termux Python suite: 34 test modules. Full repository suite and the newest web-security regression tests remain **NOT RUN**. No Termux/Android device validation has been performed.
