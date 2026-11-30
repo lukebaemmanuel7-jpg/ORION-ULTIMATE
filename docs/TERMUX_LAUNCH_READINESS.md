@@ -281,3 +281,8 @@ The focused PASS harnesses listed above belong to earlier isolated revisions of 
 - La console HTTP utilise des délais de lecture de 30 secondes et attend la fin des gestionnaires HTTP déjà engagés avant de terminer son socket; les requêtes en cours ne sont donc pas abandonnées volontairement pendant la fermeture.
 - Le panneau JARVIS reflète désormais l'état dégradé réel dans son titre et ses indicateurs mémoire/moteur, au lieu d'afficher systématiquement « assistant opérationnel ».
 - Tests de régression supplémentaires ajoutés pour la persistance des réponses courtes et le drainage des requêtes HTTP en cours. Ils restent ADDED / NOT RUN.
+
+
+### Clarification du catalogue Termux
+- Le catalogue Termux contient 11 compétences intégrées. La compétence reminder.list est une extension locale Termux; le contrat Kotlin partagé de cette branche en définit actuellement 10. Le test Python a été corrigé pour vérifier explicitement l'extension Termux au lieu de prétendre que les deux catalogues sont numériquement identiques.
+- La parité demandée dans cet audit est assurée entre les surfaces Termux CLI, API Web et JARVIS pour ce catalogue Termux; l'équivalence stricte avec le catalogue Android/Kotlin reste un travail multiplateforme distinct.
