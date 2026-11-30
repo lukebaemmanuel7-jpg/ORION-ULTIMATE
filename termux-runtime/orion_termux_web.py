@@ -85,7 +85,7 @@ class OrionWebConsole:
 
         class Server(ThreadingHTTPServer):
             daemon_threads = True
-            allow_reuse_address = False
+            allow_reuse_address = True
 
         class Handler(BaseHTTPRequestHandler):
             server_version = "ORION"
