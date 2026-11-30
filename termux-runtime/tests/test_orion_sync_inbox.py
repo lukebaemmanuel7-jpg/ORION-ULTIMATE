@@ -85,5 +85,39 @@ class SyncInboxTests(unittest.TestCase):
             self.store.list_pending()
 
 
+    def test_semantic_batch_deduplicates_across_wire_sessions(self):
+        args = dict(
+            sender_device_id="device-sender-01", sender_key_id="e" * 64,
+            batch_id="batch-" + "1" * 32, batch_digest="f" * 64,
+        )
+        first = self.store.stage(b"wire-session-one", **args)
+        second = self.store.stage(b"wire-session-two", **args)
+        self.assertEqual(first, second)
+        self.assertEqual(1, len(self.store.list_pending()))
+
+    def test_semantic_batch_digest_conflict_fails_closed(self):
+        args = dict(
+            sender_device_id="device-sender-01", sender_key_id="f" * 64,
+            batch_id="batch-" + "2" * 32, batch_digest="a" * 64,
+        )
+        self.store.stage(b"wire-original", **args)
+        with self.assertRaises(ValueError):
+            self.store.stage(
+                b"wire-conflicting",
+                **{**args, "batch_digest": "b" * 64},
+            )
+        self.assertEqual(1, len(self.store.list_pending()))
+
+    def test_applied_semantic_batch_is_not_reopened(self):
+        args = dict(
+            sender_device_id="device-sender-01", sender_key_id="1" * 64,
+            batch_id="batch-" + "3" * 32, batch_digest="c" * 64,
+        )
+        first = self.store.stage(b"wire-before-apply", **args)
+        self.assertTrue(self.store.mark(first, state="APPLIED", explicitly_approved=True))
+        duplicate = self.store.stage(b"wire-after-apply-new-session", **args)
+        self.assertEqual(first, duplicate)
+        self.assertEqual((), self.store.list_pending())
+
 if __name__ == "__main__":
     unittest.main()
