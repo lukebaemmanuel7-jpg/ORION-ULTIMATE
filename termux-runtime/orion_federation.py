@@ -171,7 +171,7 @@ class ReplayGuard:
         self._highest: dict[str, int] = {}
 
     def accept(self, session_id: str, sequence: int) -> bool:
-        if not isinstance(session_id, str) or not re.fullmatch(r"[a-f0-9-]{16,64}", session_id) or isinstance(sequence, bool) or not isinstance(sequence, int) or sequence < 0:
+        if not isinstance(session_id, str) or not re.fullmatch(r"[A-Za-z0-9-]{16,64}", session_id) or isinstance(sequence, bool) or not isinstance(sequence, int) or sequence < 0:
             return False
         previous = self._highest.get(session_id, -1)
         if sequence <= previous:
