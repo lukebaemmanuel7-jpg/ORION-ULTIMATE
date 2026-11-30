@@ -63,7 +63,7 @@ class SQLiteSyncApprovalInbox:
             # Fail closed: authenticate/decrypt every row before exposing store.
             for message_id, version, cipher in self._db.execute(
                     "SELECT message_id,key_version,envelope_cipher FROM sync_approval_inbox"):
-                self._decode(message_id, version, cipher)
+                self._read_clear(message_id, version, cipher)
         except Exception:
             self._db.close()
             raise
@@ -71,14 +71,6 @@ class SQLiteSyncApprovalInbox:
     @staticmethod
     def _aad(message_id: str) -> bytes:
         return ("ORION-SYNC-APPROVAL-INBOX-V1\n" + message_id).encode("ascii")
-
-    @classmethod
-    def _decode(cls, message_id, version, cipher):
-        if (not isinstance(message_id, str) or not cls._ID.fullmatch(message_id)
-                or type(version) is not int or version <= 0
-                or not isinstance(cipher, bytes) or not cipher):
-            raise ValueError("Ligne de boîte d'approbation corrompue.")
-        raise NotImplementedError("Le déchiffrement doit être effectué par l'instance.")
 
     def _read_clear(self, message_id, version, cipher):
         if (not isinstance(message_id, str) or not self._ID.fullmatch(message_id)
