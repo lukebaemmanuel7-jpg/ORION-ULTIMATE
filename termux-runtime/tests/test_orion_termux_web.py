@@ -296,6 +296,20 @@ class OrionWebConsoleTests(unittest.TestCase):
             self.assertEqual(1, runtime.maximum_active)
         finally:
             console.stop()
+    def test_nonlocal_host_and_origin_headers_are_rejected(self):
+        hostile_headers = (
+            {"Host": "evil.example"},
+            {"Host": "127.0.0.1:1"},
+            {"Origin": "http://evil.example"},
+            {"Origin": "http://127.0.0.1:invalid"},
+        )
+        for headers in hostile_headers:
+            with self.subTest(headers=headers):
+                request = Request(self.url + "health", headers=headers)
+                with self.assertRaises(HTTPError) as caught:
+                    urlopen(request, timeout=3)
+                self.assertEqual(403, caught.exception.code)
+
     def test_non_loopback_bind_rejected(self):
         with self.assertRaises(ValueError):
             OrionWebConsole(FakeRuntime(), host="0.0.0.0", port=8788)
