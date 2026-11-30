@@ -147,3 +147,5 @@ The repository source is progressing, but the Termux runtime has not yet passed 
 - Added 3 lock tests and ran an isolated local harness: all 3 PASS. Qwen supervisor tests: 6 PASS. Launcher cleanup regression checks: 2 PASS.
 
 - Widget installer idempotence, generated-script syntax and protection of a foreign ORION.sh were exercised in a temporary HOME: PASS.
+
+- Qwen supervisor now refuses any unmanaged service already answering on port 8080, even after verifying the configured GGUF checksum. A focused regression test is added; NOT RUN.
