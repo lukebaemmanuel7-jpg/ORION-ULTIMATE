@@ -233,6 +233,11 @@ class SQLiteSyncJournalStore:
                 self._db.execute("ROLLBACK")
                 return False
 
+    def count(self) -> int:
+        with self._lock:
+            row = self._db.execute("SELECT COUNT(*) FROM sync_journal").fetchone()
+            return int(row[0]) if row else 0
+
     def close(self) -> None:
         with self._lock:
             self._db.close()
