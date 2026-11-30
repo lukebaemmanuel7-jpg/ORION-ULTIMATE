@@ -7,6 +7,14 @@ from start_orion_termux import cleanup_resources
 
 
 class CleanupResourcesTests(unittest.TestCase):
+    def test_script_main_guard_runs_after_all_helpers(self):
+        source = Path(__file__).resolve().parents[1] / "start_orion_termux.py"
+        text = source.read_text(encoding="utf-8")
+        guard = text.index('if __name__ == "__main__":')
+        self.assertGreater(guard, text.index("def cleanup_resources("))
+        self.assertGreater(guard, text.index("def json_status("))
+        self.assertGreater(guard, text.index("class OfflineProvider:"))
+
     def test_supervisor_and_lock_are_released_if_runtime_close_fails(self):
         events = []
         class Runtime:
