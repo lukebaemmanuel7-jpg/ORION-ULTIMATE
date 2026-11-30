@@ -105,7 +105,7 @@ def main() -> int:
                 break
             if line in {"/help", "/aide"}:
                 print("Utilisez /status, /skills, /skill enable|disable|grant|revoke ID,")
-                print("/skill history, /automation run|history, /voice on|off, /listen,")
+                print("/skill history, /automation list|create|enable|disable|delete|run|history, /voice on|off, /listen,")
                 print("/speak TEXTE, /search QUESTION, /document CHEMIN, /translate TEXTE, /sync init|unlock|lock|rotate, /quit")
                 continue
 
@@ -196,9 +196,6 @@ def main() -> int:
                         print("Syntaxe : /automation list | create device.status|model.status MINUTES | enable|disable|delete ID | run | history")
                 except Exception as exc:
                     print("Automatisation indisponible :", type(exc).__name__)
-                continue
-            if line == "/automation history":
-                print(runtime.skills.export_automation_history(100))
                 continue
             if line == "/voice on":
                 runtime.enable_microphone(True)
