@@ -130,10 +130,14 @@ class OrionTermuxRuntime:
             WebResearchService(provider), memory_service=self.memory
         )
         self.conversation_history_enabled = bool(conversation_history_enabled)
+        from orion_termux_skill_handlers import build_default_skill_handlers, default_skill_permission
+        handlers = build_default_skill_handlers(self)
+        if skill_handlers is not None:
+            handlers.update(skill_handlers)
         self.skills = OrionTermuxSkillsRuntime(
             self.data_root / "data",
-            handlers=skill_handlers or {},
-            permission_check=permission_check or (lambda _capability: False),
+            handlers=handlers,
+            permission_check=permission_check or (lambda capability: default_skill_permission(self, capability)),
         )
         self._last_document = None
         self._sync_store = None
