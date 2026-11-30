@@ -68,13 +68,22 @@ class SQLiteSyncJournalStore:
         if type(capacity) is not int or not 1 <= capacity <= self.MAX_CAPACITY:
             raise ValueError("Capacité du journal invalide.")
         self.path = Path(database_path).expanduser().absolute()
-        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        cursor = self.path.parent
+        # Inspect the caller-selected path before mkdir/open; creating through a
+        # symlinked ancestor would otherwise silently redirect the database.
+        cursor = self.path
         while cursor != cursor.parent:
             if cursor.is_symlink():
                 raise ValueError("Chemin du journal contenant un lien symbolique.")
             cursor = cursor.parent
-        if self.path.is_symlink() or (self.path.exists() and not self.path.is_file()):
+        if self.path.exists() and not self.path.is_file():
+            raise ValueError("Fichier de journal non sûr.")
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        cursor = self.path
+        while cursor != cursor.parent:
+            if cursor.is_symlink():
+                raise ValueError("Chemin du journal contenant un lien symbolique.")
+            cursor = cursor.parent
+        if self.path.exists() and not self.path.is_file():
             raise ValueError("Fichier de journal non sûr.")
         self._encrypt = encrypt
         self._decrypt = decrypt
