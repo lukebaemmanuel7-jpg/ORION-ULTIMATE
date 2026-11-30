@@ -418,10 +418,18 @@ class OrionWebConsole:
         return url
 
     def stop(self):
-        server, self._server = self._server, None
-        if server is not None:
-            server.shutdown()
-            server.server_close()
-        thread, self._thread = self._thread, None
-        if thread is not None:
-            thread.join(timeout=3)
+        # Keep the instance marked as running until the socket is closed, so a
+        # concurrent start cannot race a still-shutting-down listener.
+        server = self._server
+        thread = self._thread
+        try:
+            if server is not None:
+                try:
+                    server.shutdown()
+                finally:
+                    server.server_close()
+        finally:
+            if thread is not None:
+                thread.join(timeout=3)
+            self._server = None
+            self._thread = None
