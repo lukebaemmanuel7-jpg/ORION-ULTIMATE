@@ -133,3 +133,14 @@ Le point 34 est donc implémenté au niveau orchestration/politiques dans le COR
 - Le runtime expose la construction et la vérification des enveloppes signées.
 
 **Limites :** pas de socket, TLS, échange de session, implémentation Ed25519 de production, transfert effectif, accusé de réception signé, ni application distante des enregistrements. La réception vérifiée retourne le payload mais ne l'importe pas dans la mémoire. Le transport réel reste à développer.
+
+
+### Accusés signés et cycle de vie durable des lots — 30/11/2026
+
+- Ajout d'accusés ORION-SYNC-ACK signés : ils lient l'identité et l'empreinte de clé du pair, le destinataire, la session, la séquence, l'identifiant du lot et son digest.
+- Vérification de l'accusé avec confiance sur la clé exacte, signature injectée, contrôle du digest du lot et garde anti-rejeu avant toute transition vers ACKNOWLEDGED.
+- Ajout de transitions SQLite atomiques sous `BEGIN IMMEDIATE` : PENDING → IN_FLIGHT → ACKNOWLEDGED ou FAILED; FAILED → IN_FLIGHT uniquement après le délai de reprise.
+- Le nombre de tentatives est borné à 32; le délai de reprise exponentiel est plafonné à une heure. Un lot acquitté n'est pas réexpédiable.
+- Le runtime expose l'entrée en vol, l'échec et l'acceptation d'un ACK authentifié. Les tests couvrent transition, temporisation, signature et anti-rejeu.
+
+**Limites :** la signature de production reste à fournir par un adaptateur Ed25519/Keystore réel; les tests emploient un double déterministe. Il n'existe toujours aucun transport socket/TLS, découverte, négociation de session ni application distante. Un ACK peut être validé seulement si un autre composant remet le message signé. **Transfert de bout en bout : NON OPÉRATIONNEL.**
