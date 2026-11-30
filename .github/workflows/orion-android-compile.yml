@@ -1,3 +1,4 @@
+# Compile Kotlin and native targets, then execute Android local unit tests; no APK is published.
 name: ORION Android compile and unit-test validation (no APK delivery)
 
 on:
