@@ -68,8 +68,7 @@ Le superviseur refuse également de réutiliser un service inconnu qui répondra
 Avant tout chargement, le superviseur recalcule le SHA-256 du GGUF par blocs de 1 Mio et refuse le démarrage si l'empreinte ne correspond pas. Une empreinte manquante ou mal formée bloque également le lancement.
 
 Le raccourci active aussi la persistance locale des conversations dans `data/`
-via `--save-conversations`. Le serveur écoute exclusivement sur
-`127.0.0.1:8080`. Le contexte et le nombre de threads sont bornés par le
+via `--save-conversations`. Le serveur Qwen écoute exclusivement sur `127.0.0.1:8080`; l'API ORION et l'interface JARVIS écoutent sur `127.0.0.1:8002`. Le contexte et le nombre de threads sont bornés par le
 superviseur. Le démarrage attend le endpoint `/health`; en cas d'échec, le
 processus géré est arrêté.
 
@@ -96,8 +95,7 @@ ORION. Le script démarre Qwen, puis l'interface JARVIS locale.
 ## Limites actuelles
 
 - Le raccourci démarre le moteur Qwen géré par ce processus et la console Web.
-- Le port API historique 8002 n'est pas démarré par ce lanceur : les requêtes
-  conversation sont reliées directement au runtime via la console 8788.
+- Le port 8002 est désormais l'API ORION unifiée et l'interface JARVIS : santé, conversation, mémoire, documents, compétences, voix et traduction partagent le même runtime. L'ancien serveur API de référence n'est pas lancé, afin d'éviter un second CORE et une mémoire parallèle.
 - La fermeture de la session/lanceur arrête le moteur Qwen démarré par celui-ci.
 - La mémoire, les conversations, les compétences et les documents restent
   soumis à leurs options de configuration existantes.
@@ -174,3 +172,6 @@ Le traducteur utilise d'abord le modèle Qwen local, sans envoyer le texte à un
 Les compétences `reminder.create` et `reminder.cancel` stockent les rappels dans `data/reminders/`. Leur création et leur annulation demandent un accord de compétence et une confirmation par conversation. Si Termux:API (`termux-notification`) est disponible, ORION tente d'afficher une notification à l'échéance. **Limite importante :** cette version ne fonctionne pas comme alarme Android indépendante; la livraison automatique n'est garantie que lorsque le processus ORION est actif. Au redémarrage, ORION vérifie et signale les rappels arrivés à échéance.
 
 Le serveur est configuré en CPU uniquement, avec un seul slot d'inférence, un batch de 128 et un micro-batch de 64 pour limiter les pics de mémoire sur le téléphone.
+
+
+Si le port `8002` est déjà occupé par l'ancien serveur Termux, le nouveau lanceur refuse de basculer silencieusement vers un autre port. Arrêtez proprement l'ancien service avant le premier démarrage. Le même principe s'applique au port Qwen `8080` : aucun service local non géré n'est réutilisé.
