@@ -314,3 +314,12 @@ Les adaptateurs ne sont pas encore raccordés à un cycle de synchronisation ré
 - Les données personnelles, conversations et données système ne sont pas exportables par cet adaptateur.
 - Les payloads sont reconstruits et leur empreinte est contrôlée avant toute remise à un futur transport.
 - Tests ciblés ajoutés; ils restent NOT RUN. Aucun transfert réseau n'est implémenté.
+
+
+### Extension — protocole signé et cycle de vie des lots Termux
+
+- Ajout d'enveloppes de synchronisation signées, contrôles d'intégrité, identité du destinataire, fenêtre anti-rejeu et validation des enregistrements portables avant acceptation.
+- Ajout d'accusés de réception signés liés à l'identifiant et au digest exacts du lot.
+- Le journal SQLite gère maintenant les transitions atomiques et les délais de reprise; le runtime ne passe un lot à ACKNOWLEDGED qu'après vérification du pair, de sa signature, de la session/sequence et du digest.
+- Tests ciblés ajoutés mais **NOT RUN** : GitHub Actions continue d'échouer avant l'initialisation des étapes (steps null, aucun journal disponible).
+- Les fournisseurs de signature sont injectés et non encore raccordés à Ed25519/Android Keystore. Aucun socket/TLS, transport réseau, échange de session ou import distant n'est livré. Pas de validation Android ni Infinix.
