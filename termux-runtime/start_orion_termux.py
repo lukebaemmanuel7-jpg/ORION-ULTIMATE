@@ -21,6 +21,7 @@ def main() -> int:
     parser.add_argument("--web", action="store_true", help="Démarrer la console JARVIS locale dans le navigateur")
     parser.add_argument("--web-port", type=int, default=8788)
     parser.add_argument("--manage-model", action="store_true", help="Démarrer et arrêter Qwen via le superviseur ORION")
+    parser.add_argument("--save-conversations", action="store_true", help="Persister les échanges dans data/")
     args = parser.parse_args()
 
     supervisor = None
@@ -34,6 +35,7 @@ def main() -> int:
         runtime = OrionTermuxRuntime(
             args.data, model=model,
             search_provider=OfflineProvider() if args.no_web else None,
+            conversation_history_enabled=args.save_conversations,
         )
     except Exception:
         if supervisor is not None:
