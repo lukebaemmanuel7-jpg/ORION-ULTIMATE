@@ -43,6 +43,14 @@ class LegacyMemoryMigrationTests(unittest.TestCase):
         self.assertTrue((self.data / "memory.json").exists())
         self.assertEqual(0, self.repository.count())
 
+    def test_preview_rejects_symlinked_data_parent(self):
+        external = self.root / "external-data"
+        self.data.rename(external)
+        self.data.symlink_to(external, target_is_directory=True)
+        report = preview_legacy_migration(self.root, include_personal=True, now_epoch_ms=100)
+        self.assertEqual(0, report.planned)
+        self.assertTrue(any("symbolique" in error for error in report.errors))
+        self.assertTrue((external / "memory.json").exists())
     def test_apply_requires_explicit_confirmation(self):
         report = preview_legacy_migration(self.root, include_personal=True, now_epoch_ms=100)
         blocked = apply_legacy_migration(report, self.repository, confirm_import=False)
