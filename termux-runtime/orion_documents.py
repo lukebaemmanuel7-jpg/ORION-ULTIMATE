@@ -283,8 +283,8 @@ class TranslationService:
                 return TranslationResult(source_language,target_language,"\n".join(chunks)[:self.max_input_characters*2],
                     TranslationQuality.PROVIDER_TRANSLATION,1,getattr(self.provider,"provider_id","configured-provider"))
             except Exception:
-                return TranslationResult(source_language,target_language,"",TranslationQuality.UNSUPPORTED,0,
-                    "configured-provider",("Fournisseur indisponible; aucune traduction inventée.",))
+                # Continue with the on-device model or labelled dictionary fallback.
+                pass
         if self.local_provider is not None:
             try:
                 chunks = _translation_chunks(text, self.max_provider_chunk)
