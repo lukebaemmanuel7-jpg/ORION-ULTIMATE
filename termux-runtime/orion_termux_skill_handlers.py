@@ -73,6 +73,14 @@ def build_default_skill_handlers(runtime) -> dict:
             f"Espace libre ORION: {disk_free // (1024 * 1024)} Mio"
         )[:1_100]
 
+    def create_reminder(args):
+        reminder = runtime.reminders.create(args["title"], int(args["delay_minutes"]))
+        return f"Rappel #{reminder.reminder_id} créé : {reminder.title}. Il sera signalé lorsque ORION sera actif à l'échéance."
+
+    def cancel_reminder(args):
+        cancelled = runtime.reminders.cancel(int(args["reminder_id"]))
+        return "Rappel annulé." if cancelled else "Aucun rappel actif ne correspond à cet identifiant."
+
     def save_explicit_memory(args):
         if not runtime.memory.personal_memory_enabled:
             return "La mémoire personnelle est désactivée. Activez-la explicitement avant d'enregistrer."
@@ -103,6 +111,8 @@ def build_default_skill_handlers(runtime) -> dict:
         SkillCapability.DOCUMENT_READ_SELECTED: read_selected_document,
         SkillCapability.MODEL_STATUS: model_status,
         SkillCapability.DEVICE_STATUS: device_status,
+        SkillCapability.REMINDER_CREATE: create_reminder,
+        SkillCapability.REMINDER_CANCEL: cancel_reminder,
         SkillCapability.MEMORY_SAVE_EXPLICIT: save_explicit_memory,
         SkillCapability.SPEAK_TEXT: speak_text,
         SkillCapability.OPEN_APP: open_app,
@@ -115,6 +125,8 @@ def default_skill_permission(runtime, capability: SkillCapability) -> bool:
         SkillCapability.DOCUMENT_READ_SELECTED, SkillCapability.MODEL_STATUS,
         SkillCapability.DEVICE_STATUS,
     }:
+        return True
+    if capability in {SkillCapability.REMINDER_CREATE, SkillCapability.REMINDER_CANCEL}:
         return True
     if capability == SkillCapability.MEMORY_SAVE_EXPLICIT:
         return bool(runtime.memory.personal_memory_enabled)
