@@ -1,0 +1,96 @@
+"""Optional bounded PDF text/OCR adapters for Termux.
+
+Dependencies are optional. No shell is used, PDF pages are capped, rendered
+pages are size-limited, and OCR runs only when the caller explicitly enables it.
+"""
+from __future__ import annotations
+
+import io
+import shutil
+import subprocess
+import tempfile
+from pathlib import Path
+from typing import Callable
+
+
+class TermuxDocumentAdapters:
+    def __init__(self, *, executable_finder: Callable[[str], str | None] = shutil.which,
+                 command_runner: Callable = subprocess.run, max_pages: int = 8,
+                 timeout_seconds: int = 30):
+        if not 1 <= max_pages <= 20 or not 5 <= timeout_seconds <= 90:
+            raise ValueError("Limites PDF/OCR invalides.")
+        self.find = executable_finder
+        self.run = command_runner
+        self.max_pages = max_pages
+        self.timeout = timeout_seconds
+
+    def extract_pdf_text(self, data: bytes, max_characters: int) -> str:
+        try:
+            from pypdf import PdfReader
+        except ImportError as exc:
+            raise RuntimeError("pypdf absent; extraction PDF indisponible.") from exc
+        reader = PdfReader(io.BytesIO(data), strict=False)
+        if reader.is_encrypted:
+            raise ValueError("PDF chiffré non pris en charge.")
+        if len(reader.pages) > 500:
+            raise ValueError("PDF dépassant la limite de 500 pages.")
+        parts = []
+        used = 0
+        for page in reader.pages[:self.max_pages]:
+            remaining = max_characters - used
+            if remaining <= 0:
+                break
+            text = page.extract_text() or ""
+            text = text[:remaining]
+            if text:
+                parts.append(text)
+                used += len(text)
+        return "\n".join(parts)
+
+    def extract_pdf_ocr(self, file_name: str, mime_type: str | None,
+                        data: bytes, max_characters: int) -> str:
+        pdftoppm = self.find("pdftoppm")
+        tesseract = self.find("tesseract")
+        if not pdftoppm or not tesseract:
+            raise FileNotFoundError("OCR PDF requiert poppler (pdftoppm) et tesseract.")
+        parts = []
+        used = 0
+        with tempfile.TemporaryDirectory(prefix="orion-ocr-") as directory:
+            prefix = str(Path(directory) / "page")
+            self.run(
+                [pdftoppm, "-f", "1", "-l", str(self.max_pages), "-scale-to", "1600",
+                 "-png", "-", prefix],
+                input=data, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                timeout=self.timeout, check=True,
+            )
+            images = sorted(Path(directory).glob("page-*.png"))
+            if not images:
+                raise RuntimeError("Aucune page PDF rendue pour OCR.")
+            for image in images[:self.max_pages]:
+                if image.is_symlink() or not image.is_file() or image.stat().st_size > 8 * 1024 * 1024:
+                    raise ValueError("Image de page OCR invalide ou trop volumineuse.")
+                remaining = max_characters - used
+                if remaining <= 0:
+                    break
+                result = self.run(
+                    [tesseract, str(image), "stdout", "-l", "fra+eng", "--psm", "3"],
+                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                    timeout=self.timeout, check=True, text=True,
+                )
+                text = str(result.stdout or "")[:remaining]
+                if text:
+                    parts.append(text)
+                    used += len(text)
+        return "\n".join(parts)
+
+    def available_pdf_extractor(self):
+        try:
+            import pypdf  # noqa: F401
+        except ImportError:
+            return None
+        return self.extract_pdf_text
+
+    def available_ocr_extractor(self):
+        if not self.find("pdftoppm") or not self.find("tesseract"):
+            return None
+        return self.extract_pdf_ocr
