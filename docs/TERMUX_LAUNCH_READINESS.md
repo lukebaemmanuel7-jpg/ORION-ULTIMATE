@@ -9,7 +9,7 @@ its behaviour is checked on the target Infinix X6725.
 ## P1 — Consolidate installation
 - [x] Shared `ORION_DATA_ROOT` convention is used by the Termux launcher and shortcut.
 - [x] Provide an atomic, idempotent Widget shortcut installer that refuses to overwrite an unrelated shortcut (runner test added; NOT RUN).
-- [ ] Provide package/dependency provisioning and model setup without overwriting existing user data.
+- [x] Add opt-in, idempotent dependency installer for Python, Termux:API, sync crypto, optional PDF/OCR; it never downloads/replaces a GGUF or migrates user data (Bash syntax check added; NOT RUN on device).
 - [x] Implement explicit preview/confirmation migration; source files are retained (device migration execution still pending).
 - [x] Exercise installer twice in temporary HOME and prove unrelated shortcut preservation (development smoke test PASS; device install pending).
 
@@ -189,3 +189,5 @@ The repository source is progressing, but the Termux runtime has not yet passed 
 
 ## Validation scope clarification
 The focused PASS harnesses listed above belong to earlier isolated revisions of those components. Subsequent edits added further regression tests and changed several behaviours (notably PDF truncation reporting, OCR page ordering, Qwen port ownership and the translation/web routes); those newer tests have NOT RUN. The full 34-file Termux test suite has not run in this session.
+
+- Added `install_orion_termux.sh` with read-only check mode and explicit `--install`, `--pdf`, and `--ocr` options. The script refuses non-Termux environments and does not provision model binaries or user data. The validation runner now syntax-checks it; execution remains pending in Termux.
