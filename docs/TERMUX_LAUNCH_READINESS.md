@@ -244,7 +244,7 @@ The focused PASS harnesses listed above belong to earlier isolated revisions of 
 - Les enregistrements .ormem restent indépendants et vérifiés par checksum; une écriture validée utilise un fichier temporaire privé, fsync, remplacement atomique puis synchronisation du répertoire.
 - Le verrou du dépôt utilise maintenant flock (au lieu de verrous POSIX par processus) pour sérialiser aussi les accès concurrents entre instances du dépôt dans un même processus, ainsi qu'entre processus coopérants.
 - La lecture d'un enregistrement refuse les fichiers non réguliers, les liens symboliques finaux, les tailles supérieures à 64 Kio et les changements de taille pendant la lecture.
-- Ajout de inspect_integrity() et recover_corrupt_records(): les enregistrements endommagés sont signalés individuellement; les fichiers réguliers corrompus peuvent être déplacés atomiquement dans .orion-staging/quarantine/, sans supprimer leurs octets. Les liens symboliques et fichiers non réguliers sont signalés mais ne sont pas déplacés.
+- Ajout de inspect_integrity() et recover_corrupt_records(): les enregistrements endommagés sont signalés individuellement; les fichiers réguliers corrompus peuvent être déplacés atomiquement dans data/security/quarantine/, sans supprimer leurs octets. Les liens symboliques et fichiers non réguliers sont signalés mais ne sont pas déplacés.
 - CLI: /memory check et /memory recover (confirmation exacte OUI). API locale: GET /api/memory/health et POST /api/memory/recover avec confirm: true; le panneau JARVIS expose les mêmes contrôles.
 - Le statut runtime devient degraded si le moteur local ou le dépôt mémoire ne peut pas être confirmé opérationnel. Une conversation peut continuer sans injecter de souvenirs si la recherche mémoire échoue; l'indisponibilité est annoncée dans la réponse.
 - La persistance des conversations demeure opt-in (--save-conversations). Les souvenirs personnels demeurent soumis au réglage et à la demande explicite.
@@ -286,3 +286,6 @@ The focused PASS harnesses listed above belong to earlier isolated revisions of 
 ### Clarification du catalogue Termux
 - Le catalogue Termux contient 11 compétences intégrées. La compétence reminder.list est une extension locale Termux; le contrat Kotlin partagé de cette branche en définit actuellement 10. Le test Python a été corrigé pour vérifier explicitement l'extension Termux au lieu de prétendre que les deux catalogues sont numériquement identiques.
 - La parité demandée dans cet audit est assurée entre les surfaces Termux CLI, API Web et JARVIS pour ce catalogue Termux; l'équivalence stricte avec le catalogue Android/Kotlin reste un travail multiplateforme distinct.
+
+
+- Ajustement de portabilité: les fichiers mis en quarantaine sont désormais conservés dans data/security/quarantine/ (zone SECURITY du contrat portable), et non dans un répertoire staging exclu des sauvegardes data/. Les contenus restent inchangés et peuvent être exportés avec le dossier data/.
