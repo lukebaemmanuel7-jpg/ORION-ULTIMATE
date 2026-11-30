@@ -6,7 +6,7 @@ import unittest
 from orion_federation import FederatedDevice, ReplayGuard
 from orion_memory import encode_record, make_record
 from orion_sync_protocol import (
-    build_signed_sync_message, verify_signed_sync_message,
+    build_signed_sync_message, verify_signed_sync_message,\n    build_signed_sync_ack, verify_signed_sync_ack,
 )
 
 
@@ -109,6 +109,32 @@ class SyncProtocolTests(unittest.TestCase):
             build_signed_sync_message(
                 payload, sender=sender, recipient_device_id="device-other-001",
                 session_id="0123456789abcdef", sequence=0, signer=signer,
+            )
+
+
+    def test_signed_ack_is_bound_to_exact_batch_and_replay_guard(self):
+        sender, recipient, _payload = sample_payload()
+        receiver = FederatedDevice(recipient, "Receiver", b"receiver-public")
+        batch_id = "batch-" + "a" * 32
+        digest = "b" * 64
+        raw = build_signed_sync_ack(
+            batch_id=batch_id, batch_digest=digest, sender=receiver,
+            recipient_device_id=sender.device_id,
+            session_id="fedcba9876543210", sequence=0, signer=signer,
+        )
+        guard = ReplayGuard()
+        ack = verify_signed_sync_ack(
+            raw, expected_sender=receiver,
+            expected_recipient_device_id=sender.device_id,
+            trust_store=Trust(receiver), verifier=verifier, replay_guard=guard,
+        )
+        self.assertEqual(batch_id, ack.batch_id)
+        self.assertEqual(digest, ack.batch_digest)
+        with self.assertRaises(PermissionError):
+            verify_signed_sync_ack(
+                raw, expected_sender=receiver,
+                expected_recipient_device_id=sender.device_id,
+                trust_store=Trust(receiver), verifier=verifier, replay_guard=guard,
             )
 
     def test_personal_domain_is_rejected_in_wire_payload(self):
