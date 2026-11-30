@@ -28,7 +28,7 @@ missing=()
 if ! command -v python >/dev/null 2>&1; then missing+=(python); fi
 if ! command -v sha256sum >/dev/null 2>&1; then missing+=(coreutils); fi
 if ! python -c 'import cryptography' >/dev/null 2>&1; then missing+=(python-cryptography); fi
-if [[ "$ENABLE_VOICE" -eq 1 ]] && ! command -v termux-speech-to-text >/dev/null 2>&1; then missing+=(termux-api); fi
+if [[ "$ENABLE_VOICE" -eq 1 ]] && { ! command -v termux-speech-to-text >/dev/null 2>&1 || ! command -v termux-tts-speak >/dev/null 2>&1 || ! command -v termux-notification >/dev/null 2>&1; }; then missing+=(termux-api); fi
 if [[ "$ENABLE_OCR" -eq 1 ]]; then
   command -v pdftoppm >/dev/null 2>&1 || missing+=(poppler)
   command -v tesseract >/dev/null 2>&1 || missing+=(tesseract)
