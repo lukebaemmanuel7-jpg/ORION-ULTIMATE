@@ -133,6 +133,14 @@ class WebResearchTests(unittest.TestCase):
         self.assertFalse(should_fallback_to_web(analyze("Résume ce texte"), "Je ne sais pas."))
         self.assertFalse(should_fallback_to_web(analyze("Quelle est la dernière information sur moi ?"), "Je ne sais pas."))
         self.assertFalse(should_fallback_to_web(analyze("Quelle heure est-il ?"), "Je ne sais pas."))
+        # Sensitive and summarization requests must never be sent to web fallback,
+        # even when their wording contains freshness/price terms.
+        self.assertFalse(should_fallback_to_web(
+            analyze("Explique le prix actuel de mon compte bancaire"), "Je ne sais pas."
+        ))
+        self.assertFalse(should_fallback_to_web(
+            analyze("Résume les dernières actualités"), "Je ne sais pas."
+        ))
 
     def test_url_policy_rejects_oversized_and_control_character_urls(self):
         self.assertIsNone(canonicalize_url("https://example.org/" + "a" * 5000))
