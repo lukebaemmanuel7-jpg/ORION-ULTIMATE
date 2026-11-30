@@ -66,7 +66,7 @@ its behaviour is checked on the target Infinix X6725.
 
 ## P8 — Service supervisor
 - [x] Qwen subprocess lifecycle has bounded startup and cleanup within the launcher session.
-- [ ] Add robust PID/lock ownership for multiple launcher instances and stale-lock recovery.
+- [x] Add a kernel-managed exclusive instance lock; duplicate starts are rejected and stale ownership is released automatically after process exit.
 - [ ] Add explicit stop/restart/status commands for the whole runtime.
 - [ ] Test force-stop, process crash and device restart behaviour.
 
@@ -75,7 +75,7 @@ its behaviour is checked on the target Infinix X6725.
 - [x] Shortcut starts managed Qwen, conversation persistence and JARVIS web UI.
 - [x] Temporary-HOME installer generation and Bash syntax smoke test PASS in the development container.
 - [ ] Verify Termux:Widget installation, permissions and direct browser opening on Android.
-- [ ] Handle concurrent starts and stale process ownership safely.
+- [x] Reject concurrent Widget/CLI starts and recover stale lock ownership after process death.
 
 ## P10 — Device acceptance
 - [ ] Run the complete Termux Python test suite on the target installation.
@@ -87,7 +87,9 @@ its behaviour is checked on the target Infinix X6725.
 
 ## Current validation truth
 - Four isolated PDF/OCR adapter checks: PASS in the development container.
-- Four isolated legacy-layout migration checks: PASS in the development container.
+- Five isolated legacy-layout migration checks: PASS in the development container.
+- Three isolated single-instance lock checks: PASS in the development container.
+- Six isolated Qwen supervisor checks: PASS in the development container.
 - Real pypdf extraction smoke test: PASS.
 - Real Poppler rendering + Tesseract OCR smoke test: PASS.
 - Widget installer and generated shortcut Bash syntax: PASS in temporary HOME.
@@ -137,3 +139,9 @@ its behaviour is checked on the target Infinix X6725.
 The repository source is progressing, but the Termux runtime has not yet passed its own validation runner and has not been accepted on the Infinix X6725. Do not launch this branch as the daily ORION replacement until the runner reports PASS and the device checks in P7/P9/P10 are completed.
 
 - Added explicit partial-document warnings when PDF text extraction or OCR reaches the configured page limit; callers can distinguish complete from partial content. Regression tests added; NOT RUN.
+
+
+## Latest service lifecycle iteration
+- Added an exclusive flock-based Termux runtime lock stored in `data/.orion-runtime.lock` with 0600 permissions. A second Widget/CLI launch is rejected instead of starting a second web server; the kernel releases ownership after normal exit or process death, so stale PID text is never trusted as lock ownership.
+- The launcher acquires the lock before migration or Qwen startup and releases it in its `finally` cleanup path.
+- Added 3 lock tests and ran an isolated local harness: all 3 PASS. Qwen supervisor tests were also run in an isolated local harness: 6 PASS, including a test proving a healthy unrelated localhost endpoint cannot bypass the configured GGUF checksum.
