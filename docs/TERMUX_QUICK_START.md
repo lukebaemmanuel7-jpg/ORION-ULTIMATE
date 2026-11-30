@@ -21,6 +21,7 @@ export ORION_LLAMA_SERVER="$HOME/chemin/reel/llama-server"
 export ORION_GGUF_MODEL="$HOME/chemin/reel/modele.gguf"
 export ORION_QWEN_CONTEXT=2048
 export ORION_QWEN_THREADS=3
+# Répertoire conteneur : ORION y crée le sous-dossier data/ partagé.
 ```
 
 Protégez ce fichier et chargez-le dans la session courante :
@@ -34,6 +35,8 @@ test -f "$ORION_GGUF_MODEL"
 
 Le raccourci ne source que ce fichier dédié. Il ne lance pas les commandes
 interactives éventuellement présentes dans `~/.bashrc`.
+
+`ORION_DATA_ROOT` désigne le répertoire conteneur (par défaut `$HOME/ORION_DATA`), pas le sous-dossier `data/`. Le dépôt portable crée les catégories dans `$HOME/ORION_DATA/data/` : memory/, knowledge/, conversations/, documents/, tasks/ et security/. Cette convention évite un `data/data/` accidentel et correspond au chemin portable Kotlin `<root>/data/`.
 
 Le raccourci active aussi la persistance locale des conversations dans `data/`
 via `--save-conversations`. Le serveur écoute exclusivement sur
