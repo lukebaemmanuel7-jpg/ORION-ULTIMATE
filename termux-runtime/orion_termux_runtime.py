@@ -442,8 +442,12 @@ class OrionTermuxRuntime:
 
 
     def apply_verified_sync_message(self, message, *, explicitly_approved: bool):
-        if self._sync_store is None:
-            raise RuntimeError("Déverrouillez d'abord le journal de synchronisation.")
+        """Apply one cryptographically verified batch after explicit approval.
+
+        Memory application depends on the local memory repository, not on the
+        outbound delivery journal. Per-record writes are atomic and retryable;
+        the receive inbox is marked APPLIED only after the whole batch succeeds.
+        """
         from orion_sync_apply import apply_verified_sync_message
         return apply_verified_sync_message(
             self.memory, message, explicitly_approved=explicitly_approved,
