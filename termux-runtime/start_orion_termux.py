@@ -74,7 +74,7 @@ def main() -> int:
 
         print("O.R.I.O.N. — Comprendre. Anticiper. Analyser. Agir.")
         print("Commandes : /status, /skills, /skill enable|disable|grant|revoke ID,")
-        print("            /skill history, /automation run|history, /voice on|off, /listen, /speak TEXTE,")
+        print("            /skill history, /automation list|create|enable|disable|delete|run|history, /voice on|off, /listen, /speak TEXTE,")
         print("            /search QUESTION, /document [--ocr] CHEMIN, /translate TEXTE, /sync init|unlock|lock|rotate, /quit")
         print("La voix reste désactivée tant que /voice on n'a pas été demandé.")
         if args.web:
@@ -161,13 +161,39 @@ def main() -> int:
                 except Exception as exc:
                     print("Modification refusée :", type(exc).__name__)
                 continue
-            if line == "/automation run":
+            if line.startswith("/automation"):
+                parts = line.split()
                 try:
-                    runs = runtime.run_due_automations()
-                    for item in runs:
-                        print(f"{item.rule_id}: {item.status} — {item.message}")
-                    if not runs:
-                        print("Aucune routine en attente ou exécutable.")
+                    store = runtime.skills.automation
+                    if len(parts) == 2 and parts[1] == "list":
+                        rules = store.all()
+                        for rule in rules:
+                            state = "active" if rule.enabled else "désactivée"
+                            print(f"{rule.rule_id} · {rule.skill_id} · {rule.interval_minutes} min · {state} · {rule.last_result}")
+                        if not rules:
+                            print("Aucune routine configurée.")
+                    elif len(parts) == 4 and parts[1] == "create":
+                        if parts[2] not in {"device.status", "model.status"}:
+                            print("Seules les routines device.status et model.status sont autorisées.")
+                        else:
+                            rule = store.create(parts[2], int(parts[3]))
+                            print(f"Routine créée : {rule.rule_id} · {rule.skill_id} · toutes les {rule.interval_minutes} minutes.")
+                            print("Rappel : l'exécution reste manuelle via /automation run; aucun daemon n'est actif.")
+                    elif len(parts) == 3 and parts[1] in {"enable", "disable"}:
+                        changed = store.set_enabled(parts[2], parts[1] == "enable")
+                        print("Routine mise à jour." if changed else "Routine introuvable.")
+                    elif len(parts) == 3 and parts[1] == "delete":
+                        print("Routine supprimée." if store.delete(parts[2]) else "Routine introuvable.")
+                    elif len(parts) == 2 and parts[1] == "run":
+                        runs = runtime.run_due_automations()
+                        for item in runs:
+                            print(f"{item.rule_id}: {item.status} — {item.message}")
+                        if not runs:
+                            print("Aucune routine en attente ou exécutable.")
+                    elif len(parts) == 2 and parts[1] == "history":
+                        print(runtime.skills.export_automation_history(100))
+                    else:
+                        print("Syntaxe : /automation list | create device.status|model.status MINUTES | enable|disable|delete ID | run | history")
                 except Exception as exc:
                     print("Automatisation indisponible :", type(exc).__name__)
                 continue
