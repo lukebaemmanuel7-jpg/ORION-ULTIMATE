@@ -426,15 +426,21 @@ class PortableMemoryRepository:
                     try:
                         os.replace(path, destination)
                         os.chmod(destination, 0o600)
-                        for directory_path in (directory, quarantine):
+                        quarantined.append({"domain": domain, "file": destination.name})
+                    except OSError:
+                        skipped.append({"domain": domain, "file": path.name[:96]})
+                        continue
+                    # Directory fsync is best-effort on Android/filesystems that
+                    # do not support it; a completed rename is still reported accurately.
+                    for directory_path in (directory, quarantine):
+                        try:
                             dir_fd = os.open(directory_path, os.O_RDONLY)
                             try:
                                 os.fsync(dir_fd)
                             finally:
                                 os.close(dir_fd)
-                        quarantined.append({"domain": domain, "file": destination.name})
-                    except OSError:
-                        skipped.append({"domain": domain, "file": path.name[:96]})
+                        except OSError:
+                            pass
         return {"quarantined": quarantined, "skipped": skipped}
 
     def delete(self, record_id: str) -> bool:
