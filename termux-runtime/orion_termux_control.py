@@ -49,7 +49,7 @@ def _read_payload(fd: int) -> dict:
 
 def _inspect(data_root: str | os.PathLike[str]):
     path = _lock_path(data_root)
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    flags = os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
     try:
         fd = os.open(path, flags)
     except FileNotFoundError:
