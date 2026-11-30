@@ -202,7 +202,9 @@ def main() -> int:
                 continue
             if line.startswith("/translate "):
                 result = runtime.translate(line[11:], "auto", "fr")
-                print("ORION :", getattr(result, "text", str(result)))
+                quality = getattr(getattr(result, "quality", None), "value", "résultat")
+                coverage = getattr(result, "coverage", 0)
+                print(f"ORION ({quality}, couverture {coverage:.0%}) :", getattr(result, "text", str(result)))
                 continue
             print("\nORION :", runtime.respond(line))
         return 0
