@@ -380,3 +380,9 @@ Décision inchangée : BLOCKED — ORION n'est pas encore déclaré prêt à êt
 - Tests de régression ajoutés : import des six types supplémentaires et rejet d'un type exécutable non autorisé.
 - Relecture statique du flux : le nom de fichier reste contrôlé, la taille reste plafonnée à 12 Mio, le verrou documentaire est conservé et l'enregistrement d'extraits demeure soumis à confirmation et au jeton de l'import.
 - Les tests ajoutés n'ont pas encore été exécutés dans la suite officielle; ils sont donc **ADDED / NOT RUN**.
+
+
+### Alignement du port Qwen entre raccourci et client — 30/11/2026
+- Revue du chemin de démarrage : le superviseur lisait ORION_QWEN_PORT depuis ~/.orion-env, mais le raccourci laissait le client LocalQwenClient sur son port par défaut 8080. Une configuration personnalisée du port pouvait donc lancer le serveur sur un port et envoyer les requêtes du client vers un autre.
+- Correctif : le raccourci transmet maintenant explicitement `--model-url http://127.0.0.1:${ORION_QWEN_PORT:-8080}` au lanceur, en cohérence avec la configuration du superviseur.
+- Test de régression statique ajouté pour empêcher une divergence future entre port du superviseur et URL du client. Test ajouté, suite complète non exécutée.
