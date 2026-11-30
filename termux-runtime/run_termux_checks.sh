@@ -8,6 +8,11 @@ echo "== ORION Termux validation =="
 python --version || exit 10
 bash --version | sed -n "1p" || exit 11
 
+python -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)' || {
+  echo "Python 3.10 ou supérieur est requis." >&2
+  exit 12
+}
+
 echo "[1/4] Vérification syntaxique Python"
 python -m compileall -q . || exit 20
 
