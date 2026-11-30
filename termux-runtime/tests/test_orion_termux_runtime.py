@@ -80,7 +80,7 @@ class RuntimeIntegrationTests(unittest.TestCase):
             try:
                 self.assertEqual(2, reopened.memory.count("CONVERSATION"))
                 records = reopened.memory.repository.search(domains={"CONVERSATION"}, limit=10)
-                self.assertEqual({"user", "assistant"}, {item.subject for item in records})
+                self.assertEqual({"user", "assistant"}, {role for item in records for role in item.tags if role in ("user", "assistant")})
             finally:
                 reopened.close()
 
