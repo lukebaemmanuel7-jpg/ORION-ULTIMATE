@@ -99,3 +99,5 @@ its behaviour is checked on the target Infinix X6725.
 - Added `docs/TERMUX_QUICK_START.md` with setup steps.
 - All newly added tests remain NOT RUN in this session; no Termux shell or target phone was available.
 - The old API port 8002 is not part of this new direct runtime + web console path; no claim is made that the separate API service is started.
+
+- Runtime status now exposes whether conversation persistence is enabled; the web console can display it in a later UI pass.
