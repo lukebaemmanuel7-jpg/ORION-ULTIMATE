@@ -213,3 +213,10 @@ The focused PASS harnesses listed above belong to earlier isolated revisions of 
 - Added 5 HTTP regression inputs: Host path/query and Origin path/query/fragment (the test suite now includes these alongside the earlier hostile cases).
 - Source and test edits were re-fetched from the active branch and checked for the expected guards/cases. An isolated `urlsplit` harness passed 3 valid local combinations, rejected 6 hostile Host values and rejected 7 hostile Origin values.
 - The isolated harness is not the repository HTTP test. `test_orion_termux_web.py` and the full 34-module Python suite remain **NOT RUN**; Termux and Infinix validation remain **NOT TESTED**.
+
+
+## Exact-port enforcement for local API — 30 November 2026
+- The local web guard now requires the effective port in both `Host` and `Origin` to equal the actual bound API port. An omitted port is treated as HTTP default port 80, not as a wildcard; this prevents an authority for another port from being accepted merely because its hostname is loopback.
+- Added two regression inputs for an omitted-port Host and Origin. Combined current hostile-header coverage is 7 Host values and 9 Origin values.
+- Re-fetched source and tests from the active branch. A local isolated parser harness passed 3 valid loopback combinations and rejected all 7 hostile Host values and 9 hostile Origin values.
+- The repository HTTP tests and full Python suite remain **NOT RUN**. The isolated harness does not substitute for those tests; Termux and Infinix validation remain **NOT TESTED**.
