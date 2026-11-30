@@ -135,3 +135,5 @@ its behaviour is checked on the target Infinix X6725.
 
 ## Launch gate remains closed
 The repository source is progressing, but the Termux runtime has not yet passed its own validation runner and has not been accepted on the Infinix X6725. Do not launch this branch as the daily ORION replacement until the runner reports PASS and the device checks in P7/P9/P10 are completed.
+
+- Added explicit partial-document warnings when PDF text extraction or OCR reaches the configured page limit; callers can distinguish complete from partial content. Regression tests added; NOT RUN.
