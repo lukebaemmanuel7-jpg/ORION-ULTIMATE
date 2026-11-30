@@ -21,6 +21,7 @@ export ORION_LLAMA_SERVER="$HOME/chemin/reel/llama-server"
 export ORION_GGUF_MODEL="$HOME/chemin/reel/modele.gguf"
 export ORION_QWEN_CONTEXT=2048
 export ORION_QWEN_THREADS=3
+export ORION_DATA_ROOT="$HOME/ORION_DATA"
 # Répertoire conteneur : ORION y crée le sous-dossier data/ partagé.
 ```
 
