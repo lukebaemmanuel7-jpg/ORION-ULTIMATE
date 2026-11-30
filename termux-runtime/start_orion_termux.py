@@ -243,14 +243,25 @@ def main() -> int:
 
 
 def validate_model_endpoint(model_url: str, supervisor_port: int) -> None:
-    """Fail before spawning Qwen if the inference client targets another port."""
+    """Validate the complete local HTTP endpoint before starting the model process."""
     try:
         parsed = urlsplit(model_url)
-        effective_port = parsed.port or (443 if parsed.scheme == "https" else 80)
+        effective_port = parsed.port or 80
+        valid_port = 1 <= int(supervisor_port) <= 65535
     except (TypeError, ValueError):
         raise ValueError("Adresse du moteur local invalide.") from None
-    if parsed.hostname not in {"127.0.0.1", "localhost", "::1"} or effective_port != int(supervisor_port):
-        raise ValueError("Le port du client Qwen ne correspond pas au port du superviseur ORION.")
+    if (
+        not valid_port
+        or parsed.scheme != "http"
+        or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.path not in ("", "/")
+        or parsed.query
+        or parsed.fragment
+        or effective_port != int(supervisor_port)
+    ):
+        raise ValueError("Adresse du moteur local invalide ou port différent de celui du superviseur ORION.")
 
 
 def cleanup_resources(runtime, supervisor, instance_lock):
