@@ -89,9 +89,10 @@ class OrionQwenSupervisor:
                 digest.update(chunk)
         if not hmac.compare_digest(digest.hexdigest(), self.expected_model_sha256):
             raise ValueError("Empreinte SHA-256 du modèle incorrecte; chargement refusé.")
-        # Validate the configured model before trusting any pre-existing local /health endpoint.
+        # Never trust an unmanaged local service on the inference port: it could
+        # receive private prompts while impersonating the configured local model.
         if self.health():
-            return False
+            raise RuntimeError("Le port Qwen est déjà occupé par un service non géré. Arrêtez-le avant de lancer ORION.")
         command = [
             str(self.executable), "--model", str(self.model_path),
             "--host", "127.0.0.1", "--port", str(self.port),
