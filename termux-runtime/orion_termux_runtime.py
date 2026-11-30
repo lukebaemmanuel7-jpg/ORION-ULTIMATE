@@ -300,7 +300,7 @@ class OrionTermuxRuntime:
         name = str(file_name).strip()
         if not name or len(name) > 120 or any(ord(char) < 32 or ord(char) == 127 for char in name):
             raise ValueError("Nom de document invalide.")
-        if "/" in name or "\\\\" in name:
+        if "/" in name or chr(92) in name:
             raise ValueError("Un nom de fichier simple est requis, sans chemin.")
         result = self.documents.process(name, data, allow_ocr=allow_ocr)
         self._last_document = result
