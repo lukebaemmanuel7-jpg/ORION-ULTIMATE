@@ -179,3 +179,111 @@ def verify_signed_sync_message(
         raise
     except Exception as exc:
         raise ValueError("Message de synchronisation malformé.") from exc
+
+
+@dataclass(frozen=True)
+class VerifiedSyncAck:
+    sender: FederatedDevice
+    recipient_device_id: str
+    session_id: str
+    sequence: int
+    batch_id: str
+    batch_digest: str
+
+
+def build_signed_sync_ack(
+    *,
+    batch_id: str,
+    batch_digest: str,
+    sender: FederatedDevice,
+    recipient_device_id: str,
+    session_id: str,
+    sequence: int,
+    signer: Callable[[bytes], bytes],
+) -> bytes:
+    if (not isinstance(batch_id, str) or not re.fullmatch(r"batch-[a-f0-9]{32}", batch_id)
+        or not isinstance(batch_digest, str) or not HASH_RE.fullmatch(batch_digest)
+        or not sender.valid() or not isinstance(recipient_device_id, str)
+        or not DEVICE_RE.fullmatch(recipient_device_id) or recipient_device_id == sender.device_id
+        or not isinstance(session_id, str) or not SESSION_RE.fullmatch(session_id)
+        or type(sequence) is not int or not 0 <= sequence <= 2**63 - 1
+        or not callable(signer)):
+        raise ValueError("Paramètres d'accusé de réception invalides.")
+    unsigned = {
+        "format": "ORION-SYNC-ACK",
+        "version": 1,
+        "sender_device_id": sender.device_id,
+        "sender_key_id": sender.signing_key_id,
+        "recipient_device_id": recipient_device_id,
+        "session_id": session_id,
+        "sequence": sequence,
+        "batch_id": batch_id,
+        "batch_digest": batch_digest,
+    }
+    signature = signer(_canonical(unsigned))
+    if not isinstance(signature, bytes) or len(signature) != 64:
+        raise ValueError("Le fournisseur de signature doit retourner 64 octets.")
+    message = dict(unsigned)
+    message["signature_base64"] = base64.b64encode(signature).decode("ascii")
+    raw = _canonical(message)
+    if len(raw) > 16 * 1024:
+        raise ValueError("Accusé de réception trop volumineux.")
+    return raw
+
+
+def verify_signed_sync_ack(
+    raw: bytes,
+    *,
+    expected_sender: FederatedDevice,
+    expected_recipient_device_id: str,
+    trust_store: PeerTrustStore,
+    verifier: Callable[[FederatedDevice, bytes, bytes], bool],
+    replay_guard: ReplayGuard,
+) -> VerifiedSyncAck:
+    if (not isinstance(raw, bytes) or not 1 <= len(raw) <= 16 * 1024
+        or not expected_sender.valid() or not isinstance(expected_recipient_device_id, str)
+        or not DEVICE_RE.fullmatch(expected_recipient_device_id)
+        or not callable(verifier) or not isinstance(replay_guard, ReplayGuard)):
+        raise ValueError("Contexte d'accusé de réception invalide.")
+    try:
+        data = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object)
+        expected = {
+            "format", "version", "sender_device_id", "sender_key_id",
+            "recipient_device_id", "session_id", "sequence", "batch_id",
+            "batch_digest", "signature_base64",
+        }
+        if not isinstance(data, dict) or set(data) != expected:
+            raise ValueError("Schéma d'accusé invalide.")
+        if (_canonical(data) != raw or data["format"] != "ORION-SYNC-ACK"
+            or data["version"] != 1
+            or data["sender_device_id"] != expected_sender.device_id
+            or data["sender_key_id"] != expected_sender.signing_key_id
+            or data["recipient_device_id"] != expected_recipient_device_id
+            or not isinstance(data["session_id"], str) or not SESSION_RE.fullmatch(data["session_id"])
+            or type(data["sequence"]) is not int or not 0 <= data["sequence"] <= 2**63 - 1
+            or not isinstance(data["batch_id"], str) or not re.fullmatch(r"batch-[a-f0-9]{32}", data["batch_id"])
+            or not isinstance(data["batch_digest"], str) or not HASH_RE.fullmatch(data["batch_digest"])
+            or not isinstance(data["signature_base64"], str)):
+            raise ValueError("Identité ou champs d'accusé invalides.")
+        signature = base64.b64decode(data["signature_base64"], validate=True)
+        if len(signature) != 64:
+            raise ValueError("Signature d'accusé invalide.")
+        unsigned = {key: value for key, value in data.items() if key != "signature_base64"}
+        if trust_store.is_trusted(expected_sender.device_id, expected_sender.signing_key_id) is not True:
+            raise PermissionError("Clé de l'émetteur d'accusé non approuvée.")
+        if verifier(expected_sender, _canonical(unsigned), signature) is not True:
+            raise PermissionError("Signature d'accusé invalide.")
+        if not replay_guard.accept(data["session_id"], data["sequence"]):
+            raise PermissionError("Accusé rejoué ou hors fenêtre de séquence.")
+        return VerifiedSyncAck(
+            sender=expected_sender,
+            recipient_device_id=expected_recipient_device_id,
+            session_id=data["session_id"],
+            sequence=data["sequence"],
+            batch_id=data["batch_id"],
+            batch_digest=data["batch_digest"],
+        )
+    except (ValueError, TypeError, KeyError, PermissionError):
+        raise
+    except Exception as exc:
+        raise ValueError("Accusé de synchronisation malformé.") from exc
