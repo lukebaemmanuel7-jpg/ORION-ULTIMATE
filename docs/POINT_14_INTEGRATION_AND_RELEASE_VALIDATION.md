@@ -361,3 +361,14 @@ Cette revue a identifié puis corrigé trois défauts concrets avant toute décl
 - Installation et exécution sur Termux/Android, chargement GGUF, navigateur, Termux:API/Widget et validation Infinix : **NOT TESTED**.
 
 **Décision de lancement : BLOCKED pour une déclaration de mise en service.** Le code du lanceur a été corrigé, mais il faut encore une exécution complète des 34 modules de tests Termux, une validation CI/build disponible et un essai contrôlé sur l'appareil avec le chemin du modèle et son SHA-256 vérifiés. La PR #12 reste ouverte, en brouillon et non fusionnée.
+
+
+### Revue complémentaire des tests OCR et CI — 30/11/2026
+- Relecture des tests de l'adaptateur OCR après le changement de détection des langues : deux défauts dans les tests eux-mêmes ont été identifiés et corrigés. Les fixtures « fra seul » et « aucune langue » contenaient des séquences \\n littérales au lieu de vrais retours à la ligne; l'assertion du test combiné inspectait la commande Poppler au lieu de la commande Tesseract.
+- Correctif appliqué dans termux-runtime/tests/test_orion_termux_document_adapters.py : fixtures avec vrais retours à la ligne; vérification de la commande Tesseract et de l'argument -l fra+eng.
+- Relecture après commit : les fixtures renvoient maintenant les lignes fra/eng attendues et l'assertion vise la troisième commande (Tesseract), après l'inventaire des langues et le rendu Poppler.
+- Inventaire actuel : 34 modules de tests Python Termux dans termux-runtime/tests. Le nombre de modules ne constitue pas un nombre de tests exécutés.
+- Trois workflows associés au HEAD b62af05a8590dc49a63b500414e7a4091b8f6f6c (Termux Python, Kotlin/JVM, Android) sont terminés en échec avec steps=[]. Aucune étape de checkout, installation, compilation ou test n'a démarré; ce n'est pas un échec de tests exécutés. Aucun statut de réussite n'est publié.
+- Le correctif des tests OCR est poussé sur la branche isolée. Les suites Python complètes, JUnit/Gradle, compilation Android/NDK et validation sur appareil restent NOT RUN / NOT TESTED.
+
+Décision inchangée : BLOCKED — ORION n'est pas encore déclaré prêt à être lancé sur Termux. La prochaine validation nécessaire est l'exécution effective de l'ensemble des tests sur un environnement Python/Termux disponible, puis l'essai contrôlé sur l'Infinix avec binaire llama-server, GGUF et empreinte SHA-256 confirmés.
