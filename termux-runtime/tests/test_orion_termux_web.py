@@ -300,11 +300,13 @@ class OrionWebConsoleTests(unittest.TestCase):
         hostile_headers = (
             {"Host": "evil.example"},
             {"Host": "127.0.0.1:1"},
+            {"Host": "127.0.0.1"},
             {"Host": "127.0.0.1@evil.example"},
             {"Host": "127.0.0.1:8002/path"},
             {"Host": "127.0.0.1?unexpected=1"},
             {"Host": ""},
             {"Origin": "http://evil.example"},
+            {"Origin": "http://127.0.0.1"},
             {"Origin": "http://127.0.0.1:8002/path"},
             {"Origin": "http://127.0.0.1:8002?unexpected=1"},
             {"Origin": "http://127.0.0.1:8002#fragment"},
