@@ -102,6 +102,25 @@ class SQLiteSyncApprovalInbox:
                 or type(received_at) is not int or received_at <= 0
                 or message.sender.device_id == "" or message.recipient_device_id == ""):
             raise ValueError("Message vérifié ou horodatage invalide.")
+        # Bind the persisted bytes to the verified object; do not let a caller
+        # pair a valid VerifiedSyncMessage with a different unverified envelope.
+        try:
+            from orion_sync_protocol import _canonical, _unique_object
+            envelope = json.loads(raw_wire.decode("utf-8"), object_pairs_hook=_unique_object)
+            expected = {
+                "format": "ORION-SYNC-WIRE", "version": 1,
+                "sender_device_id": message.sender.device_id,
+                "sender_key_id": message.sender.signing_key_id,
+                "recipient_device_id": message.recipient_device_id,
+                "session_id": message.session_id, "sequence": message.sequence,
+                "payload_sha256": hashlib.sha256(message.payload).hexdigest(),
+            }
+            if (not isinstance(envelope, dict) or _canonical(envelope) != raw_wire
+                    or any(envelope.get(k) != v for k, v in expected.items())
+                    or base64.b64decode(envelope.get("payload_base64", ""), validate=True) != message.payload):
+                raise ValueError("Wire différent du message vérifié.")
+        except Exception as exc:
+            raise ValueError("Impossible de lier le wire au message vérifié.") from exc
         message_id = hashlib.sha256(raw_wire).hexdigest()
         data = {"wire_b64": base64.b64encode(raw_wire).decode("ascii"),
                 "peer_id": message.sender.device_id, "key_id": message.sender.signing_key_id,
