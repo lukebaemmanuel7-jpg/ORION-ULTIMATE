@@ -140,6 +140,10 @@ class OrionTermuxRuntime:
             model_ok = bool(self.model.health()) if callable(getattr(self.model, "health", None)) else None
         except Exception:
             model_ok = False
+        try:
+            sync_count = len(self._sync_store.load_all()) if self._sync_store is not None else 0
+        except Exception:
+            sync_count = None
         return {
             "runtime": "ready",
             "model_local": model_ok,
@@ -149,7 +153,7 @@ class OrionTermuxRuntime:
             "automation": "manual-run-due-only",
             "background_daemon": False,
             "sync_journal": "unlocked" if self._sync_store is not None else "locked",
-            "sync_entries": len(self._sync_store.load_all()) if self._sync_store is not None else 0,
+            "sync_entries": sync_count,
         }
 
     def respond(self, text: str, *, save_conversation: bool | None = None) -> str:
@@ -312,10 +316,12 @@ class OrionTermuxRuntime:
         store, keyring = self._sync_store, self._sync_keyring
         self._sync_store = None
         self._sync_keyring = None
-        if store is not None:
-            store.close()
-        if keyring is not None:
-            keyring.lock()
+        try:
+            if store is not None:
+                store.close()
+        finally:
+            if keyring is not None:
+                keyring.lock()
 
     def close(self) -> None:
         self.lock_sync_journal()
