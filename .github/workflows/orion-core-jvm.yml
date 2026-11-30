@@ -1,3 +1,4 @@
+# Compile and execute the shared Kotlin/JVM CORE checks on every relevant PR update.
 name: ORION Core JVM validation (no APK)
 
 on:
