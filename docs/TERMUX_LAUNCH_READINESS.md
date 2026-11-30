@@ -198,3 +198,5 @@ The focused PASS harnesses listed above belong to earlier isolated revisions of 
 - Reassigned the active Termux API and JARVIS web interface to the established port 8002. The same loopback-only server now provides `/health`, `/api/status`, `/api/chat`, `/api/history`, `/api/skills`, document import/save, voice and translation. It uses one `OrionTermuxRuntime`; the older reference `server.py` is not started, so it cannot create a parallel brain or memory.
 - Port 8002 conflicts fail closed; the launcher does not silently choose another port. The old service must be stopped cleanly before first launch if it still occupies 8002.
 - Added API health and occupied-port regression tests. The repository web/API tests remain NOT RUN; JavaScript syntax check PASS in the development container.
+
+- Document selections are now tied to a random per-import token (bounded to the eight most recent imports), so importing a second file cannot accidentally save excerpts from the wrong document. The web API serializes import/save operations and returns the token to the browser. Runtime and API regression tests added; NOT RUN.
