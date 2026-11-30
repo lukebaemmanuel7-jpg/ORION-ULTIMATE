@@ -35,7 +35,7 @@ chmod 600 ~/.orion-env
 source ~/.orion-env
 test -x "$ORION_LLAMA_SERVER"
 test -f "$ORION_GGUF_MODEL"
-printf '%s  %s\\n' "$ORION_GGUF_SHA256" "$ORION_GGUF_MODEL" | sha256sum -c -
+printf '%s  %s\n' "$ORION_GGUF_SHA256" "$ORION_GGUF_MODEL" | sha256sum -c -
 ```
 
 Le raccourci ne source que ce fichier dédié. Il ne lance pas les commandes
