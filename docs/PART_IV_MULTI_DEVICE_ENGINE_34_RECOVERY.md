@@ -50,3 +50,29 @@ idempotent staging, not exactly-once transport. It does not bypass human
 approval, and it does not itself prove that the downstream memory-import path
 marks APPLIED atomically with durable import. Tests were added but have not
 been executed in this environment.
+
+
+## Approved import: resumable, idempotent application
+
+The Termux apply path now revalidates every decoded ORION-MEMORY record against
+the signed batch metadata (ID, domain and fingerprint), rejects duplicate IDs,
+and refuses any domain outside KNOWLEDGE, DOCUMENT and TASK. Conflicts are
+detected for the complete batch before the first write; differing local records
+are never overwritten.
+
+Each portable memory record is written atomically by the repository. The batch
+is intentionally **crash-resumable, not a multi-file atomic transaction**:
+if the process stops after some records were committed, the inbox remains
+PENDING because the apply result was not APPLIED. On explicit retry, previously
+written records are recognized as byte-identical/identical by fingerprint and
+only missing records are written. The runtime marks the inbox APPLIED only
+after the complete apply operation returns APPLIED. Exceptions or failed
+writes produce FAILED/PARTIAL_FAILURE and leave the approval available for
+retry. The outbound delivery journal is no longer an unnecessary prerequisite
+for applying an already-approved inbound batch.
+
+Tests added for a simulated interrupted write, successful retry without
+duplicate records, and a failed repository write. **NOT RUN** in this
+environment. Cross-process simultaneous approvals, physical power-loss testing,
+and Android/Termux shared-memory integration remain **NOT TESTED**. There is
+no claim of an atomic transaction spanning multiple memory files.
