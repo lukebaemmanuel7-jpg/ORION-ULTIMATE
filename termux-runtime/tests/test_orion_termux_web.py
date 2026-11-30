@@ -103,6 +103,13 @@ class OrionWebConsoleTests(unittest.TestCase):
     def tearDown(self):
         self.console.stop()
 
+    def test_default_api_port_is_8002(self):
+        console = OrionWebConsole(FakeRuntime())
+        try:
+            self.assertEqual(8002, console.port)
+        finally:
+            console.stop()
+
     def test_health_endpoint_is_available_on_unified_api(self):
         with urlopen(self.url + "health", timeout=3) as response:
             payload = json.loads(response.read())
