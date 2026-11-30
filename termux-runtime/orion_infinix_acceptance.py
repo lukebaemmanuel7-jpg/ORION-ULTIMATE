@@ -206,7 +206,9 @@ def main():
         item = report["checks"].get(key, {})
         if item.get("error") or (
             key in {"python_full_suite", "notification"} and item.get("returncode") not in (0, None)
-        ) or (key == "qwen_generation" and not item.get("expected_marker")) or (
+        ) or (key == "memory_integrity" and item.get("corrupt_records", 0) > 0) or (
+            key == "qwen_generation" and not item.get("expected_marker")
+        ) or (key == "voice" and not item.get("speech_to_text", {}).get("stdout")) or (
             key == "jarvis_web" and not item.get("page_has_orion_title")
         ) or (key == "voice" and (
             item.get("speech_to_text", {}).get("error")
