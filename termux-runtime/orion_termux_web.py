@@ -1,0 +1,158 @@
+"""Loopback-only responsive ORION JARVIS web console for Termux.
+
+The UI exposes only status and conversation. It never exposes filesystem paths,
+shell execution, skill grants, sync administration, or arbitrary network proxies.
+"""
+from __future__ import annotations
+
+import json
+import secrets
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
+import webbrowser
+
+
+MAX_BODY = 16 * 1024
+MAX_MESSAGE = 8_000
+
+_PAGE = r"""<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050b16"><title>ORION — JARVIS</title>
+<style>
+:root{color-scheme:dark;--bg:#050b16;--panel:#0b1728;--line:#173958;--blue:#32baff;--cyan:#8be7ff;--muted:#91a9bc}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 12%,#10304b 0,#071322 38%,var(--bg) 75%);color:#eaf8ff;font:15px system-ui,sans-serif;min-height:100vh}
+header{height:64px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 18px;background:#06101ddd;position:sticky;top:0;backdrop-filter:blur(12px)}
+.brand{letter-spacing:.2em;color:var(--cyan);font-weight:800}.pill{font-size:12px;color:#a8f2cf;border:1px solid #24634f;border-radius:30px;padding:6px 10px}
+main{max-width:920px;margin:auto;padding:20px 14px 110px}.hero{text-align:center;padding:22px 0 16px}.orb{width:142px;height:142px;margin:0 auto 15px;border-radius:50%;border:1px solid #35baff99;box-shadow:0 0 26px #19a9ff55,inset 0 0 30px #1687d944;display:grid;place-items:center;position:relative;background:radial-gradient(circle,#1d6385 0,#10304d 42%,#071421 72%)}
+.orb:before,.orb:after{content:"";position:absolute;inset:-9px;border:1px solid #32baff66;border-radius:50%;transform:rotateX(65deg)}.orb:after{inset:-18px;transform:rotateY(65deg)}.core{font-size:30px;color:white;text-shadow:0 0 16px var(--blue);letter-spacing:.08em}
+h1{font-size:22px;letter-spacing:.22em;margin:4px}.tag{color:var(--muted);font-size:12px;letter-spacing:.13em}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:18px 0}.card{background:#0a1929cc;border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}.label{font-size:10px;color:var(--muted);letter-spacing:.12em;text-transform:uppercase}.value{margin-top:6px;font-weight:650;overflow-wrap:anywhere}
+.chat{border:1px solid var(--line);border-radius:16px;background:#081525dd;overflow:hidden}.chathead{padding:13px 15px;border-bottom:1px solid var(--line);color:var(--cyan);letter-spacing:.12em;font-size:12px}.messages{height:min(48vh,460px);min-height:230px;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:12px}.bubble{max-width:88%;white-space:pre-wrap;overflow-wrap:anywhere;padding:11px 13px;border-radius:13px;line-height:1.45}.orion{align-self:flex-start;background:#10273b;border:1px solid #1d5274}.user{align-self:flex-end;background:#123c59;border:1px solid #2679a6}.composer{display:flex;gap:8px;padding:12px;border-top:1px solid var(--line)}textarea{flex:1;resize:vertical;min-height:46px;max-height:130px;background:#06101d;border:1px solid #1b4564;border-radius:10px;padding:12px;color:white;font:inherit}button{background:linear-gradient(135deg,#167cb4,#15517c);border:1px solid #39baff;border-radius:10px;color:white;padding:0 17px;font-weight:700}button:disabled{opacity:.5}.foot{text-align:center;color:#718ba1;font-size:11px;padding:18px}
+@media(max-width:560px){.grid{grid-template-columns:1fr 1fr}.orb{width:120px;height:120px}.messages{height:48vh}.composer{position:sticky;bottom:0;background:#081525}}
+</style></head><body>
+<header><div class="brand">O.R.I.O.N.</div><div class="pill" id="health">INITIALISATION…</div></header>
+<main><section class="hero"><div class="orb"><div class="core">ORION</div></div><h1>ASSISTANT OPÉRATIONNEL</h1><div class="tag">COMPRENDRE · ANTICIPER · ANALYSER · AGIR</div></section>
+<section class="grid"><div class="card"><div class="label">Moteur local</div><div class="value" id="model">—</div></div><div class="card"><div class="label">Mémoire</div><div class="value" id="memory">—</div></div><div class="card"><div class="label">Voix</div><div class="value" id="voice">—</div></div></section>
+<section class="chat"><div class="chathead">CONSOLE DE CONVERSATION</div><div class="messages" id="messages"><div class="bubble orion">Systèmes ORION initialisés. Je suis prêt à recevoir votre demande.</div></div><form class="composer" id="form"><textarea id="input" maxlength="8000" rows="1" placeholder="Écrivez votre message à ORION…" required></textarea><button id="send" type="submit">ENVOYER</button></form></section><div class="foot">Interface locale · Les messages sont traités par le runtime ORION de cet appareil.</div></main>
+<script>
+const $=id=>document.getElementById(id), box=$('messages');
+function bubble(text,kind){const d=document.createElement('div');d.className='bubble '+kind;d.textContent=text;box.appendChild(d);box.scrollTop=box.scrollHeight;return d}
+async function status(){try{const r=await fetch('/api/status',{cache:'no-store'});if(!r.ok)throw Error();const s=await r.json();$('health').textContent=s.model_local?'SYSTÈME EN LIGNE':'MOTEUR INDISPONIBLE';$('model').textContent=s.model_local?'QWEN LOCAL · OK':'HORS LIGNE';$('memory').textContent=String(s.memory_records)+' éléments';$('voice').textContent=s.voice_microphone_enabled?'ÉCOUTE AUTORISÉE':'À LA DEMANDE'}catch{$('health').textContent='API INDISPONIBLE'}}
+$('form').addEventListener('submit',async e=>{e.preventDefault();const text=$('input').value.trim();if(!text)return;$('input').value='';bubble(text,'user');const pending=bubble('Analyse en cours…','orion');$('send').disabled=true;try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text})});const data=await r.json();if(!r.ok)throw Error(data.error||'Erreur de communication');pending.textContent=data.reply}else{pending.textContent='Le service ORION est momentanément indisponible.'}finally{$('send').disabled=false;status()}});
+status();setInterval(status,15000);
+</script></body></html>"""
+
+
+class OrionWebConsole:
+    def __init__(self, runtime, host: str = "127.0.0.1", port: int = 8788):
+        if host not in ("127.0.0.1", "localhost", "::1"):
+            raise ValueError("La console ORION doit rester liée à localhost.")
+        if not 0 <= int(port) <= 65535:
+            raise ValueError("Port invalide.")
+        self.runtime = runtime
+        self.host = host
+        self.port = int(port)
+        self._server = None
+        self._thread = None
+
+    def start(self, *, open_browser: bool = True) -> str:
+        if self._server is not None:
+            raise RuntimeError("La console ORION est déjà démarrée.")
+        owner = self
+
+        class Server(ThreadingHTTPServer):
+            daemon_threads = True
+            allow_reuse_address = False
+
+        class Handler(BaseHTTPRequestHandler):
+            server_version = "ORION"
+            sys_version = ""
+
+            def log_message(self, _fmt, *args):
+                return
+
+            def _json(self, status, payload):
+                body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                self.wfile.write(body)
+
+            def _local_request(self):
+                host = self.headers.get("Host", "").split(":")[0].strip("[]").lower()
+                if host not in ("127.0.0.1", "localhost", "::1"):
+                    return False
+                origin = self.headers.get("Origin")
+                if origin:
+                    parsed = urlsplit(origin)
+                    if parsed.scheme not in ("http",) or parsed.hostname not in ("127.0.0.1", "localhost", "::1"):
+                        return False
+                    if parsed.port not in (None, owner.port):
+                        return False
+                return True
+
+            def do_GET(self):
+                if not self._local_request():
+                    return self._json(403, {"error": "Accès local uniquement."})
+                if self.path == "/":
+                    body = _PAGE.encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+                    self.end_headers()
+                    self.wfile.write(body)
+                elif self.path == "/api/status":
+                    self._json(200, owner.runtime.status())
+                else:
+                    self._json(404, {"error": "Introuvable."})
+
+            def do_POST(self):
+                if not self._local_request():
+                    return self._json(403, {"error": "Accès local uniquement."})
+                if self.path != "/api/chat":
+                    return self._json(404, {"error": "Introuvable."})
+                if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+                    return self._json(415, {"error": "JSON requis."})
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                except ValueError:
+                    return self._json(400, {"error": "Longueur invalide."})
+                if not 1 <= length <= MAX_BODY:
+                    return self._json(413, {"error": "Message trop volumineux."})
+                try:
+                    payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                    message = payload.get("message") if isinstance(payload, dict) else None
+                    if not isinstance(message, str) or not message.strip() or len(message) > MAX_MESSAGE:
+                        raise ValueError()
+                except (UnicodeDecodeError, json.JSONDecodeError, ValueError, AttributeError):
+                    return self._json(400, {"error": "Message invalide."})
+                try:
+                    reply = owner.runtime.respond(message.strip())
+                except Exception:
+                    return self._json(503, {"error": "Traitement ORION indisponible."})
+                return self._json(200, {"reply": str(reply)[:12_000]})
+
+        self._server = Server((self.host, self.port), Handler)
+        actual_port = self._server.server_address[1]
+        self.port = actual_port
+        self._thread = threading.Thread(target=self._server.serve_forever, name="orion-web-console", daemon=True)
+        self._thread.start()
+        url = f"http://127.0.0.1:{actual_port}/"
+        if open_browser:
+            webbrowser.open(url)
+        return url
+
+    def stop(self):
+        server, self._server = self._server, None
+        if server is not None:
+            server.shutdown()
+            server.server_close()
+        thread, self._thread = self._thread, None
+        if thread is not None:
+            thread.join(timeout=3)
