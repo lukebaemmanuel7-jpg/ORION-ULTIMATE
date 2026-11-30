@@ -114,7 +114,7 @@ its behaviour is checked on the target Infinix X6725.
 - Qwen startup now requires a 64-hex SHA-256 value in ORION_GGUF_SHA256, recalculates the GGUF digest in 1 MiB blocks, and rejects mismatches before reusing an existing local /health endpoint or starting a process.
 - The Widget preflight and quick-start guide now require and explain the GGUF checksum.
 - The web console serializes concurrent chat requests to protect the shared dialogue/runtime state.
-- Added a concurrency test, PDF/OCR bound tests, and Qwen checksum tests. All remain NOT RUN until the Termux runner is executed.
+- Added concurrency, PDF/OCR bound and Qwen checksum tests. Focused Qwen and PDF/OCR harness checks have PASS results; the full repository suite remains NOT RUN.
 
 
 ## Latest audit — memory migration and Termux safety
@@ -123,15 +123,15 @@ its behaviour is checked on the target Infinix X6725.
 - Added serialized access to the shared dialogue runtime when concurrent browser requests arrive. Added a concurrency regression test; NOT RUN.
 - Fixed the conversation-restart test to assert role tags rather than the unique subject identifier.
 - Required GGUF SHA-256 verification before any local Qwen endpoint is reused. A healthy unrelated process on port 8080 cannot bypass the configured model checksum check.
-- No tests have been executed in this development environment. Run `bash run_termux_checks.sh` in Termux before first launch.
+- The full repository suite has not been executed in this development environment. Focused isolated harness results are listed in Current validation truth; run `bash run_termux_checks.sh` in Termux before first device launch.
 
 
 ## Latest iteration — voice controls and safe installer
 - Added dedicated voice controls to the dashboard, outside the conversation composer: explicit microphone enable/disable, one-shot listen that fills the message field without auto-sending, and TTS for the latest assistant response.
 - Added bounded JSON routes for voice enable/listen/speak. Listening is rejected unless the microphone has first been explicitly enabled. TTS is a separate user action.
-- Added unit tests for microphone consent, transcription and speech output. NOT RUN.
+- Added unit tests for microphone consent, transcription and speech output; the repository voice tests remain NOT RUN.
 - Made the Widget installer atomic and idempotent for its own marked shortcut. It refuses to overwrite an unrelated existing ORION.sh.
-- Expanded the Termux check runner to install twice in a temporary HOME and verify a foreign shortcut remains untouched. NOT RUN.
+- Expanded the Termux check runner to install twice in a temporary HOME and verify a foreign shortcut remains untouched; equivalent local smoke check PASS.
 - The real Termux:API pairing, Android microphone permission and spoken French output still require device validation.
 
 
@@ -142,6 +142,8 @@ The repository source is progressing, but the Termux runtime has not yet passed 
 
 
 ## Latest service lifecycle iteration
-- Added an exclusive flock-based Termux runtime lock stored in `data/.orion-runtime.lock` with 0600 permissions. A second Widget/CLI launch is rejected instead of starting a second web server; the kernel releases ownership after normal exit or process death, so stale PID text is never trusted as lock ownership.
-- The launcher acquires the lock before migration or Qwen startup and releases it in its `finally` cleanup path.
-- Added 3 lock tests and ran an isolated local harness: all 3 PASS. Qwen supervisor tests were also run in an isolated local harness: 6 PASS, including a test proving a healthy unrelated localhost endpoint cannot bypass the configured GGUF checksum.
+- Added an exclusive flock-based Termux runtime lock stored in `data/.orion-runtime.lock` with 0600 permissions. A second Widget/CLI launch is rejected; the kernel releases ownership after normal exit or process death.
+- The launcher acquires the lock before migration or Qwen startup and releases it through nested cleanup guarantees, even if runtime close or Qwen stop raises.
+- Added 3 lock tests and ran an isolated local harness: all 3 PASS. Qwen supervisor tests: 6 PASS. Launcher cleanup regression checks: 2 PASS.
+
+- Widget installer idempotence, generated-script syntax and protection of a foreign ORION.sh were exercised in a temporary HOME: PASS.
