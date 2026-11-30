@@ -104,3 +104,25 @@ identity conflicts. **NOT RUN** here. This is deterministic conflict detection,
 not semantic text merging; a user-facing conflict review/resolution interface,
 version history outside the pending encrypted inbox, and explicit keep-local /
 keep-remote / preserve-both actions remain **NOT IMPLEMENTED**.
+
+
+## Première décision de résolution des conflits — KEEP_LOCAL
+
+Le magasin de boîte de réception ajoute une table d'audit durable sans contenu
+privé : identifiant du lot, action `KEEP_LOCAL` et horodatage. La résolution
+`resolve_conflict_keep_local` exige une confirmation explicite et effectue,
+dans une seule transaction SQLite `BEGIN IMMEDIATE`, l'écriture de l'audit et
+le passage du lot de `PENDING` à `REJECTED`. Une répétition ne réécrit pas
+l'audit. Le wire distant reste conservé sous forme chiffrée dans la boîte; la
+mémoire locale n'est jamais modifiée.
+
+Le runtime Termux expose cette action par
+`resolve_pending_sync_conflict_keep_local(...)`. Il s'agit du premier choix
+de résolution réellement exécutable, pas encore d'un écran de comparaison.
+
+**Limites** : `KEEP_REMOTE`, `PRESERVE_BOTH` et fusion manuelle ne sont pas
+activés, car le dépôt ne fournit pas encore de stockage de versions mémoire
+permettant de les appliquer sans écrasement ou perte. Aucun choix distant n'est
+donc simulé. Les tests de transaction et d'idempotence sont **ADDED / NOT RUN**;
+validation concurrente multi-processus, runtime Termux réel et Android restent
+**NOT TESTED**.
