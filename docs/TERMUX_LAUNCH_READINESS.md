@@ -96,6 +96,7 @@ its behaviour is checked on the target Infinix X6725.
 - Three isolated single-instance lock checks: PASS in the development container.
 - Six isolated Qwen supervisor checks: PASS in the development container.
 - Six isolated reminder-store checks: PASS in the development container.
+- Widget installer repeated-install and foreign/symlink protection smoke tests: PASS in the development container.
 - Real pypdf extraction smoke test: PASS.
 - Real Poppler rendering + Tesseract OCR smoke test: PASS.
 - Widget installer and generated shortcut Bash syntax: PASS in temporary HOME.
@@ -177,5 +178,6 @@ The repository source is progressing, but the Termux runtime has not yet passed 
 ## Latest reminder integration iteration
 - Added a private SQLite reminder store under `data/reminders/`, with bounded titles/delays, a 500-active-reminder quota, cancellation, due queries and idempotent notification marking.
 - Added `reminder.create` and `reminder.cancel` concrete handlers. Both require per-skill permission; local changes also pass through the explicit confirmation gate.
+- The dashboard now displays active and due reminder counts.
 - The runtime checks due reminders during status refresh and attempts `termux-notification` only when available. If Termux:API is absent or notification delivery fails, the reminder remains due and visible in the dashboard.
 - Added 6 reminder tests and ran an isolated local harness: all 6 PASS. Real Android notification delivery remains NOT TESTED.
