@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from start_orion_termux import cleanup_resources
+from start_orion_termux import cleanup_resources, validate_model_endpoint
 
 
 class CleanupResourcesTests(unittest.TestCase):
@@ -20,6 +20,23 @@ class CleanupResourcesTests(unittest.TestCase):
         source = shortcut.read_text(encoding="utf-8")
         self.assertIn('--model-url "http://127.0.0.1:\\${ORION_QWEN_PORT:-8080}"', source)
         self.assertIn('--manage-model', source)
+
+    def test_model_url_defaults_to_configured_qwen_port(self):
+        source = Path(__file__).resolve().parents[1] / "start_orion_termux.py"
+        source_text = source.read_text(encoding="utf-8")
+        self.assertIn("os.environ.get('ORION_QWEN_PORT', '8080')", source_text)
+
+    def test_model_endpoint_rejects_client_supervisor_port_mismatch(self):
+        with self.assertRaisesRegex(ValueError, "ne correspond pas"):
+            validate_model_endpoint("http://127.0.0.1:8080", 8081)
+
+    def test_model_endpoint_accepts_matching_custom_port(self):
+        validate_model_endpoint("http://127.0.0.1:8081", 8081)
+
+    def test_model_endpoint_rejects_non_loopback_host(self):
+        with self.assertRaisesRegex(ValueError, "ne correspond pas"):
+            validate_model_endpoint("http://example.com:8081", 8081)
+
     def test_supervisor_and_lock_are_released_if_runtime_close_fails(self):
         events = []
         class Runtime:
