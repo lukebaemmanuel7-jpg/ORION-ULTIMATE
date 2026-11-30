@@ -69,6 +69,14 @@ class SQLiteSyncInboxStore:
             ux_sync_inbox_semantic_batch
             ON sync_inbox(sender_device_id,sender_key_id,batch_id)
             WHERE batch_id IS NOT NULL""")
+        # Durable, content-free decision audit. The original signed wire stays
+        # encrypted in sync_inbox; this table stores only the decision metadata.
+        self.db.execute("""CREATE TABLE IF NOT EXISTS sync_conflict_resolutions (
+            pending_id TEXT PRIMARY KEY,
+            action TEXT NOT NULL CHECK(action IN ('KEEP_LOCAL')),
+            resolved_at INTEGER NOT NULL,
+            FOREIGN KEY(pending_id) REFERENCES sync_inbox(pending_id)
+        )""")
         try:
             os.chmod(self.path, 0o600)
         except OSError:
@@ -157,6 +165,61 @@ class SQLiteSyncInboxStore:
             cursor = self.db.execute("""UPDATE sync_inbox SET state=?
                 WHERE pending_id=? AND state='PENDING'""", (state, pending_id))
             return cursor.rowcount == 1
+
+    def resolve_conflict_keep_local(
+        self, pending_id: str, *, explicitly_confirmed: bool,
+        resolved_at: int | None = None,
+    ) -> bool:
+        """Keep the local version and close this pending conflict atomically.
+
+        The encrypted remote wire is retained for audit/recovery; this method
+        never writes to the memory repository or exposes remote plaintext.
+        """
+        if (explicitly_confirmed is not True
+            or not isinstance(pending_id, str)
+            or not re.fullmatch(r"[a-f0-9]{64}", pending_id)):
+            raise PermissionError("Une confirmation explicite et un identifiant valide sont requis.")
+        timestamp = int(time.time()) if resolved_at is None else resolved_at
+        if type(timestamp) is not int or timestamp <= 0:
+            raise ValueError("Horodatage de résolution invalide.")
+        with self._lock:
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                row = self.db.execute(
+                    "SELECT state FROM sync_inbox WHERE pending_id=?",
+                    (pending_id,),
+                ).fetchone()
+                if row is None:
+                    raise KeyError("Lot de synchronisation introuvable.")
+                if row[0] != "PENDING":
+                    self.db.execute("COMMIT")
+                    return False
+                self.db.execute(
+                    """INSERT INTO sync_conflict_resolutions
+                       (pending_id,action,resolved_at) VALUES(?,?,?)""",
+                    (pending_id, "KEEP_LOCAL", timestamp),
+                )
+                changed = self.db.execute(
+                    "UPDATE sync_inbox SET state='REJECTED' WHERE pending_id=? AND state='PENDING'",
+                    (pending_id,),
+                ).rowcount
+                if changed != 1:
+                    raise RuntimeError("La résolution concurrente n'a pas pu être finalisée.")
+                self.db.execute("COMMIT")
+                return True
+            except Exception:
+                self.db.execute("ROLLBACK")
+                raise
+
+    def get_conflict_resolution(self, pending_id: str):
+        if not isinstance(pending_id, str) or not re.fullmatch(r"[a-f0-9]{64}", pending_id):
+            raise ValueError("Identifiant de lot invalide.")
+        with self._lock:
+            row = self.db.execute(
+                "SELECT action,resolved_at FROM sync_conflict_resolutions WHERE pending_id=?",
+                (pending_id,),
+            ).fetchone()
+        return None if row is None else {"action": row[0], "resolved_at": row[1]}
 
     def close(self):
         with self._lock:
