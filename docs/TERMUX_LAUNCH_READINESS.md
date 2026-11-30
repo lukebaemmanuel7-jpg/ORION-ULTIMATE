@@ -220,3 +220,9 @@ The focused PASS harnesses listed above belong to earlier isolated revisions of 
 - Added two regression inputs for an omitted-port Host and Origin. Combined current hostile-header coverage is 7 Host values and 9 Origin values.
 - Re-fetched source and tests from the active branch. A local isolated parser harness passed 3 valid loopback combinations and rejected all 7 hostile Host values and 9 hostile Origin values.
 - The repository HTTP tests and full Python suite remain **NOT RUN**. The isolated harness does not substitute for those tests; Termux and Infinix validation remain **NOT TESTED**.
+
+
+## Correctif de lecture documentaire — 30 novembre 2026
+- `OrionTermuxRuntime.import_document()` ouvre maintenant le fichier sélectionné avec `O_NOFOLLOW` lorsque le système le prend en charge, vérifie le descripteur avec `fstat()`, refuse les fichiers non réguliers et applique le plafond de 12 Mio pendant la lecture.
+- La taille réellement lue doit correspondre à la taille initiale du descripteur; une modification détectée pendant la lecture annule l'import.
+- Deux tests de régression ont été ajoutés (refus d'un lien symbolique final et import d'un fichier régulier). Ils sont **ADDED / NOT RUN**; aucune validation Termux/Android n'est revendiquée.
