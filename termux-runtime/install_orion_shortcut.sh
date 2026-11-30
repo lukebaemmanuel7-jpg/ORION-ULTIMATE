@@ -15,8 +15,8 @@ if [[ -f "\$ENV_FILE" ]]; then
   source "\$ENV_FILE"
 fi
 cd "$SOURCE_DIR"
-if [[ -z "\${ORION_LLAMA_SERVER:-}" || -z "\${ORION_GGUF_MODEL:-}" ]]; then
-  echo "Configurez ORION_LLAMA_SERVER et ORION_GGUF_MODEL dans ~/.orion-env, puis relancez ORION."
+if [[ -z "\${ORION_LLAMA_SERVER:-}" || -z "\${ORION_GGUF_MODEL:-}" || -z "\${ORION_GGUF_SHA256:-}" ]]; then
+  echo "Configurez ORION_LLAMA_SERVER, ORION_GGUF_MODEL et ORION_GGUF_SHA256 dans ~/.orion-env, puis relancez ORION."
   exit 2
 fi
 exec python "$SOURCE_DIR/start_orion_termux.py" --manage-model --web --save-conversations --data "\${ORION_DATA_ROOT:-$HOME/ORION_DATA}"
