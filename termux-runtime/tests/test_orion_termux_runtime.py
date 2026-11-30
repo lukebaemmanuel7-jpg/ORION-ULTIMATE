@@ -24,6 +24,20 @@ class RuntimeIntegrationTests(unittest.TestCase):
             self.assertFalse(status["background_daemon"])
             runtime.close()
 
+    def test_shared_data_layout_matches_portable_root_contract(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})()
+            )
+            try:
+                self.assertTrue((Path(root) / "data").is_dir())
+                self.assertTrue((Path(root) / "data" / "memory" / "personal").is_dir())
+                self.assertFalse((Path(root) / "data" / "data").exists())
+                self.assertEqual(str(Path(root)), runtime.status()["data_root"])
+            finally:
+                runtime.close()
+
     def test_conversation_routes_through_shared_orchestrator_and_model(self):
         with tempfile.TemporaryDirectory() as root:
             model = FakeModel()
