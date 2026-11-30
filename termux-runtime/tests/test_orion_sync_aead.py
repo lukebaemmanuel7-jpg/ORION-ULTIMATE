@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from orion_sync_aead import AesGcmSyncCipher
+from orion_sync_aead import AesGcmSyncCipher, open_encrypted_sync_journal
 from orion_sync_journal import SQLiteSyncJournalStore, SyncJournalEntry, SyncState
 
 
@@ -66,6 +66,31 @@ class AesGcmSyncCipherTests(unittest.TestCase):
                 batch_index=0,
                 batch_digest="b" * 64,
                 item_ids=("memory-001",),
+                state=SyncState.PENDING,
+                attempts=0,
+                created_at=100,
+                updated_at=100,
+                next_attempt_at=100,
+            )
+            try:
+                self.assertTrue(store.put(entry))
+                self.assertEqual(entry, store.load_all()[0])
+            finally:
+                store.close()
+
+    def test_factory_builds_encrypted_journal_without_default_key_source(self):
+        with tempfile.TemporaryDirectory() as root:
+            store = open_encrypted_sync_journal(
+                Path(root) / "journal.db",
+                active_key_version=lambda: self.active,
+                key_resolver=lambda version: self.keys[version],
+            )
+            entry = SyncJournalEntry(
+                entry_id="batch-factory-0001",
+                peer_device_id="device-peer-001",
+                batch_index=1,
+                batch_digest="c" * 64,
+                item_ids=("knowledge-001",),
                 state=SyncState.PENDING,
                 attempts=0,
                 created_at=100,
