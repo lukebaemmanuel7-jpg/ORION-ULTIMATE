@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import platform
+from datetime import datetime
 import shutil
 import subprocess
 from pathlib import Path
@@ -81,6 +82,18 @@ def build_default_skill_handlers(runtime) -> dict:
         cancelled = runtime.reminders.cancel(int(args["reminder_id"]))
         return "Rappel annulé." if cancelled else "Aucun rappel actif ne correspond à cet identifiant."
 
+    def list_reminders(_args):
+        reminders = runtime.reminders.list_active(20)
+        if not reminders:
+            return "Aucun rappel actif."
+        lines = []
+        now_ms = int(__import__("time").time() * 1000)
+        for item in reminders:
+            due = datetime.fromtimestamp(item.due_at_ms / 1000).astimezone().strftime("%d/%m %H:%M")
+            state = "À traiter" if item.due_at_ms <= now_ms else "Programmé"
+            lines.append(f"#{item.reminder_id} · {due} · {state} · {item.title}")
+        return "\n".join(lines)[:1_100]
+
     def save_explicit_memory(args):
         if not runtime.memory.personal_memory_enabled:
             return "La mémoire personnelle est désactivée. Activez-la explicitement avant d'enregistrer."
@@ -113,6 +126,7 @@ def build_default_skill_handlers(runtime) -> dict:
         SkillCapability.DEVICE_STATUS: device_status,
         SkillCapability.REMINDER_CREATE: create_reminder,
         SkillCapability.REMINDER_CANCEL: cancel_reminder,
+        SkillCapability.REMINDER_LIST: list_reminders,
         SkillCapability.MEMORY_SAVE_EXPLICIT: save_explicit_memory,
         SkillCapability.SPEAK_TEXT: speak_text,
         SkillCapability.OPEN_APP: open_app,
@@ -126,7 +140,7 @@ def default_skill_permission(runtime, capability: SkillCapability) -> bool:
         SkillCapability.DEVICE_STATUS,
     }:
         return True
-    if capability in {SkillCapability.REMINDER_CREATE, SkillCapability.REMINDER_CANCEL}:
+    if capability in {SkillCapability.REMINDER_CREATE, SkillCapability.REMINDER_CANCEL, SkillCapability.REMINDER_LIST}:
         return True
     if capability == SkillCapability.MEMORY_SAVE_EXPLICIT:
         return bool(runtime.memory.personal_memory_enabled)
