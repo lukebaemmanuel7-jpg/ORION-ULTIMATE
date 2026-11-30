@@ -289,3 +289,9 @@ The focused PASS harnesses listed above belong to earlier isolated revisions of 
 
 
 - Ajustement de portabilité: les fichiers mis en quarantaine sont désormais conservés dans data/security/quarantine/ (zone SECURITY du contrat portable), et non dans un répertoire staging exclu des sauvegardes data/. Les contenus restent inchangés et peuvent être exportés avec le dossier data/.
+
+
+### Vérification CI après cette passe
+- HEAD courant: c9241b2ebbd20c1b2e3b282248a65caeb141931f. Aucun workflow n'est associé à ce HEAD dans la dernière lecture GitHub.
+- Sur le commit précédent contrôlé, le workflow Termux (run 46379405238) et le workflow Kotlin/JVM (run 46379404711) ont échoué avant toute étape: listes de steps vides. Le téléchargement des logs a répondu BlobNotFound.
+- Ces échecs ne constituent ni un PASS ni un échec des tests source: les commandes de compilation et de tests ne sont pas confirmées comme exécutées. Aucun résultat CI valide n'est disponible pour les derniers correctifs.
