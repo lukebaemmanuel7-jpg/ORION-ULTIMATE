@@ -117,6 +117,27 @@ class RuntimeIntegrationTests(unittest.TestCase):
                 self.assertEqual(prepared.payload, runtime.reconstruct_sync_payload(
                     prepared.entry.entry_id
                 ))
+                import hashlib
+                from orion_federation import ReplayGuard
+                from orion_sync_protocol import build_signed_sync_ack
+                local_id = "device-local-001"
+                signer = lambda message: hashlib.sha512(b"test-only:" + message).digest()
+                self.assertTrue(runtime.mark_sync_batch_in_flight(
+                    prepared.entry.entry_id, now=150
+                ))
+                ack = build_signed_sync_ack(
+                    batch_id=prepared.entry.entry_id,
+                    batch_digest=prepared.entry.batch_digest,
+                    sender=peer, recipient_device_id=local_id,
+                    session_id="fedcba9876543210", sequence=0, signer=signer,
+                )
+                self.assertTrue(runtime.accept_sync_ack(
+                    prepared.entry.entry_id, ack, expected_peer=peer,
+                    local_device_id=local_id,
+                    verifier=lambda _peer, message, signature: signature == signer(message),
+                    replay_guard=ReplayGuard(), now=151,
+                ))
+                self.assertEqual("ACKNOWLEDGED", runtime._sync_store.load_all()[0].state.value)
                 with self.assertRaises(PermissionError):
                     runtime.prepare_sync_batch(
                         peer_device_id=peer.device_id,
