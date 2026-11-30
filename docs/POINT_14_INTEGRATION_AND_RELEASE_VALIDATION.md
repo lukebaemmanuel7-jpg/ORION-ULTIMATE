@@ -342,3 +342,22 @@ Les adaptateurs ne sont pas encore raccordés à un cycle de synchronisation ré
 - Serveur opt-in uniquement : aucune écoute automatique; boucle locale par défaut et activation LAN explicite.
 - Le callback de réception doit vérifier l'identité Ed25519 et mettre le lot en attente d'approbation. Le transport ne modifie pas la mémoire.
 - Code et tests ajoutés; exécution CI et essais réels : **NOT RUN / NOT TESTED**.
+
+
+### Revue corrective Termux — raccordements, dépendances et lancement (30/11/2026)
+
+Cette revue a identifié puis corrigé trois défauts concrets avant toute déclaration de disponibilité :
+
+- **Recherche Web automatique** : une seconde définition de `should_fallback_to_web` écrasait la première et neutralisait les exclusions de sécurité. La définition redondante a été supprimée; des régressions couvrent les requêtes sensibles et les résumés.
+- **Entrée du lanceur** : le bloc `if __name__ == "__main__"` précédait les définitions de `cleanup_resources`, `json_status` et `OfflineProvider`. En exécution directe, les fonctions appelées par `main()` pouvaient donc être indisponibles (notamment au nettoyage). Le bloc a été déplacé à la toute fin et un test d'ordre des définitions a été ajouté.
+- **Dépendance Python** : l'installateur et le lanceur de tests refusent désormais Python inférieur à 3.10.
+- **OCR Termux** : le paquet Tesseract Termux de base fournit les données anglaises, sans garantir les données françaises. L'installateur ne bloque plus tout l'OCR si `fra` est absent; l'adaptateur détecte les langues réellement installées et choisit `fra+eng`, `fra` ou `eng`, en refusant proprement l'absence totale de données. Tests de sélection ajoutés.
+
+État après ces corrections :
+- Relecture des fichiers modifiés et de leurs appels directs : effectuée.
+- Harnais isolé de sélection des langues OCR : **4/4 PASS** (fra+eng, eng, fra, aucune langue).
+- Suites unitaires Python du dépôt : **NOT RUN** dans cette session; l'environnement de travail n'a pas de clone exécutable du dépôt.
+- Workflows sur le nouveau HEAD : aucun statut de réussite disponible à la dernière interrogation; les précédentes tâches CI avaient échoué avant leurs premières étapes (`steps=[]`, journaux `BlobNotFound`). Ne pas interpréter cela comme un échec de tests exécutés.
+- Installation et exécution sur Termux/Android, chargement GGUF, navigateur, Termux:API/Widget et validation Infinix : **NOT TESTED**.
+
+**Décision de lancement : BLOCKED pour une déclaration de mise en service.** Le code du lanceur a été corrigé, mais il faut encore une exécution complète des 34 modules de tests Termux, une validation CI/build disponible et un essai contrôlé sur l'appareil avec le chemin du modèle et son SHA-256 vérifiés. La PR #12 reste ouverte, en brouillon et non fusionnée.
