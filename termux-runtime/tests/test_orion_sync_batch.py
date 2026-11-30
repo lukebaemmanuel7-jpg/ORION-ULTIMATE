@@ -72,6 +72,12 @@ class SyncBatchTests(unittest.TestCase):
         ))
         self.assertEqual(1, self.journal.count())
 
+
+    def test_prevents_duplicate_items_in_unacknowledged_batches(self):
+        self.prepare()
+        with self.assertRaisesRegex(ValueError, "déjà présents"):
+            self.prepare(batch_index=1)
+
     def test_rejects_untrusted_peer_or_expired_consent(self):
         with self.assertRaises(PermissionError):
             self.prepare(peer_key_id="0" * 64)
