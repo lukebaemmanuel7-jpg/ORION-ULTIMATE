@@ -323,3 +323,11 @@ Les adaptateurs ne sont pas encore raccordés à un cycle de synchronisation ré
 - Le journal SQLite gère maintenant les transitions atomiques et les délais de reprise; le runtime ne passe un lot à ACKNOWLEDGED qu'après vérification du pair, de sa signature, de la session/sequence et du digest.
 - Tests ciblés ajoutés mais **NOT RUN** : GitHub Actions continue d'échouer avant l'initialisation des étapes (steps null, aucun journal disponible).
 - Les fournisseurs de signature sont injectés et non encore raccordés à Ed25519/Android Keystore. Aucun socket/TLS, transport réseau, échange de session ou import distant n'est livré. Pas de validation Android ni Infinix.
+
+
+### Extension — réception et import contrôlé des lots vérifiés
+
+- Ajout d'un importateur de mémoire portable qui n'accepte que les messages vérifiés par le protocole ORION et exige une approbation explicite.
+- Les données PERSONAL, CONVERSATION et SYSTEM restent exclues. Les doublons identiques sont idempotents; les conflits sont rejetés avant toute écriture et aucune suppression distante n'est appliquée.
+- Les tests d'import sont ajoutés mais non exécutés. Les écritures restent individuelles, donc un incident disque peut encore produire un résultat partiel.
+- Le transport réseau, le fournisseur Ed25519/Keystore réel, l'import Android et la validation physique restent bloqués/non implémentés.
