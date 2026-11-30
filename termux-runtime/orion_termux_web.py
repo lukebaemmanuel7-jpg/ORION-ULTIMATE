@@ -120,6 +120,8 @@ class OrionWebConsole:
                     self.wfile.write(body)
                 elif self.path == "/api/status":
                     self._json(200, owner.runtime.status())
+                elif self.path == "/api/skills":
+                    self._json(200, {"skills": owner.runtime.skill_catalog()})
                 elif urlsplit(self.path).path == "/api/history":
                     from urllib.parse import parse_qs
                     query = parse_qs(urlsplit(self.path).query)
@@ -136,7 +138,7 @@ class OrionWebConsole:
             def do_POST(self):
                 if not self._local_request():
                     return self._json(403, {"error": "Accès local uniquement."})
-                if self.path in ("/api/voice/enable", "/api/voice/listen", "/api/voice/speak"):
+                if self.path in ("/api/voice/enable", "/api/voice/listen", "/api/voice/speak", "/api/skills/grant", "/api/skills/revoke", "/api/skills/enable", "/api/skills/disable"):
                     if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
                         return self._json(415, {"error": "JSON requis."})
                     try:
@@ -148,6 +150,28 @@ class OrionWebConsole:
                             raise ValueError()
                     except (TypeError, ValueError, UnicodeDecodeError, json.JSONDecodeError):
                         return self._json(400, {"error": "Requête vocale invalide."})
+                    if self.path.startswith("/api/skills/"):
+                        action = self.path.rsplit("/", 1)[-1]
+                        skill_id = payload.get("skill_id")
+                        if payload.get("confirm") is not True:
+                            return self._json(400, {"error": "Confirmation explicite requise."})
+                        if not isinstance(skill_id, str) or not 1 <= len(skill_id) <= 80:
+                            return self._json(400, {"error": "Identifiant de compétence invalide."})
+                        catalog = {item["id"]: item for item in owner.runtime.skill_catalog()}
+                        skill = catalog.get(skill_id)
+                        if skill is None:
+                            return self._json(404, {"error": "Compétence inconnue."})
+                        if action == "grant":
+                            if not skill["available"]:
+                                return self._json(409, {"error": "Adaptateur ou permission de plateforme indisponible."})
+                            owner.runtime.skills.grant_skill(skill_id)
+                        elif action == "revoke":
+                            owner.runtime.skills.revoke_skill(skill_id)
+                        elif action in {"enable", "disable"}:
+                            owner.runtime.skills.set_skill_enabled(skill_id, action == "enable")
+                        else:
+                            return self._json(404, {"error": "Action de compétence inconnue."})
+                        return self._json(200, {"status": "updated", "skill_id": skill_id})
                     if self.path == "/api/voice/enable":
                         enabled = payload.get("enabled")
                         if not isinstance(enabled, bool):
