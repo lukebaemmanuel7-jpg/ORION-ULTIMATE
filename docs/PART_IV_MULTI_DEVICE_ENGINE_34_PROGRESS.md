@@ -109,3 +109,15 @@ Le point 34 est donc implémenté au niveau orchestration/politiques dans le COR
 - Tests runtime ajoutés pour initialisation, rotation, verrouillage, statut et phrase incorrecte.
 
 **Limite restante :** le journal est désormais accessible depuis le runtime Termux, mais aucune couche métier ne crée encore des lots à partir des souvenirs/documents, aucun transport n'envoie ces lots et aucun ACK distant ne les retire. La synchronisation reste **NON OPÉRATIONNELLE**.
+
+
+### Préparation de lots de synchronisation depuis la mémoire Termux — 30/11/2026
+
+- Ajout de `orion_sync_batch.py` : préparation déterministe de lots à partir du dépôt mémoire portable, encodage des enregistrements ORION-MEMORY et empreinte SHA-256 du lot.
+- Les seuls domaines exportables dans ce premier adaptateur sont KNOWLEDGE, DOCUMENT et TASK. PERSONAL, CONVERSATION et SYSTEM sont exclus par conception.
+- La création exige un pair déjà approuvé avec son empreinte de clé exacte, un identifiant local distinct, des domaines explicitement approuvés et un consentement daté non expiré (durée maximale imposée par `sync_permitted`).
+- Limites strictes : 64 enregistrements / 4 Mio par lot. Les doublons déjà présents dans un lot non acquitté pour le même pair sont refusés.
+- Le journal ne conserve que les métadonnées chiffrées et les IDs; le payload est reconstruit depuis la mémoire puis son empreinte est vérifiée. Si un élément a changé ou disparu, l'export est refusé.
+- `OrionTermuxRuntime.prepare_sync_batch` et `reconstruct_sync_payload` exposent ces fonctions; tests ajoutés pour consentement, confiance, exclusion des domaines privés, reconstruction et déduplication.
+
+**Limite :** aucun transport réseau, chiffrement de transport, accusé de réception authentifié ou application côté pair n'est encore branché. Le payload reconstruit est en mémoire en clair pour l'adaptateur futur; ne pas l'envoyer sur un transport non authentifié. La synchronisation n'est toujours pas opérationnelle.
