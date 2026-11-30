@@ -12,6 +12,7 @@ import hmac
 import math
 import unicodedata
 import time
+import uuid
 from pathlib import Path
 from typing import Iterable
 
@@ -118,13 +119,23 @@ class OrionMemoryService:
         clean = content.strip()
         if not clean:
             return False
+        # A unique subject prevents identical repeated turns from overwriting
+        # earlier history (the portable record ID is content-derived).
+        turn_id = uuid.uuid4().hex
         record = make_record(
-            "CONVERSATION", "conversation_turn", role, clean[:10_000],
+            "CONVERSATION", "conversation_turn", f"{role}:{turn_id}", clean[:10_000],
             source="orion://conversation", tags=("conversation", role),
             importance=55 if role == "user" else 45,
             now_epoch_ms=max(0, now_epoch_ms if now_epoch_ms is not None else int(time.time() * 1000))
         )
         return self.repository.upsert(record)
+
+    def recent_conversations(self, limit: int = 50) -> list[MemoryRecord]:
+        if not 1 <= limit <= 200:
+            return []
+        records = self.repository.search(domains={"CONVERSATION"}, limit=10_000)
+        records.sort(key=lambda item: (item.created_at_ms, item.id))
+        return records[-limit:]
 
     def search_context(
         self, query: str, *, limit: int = 5,
