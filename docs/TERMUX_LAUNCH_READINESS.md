@@ -151,3 +151,5 @@ The repository source is progressing, but the Termux runtime has not yet passed 
 - Qwen supervisor now refuses any unmanaged service already answering on port 8080, even after verifying the configured GGUF checksum. A focused regression test is added; NOT RUN.
 
 - Connected the Termux translator to the local Qwen model. Text is chunked at whitespace boundaries; model output is labelled as model-generated with a terminology review warning. If the model is unavailable, ORION falls back to the clearly labelled partial offline dictionary. Unit tests added; NOT RUN.
+
+- Audited the existing one-touch launcher, data-layout migration and concrete default skill handlers. Added a regression test for the migration destination-parent symlink preflight and a new test module for safe device status / Android app-launch handlers. Both NOT RUN.
