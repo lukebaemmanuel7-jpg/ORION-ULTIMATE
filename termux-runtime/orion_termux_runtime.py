@@ -131,7 +131,7 @@ class OrionTermuxRuntime:
         )
         self.conversation_history_enabled = bool(conversation_history_enabled)
         self.skills = OrionTermuxSkillsRuntime(
-            self.data_root,
+            self.data_root / "data",
             handlers=skill_handlers or {},
             permission_check=permission_check or (lambda _capability: False),
         )
@@ -300,7 +300,7 @@ class OrionTermuxRuntime:
         """Unlock the encrypted local outbox; no network transfer is started."""
         if self._sync_store is not None:
             raise RuntimeError("Journal de synchronisation déjà déverrouillé.")
-        sync_root = self.data_root / "sync"
+        sync_root = self.data_root / "data" / "sync"
         sync_root.mkdir(parents=True, exist_ok=True, mode=0o700)
         if sync_root.is_symlink() or not sync_root.is_dir():
             raise ValueError("Répertoire sync/ non sûr.")
@@ -480,14 +480,14 @@ class OrionTermuxRuntime:
             key_resolver=self._sync_keyring.resolve_key,
         )
         inbox = SQLiteSyncInboxStore(
-            self.data_root / "sync" / "orion-sync-inbox.db",
+            self.data_root / "data" / "sync" / "orion-sync-inbox.db",
             encrypt=cipher.encrypt, decrypt=cipher.decrypt, capacity=capacity,
         )
         # Fail closed before exposing the inbox if any pending ciphertext is bad.
         inbox.list_pending(limit=min(capacity, 256))
         from orion_sync_replay_store import SQLiteReplayGuard
         replay_guard = SQLiteReplayGuard(
-            self.data_root / "sync" / "orion-sync-replay.db",
+            self.data_root / "data" / "sync" / "orion-sync-replay.db",
         )
         self._sync_inbox = inbox
         self._sync_replay_guard = replay_guard
