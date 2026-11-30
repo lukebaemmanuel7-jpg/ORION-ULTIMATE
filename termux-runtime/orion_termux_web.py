@@ -167,7 +167,14 @@ class OrionWebConsole:
                     return self._json(403, {"error": "Accès local uniquement."})
                 if urlsplit(self.path).path == "/api/document/import":
                     content_type = self.headers.get("Content-Type", "").split(";")[0].strip().lower()
-                    if content_type not in {"application/octet-stream", "application/pdf", "text/plain"}:
+                    allowed_document_types = {
+                        "application/octet-stream", "application/pdf", "text/plain",
+                        "text/markdown", "text/x-markdown", "text/csv", "application/csv",
+                        "application/json", "text/html",
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                        "application/vnd.oasis.opendocument.text",
+                    }
+                    if content_type not in allowed_document_types:
                         return self._json(415, {"error": "Type de document non pris en charge."})
                     try:
                         length = int(self.headers.get("Content-Length", "0"))
