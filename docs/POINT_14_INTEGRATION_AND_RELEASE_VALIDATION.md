@@ -464,3 +464,18 @@ Commits : 5f8da711c36a7bc5437fea55a0669d9cb1a142a6 (installateur), 35b43a96bd2f0
 **État de vérification :** relecture structurelle du contenu récupéré après correction effectuée. Le shellcheck/bash -n, la compilation Python et les tests unitaires n'ont pas été exécutés dans un environnement de dépôt. Les workflows GitHub doivent encore être examinés sur le HEAD final; aucune réussite de test n'est revendiquée.
 
 **Décision : BLOCKED.** Cette revue a trouvé et corrigé un défaut introduit par le patch précédent; elle confirme qu'il faut continuer à inspecter le code après chaque écriture, puis exécuter les vérifications réelles avant de considérer la branche prête.
+
+
+## 18. Cohérence du test de port Qwen et état CI final — 30 novembre 2026
+
+La revue croisée du validateur et de son test a relevé que le nouveau message d'erreur générique ne correspondait plus à l'expression régulière du test existant pour un port client/superviseur différent. Le validateur distingue maintenant les URL mal formées/non autorisées (adresse invalide) d'un hôte/port ne correspondant pas au superviseur (message explicite de désaccord de port). Le test existant du port différent correspond de nouveau au contrat.
+
+Fichier : termux-runtime/start_orion_termux.py. Commit : 41b13c14cc22d2c6769ec82c664dd394bf1f7f92.
+
+Vérifications de suivi : les cinq fichiers critiques récupérés après correction ne contiennent plus les fragments de corruption OCR précédemment détectés; les expressions de test OCR et le bloc shell attendu sont présents. Cette inspection est statique, pas une exécution.
+
+État du dernier HEAD : 41b13c14cc22d2c6769ec82c664dd394bf1f7f92. Les trois workflows (Termux Python, CORE Kotlin/JVM, Android/NDK) se sont terminés en échec avant la première étape publiée (steps=[]). Le dépôt contient 34 modules de tests Python Termux, 70 fichiers de tests Kotlin du CORE et 71 fichiers Kotlin de tests Android/instrumentation selon les chemins du PR; aucun de ces totaux ne signifie que les tests ont été exécutés.
+
+Autres prérequis encore ouverts dans docs/TERMUX_LAUNCH_READINESS.md : tests HTTP et Python complets, tests Kotlin/Gradle, compilation Android/native, parcours navigateur/widget, commandes vocales et notifications Android, reprise après arrêt/crash, chargement réel du modèle et mesures RAM/température sur Infinix X6725. Le dépôt n'inclut pas le Gradle Wrapper; les workflows actuels installent Gradle 8.9 séparément, ce qui convient à la CI mais laisse le build local dépendant d'un Gradle installé.
+
+**Décision finale de cette passe : BLOCKED — ORION n'est pas prêt à être déclaré lançable sur Termux.** Le code et les tests continuent d'être audités/corrigés; aucune date ne peut être promise tant que les runners ne démarrent pas et que l'essai sur le téléphone n'a pas été réalisé.
