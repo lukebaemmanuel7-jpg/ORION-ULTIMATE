@@ -338,6 +338,38 @@ class OrionTermuxRuntime:
         from orion_sync_batch import reconstruct_pending_payload
         return reconstruct_pending_payload(self.memory, self._sync_store, entry_id)
 
+
+    def build_sync_wire_message(
+        self, entry_id: str, *, sender_device, recipient_device_id: str,
+        session_id: str, sequence: int, signer,
+    ) -> bytes:
+        if self._sync_store is None:
+            raise RuntimeError("Déverrouillez d'abord le journal de synchronisation.")
+        entries = [item for item in self._sync_store.load_all() if item.entry_id == entry_id]
+        if len(entries) != 1 or entries[0].peer_device_id != recipient_device_id:
+            raise PermissionError("Le lot n'existe pas ou son destinataire ne correspond pas.")
+        from orion_sync_protocol import build_signed_sync_message
+        payload = self.reconstruct_sync_payload(entry_id)
+        return build_signed_sync_message(
+            payload, sender=sender_device, recipient_device_id=recipient_device_id,
+            session_id=session_id, sequence=sequence, signer=signer,
+        )
+
+    def verify_sync_wire_message(
+        self, raw: bytes, *, expected_sender, local_device_id: str,
+        verifier, replay_guard,
+    ):
+        from orion_federation import JsonPeerTrustStore
+        from orion_sync_protocol import verify_signed_sync_message
+        if self._peer_trust_store is None:
+            self._peer_trust_store = JsonPeerTrustStore(self.data_root / "data")
+        return verify_signed_sync_message(
+            raw, expected_sender=expected_sender,
+            expected_recipient_device_id=local_device_id,
+            trust_store=self._peer_trust_store,
+            verifier=verifier, replay_guard=replay_guard,
+        )
+
     def rotate_sync_key(self) -> int:
         if self._sync_keyring is None:
             raise RuntimeError("Déverrouillez d'abord le journal de synchronisation.")
