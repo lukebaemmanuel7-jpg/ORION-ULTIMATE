@@ -121,3 +121,15 @@ Le point 34 est donc implémenté au niveau orchestration/politiques dans le COR
 - `OrionTermuxRuntime.prepare_sync_batch` et `reconstruct_sync_payload` exposent ces fonctions; tests ajoutés pour consentement, confiance, exclusion des domaines privés, reconstruction et déduplication.
 
 **Limite :** aucun transport réseau, chiffrement de transport, accusé de réception authentifié ou application côté pair n'est encore branché. Le payload reconstruit est en mémoire en clair pour l'adaptateur futur; ne pas l'envoyer sur un transport non authentifié. La synchronisation n'est toujours pas opérationnelle.
+
+
+### Protocole de message signé et anti-rejeu — 30/11/2026
+
+- Ajout de `orion_sync_protocol.py`, un codec réseau indépendant du transport.
+- Chaque message lie l'identité de l'émetteur, l'empreinte exacte de sa clé publique, le destinataire, un identifiant de session, un numéro de séquence, le SHA-256 du payload et une signature de 64 octets.
+- Vérification stricte du schéma JSON, rejet des clés dupliquées et des messages non canoniques, contrôle de taille, empreinte de payload, confiance du pair et fenêtre anti-rejeu.
+- Le contenu ORION-MEMORY embarqué est décodé et contrôlé avant acceptation; seuls KNOWLEDGE, DOCUMENT et TASK sont acceptés. PERSONAL, CONVERSATION et SYSTEM sont rejetés.
+- Les fonctions de signature/vérification sont injectées. Les tests utilisent un double déterministe non cryptographique : ils ne prouvent pas l'interopérabilité Ed25519/Keystore.
+- Le runtime expose la construction et la vérification des enveloppes signées.
+
+**Limites :** pas de socket, TLS, échange de session, implémentation Ed25519 de production, transfert effectif, accusé de réception signé, ni application distante des enregistrements. La réception vérifiée retourne le payload mais ne l'importe pas dans la mémoire. Le transport réel reste à développer.
