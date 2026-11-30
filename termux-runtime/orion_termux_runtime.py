@@ -392,6 +392,8 @@ class OrionTermuxRuntime:
     def accept_sync_ack(
         self, entry_id: str, raw_ack: bytes, *, expected_peer,
         local_device_id: str, verifier, replay_guard, now: int,
+        expected_session_id: str | None = None,
+        expected_sequence: int | None = None,
     ) -> bool:
         """Mark a batch acknowledged only after exact-peer signature and digest checks."""
         if self._sync_store is None:
@@ -413,7 +415,9 @@ class OrionTermuxRuntime:
             trust_store=self._peer_trust_store,
             verifier=verifier, replay_guard=replay_guard,
         )
-        if ack.batch_id != entry.entry_id or ack.batch_digest != entry.batch_digest:
+        if (ack.batch_id != entry.entry_id or ack.batch_digest != entry.batch_digest
+            or (expected_session_id is not None and ack.session_id != expected_session_id)
+            or (expected_sequence is not None and ack.sequence != expected_sequence)):
             return False
         return self._sync_store.transition(
             entry_id, expected_states=(SyncState.IN_FLIGHT,),
