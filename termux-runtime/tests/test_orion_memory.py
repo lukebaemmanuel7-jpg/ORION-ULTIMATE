@@ -133,5 +133,25 @@ class PortableMemoryRepositoryTests(unittest.TestCase):
         second.join(2)
         self.assertTrue(acquired.is_set())
 
+
+    def test_integrity_recovery_quarantines_corrupt_bytes_without_deleting_them(self):
+        good = make_record("KNOWLEDGE", "science", "Good", "Still readable", now_epoch_ms=2)
+        bad = make_record("KNOWLEDGE", "science", "Bad", "Preserve these bytes", now_epoch_ms=3)
+        self.assertTrue(self.repository.upsert(good))
+        self.assertTrue(self.repository.upsert(bad))
+        bad_path = self.root / "data" / "knowledge" / "knowledge" / (bad.id + ".ormem")
+        original = bad_path.read_bytes()
+        bad_path.write_bytes(original[:-1] + bytes([original[-1] ^ 0x01]))
+        report = self.repository.inspect_integrity()
+        self.assertEqual(1, report["valid_records"])
+        self.assertEqual(1, report["corrupt_records"])
+        recovery = self.repository.recover_corrupt_records()
+        self.assertEqual(1, len(recovery["quarantined"]))
+        self.assertEqual([], recovery["skipped"])
+        quarantine_file = self.root / ".orion-staging" / "quarantine" / recovery["quarantined"][0]["file"]
+        self.assertEqual(original[:-1] + bytes([original[-1] ^ 0x01]), quarantine_file.read_bytes())
+        self.assertEqual(good, self.repository.get(good.id))
+        self.assertEqual(1, self.repository.count("KNOWLEDGE"))
+
 if __name__ == "__main__":
     unittest.main()
