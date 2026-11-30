@@ -71,6 +71,15 @@ if [[ "$ENABLE_OCR" -eq 1 ]]; then
   tesseract --list-langs 2>/dev/null | grep -qx "eng" || { echo "Langue Tesseract eng manquante." >&2; exit 16; }
   echo "OCR Poppler/Tesseract fra+eng : OK"
 fi
+if [[ "$ENABLE_VOICE" -eq 1 ]]; then
+  for command_name in termux-speech-to-text termux-tts-speak termux-notification; do
+    command -v "$command_name" >/dev/null 2>&1 || {
+      echo "Commande Termux:API indisponible après vérification : $command_name" >&2
+      exit 17
+    }
+  done
+  echo "Commandes Termux:API : OK"
+fi
 
 echo "Termux ORION : dépendances vérifiées."
 echo "Le GGUF et llama-server ne sont ni téléchargés ni remplacés par ce script."
