@@ -184,9 +184,9 @@ The repository source is progressing, but the Termux runtime has not yet passed 
 - Added 6 reminder tests and ran an isolated local harness: all 6 PASS. Real Android notification delivery remains NOT TESTED.
 
 ## CI observation — 30 November 2026
-- Latest observed Termux workflow run: `46361289664` (run 883), conclusion `failure`; its job reports `runner_id: 0` and `steps: []`.
-- Latest observed Core JVM workflow run: `46361289658` (run 1280), conclusion `failure`; its job reports `runner_id: 0` and `steps: []`.
-- Latest Android workflow run: `46361289660` (run 468), also failed with `runner_id: 0` and `steps: []`. All three latest jobs failed before a GitHub-hosted runner executed any step. They are infrastructure/billing-blocked observations, not evidence that the source tests passed or failed. The local Termux runner remains the executable validation path once the branch is available on the phone.
+- Latest observed Termux workflow run: `46362078462` (run 942), conclusion `failure`; its job reports `runner_id: 0` and `steps: []`.
+- Latest observed Core JVM workflow run: `46362078532` (run 1308), conclusion `failure`; its job reports `runner_id: 0` and `steps: []`.
+- Latest Android workflow run: `46362078503` (run 496), also failed with `runner_id: 0` and `steps: []`. All three latest jobs failed before a GitHub-hosted runner executed any step. They are infrastructure/billing-blocked observations, not evidence that the source tests passed or failed. The local Termux runner remains the executable validation path once the branch is available on the phone.
 
 ## Validation scope clarification
 The focused PASS harnesses listed above belong to earlier isolated revisions of those components. Subsequent edits added further regression tests and changed several behaviours (notably PDF truncation reporting, OCR page ordering, Qwen port ownership and the translation/web routes); those newer tests have NOT RUN. The full 34-file Termux test suite has not run in this session.
