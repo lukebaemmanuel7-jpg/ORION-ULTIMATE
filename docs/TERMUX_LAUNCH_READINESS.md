@@ -8,8 +8,8 @@ its behaviour is checked on the target Infinix X6725.
 
 ## P1 — Consolidate installation
 - [x] Shared `ORION_DATA_ROOT` convention is used by the Termux launcher and shortcut.
-- [ ] Provide one idempotent installer for Termux packages, Python dependencies,
-      model files and configuration without overwriting existing user data.
+- [x] Provide an atomic, idempotent Widget shortcut installer that refuses to overwrite an unrelated shortcut (runner test added; NOT RUN).
+- [ ] Provide package/dependency provisioning and model setup without overwriting existing user data.
 - [ ] Inspect and migrate legacy data only through an explicit, reviewed plan.
 - [ ] Execute installer twice and prove the second run is non-destructive.
 
@@ -131,3 +131,7 @@ its behaviour is checked on the target Infinix X6725.
 - Made the Widget installer atomic and idempotent for its own marked shortcut. It refuses to overwrite an unrelated existing ORION.sh.
 - Expanded the Termux check runner to install twice in a temporary HOME and verify a foreign shortcut remains untouched. NOT RUN.
 - The real Termux:API pairing, Android microphone permission and spoken French output still require device validation.
+
+
+## Launch gate remains closed
+The repository source is progressing, but the Termux runtime has not yet passed its own validation runner and has not been accepted on the Infinix X6725. Do not launch this branch as the daily ORION replacement until the runner reports PASS and the device checks in P7/P9/P10 are completed.
