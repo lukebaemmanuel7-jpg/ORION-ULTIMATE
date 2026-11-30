@@ -214,7 +214,11 @@ class SkillExecutionTests(unittest.TestCase):
     def test_revoking_skill_cancels_pending_argument_collection(self):
         from orion_skills_runtime import OrionTermuxSkillsRuntime
         with tempfile.TemporaryDirectory() as root:
-            runtime = OrionTermuxSkillsRuntime(root, {}, lambda _: True)
+            runtime = OrionTermuxSkillsRuntime(
+                root,
+                {SkillCapability.MEMORY_SEARCH: lambda args: "ok"},
+                lambda _: True,
+            )
             runtime.grant_skill("memory.search")
             pending = runtime.request("memory.search", request_id="revoke-pending-01")
             self.assertEqual("need_input", pending.status)
