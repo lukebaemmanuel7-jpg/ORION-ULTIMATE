@@ -272,8 +272,10 @@ class TranslationService:
         self.provider=provider; self.local_provider=local_provider
         self.max_input_characters=max_input_characters; self.max_provider_chunk=max_provider_chunk
     def translate(self,text,source_language,target_language,*,allow_external_provider=False):
-        if (not text.strip() or len(text)>self.max_input_characters or source_language not in {"fr","en"}
-            or target_language not in {"fr","en"} or source_language==target_language):
+        if (not isinstance(text, str) or not text.strip() or len(text)>self.max_input_characters
+            or not isinstance(source_language, str) or source_language not in {"fr","en"}
+            or not isinstance(target_language, str) or target_language not in {"fr","en"}
+            or source_language==target_language):
             return TranslationResult(source_language,target_language,"",TranslationQuality.REJECTED,0,"none",
                                      ("Texte vide, trop long ou langues invalides.",))
         if allow_external_provider and self.provider:
