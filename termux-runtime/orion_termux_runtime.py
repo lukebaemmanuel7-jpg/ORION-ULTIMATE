@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
+from collections import OrderedDict
 from pathlib import Path
 import urllib.error
 import urllib.request
@@ -142,6 +144,8 @@ class OrionTermuxRuntime:
             permission_check=permission_check or (lambda capability: default_skill_permission(self, capability)),
         )
         self._last_document = None
+        self._imported_documents = OrderedDict()
+        self._last_document_token = None
         self._sync_store = None
         self._sync_keyring = None
         self._peer_trust_store = None
@@ -304,18 +308,28 @@ class OrionTermuxRuntime:
             raise ValueError("Un nom de fichier simple est requis, sans chemin.")
         result = self.documents.process(name, data, allow_ocr=allow_ocr)
         self._last_document = result
+        token = secrets.token_urlsafe(18)
+        self._last_document_token = token
+        self._imported_documents[token] = result
+        while len(self._imported_documents) > 8:
+            self._imported_documents.popitem(last=False)
         return result
 
-    def save_document_chunks(self, selected_chunk_ids) -> int:
-        if self._last_document is None:
+    @property
+    def last_document_token(self) -> str | None:
+        return self._last_document_token
+
+    def save_document_chunks(self, selected_chunk_ids, *, document_token: str | None = None) -> int:
+        document = self._imported_documents.get(document_token) if document_token else self._last_document
+        if document is None:
             return 0
         saved = 0
         selected = set(selected_chunk_ids)
-        for chunk in self._last_document.chunks:
+        for chunk in document.chunks:
             if chunk.id in selected:
                 saved += int(self.memory.remember_document_chunk(
-                    self._last_document.file_name,
-                    self._last_document.language.value,
+                    document.file_name,
+                    document.language.value,
                     chunk,
                     explicitly_selected=True,
                 ))
