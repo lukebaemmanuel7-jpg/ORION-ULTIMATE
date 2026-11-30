@@ -13,6 +13,13 @@ from pathlib import Path
 from typing import Callable
 
 
+class PdfText(str):
+    def __new__(cls, value: str, *, truncated: bool = False):
+        instance = super().__new__(cls, value)
+        instance.truncated = bool(truncated)
+        return instance
+
+
 class TermuxDocumentAdapters:
     def __init__(self, *, executable_finder: Callable[[str], str | None] = shutil.which,
                  command_runner: Callable = subprocess.run, max_pages: int = 8,
@@ -44,7 +51,9 @@ class TermuxDocumentAdapters:
             raise ValueError("PDF dépassant la limite de 500 pages.")
         parts = []
         used = 0
-        for page in reader.pages[:self.max_pages]:
+        pages = reader.pages
+        truncated = len(pages) > self.max_pages
+        for page in pages[:self.max_pages]:
             remaining = max_characters - used
             if remaining <= 0:
                 break
@@ -53,7 +62,7 @@ class TermuxDocumentAdapters:
             if text:
                 parts.append(text)
                 used += len(text)
-        return "\n".join(parts)
+        return PdfText("\n".join(parts), truncated=truncated)
 
     def extract_pdf_ocr(self, file_name: str, mime_type: str | None,
                         data: bytes, max_characters: int) -> str:
@@ -67,7 +76,7 @@ class TermuxDocumentAdapters:
         with tempfile.TemporaryDirectory(prefix="orion-ocr-") as directory:
             prefix = str(Path(directory) / "page")
             self.run(
-                [pdftoppm, "-f", "1", "-l", str(self.max_pages), "-scale-to", "1600",
+                [pdftoppm, "-f", "1", "-l", str(self.max_pages + 1), "-scale-to", "1600",
                  "-png", "-", prefix],
                 input=data, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 timeout=self.timeout, check=True,
@@ -75,6 +84,7 @@ class TermuxDocumentAdapters:
             images = sorted(Path(directory).glob("page-*.png"))
             if not images:
                 raise RuntimeError("Aucune page PDF rendue pour OCR.")
+            truncated = len(images) > self.max_pages
             for image in images[:self.max_pages]:
                 if image.is_symlink() or not image.is_file() or image.stat().st_size > 8 * 1024 * 1024:
                     raise ValueError("Image de page OCR invalide ou trop volumineuse.")
@@ -96,7 +106,7 @@ class TermuxDocumentAdapters:
                 if text:
                     parts.append(text)
                     used += len(text)
-        return "\n".join(parts)
+        return PdfText("\n".join(parts), truncated=truncated)
 
     def available_pdf_extractor(self):
         try:
