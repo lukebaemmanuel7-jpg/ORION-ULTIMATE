@@ -260,11 +260,9 @@ def _translation_chunks(text: str, max_chars: int) -> list[str]:
         if end < len(text):
             boundary = text.rfind(" ", start + max_chars // 2, end)
             if boundary > start:
-                end = boundary
+                end = boundary + 1
         chunks.append(text[start:end])
         start = end
-        while start < len(text) and text[start].isspace():
-            start += 1
     return chunks
 
 class TranslationService:
