@@ -7,12 +7,14 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 INSTALL=0
 ENABLE_PDF=0
 ENABLE_OCR=0
+ENABLE_VOICE=0
 for arg in "$@"; do
   case "$arg" in
     --install) INSTALL=1 ;;
     --pdf) ENABLE_PDF=1 ;;
     --ocr) ENABLE_OCR=1 ;;
-    -h|--help) echo "Usage: bash install_orion_termux.sh [--install] [--pdf] [--ocr]"; exit 0 ;;
+    --voice) ENABLE_VOICE=1 ;;
+    -h|--help) echo "Usage: bash install_orion_termux.sh [--install] [--pdf] [--ocr] [--voice]"; exit 0 ;;
     *) echo "Option inconnue: $arg" >&2; exit 2 ;;
   esac
 done
@@ -25,7 +27,8 @@ fi
 missing=()
 if ! command -v python >/dev/null 2>&1; then missing+=(python); fi
 if ! command -v sha256sum >/dev/null 2>&1; then missing+=(coreutils); fi
-if ! dpkg-query -W -f='${Status}' termux-api 2>/dev/null | grep -q 'install ok installed'; then missing+=(termux-api); fi
+if ! python -c 'import cryptography' >/dev/null 2>&1; then missing+=(python-cryptography); fi
+if [[ "$ENABLE_VOICE" -eq 1 ]] && ! command -v termux-speech-to-text >/dev/null 2>&1; then missing+=(termux-api); fi
 if [[ "$ENABLE_OCR" -eq 1 ]]; then
   command -v pdftoppm >/dev/null 2>&1 || missing+=(poppler)
   command -v tesseract >/dev/null 2>&1 || missing+=(tesseract)
@@ -71,4 +74,4 @@ fi
 
 echo "Termux ORION : dépendances vérifiées."
 echo "Le GGUF et llama-server ne sont ni téléchargés ni remplacés par ce script."
-echo "Installez séparément l’application Android Termux:API si vous utilisez la voix."
+if [[ "$ENABLE_VOICE" -eq 1 ]]; then echo "Installez séparément l’application Android Termux:API et accordez l’accès micro si vous utilisez la voix."; fi
