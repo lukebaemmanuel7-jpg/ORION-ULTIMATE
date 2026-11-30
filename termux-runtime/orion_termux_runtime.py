@@ -610,6 +610,36 @@ class OrionTermuxRuntime:
             receive_handler=receive_handler, allow_lan=allow_lan,
         )
 
+    def create_authenticated_sync_https_server(
+        self, host: str, port: int, *, ssl_context,
+        local_device, signer, verifier, replay_guard,
+        allow_lan: bool = False,
+    ):
+        """Create an HTTPS server wired to the encrypted approval inbox.
+
+        The sync keyring and inbox must already be unlocked. This method only
+        creates the endpoint; callers must explicitly call start().
+        """
+        if self._sync_keyring is None or getattr(self, "_sync_inbox", None) is None:
+            raise RuntimeError("Déverrouillez le trousseau et la boîte de réception avant le serveur.")
+        from orion_federation import JsonPeerTrustStore
+        from orion_sync_https_handler import OrionSyncHttpsReceiveHandler
+        from orion_sync_transport import OrionSyncHttpsServer
+        if self._peer_trust_store is None:
+            self._peer_trust_store = JsonPeerTrustStore(self.data_root / "data")
+        handler = OrionSyncHttpsReceiveHandler(
+            inbox=self._sync_inbox,
+            trust_store=self._peer_trust_store,
+            local_device=local_device,
+            signer=signer,
+            verifier=verifier,
+            replay_guard=replay_guard,
+        )
+        return OrionSyncHttpsServer(
+            host, port, ssl_context=ssl_context,
+            receive_handler=handler, allow_lan=allow_lan,
+        )
+
     def send_sync_wire_https(
         self, url: str, wire_message: bytes, *, ssl_context, timeout: float = 10.0,
     ) -> bytes:
