@@ -1,26 +1,23 @@
-import hashlib
 import tempfile
 import unittest
 from pathlib import Path
 
+from orion_sync_aead import AesGcmSyncCipher
 from orion_sync_inbox import SQLiteSyncInboxStore
-
-
-class TestOnlyCodec:
-    """Non-cryptographic test double. Never use outside tests."""
-    def encrypt(self, raw, aad):
-        return 1, hashlib.sha256(aad).digest() + raw
-
-    def decrypt(self, envelope, aad, version):
-        if version != 1 or envelope[:32] != hashlib.sha256(aad).digest():
-            raise ValueError("bad test envelope")
-        return envelope[32:]
 
 
 class SyncInboxTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.codec = TestOnlyCodec()
+        # Use the real AES-256-GCM adapter for the at-rest confidentiality test.
+        # The previous TestOnlyCodec appended plaintext to its test envelope,
+        # making the database assertion fail by design rather than testing
+        # the production encryption contract.
+        self.keys = {1: b"1" * 32}
+        self.codec = AesGcmSyncCipher(
+            active_key_version=lambda: 1,
+            key_resolver=lambda version: self.keys[version],
+        )
         self.path = Path(self.temp.name) / "inbox.db"
         self.store = SQLiteSyncInboxStore(
             self.path, encrypt=self.codec.encrypt, decrypt=self.codec.decrypt,
@@ -118,7 +115,6 @@ class SyncInboxTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.store.list_pending()
 
-
     def test_semantic_batch_deduplicates_across_wire_sessions(self):
         args = dict(
             sender_device_id="device-sender-01", sender_key_id="e" * 64,
@@ -152,6 +148,7 @@ class SyncInboxTests(unittest.TestCase):
         duplicate = self.store.stage(b"wire-after-apply-new-session", **args)
         self.assertEqual(first, duplicate)
         self.assertEqual((), self.store.list_pending())
+
 
 if __name__ == "__main__":
     unittest.main()
