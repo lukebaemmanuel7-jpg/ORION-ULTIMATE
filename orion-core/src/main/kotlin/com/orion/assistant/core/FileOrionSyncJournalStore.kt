@@ -149,7 +149,7 @@ class FileOrionSyncJournalStore(
         e.id.matches(Regex("[A-Za-z0-9_.:-]{8,120}")) &&
             e.peerDeviceId.matches(Regex("[A-Za-z0-9._-]{8,80}")) &&
             e.batchIndex in 0..1_000_000 && e.batchDigest.matches(Regex("[a-f0-9]{64}")) &&
-            e.itemIds.isNotEmpty() && e.itemIds.size <= OrionSyncJournal.DEFAULT_MAX_ITEMS &&
+            e.itemIds.isNotEmpty() && e.itemIds.size <= OrionSyncJournal.MAX_ITEMS_HARD_LIMIT &&
             e.itemIds.distinct().size == e.itemIds.size &&
             e.itemIds.all { it.matches(Regex("[A-Za-z0-9_.:-]{1,128}")) } &&
             e.attempts in 0..OrionSyncJournal.MAX_ATTEMPTS_HARD_LIMIT &&
