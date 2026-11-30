@@ -99,6 +99,7 @@ class RuntimeIntegrationTests(unittest.TestCase):
                 runtime.import_document_bytes("b.txt", b"beta")
                 self.assertNotEqual(token_a, runtime.last_document_token)
                 self.assertEqual(1, runtime.save_document_chunks(["a" * 32], document_token=token_a))
+                self.assertEqual(0, runtime.save_document_chunks(["b" * 32], document_token="unknown-document-token"))
                 self.assertEqual([("a.txt", "a" * 32)], saved)
             finally:
                 runtime.close()
