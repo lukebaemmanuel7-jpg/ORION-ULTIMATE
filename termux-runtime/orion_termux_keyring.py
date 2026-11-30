@@ -138,7 +138,7 @@ class TermuxPassphraseKeyring:
             if create and self.path.exists():
                 raise FileExistsError("Le trousseau existe déjà.")
             os.replace(temp, self.path)
-            os.chmod(self.path, 0o600)
+            # The temporary file was created with mode 0600; replacement keeps it.
             try:
                 dir_fd = os.open(self.path.parent, os.O_RDONLY)
                 try:
