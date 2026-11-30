@@ -146,12 +146,13 @@ class SkillArgumentCollector:
             return len(value) <= 180 and re.fullmatch(r"[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+", value) is not None
         schemas = {
             "memory.search": (text_field("query", "Que dois-je rechercher dans la mémoire ?", 240),),
-            "web.search": (text_field("query", "Quel sujet dois-je rechercher sur le Web ?", 240),),
+            "web.search": (text_field("query", "Que dois-je rechercher sur le Web ?", 240),),
             "reminder.create": (
                 text_field("title", "Quel est le titre du rappel ?", 180),
                 ("delay_minutes", "Dans combien de minutes ? (1 à 525600)", numeric(1, 525600)),
             ),
             "reminder.cancel": (("reminder_id", "Quel identifiant exact annuler ?", numeric(1, 2_147_483_647)),),
+            "reminder.list": (),
             "memory.save_explicit": (
                 text_field("subject", "Quel est le sujet à mémoriser ?", 300),
                 text_field("content", "Quel contenu exact enregistrer ?", 10_000),
