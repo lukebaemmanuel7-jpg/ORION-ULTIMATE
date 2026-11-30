@@ -67,11 +67,12 @@ class SkillExecutionTests(unittest.TestCase):
         self.assertEqual("rejected", gate.request("device.status", {"bad key": "x"}).status)
         self.assertEqual("rejected", gate.request("device.status", {"BadKey": "x"}).status)
 
-    def test_builtin_catalogue_matches_shared_capability_set(self):
+    def test_builtin_catalogue_includes_termux_reminder_list_extension(self):
         registry = builtin_skills()
         self.assertIsNotNone(registry.get("memory.search"))
         self.assertIsNotNone(registry.get("reminder.create"))
         self.assertEqual(11, len(registry._skills))
+        self.assertIsNotNone(registry.get("reminder.list"))
 
     def test_phrase_dispatch_refuses_ambiguity_and_routes_unique_match(self):
         calls = []
