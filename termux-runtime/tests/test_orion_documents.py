@@ -1,7 +1,7 @@
 import sys, unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from orion_documents import DocumentKnowledgeCoordinator,DocumentProcessor,DocumentStatus,DocumentLanguage,TranslationQuality,TranslationService
+from orion_documents import DocumentKnowledgeCoordinator,DocumentProcessor,DocumentStatus,DocumentLanguage,TranslationQuality,TranslationService,LocalModelTranslationProvider
 from orion_termux_document_adapters import PdfText
 
 class DocumentPipelineTests(unittest.TestCase):
@@ -65,6 +65,26 @@ class DocumentPipelineTests(unittest.TestCase):
     def test_size_and_utf8_limits(self):
         self.assertEqual(DocumentStatus.LIMIT_EXCEEDED,DocumentProcessor(max_input_bytes=4).process("x.txt",b"12345").status)
         self.assertEqual(DocumentStatus.INVALID_ENCODING,DocumentProcessor().process("x.txt",b"\xc3(").status)
+    def test_translation_uses_local_model_without_network_consent(self):
+        class Model:
+            def __init__(self): self.prompts = []
+            def generate(self, prompt):
+                self.prompts.append(prompt)
+                return "Hello, world."
+        model = Model()
+        service = TranslationService(local_provider=LocalModelTranslationProvider(model))
+        result = service.translate("Bonjour le monde", "fr", "en")
+        self.assertEqual(TranslationQuality.LOCAL_MODEL_TRANSLATION, result.quality)
+        self.assertEqual("Hello, world.", result.text)
+        self.assertIn("SOURCE TEXT", model.prompts[0])
+
+    def test_local_translation_failure_falls_back_to_labelled_dictionary(self):
+        class BrokenModel:
+            def generate(self, _prompt): raise RuntimeError("offline")
+        service = TranslationService(local_provider=LocalModelTranslationProvider(BrokenModel()))
+        result = service.translate("Bonjour", "fr", "en")
+        self.assertEqual(TranslationQuality.DICTIONARY_PARTIAL, result.quality)
+        self.assertTrue(any("Modèle local indisponible" in warning for warning in result.warnings))
     def test_translation_external_provider_requires_consent(self):
         class Provider:
             provider_id="test"
