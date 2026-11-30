@@ -61,6 +61,25 @@ class FileOrionSyncJournalStoreTest {
         }
     }
 
+    @Test fun supportsBatchLimitConfiguredAboveDefault() {
+        val root = Files.createTempDirectory("orion-sync-large-batch")
+        try {
+            val configuredEntry = entry().copy(itemIds = (1..65).map { "memory-$it" })
+            val journal = OrionSyncJournal(
+                FileOrionSyncJournalStore(root),
+                maxItemsPerBatch = 100
+            )
+            assertEquals(OrionSyncJournalResult.OK, journal.enqueue(configuredEntry))
+            val restored = OrionSyncJournal(
+                FileOrionSyncJournalStore(root),
+                maxItemsPerBatch = 100
+            )
+            assertEquals(65, restored.snapshot().single().itemIds.size)
+        } finally {
+            root.toFile().deleteRecursively()
+        }
+    }
+
     @Test fun rejectsSymbolicLinkJournalFile() {
         val root = Files.createTempDirectory("orion-sync-link")
         val outside = Files.createTempFile("orion-sync-outside", ".bin")
