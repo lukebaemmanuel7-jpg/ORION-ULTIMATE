@@ -74,7 +74,7 @@ def main() -> int:
 
         print("O.R.I.O.N. — Comprendre. Anticiper. Analyser. Agir.")
         print("Commandes : /status, /skills, /skill enable|disable|grant|revoke ID,")
-        print("            /skill history, /automation list|create|enable|disable|delete|run|history, /voice on|off, /listen, /speak TEXTE,")
+        print("            /skill history, /memory check|recover, /automation list|create|enable|disable|delete|run|history, /voice on|off, /listen, /speak TEXTE,")
         print("            /search QUESTION, /document [--ocr] CHEMIN, /translate TEXTE, /sync init|unlock|lock|rotate, /quit")
         print("La voix reste désactivée tant que /voice on n'a pas été demandé.")
         if args.web:
@@ -105,7 +105,7 @@ def main() -> int:
                 break
             if line in {"/help", "/aide"}:
                 print("Utilisez /status, /skills, /skill enable|disable|grant|revoke ID,")
-                print("/skill history, /automation list|create|enable|disable|delete|run|history, /voice on|off, /listen,")
+                print("/skill history, /memory check|recover, /automation list|create|enable|disable|delete|run|history, /voice on|off, /listen,")
                 print("/speak TEXTE, /search QUESTION, /document CHEMIN, /translate TEXTE, /sync init|unlock|lock|rotate, /quit")
                 continue
 
@@ -138,6 +138,20 @@ def main() -> int:
                 continue
             if line == "/status":
                 print(json_status(runtime.status()))
+                continue
+            if line.startswith("/memory"):
+                parts = line.split()
+                if len(parts) != 2 or parts[1] not in {"check", "recover"}:
+                    print("Syntaxe : /memory check|recover")
+                    continue
+                if parts[1] == "check":
+                    print(json_status(runtime.memory_integrity_report()))
+                    continue
+                confirmation = input("Mettre les enregistrements endommagés en quarantaine sans supprimer leurs octets ? Tapez OUI : ").strip()
+                if confirmation != "OUI":
+                    print("Récupération annulée; aucune donnée modifiée.")
+                    continue
+                print(json_status(runtime.recover_memory()))
                 continue
             if line == "/skills":
                 print(json_status(runtime.skills.skill_settings()))
