@@ -300,6 +300,13 @@ class PortableMemoryRepository:
                         existing = self._read(candidate, domain, record.id)
                         if domain != record.domain or existing.fingerprint != record.fingerprint:
                             return False
+                        # A fingerprint identifies the normalized semantic record.
+                        # Do not silently overwrite an existing record with different
+                        # metadata or casing that normalizes to the same fingerprint.
+                        # Exact re-submission remains idempotent and may safely pass
+                        # through the atomic-write path.
+                        if existing != record:
+                            return False
                 for existing in self._scan_domain(record.domain):
                     if existing.fingerprint == record.fingerprint and existing.id != record.id:
                         return False
