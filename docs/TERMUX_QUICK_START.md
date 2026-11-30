@@ -102,3 +102,10 @@ Sans `--ocr`, aucun OCR n'est lancé. Le rendu est limité à 8 pages, à une
 dimension maximale de 1600 pixels et à une durée bornée par commande. Les
 fichiers temporaires sont supprimés à la fin. Le texte PDF classique reste
 limité aux premières pages configurées et à la limite de caractères du moteur.
+
+## Documents PDF et OCR (facultatif)
+
+- L'extraction de texte PDF utilise `pypdf` si ce module Python est installé. Sans lui, ORION indique que le format PDF n'est pas disponible; il ne prétend pas avoir lu le document.
+- L'OCR des PDF numérisés nécessite `pdftoppm` (Poppler) et `tesseract` accessibles dans `PATH`, avec les données linguistiques `fra` et `eng`. Il n'est lancé que lorsque l'utilisateur demande explicitement l'OCR.
+- Le pipeline limite les fichiers à 12 Mio, les pages rendues à 8 par opération, les images de page à 8 Mio et le texte extrait à 500 000 caractères. Les fichiers temporaires sont supprimés à la fin de l'opération.
+- L'extraction PDF actuelle ne traite que les premières pages dans la limite configurée. Pour un long document, ORION doit signaler ce caractère partiel avant qu'on considère le contenu comme complet.
