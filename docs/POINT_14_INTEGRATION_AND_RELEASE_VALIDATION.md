@@ -289,3 +289,12 @@ Les adaptateurs ne sont pas encore raccordés à un cycle de synchronisation ré
 - **PR #12 :** ouverte, brouillon, non fusionnée.
 
 **Conclusion :** le point 14 est développé au niveau de l'intégration documentaire et du protocole de validation. La validation technique finale du projet reste bloquée par l'absence d'exécution CI/build et de tests sur les environnements réels. Il serait incorrect de déclarer ORION entièrement validé ou prêt à installer à ce stade.
+
+
+### Extension — trousseau de clés Termux pour le journal de synchronisation (30/11/2026)
+
+- Ajout d'un trousseau logiciel versionné déverrouillé par phrase secrète utilisateur, dérivation Scrypt et chiffrement AES-256-GCM du journal SQLite.
+- Les secrets ne sont pas persistés; le trousseau expose explicitement `lock()`. Les anciennes versions restent accessibles après rotation pour permettre la lecture des entrées existantes.
+- Tests ciblés ajoutés, y compris la composition SQLite; ils restent **NOT RUN**.
+- Ce mécanisme ne remplace pas Android Keystore/StrongBox et ne protège pas un processus Termux compromis pendant le déverrouillage. L'interface utilisateur de déverrouillage et le raccordement au runtime restent à réaliser.
+- Le transport, l'appairage et la synchronisation réelle restent **NOT IMPLEMENTED**. Aucun test Infinix ni build Android n'a été exécuté.
