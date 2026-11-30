@@ -490,5 +490,17 @@ class RuntimeIntegrationTests(unittest.TestCase):
                 runtime.close()
             self.assertEqual([True], cancelled)
 
+
+    def test_short_conversation_replies_are_persisted_when_history_is_enabled(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})(),
+                conversation_history_enabled=True)
+            try:
+                runtime.respond("Bonjour ORION.")
+                self.assertEqual(2, runtime.memory.count("CONVERSATION"))
+            finally:
+                runtime.close()
+
 if __name__ == "__main__":
     unittest.main()
