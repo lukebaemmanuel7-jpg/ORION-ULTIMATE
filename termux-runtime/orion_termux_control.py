@@ -55,8 +55,11 @@ def _inspect(data_root: str | os.PathLike[str]):
     except FileNotFoundError:
         return {"running": False, "pid": None, "payload": None}
     try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
+        metadata = os.fstat(fd)
+        if not stat.S_ISREG(metadata.st_mode):
             raise RuntimeError("Le verrou ORION n'est pas un fichier régulier.")
+        if metadata.st_uid != os.getuid() or metadata.st_mode & 0o077:
+            raise RuntimeError("Permissions du verrou ORION trop ouvertes; contrôle refusé.")
         payload = _read_payload(fd)
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -86,7 +89,11 @@ def _verified_process(pid: int, launcher: Path) -> bool:
     if len(parts) < 2 or not parts[1]:
         return False
     try:
-        return Path(os.fsdecode(parts[1])).resolve() == launcher.resolve()
+        script_argument = Path(os.fsdecode(parts[1]))
+        if not script_argument.is_absolute():
+            process_cwd = (Path("/proc") / str(pid) / "cwd").resolve()
+            script_argument = process_cwd / script_argument
+        return script_argument.resolve() == launcher.resolve()
     except (OSError, RuntimeError, ValueError):
         return False
 
