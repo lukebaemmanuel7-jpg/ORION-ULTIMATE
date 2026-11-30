@@ -25,6 +25,8 @@ export ORION_GGUF_SHA256="COLLER_ICI_LES_64_CARACTERES_HEXADECIMAUX"
 export ORION_QWEN_CONTEXT=2048
 export ORION_QWEN_THREADS=3
 export ORION_DATA_ROOT="$HOME/ORION_DATA"
+# Facultatif : active la mémoire personnelle, qui reste soumise aux demandes explicites.
+# export ORION_ENABLE_PERSONAL_MEMORY=1
 # Répertoire conteneur : ORION y crée le sous-dossier data/ partagé.
 ```
 
@@ -139,3 +141,8 @@ python -m pip install pypdf
 ```
 
 Ces dépendances sont optionnelles pour les fonctions qui ne les utilisent pas. Le runner de validation indiquera explicitement les modules manquants au lieu de les masquer.
+
+
+## Compétences et permissions
+
+ORION fournit des handlers concrets pour la recherche mémoire, la recherche Web, la lecture du document explicitement sélectionné, l'état du moteur, l'état de l'appareil, la lecture vocale et l'ouverture d'une application Android. Chaque compétence doit d'abord être accordée explicitement (`/skill grant ID` dans le mode terminal); les actions locales exigent ensuite une confirmation. La recherche mémoire exclut les données personnelles par défaut. La mémoire personnelle reste désactivée sauf si `ORION_ENABLE_PERSONAL_MEMORY=1` est ajouté volontairement à `~/.orion-env`; même activée, une information n'est enregistrée que sur demande explicite et après confirmation de la compétence.
