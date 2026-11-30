@@ -144,3 +144,15 @@ Le point 34 est donc implémenté au niveau orchestration/politiques dans le COR
 - Le runtime expose l'entrée en vol, l'échec et l'acceptation d'un ACK authentifié. Les tests couvrent transition, temporisation, signature et anti-rejeu.
 
 **Limites :** la signature de production reste à fournir par un adaptateur Ed25519/Keystore réel; les tests emploient un double déterministe. Il n'existe toujours aucun transport socket/TLS, découverte, négociation de session ni application distante. Un ACK peut être validé seulement si un autre composant remet le message signé. **Transfert de bout en bout : NON OPÉRATIONNEL.**
+
+
+### Application distante avec approbation explicite et contrôle des conflits — 30/11/2026
+
+- Ajout de `orion_sync_apply.py` et d'un raccordement au runtime Termux.
+- L'import exige un objet message déjà vérifié par le protocole de signature et une approbation explicite de l'utilisateur.
+- Les enregistrements ORION-MEMORY sont décodés et revalidés; seuls KNOWLEDGE, DOCUMENT et TASK sont admissibles.
+- Les doublons strictement identiques sont ignorés. Tout conflit d'identifiant/contenu provoque le rejet du lot avant écriture; aucun écrasement automatique et aucun tombstone/suppression distante.
+- Les écritures nouvelles sont appliquées individuellement. En cas d'erreur I/O en cours de lot, le résultat signale PARTIAL_FAILURE : il n'existe pas encore de transaction multi-fichiers globale ni de rollback atomique.
+- Tests ajoutés pour l'approbation, l'import et l'idempotence.
+
+**Limite :** l'application est prête à être appelée après vérification cryptographique, mais aucun serveur réseau ne remet encore les messages. Les signatures réelles et l'import Android restent à intégrer.
