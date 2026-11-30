@@ -1,0 +1,441 @@
+"""Loopback-only responsive ORION JARVIS web console for Termux.
+
+The dashboard exposes chat/history, memory integrity and recovery, explicit skill
+permissions, manual allowlisted automations, bounded selected-file import, voice
+controls and local translation. It never exposes arbitrary filesystem paths,
+shell execution, sync administration or network proxies.
+"""
+from __future__ import annotations
+
+import json
+import secrets
+import shutil
+import subprocess
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlsplit
+import webbrowser
+
+
+MAX_BODY = 32 * 1024
+MAX_CONTROL_BODY = 8 * 1024
+MAX_TRANSLATION_BODY = 40 * 1024
+MAX_MESSAGE = 8_000
+
+_PAGE = r"""<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#050b16"><title>ORION — JARVIS</title>
+<style>
+:root{color-scheme:dark;--bg:#050b16;--panel:#0b1728;--line:#173958;--blue:#32baff;--cyan:#8be7ff;--muted:#91a9bc}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% 12%,#10304b 0,#071322 38%,var(--bg) 75%);color:#eaf8ff;font:15px system-ui,sans-serif;min-height:100vh}
+header{height:64px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 18px;background:#06101ddd;position:sticky;top:0;backdrop-filter:blur(12px)}
+.brand{letter-spacing:.2em;color:var(--cyan);font-weight:800}.pill{font-size:12px;color:#a8f2cf;border:1px solid #24634f;border-radius:30px;padding:6px 10px}
+main{max-width:920px;margin:auto;padding:20px 14px 110px}.hero{text-align:center;padding:22px 0 16px}.orb{width:142px;height:142px;margin:0 auto 15px;border-radius:50%;border:1px solid #35baff99;box-shadow:0 0 26px #19a9ff55,inset 0 0 30px #1687d944;display:grid;place-items:center;position:relative;background:radial-gradient(circle,#1d6385 0,#10304d 42%,#071421 72%)}
+.orb:before,.orb:after{content:"";position:absolute;inset:-9px;border:1px solid #32baff66;border-radius:50%;transform:rotateX(65deg)}.orb:after{inset:-18px;transform:rotateY(65deg)}.core{font-size:30px;color:white;text-shadow:0 0 16px var(--blue);letter-spacing:.08em}
+h1{font-size:22px;letter-spacing:.22em;margin:4px}.tag{color:var(--muted);font-size:12px;letter-spacing:.13em}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin:18px 0}.card{background:#0a1929cc;border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}.label{font-size:10px;color:var(--muted);letter-spacing:.12em;text-transform:uppercase}.value{margin-top:6px;font-weight:650;overflow-wrap:anywhere}.voice-actions{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}.voice-actions button{font-size:10px;padding:7px 8px}.translator{margin-top:14px}.translation-actions{display:flex;gap:8px;margin-top:8px}.translation-actions button{padding:9px 12px}.translation-result{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:10px;color:var(--cyan)}.skills{margin:14px 0;border:1px solid var(--line);border-radius:14px;background:#081525dd;padding:13px}.skillhead{color:var(--cyan);font-size:12px;letter-spacing:.13em;margin-bottom:10px}.skillgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.skillrow{border:1px solid #173958;border-radius:10px;padding:10px;min-width:0}.skillname{font-size:13px;font-weight:700}.skillmeta{font-size:10px;color:var(--muted);margin:4px 0 8px}.skillbuttons{display:flex;gap:5px;flex-wrap:wrap}.skillbuttons button{font-size:10px;padding:7px 8px}.documents{margin:14px 0;border:1px solid var(--line);border-radius:14px;background:#081525dd;padding:13px}.doccontrols{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}.doccontrols input[type=file]{max-width:100%;font-size:12px}.docmeta{color:var(--muted);font-size:11px}.docchunk{display:flex;gap:8px;padding:8px;border-top:1px solid #173958;font-size:12px}.docchunk input{flex:0 0 auto}.docchunk span{white-space:pre-wrap;overflow-wrap:anywhere}.docstatus{font-size:12px;color:var(--cyan);margin:8px 0}@media(max-width:560px){.skillgrid{grid-template-columns:1fr}}
+.chat{border:1px solid var(--line);border-radius:16px;background:#081525dd;overflow:hidden}.chathead{padding:13px 15px;border-bottom:1px solid var(--line);color:var(--cyan);letter-spacing:.12em;font-size:12px}.messages{height:min(48vh,460px);min-height:230px;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:12px}.bubble{max-width:88%;white-space:pre-wrap;overflow-wrap:anywhere;padding:11px 13px;border-radius:13px;line-height:1.45}.orion{align-self:flex-start;background:#10273b;border:1px solid #1d5274}.user{align-self:flex-end;background:#123c59;border:1px solid #2679a6}.composer{display:flex;gap:8px;padding:12px;border-top:1px solid var(--line)}textarea{flex:1;resize:vertical;min-height:46px;max-height:130px;background:#06101d;border:1px solid #1b4564;border-radius:10px;padding:12px;color:white;font:inherit}button{background:linear-gradient(135deg,#167cb4,#15517c);border:1px solid #39baff;border-radius:10px;color:white;padding:0 17px;font-weight:700}button:disabled{opacity:.5}.foot{text-align:center;color:#718ba1;font-size:11px;padding:18px}
+@media(max-width:560px){.grid{grid-template-columns:1fr 1fr}.orb{width:120px;height:120px}.messages{height:48vh}.composer{position:sticky;bottom:0;background:#081525}}
+</style></head><body>
+<header><div class="brand">O.R.I.O.N.</div><div class="pill" id="health">INITIALISATION…</div></header>
+<main><section class="hero"><div class="orb"><div class="core">ORION</div></div><h1 id="runtime-title">INITIALISATION</h1><div class="tag">COMPRENDRE · ANTICIPER · ANALYSER · AGIR</div></section>
+<section class="grid"><div class="card"><div class="label">Moteur local</div><div class="value" id="model">—</div></div><div class="card"><div class="label">Mémoire</div><div class="value" id="memory">—</div></div><div class="card"><div class="label">Voix</div><div class="value" id="voice">MICRO DÉSACTIVÉ</div><div class="voice-actions"><button type="button" id="voice-toggle">ACTIVER MICRO</button><button type="button" id="voice-listen">ÉCOUTER</button><button type="button" id="voice-speak">LIRE RÉPONSE</button></div></div></section>
+<section class="skills"><div class="skillhead">COMPÉTENCES · AUTORISATIONS EXPLICITES</div><div class="skillgrid" id="skills"><div class="skillmeta">Chargement des compétences…</div></div></section>
+<section class="skills"><div class="skillhead">MÉMOIRE · INTÉGRITÉ ET RÉCUPÉRATION</div><div class="doccontrols"><button type="button" id="memory-check">VÉRIFIER</button><button type="button" id="memory-recover">METTRE EN QUARANTAINE</button></div><div class="docstatus" id="memory-health">La mémoire est stockée dans data/.</div></section>
+<section class="skills"><div class="skillhead">ROUTINES · EXÉCUTION MANUELLE UNIQUEMENT</div><div class="doccontrols"><select id="automation-skill"><option value="device.status">État appareil</option><option value="model.status">État moteur IA</option></select><input id="automation-interval" type="number" min="15" max="525600" value="60" aria-label="Intervalle en minutes"><button type="button" id="automation-create">CRÉER</button><button type="button" id="automation-run">EXÉCUTER LES ROUTINES DUES</button></div><div class="skillgrid" id="automations"><div class="skillmeta">Chargement des routines…</div></div><div class="docstatus" id="automation-result"></div><div class="docstatus">Les routines ne s’exécutent pas en arrière-plan. L’action « Exécuter » lance uniquement les routines arrivées à échéance.</div></section>
+<section class="documents"><div class="skillhead">DOCUMENTS · IMPORT ET MÉMOIRE</div><div class="doccontrols"><input type="file" id="docfile" accept=".pdf,.txt,.md,.markdown,.html,.htm,.csv,.json,.docx,.odt"><label class="docmeta"><input type="checkbox" id="dococr"> Autoriser explicitement l’OCR PDF</label><button type="button" id="doc-import">IMPORTER</button></div><div class="docstatus" id="docstatus">Sélectionnez un fichier sur cet appareil.</div><div id="docchunks"></div><button type="button" id="doc-save" disabled>ENREGISTRER LES EXTRAITS CHOISIS</button></section>
+<section class="chat"><div class="chathead">CONSOLE DE CONVERSATION</div><div class="messages" id="messages"><div class="bubble orion">Systèmes ORION initialisés. Je suis prêt à recevoir votre demande.</div></div><form class="composer" id="form"><textarea id="input" maxlength="8000" rows="1" placeholder="Écrivez votre message à ORION…" required></textarea><button id="send" type="submit">ENVOYER</button></form></section><section class="card translator"><div class="label">TRADUCTEUR HORS LIGNE FRANÇAIS ↔ ANGLAIS</div><textarea id="translation-input" maxlength="10000" rows="3" placeholder="Texte à traduire…"></textarea><div class="translation-actions"><button type="button" id="fr-en">FR → EN</button><button type="button" id="en-fr">EN → FR</button></div><div class="translation-result" id="translation-result">Le modèle Qwen local est utilisé en priorité. Le dictionnaire de secours est partiel.</div></section><div class="foot">Interface locale · Les messages sont traités par le runtime ORION de cet appareil.</div></main>
+<script>
+const $=id=>document.getElementById(id), box=$('messages');let voiceEnabled=false,lastReply='',activeDocumentToken=null;
+function bubble(text,kind){const d=document.createElement('div');d.className='bubble '+kind;d.textContent=text;box.appendChild(d);box.scrollTop=box.scrollHeight;return d}
+async function status(){try{const r=await fetch('/api/status',{cache:'no-store'});if(!r.ok)throw Error();const s=await r.json();$('health').textContent=s.runtime==='ready'?'SYSTÈME EN LIGNE':(s.runtime==='degraded'?'SYSTÈME DÉGRADÉ':'ÉTAT INCONNU');$('runtime-title').textContent=s.runtime==='ready'?'ASSISTANT OPÉRATIONNEL':'FONCTIONNEMENT DÉGRADÉ';$('model').textContent=s.model_local?'QWEN LOCAL · OK':'MOTEUR INDISPONIBLE';$('memory').textContent=s.memory_health==='ok'?String(s.memory_records)+' éléments · '+String(s.reminders_active??0)+' rappels · '+String(s.reminders_due??0)+' à traiter':'MÉMOIRE INDISPONIBLE';voiceEnabled=!!s.voice_microphone_enabled;$('voice').textContent=voiceEnabled?'MICRO AUTORISÉ':'MICRO DÉSACTIVÉ';$('voice-toggle').textContent=voiceEnabled?'DÉSACTIVER':'ACTIVER MICRO'}catch{$('health').textContent='API INDISPONIBLE'}}
+$('form').addEventListener('submit',async e=>{e.preventDefault();const text=$('input').value.trim();if(!text)return;$('input').value='';bubble(text,'user');const pending=bubble('Analyse en cours…','orion');$('send').disabled=true;try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text})});const data=await r.json();if(!r.ok)throw Error(data.error||'Erreur de communication');pending.textContent=data.reply;lastReply=data.reply}catch{pending.textContent='Le service ORION est momentanément indisponible.'}finally{$('send').disabled=false;status()}});
+async function voicePost(path,payload={}){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const data=await r.json();if(!r.ok)throw Error(data.error||'Service vocal indisponible');return data}
+$('voice-toggle').addEventListener('click',async()=>{try{const data=await voicePost('/api/voice/enable',{enabled:!voiceEnabled});voiceEnabled=data.enabled;$('voice').textContent=voiceEnabled?'MICRO AUTORISÉ':'MICRO DÉSACTIVÉ';$('voice-toggle').textContent=voiceEnabled?'DÉSACTIVER':'ACTIVER MICRO'}catch{$('voice').textContent='VOIX INDISPONIBLE'}});
+$('voice-listen').addEventListener('click',async()=>{if(!voiceEnabled){$('voice').textContent='ACTIVEZ LE MICRO D’ABORD';return}try{$('voice').textContent='ÉCOUTE…';const data=await voicePost('/api/voice/listen');$('input').value=data.transcript||'';$('voice').textContent='TRANSCRIPTION PRÊTE'}catch{$('voice').textContent='RECONNAISSANCE INDISPONIBLE'}});
+$('voice-speak').addEventListener('click',async()=>{if(!lastReply){$('voice').textContent='AUCUNE RÉPONSE À LIRE';return}try{await voicePost('/api/voice/speak',{text:lastReply});$('voice').textContent='LECTURE TERMINÉE'}catch{$('voice').textContent='SYNTHÈSE VOCALE INDISPONIBLE'}});
+async function translateText(source,target){const text=$('translation-input').value.trim();if(!text){$('translation-result').textContent='Saisissez un texte à traduire.';return}const result=$('translation-result');result.textContent='Traduction en cours…';try{const r=await fetch('/api/translate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,source,target})});const data=await r.json();if(!r.ok)throw Error(data.error||'Traduction indisponible');const warnings=(data.warnings||[]).join(' ');result.textContent=data.text+'\n\n'+data.quality+' · couverture '+Math.round(data.coverage*100)+'%'+(warnings?'\n'+warnings:'')}catch{result.textContent='Service de traduction indisponible.'}}
+$('fr-en').addEventListener('click',()=>translateText('fr','en'));
+$('en-fr').addEventListener('click',()=>translateText('en','fr'));
+async function history(){try{const r=await fetch('/api/history?limit=50',{cache:'no-store'});if(!r.ok)return;const data=await r.json();if(!Array.isArray(data.messages)||!data.messages.length)return;box.innerHTML='';for(const item of data.messages){bubble(item.text,item.role==='user'?'user':'orion');if(item.role==='assistant')lastReply=item.text}}catch{}}
+async function loadSkills(){try{const r=await fetch('/api/skills',{cache:'no-store'});if(!r.ok)return;const data=await r.json(),root=$('skills');root.replaceChildren();for(const skill of data.skills||[]){const row=document.createElement('div');row.className='skillrow';const name=document.createElement('div');name.className='skillname';name.textContent=skill.name;const meta=document.createElement('div');meta.className='skillmeta';meta.textContent=skill.id+' · '+skill.risk+' · '+(skill.registered?'ACTIVÉE':'DÉSACTIVÉE')+' · '+(skill.adapter_available?'ADAPTATEUR OK':'SANS ADAPTATEUR')+' · '+(skill.platform_available?'PLATEFORME OK':'PLATEFORME INDISPONIBLE');const actions=document.createElement('div');actions.className='skillbuttons';const grant=document.createElement('button');grant.textContent=skill.granted?'RÉVOQUER':'ACCORDER';grant.disabled=!skill.granted&&!skill.available;grant.addEventListener('click',()=>skillAction(skill.granted?'revoke':'grant',skill.id));const toggle=document.createElement('button');toggle.textContent=skill.enabled?'DÉSACTIVER':'ACTIVER';toggle.disabled=false;toggle.addEventListener('click',()=>skillAction(skill.enabled?'disable':'enable',skill.id));actions.append(grant,toggle);row.append(name,meta,actions);root.append(row)}}catch{$('skills').textContent='Compétences indisponibles.'}}
+async function skillAction(action,id){try{const r=await fetch('/api/skills/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({skill_id:id,confirm:true})});const data=await r.json();if(!r.ok)throw Error(data.error||'Autorisation refusée');await loadSkills()}catch{$('skills').textContent='Modification refusée.'}}
+async function checkMemory(){try{const r=await fetch('/api/memory/health',{cache:'no-store'});const data=await r.json();if(!r.ok)throw Error();$('memory-health').textContent=data.valid_records+' enregistrement(s) valide(s) · '+data.corrupt_records+' endommagé(s).'+((data.issues||[]).length?' Détails : '+data.issues.map(x=>x.domain+'/'+x.file+' ('+x.reason+')').join(', '):'')}catch{$('memory-health').textContent='Diagnostic mémoire indisponible.'}}
+$('memory-check').addEventListener('click',checkMemory);
+$('memory-recover').addEventListener('click',async()=>{if(!confirm('Mettre en quarantaine les enregistrements endommagés ? Les octets seront conservés hors de la mémoire active.'))return;try{const r=await fetch('/api/memory/recover',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:true})});const data=await r.json();if(!r.ok)throw Error();$('memory-health').textContent=(data.quarantined||[]).length+' fichier(s) mis en quarantaine · '+(data.skipped||[]).length+' non déplacé(s).';await checkMemory();status()}catch{$('memory-health').textContent='Récupération impossible; consultez les journaux Termux.'}});
+async function loadAutomations(){try{const r=await fetch('/api/automations',{cache:'no-store'});const data=await r.json();if(!r.ok)throw Error();const root=$('automations');root.replaceChildren();for(const rule of data.rules||[]){const row=document.createElement('div');row.className='skillrow';const name=document.createElement('div');name.className='skillname';name.textContent=rule.skill_id+' · '+rule.interval_minutes+' min · '+(rule.enabled?'ACTIVE':'DÉSACTIVÉE');const meta=document.createElement('div');meta.className='skillmeta';meta.textContent=rule.id+' · '+(rule.last_result||'Jamais exécutée');const actions=document.createElement('div');actions.className='skillbuttons';for(const [action,label] of [[rule.enabled?'disable':'enable',rule.enabled?'DÉSACTIVER':'ACTIVER'],['delete','SUPPRIMER']]){const button=document.createElement('button');button.textContent=label;button.addEventListener('click',()=>automationAction(action,rule.id));actions.append(button)}row.append(name,meta,actions);root.append(row)}if(!(data.rules||[]).length)root.textContent='Aucune routine configurée.'}catch{$('automations').textContent='Automatisations indisponibles.'}}
+async function automationAction(action,ruleId){try{const r=await fetch('/api/automations/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rule_id:ruleId,confirm:true})});const data=await r.json();if(!r.ok)throw Error(data.error||'Action refusée');await loadAutomations()}catch{$('automations').textContent='Action de routine refusée.'}}
+$('automation-create').addEventListener('click',async()=>{const interval=Number($('automation-interval').value);if(!Number.isInteger(interval)||interval<15||interval>525600){$('automations').textContent='Intervalle autorisé : 15 à 525600 minutes.';return}try{const r=await fetch('/api/automations/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({skill_id:$('automation-skill').value,interval_minutes:interval,confirm:true})});const data=await r.json();if(!r.ok)throw Error(data.error||'Création refusée');await loadAutomations()}catch{$('automations').textContent='Création de routine refusée.'}});
+$('automation-run').addEventListener('click',async()=>{try{const r=await fetch('/api/automations/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:true})});const data=await r.json();if(!r.ok)throw Error();$('automation-result').textContent=(data.runs||[]).map(x=>x.id+' · '+x.status+' · '+x.message).join('\n')||'Aucune routine due.';await loadAutomations()}catch{$('automation-result').textContent='Exécution des routines indisponible.'}});
+async function importDocument(){const file=$('docfile').files[0];if(!file){$('docstatus').textContent='Choisissez d’abord un fichier.';return}if(file.size<1||file.size>12*1024*1024){$('docstatus').textContent='Le fichier doit peser entre 1 octet et 12 Mio.';return}$('docstatus').textContent='Import en cours…';activeDocumentToken=null;$('docchunks').replaceChildren();$('doc-save').disabled=true;try{const ocr=$('dococr').checked?'1':'0';const r=await fetch('/api/document/import?ocr='+ocr,{method:'POST',headers:{'Content-Type':'application/octet-stream','X-ORION-File-Name':encodeURIComponent(file.name)},body:file});const data=await r.json();if(!r.ok)throw Error(data.error||'Import refusé');activeDocumentToken=data.document_token||null;$('docstatus').textContent=data.file_name+' · '+data.status+' · '+data.language+(data.warnings&&data.warnings.length?' · '+data.warnings.join(' / '):'');for(const chunk of data.chunks||[]){const row=document.createElement('label');row.className='docchunk';const check=document.createElement('input');check.type='checkbox';check.value=chunk.id;const text=document.createElement('span');text.textContent=(chunk.index+1)+'. '+chunk.text;row.append(check,text);$('docchunks').append(row)}$('doc-save').disabled=!(data.chunks||[]).length}catch(e){$('docstatus').textContent='Import indisponible : '+String(e.message||'erreur')}}
+$('doc-import').addEventListener('click',importDocument);
+$('doc-save').addEventListener('click',async()=>{const ids=[...$('docchunks').querySelectorAll('input:checked')].map(item=>item.value);if(!ids.length){$('docstatus').textContent='Cochez au moins un extrait à enregistrer.';return}try{const r=await fetch('/api/document/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chunk_ids:ids,document_token:activeDocumentToken,confirm:true})});const data=await r.json();if(!r.ok)throw Error(data.error||'Enregistrement refusé');$('docstatus').textContent=String(data.saved)+' extrait(s) enregistré(s) explicitement.';status()}catch(e){$('docstatus').textContent='Enregistrement refusé : '+String(e.message||'erreur')}});
+loadSkills();loadAutomations();checkMemory();status();history();setInterval(()=>{status();loadAutomations()},15000);
+</script></body></html>"""
+
+
+class OrionWebConsole:
+    def __init__(self, runtime, host: str = "127.0.0.1", port: int = 8002):
+        if host not in ("127.0.0.1", "localhost", "::1"):
+            raise ValueError("La console ORION doit rester liée à localhost.")
+        if not 0 <= int(port) <= 65535:
+            raise ValueError("Port invalide.")
+        self.runtime = runtime
+        self.host = host
+        self.port = int(port)
+        self._server = None
+        self._thread = None
+        self._chat_lock = threading.Lock()
+        self._document_lock = threading.Lock()
+
+    def start(self, *, open_browser: bool = True) -> str:
+        if self._server is not None:
+            raise RuntimeError("La console ORION est déjà démarrée.")
+        owner = self
+
+        class Server(ThreadingHTTPServer):
+            daemon_threads = False
+            block_on_close = True
+            allow_reuse_address = True
+
+        class Handler(BaseHTTPRequestHandler):
+            server_version = "ORION"
+            sys_version = ""
+
+            def setup(self):
+                super().setup()
+                self.request.settimeout(30)
+
+            def log_message(self, _fmt, *args):
+                return
+
+            def _json(self, status, payload):
+                body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                self.wfile.write(body)
+
+            def _local_request(self):
+                # Parse the complete authority, not a colon-split hostname:
+                # validate the port and reject user-info / malformed authorities.
+                host_header = self.headers.get("Host", "")
+                try:
+                    host = urlsplit("//" + host_header)
+                    if (host.username is not None or host.password is not None or
+                        host.hostname not in ("127.0.0.1", "localhost", "::1") or
+                        (host.port if host.port is not None else 80) != owner.port or host.path or
+                        host.query or host.fragment):
+                        return False
+                except ValueError:
+                    return False
+                origin = self.headers.get("Origin")
+                if origin:
+                    try:
+                        parsed = urlsplit(origin)
+                        if (parsed.scheme != "http" or
+                            parsed.hostname not in ("127.0.0.1", "localhost", "::1") or
+                            parsed.username is not None or parsed.password is not None or
+                            (parsed.port if parsed.port is not None else 80) != owner.port or parsed.path or
+                            parsed.query or parsed.fragment):
+                            return False
+                    except ValueError:
+                        return False
+                return True
+
+            def do_GET(self):
+                if not self._local_request():
+                    return self._json(403, {"error": "Accès local uniquement."})
+                if urlsplit(self.path).path == "/health":
+                    return self._json(200, {"status": "ok", "service": "orion-termux-runtime"})
+                if self.path == "/":
+                    body = _PAGE.encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html; charset=utf-8")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+                    self.end_headers()
+                    self.wfile.write(body)
+                elif self.path == "/api/status":
+                    self._json(200, owner.runtime.status())
+                elif self.path == "/api/skills":
+                    self._json(200, {"skills": owner.runtime.skill_catalog()})
+                elif self.path == "/api/memory/health":
+                    try:
+                        self._json(200, owner.runtime.memory_integrity_report())
+                    except Exception:
+                        self._json(503, {"error": "Diagnostic mémoire indisponible."})
+                elif self.path == "/api/automations":
+                    try:
+                        rules = [{
+                            "id": rule.rule_id, "skill_id": rule.skill_id,
+                            "interval_minutes": rule.interval_minutes, "enabled": rule.enabled,
+                            "last_run_ms": rule.last_run_ms, "last_result": rule.last_result,
+                        } for rule in owner.runtime.skills.automation.all()]
+                        history = [{
+                            "timestamp_ms": event.timestamp_ms, "rule_id": event.rule_id,
+                            "skill_id": event.skill_id, "status": event.status, "message": event.message,
+                        } for event in owner.runtime.skills.automation.history(20)]
+                        self._json(200, {"rules": rules, "history": history,
+                            "execution_mode": "manual", "background_scheduler": False})
+                    except Exception:
+                        self._json(503, {"error": "Automatisations indisponibles."})
+                elif urlsplit(self.path).path == "/api/history":
+                    from urllib.parse import parse_qs
+                    query = parse_qs(urlsplit(self.path).query)
+                    try:
+                        limit = int(query.get("limit", ["50"])[0])
+                    except (TypeError, ValueError):
+                        return self._json(400, {"error": "Limite invalide."})
+                    if not 1 <= limit <= 100:
+                        return self._json(400, {"error": "Limite hors bornes."})
+                    self._json(200, {"messages": owner.runtime.conversation_history(limit)})
+                else:
+                    self._json(404, {"error": "Introuvable."})
+
+            def do_POST(self):
+                if not self._local_request():
+                    return self._json(403, {"error": "Accès local uniquement."})
+                if urlsplit(self.path).path == "/api/document/import":
+                    content_type = self.headers.get("Content-Type", "").split(";")[0].strip().lower()
+                    allowed_document_types = {
+                        "application/octet-stream", "application/pdf", "text/plain",
+                        "text/markdown", "text/x-markdown", "text/csv", "application/csv",
+                        "application/json", "text/html",
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                        "application/vnd.oasis.opendocument.text",
+                    }
+                    if content_type not in allowed_document_types:
+                        return self._json(415, {"error": "Type de document non pris en charge."})
+                    try:
+                        length = int(self.headers.get("Content-Length", "0"))
+                    except ValueError:
+                        return self._json(400, {"error": "Longueur invalide."})
+                    if not 1 <= length <= 12 * 1024 * 1024:
+                        return self._json(413, {"error": "Document vide ou supérieur à 12 Mio."})
+                    from urllib.parse import parse_qs, unquote
+                    raw_name = self.headers.get("X-ORION-File-Name", "")
+                    name = unquote(raw_name)
+                    if (not name or len(name) > 120 or "/" in name or chr(92) in name or
+                        any(ord(ch) < 32 or ord(ch) == 127 for ch in name)):
+                        return self._json(400, {"error": "Nom de fichier invalide."})
+                    query = parse_qs(urlsplit(self.path).query)
+                    allow_ocr = query.get("ocr", ["0"])[0] == "1"
+                    try:
+                        document_bytes = self.rfile.read(length)
+                        if len(document_bytes) != length:
+                            return self._json(400, {"error": "Document incomplet."})
+                        with owner._document_lock:
+                            result = owner.runtime.import_document_bytes(
+                                name, document_bytes, allow_ocr=allow_ocr
+                            )
+                            document_token = owner.runtime.last_document_token
+                    except (ValueError, OSError):
+                        return self._json(400, {"error": "Import de document refusé."})
+                    chunks = [{
+                        "id": item.id, "index": item.index, "text": item.text[:420]
+                    } for item in result.chunks[:40]]
+                    return self._json(200, {
+                        "status": result.status.value, "file_name": result.file_name,
+                        "document_token": document_token,
+                        "format": result.format, "language": result.language.value,
+                        "warnings": list(result.warnings)[:8], "chunks": chunks,
+                    })
+                if self.path in ("/api/voice/enable", "/api/voice/listen", "/api/voice/speak", "/api/skills/grant", "/api/skills/revoke", "/api/skills/enable", "/api/skills/disable", "/api/automations/create", "/api/automations/enable", "/api/automations/disable", "/api/automations/delete", "/api/automations/run", "/api/memory/recover", "/api/document/save"):
+                    if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+                        return self._json(415, {"error": "JSON requis."})
+                    try:
+                        length = int(self.headers.get("Content-Length", "0"))
+                        if not 1 <= length <= MAX_CONTROL_BODY:
+                            return self._json(413, {"error": "Requête vocale trop volumineuse."})
+                        payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                        if not isinstance(payload, dict):
+                            raise ValueError()
+                    except (TypeError, ValueError, UnicodeDecodeError, json.JSONDecodeError):
+                        return self._json(400, {"error": "Requête vocale invalide."})
+                    if self.path == "/api/memory/recover":
+                        if payload.get("confirm") is not True:
+                            return self._json(400, {"error": "Confirmation explicite requise."})
+                        try:
+                            return self._json(200, owner.runtime.recover_memory())
+                        except Exception:
+                            return self._json(503, {"error": "Récupération mémoire impossible; les données ont été conservées."})
+                    if self.path.startswith("/api/automations/"):
+                        if payload.get("confirm") is not True:
+                            return self._json(400, {"error": "Confirmation explicite requise."})
+                        action = self.path.rsplit("/", 1)[-1]
+                        store = owner.runtime.skills.automation
+                        if action == "create":
+                            skill_id = payload.get("skill_id")
+                            interval = payload.get("interval_minutes")
+                            if (skill_id not in {"device.status", "model.status"} or
+                                not isinstance(interval, int) or isinstance(interval, bool)):
+                                return self._json(400, {"error": "Routine ou intervalle invalide."})
+                            try:
+                                rule = store.create(skill_id, interval)
+                            except (ValueError, RuntimeError):
+                                return self._json(400, {"error": "Création de routine refusée."})
+                            return self._json(201, {"id": rule.rule_id, "skill_id": rule.skill_id,
+                                "interval_minutes": rule.interval_minutes, "enabled": rule.enabled,
+                                "execution_mode": "manual"})
+                        rule_id = payload.get("rule_id")
+                        if action != "run" and (not isinstance(rule_id, str) or
+                            len(rule_id) != 32 or any(ch not in "0123456789abcdef" for ch in rule_id)):
+                            return self._json(400, {"error": "Identifiant de routine invalide."})
+                        if action == "enable":
+                            changed = store.set_enabled(rule_id, True)
+                        elif action == "disable":
+                            changed = store.set_enabled(rule_id, False)
+                        elif action == "delete":
+                            changed = store.delete(rule_id)
+                        elif action == "run":
+                            runs = owner.runtime.run_due_automations()
+                            return self._json(200, {"runs": [
+                                {"id": item.rule_id, "status": item.status, "message": item.message}
+                                for item in runs
+                            ], "execution_mode": "manual"})
+                        else:
+                            return self._json(404, {"error": "Action d'automatisation inconnue."})
+                        return self._json(200 if changed else 404, {"updated": changed})
+                    if self.path == "/api/document/save":
+                        selected = payload.get("chunk_ids")
+                        if payload.get("confirm") is not True:
+                            return self._json(400, {"error": "Sélection explicite requise."})
+                        if (not isinstance(selected, list) or not 1 <= len(selected) <= 40 or
+                            any(not isinstance(item, str) or len(item) != 32 or
+                                any(ch not in "0123456789abcdef" for ch in item) for item in selected)):
+                            return self._json(400, {"error": "Sélection d'extraits invalide."})
+                        document_token = payload.get("document_token")
+                        if not isinstance(document_token, str) or not 20 <= len(document_token) <= 64:
+                            return self._json(400, {"error": "Jeton de document invalide."})
+                        with owner._document_lock:
+                            saved = owner.runtime.save_document_chunks(selected, document_token=document_token)
+                        if saved < 1:
+                            return self._json(409, {"error": "Jeton expiré ou aucun extrait valide sélectionné."})
+                        return self._json(200, {"saved": saved})
+                    if self.path.startswith("/api/skills/"):
+                        action = self.path.rsplit("/", 1)[-1]
+                        skill_id = payload.get("skill_id")
+                        if payload.get("confirm") is not True:
+                            return self._json(400, {"error": "Confirmation explicite requise."})
+                        if not isinstance(skill_id, str) or not 1 <= len(skill_id) <= 80:
+                            return self._json(400, {"error": "Identifiant de compétence invalide."})
+                        catalog = {item["id"]: item for item in owner.runtime.skill_catalog()}
+                        skill = catalog.get(skill_id)
+                        if skill is None:
+                            return self._json(404, {"error": "Compétence inconnue."})
+                        if action == "grant":
+                            if not skill["available"]:
+                                return self._json(409, {"error": "Adaptateur ou permission de plateforme indisponible."})
+                            owner.runtime.skills.grant_skill(skill_id)
+                        elif action == "revoke":
+                            owner.runtime.skills.revoke_skill(skill_id)
+                        elif action in {"enable", "disable"}:
+                            owner.runtime.skills.set_skill_enabled(skill_id, action == "enable")
+                        else:
+                            return self._json(404, {"error": "Action de compétence inconnue."})
+                        return self._json(200, {"status": "updated", "skill_id": skill_id})
+                    if self.path == "/api/voice/enable":
+                        enabled = payload.get("enabled")
+                        if not isinstance(enabled, bool):
+                            return self._json(400, {"error": "État du microphone invalide."})
+                        owner.runtime.enable_microphone(enabled)
+                        return self._json(200, {"enabled": enabled})
+                    if self.path == "/api/voice/listen":
+                        try:
+                            transcript = owner.runtime.listen_once()
+                            return self._json(200, {"transcript": str(transcript)[:4_000]})
+                        except PermissionError:
+                            return self._json(403, {"error": "Activez explicitement le microphone avant l’écoute."})
+                        except Exception:
+                            return self._json(503, {"error": "Reconnaissance vocale indisponible."})
+                    spoken = payload.get("text")
+                    if not isinstance(spoken, str) or not spoken.strip() or len(spoken) > 1_200:
+                        return self._json(400, {"error": "Texte vocal invalide."})
+                    try:
+                        return self._json(200, {"spoken": bool(owner.runtime.speak(spoken))})
+                    except Exception:
+                        return self._json(503, {"error": "Synthèse vocale indisponible."})
+                if self.path == "/api/translate":
+                    if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+                        return self._json(415, {"error": "JSON requis."})
+                    try:
+                        length = int(self.headers.get("Content-Length", "0"))
+                        if not 1 <= length <= MAX_TRANSLATION_BODY:
+                            return self._json(413, {"error": "Requête de traduction trop volumineuse."})
+                        payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                        text = payload.get("text") if isinstance(payload, dict) else None
+                        source = payload.get("source") if isinstance(payload, dict) else None
+                        target = payload.get("target") if isinstance(payload, dict) else None
+                        if not isinstance(text, str) or not text.strip() or len(text) > 10_000 or (source, target) not in {("fr", "en"), ("en", "fr")}:
+                            raise ValueError()
+                    except (TypeError, ValueError, UnicodeDecodeError, json.JSONDecodeError):
+                        return self._json(400, {"error": "Paramètres de traduction invalides."})
+                    try:
+                        with owner._chat_lock:
+                            result = owner.runtime.translate(text, source, target)
+                        quality = getattr(getattr(result, "quality", None), "value", "unknown")
+                        return self._json(200, {"text": str(getattr(result, "text", ""))[:20_000], "quality": quality, "coverage": float(getattr(result, "coverage", 0.0)), "warnings": list(getattr(result, "warnings", ()))[:5]})
+                    except Exception:
+                        return self._json(503, {"error": "Traduction locale indisponible."})
+                if self.path != "/api/chat":
+                    return self._json(404, {"error": "Introuvable."})
+                if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+                    return self._json(415, {"error": "JSON requis."})
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                except ValueError:
+                    return self._json(400, {"error": "Longueur invalide."})
+                if not 1 <= length <= MAX_BODY:
+                    return self._json(413, {"error": "Message trop volumineux."})
+                try:
+                    payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                    message = payload.get("message") if isinstance(payload, dict) else None
+                    if not isinstance(message, str) or not message.strip() or len(message) > MAX_MESSAGE:
+                        raise ValueError()
+                except (UnicodeDecodeError, json.JSONDecodeError, ValueError, AttributeError):
+                    return self._json(400, {"error": "Message invalide."})
+                try:
+                    with owner._chat_lock:
+                        reply = owner.runtime.respond(message.strip())
+                except Exception:
+                    return self._json(503, {"error": "Traitement ORION indisponible."})
+                return self._json(200, {"reply": str(reply)[:12_000]})
+
+        self._server = Server((self.host, self.port), Handler)
+        actual_port = self._server.server_address[1]
+        self.port = actual_port
+        self._thread = threading.Thread(target=self._server.serve_forever, name="orion-web-console", daemon=True)
+        self._thread.start()
+        url = f"http://127.0.0.1:{actual_port}/"
+        if open_browser:
+            opener = shutil.which("termux-open-url")
+            if opener:
+                try:
+                    subprocess.Popen([opener, url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                except OSError:
+                    webbrowser.open(url)
+            else:
+                webbrowser.open(url)
+        return url
+
+    def stop(self):
+        # Keep the instance marked as running until the socket is closed, so a
+        # concurrent start cannot race a still-shutting-down listener.
+        server = self._server
+        thread = self._thread
+        try:
+            if server is not None:
+                try:
+                    server.shutdown()
+                finally:
+                    server.server_close()
+        finally:
+            if thread is not None:
+                thread.join(timeout=3)
+            self._server = None
+            self._thread = None

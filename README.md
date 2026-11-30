@@ -1,4 +1,4 @@
-# ORION ULTIMATE 0.8.2-dev — Fusion Android
+# ORION ULTIMATE 0.8.4-dev — Android + adaptive runtime foundation
 
 Cette version fusionne les composants Android de Open Jarvis et le moteur ORION 0.6.2.
 
@@ -10,6 +10,15 @@ Cette version fusionne les composants Android de Open Jarvis et le moteur ORION 
 - Les fonctions d'accessibilité, notifications et overlay restent facultatives.
 
 Lire `docs/FUSION_OPEN_JARVIS_ORION_0.7.0.md` avant la compilation. La compilation et les tests sur appareil restent à effectuer; cette archive ne constitue pas un APK validé.
+
+
+## Règle obligatoire — architecture adaptative multiplateforme
+
+ORION doit s'adapter à presque tout environnement compatible : Android, Windows et Linux, sur téléphone, PC portable, PC fixe ou serveur. Il détecte les capacités réelles, sélectionne les modèles et fonctionnalités compatibles, ajuste sa consommation et reste autonome lorsque les autres appareils ou Internet sont indisponibles.
+
+La spécification, les exigences de sécurité et les portes de validation sont définies dans [docs/ADAPTIVE_MULTIPLATFORM_ARCHITECTURE.md](docs/ADAPTIVE_MULTIPLATFORM_ARCHITECTURE.md). Cette règle s'applique à chaque nouvelle fonctionnalité, intégration, modèle et correction. Elle ne signifie pas que toutes les plateformes sont déjà implémentées ou validées : chacune doit réussir ses tests avant d'être annoncée comme prise en charge.
+
+Une première fondation est maintenant ajoutée : noyau Kotlin/JVM partagé `orion-core` (profil, politique, Broker de modèles et planificateur de nœuds), adaptateur Android, profileur JVM Windows/Linux et package Python de compatibilité Windows/Linux/Termux. Le chargement GGUF Android est protégé par un budget mémoire et thermique adaptatif. Le planificateur distant ne transfère rien : un nœud doit être joignable, appairé et soumis à une approbation explicite. Le suivi exact des composants livrés et des validations restantes est dans [docs/ADAPTIVE_IMPLEMENTATION_STATUS.md](docs/ADAPTIVE_IMPLEMENTATION_STATUS.md). Les tests sont ajoutés mais pas encore exécutés; Windows/Linux ne disposent pas encore d'une application, d'installateurs ni de services ORION complets. Les instructions d'utilisation et de test du package Python sont dans [desktop-runtime/README.md](desktop-runtime/README.md).
 
 ## Chantier 0.8.0 — mémoire personnelle et contrôle applicatif
 
@@ -23,7 +32,7 @@ Le pilotage d'applications utilise le service Accessibilité Android activé man
 - La recherche Web HTTPS est désormais accessible depuis le tableau de bord principal Compose, et non uniquement depuis l'ancienne activité de compatibilité.
 - La requête n'est envoyée qu'après action explicite sur « RECHERCHER »; les résultats sont affichés dans ORION et seuls les liens HTTPS validés peuvent être ouverts.
 - Version source portée à `0.8.2-dev` (`versionCode=15`).
-- Les tests Python de référence et de cohérence source passent : 44 tests et 4 sous-tests.
+- Historique de la branche de référence : 44 tests Python et 4 sous-tests avaient été rapportés comme réussis à cette étape antérieure. Ce résultat ne valide pas les nouveaux modules ajoutés ensuite; consulter les rapports CI du commit courant.
 - La compilation Android/NDK et le test sur Infinix restent des portes de validation obligatoires.
 
 
@@ -33,3 +42,12 @@ Le pilotage d'applications utilise le service Accessibilité Android activé man
 - Paramètres llama.cpp ajustés : batch logique de 1024 tokens et micro-batch de 128 pour éviter de rejeter les prompts dépassant 128 tokens.
 - Nom de l'artefact GitHub Actions aligné sur la version 0.8.2-dev.
 - Cette version reste une version de développement : compilation Android complète et essais sur appareil requis.
+
+
+## Point 14 — intégration et validation de livraison
+
+Le registre de clôture, la matrice des points 1 à 13, les commandes de validation, les portes Android/Termux/fédération et les critères de fusion sont définis dans [docs/POINT_14_INTEGRATION_AND_RELEASE_VALIDATION.md](docs/POINT_14_INTEGRATION_AND_RELEASE_VALIDATION.md). Le complément d’outillage (audit structurel en lecture seule et workflow Android sans APK) est documenté dans [docs/POINT_14_CI_AND_STATIC_AUDIT.md](docs/POINT_14_CI_AND_STATIC_AUDIT.md). Ce document distingue strictement les sources présentes des tests réellement exécutés. À ce stade, les builds complets, les tests et la validation sur Infinix restent en attente; la PR demeure en brouillon.
+
+## Phase 2 — finalisation opérationnelle
+
+Le plan détaillé, les dépendances, les critères d'acceptation et la matrice PASS/BLOCKED/NOT TESTED sont définis dans [`docs/PHASE_2_FINALISATION_OPERATIONNELLE.md`](docs/PHASE_2_FINALISATION_OPERATIONNELLE.md). Ce document ne prétend pas que les validations matérielles ou les tests CI sont déjà réussis.

@@ -1,0 +1,354 @@
+#!/usr/bin/env python3
+"""Interactive ORION Termux entry point. Run manually; no background service."""
+from __future__ import annotations
+
+import argparse
+import getpass
+import os
+import signal
+from pathlib import Path
+import sys
+from urllib.parse import urlsplit
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from orion_termux_runtime import OrionTermuxRuntime
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="ORION — assistant Termux",
+        epilog="Contrôle externe: --control status|stop|restart --data CHEMIN",
+    )
+    parser.add_argument("--data", default=os.environ.get("ORION_DATA_ROOT", str(Path.home() / "ORION_DATA")))
+    parser.add_argument("--model-url", default=f"http://127.0.0.1:{os.environ.get('ORION_QWEN_PORT', '8080')}")
+    parser.add_argument("--no-web", action="store_true")
+    parser.add_argument("--web", action="store_true", help="Démarrer la console JARVIS locale dans le navigateur")
+    parser.add_argument("--web-port", type=int, default=8002)
+    parser.add_argument("--manage-model", action="store_true", help="Démarrer et arrêter Qwen via le superviseur ORION")
+    parser.add_argument("--save-conversations", action="store_true", help="Persister les échanges dans data/")
+    parser.add_argument("--enable-personal-memory", action="store_true", default=os.environ.get("ORION_ENABLE_PERSONAL_MEMORY") == "1", help="Autoriser la mémoire personnelle après demande explicite")
+    parser.add_argument("--migrate-legacy-data", action="store_true", help="Prévisualiser puis copier l’ancien data/data/ sans supprimer la source")
+    parser.add_argument("--control", choices=("status", "stop", "restart"),
+                        help="Contrôler une session ORION déjà lancée depuis une autre session Termux")
+    args = parser.parse_args()
+
+    if args.control:
+        from orion_termux_control import status as control_status, stop as control_stop, restart as control_restart
+        try:
+            if args.control == "status":
+                print(json_status(control_status(args.data)))
+            elif args.control == "stop":
+                print(json_status(control_stop(args.data)))
+            else:
+                control_restart(args.data)
+        except Exception as exc:
+            print(f"Contrôle ORION impossible : {type(exc).__name__}: {exc}", file=sys.stderr)
+            return 3
+        return 0
+
+    def _terminate_foreground(_signum, _frame):
+        raise SystemExit(0)
+
+    signal.signal(signal.SIGTERM, _terminate_foreground)
+
+    supervisor = None
+    runtime = None
+    instance_lock = None
+    try:
+        from orion_termux_instance_lock import OrionTermuxInstanceLock
+        try:
+            instance_lock = OrionTermuxInstanceLock(args.data)
+        except RuntimeError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+
+        if args.migrate_legacy_data:
+            from orion_data_layout_migration import migrate_legacy_nested_data
+            plan = migrate_legacy_nested_data(args.data)
+            if plan["status"] == "no_legacy_layout":
+                print("Aucun ancien dossier data/data/ détecté. Aucune migration nécessaire.")
+                return 0
+            print(f"Migration proposée : {plan['files']} fichier(s), {plan['bytes']} octet(s).")
+            print(f"Déjà identiques : {plan['identical']}. Les sources ne seront jamais supprimées.")
+            confirmation = input("Copier les données vers data/ ? Tapez OUI pour confirmer : ").strip()
+            if confirmation != "OUI":
+                print("Migration annulée; aucune donnée source modifiée.")
+                return 0
+            result = migrate_legacy_nested_data(args.data, confirmed=True)
+            print(f"Migration terminée : {result['copied']} copié(s), {result['identical']} identique(s).")
+            print("Les anciennes données restent intactes dans data/data/.")
+            return 0
+
+        if args.manage_model:
+            from orion_qwen_supervisor import OrionQwenSupervisor
+            supervisor = OrionQwenSupervisor.from_environment()
+            validate_model_endpoint(args.model_url, supervisor.port)
+            supervisor.start()
+
+        # Keep every operation after model startup inside this cleanup scope:
+        # even an import/client/runtime initialization error must stop owned Qwen.
+        from orion_termux_runtime import LocalQwenClient
+        model = LocalQwenClient(args.model_url)
+        runtime = OrionTermuxRuntime(
+            args.data, model=model,
+            search_provider=OfflineProvider() if args.no_web else None,
+            conversation_history_enabled=args.save_conversations,
+            personal_memory_enabled=args.enable_personal_memory,
+        )
+
+        print("O.R.I.O.N. — Comprendre. Anticiper. Analyser. Agir.")
+        print("Contrôle externe : python start_orion_termux.py --control status|stop|restart --data CHEMIN")
+        print("Commandes : /status, /skills, /skill enable|disable|grant|revoke ID,")
+        print("            /skill history, /memory check|recover, /automation list|create|enable|disable|delete|run|history, /voice on|off, /listen, /speak TEXTE,")
+        print("            /search QUESTION, /document [--ocr] CHEMIN, /translate TEXTE, /sync init|unlock|lock|rotate, /quit")
+        print("La voix reste désactivée tant que /voice on n'a pas été demandé.")
+        if args.web:
+            from orion_termux_web import OrionWebConsole
+            web_console = OrionWebConsole(runtime, port=args.web_port)
+            try:
+                url = web_console.start(open_browser=True)
+                print(f"Interface JARVIS : {url}")
+                print("Gardez cette session Termux active. Ctrl+C pour arrêter ORION.")
+                import time
+                while True:
+                    time.sleep(3600)
+            except KeyboardInterrupt:
+                print("\nArrêt demandé.")
+            finally:
+                web_console.stop()
+            return 0
+
+        while True:
+            try:
+                line = input("\nVous > ").strip()
+            except (EOFError, KeyboardInterrupt):
+                print("\nORION : session terminée.")
+                break
+            if not line:
+                continue
+            if line in {"/quit", "/exit"}:
+                break
+            if line in {"/help", "/aide"}:
+                print("Utilisez /status, /skills, /skill enable|disable|grant|revoke ID,")
+                print("/skill history, /memory check|recover, /automation list|create|enable|disable|delete|run|history, /voice on|off, /listen,")
+                print("/speak TEXTE, /search QUESTION, /document CHEMIN, /translate TEXTE, /sync init|unlock|lock|rotate, /quit")
+                continue
+
+            if line.startswith("/sync"):
+                parts = line.split()
+                if len(parts) != 2 or parts[1] not in {"init", "unlock", "lock", "rotate"}:
+                    print("Syntaxe : /sync init|unlock|lock|rotate")
+                    continue
+                try:
+                    if parts[1] in {"init", "unlock"}:
+                        first = getpass.getpass("Phrase secrète du journal ORION : ")
+                        if parts[1] == "init":
+                            second = getpass.getpass("Confirmer la phrase secrète : ")
+                            if first != second:
+                                print("Confirmation différente; aucune initialisation.")
+                                continue
+                            version = runtime.unlock_sync_journal(first, initialize_if_missing=True)
+                            print(f"Trousseau initialisé et déverrouillé (clé v{version}). Aucun transfert réseau démarré.")
+                        else:
+                            version = runtime.unlock_sync_journal(first)
+                            print(f"Journal déverrouillé (clé active v{version}). Aucun transfert réseau démarré.")
+                    elif parts[1] == "lock":
+                        runtime.lock_sync_journal()
+                        print("Journal verrouillé; clés en mémoire effacées best-effort.")
+                    else:
+                        version = runtime.rotate_sync_key()
+                        print(f"Nouvelle version de clé active : v{version}. Les anciennes versions restent lisibles.")
+                except Exception as exc:
+                    print("Opération de synchronisation refusée :", type(exc).__name__)
+                continue
+            if line == "/status":
+                print(json_status(runtime.status()))
+                continue
+            if line.startswith("/memory"):
+                parts = line.split()
+                if len(parts) != 2 or parts[1] not in {"check", "recover"}:
+                    print("Syntaxe : /memory check|recover")
+                    continue
+                if parts[1] == "check":
+                    print(json_status(runtime.memory_integrity_report()))
+                    continue
+                confirmation = input("Mettre les enregistrements endommagés en quarantaine sans supprimer leurs octets ? Tapez OUI : ").strip()
+                if confirmation != "OUI":
+                    print("Récupération annulée; aucune donnée modifiée.")
+                    continue
+                print(json_status(runtime.recover_memory()))
+                continue
+            if line == "/skills":
+                print(json_status(runtime.skill_catalog()))
+                continue
+            if line.startswith("/skill "):
+                parts = line.split()
+                try:
+                    if len(parts) == 3 and parts[1] in {"enable", "disable"}:
+                        runtime.skills.set_skill_enabled(parts[2], parts[1] == "enable")
+                        print("Configuration enregistrée.")
+                    elif len(parts) == 3 and parts[1] == "grant":
+                        runtime.skills.grant_skill(parts[2])
+                        print("Autorisation ORION accordée pour cette compétence.")
+                    elif len(parts) == 3 and parts[1] == "revoke":
+                        runtime.skills.revoke_skill(parts[2])
+                        print("Autorisation révoquée.")
+                    elif len(parts) == 2 and parts[1] == "history":
+                        print(runtime.skills.export_skill_history(100))
+                    else:
+                        print("Syntaxe : /skill enable|disable|grant|revoke ID | /skill history")
+                except Exception as exc:
+                    print("Modification refusée :", type(exc).__name__)
+                continue
+            if line.startswith("/automation"):
+                parts = line.split()
+                try:
+                    store = runtime.skills.automation
+                    if len(parts) == 2 and parts[1] == "list":
+                        rules = store.all()
+                        for rule in rules:
+                            state = "active" if rule.enabled else "désactivée"
+                            print(f"{rule.rule_id} · {rule.skill_id} · {rule.interval_minutes} min · {state} · {rule.last_result}")
+                        if not rules:
+                            print("Aucune routine configurée.")
+                    elif len(parts) == 4 and parts[1] == "create":
+                        if parts[2] not in {"device.status", "model.status"}:
+                            print("Seules les routines device.status et model.status sont autorisées.")
+                        else:
+                            rule = store.create(parts[2], int(parts[3]))
+                            print(f"Routine créée : {rule.rule_id} · {rule.skill_id} · toutes les {rule.interval_minutes} minutes.")
+                            print("Rappel : l'exécution reste manuelle via /automation run; aucun daemon n'est actif.")
+                    elif len(parts) == 3 and parts[1] in {"enable", "disable"}:
+                        changed = store.set_enabled(parts[2], parts[1] == "enable")
+                        print("Routine mise à jour." if changed else "Routine introuvable.")
+                    elif len(parts) == 3 and parts[1] == "delete":
+                        print("Routine supprimée." if store.delete(parts[2]) else "Routine introuvable.")
+                    elif len(parts) == 2 and parts[1] == "run":
+                        runs = runtime.run_due_automations()
+                        for item in runs:
+                            print(f"{item.rule_id}: {item.status} — {item.message}")
+                        if not runs:
+                            print("Aucune routine en attente ou exécutable.")
+                    elif len(parts) == 2 and parts[1] == "history":
+                        print(runtime.skills.export_automation_history(100))
+                    else:
+                        print("Syntaxe : /automation list | create device.status|model.status MINUTES | enable|disable|delete ID | run | history")
+                except Exception as exc:
+                    print("Automatisation indisponible :", type(exc).__name__)
+                continue
+            if line == "/voice on":
+                runtime.enable_microphone(True)
+                print("Microphone activé à la demande. /listen lance une seule écoute.")
+                continue
+            if line == "/voice off":
+                runtime.enable_microphone(False)
+                print("Microphone désactivé.")
+                continue
+            if line == "/listen":
+                try:
+                    heard = runtime.listen_once()
+                    print("Vous (voix) :", heard)
+                    print("ORION :", runtime.respond(heard))
+                except Exception as exc:
+                    print("Voix indisponible :", type(exc).__name__)
+                continue
+            if line.startswith("/speak "):
+                print("Synthèse vocale :", "OK" if runtime.speak(line[7:]) else "indisponible")
+                continue
+            if line.startswith("/search "):
+                try:
+                    execution = runtime.search_web(line[8:])
+                    result = execution.response
+                    for index, item in enumerate(result.results[:8], start=1):
+                        print(f"{index}. {item.title}\n   {item.snippet}\n   {item.canonical_url}")
+                    if result.results:
+                        selection = input("Numéros à enregistrer en mémoire (ex. 1,3; vide = aucun) > ").strip()
+                        chosen = {int(value.strip()) for value in selection.split(",") if value.strip().isdigit()}
+                        saved = sum(int(runtime.save_research_result(item))
+                                     for index, item in enumerate(result.results[:8], start=1)
+                                     if index in chosen)
+                        print(f"{saved} résultat(s) enregistré(s) après sélection explicite.")
+                except Exception as exc:
+                    print("Recherche indisponible :", type(exc).__name__)
+                continue
+            if line.startswith("/document "):
+                try:
+                    argument = line[10:].strip()
+                    allow_ocr = argument.startswith("--ocr ")
+                    document_path = argument[6:].strip() if allow_ocr else argument
+                    if not document_path:
+                        print("Syntaxe : /document [--ocr] CHEMIN")
+                        continue
+                    doc = runtime.import_document(document_path, allow_ocr=allow_ocr)
+                    print(f"Document : {doc.status.value} | {len(doc.chunks)} extraits")
+                    for chunk in doc.chunks[:40]:
+                        print(f"{chunk.index + 1}. {chunk.text[:220]}")
+                    if doc.chunks:
+                        selection = input("Extraits à enregistrer (numéros séparés par virgule; vide = aucun) > ").strip()
+                        indexes = {int(v.strip()) for v in selection.split(",")
+                                   if v.strip().isdigit() and 1 <= int(v.strip()) <= len(doc.chunks)}
+                        ids = [chunk.id for chunk in doc.chunks if chunk.index + 1 in indexes]
+                        print(f"{runtime.save_document_chunks(ids)} extrait(s) enregistré(s).")
+                except Exception as exc:
+                    print("Import impossible :", type(exc).__name__)
+                continue
+            if line.startswith("/translate "):
+                result = runtime.translate(line[11:], "auto", "fr")
+                quality = getattr(getattr(result, "quality", None), "value", "résultat")
+                coverage = getattr(result, "coverage", 0)
+                print(f"ORION ({quality}, couverture {coverage:.0%}) :", getattr(result, "text", str(result)))
+                continue
+            print("\nORION :", runtime.respond(line))
+        return 0
+    finally:
+        cleanup_resources(runtime, supervisor, instance_lock)
+
+
+def validate_model_endpoint(model_url: str, supervisor_port: int) -> None:
+    """Validate the complete local HTTP endpoint before starting the model process."""
+    try:
+        parsed = urlsplit(model_url)
+        effective_port = parsed.port or 80
+        expected_port = int(supervisor_port)
+        valid_port = 1 <= expected_port <= 65535
+    except (TypeError, ValueError):
+        raise ValueError("Adresse du moteur local invalide.") from None
+    if (
+        not valid_port
+        or parsed.scheme != "http"
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.path not in ("", "/")
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError("Adresse du moteur local invalide.")
+    if parsed.hostname not in {"127.0.0.1", "localhost", "::1"} or effective_port != expected_port:
+        raise ValueError("Le port du client Qwen ne correspond pas au port du superviseur ORION.")
+
+
+def cleanup_resources(runtime, supervisor, instance_lock):
+    try:
+        if runtime is not None:
+            runtime.close()
+    finally:
+        try:
+            if supervisor is not None:
+                supervisor.stop()
+        finally:
+            if instance_lock is not None:
+                instance_lock.release()
+
+
+def json_status(status):
+    import json
+    return json.dumps(status, ensure_ascii=False, indent=2)
+
+
+class OfflineProvider:
+    def search(self, query, limit):
+        return []
+
+if __name__ == "__main__":
+    raise SystemExit(main())

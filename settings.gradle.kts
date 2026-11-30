@@ -6,4 +6,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "ORION-ULTIMATE"
-include(":android-app:app")
+include(":orion-core", ":desktop-runtime-jvm", ":android-app:app")

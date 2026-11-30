@@ -26,6 +26,8 @@ class NativeOrionEngine(context: Context) {
     }
 
     fun clearMemoryAfterConfirmation(): Int = memory.clearAll()
+    /** Called only after OrionCore has consumed an exact, time-bounded confirmation. */
+    fun forgetAfterExplicitConfirmation(query: String): Int = memory.forget(query)
 
     fun respond(input: String): String {
         val raw = input.trim().take(4000)
@@ -48,16 +50,23 @@ class NativeOrionEngine(context: Context) {
         if (text == "efface toute ma memoire" || text == "supprime tous mes souvenirs") {
             return "Pour protéger tes données, confirme cette suppression dans le bouton Mémoire de l'application."
         }
-        if (text.startsWith("oublie") || text.startsWith("supprime de ma memoire") || text.startsWith("efface de ma memoire")) {
-            val query = raw.substringAfter(" ", "").trim()
-            if (query.isBlank()) return "Précise quel souvenir tu souhaites oublier."
-            val deleted = memory.forget(query)
-            return if (deleted > 0) "$deleted souvenir(s) correspondant(s) supprimé(s)." else "Aucun souvenir correspondant n'a été trouvé."
+        if ((text.startsWith("oublie ") && !text.startsWith("oublie de ")) ||
+            text.startsWith("supprime de ma memoire") || text.startsWith("efface de ma memoire")) {
+            return "La suppression directe depuis le moteur conversationnel est désactivée. Ouvre l'écran Mémoire pour examiner l'élément et confirmer sa suppression. Aucune donnée n'a été supprimée."
         }
 
-        if (text.contains("qu est ce que tu sais de") || text.contains("que sais tu de") || text.contains("retrouve dans ma memoire")) {
-            val query = raw.substringAfterLast("de", "").trim()
-            val found = memory.search(query)
+        if (text.contains("qu est ce que tu sais de moi") || text.contains("que sais tu de moi") ||
+            text.contains("que te rappelles tu de moi") || text.contains("qu est ce que tu te rappelles de moi") ||
+            text.contains("what do you know about me") || text.contains("what do you remember about me") ||
+            text.contains("show my memories") || text.contains("montre mes souvenirs") ||
+            text.contains("retrouve dans ma memoire")) {
+            val query = when {
+                text.contains("de moi") || text.contains("about me") ||
+                    text.contains("montre mes souvenirs") || text.contains("show my memories") -> ""
+                text.contains("retrouve dans ma memoire") -> raw.substringAfter("mémoire", "").trim()
+                else -> raw.substringAfterLast("de", "").trim()
+            }
+            val found = if (query.isBlank() || query == "moi") memory.latest() else memory.search(query)
             return if (found.isEmpty()) "Je n'ai pas trouvé d'information correspondante dans ma mémoire locale."
             else "Voici ce que j'ai retrouvé :\n" + found.joinToString("\n• ", prefix = "• ")
         }

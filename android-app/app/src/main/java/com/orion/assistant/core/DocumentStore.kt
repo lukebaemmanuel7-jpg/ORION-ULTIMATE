@@ -78,7 +78,7 @@ class DocumentStore(private val context: Context) {
         return name
     }
 
-    private fun extractPdf(bytes: ByteArray): String {
+    private fun extractPdf(bytes: ByteArray, allowOcr: Boolean = true): String {
         PDFBoxResourceLoader.init(context.applicationContext)
         PDDocument.load(ByteArrayInputStream(bytes)).use { document ->
             require(!document.isEncrypted) { "PDF protégé par mot de passe : extraction impossible." }
@@ -87,7 +87,13 @@ class DocumentStore(private val context: Context) {
             if (embeddedText.isNotBlank()) return embeddedText
         }
         // PDF scanné : OCR local (modèle Latin inclus dans l'application), sans envoi réseau.
-        return extractPdfWithOcr(bytes)
+        return if (allowOcr) extractPdfWithOcr(bytes) else ""
+    }
+
+    /** Adapter used by the shared document pipeline; OCR is an explicit caller choice. */
+    fun extractPdfTextForPipeline(bytes: ByteArray, maxCharacters: Int, allowOcr: Boolean): String {
+        require(maxCharacters in 1..maxExtractedChars)
+        return extractPdf(bytes, allowOcr).take(maxCharacters)
     }
 
     private fun extractPdfWithOcr(bytes: ByteArray): String {

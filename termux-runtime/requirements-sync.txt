@@ -1,0 +1,2 @@
+# Required by orion_sync_aead.py; key custody must be supplied by a protected host adapter.
+cryptography>=42.0.0,<51.0.0
