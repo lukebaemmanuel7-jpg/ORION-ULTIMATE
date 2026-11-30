@@ -274,6 +274,7 @@ Les adaptateurs ne sont pas encore raccordés à un cycle de synchronisation ré
 - Le composant ne génère, ne conserve et ne dérive aucune clé. Un résolveur externe doit fournir les clés AES-256 et identifier la version active. La gestion des clés protégées Android/Termux reste donc à réaliser.
 - Dépendance déclarée dans `termux-runtime/requirements-sync.txt`.
 - Tests ajoutés : nonce distinct, aller-retour, altération, mauvaise AAD, rotation, intégration au magasin SQLite; correction complémentaire du rejet d'identifiants d'éléments mal typés.
+- Ajout d'une fabrique `open_encrypted_sync_journal(...)` reliant le chiffreur AES-GCM au magasin SQLite sans clé par défaut. Le workflow Termux installe maintenant explicitement la dépendance déclarée avant les tests.
 - Statut : **SOURCE ADDED / TESTS ADDED / NOT RUN**. Pas de résolveur de clés de production, pas de raccordement au runtime, pas de transport réseau, pas de synchronisation opérationnelle.
 
 ## 11. Verdict du point 14
