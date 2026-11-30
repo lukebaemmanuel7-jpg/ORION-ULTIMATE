@@ -50,6 +50,8 @@ class FakeRuntime:
 
     def import_document_bytes(self, name, data, allow_ocr=False):
         from types import SimpleNamespace
+        if "/" in name or chr(92) in name:
+            raise ValueError("filename path rejected")
         self.document_call = (name, data, allow_ocr)
         chunk = SimpleNamespace(id="a" * 32, index=0, text="Extrait de document")
         return SimpleNamespace(status=SimpleNamespace(value="extracted"), file_name=name,
