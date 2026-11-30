@@ -99,5 +99,23 @@ class HttpsReceiveHandlerTests(unittest.TestCase):
         self.assertEqual(1, len(self.inbox.list_pending()))
 
 
+    def test_new_session_retransmission_reuses_approval_and_gets_fresh_ack(self):
+        second_wire = build_signed_sync_message(
+            json.loads(self.wire.decode("utf-8"))["payload_base64"].encode()
+            if False else self._payload_from_wire(),
+            sender=self.sender, recipient_device_id=self.local.device_id,
+            session_id="fedcba9876543210", sequence=1, signer=signer,
+        )
+        first_ack = self.handler(self.wire)
+        second_ack = self.handler(second_wire)
+        self.assertNotEqual(first_ack, second_ack)
+        ack = json.loads(second_ack.decode("utf-8"))
+        self.assertEqual("fedcba9876543210", ack["session_id"])
+        self.assertEqual(1, ack["sequence"])
+        self.assertEqual(1, len(self.inbox.list_pending()))
+
+    def _payload_from_wire(self):
+        return base64.b64decode(json.loads(self.wire.decode("utf-8"))["payload_base64"])
+
 if __name__ == "__main__":
     unittest.main()
