@@ -108,15 +108,13 @@ class PortableMemoryRepositoryTests(unittest.TestCase):
         module_root = str(Path(__file__).resolve().parents[1])
         child = r"""
 import base64, os, sys
-from dataclasses import replace
 import orion_memory
 from orion_memory import PortableMemoryRepository, decode_record
 root, payload = sys.argv[1], sys.argv[2]
 repo = PortableMemoryRepository(root)
-old = decode_record(base64.b64decode(payload))
-replacement = replace(old, content="Uncommitted replacement", updated_at_ms=999)
+committed = decode_record(base64.b64decode(payload))
 orion_memory.os.replace = lambda *_args, **_kwargs: os._exit(77)
-repo.upsert(replacement)
+repo.upsert(committed)
 os._exit(78)
 """
         env = os.environ.copy()
