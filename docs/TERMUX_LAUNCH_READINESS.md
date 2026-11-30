@@ -326,3 +326,13 @@ Options de tests nécessitant un ORION/Qwen déjà démarré:
 - `--skip-tests` n'est réservé qu'à une collecte diagnostic; ne constitue jamais un PASS de validation.
 
 Le script ne migre/supprime aucune mémoire et n'installe aucun paquet. Les tests vocaux et notifications sont opt-in. Les résultats de l'acceptation Infinix sont **NOT RUN** tant que le script n'a pas été exécuté sur le téléphone.
+
+
+### État d'exécution après ajout du contrôleur externe et du script Infinix (30/11/2026)
+- Nouveau contrôleur `orion_termux_control.py`: status/stop/restart externe, verrou flock privé, PID authentifié via `/proc/<pid>/cmdline`, refus fermé si le processus n'est pas vérifiable, arrêt SIGTERM contrôlé, redémarrage au premier plan avec arguments/environnement mémorisés et racine data/ imposée. Aucun daemon caché.
+- Tests lifecycle ajoutés: état actif/inactif, verrou corrompu, permissions du verrou, arrêt simulé avec libération du verrou et refus d'un PID non authentifié. ADDED / NOT RUN.
+- Test mémoire ajouté: un vrai sous-processus de test est terminé par `os._exit(77)` exactement au point où le remplacement atomique aurait lieu; le test vérifie que l'ancien enregistrement validé reste lisible après réouverture. ADDED / NOT RUN.
+- Script `orion_infinix_acceptance.py` ajouté: suite Python, inventaire RAM/stockage/température/batterie, intégrité mémoire, état du verrou, Qwen health/génération optionnelle, JARVIS Web optionnel, écoute/TTS et notification explicitement opt-in. Rapport JSON privé sous `data/reports/`. ADDED / NOT RUN sur appareil.
+- Les workflows ont été rafraîchis pour déclencher une nouvelle validation sur les changements de scripts. À la dernière interrogation du HEAD, aucun run ni statut CI n'était encore retourné par l'API du connecteur. Les derniers runs effectivement inspectés (HEAD antérieur) échouaient avec `steps=null`, et les logs répondaient `BlobNotFound`; aucun checkout, compile ou test n'est confirmé.
+- Limite d'exécution de cette session: le dépôt est accessible via le connecteur GitHub, mais aucun shell/runner de build local, aucun Android SDK/NDK local, aucun environnement Termux et aucun canal ADB vers l'Infinix ne sont disponibles. Par conséquent, il est impossible de revendiquer une suite Python PASS, une compilation Kotlin/Android PASS, un test Qwen réel ou un test microphone/notification sur le téléphone depuis cette session.
+- Statut de lancement: **BLOCKED / NOT READY** jusqu'à résultats réels du runner Python, Gradle JVM, Gradle Android/NDK et du script d'acceptation sur Infinix.
