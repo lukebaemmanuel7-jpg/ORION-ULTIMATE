@@ -154,7 +154,7 @@ def main() -> int:
                 print(json_status(runtime.recover_memory()))
                 continue
             if line == "/skills":
-                print(json_status(runtime.skills.skill_settings()))
+                print(json_status(runtime.skill_catalog()))
                 continue
             if line.startswith("/skill "):
                 parts = line.split()
