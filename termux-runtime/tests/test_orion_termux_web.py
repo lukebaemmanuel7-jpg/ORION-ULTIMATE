@@ -430,5 +430,18 @@ class OrionWebConsoleTests(unittest.TestCase):
         with urlopen(run, timeout=3) as response:
             self.assertEqual([], json.loads(response.read())["runs"])
 
+
+    def test_web_console_stop_is_idempotent_and_restartable(self):
+        console = OrionWebConsole(FakeRuntime(), port=0)
+        first_url = console.start(open_browser=False)
+        console.stop()
+        console.stop()
+        second_url = console.start(open_browser=False)
+        try:
+            with urlopen(second_url + "health", timeout=3) as response:
+                self.assertEqual(200, response.status)
+        finally:
+            console.stop()
+
 if __name__ == "__main__":
     unittest.main()
