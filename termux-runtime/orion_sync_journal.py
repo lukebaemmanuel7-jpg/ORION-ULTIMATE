@@ -305,6 +305,48 @@ class SQLiteSyncJournalStore:
                     pass
                 return False
 
+    def recover_interrupted(self, *, now: int, stale_after_seconds: int = 120,
+                            limit: int = 256) -> tuple[str, ...]:
+        """Move abandoned IN_FLIGHT rows to FAILED so safe retry can resume.
+
+        Only rows whose last durable state update is older than the lease are
+        eligible. The ordinary transition path enforces retry backoff/attempt
+        limits and serializes each update with BEGIN IMMEDIATE.
+        """
+        if (type(now) is not int or now <= 0
+            or type(stale_after_seconds) is not int or not 30 <= stale_after_seconds <= 86_400
+            or type(limit) is not int or not 1 <= limit <= 1024):
+            raise ValueError("Paramètres de reprise invalides.")
+        cutoff = now - stale_after_seconds
+        if cutoff <= 0:
+            return ()
+        candidates = [
+            entry for entry in self.load_all()
+            if entry.state == SyncState.IN_FLIGHT and entry.updated_at <= cutoff
+        ][:limit]
+        recovered = []
+        for entry in candidates:
+            if self.transition(
+                entry.entry_id, expected_states=(SyncState.IN_FLIGHT,),
+                new_state=SyncState.FAILED, now=now,
+                error_code="INTERRUPTED_RECOVERED",
+            ):
+                recovered.append(entry.entry_id)
+        return tuple(recovered)
+
+    def list_retryable(self, *, now: int, limit: int = 256) -> tuple[SyncJournalEntry, ...]:
+        """List eligible queued/retryable entries without changing their state."""
+        if type(now) is not int or now <= 0 or type(limit) is not int or not 1 <= limit <= 1024:
+            raise ValueError("Paramètres de consultation invalides.")
+        entries = self.load_all()
+        eligible = [
+            entry for entry in entries
+            if entry.state in {SyncState.PENDING, SyncState.FAILED}
+            and entry.next_attempt_at <= now and entry.attempts < 32
+        ]
+        eligible.sort(key=lambda entry: (entry.next_attempt_at, entry.created_at, entry.entry_id))
+        return tuple(eligible[:limit])
+
     def count(self) -> int:
         with self._lock:
             row = self._db.execute("SELECT COUNT(*) FROM sync_journal").fetchone()
