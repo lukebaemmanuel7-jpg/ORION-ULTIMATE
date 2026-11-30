@@ -194,6 +194,7 @@ class OrionWebConsoleTests(unittest.TestCase):
         with self.assertRaises(HTTPError) as caught:
             urlopen(request, timeout=3)
         self.assertEqual(400, caught.exception.code)
+        self.console.runtime.import_document_bytes("notes.txt", b"notes", allow_ocr=False)
         confirmed = Request(self.url + "api/document/save",
                             data=json.dumps({"chunk_ids": ["a" * 32], "document_token": "document-token-1234567890", "confirm": True}).encode(),
                             headers={"Content-Type": "application/json"}, method="POST")
