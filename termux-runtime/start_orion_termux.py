@@ -16,7 +16,10 @@ from orion_termux_runtime import OrionTermuxRuntime
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="ORION — assistant Termux")
+    parser = argparse.ArgumentParser(
+        description="ORION — assistant Termux",
+        epilog="Contrôle externe: --control status|stop|restart --data CHEMIN",
+    )
     parser.add_argument("--data", default=os.environ.get("ORION_DATA_ROOT", str(Path.home() / "ORION_DATA")))
     parser.add_argument("--model-url", default=f"http://127.0.0.1:{os.environ.get('ORION_QWEN_PORT', '8080')}")
     parser.add_argument("--no-web", action="store_true")
@@ -95,6 +98,7 @@ def main() -> int:
         )
 
         print("O.R.I.O.N. — Comprendre. Anticiper. Analyser. Agir.")
+        print("Contrôle externe : python start_orion_termux.py --control status|stop|restart --data CHEMIN")
         print("Commandes : /status, /skills, /skill enable|disable|grant|revoke ID,")
         print("            /skill history, /memory check|recover, /automation list|create|enable|disable|delete|run|history, /voice on|off, /listen, /speak TEXTE,")
         print("            /search QUESTION, /document [--ocr] CHEMIN, /translate TEXTE, /sync init|unlock|lock|rotate, /quit")
