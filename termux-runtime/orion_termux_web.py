@@ -105,15 +105,27 @@ class OrionWebConsole:
                 self.wfile.write(body)
 
             def _local_request(self):
-                host = self.headers.get("Host", "").split(":")[0].strip("[]").lower()
-                if host not in ("127.0.0.1", "localhost", "::1"):
+                # Parse the complete authority, not a colon-split hostname:
+                # validate the port and reject user-info / malformed authorities.
+                host_header = self.headers.get("Host", "")
+                try:
+                    host = urlsplit("//" + host_header)
+                    if (host.username is not None or host.password is not None or
+                        host.hostname not in ("127.0.0.1", "localhost", "::1") or
+                        host.port not in (None, owner.port)):
+                        return False
+                except ValueError:
                     return False
                 origin = self.headers.get("Origin")
                 if origin:
-                    parsed = urlsplit(origin)
-                    if parsed.scheme not in ("http",) or parsed.hostname not in ("127.0.0.1", "localhost", "::1"):
-                        return False
-                    if parsed.port not in (None, owner.port):
+                    try:
+                        parsed = urlsplit(origin)
+                        if (parsed.scheme != "http" or
+                            parsed.hostname not in ("127.0.0.1", "localhost", "::1") or
+                            parsed.username is not None or parsed.password is not None or
+                            parsed.port not in (None, owner.port)):
+                            return False
+                    except ValueError:
                         return False
                 return True
 
