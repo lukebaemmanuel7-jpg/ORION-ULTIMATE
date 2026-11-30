@@ -1,0 +1,95 @@
+"""Tests use a deliberately non-cryptographic codec stub; production must inject AEAD."""
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+from orion_sync_journal import SQLiteSyncJournalStore, SyncJournalEntry, SyncState
+
+
+def test_encrypt(clear, aad):
+    return 1, b"TEST-SEALED:" + clear[::-1] + b":" + aad
+
+
+def test_decrypt(cipher, aad, version):
+    if version != 1 or not cipher.startswith(b"TEST-SEALED:") or not cipher.endswith(b":" + aad):
+        raise ValueError("test envelope authentication failed")
+    return cipher[len(b"TEST-SEALED:"):-len(aad)-1][::-1]
+
+
+def sample(entry_id="batch-00000001"):
+    return SyncJournalEntry(
+        entry_id=entry_id,
+        peer_device_id="device-peer-001",
+        batch_index=0,
+        batch_digest="a" * 64,
+        item_ids=("memory-001", "document-001"),
+        state=SyncState.PENDING,
+        attempts=0,
+        created_at=100,
+        updated_at=100,
+        next_attempt_at=100,
+    )
+
+
+class SQLiteSyncJournalStoreTests(unittest.TestCase):
+    def test_persists_encrypted_entry_across_reopen(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "data" / "sync" / "journal.db"
+            first = SQLiteSyncJournalStore(path, encrypt=test_encrypt, decrypt=test_decrypt)
+            self.assertTrue(first.put(sample()))
+            first.close()
+            second = SQLiteSyncJournalStore(path, encrypt=test_encrypt, decrypt=test_decrypt)
+            try:
+                self.assertEqual(sample(), second.load_all()[0])
+                raw = sqlite3.connect(path)
+                try:
+                    row = raw.execute(
+                        "SELECT payload_cipher FROM sync_journal WHERE entry_id = ?",
+                        ("batch-00000001",),
+                    ).fetchone()
+                    self.assertIsNotNone(row)
+                    self.assertNotIn(b"device-peer-001", row[0])
+                    self.assertNotIn(b"a" * 64, row[0])
+                finally:
+                    raw.close()
+                self.assertTrue(second.remove("batch-00000001"))
+                self.assertEqual([], second.load_all())
+            finally:
+                second.close()
+
+    def test_corrupt_ciphertext_fails_closed(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "journal.db"
+            store = SQLiteSyncJournalStore(path, encrypt=test_encrypt, decrypt=test_decrypt)
+            try:
+                self.assertTrue(store.put(sample()))
+                store._db.execute(
+                    "UPDATE sync_journal SET payload_cipher = ? WHERE entry_id = ?",
+                    (b"damaged", "batch-00000001"),
+                )
+                with self.assertRaises(ValueError):
+                    store.load_all()
+            finally:
+                store.close()
+
+    def test_capacity_is_enforced_transactionally(self):
+        with tempfile.TemporaryDirectory() as root:
+            store = SQLiteSyncJournalStore(
+                Path(root) / "journal.db", encrypt=test_encrypt, decrypt=test_decrypt, capacity=1
+            )
+            try:
+                self.assertTrue(store.put(sample()))
+                self.assertFalse(store.put(sample("batch-00000002")))
+                self.assertEqual(1, len(store.load_all()))
+            finally:
+                store.close()
+
+    def test_requires_explicit_encryption_provider(self):
+        with tempfile.TemporaryDirectory() as root:
+            with self.assertRaises(ValueError):
+                SQLiteSyncJournalStore(Path(root) / "journal.db", encrypt=None, decrypt=test_decrypt)
+
+
+if __name__ == "__main__":
+    unittest.main()
