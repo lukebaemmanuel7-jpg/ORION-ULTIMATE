@@ -177,9 +177,11 @@ class OrionTermuxRuntime:
             sync_count = self._sync_store.count() if self._sync_store is not None else 0
         except Exception:
             sync_count = None
+        runtime_state = "ready" if model_ok is True else "degraded"
         return {
-            "runtime": "ready",
+            "runtime": runtime_state,
             "model_local": model_ok,
+            "readiness_reason": None if model_ok is True else "Le moteur IA local n'est pas confirmé opérationnel.",
             "voice_microphone_enabled": self.voice.microphone_enabled,
             "memory_records": self.memory.count(),
             "conversation_history_enabled": self.conversation_history_enabled,
