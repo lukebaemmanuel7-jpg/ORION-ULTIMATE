@@ -141,7 +141,7 @@ class OrionTermuxRuntime:
         except Exception:
             model_ok = False
         try:
-            sync_count = len(self._sync_store.load_all()) if self._sync_store is not None else 0
+            sync_count = self._sync_store.count() if self._sync_store is not None else 0
         except Exception:
             sync_count = None
         return {
