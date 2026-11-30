@@ -68,7 +68,7 @@ class TermuxAutomationTests(unittest.TestCase):
         self.store.create("device.status", 15, now_ms=1000)
         registry = SkillRegistry([
             SkillDefinition("device.status", "Fake status", ("fake",),
-                            SkillCapability.REMINDER_CREATE, SkillRisk.READ_ONLY)
+                            SkillCapability.REMINDER_CREATE, SkillRisk.LOCAL_CHANGE)
         ])
         runs = self.store.run_due(registry, lambda *_: self.fail("must not execute"),
                                   lambda _: True, now_ms=901000)
