@@ -43,6 +43,43 @@ class RuntimeIntegrationTests(unittest.TestCase):
                 "préférence personnelle", explicitly_requested=True))
             runtime.close()
 
+
+    def test_sync_journal_is_explicitly_unlocked_rotated_and_locked(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})()
+            )
+            try:
+                self.assertEqual("locked", runtime.status()["sync_journal"])
+                self.assertEqual(1, runtime.unlock_sync_journal(
+                    "correct-horse-battery-staple", initialize_if_missing=True
+                ))
+                self.assertEqual("unlocked", runtime.status()["sync_journal"])
+                self.assertEqual(2, runtime.rotate_sync_key())
+                self.assertEqual(0, runtime.status()["sync_entries"])
+                runtime.lock_sync_journal()
+                self.assertEqual("locked", runtime.status()["sync_journal"])
+            finally:
+                runtime.close()
+
+    def test_sync_journal_unlock_rejects_wrong_passphrase(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})()
+            )
+            try:
+                runtime.unlock_sync_journal(
+                    "correct-horse-battery-staple", initialize_if_missing=True
+                )
+                runtime.lock_sync_journal()
+                with self.assertRaisesRegex(ValueError, "incorrecte"):
+                    runtime.unlock_sync_journal("wrong-passphrase-value")
+                self.assertEqual("locked", runtime.status()["sync_journal"])
+            finally:
+                runtime.close()
+
     def test_local_model_rejects_remote_host(self):
         with self.assertRaises(ValueError):
             LocalQwenClient("http://example.com:8080")
