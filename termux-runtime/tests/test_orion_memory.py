@@ -41,6 +41,23 @@ class PortableMemoryRepositoryTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def test_data_tree_and_lock_use_private_permissions(self):
+        import os
+        self.assertEqual(0o700, (self.root / "data").stat().st_mode & 0o777)
+        self.assertEqual(0o700, (self.root / ".orion-staging").stat().st_mode & 0o777)
+        self.repository.count()
+        self.assertEqual(0o600, (self.root / ".orion-staging" / ".root.lock").stat().st_mode & 0o777)
+
+    def test_repository_rejects_symlink_root(self):
+        link = self.root.parent / (self.root.name + "-link")
+        try:
+            link.symlink_to(self.root, target_is_directory=True)
+            with self.assertRaises(ValueError):
+                PortableMemoryRepository(link)
+        finally:
+            if link.is_symlink():
+                link.unlink()
+
     def test_records_persist_across_instances(self):
         record = make_record("KNOWLEDGE", "science", "Plants", "Photosynthesis", now_epoch_ms=2)
         self.assertTrue(self.repository.upsert(record))
