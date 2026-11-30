@@ -371,6 +371,22 @@ class OrionTermuxRuntime:
         )
 
 
+    def recover_interrupted_sync_deliveries(
+        self, *, now: int, stale_after_seconds: int = 120, limit: int = 256,
+    ) -> tuple[str, ...]:
+        """Recover abandoned IN_FLIGHT batches after a process/device restart."""
+        if self._sync_store is None:
+            raise RuntimeError("Déverrouillez d'abord le journal de synchronisation.")
+        return self._sync_store.recover_interrupted(
+            now=now, stale_after_seconds=stale_after_seconds, limit=limit,
+        )
+
+    def list_retryable_sync_batches(self, *, now: int, limit: int = 256):
+        """List pending/retryable batches eligible at this timestamp."""
+        if self._sync_store is None:
+            raise RuntimeError("Déverrouillez d'abord le journal de synchronisation.")
+        return self._sync_store.list_retryable(now=now, limit=limit)
+
     def mark_sync_batch_in_flight(self, entry_id: str, *, now: int) -> bool:
         if self._sync_store is None:
             raise RuntimeError("Déverrouillez d'abord le journal de synchronisation.")
