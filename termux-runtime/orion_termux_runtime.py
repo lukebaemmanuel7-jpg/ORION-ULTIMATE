@@ -473,6 +473,57 @@ class OrionTermuxRuntime:
             raise RuntimeError("Déverrouillez d'abord la boîte de réception.")
         return self._sync_inbox.list_pending(limit=limit)
 
+    def approve_pending_sync_and_apply(
+        self, pending_id: str, *, expected_sender, verifier,
+        explicitly_approved: bool,
+    ):
+        """Re-verify a staged envelope and import it only after explicit approval.
+
+        A fresh, bounded replay guard is used for this one persisted item because
+        the receive-time guard has already consumed its sequence. Exact wire
+        deduplication is enforced by the inbox; durable cross-session replay
+        protection remains a separate requirement.
+        """
+        if explicitly_approved is not True:
+            raise PermissionError("Une approbation explicite est obligatoire.")
+        if getattr(self, "_sync_inbox", None) is None:
+            raise RuntimeError("Déverrouillez d'abord la boîte de réception.")
+        if expected_sender is None or not callable(verifier):
+            raise ValueError("Identité épinglée et vérificateur requis.")
+        matches = [
+            item for item in self._sync_inbox.list_pending(limit=256)
+            if item.pending_id == pending_id
+        ]
+        if len(matches) != 1:
+            raise KeyError("Lot en attente introuvable.")
+        pending = matches[0]
+        if (pending.sender_device_id != expected_sender.device_id
+            or pending.sender_key_id != expected_sender.signing_key_id):
+            raise PermissionError("L'identité du lot ne correspond pas au pair approuvé.")
+        from orion_federation import JsonPeerTrustStore, ReplayGuard
+        from orion_sync_protocol import verify_signed_sync_message
+        if self._peer_trust_store is None:
+            self._peer_trust_store = JsonPeerTrustStore(self.data_root / "data")
+        verified = verify_signed_sync_message(
+            pending.wire_message,
+            expected_sender=expected_sender,
+            expected_recipient_device_id=self._sync_local_device_id,
+            trust_store=self._peer_trust_store,
+            verifier=verifier,
+            replay_guard=ReplayGuard(),
+        )
+        result = self.apply_verified_sync_message(
+            verified, explicitly_approved=True,
+        )
+        if result.status == "APPLIED":
+            self._sync_inbox.mark(
+                pending_id, state="APPLIED", explicitly_approved=True,
+            )
+        elif result.status == "CONFLICT_REVIEW_REQUIRED":
+            # Keep the encrypted entry pending for a separate conflict workflow.
+            pass
+        return result
+
     def mark_sync_inbox_applied(self, pending_id: str, *, explicitly_approved: bool):
         """Reserved for the approval orchestrator after a verified import succeeds."""
         if getattr(self, "_sync_inbox", None) is None:
