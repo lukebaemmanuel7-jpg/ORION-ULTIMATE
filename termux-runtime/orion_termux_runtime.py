@@ -230,9 +230,13 @@ class OrionTermuxRuntime:
             return response
         prepared = self.dialogue.prepare(text)
         if prepared.response is not None:
-            return prepared.response
+            response = str(prepared.response)
+            self._save_turns(text, response, save_conversation)
+            return response
         if prepared.decision != Decision.PROCEED or prepared.analysis is None:
-            return "Je ne peux pas traiter cette demande dans cet état."
+            response = "Je ne peux pas traiter cette demande dans cet état."
+            self._save_turns(text, response, save_conversation)
+            return response
         request = prepared.resolved_request or text
         analysis = prepared.analysis
 
