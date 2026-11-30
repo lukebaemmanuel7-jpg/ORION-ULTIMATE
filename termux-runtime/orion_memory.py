@@ -229,12 +229,12 @@ class PortableMemoryRepository:
                 lease_self.owner = owner
                 lease_self.fd = os.open(owner.lock_path, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
                 os.fchmod(lease_self.fd, 0o600)
-                fcntl.lockf(lease_self.fd, fcntl.LOCK_EX)
+                fcntl.flock(lease_self.fd, fcntl.LOCK_EX)
             def __enter__(lease_self):
                 return lease_self
             def __exit__(lease_self, exc_type, exc, tb):
                 try:
-                    fcntl.lockf(lease_self.fd, fcntl.LOCK_UN)
+                    fcntl.flock(lease_self.fd, fcntl.LOCK_UN)
                 finally:
                     os.close(lease_self.fd)
         return Lease(self)
@@ -255,11 +255,34 @@ class PortableMemoryRepository:
         return self._directory(domain) / (record_id + ".ormem")
 
     def _read(self, path: Path, domain: str, record_id: str) -> MemoryRecord:
-        if path.is_symlink() or not path.is_file():
-            raise ValueError("unsafe memory record")
-        if not path.resolve(strict=True).is_relative_to(self.data.resolve(strict=True)):
-            raise ValueError("memory record escapes data/")
-        raw = path.read_bytes()
+        flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        try:
+            fd = os.open(path, flags)
+        except OSError as exc:
+            raise ValueError("unsafe memory record") from exc
+        try:
+            metadata = os.fstat(fd)
+            import stat
+            if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > MAX_RECORD_BYTES:
+                raise ValueError("invalid memory record file")
+            resolved = Path(os.readlink(f"/proc/self/fd/{fd}")) if Path("/proc/self/fd").exists() else path.resolve(strict=True)
+            if not resolved.is_relative_to(self.data.resolve(strict=True)):
+                raise ValueError("memory record escapes data/")
+            chunks = []
+            total = 0
+            while True:
+                block = os.read(fd, min(8192, MAX_RECORD_BYTES + 1 - total))
+                if not block:
+                    break
+                chunks.append(block)
+                total += len(block)
+                if total > MAX_RECORD_BYTES:
+                    raise ValueError("memory record exceeds quota")
+            raw = b"".join(chunks)
+            if len(raw) != metadata.st_size:
+                raise ValueError("memory record changed during read")
+        finally:
+            os.close(fd)
         record = decode_record(raw)
         if record.domain != domain or record.id != record_id:
             raise ValueError("memory path and record identity differ")
