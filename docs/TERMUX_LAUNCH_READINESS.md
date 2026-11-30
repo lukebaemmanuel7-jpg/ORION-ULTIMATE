@@ -165,3 +165,5 @@ The repository source is progressing, but the Termux runtime has not yet passed 
 - Exact skill triggers and follow-up argument/confirmation turns now route through the skill runtime instead of falling back into ordinary chat.
 - Added a skills panel outside the conversation with grant/revoke and enable/disable controls, plus loopback JSON routes that require an explicit `confirm: true` field and reject grants when an adapter is unavailable.
 - Added runtime and web-console regression tests; the full repository test suite remains NOT RUN.
+
+- Added a French ↔ English translation panel to the JARVIS web interface and a bounded `/api/translate` route. The response exposes quality, coverage and warnings; chat and translation share a model lock to prevent concurrent inference. API tests added; NOT RUN.
