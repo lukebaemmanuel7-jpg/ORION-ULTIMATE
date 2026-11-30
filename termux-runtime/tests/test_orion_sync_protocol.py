@@ -6,7 +6,8 @@ import unittest
 from orion_federation import FederatedDevice, ReplayGuard
 from orion_memory import encode_record, make_record
 from orion_sync_protocol import (
-    build_signed_sync_message, verify_signed_sync_message,\n    build_signed_sync_ack, verify_signed_sync_ack,
+    build_signed_sync_message, verify_signed_sync_message,
+    build_signed_sync_ack, verify_signed_sync_ack,
 )
 
 
