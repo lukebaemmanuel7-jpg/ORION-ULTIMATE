@@ -97,6 +97,7 @@ class OrionQwenSupervisor:
             str(self.executable), "--model", str(self.model_path),
             "--host", "127.0.0.1", "--port", str(self.port),
             "--ctx-size", str(self.context), "--threads", str(self.threads),
+            "--parallel", "1", "--batch-size", "128", "--ubatch-size", "64",
             "--n-gpu-layers", "0",
         ]
         self.process = subprocess.Popen(
