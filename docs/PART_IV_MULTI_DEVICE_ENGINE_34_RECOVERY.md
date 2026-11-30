@@ -1,0 +1,29 @@
+# Point 34 — Reprise après interruption
+
+## Implémentation
+Le journal SQLite chiffré expose désormais :
+- `recover_interrupted(now, stale_after_seconds, limit)` : repère les entrées `IN_FLIGHT` dont la dernière transition durable est plus ancienne que le bail, puis les fait passer par la transition atomique existante vers `FAILED`.
+- `list_retryable(now, limit)` : retourne uniquement les lots `PENDING` ou `FAILED` dont le délai de reprise est écoulé et dont le compteur reste inférieur à 32.
+- Les transitions existantes conservent le backoff progressif (plafond 1 heure), le chiffrement AEAD, les limites et le verrou SQLite `BEGIN IMMEDIATE`.
+
+Le runtime Termux expose `recover_interrupted_sync_deliveries(...)` et `list_retryable_sync_batches(...)`. Ces méthodes n'ouvrent aucune connexion réseau et ne lancent aucun daemon : la reprise et l'envoi restent explicites.
+
+## Comportement après redémarrage
+Un lot abandonné n'est pas déclaré acquitté. Après expiration du bail, il devient `FAILED` avec le code `INTERRUPTED_RECOVERED`. Il redevient éligible à l'envoi seulement lorsque `next_attempt_at` est atteint. L'identifiant de lot et son digest sont conservés; la reconstruction vérifie toujours le digest du contenu source avant l'envoi.
+
+Pour un nouvel essai après perte d'ACK, l'appelant doit fournir une nouvelle session/sequence de protocole, tout en réutilisant le même identifiant de lot et le même contenu signé. Le récepteur doit répondre avec un ACK correspondant à la nouvelle session.
+
+## Tests ajoutés
+- Un lot récent `IN_FLIGHT` n'est pas récupéré.
+- Un lot ancien est déplacé vers `FAILED` une seule fois.
+- Le backoff est respecté par la file des lots réessayables.
+
+Tests ajoutés mais non exécutés dans cet environnement. Les codecs de test restent non cryptographiques.
+
+## État
+- ADDED : récupération des livraisons interrompues.
+- ADDED : file de lots réessayables bornée.
+- ADDED : API runtime Termux.
+- NOT TESTED : tests unitaires et intégration non exécutés.
+- BLOCKED : test réel de coupure/redémarrage, mTLS et vérification de la reprise sur deux appareils non effectués.
+- LIMITATION À TRAITER : le récepteur déduplique actuellement les enveloppes identiques par empreinte du wire. La déduplication sémantique d'un même `batch_id` renvoyé dans une nouvelle session, notamment après perte d'ACK, doit être renforcée avant de revendiquer une livraison exactement-une-fois de bout en bout.
