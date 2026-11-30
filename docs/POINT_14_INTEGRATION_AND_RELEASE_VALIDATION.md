@@ -267,6 +267,15 @@ Les adaptateurs ne sont pas encore raccordés à un cycle de synchronisation ré
 - Les tests utilisent un codec factice non cryptographique uniquement pour tester le contrat de stockage. Il ne doit jamais être utilisé en production.
 - Statut : **SOURCE ADDED / TESTS ADDED / NOT RUN**. Aucun fournisseur AEAD Termux de production, gestionnaire de clés protégé, raccordement au runtime, ni transport réseau n'est encore livré. La synchronisation multi-appareils reste non opérationnelle.
 
+
+### Extension — chiffrement authentifié AES-GCM du journal Termux (30/11/2026)
+
+- Ajout de `termux-runtime/orion_sync_aead.py` : AES-256-GCM avec nonce aléatoire de 96 bits, authentification du ciphertext et AAD liant le contenu à l'identifiant du lot. Le numéro de version de clé permet de relire les entrées chiffrées avec une ancienne clé lors d'une rotation.
+- Le composant ne génère, ne conserve et ne dérive aucune clé. Un résolveur externe doit fournir les clés AES-256 et identifier la version active. La gestion des clés protégées Android/Termux reste donc à réaliser.
+- Dépendance déclarée dans `termux-runtime/requirements-sync.txt`.
+- Tests ajoutés : nonce distinct, aller-retour, altération, mauvaise AAD, rotation, intégration au magasin SQLite; correction complémentaire du rejet d'identifiants d'éléments mal typés.
+- Statut : **SOURCE ADDED / TESTS ADDED / NOT RUN**. Pas de résolveur de clés de production, pas de raccordement au runtime, pas de transport réseau, pas de synchronisation opérationnelle.
+
 ## 11. Verdict du point 14
 
 - **Développement documentaire/intégration :** PASS — architecture cible, inventaire des raccordements, gates, commandes et conditions de livraison définis.
