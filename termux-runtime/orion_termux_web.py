@@ -42,7 +42,8 @@ const $=id=>document.getElementById(id), box=$('messages');
 function bubble(text,kind){const d=document.createElement('div');d.className='bubble '+kind;d.textContent=text;box.appendChild(d);box.scrollTop=box.scrollHeight;return d}
 async function status(){try{const r=await fetch('/api/status',{cache:'no-store'});if(!r.ok)throw Error();const s=await r.json();$('health').textContent=s.model_local?'SYSTÈME EN LIGNE':'MOTEUR INDISPONIBLE';$('model').textContent=s.model_local?'QWEN LOCAL · OK':'HORS LIGNE';$('memory').textContent=String(s.memory_records)+' éléments';$('voice').textContent=s.voice_microphone_enabled?'ÉCOUTE AUTORISÉE':'À LA DEMANDE'}catch{$('health').textContent='API INDISPONIBLE'}}
 $('form').addEventListener('submit',async e=>{e.preventDefault();const text=$('input').value.trim();if(!text)return;$('input').value='';bubble(text,'user');const pending=bubble('Analyse en cours…','orion');$('send').disabled=true;try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text})});const data=await r.json();if(!r.ok)throw Error(data.error||'Erreur de communication');pending.textContent=data.reply}catch{pending.textContent='Le service ORION est momentanément indisponible.'}finally{$('send').disabled=false;status()}});
-status();setInterval(status,15000);
+async function history(){try{const r=await fetch('/api/history?limit=50',{cache:'no-store'});if(!r.ok)return;const data=await r.json();if(!Array.isArray(data.messages)||!data.messages.length)return;box.innerHTML='';for(const item of data.messages){bubble(item.text,item.role==='user'?'user':'orion')}}catch{}}
+status();history();setInterval(status,15000);
 </script></body></html>"""
 
 
@@ -111,6 +112,16 @@ class OrionWebConsole:
                     self.wfile.write(body)
                 elif self.path == "/api/status":
                     self._json(200, owner.runtime.status())
+                elif self.path.startswith("/api/history"):
+                    from urllib.parse import parse_qs
+                    query = parse_qs(urlsplit(self.path).query)
+                    try:
+                        limit = int(query.get("limit", ["50"])[0])
+                    except (TypeError, ValueError):
+                        return self._json(400, {"error": "Limite invalide."})
+                    if not 1 <= limit <= 100:
+                        return self._json(400, {"error": "Limite hors bornes."})
+                    self._json(200, {"messages": owner.runtime.conversation_history(limit)})
                 else:
                     self._json(404, {"error": "Introuvable."})
 
