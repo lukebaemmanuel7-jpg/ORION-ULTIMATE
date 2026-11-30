@@ -52,6 +52,19 @@ class TermuxInstanceLockTests(unittest.TestCase):
             finally:
                 lock.release()
 
+
+    def test_external_status_reports_active_lock_owner(self):
+        from orion_termux_control import status
+        with tempfile.TemporaryDirectory() as tmp:
+            lock = OrionTermuxInstanceLock(tmp)
+            try:
+                self.assertEqual(
+                    {"state": "running", "pid": os.getpid()},
+                    status(tmp),
+                )
+            finally:
+                lock.release()
+
     def test_external_status_reports_stopped_after_lock_release(self):
         from orion_termux_control import status
         with tempfile.TemporaryDirectory() as tmp:
