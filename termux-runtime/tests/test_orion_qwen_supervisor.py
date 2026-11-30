@@ -20,6 +20,7 @@ class OrionQwenSupervisorTests(unittest.TestCase):
     def test_requires_explicit_environment_paths(self):
         old_exe = os.environ.pop("ORION_LLAMA_SERVER", None)
         old_model = os.environ.pop("ORION_GGUF_MODEL", None)
+        old_hash = os.environ.pop("ORION_GGUF_SHA256", None)
         try:
             with self.assertRaises(RuntimeError):
                 OrionQwenSupervisor.from_environment()
@@ -28,7 +29,24 @@ class OrionQwenSupervisorTests(unittest.TestCase):
                 os.environ["ORION_LLAMA_SERVER"] = old_exe
             if old_model is not None:
                 os.environ["ORION_GGUF_MODEL"] = old_model
+            if old_hash is not None:
+                os.environ["ORION_GGUF_SHA256"] = old_hash
 
+    def test_rejects_model_hash_mismatch_before_spawning(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            executable = Path(tmp) / "llama-server"
+            executable.write_text("#!/bin/sh\\nexit 0\\n")
+            executable.chmod(0o700)
+            model = Path(tmp) / "model.gguf"
+            model.write_bytes(b"x" * (1024 * 1024))
+            supervisor = OrionQwenSupervisor(str(executable), str(model), expected_model_sha256="0" * 64)
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                supervisor.start()
+            self.assertIsNone(supervisor.process)
+
+    def test_rejects_malformed_expected_hash(self):
+        with self.assertRaises(ValueError):
+            OrionQwenSupervisor("/bin/true", "/tmp/model.gguf", expected_model_sha256="not-a-hash")
     def test_rejects_missing_model_without_spawning(self):
         with tempfile.TemporaryDirectory() as tmp:
             executable = Path(tmp) / "llama-server"
