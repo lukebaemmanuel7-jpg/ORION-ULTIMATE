@@ -372,3 +372,11 @@ Cette revue a identifié puis corrigé trois défauts concrets avant toute décl
 - Le correctif des tests OCR est poussé sur la branche isolée. Les suites Python complètes, JUnit/Gradle, compilation Android/NDK et validation sur appareil restent NOT RUN / NOT TESTED.
 
 Décision inchangée : BLOCKED — ORION n'est pas encore déclaré prêt à être lancé sur Termux. La prochaine validation nécessaire est l'exécution effective de l'ensemble des tests sur un environnement Python/Termux disponible, puis l'essai contrôlé sur l'Infinix avec binaire llama-server, GGUF et empreinte SHA-256 confirmés.
+
+
+### Raccordement complémentaire de l'import documentaire Web — 30/11/2026
+- Le contrôle MIME de `/api/document/import` n'acceptait que `application/octet-stream`, `application/pdf` et `text/plain`, alors que l'interface annonce aussi Markdown, CSV, JSON, HTML, DOCX et ODT. Selon le navigateur Android, ces fichiers arrivent avec des types MIME spécifiques et étaient rejetés en HTTP 415 avant d'atteindre le processeur documentaire.
+- Correctif : ajout d'une liste blanche MIME explicite correspondant aux formats documentaires pris en charge par l'interface et le processeur (Markdown, CSV, JSON, HTML, DOCX, ODT), sans ouvrir les types exécutables ou arbitraires.
+- Tests de régression ajoutés : import des six types supplémentaires et rejet d'un type exécutable non autorisé.
+- Relecture statique du flux : le nom de fichier reste contrôlé, la taille reste plafonnée à 12 Mio, le verrou documentaire est conservé et l'enregistrement d'extraits demeure soumis à confirmation et au jeton de l'import.
+- Les tests ajoutés n'ont pas encore été exécutés dans la suite officielle; ils sont donc **ADDED / NOT RUN**.
