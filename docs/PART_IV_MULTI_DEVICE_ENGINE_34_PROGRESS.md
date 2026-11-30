@@ -156,3 +156,11 @@ Le point 34 est donc implémenté au niveau orchestration/politiques dans le COR
 - Tests ajoutés pour l'approbation, l'import et l'idempotence.
 
 **Limite :** l'application est prête à être appelée après vérification cryptographique, mais aucun serveur réseau ne remet encore les messages. Les signatures réelles et l'import Android restent à intégrer.
+
+### Point 34 — adaptateur cryptographique Ed25519 Termux (30/11/2026)
+- Ajout de `termux-runtime/orion_sync_ed25519.py` : signatures Ed25519 réelles via la dépendance `cryptography`, vérification stricte des signatures et rejet fermé des clés publiques malformées.
+- Le constructeur du signataire effectue un challenge de preuve de possession : la clé privée injectée doit correspondre exactement à la clé publique de l'identité fédérée et à son empreinte épinglée.
+- L'adaptateur est compatible avec les callbacks du protocole de synchronisation et de l'appairage; aucun changement du format wire n'est requis.
+- Sécurité/custody : aucune génération, dérivation, sauvegarde ou protection de clé privée n'est réalisée ici. Le callback doit provenir d'un fournisseur de clés réellement protégé. Une clé privée chargée en mémoire via `cryptography` reste une clé logicielle et n'est pas présentée comme équivalente à Android Keystore.
+- Tests Ed25519 réels ajoutés (signature/vérification, altération, clé privée non correspondante, entrée malformée, limites de taille) : **ADDED / NOT RUN**.
+- Aucun socket, TLS, échange de session, coffre matériel Termux, pont Android Keystore ni transfert réseau n'est encore raccordé. Validation Android/Termux/Infinix : **NOT TESTED**.
