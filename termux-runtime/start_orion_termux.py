@@ -235,16 +235,20 @@ def main() -> int:
             print("\nORION :", runtime.respond(line))
         return 0
     finally:
+        cleanup_resources(runtime, supervisor, instance_lock)
+
+
+def cleanup_resources(runtime, supervisor, instance_lock):
+    try:
+        if runtime is not None:
+            runtime.close()
+    finally:
         try:
-            if runtime is not None:
-                runtime.close()
+            if supervisor is not None:
+                supervisor.stop()
         finally:
-            try:
-                if supervisor is not None:
-                    supervisor.stop()
-            finally:
-                if instance_lock is not None:
-                    instance_lock.release()
+            if instance_lock is not None:
+                instance_lock.release()
 
 
 def json_status(status):
