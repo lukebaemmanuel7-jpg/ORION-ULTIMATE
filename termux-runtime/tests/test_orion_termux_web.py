@@ -221,6 +221,14 @@ class OrionWebConsoleTests(unittest.TestCase):
                        headers={"Content-Type": "application/json"}, method="POST")
         with urlopen(save, timeout=3) as response:
             self.assertEqual(1, json.loads(response.read())["saved"])
+    def test_document_save_rejects_expired_import_token(self):
+        request = Request(self.url + "api/document/save",
+                          data=json.dumps({"chunk_ids": ["a" * 32], "document_token": "x" * 24, "confirm": True}).encode(),
+                          headers={"Content-Type": "application/json"}, method="POST")
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=3)
+        self.assertEqual(409, caught.exception.code)
+
     def test_translation_endpoint_returns_quality_and_warnings(self):
         request = Request(self.url + "api/translate",
                           data=json.dumps({"text": "Bonjour", "source": "fr", "target": "en"}).encode(),
