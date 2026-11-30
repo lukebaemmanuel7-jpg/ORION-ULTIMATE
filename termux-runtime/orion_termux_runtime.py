@@ -16,7 +16,7 @@ from typing import Callable, Mapping
 from orion_conversation import (
     Decision, OfflineConversationOrchestrator, build_prompt,
 )
-from orion_documents import DocumentProcessor, TranslationService, detect_language, DocumentLanguage
+from orion_documents import DocumentProcessor, TranslationService, LocalModelTranslationProvider, detect_language, DocumentLanguage
 from orion_memory_service import OrionMemoryService
 from orion_skills import SkillCapability
 from orion_skills_runtime import OrionTermuxSkillsRuntime
@@ -124,7 +124,7 @@ class OrionTermuxRuntime:
             pdf_extractor=pdf_extractor if pdf_extractor is not None else document_adapters.available_pdf_extractor(),
             ocr_extractor=ocr_extractor if ocr_extractor is not None else document_adapters.available_ocr_extractor(),
         )
-        self.translation = TranslationService()
+        self.translation = TranslationService(local_provider=LocalModelTranslationProvider(self.model))
         provider = search_provider or DuckDuckGoHtmlProvider()
         self.research = WebResearchOrchestrator(
             WebResearchService(provider), memory_service=self.memory
