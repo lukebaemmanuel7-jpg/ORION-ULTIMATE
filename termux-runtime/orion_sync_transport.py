@@ -117,10 +117,33 @@ class OrionSyncHttpsServer:
             raise RuntimeError("Le serveur ORION est déjà démarré.")
         owner = self
 
+        class BoundedThreadingHTTPServer(ThreadingHTTPServer):
+            request_slots = threading.BoundedSemaphore(4)
+
+            def process_request(self, request, client_address):
+                if not self.request_slots.acquire(blocking=False):
+                    self.shutdown_request(request)
+                    return
+                try:
+                    super().process_request(request, client_address)
+                except Exception:
+                    self.request_slots.release()
+                    raise
+
+            def process_request_thread(self, request, client_address):
+                try:
+                    super().process_request_thread(request, client_address)
+                finally:
+                    self.request_slots.release()
+
         class Handler(BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"
             server_version = "ORION-Sync"
             sys_version = ""
+
+            def setup(self):
+                super().setup()
+                self.connection.settimeout(10)
 
             def log_message(self, _format, *args):
                 # Never log request bodies, query data, or peer-provided strings.
@@ -149,8 +172,12 @@ class OrionSyncHttpsServer:
                 if self.headers.get_content_type() != "application/orion-sync+json":
                     self._reply(415)
                     return
-                raw_length = self.headers.get("Content-Length")
-                if raw_length is None or not raw_length.isascii() or not raw_length.isdecimal():
+                lengths = self.headers.get_all("Content-Length", [])
+                if len(lengths) != 1:
+                    self._reply(400)
+                    return
+                raw_length = lengths[0]
+                if not raw_length.isascii() or not raw_length.isdecimal():
                     self._reply(411)
                     return
                 length = int(raw_length)
@@ -174,7 +201,7 @@ class OrionSyncHttpsServer:
                 except Exception:
                     self._reply(500)
 
-        self._httpd = ThreadingHTTPServer((self.host, self.port), Handler)
+        self._httpd = BoundedThreadingHTTPServer((self.host, self.port), Handler)
         self._httpd.daemon_threads = True
         self._httpd.socket = self._wrap_socket(self._httpd.socket, self._ssl_context)
         self._thread = threading.Thread(target=self._httpd.serve_forever,
