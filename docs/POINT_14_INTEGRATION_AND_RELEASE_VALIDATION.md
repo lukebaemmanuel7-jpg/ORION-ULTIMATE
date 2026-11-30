@@ -298,3 +298,11 @@ Les adaptateurs ne sont pas encore raccordés à un cycle de synchronisation ré
 - Tests ciblés ajoutés, y compris la composition SQLite; ils restent **NOT RUN**.
 - Ce mécanisme ne remplace pas Android Keystore/StrongBox et ne protège pas un processus Termux compromis pendant le déverrouillage. L'interface utilisateur de déverrouillage et le raccordement au runtime restent à réaliser.
 - Le transport, l'appairage et la synchronisation réelle restent **NOT IMPLEMENTED**. Aucun test Infinix ni build Android n'a été exécuté.
+
+
+### Extension — commandes de cycle de vie du journal Termux
+
+- Le runtime Termux et son entrée CLI interactive raccordent désormais le journal SQLite chiffré : initialisation/déverrouillage, rotation de clé et verrouillage explicites.
+- La phrase secrète est demandée par saisie masquée; aucune phrase n'est fournie dans les arguments shell. La fermeture du runtime verrouille le trousseau.
+- Tests runtime ajoutés pour le cycle de vie; ils sont **ADDED / NOT RUN**.
+- Le journal ne crée pas encore de lots depuis les données métier et ne communique avec aucun pair. La synchronisation reste **NOT IMPLEMENTED**.
