@@ -29,6 +29,15 @@ class OrionMemoryServiceTests(unittest.TestCase):
         self.assertTrue(service.save_conversation_turn("assistant", "La photosynthèse utilise la lumière", now_epoch_ms=11))
         self.assertEqual(2, service.count("CONVERSATION"))
 
+    def test_repeated_identical_conversation_turns_are_not_overwritten(self):
+        service = OrionMemoryService(self.root)
+        self.assertTrue(service.save_conversation_turn("user", "Bonjour ORION.", now_epoch_ms=100))
+        self.assertTrue(service.save_conversation_turn("user", "Bonjour ORION.", now_epoch_ms=101))
+        self.assertEqual(2, service.count("CONVERSATION"))
+        history = service.recent_conversations(10)
+        self.assertEqual([100, 101], [record.created_at_ms for record in history])
+        self.assertEqual({"user"}, {record.tags[-1] for record in history})
+
     def test_context_search_is_ranked_and_personal_is_excluded_by_default(self):
         service = OrionMemoryService(self.root, personal_memory_enabled=True)
         service.remember_explicit_personal("Mon sujet privé", explicitly_requested=True)
