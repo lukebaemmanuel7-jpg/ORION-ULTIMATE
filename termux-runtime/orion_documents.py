@@ -152,6 +152,7 @@ class DocumentProcessor:
             return DocumentResult(status,name,fmt,DocumentLanguage.UNKNOWN,text,(),tuple(warnings))
         if len(data)>self.max_input_bytes: return result(DocumentStatus.LIMIT_EXCEEDED)
         if not data: return result(DocumentStatus.EMPTY)
+        warnings=[]
         try:
             if fmt in {"txt","markdown","csv"}: text=data.decode("utf-8-sig","strict")
             elif fmt=="json": text=json.dumps(json.loads(data.decode("utf-8-sig","strict")),ensure_ascii=False,indent=2)
@@ -166,15 +167,22 @@ class DocumentProcessor:
                         return result(DocumentStatus.UNSUPPORTED,warnings=("Aucun extracteur PDF configuré; OCR explicite éventuellement disponible.",))
                     text=""
                 else:
-                    text=self.pdf_extractor(data,self.max_characters)
+                    pdf_output=self.pdf_extractor(data,self.max_characters)
+                    text=str(pdf_output)
+                    if getattr(pdf_output,"truncated",False):
+                        warnings.append("PDF partiellement extrait : seules les premières pages dans la limite configurée ont été traitées.")
             else: return result(DocumentStatus.UNSUPPORTED)
         except UnicodeDecodeError: return result(DocumentStatus.INVALID_ENCODING)
         except ImportError:
             return result(DocumentStatus.UNSUPPORTED, warnings=("Dépendance PDF absente; installez pypdf pour activer l'extraction.",))
         except Exception: return result(DocumentStatus.EXTRACTION_FAILED)
-        warnings=[]; text=_normalize(text)
+        text=_normalize(text)
         if not text and allow_ocr and self.ocr_extractor:
-            try: text=_normalize(self.ocr_extractor(name,mime_type,data,self.max_characters))
+            try:
+                ocr_output=self.ocr_extractor(name,mime_type,data,self.max_characters)
+                text=_normalize(str(ocr_output))
+                if getattr(ocr_output,"truncated",False):
+                    warnings.append("OCR partiel : seules les premières pages dans la limite configurée ont été traitées.")
             except Exception: warnings.append("Échec de l'extraction OCR.")
         elif not text and fmt=="pdf": warnings.append("PDF sans texte; OCR soumis à autorisation.")
         if len(text)>self.max_characters:
