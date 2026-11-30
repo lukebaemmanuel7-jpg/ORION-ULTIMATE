@@ -40,10 +40,20 @@ def apply_verified_sync_message(
         raise ValueError("Payload vérifié devenu invalide.")
     data = json.loads(payload.decode("utf-8"))
     incoming = []
+    seen_ids = set()
     for item in data["records"]:
+        if not isinstance(item, dict):
+            raise ValueError("Enregistrement de lot invalide.")
         record = decode_record(base64.b64decode(item["ormem_base64"], validate=True))
-        if record.domain not in ALLOWED_RECORD_DOMAINS:
-            raise ValueError("Domaine non importable.")
+        # Re-check the signed batch's routing metadata against the decoded
+        # portable record at the import boundary (defence in depth).
+        if (record.domain not in ALLOWED_RECORD_DOMAINS
+            or item.get("id") != record.id
+            or item.get("domain") != record.domain
+            or item.get("fingerprint") != record.fingerprint
+            or record.id in seen_ids):
+            raise ValueError("Identité ou domaine de l'enregistrement incohérent.")
+        seen_ids.add(record.id)
         incoming.append(record)
 
     new_ids, identical_ids, conflicts = [], [], []
@@ -62,10 +72,19 @@ def apply_verified_sync_message(
 
     imported, failed = [], []
     by_id = {record.id: record for record in incoming}
+    # Each record write is atomic in the portable repository. The batch is
+    # deliberately resumable rather than pretending to be a multi-file
+    # transaction: after a crash, already-written records compare as identical
+    # and only missing records are retried. The inbox stays PENDING until the
+    # caller observes APPLIED and durably marks it.
     for record_id in new_ids:
-        if memory_service.repository.upsert(by_id[record_id]):
-            imported.append(record_id)
-        else:
+        try:
+            if memory_service.repository.upsert(by_id[record_id]):
+                imported.append(record_id)
+            else:
+                failed.append(record_id)
+        except Exception:
+            # Preserve the pending batch for a safe retry; never mark APPLIED.
             failed.append(record_id)
-    status = "APPLIED" if not failed else ("PARTIAL_FAILURE" if imported else "FAILED")
+    status = "APPLIED" if not failed else ("PARTIAL_FAILURE" if imported or identical_ids else "FAILED")
     return SyncApplyResult(status, tuple(imported), tuple(identical_ids), (), tuple(failed))
