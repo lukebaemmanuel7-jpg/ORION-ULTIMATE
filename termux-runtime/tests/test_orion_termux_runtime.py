@@ -170,6 +170,22 @@ class RuntimeIntegrationTests(unittest.TestCase):
             finally:
                 runtime.close()
 
+    def test_reminder_list_skill_reports_active_reminders(self):
+        import time
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})()
+            )
+            try:
+                runtime.reminders.create("Réviser les cours", 30)
+                runtime.skills.grant_skill("reminder.list")
+                result = runtime.respond("liste mes rappels")
+                self.assertIn("Réviser les cours", result)
+                self.assertIn("Programmé", result)
+            finally:
+                runtime.close()
+
     def test_personal_memory_and_conversation_persistence_are_opt_in(self):
         with tempfile.TemporaryDirectory() as root:
             model = FakeModel()
