@@ -20,7 +20,7 @@ HOME="$TMP_HOME" bash install_orion_shortcut.sh >/dev/null || exit 33
 bash -n "$TMP_HOME/.shortcuts/ORION.sh" || exit 34
 OTHER_HOME="$(mktemp -d)" || exit 35
 mkdir -p "$OTHER_HOME/.shortcuts"
-printf "%s\\n" "NE PAS ECRASER" > "$OTHER_HOME/.shortcuts/ORION.sh"
+printf "%s\n" "NE PAS ECRASER" > "$OTHER_HOME/.shortcuts/ORION.sh"
 if HOME="$OTHER_HOME" bash install_orion_shortcut.sh >/dev/null 2>&1; then
   echo "ERREUR: un raccourci tiers a été écrasé."
   exit 36
