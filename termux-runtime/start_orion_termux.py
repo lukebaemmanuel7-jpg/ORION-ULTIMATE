@@ -45,7 +45,7 @@ def main() -> int:
         print("O.R.I.O.N. — Comprendre. Anticiper. Analyser. Agir.")
         print("Commandes : /status, /skills, /skill enable|disable|grant|revoke ID,")
         print("            /skill history, /automation run|history, /voice on|off, /listen, /speak TEXTE,")
-        print("            /search QUESTION, /document CHEMIN, /translate TEXTE, /sync init|unlock|lock|rotate, /quit")
+        print("            /search QUESTION, /document [--ocr] CHEMIN, /translate TEXTE, /sync init|unlock|lock|rotate, /quit")
         print("La voix reste désactivée tant que /voice on n'a pas été demandé.")
         if args.web:
             from orion_termux_web import OrionWebConsole
@@ -181,7 +181,13 @@ def main() -> int:
                 continue
             if line.startswith("/document "):
                 try:
-                    doc = runtime.import_document(line[10:].strip())
+                    argument = line[10:].strip()
+                    allow_ocr = argument.startswith("--ocr ")
+                    document_path = argument[6:].strip() if allow_ocr else argument
+                    if not document_path:
+                        print("Syntaxe : /document [--ocr] CHEMIN")
+                        continue
+                    doc = runtime.import_document(document_path, allow_ocr=allow_ocr)
                     print(f"Document : {doc.status.value} | {len(doc.chunks)} extraits")
                     for chunk in doc.chunks[:40]:
                         print(f"{chunk.index + 1}. {chunk.text[:220]}")
