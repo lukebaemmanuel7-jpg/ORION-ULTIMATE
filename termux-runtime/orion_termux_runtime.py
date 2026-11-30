@@ -420,6 +420,15 @@ class OrionTermuxRuntime:
             new_state=SyncState.ACKNOWLEDGED, now=now,
         )
 
+
+    def apply_verified_sync_message(self, message, *, explicitly_approved: bool):
+        if self._sync_store is None:
+            raise RuntimeError("Déverrouillez d'abord le journal de synchronisation.")
+        from orion_sync_apply import apply_verified_sync_message
+        return apply_verified_sync_message(
+            self.memory, message, explicitly_approved=explicitly_approved,
+        )
+
     def rotate_sync_key(self) -> int:
         if self._sync_keyring is None:
             raise RuntimeError("Déverrouillez d'abord le journal de synchronisation.")
