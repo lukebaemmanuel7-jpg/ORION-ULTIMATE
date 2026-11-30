@@ -18,6 +18,8 @@ def main() -> int:
     parser.add_argument("--data", default=os.environ.get("ORION_DATA_ROOT", str(Path.home() / "ORION_DATA" / "data")))
     parser.add_argument("--model-url", default="http://127.0.0.1:8080")
     parser.add_argument("--no-web", action="store_true")
+    parser.add_argument("--web", action="store_true", help="Démarrer la console JARVIS locale dans le navigateur")
+    parser.add_argument("--web-port", type=int, default=8788)
     args = parser.parse_args()
 
     from orion_termux_runtime import LocalQwenClient
@@ -31,6 +33,22 @@ def main() -> int:
     print("            /skill history, /automation run|history, /voice on|off, /listen, /speak TEXTE,")
     print("            /search QUESTION, /document CHEMIN, /translate TEXTE, /sync init|unlock|lock|rotate, /quit")
     print("La voix reste désactivée tant que /voice on n'a pas été demandé.")
+    if args.web:
+        from orion_termux_web import OrionWebConsole
+        web_console = OrionWebConsole(runtime, port=args.web_port)
+        try:
+            url = web_console.start(open_browser=True)
+            print(f"Interface JARVIS : {url}")
+            print("Gardez cette session Termux active. Ctrl+C pour arrêter ORION.")
+            import time
+            while True:
+                time.sleep(3600)
+        except KeyboardInterrupt:
+            print("\\nArrêt demandé.")
+        finally:
+            web_console.stop()
+            runtime.close()
+        return 0
     try:
         while True:
             try:
