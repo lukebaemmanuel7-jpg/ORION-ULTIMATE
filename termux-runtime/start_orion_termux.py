@@ -20,8 +20,14 @@ def main() -> int:
     parser.add_argument("--no-web", action="store_true")
     parser.add_argument("--web", action="store_true", help="Démarrer la console JARVIS locale dans le navigateur")
     parser.add_argument("--web-port", type=int, default=8788)
+    parser.add_argument("--manage-model", action="store_true", help="Démarrer et arrêter Qwen via le superviseur ORION")
     args = parser.parse_args()
 
+    supervisor = None
+    if args.manage_model:
+        from orion_qwen_supervisor import OrionQwenSupervisor
+        supervisor = OrionQwenSupervisor.from_environment()
+        supervisor.start()
     from orion_termux_runtime import LocalQwenClient
     model = LocalQwenClient(args.model_url)
     runtime = OrionTermuxRuntime(
@@ -48,6 +54,8 @@ def main() -> int:
         finally:
             web_console.stop()
             runtime.close()
+            if supervisor is not None:
+                supervisor.stop()
         return 0
     try:
         while True:
@@ -194,6 +202,8 @@ def main() -> int:
             print("\nORION :", answer)
     finally:
         runtime.close()
+        if supervisor is not None:
+            supervisor.stop()
     return 0
 
 
