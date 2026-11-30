@@ -447,18 +447,27 @@ class OrionTermuxRuntime:
         )
         # Fail closed before exposing the inbox if any pending ciphertext is bad.
         inbox.list_pending(limit=min(capacity, 256))
+        from orion_sync_replay_store import SQLiteReplayGuard
+        replay_guard = SQLiteReplayGuard(
+            self.data_root / "sync" / "orion-sync-replay.db",
+        )
         self._sync_inbox = inbox
+        self._sync_replay_guard = replay_guard
         return len(inbox.list_pending(limit=min(capacity, 256)))
 
     def receive_sync_wire_for_approval(
-        self, raw: bytes, *, expected_sender, verifier, replay_guard,
-        local_device_id: str,
+        self, raw: bytes, *, expected_sender, verifier,
+        local_device_id: str, replay_guard=None,
     ) -> str:
         """Verify and persist an incoming envelope; never imports it."""
         if getattr(self, "_sync_inbox", None) is None:
             raise RuntimeError("Déverrouillez d'abord la boîte de réception.")
         from orion_federation import JsonPeerTrustStore
         from orion_sync_inbox import OrionSyncReceiver
+        if replay_guard is None:
+            replay_guard = getattr(self, "_sync_replay_guard", None)
+        if replay_guard is None:
+            raise RuntimeError("Garde anti-rejeu persistant indisponible.")
         if self._peer_trust_store is None:
             self._peer_trust_store = JsonPeerTrustStore(self.data_root / "data")
         receiver = OrionSyncReceiver(
@@ -557,9 +566,13 @@ class OrionTermuxRuntime:
 
     def lock_sync_inbox(self) -> None:
         inbox = getattr(self, "_sync_inbox", None)
+        replay_guard = getattr(self, "_sync_replay_guard", None)
         self._sync_inbox = None
+        self._sync_replay_guard = None
         if inbox is not None:
             inbox.close()
+        if replay_guard is not None:
+            replay_guard.close()
 
     def rotate_sync_key(self) -> int:
         if self._sync_keyring is None:
