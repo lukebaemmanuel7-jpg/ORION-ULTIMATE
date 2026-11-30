@@ -288,7 +288,7 @@ class TranslationService:
         if self.local_provider is not None:
             try:
                 chunks = _translation_chunks(text, self.max_provider_chunk)
-                translated = "\n".join(
+                translated = "".join(
                     self.local_provider.translate(chunk, source_language, target_language)
                     for chunk in chunks
                 ).strip()
