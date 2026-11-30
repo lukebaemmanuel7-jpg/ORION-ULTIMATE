@@ -58,16 +58,16 @@ def main() -> int:
                 while True:
                     time.sleep(3600)
             except KeyboardInterrupt:
-                print("\\nArrêt demandé.")
+                print("\nArrêt demandé.")
             finally:
                 web_console.stop()
             return 0
 
         while True:
             try:
-                line = input("\\nVous > ").strip()
+                line = input("\nVous > ").strip()
             except (EOFError, KeyboardInterrupt):
-                print("\\nORION : session terminée.")
+                print("\nORION : session terminée.")
                 break
             if not line:
                 continue
@@ -168,7 +168,7 @@ def main() -> int:
                     execution = runtime.search_web(line[8:])
                     result = execution.response
                     for index, item in enumerate(result.results[:8], start=1):
-                        print(f"{index}. {item.title}\\n   {item.snippet}\\n   {item.canonical_url}")
+                        print(f"{index}. {item.title}\n   {item.snippet}\n   {item.canonical_url}")
                     if result.results:
                         selection = input("Numéros à enregistrer en mémoire (ex. 1,3; vide = aucun) > ").strip()
                         chosen = {int(value.strip()) for value in selection.split(",") if value.strip().isdigit()}
@@ -198,7 +198,7 @@ def main() -> int:
                 result = runtime.translate(line[11:], "auto", "fr")
                 print("ORION :", getattr(result, "text", str(result)))
                 continue
-            print("\\nORION :", runtime.respond(line))
+            print("\nORION :", runtime.respond(line))
         return 0
     finally:
         if runtime is not None:
