@@ -24,7 +24,7 @@ class TermuxPassphraseKeyring:
     FORMAT_VERSION = 1
     SALT_BYTES = 16
     KEY_BYTES = 32
-    SCRYPT_N = 1 << 15
+    SCRYPT_N = 1 << 14
     SCRYPT_R = 8
     SCRYPT_P = 1
     MAX_KEY_VERSIONS = 64
