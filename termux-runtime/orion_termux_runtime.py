@@ -39,11 +39,19 @@ class LocalQwenClient:
     def __init__(self, base_url: str = "http://127.0.0.1:8080", timeout: float = 20.0,
                  max_prompt_chars: int = 12_000, max_response_chars: int = 8_000):
         from urllib.parse import urlsplit
-        parsed = urlsplit(base_url)
-        if (parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}
-            or parsed.username or parsed.password or parsed.query or parsed.fragment):
-            raise ValueError("Le moteur local doit être hébergé sur localhost.")
-        if not 1 <= timeout <= 60 or not 1000 <= max_prompt_chars <= 24_000:
+        try:
+            parsed = urlsplit(base_url)
+            port = parsed.port
+            hostname = parsed.hostname
+        except (TypeError, ValueError):
+            raise ValueError("Adresse du moteur local invalide.") from None
+        if (parsed.scheme != "http" or hostname not in {"127.0.0.1", "localhost", "::1"}
+            or parsed.username is not None or parsed.password is not None
+            or parsed.query or parsed.fragment or parsed.path not in ("", "/")
+            or (port is not None and not 1 <= port <= 65535)):
+            raise ValueError("Le moteur local doit être hébergé sur localhost, à la racine HTTP.")
+        if (not 1 <= timeout <= 60 or not 1000 <= max_prompt_chars <= 24_000
+            or not 1 <= max_response_chars <= 24_000):
             raise ValueError("Configuration du moteur invalide.")
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
