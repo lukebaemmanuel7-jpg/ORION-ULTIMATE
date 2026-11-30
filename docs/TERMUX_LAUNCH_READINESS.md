@@ -295,3 +295,9 @@ The focused PASS harnesses listed above belong to earlier isolated revisions of 
 - HEAD courant: c9241b2ebbd20c1b2e3b282248a65caeb141931f. Aucun workflow n'est associé à ce HEAD dans la dernière lecture GitHub.
 - Sur le commit précédent contrôlé, le workflow Termux (run 46379405238) et le workflow Kotlin/JVM (run 46379404711) ont échoué avant toute étape: listes de steps vides. Le téléchargement des logs a répondu BlobNotFound.
 - Ces échecs ne constituent ni un PASS ni un échec des tests source: les commandes de compilation et de tests ne sont pas confirmées comme exécutées. Aucun résultat CI valide n'est disponible pour les derniers correctifs.
+
+
+### Dernière observation CI — HEAD 570db88b6363d60adee42d148b9e5d41664a0ad5
+- Les trois workflows ont bien été déclenchés: Termux Python run 46379727469, Kotlin/JVM run 46379727686 et Android compile/unit tests run 46379727732.
+- Les trois jobs ont conclu failure avec steps vides (aucune étape de checkout, compilation ou test publiée). Les trois archives de logs sont introuvables (BlobNotFound).
+- Il n'existe donc toujours aucune preuve d'exécution des tests sur ce HEAD. Il faut traiter ce résultat comme un blocage du runner/CI, pas comme un résultat de test source. Aucun PASS n'est attribué.
