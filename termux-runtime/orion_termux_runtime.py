@@ -177,13 +177,25 @@ class OrionTermuxRuntime:
             sync_count = self._sync_store.count() if self._sync_store is not None else 0
         except Exception:
             sync_count = None
-        runtime_state = "ready" if model_ok is True else "degraded"
+        memory_ok = True
+        try:
+            memory_records = self.memory.count()
+        except Exception:
+            memory_records = None
+            memory_ok = False
+        readiness_reasons = []
+        if model_ok is not True:
+            readiness_reasons.append("Le moteur IA local n'est pas confirmé opérationnel.")
+        if not memory_ok:
+            readiness_reasons.append("La mémoire portable est illisible ou nécessite une récupération.")
+        runtime_state = "ready" if model_ok is True and memory_ok else "degraded"
         return {
             "runtime": runtime_state,
             "model_local": model_ok,
-            "readiness_reason": None if model_ok is True else "Le moteur IA local n'est pas confirmé opérationnel.",
+            "memory_health": "ok" if memory_ok else "degraded",
+            "readiness_reason": " ".join(readiness_reasons) or None,
             "voice_microphone_enabled": self.voice.microphone_enabled,
-            "memory_records": self.memory.count(),
+            "memory_records": memory_records,
             "conversation_history_enabled": self.conversation_history_enabled,
             "data_root": str(self.data_root),
             "automation": "manual-run-due-only",
@@ -224,10 +236,15 @@ class OrionTermuxRuntime:
         request = prepared.resolved_request or text
         analysis = prepared.analysis
 
-        memories = self.memory.search_context(request, limit=4)
-        memory_text = "\n".join(
-            f"- {item.subject}: {item.content[:700]}" for item in memories
-        )[:2_500]
+        memory_warning = ""
+        try:
+            memories = self.memory.search_context(request, limit=4)
+            memory_text = "\n".join(
+                f"- {item.subject}: {item.content[:700]}" for item in memories
+            )[:2_500]
+        except Exception:
+            memory_text = ""
+            memory_warning = " La mémoire locale est momentanément illisible; aucun souvenir n'a été injecté dans cette réponse."
         prompt = build_prompt(
             "Tu es O.R.I.O.N., assistant français calme, précis et transparent. "
             "Distingue les faits des hypothèses. N'affirme jamais avoir exécuté "
@@ -254,7 +271,7 @@ class OrionTermuxRuntime:
                     local_answer = "Voici les éléments trouvés sur le Web :\n" + "\n".join(sources)
             except Exception:
                 pass
-        response = str(local_answer).strip()[:8_000] or "Je n'ai pas obtenu de réponse exploitable."
+        response = (str(local_answer).strip()[:8_000] or "Je n'ai pas obtenu de réponse exploitable.") + memory_warning
         self.dialogue.complete(response)
         self._save_turns(text, response, save_conversation)
         return response
@@ -291,6 +308,13 @@ class OrionTermuxRuntime:
                 "available": adapter_available and platform_available,
             })
         return output
+
+    def memory_integrity_report(self) -> dict:
+        return self.memory.integrity_report()
+
+    def recover_memory(self) -> dict:
+        """Quarantine damaged regular records without deleting their contents."""
+        return self.memory.recover_corrupt_records()
 
     def conversation_history(self, limit: int = 50) -> list[dict]:
         records = self.memory.recent_conversations(limit)
