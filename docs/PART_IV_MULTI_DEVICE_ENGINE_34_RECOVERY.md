@@ -27,3 +27,26 @@ Tests ajoutés mais non exécutés dans cet environnement. Les codecs de test re
 - NOT TESTED : tests unitaires et intégration non exécutés.
 - BLOCKED : test réel de coupure/redémarrage, mTLS et vérification de la reprise sur deux appareils non effectués.
 - LIMITATION À TRAITER : le récepteur déduplique actuellement les enveloppes identiques par empreinte du wire. La déduplication sémantique d'un même `batch_id` renvoyé dans une nouvelle session, notamment après perte d'ACK, doit être renforcée avant de revendiquer une livraison exactement-une-fois de bout en bout.
+
+
+## Semantic idempotency of received batches
+
+The encrypted approval inbox now stores bounded semantic routing metadata
+(`batch_id`, SHA-256 digest) alongside each encrypted wire envelope. A unique
+SQLite index scopes identity to the exact pinned sender device and signing key.
+The migration adds nullable columns, preserving existing inbox rows.
+
+After full wire signature, recipient, trust, payload-schema and replay checks,
+the receiver derives the batch identity from the verified payload. A repeated
+batch from the same exact sender/key and with the same digest returns the
+original approval ID, even when the sender uses a new transport session and
+sequence. The HTTPS handler still signs a fresh ACK bound to that new session
+and sequence. Reuse of a batch ID with a different payload digest is rejected.
+An already APPLIED or REJECTED batch is not reopened as PENDING.
+
+The full wire envelope remains encrypted with AEAD; only batch ID and digest
+are indexed as non-content routing/integrity metadata. This provides
+idempotent staging, not exactly-once transport. It does not bypass human
+approval, and it does not itself prove that the downstream memory-import path
+marks APPLIED atomically with durable import. Tests were added but have not
+been executed in this environment.
