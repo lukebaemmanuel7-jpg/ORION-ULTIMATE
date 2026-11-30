@@ -169,7 +169,7 @@ Le traducteur utilise d'abord le modèle Qwen local, sans envoyer le texte à un
 
 ### Rappels locaux
 
-Les compétences `reminder.create` et `reminder.cancel` stockent les rappels dans `data/reminders/`. Leur création et leur annulation demandent un accord de compétence et une confirmation par conversation. Si Termux:API (`termux-notification`) est disponible, ORION tente d'afficher une notification à l'échéance. **Limite importante :** cette version ne fonctionne pas comme alarme Android indépendante; la livraison automatique n'est garantie que lorsque le processus ORION est actif. Au redémarrage, ORION vérifie et signale les rappels arrivés à échéance.
+Les compétences `reminder.create`, `reminder.cancel` et `reminder.list` gèrent les rappels dans `data/reminders/`. La création et l'annulation demandent un accord de compétence et une confirmation par conversation; la consultation liste les rappels actifs. Si Termux:API (`termux-notification`) est disponible, ORION tente d'afficher une notification à l'échéance. **Limite importante :** cette version ne fonctionne pas comme alarme Android indépendante; la livraison automatique n'est garantie que lorsque le processus ORION est actif. Au redémarrage, ORION vérifie et signale les rappels arrivés à échéance.
 
 Le serveur est configuré en CPU uniquement, avec un seul slot d'inférence, un batch de 128 et un micro-batch de 64 pour limiter les pics de mémoire sur le téléphone.
 
