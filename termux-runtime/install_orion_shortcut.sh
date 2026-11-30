@@ -10,7 +10,7 @@ cat > "$SHORTCUT_DIR/ORION.sh" <<EOF
 #!/data/data/com.termux/files/usr/bin/bash
 set -euo pipefail
 cd "$SOURCE_DIR"
-exec python "$SOURCE_DIR/start_orion_termux.py" --web --data "\${ORION_DATA_ROOT:-$HOME/ORION_DATA/data}"
+if [[ -z "${ORION_LLAMA_SERVER:-}" || -z "${ORION_GGUF_MODEL:-}" ]]; then\n  echo "Configurez ORION_LLAMA_SERVER et ORION_GGUF_MODEL dans ~/.bashrc, puis relancez ORION."\n  exit 2\nfi\nexec python "$SOURCE_DIR/start_orion_termux.py" --manage-model --web --data "\${ORION_DATA_ROOT:-$HOME/ORION_DATA/data}"
 EOF
 chmod 700 "$SHORTCUT_DIR/ORION.sh"
 
