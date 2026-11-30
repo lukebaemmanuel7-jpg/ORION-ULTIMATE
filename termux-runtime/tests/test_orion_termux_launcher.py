@@ -15,6 +15,11 @@ class CleanupResourcesTests(unittest.TestCase):
         self.assertGreater(guard, text.index("def json_status("))
         self.assertGreater(guard, text.index("class OfflineProvider:"))
 
+    def test_home_shortcut_passes_supervisor_port_to_local_qwen_client(self):
+        shortcut = Path(__file__).resolve().parents[1] / "install_orion_shortcut.sh"
+        source = shortcut.read_text(encoding="utf-8")
+        self.assertIn('--model-url "http://127.0.0.1:\\${ORION_QWEN_PORT:-8080}"', source)
+        self.assertIn('--manage-model', source)
     def test_supervisor_and_lock_are_released_if_runtime_close_fails(self):
         events = []
         class Runtime:
