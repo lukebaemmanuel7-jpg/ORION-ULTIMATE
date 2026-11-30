@@ -34,8 +34,22 @@ class CleanupResourcesTests(unittest.TestCase):
         validate_model_endpoint("http://127.0.0.1:8081", 8081)
 
     def test_model_endpoint_rejects_non_loopback_host(self):
-        with self.assertRaisesRegex(ValueError, "ne correspond pas"):
+        with self.assertRaises(ValueError):
             validate_model_endpoint("http://example.com:8081", 8081)
+
+    def test_model_endpoint_rejects_https_before_supervisor_start(self):
+        with self.assertRaises(ValueError):
+            validate_model_endpoint("https://127.0.0.1:8081", 8081)
+
+    def test_model_endpoint_rejects_path_query_and_credentials(self):
+        for url in (
+            "http://127.0.0.1:8081/v1",
+            "http://127.0.0.1:8081/?redirect=1",
+            "http://user@127.0.0.1:8081",
+        ):
+            with self.subTest(url=url):
+                with self.assertRaises(ValueError):
+                    validate_model_endpoint(url, 8081)
 
     def test_supervisor_and_lock_are_released_if_runtime_close_fails(self):
         events = []
