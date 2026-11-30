@@ -301,3 +301,15 @@ The focused PASS harnesses listed above belong to earlier isolated revisions of 
 - Les trois workflows ont bien été déclenchés: Termux Python run 46379727469, Kotlin/JVM run 46379727686 et Android compile/unit tests run 46379727732.
 - Les trois jobs ont conclu failure avec steps vides (aucune étape de checkout, compilation ou test publiée). Les trois archives de logs sont introuvables (BlobNotFound).
 - Il n'existe donc toujours aucune preuve d'exécution des tests sur ce HEAD. Il faut traiter ce résultat comme un blocage du runner/CI, pas comme un résultat de test source. Aucun PASS n'est attribué.
+
+
+## Contrôle externe du cycle de vie — extension 30/11/2026
+
+Le lanceur Termux expose maintenant un contrôleur local basé sur le verrou flock privé déjà utilisé par le runtime:
+- `python start_orion_termux.py --control status --data "$ORION_DATA_ROOT"`: indique running/stopped et le PID propriétaire du verrou.
+- `python start_orion_termux.py --control stop --data "$ORION_DATA_ROOT"`: authentifie le PID par sa ligne de commande `/proc`, envoie SIGTERM uniquement au lanceur ORION vérifié, puis attend la libération du verrou (60 s max).
+- `python start_orion_termux.py --control restart --data "$ORION_DATA_ROOT"`: arrête proprement la session puis remplace le processus de contrôle par une nouvelle session ORION au premier plan, en restaurant les arguments de lancement et les variables ORION_LLAMA_SERVER, ORION_GGUF_MODEL, ORION_GGUF_SHA256, ORION_QWEN_PORT, ORION_DATA_ROOT et ORION_ENABLE_PERSONAL_MEMORY.
+- Le gestionnaire SIGTERM du lanceur déclenche la sortie contrôlée du flux CLI ou Web; le finally existant ferme la console, le runtime, le superviseur Qwen et le verrou.
+- Aucun service caché n'est installé: restart reprend au premier plan dans le terminal appelant. Les contrôles utilisent le même dossier data/ et le même verrou que la session active.
+- Tests ajoutés pour état actif/inactif, métadonnées de redémarrage et métadonnées corrompues. ADDED / NOT RUN.
+- Limite importante: l'authentification du processus s'appuie sur /proc/<pid>/cmdline; si Android/Termux ne permet pas de lire cette entrée, le contrôleur échoue fermé et refuse d'envoyer le signal.
