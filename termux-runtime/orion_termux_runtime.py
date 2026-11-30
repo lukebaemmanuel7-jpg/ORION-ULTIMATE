@@ -292,10 +292,17 @@ class OrionTermuxRuntime:
             raise ValueError("Le fichier doit être un fichier régulier explicitement sélectionné.")
         if path.stat().st_size > 12 * 1024 * 1024:
             raise ValueError("Document supérieur à 12 Mio.")
-        data = path.read_bytes()
-        if len(data) > 12 * 1024 * 1024:
-            raise ValueError("Document supérieur à 12 Mio.")
-        result = self.documents.process(path.name, data, allow_ocr=allow_ocr)
+        return self.import_document_bytes(path.name, path.read_bytes(), allow_ocr=allow_ocr)
+
+    def import_document_bytes(self, file_name: str, data: bytes, *, allow_ocr: bool = False):
+        if not isinstance(data, bytes) or not 1 <= len(data) <= 12 * 1024 * 1024:
+            raise ValueError("Document vide ou supérieur à 12 Mio.")
+        name = str(file_name).strip()
+        if not name or len(name) > 120 or any(ord(char) < 32 or ord(char) == 127 for char in name):
+            raise ValueError("Nom de document invalide.")
+        if "/" in name or "\\\\" in name:
+            raise ValueError("Un nom de fichier simple est requis, sans chemin.")
+        result = self.documents.process(name, data, allow_ocr=allow_ocr)
         self._last_document = result
         return result
 
