@@ -371,6 +371,72 @@ class PortableMemoryRepository:
                 return 0
             return sum(len(self._scan_domain(d)) for d in domains)
 
+    def inspect_integrity(self) -> dict:
+        """Validate records independently so one damaged file does not hide others."""
+        issues = []
+        valid = 0
+        with self._locked():
+            for domain in DOMAINS:
+                directory = self._directory(domain)
+                for path in directory.iterdir():
+                    if not path.name.endswith(".ormem"):
+                        continue
+                    record_id = path.name[:-6]
+                    try:
+                        if not ID_RE.fullmatch(record_id):
+                            raise ValueError("non-canonical filename")
+                        self._read(path, domain, record_id)
+                        valid += 1
+                    except (OSError, ValueError) as exc:
+                        issues.append({
+                            "domain": domain,
+                            "file": path.name[:96],
+                            "reason": type(exc).__name__,
+                            "quarantinable": path.is_file() and not path.is_symlink(),
+                        })
+        return {"valid_records": valid, "corrupt_records": len(issues), "issues": issues}
+
+    def recover_corrupt_records(self) -> dict:
+        """Move damaged regular records to private quarantine; never discard their bytes."""
+        import time
+        quarantined = []
+        skipped = []
+        with self._locked():
+            quarantine = self.staging / "quarantine"
+            self._safe_dir(quarantine)
+            for domain in DOMAINS:
+                directory = self._directory(domain)
+                for path in directory.iterdir():
+                    if not path.name.endswith(".ormem"):
+                        continue
+                    record_id = path.name[:-6]
+                    try:
+                        if not ID_RE.fullmatch(record_id):
+                            raise ValueError("non-canonical filename")
+                        self._read(path, domain, record_id)
+                        continue
+                    except (OSError, ValueError):
+                        pass
+                    if path.is_symlink() or not path.is_file():
+                        skipped.append({"domain": domain, "file": path.name[:96]})
+                        continue
+                    destination = quarantine / (
+                        f"{int(time.time() * 1000)}-{domain.lower()}-{os.urandom(6).hex()}.corrupt"
+                    )
+                    try:
+                        os.replace(path, destination)
+                        os.chmod(destination, 0o600)
+                        for directory_path in (directory, quarantine):
+                            dir_fd = os.open(directory_path, os.O_RDONLY)
+                            try:
+                                os.fsync(dir_fd)
+                            finally:
+                                os.close(dir_fd)
+                        quarantined.append({"domain": domain, "file": destination.name})
+                    except OSError:
+                        skipped.append({"domain": domain, "file": path.name[:96]})
+        return {"quarantined": quarantined, "skipped": skipped}
+
     def delete(self, record_id: str) -> bool:
         if not ID_RE.fullmatch(record_id):
             return False
