@@ -64,6 +64,57 @@ class SyncApplyTests(unittest.TestCase):
         self.assertEqual((self.record.id,), second.identical_ids)
         self.assertEqual(1, self.memory.count("KNOWLEDGE"))
 
+
+    def test_metadata_difference_is_conflict_not_silent_overwrite(self):
+        local = make_record(
+            "KNOWLEDGE", "web_research", "Imported knowledge",
+            "An explicitly approved remote fact.",
+            source="local-source", tags=("local",), importance=70,
+            now_epoch_ms=2000,
+        )
+        self.assertEqual(local.id, self.record.id)
+        self.memory.repository.upsert(local)
+
+        result = apply_verified_sync_message(
+            self.memory, self.message, explicitly_approved=True
+        )
+        self.assertEqual("CONFLICT_REVIEW_REQUIRED", result.status)
+        self.assertEqual((self.record.id,), result.conflict_ids)
+        self.assertEqual("METADATA_CONFLICT", result.conflict_details[0].kind)
+        self.assertIn("source", result.conflict_details[0].differing_metadata)
+        self.assertEqual(local, self.memory.repository.get(local.id))
+
+    def test_same_id_with_changed_content_is_conflict(self):
+        local = make_record(
+            "KNOWLEDGE", "web_research", "Imported knowledge",
+            "A locally edited fact.",
+            source="local", now_epoch_ms=2000,
+        )
+        # Same ID is forced to model a conflicting/corrupt legacy record;
+        # the importer must fail closed even if normal IDs are content-derived.
+        from dataclasses import replace
+        local = replace(local, id=self.record.id)
+        self.memory.repository.upsert(local)
+
+        result = apply_verified_sync_message(
+            self.memory, self.message, explicitly_approved=True
+        )
+        self.assertEqual("CONFLICT_REVIEW_REQUIRED", result.status)
+        self.assertEqual("CONTENT_CONFLICT", result.conflict_details[0].kind)
+        self.assertEqual(local, self.memory.repository.get(local.id))
+
+    def test_existing_same_fingerprint_under_other_id_is_conflict(self):
+        from dataclasses import replace
+        local = replace(self.record, id="f" * 32)
+        self.memory.repository.upsert(local)
+
+        result = apply_verified_sync_message(
+            self.memory, self.message, explicitly_approved=True
+        )
+        self.assertEqual("CONFLICT_REVIEW_REQUIRED", result.status)
+        self.assertEqual("FINGERPRINT_IDENTITY_CONFLICT", result.conflict_details[0].kind)
+        self.assertEqual(local, self.memory.repository.get(local.id))
+
     def test_rejects_unverified_message_type(self):
         with self.assertRaises(ValueError):
             apply_verified_sync_message(
