@@ -163,8 +163,11 @@ class OrionWebConsole:
                     query = parse_qs(urlsplit(self.path).query)
                     allow_ocr = query.get("ocr", ["0"])[0] == "1"
                     try:
+                        document_bytes = self.rfile.read(length)
+                        if len(document_bytes) != length:
+                            return self._json(400, {"error": "Document incomplet."})
                         result = owner.runtime.import_document_bytes(
-                            name, self.rfile.read(length), allow_ocr=allow_ocr
+                            name, document_bytes, allow_ocr=allow_ocr
                         )
                     except (ValueError, OSError):
                         return self._json(400, {"error": "Import de document refusé."})
