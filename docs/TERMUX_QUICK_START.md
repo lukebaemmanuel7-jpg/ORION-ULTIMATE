@@ -25,7 +25,7 @@ export ORION_QWEN_THREADS=3
 Rechargez ensuite le profil avec `source ~/.bashrc`, puis vérifiez :
 `test -x "$ORION_LLAMA_SERVER"` et `test -f "$ORION_GGUF_MODEL"`.
 
-Le serveur écoute exclusivement sur `127.0.0.1:8080`. Le contexte et le
+Le raccourci active aussi la persistance locale des conversations dans `data/` via `--save-conversations`. Le serveur écoute exclusivement sur `127.0.0.1:8080`. Le contexte et le
 nombre de threads sont bornés par le superviseur. Le démarrage attend le
 endpoint `/health`; en cas d'échec, le processus est arrêté.
 
