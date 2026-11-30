@@ -427,11 +427,15 @@ class PortableMemoryRepository:
                     )
                     try:
                         os.replace(path, destination)
-                        os.chmod(destination, 0o600)
-                        quarantined.append({"domain": domain, "file": destination.name})
                     except OSError:
                         skipped.append({"domain": domain, "file": path.name[:96]})
                         continue
+                    quarantined.append({"domain": domain, "file": destination.name})
+                    try:
+                        os.chmod(destination, 0o600)
+                    except OSError:
+                        # The quarantine directory itself remains private (0700).
+                        pass
                     # Directory fsync is best-effort on Android/filesystems that
                     # do not support it; a completed rename is still reported accurately.
                     for directory_path in (directory, quarantine):
