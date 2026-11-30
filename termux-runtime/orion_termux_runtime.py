@@ -299,12 +299,40 @@ class OrionTermuxRuntime:
         return self.memory.remember_web_research(result, explicitly_selected=True)
 
     def import_document(self, file_path: str | os.PathLike[str], *, allow_ocr: bool = False):
+        """Read only the explicitly selected regular file, without following a final symlink."""
+        import stat
+
         path = Path(file_path).expanduser()
-        if not path.is_file() or path.is_symlink():
-            raise ValueError("Le fichier doit être un fichier régulier explicitement sélectionné.")
-        if path.stat().st_size > 12 * 1024 * 1024:
-            raise ValueError("Document supérieur à 12 Mio.")
-        return self.import_document_bytes(path.name, path.read_bytes(), allow_ocr=allow_ocr)
+        flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+        try:
+            fd = os.open(path, flags)
+        except OSError as exc:
+            raise ValueError("Le fichier doit être un fichier régulier accessible sans lien symbolique final.") from exc
+        try:
+            metadata = os.fstat(fd)
+            if not stat.S_ISREG(metadata.st_mode):
+                raise ValueError("Le document sélectionné doit être un fichier régulier.")
+            maximum = 12 * 1024 * 1024
+            if metadata.st_size < 1:
+                raise ValueError("Document vide.")
+            if metadata.st_size > maximum:
+                raise ValueError("Document supérieur à 12 Mio.")
+            chunks = []
+            total = 0
+            while True:
+                block = os.read(fd, min(64 * 1024, maximum + 1 - total))
+                if not block:
+                    break
+                chunks.append(block)
+                total += len(block)
+                if total > maximum:
+                    raise ValueError("Document supérieur à 12 Mio.")
+            data = b"".join(chunks)
+            if len(data) != metadata.st_size:
+                raise ValueError("Le document a changé pendant sa lecture; import annulé.")
+        finally:
+            os.close(fd)
+        return self.import_document_bytes(path.name, data, allow_ocr=allow_ocr)
 
     def import_document_bytes(self, file_name: str, data: bytes, *, allow_ocr: bool = False):
         if not isinstance(data, bytes) or not 1 <= len(data) <= 12 * 1024 * 1024:
