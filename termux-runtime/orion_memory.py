@@ -210,6 +210,12 @@ class PortableMemoryRepository:
         self.staging = self.root / ".orion-staging"
         self._safe_dir(self.data)
         self._safe_dir(self.staging)
+        # Materialize the complete portable layout at initialization so every
+        # client sees the same stable directory contract before first use.
+        for area, subdir in DOMAINS.values():
+            area_path = self.data / area
+            self._safe_dir(area_path)
+            self._safe_dir(area_path / subdir)
         self.lock_path = self.staging / ".root.lock"
         if self.lock_path.exists() and (self.lock_path.is_symlink() or not self.lock_path.is_file()):
             raise ValueError("unsafe ORION root lock")
