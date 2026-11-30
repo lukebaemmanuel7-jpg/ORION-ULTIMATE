@@ -12,8 +12,9 @@ pas de nouveau modèle avant d'avoir vérifié l'espace libre.
 
 ## 2. Configurer les chemins
 
-Ajoutez à `~/.bashrc` les deux variables suivantes en remplaçant les exemples
-par les chemins réels de votre installation :
+Créez un fichier dédié `~/.orion-env` (plutôt que de charger tout le profil
+interactif `~/.bashrc`) avec les variables suivantes, en remplaçant les
+exemples par les chemins réels :
 
 ```sh
 export ORION_LLAMA_SERVER="$HOME/chemin/reel/llama-server"
@@ -22,12 +23,23 @@ export ORION_QWEN_CONTEXT=2048
 export ORION_QWEN_THREADS=3
 ```
 
-Rechargez ensuite le profil avec `source ~/.bashrc`, puis vérifiez :
-`test -x "$ORION_LLAMA_SERVER"` et `test -f "$ORION_GGUF_MODEL"`.
+Protégez ce fichier et chargez-le dans la session courante :
 
-Le raccourci active aussi la persistance locale des conversations dans `data/` via `--save-conversations`. Le serveur écoute exclusivement sur `127.0.0.1:8080`. Le contexte et le
-nombre de threads sont bornés par le superviseur. Le démarrage attend le
-endpoint `/health`; en cas d'échec, le processus est arrêté.
+```sh
+chmod 600 ~/.orion-env
+source ~/.orion-env
+test -x "$ORION_LLAMA_SERVER"
+test -f "$ORION_GGUF_MODEL"
+```
+
+Le raccourci ne source que ce fichier dédié. Il ne lance pas les commandes
+interactives éventuellement présentes dans `~/.bashrc`.
+
+Le raccourci active aussi la persistance locale des conversations dans `data/`
+via `--save-conversations`. Le serveur écoute exclusivement sur
+`127.0.0.1:8080`. Le contexte et le nombre de threads sont bornés par le
+superviseur. Le démarrage attend le endpoint `/health`; en cas d'échec, le
+processus géré est arrêté.
 
 ## 3. Installer le raccourci
 
