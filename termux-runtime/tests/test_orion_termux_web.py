@@ -66,6 +66,27 @@ class FakeRuntime:
     def respond(self, message):
         return "Réponse : " + message
 
+    def import_document_bytes(self, name, data, allow_ocr=False):
+        self.last_document_token = "document-token-1234567890"
+        self.saved_chunks = []
+        chunk = types.SimpleNamespace(id="a" * 32, index=0, text=data.decode("utf-8"))
+        return types.SimpleNamespace(status=types.SimpleNamespace(value="extracted"), file_name=name,
+            format="text", language=types.SimpleNamespace(value="fr"), warnings=(), chunks=[chunk])
+
+    @property
+    def last_document_token(self):
+        return getattr(self, "_last_document_token", None)
+
+    @last_document_token.setter
+    def last_document_token(self, value):
+        self._last_document_token = value
+
+    def save_document_chunks(self, ids, *, document_token=None):
+        if document_token != self.last_document_token:
+            return 0
+        self.saved_chunks.extend(ids)
+        return len(ids)
+
     def translate(self, text, source, target):
         return types.SimpleNamespace(text=f"{target}: {text}", quality=types.SimpleNamespace(value="local_model_translation"), coverage=1.0, warnings=("Vérification recommandée.",))
 
@@ -203,6 +224,18 @@ class OrionWebConsoleTests(unittest.TestCase):
             urlopen(request, timeout=3)
         self.assertEqual(415, caught.exception.code)
 
+    def test_document_import_and_explicit_save_are_bound_to_import_token(self):
+        request = Request(self.url + "api/document/import", data=b"Bonjour",
+                          headers={"Content-Type": "application/octet-stream", "X-ORION-File-Name": "test.txt"}, method="POST")
+        with urlopen(request, timeout=3) as response:
+            imported = json.loads(response.read())
+        self.assertEqual("document-token-1234567890", imported["document_token"])
+        self.assertEqual("a" * 32, imported["chunks"][0]["id"])
+        save = Request(self.url + "api/document/save",
+                       data=json.dumps({"chunk_ids": ["a" * 32], "document_token": imported["document_token"], "confirm": True}).encode(),
+                       headers={"Content-Type": "application/json"}, method="POST")
+        with urlopen(save, timeout=3) as response:
+            self.assertEqual(1, json.loads(response.read())["saved"])
     def test_translation_endpoint_returns_quality_and_warnings(self):
         request = Request(self.url + "api/translate",
                           data=json.dumps({"text": "Bonjour", "source": "fr", "target": "en"}).encode(),
