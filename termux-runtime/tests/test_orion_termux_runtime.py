@@ -478,5 +478,17 @@ class RuntimeIntegrationTests(unittest.TestCase):
             finally:
                 runtime.close()
 
+
+    def test_runtime_shutdown_cancels_pending_skills_even_if_sync_close_fails(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})())
+            cancelled = []
+            runtime.lock_sync_journal = lambda: (_ for _ in ()).throw(RuntimeError("close failed"))
+            runtime.skills.cancel = lambda: cancelled.append(True)
+            with self.assertRaisesRegex(RuntimeError, "close failed"):
+                runtime.close()
+            self.assertEqual([True], cancelled)
+
 if __name__ == "__main__":
     unittest.main()
