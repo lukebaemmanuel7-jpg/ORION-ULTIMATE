@@ -85,3 +85,45 @@ def open_encrypted_sync_journal(
         decrypt=cipher.decrypt,
         capacity=capacity,
     )
+
+
+
+def open_passphrase_protected_sync_journal(
+    database_path,
+    keyring_path,
+    passphrase,
+    *,
+    initialize_if_missing: bool = False,
+    capacity: int = 2048,
+):
+    """Open the Termux outbox using a user-unlocked, versioned scrypt keyring.
+
+    This is software KDF protection, not hardware-backed Android Keystore.
+    The caller must collect the passphrase through an appropriate interactive
+    UI, keep the keyring unlocked only while needed, and call keyring.lock()
+    when the session ends. The passphrase and derived keys are never persisted.
+    Returns (store, keyring) so lifecycle ownership remains explicit.
+    """
+    from pathlib import Path
+    from orion_termux_keyring import TermuxPassphraseKeyring
+
+    keyring_file = Path(keyring_path).expanduser()
+    keyring = TermuxPassphraseKeyring(keyring_file)
+    if keyring_file.exists():
+        keyring.unlock(passphrase)
+    elif initialize_if_missing:
+        keyring.initialize(passphrase)
+    else:
+        raise FileNotFoundError("Trousseau Termux absent; initialisation explicite requise.")
+
+    try:
+        store = open_encrypted_sync_journal(
+            database_path,
+            active_key_version=lambda: keyring.active_key_version,
+            key_resolver=keyring.resolve_key,
+            capacity=capacity,
+        )
+        return store, keyring
+    except Exception:
+        keyring.lock()
+        raise
