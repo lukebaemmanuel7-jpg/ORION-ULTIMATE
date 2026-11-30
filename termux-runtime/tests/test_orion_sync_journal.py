@@ -60,6 +60,49 @@ class SQLiteSyncJournalStoreTests(unittest.TestCase):
             finally:
                 second.close()
 
+
+    def test_outbox_state_machine_and_bounded_retry_backoff(self):
+        with tempfile.TemporaryDirectory() as root:
+            store = SQLiteSyncJournalStore(
+                Path(root) / "journal.db", encrypt=test_encrypt, decrypt=test_decrypt
+            )
+            try:
+                self.assertTrue(store.put(sample()))
+                self.assertTrue(store.transition(
+                    "batch-00000001", expected_states=(SyncState.PENDING,),
+                    new_state=SyncState.IN_FLIGHT, now=100,
+                ))
+                entry = store.load_all()[0]
+                self.assertEqual(SyncState.IN_FLIGHT, entry.state)
+                self.assertEqual(1, entry.attempts)
+                self.assertTrue(store.transition(
+                    "batch-00000001", expected_states=(SyncState.IN_FLIGHT,),
+                    new_state=SyncState.FAILED, now=101, error_code="NET_TIMEOUT",
+                ))
+                failed = store.load_all()[0]
+                self.assertEqual(SyncState.FAILED, failed.state)
+                self.assertEqual(161, failed.next_attempt_at)
+                self.assertFalse(store.transition(
+                    "batch-00000001", expected_states=(SyncState.FAILED,),
+                    new_state=SyncState.IN_FLIGHT, now=160,
+                ))
+                self.assertTrue(store.transition(
+                    "batch-00000001", expected_states=(SyncState.FAILED,),
+                    new_state=SyncState.IN_FLIGHT, now=161,
+                ))
+                self.assertTrue(store.transition(
+                    "batch-00000001", expected_states=(SyncState.IN_FLIGHT,),
+                    new_state=SyncState.ACKNOWLEDGED, now=162,
+                ))
+                acknowledged = store.load_all()[0]
+                self.assertEqual(SyncState.ACKNOWLEDGED, acknowledged.state)
+                self.assertFalse(store.transition(
+                    "batch-00000001", expected_states=(SyncState.ACKNOWLEDGED,),
+                    new_state=SyncState.IN_FLIGHT, now=163,
+                ))
+            finally:
+                store.close()
+
     def test_corrupt_ciphertext_fails_closed(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / "journal.db"
