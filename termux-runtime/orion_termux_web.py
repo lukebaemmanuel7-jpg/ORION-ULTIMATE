@@ -64,7 +64,7 @@ loadSkills();status();history();setInterval(status,15000);
 
 
 class OrionWebConsole:
-    def __init__(self, runtime, host: str = "127.0.0.1", port: int = 8788):
+    def __init__(self, runtime, host: str = "127.0.0.1", port: int = 8002):
         if host not in ("127.0.0.1", "localhost", "::1"):
             raise ValueError("La console ORION doit rester liée à localhost.")
         if not 0 <= int(port) <= 65535:
