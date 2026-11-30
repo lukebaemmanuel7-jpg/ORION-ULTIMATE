@@ -84,7 +84,7 @@ ORION. Le script démarre Qwen, puis l'interface JARVIS locale.
   du navigateur, les chemins, la mémoire disponible et la température.
 
 
-## 4. Extraction PDF et OCR facultatif
+## 5. Extraction PDF et OCR facultatif
 
 L'extraction PDF textuelle utilise `pypdf` lorsqu'il est installé. Dans Termux,
 installez-le dans l'environnement Python utilisé par ORION :
