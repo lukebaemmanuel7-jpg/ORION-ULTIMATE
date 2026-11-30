@@ -58,6 +58,7 @@ class OrionWebConsole:
         self.port = int(port)
         self._server = None
         self._thread = None
+        self._chat_lock = threading.Lock()
 
     def start(self, *, open_browser: bool = True) -> str:
         if self._server is not None:
@@ -146,7 +147,8 @@ class OrionWebConsole:
                 except (UnicodeDecodeError, json.JSONDecodeError, ValueError, AttributeError):
                     return self._json(400, {"error": "Message invalide."})
                 try:
-                    reply = owner.runtime.respond(message.strip())
+                    with owner._chat_lock:
+                        reply = owner.runtime.respond(message.strip())
                 except Exception:
                     return self._json(503, {"error": "Traitement ORION indisponible."})
                 return self._json(200, {"reply": str(reply)[:12_000]})
