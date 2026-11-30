@@ -184,6 +184,7 @@ class OrionWebConsole:
                     } for item in result.chunks[:40]]
                     return self._json(200, {
                         "status": result.status.value, "file_name": result.file_name,
+                        "document_token": document_token,
                         "format": result.format, "language": result.language.value,
                         "warnings": list(result.warnings)[:8], "chunks": chunks,
                     })
