@@ -150,6 +150,7 @@ class OrionTermuxRuntime:
             "model_local": model_ok,
             "voice_microphone_enabled": self.voice.microphone_enabled,
             "memory_records": self.memory.count(),
+            "conversation_history_enabled": self.conversation_history_enabled,
             "data_root": str(self.data_root),
             "automation": "manual-run-due-only",
             "background_daemon": False,
