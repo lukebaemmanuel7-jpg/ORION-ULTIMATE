@@ -58,7 +58,9 @@ its behaviour is checked on the target Infinix X6725.
 - [ ] Run real Web provider tests and verify explicit selection before memory save.
 - [x] Add concrete grant-gated handlers for memory search, Web search, selected-document reading, model/device status, TTS and Android app launch; local-change skills still require explicit confirmation.
 - [x] Add explicit personal-memory opt-in; default remains disabled.
-- [ ] Implement reminder create/cancel handlers and test Android notification delivery.
+- [x] Implement persistent reminder create/cancel handlers with explicit skill grant and per-reminder confirmation.
+- [x] Attempt Termux:API notifications while ORION is running; due reminders remain visible when the API is unavailable.
+- [ ] Validate real Android notification permission and delivery on the Infinix; reminders are not independent Android alarms.
 - [ ] Verify document import, permissions, corruption handling and quotas on-device.
 
 ## P7 — Voice
@@ -93,6 +95,7 @@ its behaviour is checked on the target Infinix X6725.
 - Five isolated legacy-layout migration checks: PASS in the development container.
 - Three isolated single-instance lock checks: PASS in the development container.
 - Six isolated Qwen supervisor checks: PASS in the development container.
+- Six isolated reminder-store checks: PASS in the development container.
 - Real pypdf extraction smoke test: PASS.
 - Real Poppler rendering + Tesseract OCR smoke test: PASS.
 - Widget installer and generated shortcut Bash syntax: PASS in temporary HOME.
@@ -169,3 +172,10 @@ The repository source is progressing, but the Termux runtime has not yet passed 
 - Added a French ↔ English translation panel to the JARVIS web interface and a bounded `/api/translate` route. The response exposes quality, coverage and warnings; chat and translation share a model lock to prevent concurrent inference. API tests added; NOT RUN.
 
 - Added a mocked Qwen launch test proving CPU-only startup uses one inference slot and bounded batch sizes. NOT RUN.
+
+
+## Latest reminder integration iteration
+- Added a private SQLite reminder store under `data/reminders/`, with bounded titles/delays, a 500-active-reminder quota, cancellation, due queries and idempotent notification marking.
+- Added `reminder.create` and `reminder.cancel` concrete handlers. Both require per-skill permission; local changes also pass through the explicit confirmation gate.
+- The runtime checks due reminders during status refresh and attempts `termux-notification` only when available. If Termux:API is absent or notification delivery fails, the reminder remains due and visible in the dashboard.
+- Added 6 reminder tests and ran an isolated local harness: all 6 PASS. Real Android notification delivery remains NOT TESTED.
