@@ -29,10 +29,6 @@ class FakeRuntime:
     def speak(self, text):
         return bool(text.strip())
 
-    def conversation_history(self, limit=50):
-        return [{"role": "user", "text": "Bonjour", "created_at_ms": 10},
-                {"role": "assistant", "text": "Bonjour, prêt.", "created_at_ms": 11}][:limit]
-
     def respond(self, message):
         return "Réponse : " + message
 
@@ -57,17 +53,6 @@ class OrionWebConsoleTests(unittest.TestCase):
             data = json.loads(response.read())
         self.assertTrue(data["model_local"])
         self.assertEqual(3, data["memory_records"])
-
-    def test_conversation_history_endpoint(self):
-        with urlopen(self.url + "api/history?limit=2", timeout=3) as response:
-            data = json.loads(response.read())
-        self.assertEqual(2, len(data["messages"]))
-        self.assertEqual("assistant", data["messages"][1]["role"])
-
-    def test_conversation_history_limit_is_bounded(self):
-        with self.assertRaises(HTTPError) as caught:
-            urlopen(self.url + "api/history?limit=101", timeout=3)
-        self.assertEqual(400, caught.exception.code)
 
     def test_history_endpoint_returns_bounded_messages(self):
         with urlopen(self.url + "api/history?limit=2", timeout=3) as response:
