@@ -43,6 +43,9 @@ interactives éventuellement présentes dans `~/.bashrc`.
 
 `ORION_DATA_ROOT` désigne le répertoire conteneur (par défaut `$HOME/ORION_DATA`), pas le sous-dossier `data/`. ORION range les données persistantes sous `$HOME/ORION_DATA/data/` : memory/, knowledge/, conversations/, documents/, tasks/, skills/, automation/, sync/ et security/. Cette convention évite un `data/data/` accidentel et correspond au chemin portable Kotlin `<root>/data/`.
 
+
+Le superviseur refuse également de réutiliser un service inconnu qui répondrait déjà sur le port 8080 : arrêtez tout serveur llama.cpp/Qwen lancé séparément avant de démarrer le raccourci ORION. Cela évite d'envoyer les conversations à un service local non vérifié.
+
 Avant tout chargement, le superviseur recalcule le SHA-256 du GGUF par blocs de 1 Mio et refuse le démarrage si l'empreinte ne correspond pas. Une empreinte manquante ou mal formée bloque également le lancement.
 
 Le raccourci active aussi la persistance locale des conversations dans `data/`
