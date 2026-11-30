@@ -3,6 +3,7 @@ import tempfile
 import types
 import unittest
 import threading
+import socket
 import time
 from concurrent.futures import ThreadPoolExecutor
 from urllib.error import HTTPError
@@ -80,6 +81,22 @@ class OrionWebConsoleTests(unittest.TestCase):
 
     def tearDown(self):
         self.console.stop()
+
+    def test_health_endpoint_is_available_on_unified_api(self):
+        with urlopen(self.url + "health", timeout=3) as response:
+            payload = json.loads(response.read())
+        self.assertEqual("ok", payload["status"])
+        self.assertEqual("orion-termux-runtime", payload["service"])
+
+    def test_port_conflict_fails_closed_without_fallback(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as occupied:
+            occupied.bind(("127.0.0.1", 0))
+            occupied.listen(1)
+            port = occupied.getsockname()[1]
+            console = OrionWebConsole(FakeRuntime(), host="127.0.0.1", port=port)
+            with self.assertRaises(OSError):
+                console.start(open_browser=False)
+            console.stop()
 
     def test_dashboard_and_status(self):
         with urlopen(self.url, timeout=3) as response:
