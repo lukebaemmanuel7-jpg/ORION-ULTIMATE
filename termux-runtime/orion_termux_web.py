@@ -214,6 +214,8 @@ class OrionWebConsole:
                             return self._json(400, {"error": "Jeton de document invalide."})
                         with owner._document_lock:
                             saved = owner.runtime.save_document_chunks(selected, document_token=document_token)
+                        if saved < 1:
+                            return self._json(409, {"error": "Jeton expiré ou aucun extrait valide sélectionné."})
                         return self._json(200, {"saved": saved})
                     if self.path.startswith("/api/skills/"):
                         action = self.path.rsplit("/", 1)[-1]
