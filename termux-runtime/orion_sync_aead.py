@@ -59,3 +59,29 @@ class AesGcmSyncCipher:
             return AESGCM(key).decrypt(nonce, ciphertext, associated_data)
         except InvalidTag as exc:
             raise ValueError("Authentification AES-GCM échouée.") from exc
+
+
+def open_encrypted_sync_journal(
+    database_path,
+    *,
+    active_key_version: Callable[[], int],
+    key_resolver: Callable[[int], bytes],
+    capacity: int = 2048,
+):
+    """Build the production-shaped SQLite store with the AES-GCM adapter.
+
+    The caller remains responsible for injecting a protected key resolver.
+    This helper never supplies a default key source or plaintext fallback.
+    """
+    from orion_sync_journal import SQLiteSyncJournalStore
+
+    cipher = AesGcmSyncCipher(
+        active_key_version=active_key_version,
+        key_resolver=key_resolver,
+    )
+    return SQLiteSyncJournalStore(
+        database_path,
+        encrypt=cipher.encrypt,
+        decrypt=cipher.decrypt,
+        capacity=capacity,
+    )
