@@ -435,5 +435,24 @@ class RuntimeIntegrationTests(unittest.TestCase):
                 runtime.close()
 
 
+
+    def test_skill_catalog_keeps_disabled_skills_visible_for_reenable(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})())
+            try:
+                runtime.skills.set_skill_enabled("memory.search", False)
+                catalog = {item["id"]: item for item in runtime.skill_catalog()}
+                self.assertIn("memory.search", catalog)
+                self.assertFalse(catalog["memory.search"]["enabled"])
+                self.assertFalse(catalog["memory.search"]["registered"])
+                self.assertIn("adapter_available", catalog["memory.search"])
+                runtime.skills.set_skill_enabled("memory.search", True)
+                catalog = {item["id"]: item for item in runtime.skill_catalog()}
+                self.assertTrue(catalog["memory.search"]["enabled"])
+                self.assertTrue(catalog["memory.search"]["registered"])
+            finally:
+                runtime.close()
+
 if __name__ == "__main__":
     unittest.main()
