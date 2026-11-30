@@ -6,13 +6,15 @@ cd "$ROOT"
 
 echo "== ORION Termux validation =="
 python --version || exit 10
-bash --version | head -n 1 || exit 11
+bash --version | sed -n "1p" || exit 11
 
 echo "[1/4] Vérification syntaxique Python"
 python -m compileall -q . || exit 20
 
 echo "[2/4] Vérification syntaxique et génération du raccourci"
-bash -n install_orion_shortcut.sh || exit 30
+for script in install_orion_shortcut.sh install_orion_termux.sh run_termux_checks.sh; do
+  bash -n "$script" || exit 30
+done
 TMP_HOME="$(mktemp -d)" || exit 31
 OTHER_HOME=""
 LINK_HOME=""
