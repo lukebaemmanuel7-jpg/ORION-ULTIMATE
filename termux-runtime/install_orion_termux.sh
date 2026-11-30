@@ -72,11 +72,31 @@ if [[ "$ENABLE_PDF" -eq 1 ]]; then
 fi
 if [[ "$ENABLE_OCR" -eq 1 ]]; then
   command -v pdftoppm >/dev/null && command -v tesseract >/dev/null
-  tesseract --list-langs 2>/dev/null | grep -qx "eng" || { echo "Données Tesseract eng manquantes." >&2; exit 16; }
-  if tesseract --list-langs 2>/dev/null | grep -qx "fra"; then
+  OCR_LANGUAGES="$(tesseract --list-langs 2>/dev/null)"
+  if ! grep -Eq '^(eng|fra)fi
+if [[ "$ENABLE_VOICE" -eq 1 ]]; then
+  for command_name in termux-speech-to-text termux-tts-speak termux-notification; do
+    command -v "$command_name" >/dev/null 2>&1 || {
+      echo "Commande Termux:API indisponible après vérification : $command_name" >&2
+      exit 17
+    }
+  done
+  echo "Commandes Termux:API : OK"
+fi
+
+echo "Termux ORION : dépendances vérifiées."
+echo "Le GGUF et llama-server ne sont ni téléchargés ni remplacés par ce script."
+if [[ "$ENABLE_VOICE" -eq 1 ]]; then echo "Installez séparément l’application Android Termux:API et accordez l’accès micro si vous utilisez la voix."; fi
+ <<< "$OCR_LANGUAGES"; then
+    echo "Données Tesseract fra ou eng manquantes." >&2
+    exit 16
+  fi
+  if grep -qx "fra" <<< "$OCR_LANGUAGES" && grep -qx "eng" <<< "$OCR_LANGUAGES"; then
     echo "OCR Poppler/Tesseract fra+eng : OK"
+  elif grep -qx "fra" <<< "$OCR_LANGUAGES"; then
+    echo "AVERTISSEMENT : OCR disponible en français (fra) seulement."
   else
-    echo "AVERTISSEMENT : données Tesseract fra absentes; OCR disponible en anglais (eng) seulement."
+    echo "AVERTISSEMENT : OCR disponible en anglais (eng) seulement."
   fi
 fi
 if [[ "$ENABLE_VOICE" -eq 1 ]]; then
