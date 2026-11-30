@@ -368,11 +368,11 @@ class _DuckDuckGoResultParser(HTMLParser):
     def handle_endtag(self, tag: str):
         if self._capture == "title" and tag == "a":
             if self._target_index is not None:
-                self.results[self._target_index]["title"] = html.unescape(" ".join(self._buffer))
+                self.results[self._target_index]["title"] = re.sub(r"\\s+", " ", html.unescape("".join(self._buffer))).strip()
             self._capture, self._buffer = None, []
         elif self._capture == "snippet" and tag in {"div", "a"}:
             if self._target_index is not None:
-                self.results[self._target_index]["snippet"] = html.unescape(" ".join(self._buffer))
+                self.results[self._target_index]["snippet"] = re.sub(r"\\s+", " ", html.unescape("".join(self._buffer))).strip()
             self._capture, self._buffer = None, []
 
 
