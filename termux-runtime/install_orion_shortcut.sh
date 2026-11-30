@@ -5,9 +5,21 @@ umask 077
 SOURCE_DIR="$(cd "$(dirname "$0")" && pwd)"
 SHORTCUT_DIR="$HOME/.shortcuts"
 TARGET="$SHORTCUT_DIR/ORION.sh"
+if [[ -L "$SHORTCUT_DIR" ]]; then
+  echo "Refus : .shortcuts ne peut pas être un lien symbolique." >&2
+  exit 2
+fi
 mkdir -p "$SHORTCUT_DIR"
+if [[ -L "$SHORTCUT_DIR" || ! -d "$SHORTCUT_DIR" ]]; then
+  echo "Refus : répertoire .shortcuts non sûr." >&2
+  exit 2
+fi
 chmod 700 "$SHORTCUT_DIR"
 
+if [[ -L "$TARGET" ]]; then
+  echo "Refus : ORION.sh existe comme lien symbolique." >&2
+  exit 3
+fi
 if [[ -e "$TARGET" && ! -f "$TARGET" ]]; then
   echo "Refus : la cible existe et ne constitue pas un fichier régulier." >&2
   exit 3
