@@ -93,12 +93,17 @@ class OrionWebConsole:
         owner = self
 
         class Server(ThreadingHTTPServer):
-            daemon_threads = True
+            daemon_threads = False
+            block_on_close = True
             allow_reuse_address = True
 
         class Handler(BaseHTTPRequestHandler):
             server_version = "ORION"
             sys_version = ""
+
+            def setup(self):
+                super().setup()
+                self.request.settimeout(30)
 
             def log_message(self, _fmt, *args):
                 return
