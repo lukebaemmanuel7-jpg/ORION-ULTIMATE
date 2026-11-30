@@ -117,8 +117,8 @@ class SQLiteSyncJournalStore:
             and type(e.batch_index) is int and 0 <= e.batch_index <= 1_000_000
             and isinstance(e.batch_digest, str) and cls._HASH.fullmatch(e.batch_digest)
             and isinstance(e.item_ids, tuple) and 1 <= len(e.item_ids) <= cls.MAX_ITEMS
-            and len(set(e.item_ids)) == len(e.item_ids)
             and all(isinstance(x, str) and cls._ITEM.fullmatch(x) for x in e.item_ids)
+            and len(set(e.item_ids)) == len(e.item_ids)
             and isinstance(e.state, SyncState)
             and type(e.attempts) is int and 0 <= e.attempts <= 32
             and type(e.created_at) is int and e.created_at > 0
