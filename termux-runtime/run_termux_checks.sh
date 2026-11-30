@@ -6,7 +6,7 @@ cd "$ROOT"
 
 echo "== ORION Termux validation =="
 python --version || exit 10
-bash --version | sed -n "1p" || exit 11
+bash --version | head -n 1 || exit 11
 
 echo "[1/4] Vérification syntaxique Python"
 python -m compileall -q . || exit 20
@@ -14,10 +14,18 @@ python -m compileall -q . || exit 20
 echo "[2/4] Vérification syntaxique et génération du raccourci"
 bash -n install_orion_shortcut.sh || exit 30
 TMP_HOME="$(mktemp -d)" || exit 31
-trap 'rm -rf "$TMP_HOME"' EXIT
+OTHER_HOME=""
+LINK_HOME=""
+cleanup() {
+  rm -rf "$TMP_HOME"
+  [[ -z "$OTHER_HOME" ]] || rm -rf "$OTHER_HOME"
+  [[ -z "$LINK_HOME" ]] || rm -rf "$LINK_HOME"
+}
+trap cleanup EXIT
 HOME="$TMP_HOME" bash install_orion_shortcut.sh >/dev/null || exit 32
 HOME="$TMP_HOME" bash install_orion_shortcut.sh >/dev/null || exit 33
 bash -n "$TMP_HOME/.shortcuts/ORION.sh" || exit 34
+
 OTHER_HOME="$(mktemp -d)" || exit 35
 mkdir -p "$OTHER_HOME/.shortcuts"
 printf "%s\n" "NE PAS ECRASER" > "$OTHER_HOME/.shortcuts/ORION.sh"
@@ -26,7 +34,15 @@ if HOME="$OTHER_HOME" bash install_orion_shortcut.sh >/dev/null 2>&1; then
   exit 36
 fi
 grep -Fq "NE PAS ECRASER" "$OTHER_HOME/.shortcuts/ORION.sh" || exit 37
-rm -rf "$OTHER_HOME"
+
+LINK_HOME="$(mktemp -d)" || exit 38
+mkdir -p "$LINK_HOME/.shortcuts"
+ln -s "$LINK_HOME/cible-absente" "$LINK_HOME/.shortcuts/ORION.sh" || exit 39
+if HOME="$LINK_HOME" bash install_orion_shortcut.sh >/dev/null 2>&1; then
+  echo "ERREUR: un lien symbolique a été remplacé."
+  exit 40
+fi
+[[ -L "$LINK_HOME/.shortcuts/ORION.sh" ]] || exit 41
 
 echo "[3/4] Tests unitaires"
 python -m unittest discover -s tests -p 'test_*.py' -v
@@ -37,4 +53,4 @@ if [ "$TEST_STATUS" -ne 0 ]; then
 fi
 
 echo "[4/4] Validation du résultat"
-echo "RESULTAT: PASS — syntaxe Python, installateur et raccourci généré, tests unitaires."
+echo "RESULTAT: PASS — syntaxe Python, installateur idempotent, protection des raccourcis, tests unitaires."
