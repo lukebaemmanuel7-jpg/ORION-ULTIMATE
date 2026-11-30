@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from orion_sync_aead import AesGcmSyncCipher, open_encrypted_sync_journal
+from orion_sync_aead import (AesGcmSyncCipher, open_encrypted_sync_journal, open_passphrase_protected_sync_journal)
 from orion_sync_journal import SQLiteSyncJournalStore, SyncJournalEntry, SyncState
 
 
@@ -102,6 +102,35 @@ class AesGcmSyncCipherTests(unittest.TestCase):
                 self.assertEqual(entry, store.load_all()[0])
             finally:
                 store.close()
+
+
+    def test_passphrase_keyring_composes_with_encrypted_sqlite_journal(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            store, keyring = open_passphrase_protected_sync_journal(
+                root / "journal.db", root / "keyring.json",
+                "correct-horse-battery-staple", initialize_if_missing=True,
+            )
+            entry = SyncJournalEntry(
+                entry_id="batch-passphrase-0001",
+                peer_device_id="device-peer-001",
+                batch_index=0,
+                batch_digest="d" * 64,
+                item_ids=("memory-002",),
+                state=SyncState.PENDING,
+                attempts=0,
+                created_at=100,
+                updated_at=100,
+                next_attempt_at=100,
+            )
+            try:
+                self.assertTrue(store.put(entry))
+                self.assertEqual([entry], store.load_all())
+                self.assertEqual(2, keyring.rotate())
+                self.assertEqual([entry], store.load_all())
+            finally:
+                store.close()
+                keyring.lock()
 
     def test_invalid_tag_or_short_envelope_fails_closed(self):
         with self.assertRaises(ValueError):
