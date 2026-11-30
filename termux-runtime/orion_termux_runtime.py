@@ -118,6 +118,8 @@ class OrionTermuxRuntime:
             knowledge_auto_save_enabled=knowledge_auto_save_enabled,
         )
         self.dialogue = OfflineConversationOrchestrator()
+        from orion_termux_reminders import TermuxReminderStore
+        self.reminders = TermuxReminderStore(self.data_root / "data")
         from orion_termux_document_adapters import TermuxDocumentAdapters
         document_adapters = TermuxDocumentAdapters()
         self.documents = DocumentProcessor(
@@ -145,6 +147,15 @@ class OrionTermuxRuntime:
         self._peer_trust_store = None
 
     def status(self) -> dict:
+        try:
+            self.reminders.deliver_due()
+        except Exception:
+            pass
+        try:
+            active_reminders = len(self.reminders.list_active())
+            due_reminders = len(self.reminders.due())
+        except Exception:
+            active_reminders = due_reminders = None
         model_ok = False
         try:
             model_ok = bool(self.model.health()) if callable(getattr(self.model, "health", None)) else None
@@ -165,6 +176,8 @@ class OrionTermuxRuntime:
             "background_daemon": False,
             "sync_journal": "unlocked" if self._sync_store is not None else "locked",
             "sync_entries": sync_count,
+            "reminders_active": active_reminders,
+            "reminders_due": due_reminders,
         }
 
     def respond(self, text: str, *, save_conversation: bool | None = None) -> str:
