@@ -153,6 +153,61 @@ class SQLiteSyncJournalStoreTests(unittest.TestCase):
             finally:
                 store.close()
 
+
+    def test_recovery_moves_only_stale_in_flight_rows_to_failed(self):
+        with tempfile.TemporaryDirectory() as root:
+            store = SQLiteSyncJournalStore(
+                Path(root) / "journal.db", encrypt=test_encrypt, decrypt=test_decrypt
+            )
+            try:
+                self.assertTrue(store.put(sample()))
+                self.assertTrue(store.transition(
+                    "batch-00000001", expected_states=(SyncState.PENDING,),
+                    new_state=SyncState.IN_FLIGHT, now=100,
+                ))
+                self.assertEqual((), store.recover_interrupted(
+                    now=200, stale_after_seconds=120,
+                ))
+                recovered = store.recover_interrupted(
+                    now=300, stale_after_seconds=120,
+                )
+                self.assertEqual(("batch-00000001",), recovered)
+                row = store.load_all()[0]
+                self.assertEqual(SyncState.FAILED, row.state)
+                self.assertEqual("INTERRUPTED_RECOVERED", row.last_error_code)
+                self.assertEqual(1, row.attempts)
+                self.assertEqual(360, row.next_attempt_at)
+                self.assertEqual((), store.recover_interrupted(
+                    now=400, stale_after_seconds=120,
+                ))
+            finally:
+                store.close()
+
+    def test_retry_queue_respects_backoff_and_acknowledged_state(self):
+        with tempfile.TemporaryDirectory() as root:
+            store = SQLiteSyncJournalStore(
+                Path(root) / "journal.db", encrypt=test_encrypt, decrypt=test_decrypt
+            )
+            try:
+                self.assertTrue(store.put(sample()))
+                self.assertEqual(("batch-00000001",), tuple(
+                    e.entry_id for e in store.list_retryable(now=100)
+                ))
+                self.assertTrue(store.transition(
+                    "batch-00000001", expected_states=(SyncState.PENDING,),
+                    new_state=SyncState.IN_FLIGHT, now=100,
+                ))
+                self.assertTrue(store.transition(
+                    "batch-00000001", expected_states=(SyncState.IN_FLIGHT,),
+                    new_state=SyncState.FAILED, now=101, error_code="NET_TIMEOUT",
+                ))
+                self.assertEqual((), store.list_retryable(now=160))
+                self.assertEqual(("batch-00000001",), tuple(
+                    e.entry_id for e in store.list_retryable(now=161)
+                ))
+            finally:
+                store.close()
+
     def test_requires_explicit_encryption_provider(self):
         with tempfile.TemporaryDirectory() as root:
             with self.assertRaises(ValueError):
