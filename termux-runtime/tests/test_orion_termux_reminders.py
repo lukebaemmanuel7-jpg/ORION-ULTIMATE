@@ -1,4 +1,7 @@
 import tempfile
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 import unittest
 from pathlib import Path
 
@@ -40,6 +43,25 @@ class TermuxReminderTests(unittest.TestCase):
             self.assertEqual(1, len(calls))
             self.assertEqual((), store.deliver_due(1_100_000, executable_finder=lambda _: "/fake/termux-notification",
                                                    command_runner=runner))
+
+    def test_concurrent_status_polls_do_not_duplicate_notifications(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = TermuxReminderStore(tmp)
+            store.create("Rappel unique", 1, now_ms=1_000_000)
+            calls = []
+            guard = threading.Lock()
+            def runner(command, **kwargs):
+                time.sleep(0.05)
+                with guard:
+                    calls.append(command)
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results = list(pool.map(
+                    lambda _: store.deliver_due(1_100_000,
+                        executable_finder=lambda __: "/fake/termux-notification",
+                        command_runner=runner), range(2)
+                ))
+            self.assertEqual(1, len(calls))
+            self.assertEqual(1, sum(len(result) for result in results))
 
     def test_missing_notification_api_keeps_due_reminder_visible(self):
         with tempfile.TemporaryDirectory() as tmp:
