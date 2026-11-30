@@ -773,16 +773,28 @@ class OrionTermuxRuntime:
         return self._sync_keyring.rotate()
 
     def lock_sync_journal(self) -> None:
-        self.lock_sync_inbox()
+        failure = None
+        try:
+            self.lock_sync_inbox()
+        except BaseException as exc:
+            failure = exc
         store, keyring = self._sync_store, self._sync_keyring
         self._sync_store = None
         self._sync_keyring = None
         try:
             if store is not None:
                 store.close()
-        finally:
+        except BaseException as exc:
+            if failure is None:
+                failure = exc
+        try:
             if keyring is not None:
                 keyring.lock()
+        except BaseException as exc:
+            if failure is None:
+                failure = exc
+        if failure is not None:
+            raise failure
 
     def close(self) -> None:
         try:
