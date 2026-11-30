@@ -65,6 +65,12 @@ class DocumentPipelineTests(unittest.TestCase):
     def test_size_and_utf8_limits(self):
         self.assertEqual(DocumentStatus.LIMIT_EXCEEDED,DocumentProcessor(max_input_bytes=4).process("x.txt",b"12345").status)
         self.assertEqual(DocumentStatus.INVALID_ENCODING,DocumentProcessor().process("x.txt",b"\xc3(").status)
+    def test_local_translation_chunking_preserves_source_characters(self):
+        from orion_documents import _translation_chunks
+        source = ("mot " * 200) + "fin"
+        chunks = _translation_chunks(source, 256)
+        self.assertGreater(len(chunks), 1)
+        self.assertEqual(source, "".join(chunks))
     def test_translation_uses_local_model_without_network_consent(self):
         class Model:
             def __init__(self): self.prompts = []
