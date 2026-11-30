@@ -206,3 +206,10 @@ The focused PASS harnesses listed above belong to earlier isolated revisions of 
 - The three latest GitHub Actions jobs entered `failure` before any step was reported (empty step lists); their log downloads are unavailable (404). This does not identify a source-code failure, but it also provides no passing CI evidence.
 - `reminder.list` is now a concrete Termux skill, with persistent-grant checks and a runtime integration test. The test is **ADDED / NOT RUN**.
 - Current Termux Python suite: 34 test modules. Full repository suite and the newest web-security regression tests remain **NOT RUN**. No Termux/Android device validation has been performed.
+
+
+## Latest web authority hardening — 30 November 2026
+- Tightened the loopback API request guard: `Host` authorities containing a path, query or fragment are now rejected; `Origin` values must be a pure HTTP origin with no path, query or fragment. This closes malformed-authority cases that were not covered by hostname/port checks alone.
+- Added 4 HTTP regression inputs: Host path/query and Origin path/query/fragment (the test suite now includes these alongside the earlier hostile cases).
+- Source and test edits were re-fetched from the active branch and checked for the expected guards/cases. An isolated `urlsplit` harness passed 3 valid local combinations, rejected 6 hostile Host values and rejected 7 hostile Origin values.
+- The isolated harness is not the repository HTTP test. `test_orion_termux_web.py` and the full 34-module Python suite remain **NOT RUN**; Termux and Infinix validation remain **NOT TESTED**.
