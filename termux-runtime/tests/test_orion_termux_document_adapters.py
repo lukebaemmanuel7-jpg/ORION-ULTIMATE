@@ -86,7 +86,7 @@ class TermuxDocumentAdapterTests(unittest.TestCase):
         def runner(command, **kwargs):
             calls.append(command)
             if command[-1] == "--list-langs":
-                return types.SimpleNamespace(stdout=b"List of available languages (1):\\nfra\\n", stderr=b"")
+                return types.SimpleNamespace(stdout=b"List of available languages (1):\nfra\n", stderr=b"")
             if command[0].endswith("pdftoppm"):
                 prefix = Path(command[-1])
                 (prefix.parent / "page-1.png").write_bytes(b"image")
@@ -105,7 +105,7 @@ class TermuxDocumentAdapterTests(unittest.TestCase):
         calls = []
         def runner(command, **kwargs):
             calls.append(command)
-            return types.SimpleNamespace(stdout=b"List of available languages (0):\\n", stderr=b"")
+            return types.SimpleNamespace(stdout=b"List of available languages (0):\n", stderr=b"")
         adapter = TermuxDocumentAdapters(
             executable_finder=lambda name: "/usr/bin/" + name,
             command_runner=runner,
@@ -133,7 +133,8 @@ class TermuxDocumentAdapterTests(unittest.TestCase):
         result = adapter.extract_pdf_ocr("scan.pdf", "application/pdf", b"%PDF", 200)
         self.assertEqual("Texte OCR français", result)
         self.assertEqual("fra+eng", result.ocr_languages)
-        self.assertEqual("3", calls[1][calls[1].index("-l") + 1])
+        self.assertEqual("tesseract", Path(calls[2][0]).name)
+        self.assertEqual("fra+eng", calls[2][calls[2].index("-l") + 1])
         self.assertIn("fra+eng", calls[2])
 
 
