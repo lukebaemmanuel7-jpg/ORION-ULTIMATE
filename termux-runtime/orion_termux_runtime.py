@@ -181,6 +181,14 @@ class OrionTermuxRuntime:
             self.dialogue.complete(response)
             self._save_turns(text, response, save_conversation)
             return response
+        # Dispatch only exact registered triggers; all other language remains chat.
+        matches = self.skills.registry.match(text)
+        if len(matches) == 1:
+            result = self.skills.request(matches[0].skill_id)
+            response = str(result.message or result.status)
+            self.dialogue.complete(response)
+            self._save_turns(text, response, save_conversation)
+            return response
         prepared = self.dialogue.prepare(text)
         if prepared.response is not None:
             return prepared.response
@@ -188,16 +196,6 @@ class OrionTermuxRuntime:
             return "Je ne peux pas traiter cette demande dans cet état."
         request = prepared.resolved_request or text
         analysis = prepared.analysis
-
-        # Only an unambiguous exact skill trigger is dispatched. Natural language
-        # without a registered exact trigger remains ordinary conversation.
-        matches = self.skills.registry.match(request)
-        if len(matches) == 1:
-            result = self.skills.request(matches[0].skill_id)
-            response = str(result.message or result.status)
-            self.dialogue.complete(response)
-            self._save_turns(text, response, save_conversation)
-            return response
 
         memories = self.memory.search_context(request, limit=4)
         memory_text = "\n".join(
