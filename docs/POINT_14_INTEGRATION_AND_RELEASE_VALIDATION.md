@@ -448,3 +448,19 @@ Fichiers : termux-runtime/install_orion_termux.sh et termux-runtime/tests/test_o
 Commits : aad89b2d18f3c3dd4c26fca7c59728d8bd44ba9e (installateur), 9ee58a2bda70782d769f3314592d92f19068fa12 (test).
 
 Validation : correction relue dans le code; test ajouté mais non exécuté. Aucun test global Termux, build Android/NDK ou essai matériel n'est confirmé PASS. Décision : BLOCKED jusqu'à exécution des validations requises.
+
+
+## 17. Contrôle de cohérence après la correction OCR — 30 novembre 2026
+
+La vérification de suivi a détecté une corruption introduite dans la modification précédente de l'installateur OCR et de son test de régression : un fragment de bloc shell s'était retrouvé au milieu de la commande grep, et le test Python contenait un ancien corps de test inséré dans une chaîne d'assertion. Ces défauts auraient empêché une validation correcte.
+
+Corrections effectuées sur la branche :
+- reconstruction du bloc OCR de l'installateur avec contrôle explicite de la présence de fra ou eng, puis messages distincts pour fra+eng, fra seul ou eng seul;
+- reconstruction de la fin du module de tests OCR, en conservant les tests précédents et en ajoutant une vérification statique cohérente;
+- alignement du guide Termux pour ne plus prétendre que fra et eng sont obligatoires simultanément.
+
+Commits : 5f8da711c36a7bc5437fea55a0669d9cb1a142a6 (installateur), 35b43a96bd2f0b8e4b4f93fbc02ca17fcdd38c83 (tests), e374e8928d8e4b79c4c9c663fafce14b29c5ef1d (documentation).
+
+**État de vérification :** relecture structurelle du contenu récupéré après correction effectuée. Le shellcheck/bash -n, la compilation Python et les tests unitaires n'ont pas été exécutés dans un environnement de dépôt. Les workflows GitHub doivent encore être examinés sur le HEAD final; aucune réussite de test n'est revendiquée.
+
+**Décision : BLOCKED.** Cette revue a trouvé et corrigé un défaut introduit par le patch précédent; elle confirme qu'il faut continuer à inspecter le code après chaque écriture, puis exécuter les vérifications réelles avant de considérer la branche prête.
