@@ -370,6 +370,56 @@ class OrionTermuxRuntime:
             verifier=verifier, replay_guard=replay_guard,
         )
 
+
+    def mark_sync_batch_in_flight(self, entry_id: str, *, now: int) -> bool:
+        if self._sync_store is None:
+            raise RuntimeError("Déverrouillez d'abord le journal de synchronisation.")
+        from orion_sync_journal import SyncState
+        return self._sync_store.transition(
+            entry_id, expected_states=(SyncState.PENDING, SyncState.FAILED),
+            new_state=SyncState.IN_FLIGHT, now=now,
+        )
+
+    def mark_sync_batch_failed(self, entry_id: str, *, error_code: str, now: int) -> bool:
+        if self._sync_store is None:
+            raise RuntimeError("Déverrouillez d'abord le journal de synchronisation.")
+        from orion_sync_journal import SyncState
+        return self._sync_store.transition(
+            entry_id, expected_states=(SyncState.IN_FLIGHT,),
+            new_state=SyncState.FAILED, now=now, error_code=error_code,
+        )
+
+    def accept_sync_ack(
+        self, entry_id: str, raw_ack: bytes, *, expected_peer,
+        local_device_id: str, verifier, replay_guard, now: int,
+    ) -> bool:
+        """Mark a batch acknowledged only after exact-peer signature and digest checks."""
+        if self._sync_store is None:
+            raise RuntimeError("Déverrouillez d'abord le journal de synchronisation.")
+        from orion_sync_journal import SyncState
+        entries = [item for item in self._sync_store.load_all() if item.entry_id == entry_id]
+        if len(entries) != 1 or entries[0].state != SyncState.IN_FLIGHT:
+            return False
+        entry = entries[0]
+        if expected_peer.device_id != entry.peer_device_id:
+            return False
+        from orion_federation import JsonPeerTrustStore
+        from orion_sync_protocol import verify_signed_sync_ack
+        if self._peer_trust_store is None:
+            self._peer_trust_store = JsonPeerTrustStore(self.data_root / "data")
+        ack = verify_signed_sync_ack(
+            raw_ack, expected_sender=expected_peer,
+            expected_recipient_device_id=local_device_id,
+            trust_store=self._peer_trust_store,
+            verifier=verifier, replay_guard=replay_guard,
+        )
+        if ack.batch_id != entry.entry_id or ack.batch_digest != entry.batch_digest:
+            return False
+        return self._sync_store.transition(
+            entry_id, expected_states=(SyncState.IN_FLIGHT,),
+            new_state=SyncState.ACKNOWLEDGED, now=now,
+        )
+
     def rotate_sync_key(self) -> int:
         if self._sync_keyring is None:
             raise RuntimeError("Déverrouillez d'abord le journal de synchronisation.")
