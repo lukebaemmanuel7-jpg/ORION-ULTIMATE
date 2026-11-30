@@ -16,6 +16,8 @@ import webbrowser
 
 
 MAX_BODY = 32 * 1024
+MAX_CONTROL_BODY = 8 * 1024
+MAX_TRANSLATION_BODY = 40 * 1024
 MAX_MESSAGE = 8_000
 
 _PAGE = r"""<!doctype html>
@@ -184,7 +186,7 @@ class OrionWebConsole:
                         return self._json(415, {"error": "JSON requis."})
                     try:
                         length = int(self.headers.get("Content-Length", "0"))
-                        if not 1 <= length <= 2_048:
+                        if not 1 <= length <= MAX_CONTROL_BODY:
                             return self._json(413, {"error": "Requête vocale trop volumineuse."})
                         payload = json.loads(self.rfile.read(length).decode("utf-8"))
                         if not isinstance(payload, dict):
@@ -249,7 +251,7 @@ class OrionWebConsole:
                         return self._json(415, {"error": "JSON requis."})
                     try:
                         length = int(self.headers.get("Content-Length", "0"))
-                        if not 1 <= length <= 16 * 1024:
+                        if not 1 <= length <= MAX_TRANSLATION_BODY:
                             return self._json(413, {"error": "Requête de traduction trop volumineuse."})
                         payload = json.loads(self.rfile.read(length).decode("utf-8"))
                         text = payload.get("text") if isinstance(payload, dict) else None
