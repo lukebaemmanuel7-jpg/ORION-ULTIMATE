@@ -396,3 +396,22 @@ Décision inchangée : BLOCKED — ORION n'est pas encore déclaré prêt à êt
 - Pas de validation de l'environnement matériel : modèle GGUF et SHA-256 réels, capacité mémoire disponible pendant le chargement, Termux:API, navigateur et widget doivent encore être vérifiés sur le téléphone.
 
 **Décision : BLOCKED.** Les derniers raccordements détectés ont été corrigés au niveau du code, mais ORION ne peut pas encore être déclaré prêt à l'emploi sans exécution réelle des suites, compilation et essai sur le téléphone.
+
+
+## 14. Revue complémentaire — port Qwen du lancement CLI manuel (30 novembre 2026)
+
+Une seconde vérification du chemin de démarrage a identifié un cas non couvert par le correctif du raccourci d'accueil : lorsqu'un opérateur lançait directement `start_orion_termux.py --manage-model` avec `ORION_QWEN_PORT` personnalisé, le superviseur lisait ce port dans l'environnement, tandis que le client pouvait conserver son URL par défaut sur 8080.
+
+Correction appliquée sur la branche de travail :
+- l'URL par défaut du client est maintenant construite à partir de `ORION_QWEN_PORT` (8080 si absent);
+- lorsque `--manage-model` est actif, le port effectif du client est comparé au port du superviseur avant le démarrage du processus Qwen;
+- une URL non locale ou un port différent provoque un refus explicite avant le lancement du modèle;
+- quatre tests de régression ont été ajoutés : port par défaut configuré, port différent refusé, port personnalisé concordant accepté et hôte non local refusé.
+
+Fichiers modifiés :
+- `termux-runtime/start_orion_termux.py`
+- `termux-runtime/tests/test_orion_termux_launcher.py`
+
+**État de preuve :** correction et tests ajoutés par commit source; tests non exécutés dans cet environnement. Le HEAD courant est `fd65d02fe2a5aa8ff646d5732d84a35afd26d4ec`. La consultation des runs associés à ce HEAD ne retourne aucun run de validation. Les trois workflows précédemment observés s'étaient arrêtés avant la première étape (`steps=[]`); aucune compilation ou suite de tests ne peut donc être déclarée PASS.
+
+**Décision inchangée : BLOCKED.** La validation complète Python, Kotlin/JVM, Android/NDK, le démarrage réel de llama-server/GGUF et le test sur Infinix restent obligatoires avant le lancement utilisateur.
