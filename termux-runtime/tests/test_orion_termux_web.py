@@ -1,5 +1,6 @@
 import json
 import tempfile
+import types
 import unittest
 import threading
 import time
@@ -49,6 +50,9 @@ class FakeRuntime:
 
     def respond(self, message):
         return "Réponse : " + message
+
+    def translate(self, text, source, target):
+        return types.SimpleNamespace(text=f"{target}: {text}", quality=types.SimpleNamespace(value="local_model_translation"), coverage=1.0, warnings=("Vérification recommandée.",))
 
     def conversation_history(self, limit=50):
         return [{"role": "user", "text": "Bonjour", "created_at_ms": 1},
@@ -136,6 +140,24 @@ class OrionWebConsoleTests(unittest.TestCase):
             urlopen(request, timeout=3)
         self.assertEqual(415, caught.exception.code)
 
+    def test_translation_endpoint_returns_quality_and_warnings(self):
+        request = Request(self.url + "api/translate",
+                          data=json.dumps({"text": "Bonjour", "source": "fr", "target": "en"}).encode(),
+                          headers={"Content-Type": "application/json"}, method="POST")
+        with urlopen(request, timeout=3) as response:
+            payload = json.loads(response.read())
+        self.assertEqual("en: Bonjour", payload["text"])
+        self.assertEqual("local_model_translation", payload["quality"])
+        self.assertEqual(1.0, payload["coverage"])
+        self.assertTrue(payload["warnings"])
+
+    def test_translation_endpoint_rejects_unsupported_language_pair(self):
+        request = Request(self.url + "api/translate",
+                          data=json.dumps({"text": "Hola", "source": "es", "target": "en"}).encode(),
+                          headers={"Content-Type": "application/json"}, method="POST")
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=3)
+        self.assertEqual(400, caught.exception.code)
     def test_voice_listening_requires_explicit_enablement(self):
         request = Request(self.url + "api/voice/listen", data=b"{}",
                           headers={"Content-Type": "application/json"}, method="POST")
