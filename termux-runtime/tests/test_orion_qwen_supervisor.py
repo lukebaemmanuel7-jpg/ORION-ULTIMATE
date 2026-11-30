@@ -45,6 +45,20 @@ class OrionQwenSupervisorTests(unittest.TestCase):
                 supervisor.start()
             self.assertIsNone(supervisor.process)
 
+    def test_refuses_unmanaged_healthy_inference_endpoint(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as tmp:
+            executable = Path(tmp) / "llama-server"
+            executable.write_text("#!/bin/sh\\nexit 0\\n")
+            executable.chmod(0o700)
+            model = Path(tmp) / "model.gguf"
+            model.write_bytes(b"x" * (1024 * 1024))
+            digest = hashlib.sha256(model.read_bytes()).hexdigest()
+            supervisor = OrionQwenSupervisor(str(executable), str(model), expected_model_sha256=digest)
+            supervisor.health = lambda: True
+            with self.assertRaisesRegex(RuntimeError, "non géré"):
+                supervisor.start()
+            self.assertIsNone(supervisor.process)
     def test_rejects_malformed_expected_hash(self):
         with self.assertRaises(ValueError):
             OrionQwenSupervisor("/bin/true", "/tmp/model.gguf", expected_model_sha256="not-a-hash")
