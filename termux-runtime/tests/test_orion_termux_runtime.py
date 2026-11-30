@@ -65,8 +65,8 @@ class RuntimeIntegrationTests(unittest.TestCase):
             )
             try:
                 self.assertEqual(2, reopened.memory.count("CONVERSATION"))
-                records = reopened.memory.repository.list_domain("CONVERSATION")
-                self.assertEqual({"user", "assistant"}, {item.category for item in records})
+                records = reopened.memory.repository.search(domains={"CONVERSATION"}, limit=10)
+                self.assertEqual({"user", "assistant"}, {item.subject for item in records})
             finally:
                 reopened.close()
 
