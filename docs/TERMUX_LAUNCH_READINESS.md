@@ -181,3 +181,8 @@ The repository source is progressing, but the Termux runtime has not yet passed 
 - The dashboard now displays active and due reminder counts.
 - The runtime checks due reminders during status refresh and attempts `termux-notification` only when available. If Termux:API is absent or notification delivery fails, the reminder remains due and visible in the dashboard.
 - Added 6 reminder tests and ran an isolated local harness: all 6 PASS. Real Android notification delivery remains NOT TESTED.
+
+## CI observation — 30 November 2026
+- Latest observed Termux workflow run: `46361100974` (run 864), conclusion `failure`; its job reports `runner_id: 0` and `steps: []`.
+- Latest observed Core JVM workflow run: `46361100985` (run 1271), conclusion `failure`; its job reports `runner_id: 0` and `steps: []`.
+- These runs failed before a GitHub-hosted runner executed any step. They are infrastructure/billing-blocked observations, not evidence that the source tests passed or failed. The local Termux runner remains the executable validation path once the branch is available on the phone.
