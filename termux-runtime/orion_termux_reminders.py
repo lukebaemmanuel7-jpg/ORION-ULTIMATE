@@ -106,7 +106,7 @@ class TermuxReminderStore:
     def cancel(self, reminder_id: int) -> bool:
         if not isinstance(reminder_id, int) or isinstance(reminder_id, bool) or reminder_id < 1:
             return False
-        with self._connect() as db:
+        with self._connection() as db:
             cursor = db.execute(
                 "UPDATE reminders SET status='cancelled' WHERE id=? AND status='active'",
                 (reminder_id,),
@@ -116,7 +116,7 @@ class TermuxReminderStore:
     def list_active(self, limit: int = 100) -> tuple[TermuxReminder, ...]:
         if not 1 <= limit <= 200:
             raise ValueError("Reminder limit out of range.")
-        with self._connect() as db:
+        with self._connection() as db:
             rows = db.execute(
                 "SELECT id,title,created_at_ms,due_at_ms,status FROM reminders "
                 "WHERE status='active' ORDER BY due_at_ms LIMIT ?",
@@ -128,7 +128,7 @@ class TermuxReminderStore:
         now = int(time.time() * 1000) if now_ms is None else int(now_ms)
         if not 1 <= limit <= 20:
             raise ValueError("Due reminder limit out of range.")
-        with self._connect() as db:
+        with self._connection() as db:
             rows = db.execute(
                 "SELECT id,title,created_at_ms,due_at_ms,status FROM reminders "
                 "WHERE status='active' AND due_at_ms<=? ORDER BY due_at_ms LIMIT ?",
@@ -137,7 +137,7 @@ class TermuxReminderStore:
         return tuple(TermuxReminder(int(a), str(b), int(c), int(d), str(e)) for a,b,c,d,e in rows)
 
     def mark_notified(self, reminder_id: int) -> bool:
-        with self._connect() as db:
+        with self._connection() as db:
             cursor = db.execute(
                 "UPDATE reminders SET status='notified' WHERE id=? AND status='active'",
                 (reminder_id,),
