@@ -47,15 +47,27 @@ class OrionTermuxInstanceLock:
                 "ORION_LLAMA_SERVER", "ORION_GGUF_MODEL", "ORION_GGUF_SHA256",
                 "ORION_QWEN_PORT", "ORION_DATA_ROOT", "ORION_ENABLE_PERSONAL_MEMORY",
             )
+            launch_argv = [str(value) for value in sys.argv[1:]]
             payload = json.dumps({
                 "pid": os.getpid(),
                 "started_at": int(time.time()),
-                "argv": [str(value) for value in sys.argv[1:]],
+                "argv": launch_argv,
+                "restartable": True,
                 "environment": {key: os.environ[key] for key in restart_env_keys if key in os.environ},
             }, ensure_ascii=True, separators=(",", ":")) + "\n"
+            if len(payload.encode("utf-8")) > 8192:
+                payload = json.dumps({
+                    "pid": os.getpid(), "started_at": int(time.time()),
+                    "argv": [], "restartable": False, "environment": {},
+                }, separators=(",", ":")) + "\n"
             os.ftruncate(self._fd, 0)
             os.lseek(self._fd, 0, os.SEEK_SET)
-            os.write(self._fd, payload.encode("utf-8"))
+            remaining = memoryview(payload.encode("utf-8"))
+            while remaining:
+                written = os.write(self._fd, remaining)
+                if written <= 0:
+                    raise OSError("écriture incomplète du verrou ORION")
+                remaining = remaining[written:]
             os.fsync(self._fd)
         except Exception:
             if self._fd >= 0:
