@@ -1,0 +1,58 @@
+import json
+import tempfile
+import unittest
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+from orion_termux_web import OrionWebConsole
+
+
+class FakeRuntime:
+    def status(self):
+        return {"runtime": "ready", "model_local": True,
+                "memory_records": 3, "voice_microphone_enabled": False}
+
+    def respond(self, message):
+        return "Réponse : " + message
+
+
+class OrionWebConsoleTests(unittest.TestCase):
+    def setUp(self):
+        self.console = OrionWebConsole(FakeRuntime(), port=0)
+        self.url = self.console.start(open_browser=False)
+
+    def tearDown(self):
+        self.console.stop()
+
+    def test_dashboard_and_status(self):
+        with urlopen(self.url, timeout=3) as response:
+            self.assertEqual(200, response.status)
+            self.assertIn("O.R.I.O.N.".encode(), response.read())
+        with urlopen(self.url + "api/status", timeout=3) as response:
+            data = json.loads(response.read())
+        self.assertTrue(data["model_local"])
+        self.assertEqual(3, data["memory_records"])
+
+    def test_chat_round_trip(self):
+        request = Request(self.url + "api/chat",
+                          data=json.dumps({"message": "Bonjour ORION"}).encode(),
+                          headers={"Content-Type": "application/json"},
+                          method="POST")
+        with urlopen(request, timeout=3) as response:
+            data = json.loads(response.read())
+        self.assertEqual("Réponse : Bonjour ORION", data["reply"])
+
+    def test_oversized_and_invalid_content_type_rejected(self):
+        request = Request(self.url + "api/chat", data=b"x",
+                          headers={"Content-Type": "text/plain"}, method="POST")
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=3)
+        self.assertEqual(415, caught.exception.code)
+
+    def test_non_loopback_bind_rejected(self):
+        with self.assertRaises(ValueError):
+            OrionWebConsole(FakeRuntime(), host="0.0.0.0", port=8788)
+
+
+if __name__ == "__main__":
+    unittest.main()
