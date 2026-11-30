@@ -79,6 +79,13 @@ def migrate_legacy_nested_data(data_container: str | os.PathLike[str], *,
                 if len(plan) >= MAX_FILES or total_bytes > MAX_TOTAL_BYTES:
                     raise ValueError("Migration dépassant les quotas autorisés.")
                 target = destination / relative
+                parent_cursor = destination
+                for component in relative.parts[:-1]:
+                    parent_cursor = parent_cursor / component
+                    if parent_cursor.is_symlink():
+                        raise ValueError("Parent de destination symbolique: " + component)
+                    if parent_cursor.exists() and not parent_cursor.is_dir():
+                        raise ValueError("Parent de destination non régulier: " + component)
                 digest = _sha256(item)
                 if target.is_symlink():
                     raise ValueError("Collision avec une destination symbolique.")
