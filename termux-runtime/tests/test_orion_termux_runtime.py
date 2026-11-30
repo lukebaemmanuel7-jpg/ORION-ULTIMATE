@@ -337,6 +337,22 @@ class RuntimeIntegrationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             LocalQwenClient("http://example.com:8080")
 
+    def test_local_model_rejects_malformed_or_nonroot_local_urls(self):
+        for url in (
+            "http://127.0.0.1:notaport",
+            "http://127.0.0.1:0",
+            "http://127.0.0.1:65536",
+            "http://user@127.0.0.1:8080",
+            "http://127.0.0.1:8080/v1",
+            "https://127.0.0.1:8080",
+        ):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                LocalQwenClient(url)
+
+    def test_local_model_rejects_unbounded_response_configuration(self):
+        with self.assertRaises(ValueError):
+            LocalQwenClient(max_response_chars=100_000)
+
 
     def test_document_import_saves_only_explicitly_selected_chunks(self):
         with tempfile.TemporaryDirectory() as root:
