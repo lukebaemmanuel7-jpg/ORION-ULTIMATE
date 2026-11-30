@@ -15,12 +15,22 @@ from orion_sync_protocol import VerifiedSyncMessage, validate_batch_payload
 
 
 @dataclass(frozen=True)
+class SyncConflict:
+    record_id: str
+    kind: str
+    local_fingerprint: str
+    remote_fingerprint: str
+    differing_metadata: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class SyncApplyResult:
     status: str
     imported_ids: tuple[str, ...]
     identical_ids: tuple[str, ...]
     conflict_ids: tuple[str, ...]
     failed_ids: tuple[str, ...]
+    conflict_details: tuple[SyncConflict, ...] = ()
 
 
 def apply_verified_sync_message(
@@ -56,19 +66,63 @@ def apply_verified_sync_message(
         seen_ids.add(record.id)
         incoming.append(record)
 
-    new_ids, identical_ids, conflicts = [], [], []
+    new_ids, identical_ids, conflicts, conflict_details = [], [], [], []
+    repository = memory_service.repository
     for record in incoming:
-        existing = memory_service.repository.get(record.id)
+        existing = repository.get(record.id)
         if existing is None:
-            new_ids.append(record.id)
-        elif existing.domain == record.domain and existing.fingerprint == record.fingerprint:
+            # A fingerprint collision under another ID is also an identity
+            # conflict; importing it would create duplicate semantic memory.
+            same_content = repository.find_by_fingerprint(record.domain, record.fingerprint)
+            if same_content is not None and same_content.id != record.id:
+                conflicts.append(record.id)
+                conflict_details.append(SyncConflict(
+                    record_id=record.id, kind="FINGERPRINT_IDENTITY_CONFLICT",
+                    local_fingerprint=same_content.fingerprint,
+                    remote_fingerprint=record.fingerprint,
+                ))
+            else:
+                new_ids.append(record.id)
+        elif existing.domain != record.domain:
+            conflicts.append(record.id)
+            conflict_details.append(SyncConflict(
+                record_id=record.id, kind="DOMAIN_IDENTITY_CONFLICT",
+                local_fingerprint=existing.fingerprint,
+                remote_fingerprint=record.fingerprint,
+            ))
+        elif existing.fingerprint != record.fingerprint:
+            conflicts.append(record.id)
+            conflict_details.append(SyncConflict(
+                record_id=record.id, kind="CONTENT_CONFLICT",
+                local_fingerprint=existing.fingerprint,
+                remote_fingerprint=record.fingerprint,
+            ))
+        elif existing == record:
             identical_ids.append(record.id)
         else:
+            # upsert() replaces metadata even when the content fingerprint is
+            # unchanged. Never silently replace provenance, timestamps, tags,
+            # category, or importance during synchronization.
+            differing = tuple(
+                name for name in (
+                    "category", "subject", "content", "source", "tags",
+                    "created_at_ms", "updated_at_ms", "importance",
+                ) if getattr(existing, name) != getattr(record, name)
+            )
             conflicts.append(record.id)
+            conflict_details.append(SyncConflict(
+                record_id=record.id, kind="METADATA_CONFLICT",
+                local_fingerprint=existing.fingerprint,
+                remote_fingerprint=record.fingerprint,
+                differing_metadata=differing,
+            ))
     if conflicts:
-        # Reject the whole batch before writing anything; no last-writer-wins.
-        return SyncApplyResult("CONFLICT_REVIEW_REQUIRED", (), tuple(identical_ids),
-                               tuple(conflicts), ())
+        # Preserve the entire encrypted inbox item as PENDING. No local write
+        # occurs until a future explicit conflict-resolution workflow decides.
+        return SyncApplyResult(
+            "CONFLICT_REVIEW_REQUIRED", (), tuple(identical_ids),
+            tuple(conflicts), (), tuple(conflict_details),
+        )
 
     imported, failed = [], []
     by_id = {record.id: record for record in incoming}
