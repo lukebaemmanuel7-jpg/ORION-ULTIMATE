@@ -391,10 +391,17 @@ class JsonPeerTrustStore(PeerTrustStore):
             if self._os.path.exists(temp_path):
                 self._os.unlink(temp_path)
 
-    def is_trusted(self, device_id: str, key_id: str) -> bool:
+    def get_trusted_device(self, device_id: str, key_id: str) -> FederatedDevice | None:
+        """Return the pinned public identity only when the exact key fingerprint matches."""
+        if (not isinstance(device_id, str) or not isinstance(key_id, str)
+            or not KEY_ID.fullmatch(key_id)):
+            return None
         with self._lock:
             peer = self._read().get(device_id)
-            return bool(peer and peer.signing_key_id == key_id)
+            return peer if peer is not None and peer.signing_key_id == key_id else None
+
+    def is_trusted(self, device_id: str, key_id: str) -> bool:
+        return self.get_trusted_device(device_id, key_id) is not None
 
     def pin(self, device: FederatedDevice) -> bool:
         if not device.valid():
