@@ -93,7 +93,11 @@ def analyze(text: str, previous_user_text: str | None = None, previous_assistant
     resolved = raw
     if is_follow_up and previous_user_text:
         if value in {"pourquoi", "et pourquoi", "why", "and why"}:
-            resolved = f"Explique pourquoi, en tenant compte de la demande précédente : {previous_user_text}"
+            prior_answer = (previous_assistant_text or "").strip()
+            resolved = (
+                f"Explique pourquoi, en tenant compte de la demande précédente : {previous_user_text}. "
+                f"Dernière réponse ORION : {prior_answer[:800]}"
+            )
         elif value in {"developpe ta reponse", "explique ta reponse", "what did you mean"}:
             resolved = (f"Développe la dernière réponse ORION sur la demande : {previous_user_text}. "
                         f"Dernière réponse : {(previous_assistant_text or '')[:800]}")
@@ -139,7 +143,8 @@ def analyze(text: str, previous_user_text: str | None = None, previous_assistant
         intent = Intent.CODING
     elif has("compare", "comparaison", "difference entre"):
         intent = Intent.COMPARISON
-    elif has("planifie", "organise", "prepare un plan", "make a plan"):
+    elif has("planifie", "prepare un plan", "organise un plan", "organise mon emploi du temps",
+              "organise les etapes", "make a plan", "organize a plan", "organize my schedule"):
         intent = Intent.PLANNING
     elif has("etat du systeme", "diagnostic", "system status"):
         intent = Intent.STATUS
