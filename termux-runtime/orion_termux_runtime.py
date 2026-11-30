@@ -20,7 +20,7 @@ from orion_conversation import (
 )
 from orion_documents import DocumentProcessor, TranslationService, LocalModelTranslationProvider, detect_language, DocumentLanguage
 from orion_memory_service import OrionMemoryService
-from orion_skills import SkillCapability
+from orion_skills import SkillCapability, builtin_skills
 from orion_skills_runtime import OrionTermuxSkillsRuntime
 from orion_voice_adapter import TermuxVoiceAdapter
 from orion_web_research import (
@@ -267,21 +267,28 @@ class OrionTermuxRuntime:
         self.memory.save_conversation_turn("assistant", assistant_text)
 
     def skill_catalog(self) -> list[dict]:
+        """Return every built-in skill, including disabled/unavailable entries."""
         output = []
         settings = self.skills.skill_settings()
         configured = settings.get("skills", {})
-        for skill in sorted(self.skills.registry._skills.values(), key=lambda item: item.skill_id):
+        active_ids = set(self.skills.registry._skills)
+        for skill in sorted(builtin_skills()._skills.values(), key=lambda item: item.skill_id):
             try:
                 platform_available = self.skills.permission_check(skill.capability) is True
             except Exception:
                 platform_available = False
+            enabled = configured.get(skill.skill_id, {}).get("enabled", True) and skill.enabled
+            adapter_available = skill.capability in self.skills.handlers
             output.append({
                 "id": skill.skill_id,
                 "name": skill.name,
                 "risk": skill.risk.value,
-                "enabled": configured.get(skill.skill_id, {}).get("enabled", True),
+                "enabled": enabled,
+                "registered": skill.skill_id in active_ids,
                 "granted": self.skills.configuration.is_granted(skill.skill_id),
-                "available": skill.capability in self.skills.handlers and platform_available,
+                "adapter_available": adapter_available,
+                "platform_available": platform_available,
+                "available": adapter_available and platform_available,
             })
         return output
 
