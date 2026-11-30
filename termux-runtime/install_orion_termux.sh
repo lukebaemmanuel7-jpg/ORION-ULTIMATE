@@ -48,6 +48,11 @@ if ! command -v python >/dev/null 2>&1; then
   exit 12
 fi
 
+if ! python -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)'; then
+  echo "Python 3.10 ou supérieur est requis par ORION (syntaxe/type hints modernes)." >&2
+  exit 18
+fi
+
 if [[ "$INSTALL" -eq 1 ]]; then
   python -m pip install -r "$ROOT/requirements-sync.txt"
   if [[ "$ENABLE_PDF" -eq 1 ]]; then python -m pip install pypdf; fi
