@@ -1,0 +1,73 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# Non-destructive Termux dependency checker/installer. Never downloads GGUF models.
+set -euo pipefail
+umask 077
+
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+INSTALL=0
+ENABLE_PDF=0
+ENABLE_OCR=0
+for arg in "$@"; do
+  case "$arg" in
+    --install) INSTALL=1 ;;
+    --pdf) ENABLE_PDF=1 ;;
+    --ocr) ENABLE_OCR=1 ;;
+    -h|--help) echo "Usage: bash install_orion_termux.sh [--install] [--pdf] [--ocr]"; exit 0 ;;
+    *) echo "Option inconnue: $arg" >&2; exit 2 ;;
+  esac
+done
+
+if [[ "${PREFIX:-}" != "/data/data/com.termux/files/usr" ]] || ! command -v pkg >/dev/null 2>&1; then
+  echo "Cet installateur doit être exécuté dans Termux Android." >&2
+  exit 10
+fi
+
+missing=()
+if ! command -v python >/dev/null 2>&1; then missing+=(python); fi
+if ! dpkg-query -W -f='${Status}' termux-api 2>/dev/null | grep -q 'install ok installed'; then missing+=(termux-api); fi
+if [[ "$ENABLE_OCR" -eq 1 ]]; then
+  command -v pdftoppm >/dev/null 2>&1 || missing+=(poppler)
+  command -v tesseract >/dev/null 2>&1 || missing+=(tesseract)
+fi
+
+if [[ "${#missing[@]}" -gt 0 ]]; then
+  echo "Paquets Termux manquants : ${missing[*]}"
+  if [[ "$INSTALL" -ne 1 ]]; then
+    echo "Relancez avec --install pour installer les paquets manquants."
+    exit 11
+  fi
+  pkg install -y "${missing[@]}"
+fi
+
+if ! command -v python >/dev/null 2>&1; then
+  echo "Python reste indisponible après installation." >&2
+  exit 12
+fi
+
+if [[ "$INSTALL" -eq 1 ]]; then
+  python -m pip install -r "$ROOT/requirements-sync.txt"
+  if [[ "$ENABLE_PDF" -eq 1 ]]; then python -m pip install pypdf; fi
+fi
+
+echo "== Vérification des dépendances ORION =="
+python --version
+if python -c 'import cryptography' >/dev/null 2>&1; then
+  echo "cryptography : OK"
+else
+  echo "cryptography : MANQUANT (requirements-sync.txt)" >&2
+  exit 13
+fi
+if [[ "$ENABLE_PDF" -eq 1 ]]; then
+  python -c 'import pypdf' || { echo "pypdf indisponible." >&2; exit 14; }
+  echo "PDF pypdf : OK"
+fi
+if [[ "$ENABLE_OCR" -eq 1 ]]; then
+  command -v pdftoppm >/dev/null && command -v tesseract >/dev/null
+  tesseract --list-langs 2>/dev/null | grep -qx "fra" || { echo "Langue Tesseract fra manquante." >&2; exit 15; }
+  tesseract --list-langs 2>/dev/null | grep -qx "eng" || { echo "Langue Tesseract eng manquante." >&2; exit 16; }
+  echo "OCR Poppler/Tesseract fra+eng : OK"
+fi
+
+echo "Termux ORION : dépendances vérifiées."
+echo "Le GGUF et llama-server ne sont ni téléchargés ni remplacés par ce script."
+echo "Installez séparément l’application Android Termux:API si vous utilisez la voix."
