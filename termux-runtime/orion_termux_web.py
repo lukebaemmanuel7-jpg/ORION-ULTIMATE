@@ -118,6 +118,8 @@ class OrionWebConsole:
             def do_GET(self):
                 if not self._local_request():
                     return self._json(403, {"error": "Accès local uniquement."})
+                if urlsplit(self.path).path == "/health":
+                    return self._json(200, {"status": "ok", "service": "orion-termux-runtime"})
                 if self.path == "/":
                     body = _PAGE.encode("utf-8")
                     self.send_response(200)
