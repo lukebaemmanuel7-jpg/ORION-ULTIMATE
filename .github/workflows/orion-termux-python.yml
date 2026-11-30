@@ -1,3 +1,4 @@
+# Validation includes syntax, structural integration audit and the complete Termux unit-test suite.
 name: ORION Termux Python validation
 
 on:
