@@ -148,8 +148,13 @@ def main():
                 "temperature": 0,
                 "max_tokens": 24,
             }, timeout=45)
+            choices = completion.get("choices") or []
+            answer = ""
+            if choices and isinstance(choices[0], dict):
+                answer = str((choices[0].get("message") or {}).get("content", ""))
             report["checks"]["qwen_generation"] = {
-                "response_received": bool(completion.get("choices")),
+                "response_received": bool(choices),
+                "expected_marker": "ORION_OK" in answer.upper(),
                 "model": str(completion.get("model", ""))[:100],
             }
     except Exception as exc:
@@ -186,10 +191,28 @@ def main():
         report["limitations"].append("Notification Android non envoyée: relancer avec --notifications.")
 
     required = ["python_full_suite", "memory_integrity", "runtime_lifecycle", "qwen_health"]
+    if args.model:
+        required.append("qwen_generation")
+    if args.web:
+        required.append("jarvis_web")
+    if args.voice:
+        required.append("voice")
+    if args.notifications:
+        required.append("notification")
+    if not report["device"]["expected_infinix_x6725"]:
+        failures.append("device_model_mismatch")
     failures = []
     for key in required:
         item = report["checks"].get(key, {})
-        if item.get("error") or (key == "python_full_suite" and item.get("returncode") not in (0, None)):
+        if item.get("error") or (
+            key in {"python_full_suite", "notification"} and item.get("returncode") not in (0, None)
+        ) or (key == "qwen_generation" and not item.get("expected_marker")) or (
+            key == "jarvis_web" and not item.get("page_has_orion_title")
+        ) or (key == "voice" and (
+            item.get("speech_to_text", {}).get("error")
+            or item.get("speech_to_text", {}).get("returncode") not in (0, None)
+            or item.get("tts", {}).get("returncode") not in (0, None)
+        )):
             failures.append(key)
     report["summary"] = {
         "state": "FAIL" if failures else "PARTIAL",
