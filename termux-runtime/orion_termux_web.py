@@ -141,7 +141,38 @@ class OrionWebConsole:
             def do_POST(self):
                 if not self._local_request():
                     return self._json(403, {"error": "Accès local uniquement."})
-                if self.path in ("/api/voice/enable", "/api/voice/listen", "/api/voice/speak", "/api/skills/grant", "/api/skills/revoke", "/api/skills/enable", "/api/skills/disable"):
+                if urlsplit(self.path).path == "/api/document/import":
+                    content_type = self.headers.get("Content-Type", "").split(";")[0].strip().lower()
+                    if content_type not in {"application/octet-stream", "application/pdf", "text/plain"}:
+                        return self._json(415, {"error": "Type de document non pris en charge."})
+                    try:
+                        length = int(self.headers.get("Content-Length", "0"))
+                    except ValueError:
+                        return self._json(400, {"error": "Longueur invalide."})
+                    if not 1 <= length <= 12 * 1024 * 1024:
+                        return self._json(413, {"error": "Document vide ou supérieur à 12 Mio."})
+                    from urllib.parse import parse_qs, unquote
+                    raw_name = self.headers.get("X-ORION-File-Name", "")
+                    name = unquote(raw_name)
+                    if not name or len(name) > 360 or any(ord(ch) < 32 or ord(ch) == 127 for ch in name):
+                        return self._json(400, {"error": "Nom de fichier invalide."})
+                    query = parse_qs(urlsplit(self.path).query)
+                    allow_ocr = query.get("ocr", ["0"])[0] == "1"
+                    try:
+                        result = owner.runtime.import_document_bytes(
+                            name, self.rfile.read(length), allow_ocr=allow_ocr
+                        )
+                    except (ValueError, OSError):
+                        return self._json(400, {"error": "Import de document refusé."})
+                    chunks = [{
+                        "id": item.id, "index": item.index, "text": item.text[:420]
+                    } for item in result.chunks[:40]]
+                    return self._json(200, {
+                        "status": result.status.value, "file_name": result.file_name,
+                        "format": result.format, "language": result.language.value,
+                        "warnings": list(result.warnings)[:8], "chunks": chunks,
+                    })
+                if self.path in ("/api/voice/enable", "/api/voice/listen", "/api/voice/speak", "/api/skills/grant", "/api/skills/revoke", "/api/skills/enable", "/api/skills/disable", "/api/document/save"):
                     if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
                         return self._json(415, {"error": "JSON requis."})
                     try:
@@ -153,6 +184,16 @@ class OrionWebConsole:
                             raise ValueError()
                     except (TypeError, ValueError, UnicodeDecodeError, json.JSONDecodeError):
                         return self._json(400, {"error": "Requête vocale invalide."})
+                    if self.path == "/api/document/save":
+                        selected = payload.get("chunk_ids")
+                        if payload.get("confirm") is not True:
+                            return self._json(400, {"error": "Sélection explicite requise."})
+                        if (not isinstance(selected, list) or not 1 <= len(selected) <= 40 or
+                            any(not isinstance(item, str) or len(item) != 32 or
+                                any(ch not in "0123456789abcdef" for ch in item) for item in selected)):
+                            return self._json(400, {"error": "Sélection d'extraits invalide."})
+                        saved = owner.runtime.save_document_chunks(selected)
+                        return self._json(200, {"saved": saved})
                     if self.path.startswith("/api/skills/"):
                         action = self.path.rsplit("/", 1)[-1]
                         skill_id = payload.get("skill_id")
