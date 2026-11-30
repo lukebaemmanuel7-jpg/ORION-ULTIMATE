@@ -1,9 +1,11 @@
 package com.orion.assistant.core
 
 import android.content.ContentValues
+import android.database.sqlite.SQLiteDatabase
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
 import org.junit.Test
+import java.io.File
 import java.util.UUID
 
 class AndroidEncryptedOrionSyncJournalStoreTest {
@@ -19,6 +21,12 @@ class AndroidEncryptedOrionSyncJournalStoreTest {
         updatedAtEpochSeconds = 100,
         nextAttemptAtEpochSeconds = 100
     )
+
+    private fun databaseFile(): File {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        // The adapter deliberately stores its database below filesDir/data/sync.
+        return File(context.filesDir, "data/sync/orion-sync-journal.db")
+    }
 
     @Test fun encryptedRowsSurviveStoreRecreationAndCanBeRemoved() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -49,9 +57,8 @@ class AndroidEncryptedOrionSyncJournalStoreTest {
         try {
             val original = entry(id)
             assertTrue(store.put(original))
-            val db = context.getDatabasePath("orion-sync-journal.db")
-            val sqlite = android.database.sqlite.SQLiteDatabase.openDatabase(
-                db.absolutePath, null, android.database.sqlite.SQLiteDatabase.OPEN_READONLY
+            val sqlite = SQLiteDatabase.openDatabase(
+                databaseFile().absolutePath, null, SQLiteDatabase.OPEN_READONLY
             )
             try {
                 sqlite.rawQuery(
@@ -71,15 +78,19 @@ class AndroidEncryptedOrionSyncJournalStoreTest {
         }
     }
 
-    @Test fun damagedCiphertextFailsClosed() {
+    @Test fun damagedCiphertextFailsClosedAndTestDataIsRemoved() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val id = "batch-" + UUID.randomUUID().toString().replace("-", "")
-        val store = AndroidEncryptedOrionSyncJournalStore(context)
+        val writer = AndroidEncryptedOrionSyncJournalStore(context)
         try {
-            assertTrue(store.put(entry(id)))
-            val db = context.getDatabasePath("orion-sync-journal.db")
-            val sqlite = android.database.sqlite.SQLiteDatabase.openDatabase(
-                db.absolutePath, null, android.database.sqlite.SQLiteDatabase.OPEN_READWRITE
+            assertTrue(writer.put(entry(id)))
+        } finally {
+            writer.close()
+        }
+
+        try {
+            val sqlite = SQLiteDatabase.openDatabase(
+                databaseFile().absolutePath, null, SQLiteDatabase.OPEN_READWRITE
             )
             try {
                 val values = ContentValues().apply { put("payload_cipher", byteArrayOf(1, 2, 3, 4)) }
@@ -87,9 +98,27 @@ class AndroidEncryptedOrionSyncJournalStoreTest {
             } finally {
                 sqlite.close()
             }
-            assertFalse(runCatching { store.loadAll() }.isSuccess)
+
+            val reader = AndroidEncryptedOrionSyncJournalStore(context)
+            try {
+                assertFalse(runCatching { reader.loadAll() }.isSuccess)
+            } finally {
+                reader.close()
+            }
         } finally {
-            store.close()
+            // A corrupt row must not poison the shared instrumentation database
+            // and make unrelated tests order-dependent.
+            val db = databaseFile()
+            if (db.exists()) {
+                val cleanup = SQLiteDatabase.openDatabase(
+                    db.absolutePath, null, SQLiteDatabase.OPEN_READWRITE
+                )
+                try {
+                    cleanup.delete("sync_journal", "entry_id = ?", arrayOf(id))
+                } finally {
+                    cleanup.close()
+                }
+            }
         }
     }
 }
