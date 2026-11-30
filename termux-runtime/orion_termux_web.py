@@ -164,7 +164,8 @@ class OrionWebConsole:
                     from urllib.parse import parse_qs, unquote
                     raw_name = self.headers.get("X-ORION-File-Name", "")
                     name = unquote(raw_name)
-                    if not name or len(name) > 360 or any(ord(ch) < 32 or ord(ch) == 127 for ch in name):
+                    if (not name or len(name) > 120 or "/" in name or chr(92) in name or
+                        any(ord(ch) < 32 or ord(ch) == 127 for ch in name)):
                         return self._json(400, {"error": "Nom de fichier invalide."})
                     query = parse_qs(urlsplit(self.path).query)
                     allow_ocr = query.get("ocr", ["0"])[0] == "1"
