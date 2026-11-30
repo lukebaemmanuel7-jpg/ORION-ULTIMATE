@@ -1,0 +1,44 @@
+import os
+import tempfile
+import unittest
+from pathlib import Path
+
+from orion_qwen_supervisor import OrionQwenSupervisor
+
+
+class OrionQwenSupervisorTests(unittest.TestCase):
+    def test_rejects_non_loopback_bind(self):
+        with self.assertRaises(ValueError):
+            OrionQwenSupervisor("/bin/true", "/tmp/model.gguf", host="0.0.0.0")
+
+    def test_rejects_out_of_range_resources(self):
+        with self.assertRaises(ValueError):
+            OrionQwenSupervisor("/bin/true", "/tmp/model.gguf", threads=32)
+        with self.assertRaises(ValueError):
+            OrionQwenSupervisor("/bin/true", "/tmp/model.gguf", context=16384)
+
+    def test_requires_explicit_environment_paths(self):
+        old_exe = os.environ.pop("ORION_LLAMA_SERVER", None)
+        old_model = os.environ.pop("ORION_GGUF_MODEL", None)
+        try:
+            with self.assertRaises(RuntimeError):
+                OrionQwenSupervisor.from_environment()
+        finally:
+            if old_exe is not None:
+                os.environ["ORION_LLAMA_SERVER"] = old_exe
+            if old_model is not None:
+                os.environ["ORION_GGUF_MODEL"] = old_model
+
+    def test_rejects_missing_model_without_spawning(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            executable = Path(tmp) / "llama-server"
+            executable.write_text("#!/bin/sh\nexit 0\n")
+            executable.chmod(0o700)
+            supervisor = OrionQwenSupervisor(str(executable), str(Path(tmp) / "missing.gguf"))
+            with self.assertRaises(FileNotFoundError):
+                supervisor.start()
+            self.assertIsNone(supervisor.process)
+
+
+if __name__ == "__main__":
+    unittest.main()
