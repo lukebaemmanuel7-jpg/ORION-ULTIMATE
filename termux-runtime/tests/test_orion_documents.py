@@ -2,6 +2,7 @@ import sys, unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from orion_documents import DocumentKnowledgeCoordinator,DocumentProcessor,DocumentStatus,DocumentLanguage,TranslationQuality,TranslationService
+from orion_termux_document_adapters import PdfText
 
 class DocumentPipelineTests(unittest.TestCase):
     def test_text_chunking_and_path_sanitization(self):
@@ -34,6 +35,20 @@ class DocumentPipelineTests(unittest.TestCase):
         self.assertIn("Bonjour document ORION",result.text)
         self.assertNotIn("must not be read",result.text)
 
+    def test_partial_pdf_extraction_is_reported_to_the_caller(self):
+        partial = PdfText("Only first pages", truncated=True)
+        result = DocumentProcessor(pdf_extractor=lambda *_: partial).process(
+            "long.pdf", b"%PDF-test", "application/pdf")
+        self.assertEqual(DocumentStatus.EXTRACTED, result.status)
+        self.assertTrue(any("partiellement extrait" in warning for warning in result.warnings))
+
+    def test_partial_ocr_extraction_is_reported_to_the_caller(self):
+        partial = PdfText("OCR first pages", truncated=True)
+        result = DocumentProcessor(pdf_extractor=lambda *_: "",
+                                   ocr_extractor=lambda *_: partial).process(
+            "scan.pdf", b"%PDF-test", "application/pdf", allow_ocr=True)
+        self.assertEqual(DocumentStatus.EXTRACTED, result.status)
+        self.assertTrue(any("OCR partiel" in warning for warning in result.warnings))
     def test_pdf_ocr_are_injected_and_ocr_is_explicit(self):
         raw=b"%PDF-fake"
         self.assertEqual(DocumentStatus.UNSUPPORTED,DocumentProcessor().process("scan.pdf",raw,"application/pdf").status)
