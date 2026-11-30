@@ -24,6 +24,7 @@ fi
 
 missing=()
 if ! command -v python >/dev/null 2>&1; then missing+=(python); fi
+if ! command -v sha256sum >/dev/null 2>&1; then missing+=(coreutils); fi
 if ! dpkg-query -W -f='${Status}' termux-api 2>/dev/null | grep -q 'install ok installed'; then missing+=(termux-api); fi
 if [[ "$ENABLE_OCR" -eq 1 ]]; then
   command -v pdftoppm >/dev/null 2>&1 || missing+=(poppler)
