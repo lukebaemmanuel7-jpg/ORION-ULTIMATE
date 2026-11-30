@@ -81,7 +81,7 @@ class TermuxDocumentAdapters:
                 input=data, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 timeout=self.timeout, check=True,
             )
-            images = sorted(Path(directory).glob("page-*.png"))
+            images = sorted(Path(directory).glob("page-*.png"), key=lambda item: int(item.stem.rsplit("-", 1)[1]))
             if not images:
                 raise RuntimeError("Aucune page PDF rendue pour OCR.")
             truncated = len(images) > self.max_pages
