@@ -13,6 +13,24 @@ from orion_termux_web import OrionWebConsole
 class FakeRuntime:
     def __init__(self):
         self.voice_enabled = False
+        self.skill_granted = False
+        self.skill_enabled = True
+        self.skills = self
+
+    def skill_catalog(self):
+        return [{"id": "memory.search", "name": "Recherche mémoire", "risk": "read_only",
+                 "enabled": self.skill_enabled, "granted": self.skill_granted, "available": True}]
+
+    def grant_skill(self, skill_id):
+        self.skill_granted = skill_id == "memory.search"
+
+    def revoke_skill(self, skill_id):
+        if skill_id == "memory.search":
+            self.skill_granted = False
+
+    def set_skill_enabled(self, skill_id, enabled):
+        if skill_id == "memory.search":
+            self.skill_enabled = enabled
 
     def status(self):
         return {"runtime": "ready", "model_local": True,
@@ -64,6 +82,44 @@ class OrionWebConsoleTests(unittest.TestCase):
         with self.assertRaises(HTTPError) as caught:
             urlopen(self.url + "api/history?limit=1000", timeout=3)
         self.assertEqual(400, caught.exception.code)
+    def test_skill_catalog_and_explicit_grant_revoke(self):
+        with urlopen(self.url + "api/skills", timeout=3) as response:
+            payload = json.loads(response.read())
+        self.assertEqual("memory.search", payload["skills"][0]["id"])
+
+        denied = Request(self.url + "api/skills/grant",
+                         data=json.dumps({"skill_id": "memory.search"}).encode(),
+                         headers={"Content-Type": "application/json"}, method="POST")
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(denied, timeout=3)
+        self.assertEqual(400, caught.exception.code)
+
+        grant = Request(self.url + "api/skills/grant",
+                        data=json.dumps({"skill_id": "memory.search", "confirm": True}).encode(),
+                        headers={"Content-Type": "application/json"}, method="POST")
+        with urlopen(grant, timeout=3):
+            pass
+        self.assertTrue(self.console.runtime.skill_granted)
+
+        revoke = Request(self.url + "api/skills/revoke",
+                         data=json.dumps({"skill_id": "memory.search", "confirm": True}).encode(),
+                         headers={"Content-Type": "application/json"}, method="POST")
+        with urlopen(revoke, timeout=3):
+            pass
+        self.assertFalse(self.console.runtime.skill_granted)
+
+    def test_skill_grant_refuses_unavailable_adapter(self):
+        self.console.runtime.skill_catalog = lambda: [{
+            "id": "memory.search", "name": "Recherche mémoire", "risk": "read_only",
+            "enabled": True, "granted": False, "available": False
+        }]
+        request = Request(self.url + "api/skills/grant",
+                          data=json.dumps({"skill_id": "memory.search", "confirm": True}).encode(),
+                          headers={"Content-Type": "application/json"}, method="POST")
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=3)
+        self.assertEqual(409, caught.exception.code)
+
     def test_chat_round_trip(self):
         request = Request(self.url + "api/chat",
                           data=json.dumps({"message": "Bonjour ORION"}).encode(),
