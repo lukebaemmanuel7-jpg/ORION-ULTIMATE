@@ -402,7 +402,9 @@ class PortableMemoryRepository:
         quarantined = []
         skipped = []
         with self._locked():
-            quarantine = self.staging / "quarantine"
+            security = self.data / "security"
+            self._safe_dir(security)
+            quarantine = security / "quarantine"
             self._safe_dir(quarantine)
             for domain in DOMAINS:
                 directory = self._directory(domain)
