@@ -40,6 +40,7 @@ class OrionQwenSupervisorTests(unittest.TestCase):
             model = Path(tmp) / "model.gguf"
             model.write_bytes(b"x" * (1024 * 1024))
             supervisor = OrionQwenSupervisor(str(executable), str(model), expected_model_sha256="0" * 64)
+            supervisor.health = lambda: True  # even a healthy port cannot bypass model verification
             with self.assertRaisesRegex(ValueError, "SHA-256"):
                 supervisor.start()
             self.assertIsNone(supervisor.process)
