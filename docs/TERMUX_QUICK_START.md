@@ -64,3 +64,34 @@ ORION. Le script démarre Qwen, puis l'interface JARVIS locale.
 - Aucun microphone n'est activé automatiquement.
 - Vérifier sur le téléphone le comportement Android de Termux:Widget, l'ouverture
   du navigateur, les chemins, la mémoire disponible et la température.
+
+
+## 4. Extraction PDF et OCR facultatif
+
+L'extraction PDF textuelle utilise `pypdf` lorsqu'il est installé. Dans Termux,
+installez-le dans l'environnement Python utilisé par ORION :
+
+```sh
+python -m pip install pypdf
+```
+
+L'OCR des PDF scannés est optionnel et reste désactivé par défaut. Il requiert
+les exécutables `pdftoppm` (Poppler) et `tesseract`. Installez les paquets
+Termux correspondants si disponibles dans votre dépôt, puis vérifiez :
+
+```sh
+command -v pdftoppm
+command -v tesseract
+tesseract --list-langs
+```
+
+Pour demander explicitement l'OCR dans le mode terminal :
+
+```text
+/document --ocr /chemin/vers/scan.pdf
+```
+
+Sans `--ocr`, aucun OCR n'est lancé. Le rendu est limité à 8 pages, à une
+dimension maximale de 1600 pixels et à une durée bornée par commande. Les
+fichiers temporaires sont supprimés à la fin. Le texte PDF classique reste
+limité aux premières pages configurées et à la limite de caractères du moteur.
