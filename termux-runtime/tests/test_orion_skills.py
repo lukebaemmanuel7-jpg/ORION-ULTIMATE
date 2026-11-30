@@ -71,7 +71,7 @@ class SkillExecutionTests(unittest.TestCase):
         registry = builtin_skills()
         self.assertIsNotNone(registry.get("memory.search"))
         self.assertIsNotNone(registry.get("reminder.create"))
-        self.assertEqual(10, len(registry._skills))
+        self.assertEqual(11, len(registry._skills))
 
     def test_phrase_dispatch_refuses_ambiguity_and_routes_unique_match(self):
         calls = []
