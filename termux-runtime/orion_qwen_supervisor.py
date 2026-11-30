@@ -71,8 +71,6 @@ class OrionQwenSupervisor:
             return False
 
     def start(self):
-        if self.health():
-            return False
         if self.process is not None and self.process.poll() is None:
             raise RuntimeError("Le processus Qwen existe mais son endpoint ne répond pas.")
         if self.executable.is_symlink() or not self.executable.is_file():
@@ -91,6 +89,9 @@ class OrionQwenSupervisor:
                 digest.update(chunk)
         if not hmac.compare_digest(digest.hexdigest(), self.expected_model_sha256):
             raise ValueError("Empreinte SHA-256 du modèle incorrecte; chargement refusé.")
+        # Validate the configured model before trusting any pre-existing local /health endpoint.
+        if self.health():
+            return False
         command = [
             str(self.executable), "--model", str(self.model_path),
             "--host", "127.0.0.1", "--port", str(self.port),
