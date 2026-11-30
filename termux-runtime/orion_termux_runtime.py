@@ -652,3 +652,19 @@ class OrionTermuxRuntime:
         return OrionSyncHttpsClient.post_wire(
             url, wire_message, ssl_context=ssl_context, timeout=timeout,
         )
+
+    def deliver_sync_batch_https(
+        self, entry_id: str, *, endpoint: str, ssl_context,
+        sender_device, expected_peer, local_device_id: str,
+        session_id: str, sequence: int, signer, verifier,
+        ack_replay_guard, now: int | None = None, timeout: float = 10.0,
+    ):
+        """Explicitly deliver one queued batch and verify its exact signed ACK."""
+        from orion_sync_delivery import OrionSyncDeliveryCoordinator
+        return OrionSyncDeliveryCoordinator(self).deliver_one(
+            entry_id, endpoint=endpoint, ssl_context=ssl_context,
+            sender_device=sender_device, expected_peer=expected_peer,
+            local_device_id=local_device_id, session_id=session_id,
+            sequence=sequence, signer=signer, verifier=verifier,
+            ack_replay_guard=ack_replay_guard, now=now, timeout=timeout,
+        )
