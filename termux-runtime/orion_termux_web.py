@@ -196,6 +196,28 @@ class OrionWebConsole:
                         return self._json(200, {"spoken": bool(owner.runtime.speak(spoken))})
                     except Exception:
                         return self._json(503, {"error": "Synthèse vocale indisponible."})
+                if self.path == "/api/translate":
+                    if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+                        return self._json(415, {"error": "JSON requis."})
+                    try:
+                        length = int(self.headers.get("Content-Length", "0"))
+                        if not 1 <= length <= 16 * 1024:
+                            return self._json(413, {"error": "Requête de traduction trop volumineuse."})
+                        payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                        text = payload.get("text") if isinstance(payload, dict) else None
+                        source = payload.get("source") if isinstance(payload, dict) else None
+                        target = payload.get("target") if isinstance(payload, dict) else None
+                        if not isinstance(text, str) or not text.strip() or len(text) > 10_000 or (source, target) not in {("fr", "en"), ("en", "fr")}:
+                            raise ValueError()
+                    except (TypeError, ValueError, UnicodeDecodeError, json.JSONDecodeError):
+                        return self._json(400, {"error": "Paramètres de traduction invalides."})
+                    try:
+                        with owner._chat_lock:
+                            result = owner.runtime.translate(text, source, target)
+                        quality = getattr(getattr(result, "quality", None), "value", "unknown")
+                        return self._json(200, {"text": str(getattr(result, "text", ""))[:20_000], "quality": quality, "coverage": float(getattr(result, "coverage", 0.0)), "warnings": list(getattr(result, "warnings", ()))[:5]})
+                    except Exception:
+                        return self._json(503, {"error": "Traduction locale indisponible."})
                 if self.path != "/api/chat":
                     return self._json(404, {"error": "Introuvable."})
                 if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
