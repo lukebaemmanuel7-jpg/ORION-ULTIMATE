@@ -42,7 +42,7 @@ class OrionQwenSupervisorTests(unittest.TestCase):
             def wait(self, timeout=None): return self.returncode
         with tempfile.TemporaryDirectory() as tmp:
             executable = Path(tmp) / "llama-server"
-            executable.write_text("#!/bin/sh\\nexit 0\\n")
+            executable.write_text("#!/bin/sh\nexit 0\n")
             executable.chmod(0o700)
             model = Path(tmp) / "model.gguf"
             model.write_bytes(b"x" * (1024 * 1024))
