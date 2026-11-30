@@ -226,3 +226,12 @@ The focused PASS harnesses listed above belong to earlier isolated revisions of 
 - `OrionTermuxRuntime.import_document()` ouvre maintenant le fichier sélectionné avec `O_NOFOLLOW` lorsque le système le prend en charge, vérifie le descripteur avec `fstat()`, refuse les fichiers non réguliers et applique le plafond de 12 Mio pendant la lecture.
 - La taille réellement lue doit correspondre à la taille initiale du descripteur; une modification détectée pendant la lecture annule l'import.
 - Deux tests de régression ont été ajoutés (refus d'un lien symbolique final et import d'un fichier régulier). Ils sont **ADDED / NOT RUN**; aucune validation Termux/Android n'est revendiquée.
+
+
+## Audit runtime / automatisations / cycle de vie — 30 novembre 2026
+- Le champ `runtime` de `/api/status` ne déclare plus `ready` si le contrôle de santé du moteur local échoue ou ne peut pas être confirmé : il passe à `degraded`, avec `readiness_reason`. Un test de régression correspondant a été ajouté (**ADDED / NOT RUN**).
+- Le terminal Termux expose désormais la gestion des routines autorisées : ` /automation list`, `create device.status|model.status MINUTES`, `enable ID`, `disable ID`, `delete ID`, `run`, `history`. Seules les compétences de statut en lecture seule peuvent être planifiées; elles doivent aussi être accordées dans les permissions ORION.
+- Limite importante inchangée : il n'existe pas de planificateur en arrière-plan. Les routines ne sont évaluées que lorsque l'utilisateur lance explicitement `/automation run`. L'interface Web JARVIS ne présente pas encore de panneau de gestion des routines; les commandes ci-dessus appartiennent à l'interface terminal.
+- Les rappels ne constituent pas des alarmes Android indépendantes : leur remise dépend du runtime actif et de Termux:API. L'arrêt du runtime suspend leur remise.
+- Les contrôles de cycle de vie restent partiels : le terminal possède `/status` et une fermeture ordonnée dans le flux principal, mais aucune commande unifiée dédiée `stop/restart/status` pour piloter un runtime déjà lancé depuis un autre processus n'est revendiquée.
+- Les modifications ci-dessus sont présentes dans la branche, mais les tests Python, le parcours terminal, les notifications Termux:API et l'interface Web restent **NOT RUN / NOT TESTED** dans cet environnement.
