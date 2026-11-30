@@ -224,6 +224,14 @@ class OrionTermuxRuntime:
         self.memory.save_conversation_turn("user", user_text)
         self.memory.save_conversation_turn("assistant", assistant_text)
 
+    def conversation_history(self, limit: int = 50) -> list[dict]:
+        records = self.memory.recent_conversations(limit)
+        return [{
+            "role": "assistant" if "assistant" in record.tags else "user",
+            "text": record.content,
+            "created_at_ms": record.created_at_ms,
+        } for record in records]
+
     def search_web(self, query: str, *, selected_fingerprints=()):
         result = self.research.search(query, selected_fingerprints=selected_fingerprints)
         return result
