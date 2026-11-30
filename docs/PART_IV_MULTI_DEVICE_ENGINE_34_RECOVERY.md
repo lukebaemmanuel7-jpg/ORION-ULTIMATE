@@ -76,3 +76,31 @@ duplicate records, and a failed repository write. **NOT RUN** in this
 environment. Cross-process simultaneous approvals, physical power-loss testing,
 and Android/Termux shared-memory integration remain **NOT TESTED**. There is
 no claim of an atomic transaction spanning multiple memory files.
+
+
+## Conflict classification before synchronization import
+
+The approved-import preflight now distinguishes four deterministic conflict
+classes before any write:
+
+- `CONTENT_CONFLICT`: the same record ID exists locally with a different
+  content fingerprint.
+- `METADATA_CONFLICT`: content fingerprint and ID match, but metadata differs
+  (source/provenance, tags, timestamps, category, subject, or importance).
+  This matters because repository `upsert` replaces the complete record.
+- `FINGERPRINT_IDENTITY_CONFLICT`: identical domain/fingerprint already exists
+  under another ID.
+- `DOMAIN_IDENTITY_CONFLICT`: an ID is occupied by a record in another domain.
+
+Exact record equality is the only case treated as identical. A batch containing
+any conflict is not partially imported: the complete encrypted inbox item
+remains PENDING, and the result includes typed conflict details and the
+metadata fields that differ. No last-writer-wins rule or automatic merge is
+used. The incoming version remains available in the encrypted inbox for a
+future, separately approved resolution workflow.
+
+Tests added for metadata conflicts, same-ID content conflicts, and fingerprint
+identity conflicts. **NOT RUN** here. This is deterministic conflict detection,
+not semantic text merging; a user-facing conflict review/resolution interface,
+version history outside the pending encrypted inbox, and explicit keep-local /
+keep-remote / preserve-both actions remain **NOT IMPLEMENTED**.
