@@ -241,6 +241,8 @@ class OrionTermuxRuntime:
 
     def skill_catalog(self) -> list[dict]:
         output = []
+        settings = self.skills.skill_settings()
+        configured = settings.get("skills", {})
         for skill in sorted(self.skills.registry._skills.values(), key=lambda item: item.skill_id):
             try:
                 platform_available = self.skills.permission_check(skill.capability) is True
@@ -250,7 +252,7 @@ class OrionTermuxRuntime:
                 "id": skill.skill_id,
                 "name": skill.name,
                 "risk": skill.risk.value,
-                "enabled": skill.enabled and self.skills.configuration.is_enabled(skill.skill_id),
+                "enabled": configured.get(skill.skill_id, {}).get("enabled", True),
                 "granted": self.skills.configuration.is_granted(skill.skill_id),
                 "available": skill.capability in self.skills.handlers and platform_available,
             })
