@@ -6,6 +6,7 @@ pages are size-limited, and OCR runs only when the caller explicitly enables it.
 from __future__ import annotations
 
 import io
+import re
 import shutil
 import subprocess
 import tempfile
@@ -14,9 +15,10 @@ from typing import Callable
 
 
 class PdfText(str):
-    def __new__(cls, value: str, *, truncated: bool = False):
+    def __new__(cls, value: str, *, truncated: bool = False, ocr_languages: str | None = None):
         instance = super().__new__(cls, value)
         instance.truncated = bool(truncated)
+        instance.ocr_languages = ocr_languages
         return instance
 
 
@@ -71,6 +73,26 @@ class TermuxDocumentAdapters:
         tesseract = self.find("tesseract")
         if not pdftoppm or not tesseract:
             raise FileNotFoundError("OCR PDF requiert poppler (pdftoppm) et tesseract.")
+        languages_result = self.run(
+            [tesseract, "--list-langs"], stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL, timeout=self.timeout, check=True,
+        )
+        raw_languages = getattr(languages_result, "stdout", b"")
+        if isinstance(raw_languages, bytes):
+            raw_languages = raw_languages.decode("utf-8", errors="replace")
+        available = {
+            line.strip() for line in str(raw_languages).splitlines()
+            if re.fullmatch(r"[a-z]{3}", line.strip())
+        }
+        if {"fra", "eng"}.issubset(available):
+            ocr_languages = "fra+eng"
+        elif "fra" in available:
+            ocr_languages = "fra"
+        elif "eng" in available:
+            ocr_languages = "eng"
+        else:
+            raise RuntimeError("Aucune donnée OCR utilisable (fra ou eng) n'est installée.")
+
         parts = []
         used = 0
         with tempfile.TemporaryDirectory(prefix="orion-ocr-") as directory:
@@ -93,7 +115,7 @@ class TermuxDocumentAdapters:
                     break
                 output_prefix = Path(directory) / ("ocr-" + str(len(parts)))
                 self.run(
-                    [tesseract, str(image), str(output_prefix), "-l", "fra+eng", "--psm", "3"],
+                    [tesseract, str(image), str(output_prefix), "-l", ocr_languages, "--psm", "3"],
                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                     timeout=self.timeout, check=True,
                 )
@@ -106,7 +128,7 @@ class TermuxDocumentAdapters:
                 if text:
                     parts.append(text)
                     used += len(text)
-        return PdfText("\n".join(parts), truncated=truncated)
+        return PdfText("\n".join(parts), truncated=truncated, ocr_languages=ocr_languages)
 
     def available_pdf_extractor(self):
         try:
