@@ -51,6 +51,18 @@ class DataLayoutMigrationTests(unittest.TestCase):
             self.assertEqual(0, result["copied"])
             self.assertEqual(1, result["identical"])
 
+    def test_dangling_symlink_destination_is_rejected_during_preflight(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "data" / "data" / "memory" / "personal"
+            source.mkdir(parents=True)
+            (source / "a.ormem").write_bytes(b"record")
+            target = root / "data" / "memory" / "personal"
+            target.mkdir(parents=True)
+            (target / "a.ormem").symlink_to(root / "missing-target")
+            with self.assertRaises(ValueError):
+                migrate_legacy_nested_data(root, confirmed=True)
+
     def test_symlink_in_legacy_tree_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
