@@ -101,8 +101,7 @@ class HttpsReceiveHandlerTests(unittest.TestCase):
 
     def test_new_session_retransmission_reuses_approval_and_gets_fresh_ack(self):
         second_wire = build_signed_sync_message(
-            json.loads(self.wire.decode("utf-8"))["payload_base64"].encode()
-            if False else self._payload_from_wire(),
+            self._payload_from_wire(),
             sender=self.sender, recipient_device_id=self.local.device_id,
             session_id="fedcba9876543210", sequence=1, signer=signer,
         )
