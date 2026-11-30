@@ -239,6 +239,23 @@ class OrionTermuxRuntime:
         self.memory.save_conversation_turn("user", user_text)
         self.memory.save_conversation_turn("assistant", assistant_text)
 
+    def skill_catalog(self) -> list[dict]:
+        output = []
+        for skill in sorted(self.skills.registry._skills.values(), key=lambda item: item.skill_id):
+            try:
+                platform_available = self.skills.permission_check(skill.capability) is True
+            except Exception:
+                platform_available = False
+            output.append({
+                "id": skill.skill_id,
+                "name": skill.name,
+                "risk": skill.risk.value,
+                "enabled": skill.enabled and self.skills.configuration.is_enabled(skill.skill_id),
+                "granted": self.skills.configuration.is_granted(skill.skill_id),
+                "available": skill.capability in self.skills.handlers and platform_available,
+            })
+        return output
+
     def conversation_history(self, limit: int = 50) -> list[dict]:
         records = self.memory.recent_conversations(limit)
         return [{
