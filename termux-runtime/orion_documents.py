@@ -165,6 +165,8 @@ class DocumentProcessor:
                 text=self.pdf_extractor(data,self.max_characters)
             else: return result(DocumentStatus.UNSUPPORTED)
         except UnicodeDecodeError: return result(DocumentStatus.INVALID_ENCODING)
+        except ImportError:
+            return result(DocumentStatus.UNSUPPORTED, warnings=("Dépendance PDF absente; installez pypdf pour activer l'extraction.",))
         except Exception: return result(DocumentStatus.EXTRACTION_FAILED)
         warnings=[]; text=_normalize(text)
         if not text and allow_ocr and self.ocr_extractor:
