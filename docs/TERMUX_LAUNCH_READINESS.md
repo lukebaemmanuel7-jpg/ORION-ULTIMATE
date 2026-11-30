@@ -122,3 +122,12 @@ its behaviour is checked on the target Infinix X6725.
 - Fixed the conversation-restart test to assert role tags rather than the unique subject identifier.
 - Required GGUF SHA-256 verification before any local Qwen endpoint is reused. A healthy unrelated process on port 8080 cannot bypass the configured model checksum check.
 - No tests have been executed in this development environment. Run `bash run_termux_checks.sh` in Termux before first launch.
+
+
+## Latest iteration — voice controls and safe installer
+- Added dedicated voice controls to the dashboard, outside the conversation composer: explicit microphone enable/disable, one-shot listen that fills the message field without auto-sending, and TTS for the latest assistant response.
+- Added bounded JSON routes for voice enable/listen/speak. Listening is rejected unless the microphone has first been explicitly enabled. TTS is a separate user action.
+- Added unit tests for microphone consent, transcription and speech output. NOT RUN.
+- Made the Widget installer atomic and idempotent for its own marked shortcut. It refuses to overwrite an unrelated existing ORION.sh.
+- Expanded the Termux check runner to install twice in a temporary HOME and verify a foreign shortcut remains untouched. NOT RUN.
+- The real Termux:API pairing, Android microphone permission and spoken French output still require device validation.
