@@ -199,27 +199,47 @@ def main():
         required.append("voice")
     if args.notifications:
         required.append("notification")
+    failures = []
     if not report["device"]["expected_infinix_x6725"]:
         failures.append("device_model_mismatch")
-    failures = []
+    if not report["device"]["android_15"]:
+        failures.append("android_version_mismatch")
     for key in required:
         item = report["checks"].get(key, {})
-        if item.get("error") or (
-            key in {"python_full_suite", "notification"} and item.get("returncode") not in (0, None)
-        ) or (key == "memory_integrity" and item.get("corrupt_records", 0) > 0) or (
-            key == "qwen_generation" and not item.get("expected_marker")
-        ) or (key == "voice" and not item.get("speech_to_text", {}).get("stdout")) or (
-            key == "jarvis_web" and not item.get("page_has_orion_title")
-        ) or (key == "voice" and (
-            item.get("speech_to_text", {}).get("error")
-            or item.get("speech_to_text", {}).get("returncode") not in (0, None)
-            or item.get("tts", {}).get("returncode") not in (0, None)
-        )):
+        if item.get("error"):
             failures.append(key)
+            continue
+        if key == "python_full_suite" and item.get("returncode") != 0:
+            failures.append(key)
+        elif key == "memory_integrity" and (
+            not isinstance(item.get("corrupt_records"), int) or item.get("corrupt_records", 0) != 0
+        ):
+            failures.append(key)
+        elif key == "qwen_generation" and (
+            not item.get("response_received") or not item.get("expected_marker")
+        ):
+            failures.append(key)
+        elif key == "jarvis_web" and not item.get("page_has_orion_title"):
+            failures.append(key)
+        elif key == "voice" and (
+            item.get("speech_to_text", {}).get("error")
+            or item.get("speech_to_text", {}).get("returncode") != 0
+            or not item.get("speech_to_text", {}).get("stdout")
+            or item.get("tts", {}).get("error")
+            or item.get("tts", {}).get("returncode") != 0
+        ):
+            failures.append(key)
+        elif key == "notification" and item.get("returncode") != 0:
+            failures.append(key)
+
+    full_profile = (
+        not args.skip_tests and args.model and args.web and args.voice and args.notifications
+    )
     report["summary"] = {
-        "state": "FAIL" if failures else "PARTIAL",
+        "state": "FAIL" if failures else ("PASS" if full_profile else "PARTIAL"),
         "failed_checks": failures,
         "device_match": report["device"]["expected_infinix_x6725"],
+        "full_profile": full_profile,
     }
 
     output_dir = root / "data" / "reports"
