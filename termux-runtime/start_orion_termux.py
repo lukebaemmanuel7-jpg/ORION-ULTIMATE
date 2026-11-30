@@ -25,51 +25,49 @@ def main() -> int:
     args = parser.parse_args()
 
     supervisor = None
-    if args.manage_model:
-        from orion_qwen_supervisor import OrionQwenSupervisor
-        supervisor = OrionQwenSupervisor.from_environment()
-        supervisor.start()
-    from orion_termux_runtime import LocalQwenClient
-    model = LocalQwenClient(args.model_url)
+    runtime = None
     try:
+        if args.manage_model:
+            from orion_qwen_supervisor import OrionQwenSupervisor
+            supervisor = OrionQwenSupervisor.from_environment()
+            supervisor.start()
+
+        # Keep every operation after model startup inside this cleanup scope:
+        # even an import/client/runtime initialization error must stop owned Qwen.
+        from orion_termux_runtime import LocalQwenClient
+        model = LocalQwenClient(args.model_url)
         runtime = OrionTermuxRuntime(
             args.data, model=model,
             search_provider=OfflineProvider() if args.no_web else None,
             conversation_history_enabled=args.save_conversations,
         )
-    except Exception:
-        if supervisor is not None:
-            supervisor.stop()
-        raise
-    print("O.R.I.O.N. — Comprendre. Anticiper. Analyser. Agir.")
-    print("Commandes : /status, /skills, /skill enable|disable|grant|revoke ID,")
-    print("            /skill history, /automation run|history, /voice on|off, /listen, /speak TEXTE,")
-    print("            /search QUESTION, /document CHEMIN, /translate TEXTE, /sync init|unlock|lock|rotate, /quit")
-    print("La voix reste désactivée tant que /voice on n'a pas été demandé.")
-    if args.web:
-        from orion_termux_web import OrionWebConsole
-        web_console = OrionWebConsole(runtime, port=args.web_port)
-        try:
-            url = web_console.start(open_browser=True)
-            print(f"Interface JARVIS : {url}")
-            print("Gardez cette session Termux active. Ctrl+C pour arrêter ORION.")
-            import time
-            while True:
-                time.sleep(3600)
-        except KeyboardInterrupt:
-            print("\\nArrêt demandé.")
-        finally:
-            web_console.stop()
-            runtime.close()
-            if supervisor is not None:
-                supervisor.stop()
-        return 0
-    try:
+
+        print("O.R.I.O.N. — Comprendre. Anticiper. Analyser. Agir.")
+        print("Commandes : /status, /skills, /skill enable|disable|grant|revoke ID,")
+        print("            /skill history, /automation run|history, /voice on|off, /listen, /speak TEXTE,")
+        print("            /search QUESTION, /document CHEMIN, /translate TEXTE, /sync init|unlock|lock|rotate, /quit")
+        print("La voix reste désactivée tant que /voice on n'a pas été demandé.")
+        if args.web:
+            from orion_termux_web import OrionWebConsole
+            web_console = OrionWebConsole(runtime, port=args.web_port)
+            try:
+                url = web_console.start(open_browser=True)
+                print(f"Interface JARVIS : {url}")
+                print("Gardez cette session Termux active. Ctrl+C pour arrêter ORION.")
+                import time
+                while True:
+                    time.sleep(3600)
+            except KeyboardInterrupt:
+                print("\\nArrêt demandé.")
+            finally:
+                web_console.stop()
+            return 0
+
         while True:
             try:
-                line = input("\nVous > ").strip()
+                line = input("\\nVous > ").strip()
             except (EOFError, KeyboardInterrupt):
-                print("\nORION : session terminée.")
+                print("\\nORION : session terminée.")
                 break
             if not line:
                 continue
@@ -170,18 +168,13 @@ def main() -> int:
                     execution = runtime.search_web(line[8:])
                     result = execution.response
                     for index, item in enumerate(result.results[:8], start=1):
-                        print(f"{index}. {item.title}\n   {item.snippet}\n   {item.canonical_url}")
+                        print(f"{index}. {item.title}\\n   {item.snippet}\\n   {item.canonical_url}")
                     if result.results:
                         selection = input("Numéros à enregistrer en mémoire (ex. 1,3; vide = aucun) > ").strip()
-                        chosen = set()
-                        for value in selection.split(","):
-                            if value.strip().isdigit():
-                                chosen.add(int(value.strip()))
-                        saved = sum(
-                            int(runtime.save_research_result(item))
-                            for index, item in enumerate(result.results[:8], start=1)
-                            if index in chosen
-                        )
+                        chosen = {int(value.strip()) for value in selection.split(",") if value.strip().isdigit()}
+                        saved = sum(int(runtime.save_research_result(item))
+                                     for index, item in enumerate(result.results[:8], start=1)
+                                     if index in chosen)
                         print(f"{saved} résultat(s) enregistré(s) après sélection explicite.")
                 except Exception as exc:
                     print("Recherche indisponible :", type(exc).__name__)
@@ -205,13 +198,13 @@ def main() -> int:
                 result = runtime.translate(line[11:], "auto", "fr")
                 print("ORION :", getattr(result, "text", str(result)))
                 continue
-            answer = runtime.respond(line)
-            print("\nORION :", answer)
+            print("\\nORION :", runtime.respond(line))
+        return 0
     finally:
-        runtime.close()
+        if runtime is not None:
+            runtime.close()
         if supervisor is not None:
             supervisor.stop()
-    return 0
 
 
 def json_status(status):
