@@ -22,9 +22,9 @@ its behaviour is checked on the target Infinix X6725.
 - [ ] Measure peak RAM, storage use and temperature on the Infinix X6725.
 
 ## P3 — ORION API
-- [ ] Audit the legacy port 8002 service and decide whether to retire or integrate it.
-- [ ] Establish one authoritative API and connect health/conversation routes.
-- [x] New JARVIS web console calls the Termux runtime directly and binds only to loopback.
+- [x] Retire the legacy 8002 server from the active launch path; keep its reference source untouched.
+- [x] Establish one authoritative loopback API + JARVIS UI on 127.0.0.1:8002, backed by the same Termux runtime.
+- [x] Expose `/health`, status, chat, history, skills, document import/save, voice and translation routes.
 - [ ] Run real API failure, timeout and unavailable-model tests on Termux.
 
 ## P4 — JARVIS interface
@@ -36,7 +36,8 @@ its behaviour is checked on the target Infinix X6725.
 - [ ] Run all web-console tests in Termux.
 - [ ] Verify browser launch, mobile layout and history restoration on Android.
 - [x] Add a skills catalog panel with explicit grant/revoke and enable/disable controls outside the conversation.
-- [ ] Complete memory, documents, automations, settings and remaining voice screens.
+- [x] Add browser file-picker document import, explicit OCR opt-in and selected-excerpt save.
+- [ ] Complete memory, automations, settings and remaining voice screens.
 
 ## P5 — Shared memory
 - [x] Verify portable Kotlin contract: `<root>/data/<area>/<domain>/`.
@@ -77,7 +78,7 @@ its behaviour is checked on the target Infinix X6725.
 
 ## P9 — One-touch shortcut
 - [x] Widget installer creates a private `~/.shortcuts/ORION.sh`.
-- [x] Shortcut starts managed Qwen, conversation persistence and JARVIS web UI.
+- [x] Shortcut starts managed Qwen, conversation persistence and the unified API/JARVIS UI on port 8002.
 - [x] Temporary-HOME installer generation and Bash syntax smoke test PASS in the development container.
 - [ ] Verify Termux:Widget installation, permissions and direct browser opening on Android.
 - [x] Reject concurrent Widget/CLI starts and recover stale lock ownership after process death.
@@ -191,3 +192,9 @@ The repository source is progressing, but the Termux runtime has not yet passed 
 The focused PASS harnesses listed above belong to earlier isolated revisions of those components. Subsequent edits added further regression tests and changed several behaviours (notably PDF truncation reporting, OCR page ordering, Qwen port ownership and the translation/web routes); those newer tests have NOT RUN. The full 34-file Termux test suite has not run in this session.
 
 - Added `install_orion_termux.sh` with read-only check mode and explicit `--install`, `--pdf`, and `--ocr` options. The script refuses non-Termux environments and does not provision model binaries or user data. The validation runner now syntax-checks it; execution remains pending in Termux.
+
+
+## Latest unified API iteration
+- Reassigned the active Termux API and JARVIS web interface to the established port 8002. The same loopback-only server now provides `/health`, `/api/status`, `/api/chat`, `/api/history`, `/api/skills`, document import/save, voice and translation. It uses one `OrionTermuxRuntime`; the older reference `server.py` is not started, so it cannot create a parallel brain or memory.
+- Port 8002 conflicts fail closed; the launcher does not silently choose another port. The old service must be stopped cleanly before first launch if it still occupies 8002.
+- Added API health and occupied-port regression tests. The repository web/API tests remain NOT RUN; JavaScript syntax check PASS in the development container.
