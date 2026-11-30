@@ -504,13 +504,29 @@ class OrionTermuxRuntime:
         from orion_sync_protocol import verify_signed_sync_message
         if self._peer_trust_store is None:
             self._peer_trust_store = JsonPeerTrustStore(self.data_root / "data")
+        # Seed this one-shot verifier immediately before the stored sequence.
+        # The canonical-wire verifier still validates the session and sequence;
+        # this guard is intentionally local to re-verification, not the durable
+        # receive-time replay defence.
+        try:
+            wire_fields = json.loads(pending.wire_message.decode("utf-8"))
+            session_id = wire_fields["session_id"]
+            sequence = wire_fields["sequence"]
+            if (not isinstance(session_id, str) or type(sequence) is not int
+                or sequence < 0):
+                raise ValueError("Séquence persistée invalide.")
+        except (UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError) as exc:
+            raise ValueError("Wire en attente malformé.") from exc
+        approval_guard = ReplayGuard()
+        if sequence > 0:
+            approval_guard._highest[session_id] = sequence - 1
         verified = verify_signed_sync_message(
             pending.wire_message,
             expected_sender=expected_sender,
             expected_recipient_device_id=local_device_id,
             trust_store=self._peer_trust_store,
             verifier=verifier,
-            replay_guard=ReplayGuard(),
+            replay_guard=approval_guard,
         )
         result = self.apply_verified_sync_message(
             verified, explicitly_approved=True,
