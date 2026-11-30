@@ -112,7 +112,8 @@ class OrionWebConsole:
                     host = urlsplit("//" + host_header)
                     if (host.username is not None or host.password is not None or
                         host.hostname not in ("127.0.0.1", "localhost", "::1") or
-                        host.port not in (None, owner.port)):
+                        host.port not in (None, owner.port) or host.path or
+                        host.query or host.fragment):
                         return False
                 except ValueError:
                     return False
@@ -123,7 +124,8 @@ class OrionWebConsole:
                         if (parsed.scheme != "http" or
                             parsed.hostname not in ("127.0.0.1", "localhost", "::1") or
                             parsed.username is not None or parsed.password is not None or
-                            parsed.port not in (None, owner.port)):
+                            parsed.port not in (None, owner.port) or parsed.path or
+                            parsed.query or parsed.fragment):
                             return False
                     except ValueError:
                         return False
