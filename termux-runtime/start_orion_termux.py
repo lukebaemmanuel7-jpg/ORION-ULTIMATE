@@ -27,7 +27,15 @@ def main() -> int:
 
     supervisor = None
     runtime = None
+    instance_lock = None
     try:
+        from orion_termux_instance_lock import OrionTermuxInstanceLock
+        try:
+            instance_lock = OrionTermuxInstanceLock(args.data)
+        except RuntimeError as exc:
+            print(str(exc), file=sys.stderr)
+            return 2
+
         if args.migrate_legacy_data:
             from orion_data_layout_migration import migrate_legacy_nested_data
             plan = migrate_legacy_nested_data(args.data)
@@ -231,6 +239,8 @@ def main() -> int:
             runtime.close()
         if supervisor is not None:
             supervisor.stop()
+        if instance_lock is not None:
+            instance_lock.release()
 
 
 def json_status(status):
