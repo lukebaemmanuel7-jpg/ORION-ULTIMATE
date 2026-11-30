@@ -386,3 +386,13 @@ Décision inchangée : BLOCKED — ORION n'est pas encore déclaré prêt à êt
 - Revue du chemin de démarrage : le superviseur lisait ORION_QWEN_PORT depuis ~/.orion-env, mais le raccourci laissait le client LocalQwenClient sur son port par défaut 8080. Une configuration personnalisée du port pouvait donc lancer le serveur sur un port et envoyer les requêtes du client vers un autre.
 - Correctif : le raccourci transmet maintenant explicitement `--model-url http://127.0.0.1:${ORION_QWEN_PORT:-8080}` au lanceur, en cohérence avec la configuration du superviseur.
 - Test de régression statique ajouté pour empêcher une divergence future entre port du superviseur et URL du client. Test ajouté, suite complète non exécutée.
+
+
+### État après la revue de raccordement — 30/11/2026
+- Derniers correctifs de code poussés : liste blanche MIME alignée sur les formats proposés par l'interface; tests de régression d'import ajoutés; raccourci Termux synchronisé avec ORION_QWEN_PORT pour que le client et le superviseur ciblent le même port; test statique correspondant ajouté.
+- Vérification du HEAD de la branche : les commits correctifs sont présents; PR #12 toujours ouverte, en brouillon et non fusionnée.
+- Les workflows associés aux commits de correction Python, Kotlin/JVM et Android sont de nouveau en échec avant la première étape (`steps=[]`). Les tests, compilations et checkout n'ont donc pas été exécutés. Les journaux du runner ne sont pas disponibles via GitHub (`BlobNotFound`).
+- Le dépôt contient toujours 34 modules de tests Python Termux. Les nouveaux tests MIME et port Qwen sont ajoutés mais non exécutés.
+- Pas de validation de l'environnement matériel : modèle GGUF et SHA-256 réels, capacité mémoire disponible pendant le chargement, Termux:API, navigateur et widget doivent encore être vérifiés sur le téléphone.
+
+**Décision : BLOCKED.** Les derniers raccordements détectés ont été corrigés au niveau du code, mais ORION ne peut pas encore être déclaré prêt à l'emploi sans exécution réelle des suites, compilation et essai sur le téléphone.
