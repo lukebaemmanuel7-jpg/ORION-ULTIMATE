@@ -474,7 +474,7 @@ class OrionTermuxRuntime:
         return self._sync_inbox.list_pending(limit=limit)
 
     def approve_pending_sync_and_apply(
-        self, pending_id: str, *, expected_sender, verifier,
+        self, pending_id: str, *, expected_sender, verifier, local_device_id: str,
         explicitly_approved: bool,
     ):
         """Re-verify a staged envelope and import it only after explicit approval.
@@ -488,8 +488,8 @@ class OrionTermuxRuntime:
             raise PermissionError("Une approbation explicite est obligatoire.")
         if getattr(self, "_sync_inbox", None) is None:
             raise RuntimeError("Déverrouillez d'abord la boîte de réception.")
-        if expected_sender is None or not callable(verifier):
-            raise ValueError("Identité épinglée et vérificateur requis.")
+        if expected_sender is None or not callable(verifier) or not isinstance(local_device_id, str):
+            raise ValueError("Identité épinglée, destinataire et vérificateur requis.")
         matches = [
             item for item in self._sync_inbox.list_pending(limit=256)
             if item.pending_id == pending_id
@@ -507,7 +507,7 @@ class OrionTermuxRuntime:
         verified = verify_signed_sync_message(
             pending.wire_message,
             expected_sender=expected_sender,
-            expected_recipient_device_id=self._sync_local_device_id,
+            expected_recipient_device_id=local_device_id,
             trust_store=self._peer_trust_store,
             verifier=verifier,
             replay_guard=ReplayGuard(),
