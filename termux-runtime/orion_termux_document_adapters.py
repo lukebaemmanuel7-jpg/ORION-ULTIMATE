@@ -28,7 +28,7 @@ class TermuxDocumentAdapters:
         try:
             from pypdf import PdfReader
         except ImportError as exc:
-            raise RuntimeError("pypdf absent; extraction PDF indisponible.") from exc
+            raise ImportError("pypdf absent; extraction PDF indisponible.") from exc
         reader = PdfReader(io.BytesIO(data), strict=False)
         if reader.is_encrypted:
             raise ValueError("PDF chiffré non pris en charge.")
@@ -72,12 +72,18 @@ class TermuxDocumentAdapters:
                 remaining = max_characters - used
                 if remaining <= 0:
                     break
-                result = self.run(
-                    [tesseract, str(image), "stdout", "-l", "fra+eng", "--psm", "3"],
-                    stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                    timeout=self.timeout, check=True, text=True,
+                output_prefix = Path(directory) / ("ocr-" + str(len(parts)))
+                self.run(
+                    [tesseract, str(image), str(output_prefix), "-l", "fra+eng", "--psm", "3"],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                    timeout=self.timeout, check=True,
                 )
-                text = str(result.stdout or "")[:remaining]
+                output_file = output_prefix.with_suffix(".txt")
+                if output_file.is_symlink() or not output_file.is_file():
+                    raise ValueError("Fichier de sortie OCR invalide.")
+                if output_file.stat().st_size > min(2 * 1024 * 1024, remaining * 4):
+                    raise ValueError("Sortie OCR dépassant la limite autorisée.")
+                text = output_file.read_text(encoding="utf-8", errors="replace")[:remaining]
                 if text:
                     parts.append(text)
                     used += len(text)
