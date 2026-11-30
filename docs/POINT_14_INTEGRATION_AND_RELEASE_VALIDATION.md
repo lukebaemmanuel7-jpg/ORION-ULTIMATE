@@ -248,6 +248,7 @@ Cette évolution complète les points 1–14 sans les remplacer et renforce part
 - Android : `AndroidEncryptedOrionSyncJournalStore`, SQLite transactionnel sous `data/sync`, AES-GCM via Android Keystore, métadonnées chiffrées, contraintes de taille et rejet des liens symboliques.
 - Tests : scénarios JVM et instrumentés couvrant restauration, idempotence, corruption, suppression, et absence de métadonnées sensibles en clair.
 - Revue corrective : contrôle du chemin racine avant canonicalisation dans le stockage fichier; surcharge SQLite par chemin texte pour compatibilité avec le minSdk 26.
+- Corrections de régression : tests Android pointant vers `filesDir/data/sync/orion-sync-journal.db` et nettoyage garanti de la ligne corrompue; stockage fichier aligné sur la limite maximale configurable de lots, avec test à 65 éléments.
 
 Statut exact à cette révision :
 - Sources et tests ajoutés : **IMPLEMENTED IN SOURCE / ADDED**.
