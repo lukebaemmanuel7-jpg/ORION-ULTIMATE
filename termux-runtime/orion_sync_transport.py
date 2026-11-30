@@ -78,7 +78,7 @@ class OrionSyncHttpsClient:
                      "Content-Length": str(len(wire_message))},
             method="POST",
         )
-        opener = build_opener(_NoRedirect(), __import__("urllib.request").request.HTTPSHandler(context=ssl_context))
+        opener = build_opener(_NoRedirect(), HTTPSHandler(context=ssl_context))
         try:
             with opener.open(request, timeout=timeout) as response:
                 if response.status != 200:
@@ -107,6 +107,7 @@ class OrionSyncHttpsServer:
         if not callable(receive_handler):
             raise TypeError("Un gestionnaire de réception explicite est obligatoire.")
         self.host, self.port = host, port
+        self._ssl_context = ssl_context
         self._receive_handler = receive_handler
         self._httpd = None
         self._thread = None
@@ -175,9 +176,7 @@ class OrionSyncHttpsServer:
 
         self._httpd = ThreadingHTTPServer((self.host, self.port), Handler)
         self._httpd.daemon_threads = True
-        self._httpd.socket = self._httpd.context_socket = self._wrap_socket(
-            self._httpd.socket, self._ssl_context
-        )
+        self._httpd.socket = self._wrap_socket(self._httpd.socket, self._ssl_context)
         self._thread = threading.Thread(target=self._httpd.serve_forever,
                                          name="orion-sync-https", daemon=True)
         self._thread.start()
