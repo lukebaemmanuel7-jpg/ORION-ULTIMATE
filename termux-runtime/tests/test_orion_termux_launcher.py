@@ -1,0 +1,41 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from start_orion_termux import cleanup_resources
+
+
+class CleanupResourcesTests(unittest.TestCase):
+    def test_supervisor_and_lock_are_released_if_runtime_close_fails(self):
+        events = []
+        class Runtime:
+            def close(self):
+                events.append("runtime")
+                raise RuntimeError("close failed")
+        class Supervisor:
+            def stop(self):
+                events.append("supervisor")
+        class Lock:
+            def release(self):
+                events.append("lock")
+        with self.assertRaisesRegex(RuntimeError, "close failed"):
+            cleanup_resources(Runtime(), Supervisor(), Lock())
+        self.assertEqual(["runtime", "supervisor", "lock"], events)
+
+    def test_lock_is_released_if_supervisor_stop_fails(self):
+        events = []
+        class Supervisor:
+            def stop(self):
+                events.append("supervisor")
+                raise RuntimeError("stop failed")
+        class Lock:
+            def release(self):
+                events.append("lock")
+        with self.assertRaisesRegex(RuntimeError, "stop failed"):
+            cleanup_resources(None, Supervisor(), Lock())
+        self.assertEqual(["supervisor", "lock"], events)
+
+
+if __name__ == "__main__":
+    unittest.main()
