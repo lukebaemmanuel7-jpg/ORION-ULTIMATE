@@ -71,5 +71,44 @@ class SyncApplyTests(unittest.TestCase):
             )
 
 
+    def test_interrupted_record_write_can_be_retried_without_duplicate_import(self):
+        original_upsert = self.memory.repository.upsert
+        attempts = {"count": 0}
+
+        def fail_once(record):
+            attempts["count"] += 1
+            if attempts["count"] == 1:
+                raise OSError("simulated interruption before durable write")
+            return original_upsert(record)
+
+        self.memory.repository.upsert = fail_once
+        first = apply_verified_sync_message(
+            self.memory, self.message, explicitly_approved=True
+        )
+        self.assertEqual("FAILED", first.status)
+        self.assertEqual(0, self.memory.count("KNOWLEDGE"))
+
+        self.memory.repository.upsert = original_upsert
+        resumed = apply_verified_sync_message(
+            self.memory, self.message, explicitly_approved=True
+        )
+        self.assertEqual("APPLIED", resumed.status)
+        self.assertEqual((self.record.id,), resumed.imported_ids)
+        repeated = apply_verified_sync_message(
+            self.memory, self.message, explicitly_approved=True
+        )
+        self.assertEqual("APPLIED", repeated.status)
+        self.assertEqual((self.record.id,), repeated.identical_ids)
+        self.assertEqual(1, self.memory.count("KNOWLEDGE"))
+
+    def test_import_exception_does_not_report_applied(self):
+        self.memory.repository.upsert = lambda _record: False
+        result = apply_verified_sync_message(
+            self.memory, self.message, explicitly_approved=True
+        )
+        self.assertEqual("FAILED", result.status)
+        self.assertEqual((), result.imported_ids)
+        self.assertEqual((self.record.id,), result.failed_ids)
+
 if __name__ == "__main__":
     unittest.main()
