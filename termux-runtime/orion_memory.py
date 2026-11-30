@@ -201,7 +201,10 @@ class PortableMemoryRepository:
         supplied = Path(root)
         if supplied.exists() and supplied.is_symlink():
             raise ValueError("ORION root cannot be a symbolic link")
-        supplied.mkdir(parents=True, exist_ok=True)
+        supplied.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if supplied.is_symlink() or not supplied.is_dir():
+            raise ValueError("ORION root must be a real directory")
+        os.chmod(supplied, 0o700)
         self.root = supplied.resolve(strict=True)
         self.data = self.root / "data"
         self.staging = self.root / ".orion-staging"
@@ -217,13 +220,15 @@ class PortableMemoryRepository:
             if path.is_symlink() or not path.is_dir():
                 raise ValueError("unsafe ORION directory")
         else:
-            path.mkdir()
+            path.mkdir(mode=0o700)
+        os.chmod(path, 0o700)
 
     def _locked(self):
         class Lease:
             def __init__(lease_self, owner):
                 lease_self.owner = owner
                 lease_self.fd = os.open(owner.lock_path, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
+                os.fchmod(lease_self.fd, 0o600)
                 fcntl.lockf(lease_self.fd, fcntl.LOCK_EX)
             def __enter__(lease_self):
                 return lease_self
