@@ -53,6 +53,21 @@ def _timestamp(value: Any, fallback: int) -> int:
         return fallback
 
 
+def _safe_legacy_path(root: Path, path: Path) -> Path:
+    """Reject symlinked path components, not only a symlink at the leaf."""
+    try:
+        relative = path.relative_to(root)
+    except ValueError as exc:
+        raise ValueError("Source legacy hors de sa racine.") from exc
+    current = root
+    for part in relative.parts:
+        current = current / part
+        if current.is_symlink():
+            raise ValueError(f"Composant source symbolique refusé: {part}")
+        if current.exists() and not current.resolve(strict=True).is_relative_to(root):
+            raise ValueError(f"Source legacy hors de sa racine: {part}")
+    return path
+
 def _read_json_list(path: Path) -> list[dict[str, Any]]:
     if not path.exists():
         return []
@@ -102,13 +117,15 @@ def preview_legacy_migration(
     if root.exists() and root.is_symlink():
         raise ValueError("La racine legacy ne peut pas être un lien symbolique.")
     root = root.resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError("La racine legacy doit être un répertoire.")
     data = root / "data"
     report = MigrationReport()
     now = max(0, now_epoch_ms)
 
     if include_personal:
         try:
-            for row in _read_json_list(data / "memory.json"):
+            for row in _read_json_list(_safe_legacy_path(root, data / "memory.json")):
                 content = str(row.get("texte", "")).strip()
                 if not content:
                     continue
@@ -124,7 +141,7 @@ def preview_legacy_migration(
 
     if include_conversations:
         try:
-            for row in _read_json_list(data / "history.json"):
+            for row in _read_json_list(_safe_legacy_path(root, data / "history.json")):
                 question = str(row.get("utilisateur", "")).strip()
                 answer = str(row.get("orion", "")).strip()
                 if not question or not answer:
@@ -143,7 +160,7 @@ def preview_legacy_migration(
     if include_knowledge:
         try:
             knowledge_path = data / "knowledge" / "orion_knowledge.db"
-            for row in _read_knowledge_database(knowledge_path):
+            for row in _read_knowledge_database(_safe_legacy_path(root, knowledge_path)):
                 subject = str(row.get("sujet") or "").strip()
                 content = str(row.get("contenu") or "").strip()
                 if not subject or not content:
