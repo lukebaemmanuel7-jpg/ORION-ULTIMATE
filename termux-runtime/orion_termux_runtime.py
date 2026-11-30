@@ -268,7 +268,7 @@ class OrionTermuxRuntime:
             "Distingue les faits des hypothèses. N'affirme jamais avoir exécuté "
             "une action que les adaptateurs n'ont pas confirmée.",
             analysis,
-            context=self.dialogue.context(2_000),
+            context=self.dialogue.context(2_000, exclude_current_user=True),
             memory=memory_text,
             max_chars=10_000,
         )
