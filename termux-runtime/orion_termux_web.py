@@ -112,7 +112,7 @@ class OrionWebConsole:
                     self.wfile.write(body)
                 elif self.path == "/api/status":
                     self._json(200, owner.runtime.status())
-                elif self.path.startswith("/api/history"):
+                elif urlsplit(self.path).path == "/api/history":
                     from urllib.parse import parse_qs
                     query = parse_qs(urlsplit(self.path).query)
                     try:
