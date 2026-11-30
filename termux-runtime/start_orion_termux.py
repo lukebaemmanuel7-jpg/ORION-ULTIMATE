@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import getpass
 import os
+import signal
 from pathlib import Path
 import sys
 from urllib.parse import urlsplit
@@ -25,7 +26,28 @@ def main() -> int:
     parser.add_argument("--save-conversations", action="store_true", help="Persister les échanges dans data/")
     parser.add_argument("--enable-personal-memory", action="store_true", default=os.environ.get("ORION_ENABLE_PERSONAL_MEMORY") == "1", help="Autoriser la mémoire personnelle après demande explicite")
     parser.add_argument("--migrate-legacy-data", action="store_true", help="Prévisualiser puis copier l’ancien data/data/ sans supprimer la source")
+    parser.add_argument("--control", choices=("status", "stop", "restart"),
+                        help="Contrôler une session ORION déjà lancée depuis une autre session Termux")
     args = parser.parse_args()
+
+    if args.control:
+        from orion_termux_control import status as control_status, stop as control_stop, restart as control_restart
+        try:
+            if args.control == "status":
+                print(json_status(control_status(args.data)))
+            elif args.control == "stop":
+                print(json_status(control_stop(args.data)))
+            else:
+                control_restart(args.data)
+        except Exception as exc:
+            print(f"Contrôle ORION impossible : {type(exc).__name__}: {exc}", file=sys.stderr)
+            return 3
+        return 0
+
+    def _terminate_foreground(_signum, _frame):
+        raise SystemExit(0)
+
+    signal.signal(signal.SIGTERM, _terminate_foreground)
 
     supervisor = None
     runtime = None
