@@ -313,3 +313,16 @@ Le lanceur Termux expose maintenant un contrôleur local basé sur le verrou flo
 - Aucun service caché n'est installé: restart reprend au premier plan dans le terminal appelant. Les contrôles utilisent le même dossier data/ et le même verrou que la session active.
 - Tests ajoutés pour état actif/inactif, métadonnées de redémarrage et métadonnées corrompues. ADDED / NOT RUN.
 - Limite importante: l'authentification du processus s'appuie sur /proc/<pid>/cmdline; si Android/Termux ne permet pas de lire cette entrée, le contrôleur échoue fermé et refuse d'envoyer le signal.
+
+
+## Préparation de la validation Infinix X6725 — 30/11/2026
+
+Un script d'acceptation non destructif est ajouté: `termux-runtime/orion_infinix_acceptance.py`.
+Il collecte le modèle Android, la RAM disponible, le stockage, les températures accessibles, la batterie Termux:API, l'intégrité mémoire, l'état du verrou runtime et exécute par défaut `run_termux_checks.sh`. Il écrit un rapport JSON privé dans `data/reports/`.
+
+Options de tests nécessitant un ORION/Qwen déjà démarré:
+- `python orion_infinix_acceptance.py --model --web --data "$ORION_DATA_ROOT"`: génération Qwen avec marqueur attendu + API et page JARVIS.
+- `python orion_infinix_acceptance.py --voice --notifications --model --web --data "$ORION_DATA_ROOT"`: ajoute une écoute microphone ponctuelle (autorisation Android requise), TTS et notification de test.
+- `--skip-tests` n'est réservé qu'à une collecte diagnostic; ne constitue jamais un PASS de validation.
+
+Le script ne migre/supprime aucune mémoire et n'installe aucun paquet. Les tests vocaux et notifications sont opt-in. Les résultats de l'acceptation Infinix sont **NOT RUN** tant que le script n'a pas été exécuté sur le téléphone.
