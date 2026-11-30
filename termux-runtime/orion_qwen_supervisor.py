@@ -6,6 +6,9 @@ environment variables; this module never downloads or guesses a model.
 from __future__ import annotations
 
 import os
+import hashlib
+import hmac
+import re
 from pathlib import Path
 import subprocess
 import time
@@ -22,7 +25,7 @@ class _NoRedirect(HTTPRedirectHandler):
 class OrionQwenSupervisor:
     def __init__(self, executable: str, model_path: str, *, host: str = "127.0.0.1",
                  port: int = 8080, context: int = 2048, threads: int = 3,
-                 startup_timeout: float = 90.0):
+                 startup_timeout: float = 90.0, expected_model_sha256: str | None = None):
         if host not in ("127.0.0.1", "localhost"):
             raise ValueError("Qwen doit écouter uniquement sur localhost.")
         if not 1 <= int(port) <= 65535 or not 512 <= int(context) <= 8192:
@@ -34,6 +37,9 @@ class OrionQwenSupervisor:
         self.host, self.port = host, int(port)
         self.context, self.threads = int(context), int(threads)
         self.startup_timeout = float(startup_timeout)
+        if expected_model_sha256 is not None and not re.fullmatch(r"[a-fA-F0-9]{64}", expected_model_sha256):
+            raise ValueError("Empreinte SHA-256 du modèle invalide.")
+        self.expected_model_sha256 = expected_model_sha256.lower() if expected_model_sha256 else None
         self.process = None
         self._opener = urllib.request.build_opener(_NoRedirect())
 
@@ -41,15 +47,17 @@ class OrionQwenSupervisor:
     def from_environment(cls):
         executable = os.environ.get("ORION_LLAMA_SERVER", "").strip()
         model = os.environ.get("ORION_GGUF_MODEL", "").strip()
-        if not executable or not model:
+        expected_hash = os.environ.get("ORION_GGUF_SHA256", "").strip()
+        if not executable or not model or not expected_hash:
             raise RuntimeError(
-                "Définissez ORION_LLAMA_SERVER et ORION_GGUF_MODEL avec les chemins réels."
+                "Définissez ORION_LLAMA_SERVER, ORION_GGUF_MODEL et ORION_GGUF_SHA256 (SHA-256 vérifié) dans ~/.orion-env."
             )
         return cls(
             executable, model,
             port=int(os.environ.get("ORION_QWEN_PORT", "8080")),
             context=int(os.environ.get("ORION_QWEN_CONTEXT", "2048")),
             threads=int(os.environ.get("ORION_QWEN_THREADS", "3")),
+            expected_model_sha256=expected_hash,
         )
 
     def health(self) -> bool:
@@ -75,6 +83,14 @@ class OrionQwenSupervisor:
             raise FileNotFoundError("Modèle GGUF absent ou non régulier.")
         if self.model_path.stat().st_size < 1024 * 1024:
             raise ValueError("Fichier GGUF trop petit pour être valide.")
+        if self.expected_model_sha256 is None:
+            raise ValueError("SHA-256 du modèle obligatoire avant chargement.")
+        digest = hashlib.sha256()
+        with self.model_path.open("rb") as model_stream:
+            for chunk in iter(lambda: model_stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+        if not hmac.compare_digest(digest.hexdigest(), self.expected_model_sha256):
+            raise ValueError("Empreinte SHA-256 du modèle incorrecte; chargement refusé.")
         command = [
             str(self.executable), "--model", str(self.model_path),
             "--host", "127.0.0.1", "--port", str(self.port),
