@@ -17,7 +17,7 @@ from orion_federation import ReplayGuard
 
 class SQLiteReplayGuard(ReplayGuard):
     MAX_SESSIONS = 4096
-    SESSION_RE = re.compile(r"[a-f0-9-]{16,64}")
+    SESSION_RE = re.compile(r"[A-Za-z0-9-]{16,64}")
 
     def __init__(self, database_path, *, max_future_gap: int = 64,
                  max_sessions: int = 2048):
