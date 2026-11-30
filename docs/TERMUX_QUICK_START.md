@@ -150,3 +150,8 @@ ORION fournit des handlers concrets pour la recherche mémoire, la recherche Web
 ## Traduction français ↔ anglais
 
 Le traducteur utilise d'abord le modèle Qwen local, sans envoyer le texte à un fournisseur externe. Les longs textes sont découpés en blocs bornés. ORION indique que la traduction est générée par le modèle et recommande de vérifier les noms propres et termes techniques. Si le modèle local est indisponible, le dictionnaire embarqué ne fournit qu'une traduction lexicale partielle, clairement étiquetée comme telle.
+
+
+### Rappels locaux
+
+Les compétences `reminder.create` et `reminder.cancel` stockent les rappels dans `data/reminders/`. Leur création et leur annulation demandent un accord de compétence et une confirmation par conversation. Si Termux:API (`termux-notification`) est disponible, ORION tente d'afficher une notification à l'échéance. **Limite importante :** cette version ne fonctionne pas comme alarme Android indépendante; la livraison automatique n'est garantie que lorsque le processus ORION est actif. Au redémarrage, ORION vérifie et signale les rappels arrivés à échéance.
