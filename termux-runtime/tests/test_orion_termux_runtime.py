@@ -24,6 +24,24 @@ class RuntimeIntegrationTests(unittest.TestCase):
             self.assertFalse(status["background_daemon"])
             runtime.close()
 
+    def test_runtime_reports_degraded_when_local_model_is_unavailable(self):
+        class OfflineModel:
+            def health(self):
+                return False
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=OfflineModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})()
+            )
+            try:
+                status = runtime.status()
+                self.assertEqual("degraded", status["runtime"])
+                self.assertFalse(status["model_local"])
+                self.assertTrue(status["readiness_reason"])
+            finally:
+                runtime.close()
+
+
     def test_shared_data_layout_matches_portable_root_contract(self):
         with tempfile.TemporaryDirectory() as root:
             runtime = OrionTermuxRuntime(
