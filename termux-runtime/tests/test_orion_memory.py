@@ -1,4 +1,7 @@
+import base64
 import hashlib
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -95,6 +98,36 @@ class PortableMemoryRepositoryTests(unittest.TestCase):
         (target.parent / ".orion-memory-interrupted.tmp").write_bytes(b"partial")
         reopened = PortableMemoryRepository(self.root)
         self.assertEqual(record, reopened.get(record.id))
+
+
+    def test_real_subprocess_crash_before_atomic_replace_preserves_previous_record(self):
+        import orion_memory
+        record = make_record("KNOWLEDGE", "recovery", "Crash boundary", "Committed value", now_epoch_ms=2)
+        self.assertTrue(self.repository.upsert(record))
+        encoded = base64.b64encode(encode_record(record)).decode("ascii")
+        module_root = str(Path(__file__).resolve().parents[1])
+        child = r"""
+import base64, os, sys
+from dataclasses import replace
+import orion_memory
+from orion_memory import PortableMemoryRepository, decode_record
+root, payload = sys.argv[1], sys.argv[2]
+repo = PortableMemoryRepository(root)
+old = decode_record(base64.b64decode(payload))
+replacement = replace(old, content="Uncommitted replacement", updated_at_ms=999)
+orion_memory.os.replace = lambda *_args, **_kwargs: os._exit(77)
+repo.upsert(replacement)
+os._exit(78)
+"""
+        env = os.environ.copy()
+        env["PYTHONPATH"] = module_root + os.pathsep + env.get("PYTHONPATH", "")
+        result = subprocess.run(
+            [sys.executable, "-c", child, str(self.root), encoded],
+            env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=10,
+        )
+        self.assertEqual(77, result.returncode, result.stderr.decode("utf-8", "replace"))
+        recovered = PortableMemoryRepository(self.root).get(record.id)
+        self.assertEqual("Committed value", recovered.content)
 
     def test_oversized_record_is_rejected_before_unbounded_read(self):
         record = make_record("KNOWLEDGE", "science", "Plants", "Content", now_epoch_ms=2)
