@@ -107,7 +107,7 @@ class TermuxPassphraseKeyring:
                 raise ValueError("Sel de clé invalide.")
             salts[version] = salt
         verifiers = data["verifiers"]
-        if not isinstance(verifiers, dict) or set(verifiers) != set(salts):
+        if not isinstance(verifiers, dict) or set(verifiers) != {str(version) for version in salts}:
             raise ValueError("Vérificateurs de clé incohérents.")
         if any(not isinstance(v, str) or not re.fullmatch(r"[a-f0-9]{64}", v) for v in verifiers.values()):
             raise ValueError("Vérificateur de clé invalide.")
