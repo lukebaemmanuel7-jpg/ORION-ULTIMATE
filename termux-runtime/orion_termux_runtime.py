@@ -573,6 +573,16 @@ class OrionTermuxRuntime:
             pass
         return result
 
+    def resolve_pending_sync_conflict_keep_local(
+        self, pending_id: str, *, explicitly_confirmed: bool,
+    ) -> bool:
+        """Explicitly retain local memory and close a conflicting remote batch."""
+        if getattr(self, "_sync_inbox", None) is None:
+            raise RuntimeError("Déverrouillez d'abord la boîte de réception.")
+        return self._sync_inbox.resolve_conflict_keep_local(
+            pending_id, explicitly_confirmed=explicitly_confirmed,
+        )
+
     def mark_sync_inbox_applied(self, pending_id: str, *, explicitly_approved: bool):
         """Reserved for the approval orchestrator after a verified import succeeds."""
         if getattr(self, "_sync_inbox", None) is None:
