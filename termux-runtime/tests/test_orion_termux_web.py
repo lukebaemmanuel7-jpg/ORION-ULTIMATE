@@ -22,6 +22,10 @@ class FakeRuntime:
     def respond(self, message):
         return "Réponse : " + message
 
+    def conversation_history(self, limit=50):
+        return [{"role": "user", "text": "Bonjour", "created_at_ms": 1},
+                {"role": "assistant", "text": "Bonjour à vous.", "created_at_ms": 2}][:limit]
+
 
 class OrionWebConsoleTests(unittest.TestCase):
     def setUp(self):
@@ -51,6 +55,16 @@ class OrionWebConsoleTests(unittest.TestCase):
             urlopen(self.url + "api/history?limit=101", timeout=3)
         self.assertEqual(400, caught.exception.code)
 
+    def test_history_endpoint_returns_bounded_messages(self):
+        with urlopen(self.url + "api/history?limit=2", timeout=3) as response:
+            payload = json.loads(response.read())
+        self.assertEqual(2, len(payload["messages"]))
+        self.assertEqual("assistant", payload["messages"][-1]["role"])
+
+    def test_history_endpoint_rejects_invalid_limit(self):
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(self.url + "api/history?limit=1000", timeout=3)
+        self.assertEqual(400, caught.exception.code)
     def test_chat_round_trip(self):
         request = Request(self.url + "api/chat",
                           data=json.dumps({"message": "Bonjour ORION"}).encode(),
