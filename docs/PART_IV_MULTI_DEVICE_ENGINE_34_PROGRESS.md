@@ -173,3 +173,24 @@ Le point 34 est donc implémenté au niveau orchestration/politiques dans le COR
 - Façade Termux : `create_sync_https_server` et `send_sync_wire_https`, sans démarrage implicite.
 - Tests de politique TLS, liaison LAN, URL, chemins et limites ajoutés : **ADDED / NOT RUN**.
 - Certificats, CA, gestion de clés client/serveur, callback de réception complet, endpoints de staging/approbation, ACK applicatif, Android Keystore, tests réels sur deux appareils et validation Infinix : **REMAINING / NOT TESTED**.
+
+
+### Réception signée et boîte d'approbation chiffrée — 30/11/2026
+
+- Ajout de `termux-runtime/orion_sync_inbox.py`.
+- `OrionSyncReceiver` vérifie l'enveloppe ORION-SYNC-WIRE avant de l'accepter : identité du pair attendu issue du registre local épinglé, clé exacte approuvée, signature, destinataire local, empreinte du payload, schéma et séquence anti-rejeu.
+- Le pair attendu est fourni par l'appelant à partir du registre de confiance local. Le récepteur ne choisit jamais de faire confiance à l'identité annoncée dans un paquet non fiable.
+- Après vérification, le message signé brut est conservé dans une boîte SQLite distincte de l'outbox. Le contenu est chiffré par AEAD injecté avec AAD liée à l'identifiant SHA-256; seuls les champs d'index (ID, appareil, empreinte de clé, date, version de clé et état) restent en clair.
+- Transactions `BEGIN IMMEDIATE`, WAL, `synchronous=FULL`, `secure_delete`, permissions de fichier best-effort 0600, déduplication idempotente et capacité bornée (256 par défaut).
+- Consultation explicite via `list_pending()`. Une entrée ne peut passer à APPLIED qu'avec `explicitly_approved=True`; le magasin n'importe lui-même aucune donnée mémoire.
+- Tests ajoutés pour persistance/réouverture, absence du wire en clair dans le fichier DB principal, déduplication, capacité, transition d'approbation et altération du ciphertext.
+
+**Limites à traiter avant mise en production :**
+- Le test AEAD est un codec factice non cryptographique. La production doit injecter le chiffreur AES-GCM et le trousseau protégé existants; aucune clé par défaut ni fallback en clair n'est fourni.
+- Le raccordement au serveur HTTPS/mTLS et au registre de pairs reste à faire dans le handler concret : il doit résoudre l'identité par le magasin local, appeler `OrionSyncReceiver.receive()`, puis ne répondre positivement qu'après persistance durable.
+- L'écran de revue, le flux d'approbation qui re-vérifie le wire persistant avant import, et l'appel à `apply_verified_sync_message()` ne sont pas encore raccordés. Ne pas marquer APPLIED avant la réussite réelle de l'import.
+- Le `ReplayGuard` actuel est en mémoire. Sa persistance atomique avec la mise en boîte est requise pour résister aux redémarrages; si la mise en boîte échoue après validation, la séquence peut être consommée et le renvoi devra utiliser une nouvelle séquence.
+- La mise à jour d'état APPLIED doit être effectuée par le futur orchestrateur seulement après confirmation de l'import. Une panne au milieu de l'import peut encore produire un résultat partiel.
+- Tests ajoutés mais non exécutés; compilation, exécution sur Termux et test multi-appareils non validés.
+
+**État : SOURCE ADDED / TESTS ADDED / NOT RUN. Réception réelle et synchronisation multi-appareils : NOT OPERATIONAL.**
