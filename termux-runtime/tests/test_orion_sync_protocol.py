@@ -1,0 +1,145 @@
+import base64
+import hashlib
+import json
+import unittest
+
+from orion_federation import FederatedDevice, ReplayGuard
+from orion_memory import encode_record, make_record
+from orion_sync_protocol import (
+    build_signed_sync_message, verify_signed_sync_message,
+)
+
+
+class Trust:
+    def __init__(self, peer, trusted=True):
+        self.peer = peer
+        self.trusted = trusted
+    def is_trusted(self, device_id, key_id):
+        return self.trusted and device_id == self.peer.device_id and key_id == self.peer.signing_key_id
+
+
+def signer(message):
+    # Deterministic test double only; production must inject Ed25519/Keystore.
+    return hashlib.sha512(b"test-only:" + message).digest()
+
+
+def verifier(peer, message, signature):
+    return signature == signer(message)
+
+
+def sample_payload():
+    sender = FederatedDevice("device-sender-001", "Sender", b"sender-public")
+    recipient = "device-target-001"
+    record = make_record(
+        "KNOWLEDGE", "web_research", "Protocol test", "Bounded payload test.",
+        source="https://example.invalid/", tags=("test",), now_epoch_ms=1000,
+    )
+    item = {
+        "id": record.id,
+        "domain": record.domain,
+        "fingerprint": record.fingerprint,
+        "ormem_base64": base64.b64encode(encode_record(record)).decode("ascii"),
+    }
+    envelope = {
+        "format": "ORION-SYNC-BATCH",
+        "version": 1,
+        "batch_id": "batch-" + "a" * 32,
+        "peer_device_id": recipient,
+        "batch_index": 0,
+        "records": [item],
+    }
+    payload = json.dumps(envelope, ensure_ascii=False, sort_keys=True,
+                         separators=(",", ":")).encode("utf-8")
+    return sender, recipient, payload
+
+
+class SyncProtocolTests(unittest.TestCase):
+    def test_signed_message_verifies_and_sequence_is_enforced(self):
+        sender, recipient, payload = sample_payload()
+        raw = build_signed_sync_message(
+            payload, sender=sender, recipient_device_id=recipient,
+            session_id="0123456789abcdef", sequence=0, signer=signer,
+        )
+        guard = ReplayGuard()
+        verified = verify_signed_sync_message(
+            raw, expected_sender=sender, expected_recipient_device_id=recipient,
+            trust_store=Trust(sender), verifier=verifier, replay_guard=guard,
+        )
+        self.assertEqual(payload, verified.payload)
+        with self.assertRaises(PermissionError):
+            verify_signed_sync_message(
+                raw, expected_sender=sender, expected_recipient_device_id=recipient,
+                trust_store=Trust(sender), verifier=verifier, replay_guard=guard,
+            )
+
+    def test_untrusted_peer_and_invalid_signature_fail_closed(self):
+        sender, recipient, payload = sample_payload()
+        raw = build_signed_sync_message(
+            payload, sender=sender, recipient_device_id=recipient,
+            session_id="0123456789abcdef", sequence=0, signer=signer,
+        )
+        with self.assertRaises(PermissionError):
+            verify_signed_sync_message(
+                raw, expected_sender=sender, expected_recipient_device_id=recipient,
+                trust_store=Trust(sender, trusted=False), verifier=verifier,
+                replay_guard=ReplayGuard(),
+            )
+        with self.assertRaises(PermissionError):
+            verify_signed_sync_message(
+                raw, expected_sender=sender, expected_recipient_device_id=recipient,
+                trust_store=Trust(sender), verifier=lambda *_: False,
+                replay_guard=ReplayGuard(),
+            )
+
+    def test_tampered_payload_and_wrong_recipient_are_rejected(self):
+        sender, recipient, payload = sample_payload()
+        raw = build_signed_sync_message(
+            payload, sender=sender, recipient_device_id=recipient,
+            session_id="0123456789abcdef", sequence=0, signer=signer,
+        )
+        data = json.loads(raw)
+        data["payload_base64"] = base64.b64encode(payload + b"x").decode("ascii")
+        tampered = json.dumps(data, sort_keys=True, separators=(",", ":")).encode()
+        with self.assertRaises(ValueError):
+            verify_signed_sync_message(
+                tampered, expected_sender=sender, expected_recipient_device_id=recipient,
+                trust_store=Trust(sender), verifier=verifier, replay_guard=ReplayGuard(),
+            )
+        with self.assertRaises(ValueError):
+            build_signed_sync_message(
+                payload, sender=sender, recipient_device_id="device-other-001",
+                session_id="0123456789abcdef", sequence=0, signer=signer,
+            )
+
+    def test_personal_domain_is_rejected_in_wire_payload(self):
+        sender, recipient, payload = sample_payload()
+        data = json.loads(payload)
+        data["records"][0]["domain"] = "PERSONAL"
+        bad_payload = json.dumps(data, sort_keys=True, separators=(",", ":")).encode()
+        with self.assertRaises(ValueError):
+            build_signed_sync_message(
+                bad_payload, sender=sender, recipient_device_id=recipient,
+                session_id="0123456789abcdef", sequence=0, signer=signer,
+            )
+
+    def test_noncanonical_and_duplicate_json_keys_are_rejected(self):
+        sender, recipient, payload = sample_payload()
+        raw = build_signed_sync_message(
+            payload, sender=sender, recipient_device_id=recipient,
+            session_id="0123456789abcdef", sequence=0, signer=signer,
+        )
+        with self.assertRaises(ValueError):
+            verify_signed_sync_message(
+                raw + b" ", expected_sender=sender, expected_recipient_device_id=recipient,
+                trust_store=Trust(sender), verifier=verifier, replay_guard=ReplayGuard(),
+            )
+        duplicate = b'{"format":"ORION-SYNC-WIRE","format":"ORION-SYNC-WIRE"}'
+        with self.assertRaises(ValueError):
+            verify_signed_sync_message(
+                duplicate, expected_sender=sender, expected_recipient_device_id=recipient,
+                trust_store=Trust(sender), verifier=verifier, replay_guard=ReplayGuard(),
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
