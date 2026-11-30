@@ -76,6 +76,9 @@ class FakeRuntime:
         return {"runtime": "ready", "model_local": True,
                 "memory_records": 3, "voice_microphone_enabled": self.voice_enabled}
 
+    def respond(self, message):
+        return "Réponse : " + message
+
     def enable_microphone(self, enabled):
         self.voice_enabled = bool(enabled)
 
