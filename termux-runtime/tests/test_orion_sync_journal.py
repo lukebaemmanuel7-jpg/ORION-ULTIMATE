@@ -1,9 +1,10 @@
-"""Tests use a deliberately non-cryptographic codec stub; production must inject AEAD."""
+"""Journal behavior tests use a stub; confidentiality test uses real AES-256-GCM."""
 import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
 
+from orion_sync_aead import AesGcmSyncCipher
 from orion_sync_journal import SQLiteSyncJournalStore, SyncJournalEntry, SyncState
 
 
@@ -36,10 +37,22 @@ class SQLiteSyncJournalStoreTests(unittest.TestCase):
     def test_persists_encrypted_entry_across_reopen(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / "data" / "sync" / "journal.db"
-            first = SQLiteSyncJournalStore(path, encrypt=test_encrypt, decrypt=test_decrypt)
+            # A reversible test envelope contains plaintext by design. Use the
+            # production AEAD adapter here so this test actually verifies
+            # confidentiality at rest rather than testing the stub's encoding.
+            keys = {1: b"j" * 32}
+            codec = AesGcmSyncCipher(
+                active_key_version=lambda: 1,
+                key_resolver=lambda version: keys[version],
+            )
+            first = SQLiteSyncJournalStore(
+                path, encrypt=codec.encrypt, decrypt=codec.decrypt,
+            )
             self.assertTrue(first.put(sample()))
             first.close()
-            second = SQLiteSyncJournalStore(path, encrypt=test_encrypt, decrypt=test_decrypt)
+            second = SQLiteSyncJournalStore(
+                path, encrypt=codec.encrypt, decrypt=codec.decrypt,
+            )
             try:
                 self.assertEqual(sample(), second.load_all()[0])
                 self.assertEqual(1, second.count())
