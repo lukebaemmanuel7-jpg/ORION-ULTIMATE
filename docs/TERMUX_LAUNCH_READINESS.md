@@ -167,3 +167,5 @@ The repository source is progressing, but the Termux runtime has not yet passed 
 - Added runtime and web-console regression tests; the full repository test suite remains NOT RUN.
 
 - Added a French ↔ English translation panel to the JARVIS web interface and a bounded `/api/translate` route. The response exposes quality, coverage and warnings; chat and translation share a model lock to prevent concurrent inference. API tests added; NOT RUN.
+
+- Added a mocked Qwen launch test proving CPU-only startup uses one inference slot and bounded batch sizes. NOT RUN.
