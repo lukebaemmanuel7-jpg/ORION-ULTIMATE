@@ -2,6 +2,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from orion_qwen_supervisor import OrionQwenSupervisor
 
@@ -32,6 +33,33 @@ class OrionQwenSupervisorTests(unittest.TestCase):
             if old_hash is not None:
                 os.environ["ORION_GGUF_SHA256"] = old_hash
 
+    def test_managed_launch_uses_single_slot_and_bounded_batches(self):
+        import hashlib
+        class FakeProcess:
+            def __init__(self): self.returncode = None
+            def poll(self): return self.returncode
+            def terminate(self): self.returncode = 0
+            def wait(self, timeout=None): return self.returncode
+        with tempfile.TemporaryDirectory() as tmp:
+            executable = Path(tmp) / "llama-server"
+            executable.write_text("#!/bin/sh\\nexit 0\\n")
+            executable.chmod(0o700)
+            model = Path(tmp) / "model.gguf"
+            model.write_bytes(b"x" * (1024 * 1024))
+            digest = hashlib.sha256(model.read_bytes()).hexdigest()
+            supervisor = OrionQwenSupervisor(str(executable), str(model), expected_model_sha256=digest)
+            checks = iter([False, True])
+            supervisor.health = lambda: next(checks)
+            process = FakeProcess()
+            with patch("orion_qwen_supervisor.subprocess.Popen", return_value=process) as popen:
+                self.assertTrue(supervisor.start())
+                command = popen.call_args.args[0]
+                self.assertIn("--parallel", command)
+                self.assertEqual("1", command[command.index("--parallel") + 1])
+                self.assertEqual("128", command[command.index("--batch-size") + 1])
+                self.assertEqual("64", command[command.index("--ubatch-size") + 1])
+                self.assertTrue(popen.call_args.kwargs.get("start_new_session"))
+                supervisor.stop()
     def test_rejects_model_hash_mismatch_before_spawning(self):
         with tempfile.TemporaryDirectory() as tmp:
             executable = Path(tmp) / "llama-server"
