@@ -273,3 +273,11 @@ The focused PASS harnesses listed above belong to earlier isolated revisions of 
 - Tous ces tests sont ADDED / NOT RUN dans cette session. Le runner run_termux_checks.sh couvre compilation Python, syntaxe Bash, installateur de raccourci en HOME temporaire et découverte complète des tests unitaires.
 - Aucun test Termux, aucune suite complète, aucun test de coupure réelle, aucun lancement Qwen et aucune validation sur Infinix n'ont été exécutés ici.
 - La porte de lancement reste fermée jusqu'à un PASS du runner complet sur Termux et aux contrôles d'acceptation sur l'Infinix X6725.
+
+
+### Derniers correctifs du cycle de vie et de la conversation
+- Les réponses de conversation courtes qui retournent directement depuis l'orchestrateur (salutations, réponses déterministes ou refus contrôlés) sont maintenant persistées elles aussi lorsque l'historique est activé; auparavant, ce chemin court-circuitait la sauvegarde.
+- La fermeture du journal de synchronisation tente maintenant de fermer boîte de réception, replay guard, store et keyring même si une étape échoue; la fermeture du runtime annule ensuite les compétences en attente dans tous les cas.
+- La console HTTP utilise des délais de lecture de 30 secondes et attend la fin des gestionnaires HTTP déjà engagés avant de terminer son socket; les requêtes en cours ne sont donc pas abandonnées volontairement pendant la fermeture.
+- Le panneau JARVIS reflète désormais l'état dégradé réel dans son titre et ses indicateurs mémoire/moteur, au lieu d'afficher systématiquement « assistant opérationnel ».
+- Tests de régression supplémentaires ajoutés pour la persistance des réponses courtes et le drainage des requêtes HTTP en cours. Ils restent ADDED / NOT RUN.
