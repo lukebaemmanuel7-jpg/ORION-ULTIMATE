@@ -16,11 +16,11 @@ its behaviour is checked on the target Infinix X6725.
 - [ ] Execute installer twice and prove the second run is non-destructive.
 
 ## P2 — Local model launcher
-- [ ] Detect the actual llama.cpp server binary and model path.
+- [x] Add explicit environment-based llama.cpp server and model path configuration.
 - [ ] Verify GGUF size and SHA-256 before loading.
-- [ ] Start one Qwen server with device-safe context/thread/memory limits.
-- [ ] Wait for `/health` and `/v1/chat/completions`; bound startup time.
-- [ ] Stop/restart without orphan processes or duplicate listeners.
+- [x] Add a single-process Qwen supervisor with bounded context/thread settings and loopback bind.
+- [x] Wait for the local `/health` endpoint with a bounded startup timeout.
+- [x] Add graceful terminate/kill cleanup for the process managed by this launcher; device restart/orphan acceptance still pending.
 - [ ] Measure peak RAM and temperature on the Infinix X6725.
 
 ## P3 — ORION API
@@ -34,7 +34,7 @@ its behaviour is checked on the target Infinix X6725.
 - [x] Added local status and conversation endpoints with bounded JSON input.
 - [x] Added `--web` mode to the Termux entry point.
 - [x] Changed the Widget script to request the web interface.
-- [ ] Run the four focused web-console tests.
+- [ ] Run the four focused web-console tests (source added; execution unavailable here).
 - [ ] Verify browser opening and mobile layout on Android.
 - [ ] Connect remaining screens: memory, documents, skills, automations, settings,
       model controls and voice controls.
@@ -72,8 +72,8 @@ its behaviour is checked on the target Infinix X6725.
 
 ## P9 — One-touch shortcut
 - [x] Widget shortcut now starts the Termux entry point with `--web`.
-- [ ] Ensure it starts model + API + UI in order (currently it does not start Qwen).
-- [ ] Handle already-running instances and stale locks safely.
+- [x] Widget starts managed Qwen then the local UI; legacy port 8002 API is not required by this direct runtime path.
+- [ ] Handle already-running instances and stale locks safely (supervisor reuses healthy external Qwen, but no global PID/lock supervisor yet).
 - [ ] Verify Termux:Widget installation and launcher permissions on-device.
 - [ ] Verify browser opens directly to the local JARVIS console.
 
@@ -91,3 +91,11 @@ its behaviour is checked on the target Infinix X6725.
 - Qwen, API 8002, browser, Widget and voice: NOT TESTED on device.
 - Android build and Infinix acceptance: NOT TESTED.
 - No claim of a complete or launch-ready Termux build is made here.
+
+
+## Additional work in this iteration
+- Added `orion_qwen_supervisor.py` and its focused tests.
+- Added `--manage-model` to the Termux entry point; the Widget now requires explicit `ORION_LLAMA_SERVER` and `ORION_GGUF_MODEL` paths and starts Qwen before the UI.
+- Added `docs/TERMUX_QUICK_START.md` with setup steps.
+- All newly added tests remain NOT RUN in this session; no Termux shell or target phone was available.
+- The old API port 8002 is not part of this new direct runtime + web console path; no claim is made that the separate API service is started.
