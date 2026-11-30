@@ -382,5 +382,40 @@ class RuntimeIntegrationTests(unittest.TestCase):
             runtime.close()
 
 
+    def test_document_import_rejects_final_symlink(self):
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root)
+            outside = base / "outside.txt"
+            outside.write_text("contenu privé", encoding="utf-8")
+            link = base / "selected.txt"
+            link.symlink_to(outside)
+            runtime = OrionTermuxRuntime(
+                base / "orion", model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})()
+            )
+            try:
+                with self.assertRaises(ValueError):
+                    runtime.import_document(link)
+                self.assertIsNone(runtime._last_document)
+            finally:
+                runtime.close()
+
+    def test_document_import_reads_regular_file_with_bounded_descriptor(self):
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root)
+            source = base / "selected.txt"
+            source.write_text("Bonjour ORION.", encoding="utf-8")
+            runtime = OrionTermuxRuntime(
+                base / "orion", model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})()
+            )
+            try:
+                result = runtime.import_document(source)
+                self.assertEqual("extracted", result.status.value)
+                self.assertIn("Bonjour ORION.", result.text)
+            finally:
+                runtime.close()
+
+
 if __name__ == "__main__":
     unittest.main()
