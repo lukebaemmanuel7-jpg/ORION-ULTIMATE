@@ -258,6 +258,15 @@ Statut exact à cette révision :
 
 Les adaptateurs ne sont pas encore raccordés à un cycle de synchronisation réseau. Cette évolution ne valide donc pas à elle seule les points 1–14 ni une livraison ORION.
 
+
+### Extension — persistance durable du journal de synchronisation Termux (30/11/2026)
+
+- Ajout de `termux-runtime/orion_sync_journal.py` : stockage SQLite durable, transactions immédiates, WAL, synchronisation complète, suppression sécurisée SQLite, capacité bornée et validation stricte des entrées.
+- Les contenus de ligne sont chiffrés via deux fonctions AEAD obligatoirement injectées. Sans fournisseur, l'initialisation échoue; aucun repli en clair n'est prévu.
+- Ajout de quatre tests Python : réouverture/persistance, contrôle des colonnes chiffrées, corruption, capacité et refus d'absence de fournisseur.
+- Les tests utilisent un codec factice non cryptographique uniquement pour tester le contrat de stockage. Il ne doit jamais être utilisé en production.
+- Statut : **SOURCE ADDED / TESTS ADDED / NOT RUN**. Aucun fournisseur AEAD Termux de production, gestionnaire de clés protégé, raccordement au runtime, ni transport réseau n'est encore livré. La synchronisation multi-appareils reste non opérationnelle.
+
 ## 11. Verdict du point 14
 
 - **Développement documentaire/intégration :** PASS — architecture cible, inventaire des raccordements, gates, commandes et conditions de livraison définis.
