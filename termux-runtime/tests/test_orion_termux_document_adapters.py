@@ -74,7 +74,7 @@ class TermuxDocumentAdapterTests(unittest.TestCase):
         )
         result = adapter.extract_pdf_ocr("long.pdf", "application/pdf", b"%PDF", 500)
         self.assertTrue(result.truncated)
-        self.assertTrue(result.startswith("page1\\npage2"))
+        self.assertTrue(result.startswith("page1\npage2"))
         self.assertNotIn("page13", result)
     def test_pdf_ocr_uses_bounded_page_render_and_tesseract(self):
         calls = []
