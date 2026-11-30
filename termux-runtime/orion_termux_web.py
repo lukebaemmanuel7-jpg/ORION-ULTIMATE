@@ -40,12 +40,13 @@ h1{font-size:22px;letter-spacing:.22em;margin:4px}.tag{color:var(--muted);font-s
 <main><section class="hero"><div class="orb"><div class="core">ORION</div></div><h1>ASSISTANT OPÉRATIONNEL</h1><div class="tag">COMPRENDRE · ANTICIPER · ANALYSER · AGIR</div></section>
 <section class="grid"><div class="card"><div class="label">Moteur local</div><div class="value" id="model">—</div></div><div class="card"><div class="label">Mémoire</div><div class="value" id="memory">—</div></div><div class="card"><div class="label">Voix</div><div class="value" id="voice">MICRO DÉSACTIVÉ</div><div class="voice-actions"><button type="button" id="voice-toggle">ACTIVER MICRO</button><button type="button" id="voice-listen">ÉCOUTER</button><button type="button" id="voice-speak">LIRE RÉPONSE</button></div></div></section>
 <section class="skills"><div class="skillhead">COMPÉTENCES · AUTORISATIONS EXPLICITES</div><div class="skillgrid" id="skills"><div class="skillmeta">Chargement des compétences…</div></div></section>
+<section class="skills"><div class="skillhead">ROUTINES · EXÉCUTION MANUELLE UNIQUEMENT</div><div class="doccontrols"><select id="automation-skill"><option value="device.status">État appareil</option><option value="model.status">État moteur IA</option></select><input id="automation-interval" type="number" min="15" max="525600" value="60" aria-label="Intervalle en minutes"><button type="button" id="automation-create">CRÉER</button><button type="button" id="automation-run">EXÉCUTER LES ROUTINES DUES</button></div><div class="skillgrid" id="automations"><div class="skillmeta">Chargement des routines…</div></div><div class="docstatus">Les routines ne s’exécutent pas en arrière-plan. L’action « Exécuter » lance uniquement les routines arrivées à échéance.</div></section>
 <section class="documents"><div class="skillhead">DOCUMENTS · IMPORT ET MÉMOIRE</div><div class="doccontrols"><input type="file" id="docfile" accept=".pdf,.txt,.md,.markdown,.html,.htm,.csv,.json,.docx,.odt"><label class="docmeta"><input type="checkbox" id="dococr"> Autoriser explicitement l’OCR PDF</label><button type="button" id="doc-import">IMPORTER</button></div><div class="docstatus" id="docstatus">Sélectionnez un fichier sur cet appareil.</div><div id="docchunks"></div><button type="button" id="doc-save" disabled>ENREGISTRER LES EXTRAITS CHOISIS</button></section>
 <section class="chat"><div class="chathead">CONSOLE DE CONVERSATION</div><div class="messages" id="messages"><div class="bubble orion">Systèmes ORION initialisés. Je suis prêt à recevoir votre demande.</div></div><form class="composer" id="form"><textarea id="input" maxlength="8000" rows="1" placeholder="Écrivez votre message à ORION…" required></textarea><button id="send" type="submit">ENVOYER</button></form></section><section class="card translator"><div class="label">TRADUCTEUR HORS LIGNE FRANÇAIS ↔ ANGLAIS</div><textarea id="translation-input" maxlength="10000" rows="3" placeholder="Texte à traduire…"></textarea><div class="translation-actions"><button type="button" id="fr-en">FR → EN</button><button type="button" id="en-fr">EN → FR</button></div><div class="translation-result" id="translation-result">Le modèle Qwen local est utilisé en priorité. Le dictionnaire de secours est partiel.</div></section><div class="foot">Interface locale · Les messages sont traités par le runtime ORION de cet appareil.</div></main>
 <script>
 const $=id=>document.getElementById(id), box=$('messages');let voiceEnabled=false,lastReply='',activeDocumentToken=null;
 function bubble(text,kind){const d=document.createElement('div');d.className='bubble '+kind;d.textContent=text;box.appendChild(d);box.scrollTop=box.scrollHeight;return d}
-async function status(){try{const r=await fetch('/api/status',{cache:'no-store'});if(!r.ok)throw Error();const s=await r.json();$('health').textContent=s.model_local?'SYSTÈME EN LIGNE':'MOTEUR INDISPONIBLE';$('model').textContent=s.model_local?'QWEN LOCAL · OK':'HORS LIGNE';$('memory').textContent=String(s.memory_records)+' éléments · '+String(s.reminders_active??0)+' rappels · '+String(s.reminders_due??0)+' à traiter';voiceEnabled=!!s.voice_microphone_enabled;$('voice').textContent=voiceEnabled?'MICRO AUTORISÉ':'MICRO DÉSACTIVÉ';$('voice-toggle').textContent=voiceEnabled?'DÉSACTIVER':'ACTIVER MICRO'}catch{$('health').textContent='API INDISPONIBLE'}}
+async function status(){try{const r=await fetch('/api/status',{cache:'no-store'});if(!r.ok)throw Error();const s=await r.json();$('health').textContent=s.runtime==='ready'?'SYSTÈME EN LIGNE':(s.runtime==='degraded'?'SYSTÈME DÉGRADÉ':'ÉTAT INCONNU');$('model').textContent=s.model_local?'QWEN LOCAL · OK':'HORS LIGNE';$('memory').textContent=String(s.memory_records)+' éléments · '+String(s.reminders_active??0)+' rappels · '+String(s.reminders_due??0)+' à traiter';voiceEnabled=!!s.voice_microphone_enabled;$('voice').textContent=voiceEnabled?'MICRO AUTORISÉ':'MICRO DÉSACTIVÉ';$('voice-toggle').textContent=voiceEnabled?'DÉSACTIVER':'ACTIVER MICRO'}catch{$('health').textContent='API INDISPONIBLE'}}
 $('form').addEventListener('submit',async e=>{e.preventDefault();const text=$('input').value.trim();if(!text)return;$('input').value='';bubble(text,'user');const pending=bubble('Analyse en cours…','orion');$('send').disabled=true;try{const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:text})});const data=await r.json();if(!r.ok)throw Error(data.error||'Erreur de communication');pending.textContent=data.reply;lastReply=data.reply}catch{pending.textContent='Le service ORION est momentanément indisponible.'}finally{$('send').disabled=false;status()}});
 async function voicePost(path,payload={}){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const data=await r.json();if(!r.ok)throw Error(data.error||'Service vocal indisponible');return data}
 $('voice-toggle').addEventListener('click',async()=>{try{const data=await voicePost('/api/voice/enable',{enabled:!voiceEnabled});voiceEnabled=data.enabled;$('voice').textContent=voiceEnabled?'MICRO AUTORISÉ':'MICRO DÉSACTIVÉ';$('voice-toggle').textContent=voiceEnabled?'DÉSACTIVER':'ACTIVER MICRO'}catch{$('voice').textContent='VOIX INDISPONIBLE'}});
@@ -55,12 +56,16 @@ async function translateText(source,target){const text=$('translation-input').va
 $('fr-en').addEventListener('click',()=>translateText('fr','en'));
 $('en-fr').addEventListener('click',()=>translateText('en','fr'));
 async function history(){try{const r=await fetch('/api/history?limit=50',{cache:'no-store'});if(!r.ok)return;const data=await r.json();if(!Array.isArray(data.messages)||!data.messages.length)return;box.innerHTML='';for(const item of data.messages){bubble(item.text,item.role==='user'?'user':'orion');if(item.role==='assistant')lastReply=item.text}}catch{}}
-async function loadSkills(){try{const r=await fetch('/api/skills',{cache:'no-store'});if(!r.ok)return;const data=await r.json(),root=$('skills');root.replaceChildren();for(const skill of data.skills||[]){const row=document.createElement('div');row.className='skillrow';const name=document.createElement('div');name.className='skillname';name.textContent=skill.name;const meta=document.createElement('div');meta.className='skillmeta';meta.textContent=skill.id+' · '+skill.risk+' · '+(skill.available?'ADAPTATEUR DISPONIBLE':'INDISPONIBLE');const actions=document.createElement('div');actions.className='skillbuttons';const grant=document.createElement('button');grant.textContent=skill.granted?'RÉVOQUER':'ACCORDER';grant.disabled=!skill.granted&&!skill.available;grant.addEventListener('click',()=>skillAction(skill.granted?'revoke':'grant',skill.id));const toggle=document.createElement('button');toggle.textContent=skill.enabled?'DÉSACTIVER':'ACTIVER';toggle.disabled=!skill.available&&!skill.granted;toggle.addEventListener('click',()=>skillAction(skill.enabled?'disable':'enable',skill.id));actions.append(grant,toggle);row.append(name,meta,actions);root.append(row)}}catch{$('skills').textContent='Compétences indisponibles.'}}
+async function loadSkills(){try{const r=await fetch('/api/skills',{cache:'no-store'});if(!r.ok)return;const data=await r.json(),root=$('skills');root.replaceChildren();for(const skill of data.skills||[]){const row=document.createElement('div');row.className='skillrow';const name=document.createElement('div');name.className='skillname';name.textContent=skill.name;const meta=document.createElement('div');meta.className='skillmeta';meta.textContent=skill.id+' · '+skill.risk+' · '+(skill.registered?'ACTIVÉE':'DÉSACTIVÉE')+' · '+(skill.adapter_available?'ADAPTATEUR OK':'SANS ADAPTATEUR')+' · '+(skill.platform_available?'PLATEFORME OK':'PLATEFORME INDISPONIBLE');const actions=document.createElement('div');actions.className='skillbuttons';const grant=document.createElement('button');grant.textContent=skill.granted?'RÉVOQUER':'ACCORDER';grant.disabled=!skill.granted&&!skill.available;grant.addEventListener('click',()=>skillAction(skill.granted?'revoke':'grant',skill.id));const toggle=document.createElement('button');toggle.textContent=skill.enabled?'DÉSACTIVER':'ACTIVER';toggle.disabled=false;toggle.addEventListener('click',()=>skillAction(skill.enabled?'disable':'enable',skill.id));actions.append(grant,toggle);row.append(name,meta,actions);root.append(row)}}catch{$('skills').textContent='Compétences indisponibles.'}}
 async function skillAction(action,id){try{const r=await fetch('/api/skills/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({skill_id:id,confirm:true})});const data=await r.json();if(!r.ok)throw Error(data.error||'Autorisation refusée');await loadSkills()}catch{$('skills').textContent='Modification refusée.'}}
+async function loadAutomations(){try{const r=await fetch('/api/automations',{cache:'no-store'});const data=await r.json();if(!r.ok)throw Error();const root=$('automations');root.replaceChildren();for(const rule of data.rules||[]){const row=document.createElement('div');row.className='skillrow';const name=document.createElement('div');name.className='skillname';name.textContent=rule.skill_id+' · '+rule.interval_minutes+' min · '+(rule.enabled?'ACTIVE':'DÉSACTIVÉE');const meta=document.createElement('div');meta.className='skillmeta';meta.textContent=rule.id+' · '+(rule.last_result||'Jamais exécutée');const actions=document.createElement('div');actions.className='skillbuttons';for(const [action,label] of [[rule.enabled?'disable':'enable',rule.enabled?'DÉSACTIVER':'ACTIVER'],['delete','SUPPRIMER']]){const button=document.createElement('button');button.textContent=label;button.addEventListener('click',()=>automationAction(action,rule.id));actions.append(button)}row.append(name,meta,actions);root.append(row)}if(!(data.rules||[]).length)root.textContent='Aucune routine configurée.'}catch{$('automations').textContent='Automatisations indisponibles.'}}
+async function automationAction(action,ruleId){try{const r=await fetch('/api/automations/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rule_id:ruleId,confirm:true})});const data=await r.json();if(!r.ok)throw Error(data.error||'Action refusée');await loadAutomations()}catch{$('automations').textContent='Action de routine refusée.'}}
+$('automation-create').addEventListener('click',async()=>{const interval=Number($('automation-interval').value);if(!Number.isInteger(interval)||interval<15||interval>525600){$('automations').textContent='Intervalle autorisé : 15 à 525600 minutes.';return}try{const r=await fetch('/api/automations/create',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({skill_id:$('automation-skill').value,interval_minutes:interval,confirm:true})});const data=await r.json();if(!r.ok)throw Error(data.error||'Création refusée');await loadAutomations()}catch{$('automations').textContent='Création de routine refusée.'}});
+$('automation-run').addEventListener('click',async()=>{try{const r=await fetch('/api/automations/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirm:true})});const data=await r.json();if(!r.ok)throw Error();$('automations').textContent=(data.runs||[]).map(x=>x.id+' · '+x.status+' · '+x.message).join('\\n')||'Aucune routine due.';await loadAutomations()}catch{$('automations').textContent='Exécution des routines indisponible.'}});
 async function importDocument(){const file=$('docfile').files[0];if(!file){$('docstatus').textContent='Choisissez d’abord un fichier.';return}if(file.size<1||file.size>12*1024*1024){$('docstatus').textContent='Le fichier doit peser entre 1 octet et 12 Mio.';return}$('docstatus').textContent='Import en cours…';activeDocumentToken=null;$('docchunks').replaceChildren();$('doc-save').disabled=true;try{const ocr=$('dococr').checked?'1':'0';const r=await fetch('/api/document/import?ocr='+ocr,{method:'POST',headers:{'Content-Type':'application/octet-stream','X-ORION-File-Name':encodeURIComponent(file.name)},body:file});const data=await r.json();if(!r.ok)throw Error(data.error||'Import refusé');activeDocumentToken=data.document_token||null;$('docstatus').textContent=data.file_name+' · '+data.status+' · '+data.language+(data.warnings&&data.warnings.length?' · '+data.warnings.join(' / '):'');for(const chunk of data.chunks||[]){const row=document.createElement('label');row.className='docchunk';const check=document.createElement('input');check.type='checkbox';check.value=chunk.id;const text=document.createElement('span');text.textContent=(chunk.index+1)+'. '+chunk.text;row.append(check,text);$('docchunks').append(row)}$('doc-save').disabled=!(data.chunks||[]).length}catch(e){$('docstatus').textContent='Import indisponible : '+String(e.message||'erreur')}}
 $('doc-import').addEventListener('click',importDocument);
 $('doc-save').addEventListener('click',async()=>{const ids=[...$('docchunks').querySelectorAll('input:checked')].map(item=>item.value);if(!ids.length){$('docstatus').textContent='Cochez au moins un extrait à enregistrer.';return}try{const r=await fetch('/api/document/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chunk_ids:ids,document_token:activeDocumentToken,confirm:true})});const data=await r.json();if(!r.ok)throw Error(data.error||'Enregistrement refusé');$('docstatus').textContent=String(data.saved)+' extrait(s) enregistré(s) explicitement.';status()}catch(e){$('docstatus').textContent='Enregistrement refusé : '+String(e.message||'erreur')}});
-loadSkills();status();history();setInterval(status,15000);
+loadSkills();loadAutomations();status();history();setInterval(()=>{status();loadAutomations()},15000);
 </script></body></html>"""
 
 
@@ -149,6 +154,21 @@ class OrionWebConsole:
                     self._json(200, owner.runtime.status())
                 elif self.path == "/api/skills":
                     self._json(200, {"skills": owner.runtime.skill_catalog()})
+                elif self.path == "/api/automations":
+                    try:
+                        rules = [{
+                            "id": rule.rule_id, "skill_id": rule.skill_id,
+                            "interval_minutes": rule.interval_minutes, "enabled": rule.enabled,
+                            "last_run_ms": rule.last_run_ms, "last_result": rule.last_result,
+                        } for rule in owner.runtime.skills.automation.all()]
+                        history = [{
+                            "timestamp_ms": event.timestamp_ms, "rule_id": event.rule_id,
+                            "skill_id": event.skill_id, "status": event.status, "message": event.message,
+                        } for event in owner.runtime.skills.automation.history(20)]
+                        self._json(200, {"rules": rules, "history": history,
+                            "execution_mode": "manual", "background_scheduler": False})
+                    except Exception:
+                        self._json(503, {"error": "Automatisations indisponibles."})
                 elif urlsplit(self.path).path == "/api/history":
                     from urllib.parse import parse_qs
                     query = parse_qs(urlsplit(self.path).query)
@@ -210,7 +230,7 @@ class OrionWebConsole:
                         "format": result.format, "language": result.language.value,
                         "warnings": list(result.warnings)[:8], "chunks": chunks,
                     })
-                if self.path in ("/api/voice/enable", "/api/voice/listen", "/api/voice/speak", "/api/skills/grant", "/api/skills/revoke", "/api/skills/enable", "/api/skills/disable", "/api/document/save"):
+                if self.path in ("/api/voice/enable", "/api/voice/listen", "/api/voice/speak", "/api/skills/grant", "/api/skills/revoke", "/api/skills/enable", "/api/skills/disable", "/api/automations/create", "/api/automations/enable", "/api/automations/disable", "/api/automations/delete", "/api/automations/run", "/api/document/save"):
                     if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
                         return self._json(415, {"error": "JSON requis."})
                     try:
@@ -222,6 +242,41 @@ class OrionWebConsole:
                             raise ValueError()
                     except (TypeError, ValueError, UnicodeDecodeError, json.JSONDecodeError):
                         return self._json(400, {"error": "Requête vocale invalide."})
+                    if self.path.startswith("/api/automations/"):
+                        action = self.path.rsplit("/", 1)[-1]
+                        store = owner.runtime.skills.automation
+                        if action == "create":
+                            skill_id = payload.get("skill_id")
+                            interval = payload.get("interval_minutes")
+                            if (skill_id not in {"device.status", "model.status"} or
+                                not isinstance(interval, int) or isinstance(interval, bool)):
+                                return self._json(400, {"error": "Routine ou intervalle invalide."})
+                            try:
+                                rule = store.create(skill_id, interval)
+                            except (ValueError, RuntimeError):
+                                return self._json(400, {"error": "Création de routine refusée."})
+                            return self._json(201, {"id": rule.rule_id, "skill_id": rule.skill_id,
+                                "interval_minutes": rule.interval_minutes, "enabled": rule.enabled,
+                                "execution_mode": "manual"})
+                        rule_id = payload.get("rule_id")
+                        if action != "run" and (not isinstance(rule_id, str) or
+                            len(rule_id) != 32 or any(ch not in "0123456789abcdef" for ch in rule_id)):
+                            return self._json(400, {"error": "Identifiant de routine invalide."})
+                        if action == "enable":
+                            changed = store.set_enabled(rule_id, True)
+                        elif action == "disable":
+                            changed = store.set_enabled(rule_id, False)
+                        elif action == "delete":
+                            changed = store.delete(rule_id)
+                        elif action == "run":
+                            runs = owner.runtime.run_due_automations()
+                            return self._json(200, {"runs": [
+                                {"id": item.rule_id, "status": item.status, "message": item.message}
+                                for item in runs
+                            ], "execution_mode": "manual"})
+                        else:
+                            return self._json(404, {"error": "Action d'automatisation inconnue."})
+                        return self._json(200 if changed else 404, {"updated": changed})
                     if self.path == "/api/document/save":
                         selected = payload.get("chunk_ids")
                         if payload.get("confirm") is not True:
