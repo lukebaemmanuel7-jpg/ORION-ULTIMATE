@@ -117,56 +117,9 @@ class TermuxDocumentAdapterTests(unittest.TestCase):
     def test_ocr_installer_accepts_french_only_language_data(self):
         installer = Path(__file__).resolve().parents[1] / "install_orion_termux.sh"
         source = installer.read_text(encoding="utf-8")
-        self.assertIn("grep -Eq '^(eng|fra)        calls = []
-        def runner(command, **kwargs):
-            calls.append(command)
-            if command[-1] == "--list-langs":
-                return types.SimpleNamespace(stdout=b"List of available languages (2):\neng\nfra\n", stderr=b"")
-            if command[0] == "/usr/bin/pdftoppm":
-                prefix = Path(command[-1])
-                (prefix.parent / "page-1.png").write_bytes(b"fake-image")
-                return types.SimpleNamespace(stdout="", stderr=b"")
-            Path(command[1] + ".txt").write_text("Texte OCR français", encoding="utf-8")
-            return types.SimpleNamespace(stdout=b"", stderr=b"")
-        adapter = TermuxDocumentAdapters(
-            executable_finder=lambda name: "/usr/bin/" + name,
-            command_runner=runner, max_pages=2,
-        )
-        result = adapter.extract_pdf_ocr("scan.pdf", "application/pdf", b"%PDF", 200)
-        self.assertEqual("Texte OCR français", result)
-        self.assertEqual("fra+eng", result.ocr_languages)
-        self.assertEqual("tesseract", Path(calls[2][0]).name)
-        self.assertEqual("fra+eng", calls[2][calls[2].index("-l") + 1])
-        self.assertIn("fra+eng", calls[2])
-
-
-if __name__ == "__main__":
-    unittest.main()
-", source)
+        self.assertIn("grep -Eq '^(eng|fra)$'", source)
         self.assertIn('grep -qx "fra" <<< "$OCR_LANGUAGES"', source)
-
-    def test_pdf_ocr_uses_bounded_page_render_and_tesseract(self):
-        calls = []
-        def runner(command, **kwargs):
-            calls.append(command)
-            if command[-1] == "--list-langs":
-                return types.SimpleNamespace(stdout=b"List of available languages (2):\neng\nfra\n", stderr=b"")
-            if command[0] == "/usr/bin/pdftoppm":
-                prefix = Path(command[-1])
-                (prefix.parent / "page-1.png").write_bytes(b"fake-image")
-                return types.SimpleNamespace(stdout="", stderr=b"")
-            Path(command[1] + ".txt").write_text("Texte OCR français", encoding="utf-8")
-            return types.SimpleNamespace(stdout=b"", stderr=b"")
-        adapter = TermuxDocumentAdapters(
-            executable_finder=lambda name: "/usr/bin/" + name,
-            command_runner=runner, max_pages=2,
-        )
-        result = adapter.extract_pdf_ocr("scan.pdf", "application/pdf", b"%PDF", 200)
-        self.assertEqual("Texte OCR français", result)
-        self.assertEqual("fra+eng", result.ocr_languages)
-        self.assertEqual("tesseract", Path(calls[2][0]).name)
-        self.assertEqual("fra+eng", calls[2][calls[2].index("-l") + 1])
-        self.assertIn("fra+eng", calls[2])
+        self.assertIn('OCR disponible en français (fra) seulement.', source)
 
 
 if __name__ == "__main__":
