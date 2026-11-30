@@ -1,6 +1,9 @@
 import json
 import tempfile
 import unittest
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -64,6 +67,35 @@ class OrionWebConsoleTests(unittest.TestCase):
             urlopen(request, timeout=3)
         self.assertEqual(415, caught.exception.code)
 
+    def test_concurrent_chat_requests_are_serialized(self):
+        class ConcurrentRuntime(FakeRuntime):
+            def __init__(self):
+                self.active = 0
+                self.maximum_active = 0
+                self.guard = threading.Lock()
+            def respond(self, message):
+                with self.guard:
+                    self.active += 1
+                    self.maximum_active = max(self.maximum_active, self.active)
+                time.sleep(0.08)
+                with self.guard:
+                    self.active -= 1
+                return "Réponse : " + message
+        runtime = ConcurrentRuntime()
+        console = OrionWebConsole(runtime, port=0)
+        url = console.start(open_browser=False)
+        def send(message):
+            request = Request(url + "api/chat", data=json.dumps({"message": message}).encode(),
+                              headers={"Content-Type": "application/json"}, method="POST")
+            with urlopen(request, timeout=3) as response:
+                return json.loads(response.read())["reply"]
+        try:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results = list(pool.map(send, ["premier", "second"]))
+            self.assertEqual({"Réponse : premier", "Réponse : second"}, set(results))
+            self.assertEqual(1, runtime.maximum_active)
+        finally:
+            console.stop()
     def test_non_loopback_bind_rejected(self):
         with self.assertRaises(ValueError):
             OrionWebConsole(FakeRuntime(), host="0.0.0.0", port=8788)
