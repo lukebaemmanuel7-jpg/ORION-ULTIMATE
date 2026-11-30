@@ -437,31 +437,3 @@ class DuckDuckGoHtmlProvider:
             if len(hits) >= limit:
                 break
         return hits
-
-
-def should_fallback_to_web(analysis, local_answer: str) -> bool:
-    """Mirror the Android fallback gate without importing or executing the Termux brain."""
-    intent = getattr(analysis.intent, "value", analysis.intent)
-    excluded = {
-        "greeting", "identity", "help", "time", "date", "memory_recall",
-        "memory_write", "memory_delete", "document_query", "translation",
-        "coding", "action_request", "status", "web_research",
-    }
-    if intent in excluded:
-        return False
-    normalized_query = getattr(analysis, "normalized", "")
-    freshness = {
-        "actuel", "actuellement", "aujourd hui", "dernier", "derniere", "recent",
-        "recemment", "prix", "meteo", "actualite", "actualites", "today", "current",
-        "latest", "news", "price", "weather",
-    }
-    if any(term in normalized_query for term in freshness):
-        return True
-    answer = normalize(local_answer)
-    missing_signals = (
-        "je ne sais pas", "je n ai pas trouve", "aucune information fiable",
-        "je ne dispose pas d information", "informations insuffisantes",
-        "je manque d informations", "i do not know", "i don t know",
-        "i couldn t find", "not enough information", "no reliable information",
-    )
-    return any(signal in answer for signal in missing_signals)
