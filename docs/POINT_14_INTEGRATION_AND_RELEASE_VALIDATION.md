@@ -306,3 +306,11 @@ Les adaptateurs ne sont pas encore raccordés à un cycle de synchronisation ré
 - La phrase secrète est demandée par saisie masquée; aucune phrase n'est fournie dans les arguments shell. La fermeture du runtime verrouille le trousseau.
 - Tests runtime ajoutés pour le cycle de vie; ils sont **ADDED / NOT RUN**.
 - Le journal ne crée pas encore de lots depuis les données métier et ne communique avec aucun pair. La synchronisation reste **NOT IMPLEMENTED**.
+
+
+### Extension — préparation de lots depuis le runtime Termux
+
+- Ajout d'un préparateur de lots avec consentement temporel, confiance de clé exacte et filtrage strict des domaines exportables.
+- Les données personnelles, conversations et données système ne sont pas exportables par cet adaptateur.
+- Les payloads sont reconstruits et leur empreinte est contrôlée avant toute remise à un futur transport.
+- Tests ciblés ajoutés; ils restent NOT RUN. Aucun transfert réseau n'est implémenté.
