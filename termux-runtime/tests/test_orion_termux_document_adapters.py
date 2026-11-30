@@ -46,6 +46,8 @@ class TermuxDocumentAdapterTests(unittest.TestCase):
 
     def test_ocr_output_file_is_bounded(self):
         def runner(command, **kwargs):
+            if command[-1] == "--list-langs":
+                return types.SimpleNamespace(stdout=b"List of available languages (2):\\neng\\nfra\\n", stderr=b"")
             if command[0].endswith("pdftoppm"):
                 prefix = Path(command[-1])
                 (prefix.parent / "page-1.png").write_bytes(b"fake-image")
@@ -60,6 +62,8 @@ class TermuxDocumentAdapterTests(unittest.TestCase):
             adapter.extract_pdf_ocr("scan.pdf", "application/pdf", b"%PDF", 100)
     def test_ocr_page_order_is_numeric_and_partial_result_is_marked(self):
         def runner(command, **kwargs):
+            if command[-1] == "--list-langs":
+                return types.SimpleNamespace(stdout=b"List of available languages (1):\\neng\\n", stderr=b"")
             if command[0].endswith("pdftoppm"):
                 prefix = Path(command[-1])
                 for number in range(1, 14):
@@ -80,6 +84,8 @@ class TermuxDocumentAdapterTests(unittest.TestCase):
         calls = []
         def runner(command, **kwargs):
             calls.append(command)
+            if command[-1] == "--list-langs":
+                return types.SimpleNamespace(stdout=b"List of available languages (2):\\neng\\nfra\\n", stderr=b"")
             if command[0] == "/usr/bin/pdftoppm":
                 prefix = Path(command[-1])
                 (prefix.parent / "page-1.png").write_bytes(b"fake-image")
@@ -92,8 +98,9 @@ class TermuxDocumentAdapterTests(unittest.TestCase):
         )
         result = adapter.extract_pdf_ocr("scan.pdf", "application/pdf", b"%PDF", 200)
         self.assertEqual("Texte OCR français", result)
-        self.assertEqual("3", calls[0][calls[0].index("-l") + 1])
-        self.assertIn("fra+eng", calls[1])
+        self.assertEqual("fra+eng", result.ocr_languages)
+        self.assertEqual("3", calls[1][calls[1].index("-l") + 1])
+        self.assertIn("fra+eng", calls[2])
 
 
 if __name__ == "__main__":
