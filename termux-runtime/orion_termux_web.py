@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 import webbrowser
 
 
-MAX_BODY = 16 * 1024
+MAX_BODY = 32 * 1024
 MAX_MESSAGE = 8_000
 
 _PAGE = r"""<!doctype html>
