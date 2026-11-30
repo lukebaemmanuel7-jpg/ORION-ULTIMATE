@@ -2,6 +2,7 @@ import json
 import os
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from orion_termux_instance_lock import OrionTermuxInstanceLock
@@ -71,6 +72,32 @@ class TermuxInstanceLockTests(unittest.TestCase):
             lock = OrionTermuxInstanceLock(tmp)
             lock.release()
             self.assertEqual({"state": "stopped", "pid": None}, status(tmp))
+
+
+    def test_external_stop_signals_only_verified_process_and_waits_for_lock_release(self):
+        from orion_termux_control import stop
+        with tempfile.TemporaryDirectory() as tmp:
+            lock = OrionTermuxInstanceLock(tmp)
+            def simulated_sigterm(_pid, _signal):
+                lock.release()
+            with mock.patch("orion_termux_control._verified_process", return_value=True), \
+                 mock.patch("orion_termux_control.os.kill", side_effect=simulated_sigterm) as send_signal:
+                result = stop(tmp, timeout=2)
+            self.assertEqual("stopped", result["state"])
+            send_signal.assert_called_once()
+
+    def test_external_stop_refuses_unverified_process_without_signalling(self):
+        from orion_termux_control import stop
+        with tempfile.TemporaryDirectory() as tmp:
+            lock = OrionTermuxInstanceLock(tmp)
+            try:
+                with mock.patch("orion_termux_control._verified_process", return_value=False), \
+                     mock.patch("orion_termux_control.os.kill") as send_signal:
+                    with self.assertRaisesRegex(RuntimeError, "non authentifié"):
+                        stop(tmp, timeout=1)
+                    send_signal.assert_not_called()
+            finally:
+                lock.release()
 
     def test_external_control_fails_closed_on_corrupt_lock_metadata(self):
         from orion_termux_control import status
