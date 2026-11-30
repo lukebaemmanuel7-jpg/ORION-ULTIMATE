@@ -79,3 +79,22 @@ Tests ajoutés : `OrionMultiDeviceEngineTest.kt` couvre découverte sans confian
 | Infinix X6725 / Android 15 | NOT TESTED |
 
 Le point 34 est donc implémenté au niveau orchestration/politiques dans le CORE partagé. Il ne doit pas être présenté comme une coopération multi-appareils opérationnelle tant que transport, journal de synchronisation, adaptateurs et tests réels ne sont pas passés.
+
+
+### Gestion de clés Termux déverrouillée par phrase secrète — 30/11/2026
+
+- Ajout de `termux-runtime/orion_termux_keyring.py` : trousseau versionné avec sels aléatoires, dérivation Scrypt (N=2^14, r=8, p=1), clés AES-256 et vérificateurs HMAC-SHA256 par version.
+- La phrase secrète est fournie par l'hôte à l'ouverture, jamais écrite sur disque. Les clés dérivées sont conservées uniquement en mémoire pendant la session et écrasées best-effort par `lock()`.
+- Métadonnées atomiques, permissions fichier 0600 / dossier 0700, validation stricte du schéma, des versions, des sels, refus des liens symboliques et refus d'une phrase incorrecte.
+- Rotation : nouvelle version et nouveau sel; les anciennes clés restent résolubles pour relire les lignes SQLite historiques. La migration/réécriture des lignes vers la nouvelle version est distincte et reste à raccorder.
+- `open_passphrase_protected_sync_journal(...)` compose ce trousseau avec SQLite + AES-256-GCM; l'appelant reçoit explicitement le trousseau et doit appeler `lock()` à la fin de la session.
+- Tests ajoutés : initialisation, verrouillage/déverrouillage, phrase incorrecte, rotation, absence de secret en clair, permissions, liens symboliques et composition SQLite.
+
+**Limites de sécurité importantes :**
+- Ce mécanisme est une protection logicielle par phrase secrète et KDF; ce n'est PAS Android Keystore, StrongBox, un élément matériel sécurisé, ni une protection contre un processus Termux déjà compromis pendant que le trousseau est déverrouillé.
+- La qualité de la phrase secrète dépend de l'utilisateur. L'hôte doit la demander de manière interactive et ne pas la placer dans les arguments shell, variables persistantes, logs ou fichiers.
+- L'effacement mémoire Python est best-effort : copies internes, garbage collector et bibliothèques natives peuvent conserver temporairement des fragments.
+- Aucune interface Android Keystore↔Termux ne transfère de clé privée ou AES brute; aucune clé n'est exportée depuis Android Keystore.
+- L'adaptateur n'est pas encore appelé par le runtime ORION/CLI, ni par un écran de déverrouillage. La synchronisation réseau, le transport, l'appairage réel et les ACK restent non opérationnels.
+
+**État : SOURCE ADDED / TESTS ADDED / NOT RUN.** Compilation Python et tests complets toujours bloqués par l'absence d'exécution confirmée. La fédération reste **NOT OPERATIONAL**.
