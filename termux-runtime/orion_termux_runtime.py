@@ -168,6 +168,19 @@ class OrionTermuxRuntime:
         }
 
     def respond(self, text: str, *, save_conversation: bool | None = None) -> str:
+        # Continue an explicitly started skill dialogue before general intent analysis.
+        if self.skills.arguments.has_pending:
+            result = self.skills.continue_arguments(text)
+            response = str(result.message or result.status)
+            self.dialogue.complete(response)
+            self._save_turns(text, response, save_conversation)
+            return response
+        if self.skills.gate.has_pending_confirmation:
+            result = self.skills.confirm(text)
+            response = str(result.message or result.status)
+            self.dialogue.complete(response)
+            self._save_turns(text, response, save_conversation)
+            return response
         prepared = self.dialogue.prepare(text)
         if prepared.response is not None:
             return prepared.response
