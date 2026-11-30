@@ -1,0 +1,119 @@
+"""Explicit, bounded lifecycle management for the local llama.cpp server.
+
+No shell is used. The model and executable must be supplied explicitly through
+environment variables; this module never downloads or guesses a model.
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import subprocess
+import time
+import urllib.error
+import urllib.request
+from urllib.request import HTTPRedirectHandler
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+class OrionQwenSupervisor:
+    def __init__(self, executable: str, model_path: str, *, host: str = "127.0.0.1",
+                 port: int = 8080, context: int = 2048, threads: int = 3,
+                 startup_timeout: float = 90.0):
+        if host not in ("127.0.0.1", "localhost"):
+            raise ValueError("Qwen doit écouter uniquement sur localhost.")
+        if not 1 <= int(port) <= 65535 or not 512 <= int(context) <= 8192:
+            raise ValueError("Configuration Qwen hors limites.")
+        if not 1 <= int(threads) <= 8 or not 5 <= float(startup_timeout) <= 180:
+            raise ValueError("Ressources ou délai de démarrage hors limites.")
+        self.executable = Path(executable).expanduser()
+        self.model_path = Path(model_path).expanduser()
+        self.host, self.port = host, int(port)
+        self.context, self.threads = int(context), int(threads)
+        self.startup_timeout = float(startup_timeout)
+        self.process = None
+        self._opener = urllib.request.build_opener(_NoRedirect())
+
+    @classmethod
+    def from_environment(cls):
+        executable = os.environ.get("ORION_LLAMA_SERVER", "").strip()
+        model = os.environ.get("ORION_GGUF_MODEL", "").strip()
+        if not executable or not model:
+            raise RuntimeError(
+                "Définissez ORION_LLAMA_SERVER et ORION_GGUF_MODEL avec les chemins réels."
+            )
+        return cls(
+            executable, model,
+            port=int(os.environ.get("ORION_QWEN_PORT", "8080")),
+            context=int(os.environ.get("ORION_QWEN_CONTEXT", "2048")),
+            threads=int(os.environ.get("ORION_QWEN_THREADS", "3")),
+        )
+
+    def health(self) -> bool:
+        request = urllib.request.Request(
+            f"http://127.0.0.1:{self.port}/health", method="GET"
+        )
+        try:
+            with self._opener.open(request, timeout=2) as response:
+                return 200 <= response.status < 300
+        except (OSError, urllib.error.URLError, TimeoutError):
+            return False
+
+    def start(self):
+        if self.health():
+            return False
+        if self.process is not None and self.process.poll() is None:
+            raise RuntimeError("Le processus Qwen existe mais son endpoint ne répond pas.")
+        if self.executable.is_symlink() or not self.executable.is_file():
+            raise FileNotFoundError("Binaire llama-server absent ou non régulier.")
+        if not os.access(self.executable, os.X_OK):
+            raise PermissionError("Le binaire llama-server n'est pas exécutable.")
+        if self.model_path.is_symlink() or not self.model_path.is_file():
+            raise FileNotFoundError("Modèle GGUF absent ou non régulier.")
+        if self.model_path.stat().st_size < 1024 * 1024:
+            raise ValueError("Fichier GGUF trop petit pour être valide.")
+        command = [
+            str(self.executable), "--model", str(self.model_path),
+            "--host", "127.0.0.1", "--port", str(self.port),
+            "--ctx-size", str(self.context), "--threads", str(self.threads),
+            "--n-gpu-layers", "0",
+        ]
+        self.process = subprocess.Popen(
+            command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, close_fds=True,
+            start_new_session=True,
+        )
+        deadline = time.monotonic() + self.startup_timeout
+        while time.monotonic() < deadline:
+            if self.process.poll() is not None:
+                code = self.process.returncode
+                self.process = None
+                raise RuntimeError(f"llama-server s'est arrêté au démarrage (code {code}).")
+            if self.health():
+                return True
+            time.sleep(1)
+        self.stop()
+        raise TimeoutError("Qwen n'est pas devenu disponible dans le délai prévu.")
+
+    def stop(self):
+        process, self.process = self.process, None
+        if process is None or process.poll() is not None:
+            return
+        process.terminate()
+        try:
+            process.wait(timeout=8)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait(timeout=3)
+
+    def status(self):
+        return {
+            "healthy": self.health(),
+            "managed_by_this_process": self.process is not None and self.process.poll() is None,
+            "port": self.port,
+            "context": self.context,
+            "threads": self.threads,
+        }
