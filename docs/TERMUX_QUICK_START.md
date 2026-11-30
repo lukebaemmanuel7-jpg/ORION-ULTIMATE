@@ -146,3 +146,7 @@ Ces dépendances sont optionnelles pour les fonctions qui ne les utilisent pas. 
 ## Compétences et permissions
 
 ORION fournit des handlers concrets pour la recherche mémoire, la recherche Web, la lecture du document explicitement sélectionné, l'état du moteur, l'état de l'appareil, la lecture vocale et l'ouverture d'une application Android. Chaque compétence doit d'abord être accordée explicitement (`/skill grant ID` dans le mode terminal); les actions locales exigent ensuite une confirmation. La recherche mémoire exclut les données personnelles par défaut. La mémoire personnelle reste désactivée sauf si `ORION_ENABLE_PERSONAL_MEMORY=1` est ajouté volontairement à `~/.orion-env`; même activée, une information n'est enregistrée que sur demande explicite et après confirmation de la compétence.
+
+## Traduction français ↔ anglais
+
+Le traducteur utilise d'abord le modèle Qwen local, sans envoyer le texte à un fournisseur externe. Les longs textes sont découpés en blocs bornés. ORION indique que la traduction est générée par le modèle et recommande de vérifier les noms propres et termes techniques. Si le modèle local est indisponible, le dictionnaire embarqué ne fournit qu'une traduction lexicale partielle, clairement étiquetée comme telle.
