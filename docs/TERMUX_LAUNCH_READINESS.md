@@ -41,6 +41,7 @@ its behaviour is checked on the target Infinix X6725.
 - [x] Verify portable Kotlin contract: `<root>/data/<area>/<domain>/`.
 - [x] Correct Termux default root to `$HOME/ORION_DATA` to prevent `data/data/`.
 - [x] Apply 0700 to Termux memory directories and 0600 to its lock file.
+- [x] Place skills, automation, trust records and sync journals under the same `data/` tree.
 - [x] Give repeated identical conversation turns unique record identities.
 - [x] Add restart/layout/permissions/repeated-turn tests (source added; execution pending).
 - [ ] Inspect and explicitly migrate any legacy Termux database without deleting source data.
@@ -94,7 +95,7 @@ its behaviour is checked on the target Infinix X6725.
 - No claim is made that the Termux build is fully launch-ready.
 
 ## Latest development notes
-- The Termux data root now matches the portable Kotlin path contract and no longer nests `data/data/`.
+- The Termux data root now matches the portable Kotlin path contract and no longer nests `data/data/`; skills, automation, trust records and sync stores are also routed under `data/`.
 - Conversation history is persisted as unique turns and can be restored by the local JARVIS console when enabled.
 - PDF/OCR support is optional and bounded; missing dependencies produce an unavailable extraction path rather than an invented result.
 - The Qwen supervisor requires `ORION_GGUF_SHA256` and refuses a mismatched model before process creation.
