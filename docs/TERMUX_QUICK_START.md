@@ -13,7 +13,7 @@ Pour installer les paquets de base et les dépendances Python :
 bash install_orion_termux.sh --install
 ```
 
-Options facultatives : `--install --pdf` pour `pypdf`, ou `--install --ocr` pour Poppler/Tesseract et la vérification des langues `fra` et `eng`. L'application Android Termux:API doit être installée séparément pour la voix et les notifications. Cet installateur ne télécharge jamais `llama-server` ni de modèle GGUF, ne remplace aucune donnée utilisateur et ne migre rien automatiquement.
+Options facultatives : `--install --pdf` pour `pypdf`, `--install --ocr` pour Poppler/Tesseract et les langues `fra`/`eng`, ou `--install --voice` pour les commandes Termux:API. La cryptographie est installée via le paquet natif Termux `python-cryptography` (la contrainte Python accepte la version 50.x). L'application Android Termux:API doit toujours être installée séparément et ses permissions accordées. Cet installateur ne télécharge jamais `llama-server` ni de modèle GGUF, ne remplace aucune donnée utilisateur et ne migre rien automatiquement.
 
 # Configuration du lancement Termux ORION
 
