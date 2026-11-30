@@ -443,5 +443,29 @@ class OrionWebConsoleTests(unittest.TestCase):
         finally:
             console.stop()
 
+
+    def test_console_shutdown_waits_for_inflight_request_to_finish(self):
+        entered = threading.Event()
+        class SlowRuntime(FakeRuntime):
+            def respond(self, message):
+                entered.set()
+                time.sleep(0.15)
+                return "terminé"
+        console = OrionWebConsole(SlowRuntime(), port=0)
+        url = console.start(open_browser=False)
+        result = []
+        def send():
+            request = Request(url + "api/chat", data=json.dumps({"message": "attendre"}).encode(),
+                headers={"Content-Type": "application/json"}, method="POST")
+            with urlopen(request, timeout=3) as response:
+                result.append(json.loads(response.read())["reply"])
+        worker = threading.Thread(target=send)
+        worker.start()
+        self.assertTrue(entered.wait(1))
+        console.stop()
+        worker.join(2)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(["terminé"], result)
+
 if __name__ == "__main__":
     unittest.main()
