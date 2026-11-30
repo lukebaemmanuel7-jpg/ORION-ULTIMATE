@@ -44,6 +44,7 @@ class TermuxReminderStore:
             raise ValueError("Invalid reminder directory.")
         os.chmod(self.directory, 0o700)
         self.database = self.directory / "orion_reminders.sqlite3"
+        self._delivery_lock = threading.Lock()
         if self.database.is_symlink():
             raise ValueError("Reminder database cannot be a symlink.")
         self._initialize()
@@ -133,6 +134,12 @@ class TermuxReminderStore:
 
     def deliver_due(self, now_ms: int | None = None, *, executable_finder=shutil.which,
                     command_runner=subprocess.run) -> tuple[TermuxReminder, ...]:
+        with self._delivery_lock:
+            return self._deliver_due_locked(now_ms, executable_finder=executable_finder,
+                                            command_runner=command_runner)
+
+    def _deliver_due_locked(self, now_ms: int | None, *, executable_finder,
+                            command_runner) -> tuple[TermuxReminder, ...]:
         executable = executable_finder("termux-notification")
         if not executable:
             return ()
