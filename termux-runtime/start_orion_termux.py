@@ -262,6 +262,5 @@ class OfflineProvider:
     def search(self, query, limit):
         return []
 
-
 if __name__ == "__main__":
     raise SystemExit(main())
