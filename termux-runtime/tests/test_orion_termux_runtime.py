@@ -51,6 +51,37 @@ class RuntimeIntegrationTests(unittest.TestCase):
             self.assertIn("télécommunication", model.last_prompt.lower())
             runtime.close()
 
+    def test_default_memory_skill_collects_query_and_requires_grant(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})()
+            )
+            try:
+                runtime.skills.grant_skill("memory.search")
+                prompt = runtime.respond("cherche dans ma mémoire")
+                self.assertIn("Que dois-je rechercher", prompt)
+                result = runtime.respond("photosynthèse")
+                self.assertIn("Aucun élément pertinent", result)
+            finally:
+                runtime.close()
+
+    def test_default_device_status_skill_is_concrete_and_grant_gated(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})()
+            )
+            try:
+                denied = runtime.respond("état de l'appareil")
+                self.assertIn("PERMISSION_REQUIRED", denied)
+                runtime.skills.grant_skill("device.status")
+                result = runtime.respond("état de l'appareil")
+                self.assertIn("Architecture:", result)
+                self.assertIn("CPU:", result)
+            finally:
+                runtime.close()
+
     def test_personal_memory_and_conversation_persistence_are_opt_in(self):
         with tempfile.TemporaryDirectory() as root:
             model = FakeModel()
