@@ -71,6 +71,9 @@ class DocumentPipelineTests(unittest.TestCase):
         chunks = _translation_chunks(source, 256)
         self.assertGreater(len(chunks), 1)
         self.assertEqual(source, "".join(chunks))
+    def test_translation_rejects_non_string_input_safely(self):
+        result = TranslationService().translate(None, "fr", "en")
+        self.assertEqual(TranslationQuality.REJECTED, result.quality)
     def test_translation_uses_local_model_without_network_consent(self):
         class Model:
             def __init__(self): self.prompts = []
