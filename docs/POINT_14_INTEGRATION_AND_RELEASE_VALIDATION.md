@@ -415,3 +415,24 @@ Fichiers modifiés :
 **État de preuve :** correction et tests ajoutés par commit source; tests non exécutés dans cet environnement. Le HEAD courant est `fd65d02fe2a5aa8ff646d5732d84a35afd26d4ec`. La consultation des runs associés à ce HEAD ne retourne aucun run de validation. Les trois workflows précédemment observés s'étaient arrêtés avant la première étape (`steps=[]`); aucune compilation ou suite de tests ne peut donc être déclarée PASS.
 
 **Décision inchangée : BLOCKED.** La validation complète Python, Kotlin/JVM, Android/NDK, le démarrage réel de llama-server/GGUF et le test sur Infinix restent obligatoires avant le lancement utilisateur.
+
+
+## 15. Revue complémentaire — validation stricte de l'URL Qwen avant lancement (30 novembre 2026)
+
+La relecture du raccordement client/superviseur a confirmé que le client LocalQwenClient rejetait déjà HTTPS, les identifiants, les chemins, paramètres et fragments non autorisés, mais que le contrôle préalable du lanceur ne rejetait pas tous ces cas avant de démarrer le processus llama-server. Le nettoyage arrêtait ensuite le processus si la construction du client échouait, mais le lancement du modèle était inutile.
+
+Correction appliquée :
+- validation préalable limitée à HTTP sur loopback, sans identifiants, chemin applicatif, query ni fragment;
+- validation de la plage du port superviseur;
+- refus avant supervisor.start() pour les URL HTTPS ou malformées;
+- ajout de tests de régression pour HTTPS, chemin, query et identifiants.
+
+Fichiers modifiés :
+- termux-runtime/start_orion_termux.py
+- termux-runtime/tests/test_orion_termux_launcher.py
+
+Commits : 65a641267be15ce02777b7dbfb4f1e41a90ba44c (source), puis 8cbcb8a261e7f93589b385720cbb76a97b8b9b1f (tests). Le second commit est le HEAD observé à la mise à jour de cette section.
+
+**Validation :** source et tests ajoutés, mais non exécutés localement. Les deux workflows déclenchés sur le dernier commit (Python Termux et Android) se sont terminés en échec sans aucune étape publiée (steps=[]); cela ne démontre ni un échec du code ni un PASS des tests. Les suites Kotlin/JVM, Python, Gradle/Android/NDK et le test matériel restent non validés.
+
+**Décision : BLOCKED.** Ne pas lancer ORION sur le téléphone comme version prête à l'emploi avant l'exécution réelle des tests, la compilation requise et la validation sur Infinix X6725.
