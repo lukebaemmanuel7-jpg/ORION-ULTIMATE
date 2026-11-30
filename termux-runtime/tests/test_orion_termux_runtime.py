@@ -44,6 +44,32 @@ class RuntimeIntegrationTests(unittest.TestCase):
             runtime.close()
 
 
+
+    def test_conversation_history_persists_across_runtime_restart(self):
+        with tempfile.TemporaryDirectory() as root:
+            provider = type("P", (), {"search": lambda *_: []})()
+            first = OrionTermuxRuntime(
+                root, model=FakeModel(), search_provider=provider,
+                conversation_history_enabled=True,
+            )
+            try:
+                answer = first.respond("Explique la télécommunication.")
+                self.assertEqual("Réponse locale de test.", answer)
+                self.assertEqual(2, first.memory.count("CONVERSATION"))
+            finally:
+                first.close()
+
+            reopened = OrionTermuxRuntime(
+                root, model=FakeModel(), search_provider=provider,
+                conversation_history_enabled=True,
+            )
+            try:
+                self.assertEqual(2, reopened.memory.count("CONVERSATION"))
+                records = reopened.memory.repository.list_domain("CONVERSATION")
+                self.assertEqual({"user", "assistant"}, {item.category for item in records})
+            finally:
+                reopened.close()
+
     def test_sync_journal_is_explicitly_unlocked_rotated_and_locked(self):
         with tempfile.TemporaryDirectory() as root:
             runtime = OrionTermuxRuntime(
