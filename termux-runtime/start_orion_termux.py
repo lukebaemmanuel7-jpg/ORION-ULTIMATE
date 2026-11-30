@@ -22,6 +22,7 @@ def main() -> int:
     parser.add_argument("--web-port", type=int, default=8788)
     parser.add_argument("--manage-model", action="store_true", help="Démarrer et arrêter Qwen via le superviseur ORION")
     parser.add_argument("--save-conversations", action="store_true", help="Persister les échanges dans data/")
+    parser.add_argument("--enable-personal-memory", action="store_true", default=os.environ.get("ORION_ENABLE_PERSONAL_MEMORY") == "1", help="Autoriser la mémoire personnelle après demande explicite")
     parser.add_argument("--migrate-legacy-data", action="store_true", help="Prévisualiser puis copier l’ancien data/data/ sans supprimer la source")
     args = parser.parse_args()
 
@@ -66,6 +67,7 @@ def main() -> int:
             args.data, model=model,
             search_provider=OfflineProvider() if args.no_web else None,
             conversation_history_enabled=args.save_conversations,
+            personal_memory_enabled=args.enable_personal_memory,
         )
 
         print("O.R.I.O.N. — Comprendre. Anticiper. Analyser. Agir.")
