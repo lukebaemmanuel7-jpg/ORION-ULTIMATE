@@ -6,6 +6,7 @@ import platform
 from datetime import datetime
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 from orion_skills import SkillCapability
@@ -87,7 +88,7 @@ def build_default_skill_handlers(runtime) -> dict:
         if not reminders:
             return "Aucun rappel actif."
         lines = []
-        now_ms = int(__import__("time").time() * 1000)
+        now_ms = int(time.time() * 1000)
         for item in reminders:
             due = datetime.fromtimestamp(item.due_at_ms / 1000).astimezone().strftime("%d/%m %H:%M")
             state = "À traiter" if item.due_at_ms <= now_ms else "Programmé"
