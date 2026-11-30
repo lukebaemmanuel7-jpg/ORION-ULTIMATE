@@ -304,6 +304,7 @@ class OrionTermuxRuntime:
         sync_root.mkdir(parents=True, exist_ok=True, mode=0o700)
         if sync_root.is_symlink() or not sync_root.is_dir():
             raise ValueError("Répertoire sync/ non sûr.")
+        os.chmod(sync_root, 0o700)
         from orion_sync_aead import open_passphrase_protected_sync_journal
         store, keyring = open_passphrase_protected_sync_journal(
             sync_root / "orion-sync-journal.db",
