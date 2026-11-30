@@ -177,6 +177,31 @@ class OrionWebConsoleTests(unittest.TestCase):
             urlopen(request, timeout=3)
         self.assertEqual(400, caught.exception.code)
 
+    def test_import_accepts_all_supported_browser_document_mime_types(self):
+        samples = [
+            ("notes.md", "text/markdown"),
+            ("table.csv", "text/csv"),
+            ("data.json", "application/json"),
+            ("page.html", "text/html"),
+            ("report.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+            ("notes.odt", "application/vnd.oasis.opendocument.text"),
+        ]
+        for name, content_type in samples:
+            request = Request(self.url + "api/document/import", data=b"content",
+                              headers={"Content-Type": content_type, "X-ORION-File-Name": name},
+                              method="POST")
+            with self.subTest(name=name), urlopen(request, timeout=3) as response:
+                self.assertEqual(200, response.status)
+                payload = json.loads(response.read())
+                self.assertEqual(name, payload["file_name"])
+
+    def test_import_rejects_unsupported_document_mime_type(self):
+        request = Request(self.url + "api/document/import", data=b"content",
+                          headers={"Content-Type": "application/x-executable",
+                                   "X-ORION-File-Name": "payload.bin"}, method="POST")
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=3)
+        self.assertEqual(415, caught.exception.code)
     def test_document_excerpt_save_requires_explicit_confirmation(self):
         request = Request(self.url + "api/document/save",
                           data=json.dumps({"chunk_ids": ["a" * 32]}).encode(),
