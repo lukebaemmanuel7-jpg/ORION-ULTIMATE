@@ -62,18 +62,6 @@ class FakeRuntime:
         self.saved_chunk_ids = list(selected)
         return len(set(selected))
 
-    def import_document_bytes(self, name, data, allow_ocr=False):
-        from types import SimpleNamespace
-        self.document_call = (name, data, allow_ocr)
-        chunk = SimpleNamespace(id="a" * 32, index=0, text="Extrait de document")
-        return SimpleNamespace(status=SimpleNamespace(value="extracted"), file_name=name,
-                               format="txt", language=SimpleNamespace(value="fr"),
-                               warnings=(), chunks=(chunk,))
-
-    def save_document_chunks(self, selected):
-        self.saved_chunk_ids = list(selected)
-        return len(set(selected))
-
     def respond(self, message):
         return "Réponse : " + message
 
@@ -149,38 +137,6 @@ class OrionWebConsoleTests(unittest.TestCase):
         with self.assertRaises(HTTPError) as caught:
             urlopen(request, timeout=3)
         self.assertEqual(409, caught.exception.code)
-
-    def test_browser_document_import_and_explicit_ocr_flag(self):
-        request = Request(self.url + "api/document/import?ocr=1", data=b"Document de test",
-                          headers={"Content-Type": "application/octet-stream",
-                                   "X-ORION-File-Name": "notes.txt"}, method="POST")
-        with urlopen(request, timeout=3) as response:
-            payload = json.loads(response.read())
-        self.assertEqual("extracted", payload["status"])
-        self.assertEqual("a" * 32, payload["chunks"][0]["id"])
-        self.assertEqual(("notes.txt", b"Document de test", True), self.console.runtime.document_call)
-
-    def test_browser_document_import_rejects_path_names(self):
-        request = Request(self.url + "api/document/import", data=b"text",
-                          headers={"Content-Type": "application/octet-stream",
-                                   "X-ORION-File-Name": "../private.txt"}, method="POST")
-        with self.assertRaises(HTTPError) as caught:
-            urlopen(request, timeout=3)
-        self.assertEqual(400, caught.exception.code)
-
-    def test_document_excerpt_save_requires_explicit_confirmation(self):
-        request = Request(self.url + "api/document/save",
-                          data=json.dumps({"chunk_ids": ["a" * 32]}).encode(),
-                          headers={"Content-Type": "application/json"}, method="POST")
-        with self.assertRaises(HTTPError) as caught:
-            urlopen(request, timeout=3)
-        self.assertEqual(400, caught.exception.code)
-        confirmed = Request(self.url + "api/document/save",
-                            data=json.dumps({"chunk_ids": ["a" * 32], "confirm": True}).encode(),
-                            headers={"Content-Type": "application/json"}, method="POST")
-        with urlopen(confirmed, timeout=3) as response:
-            payload = json.loads(response.read())
-        self.assertEqual(1, payload["saved"])
 
     def test_browser_document_import_and_explicit_ocr_flag(self):
         request = Request(self.url + "api/document/import?ocr=1", data=b"Document de test",
