@@ -16,7 +16,17 @@ bash -n install_orion_shortcut.sh || exit 30
 TMP_HOME="$(mktemp -d)" || exit 31
 trap 'rm -rf "$TMP_HOME"' EXIT
 HOME="$TMP_HOME" bash install_orion_shortcut.sh >/dev/null || exit 32
-bash -n "$TMP_HOME/.shortcuts/ORION.sh" || exit 33
+HOME="$TMP_HOME" bash install_orion_shortcut.sh >/dev/null || exit 33
+bash -n "$TMP_HOME/.shortcuts/ORION.sh" || exit 34
+OTHER_HOME="$(mktemp -d)" || exit 35
+mkdir -p "$OTHER_HOME/.shortcuts"
+printf "%s\\n" "NE PAS ECRASER" > "$OTHER_HOME/.shortcuts/ORION.sh"
+if HOME="$OTHER_HOME" bash install_orion_shortcut.sh >/dev/null 2>&1; then
+  echo "ERREUR: un raccourci tiers a été écrasé."
+  exit 36
+fi
+grep -Fq "NE PAS ECRASER" "$OTHER_HOME/.shortcuts/ORION.sh" || exit 37
+rm -rf "$OTHER_HOME"
 
 echo "[3/4] Tests unitaires"
 python -m unittest discover -s tests -p 'test_*.py' -v
