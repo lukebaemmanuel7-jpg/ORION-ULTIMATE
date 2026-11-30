@@ -110,6 +110,13 @@ def prepare_sync_batch(
     if not selected:
         raise ValueError("Aucun enregistrement admissible à synchroniser.")
     item_ids = tuple(sorted(record.id for record in selected))
+    queued = journal.load_all()
+    selected_ids = set(item_ids)
+    for existing in queued:
+        if (existing.peer_device_id == peer_device_id
+            and existing.state in {SyncState.PENDING, SyncState.IN_FLIGHT, SyncState.FAILED}
+            and selected_ids.intersection(existing.item_ids)):
+            raise ValueError("Un ou plusieurs éléments sont déjà présents dans un lot non acquitté.")
     batch_id = "batch-" + uuid.uuid4().hex
     records_payload = _records_payload(memory_service, item_ids, requested_domains)
     payload = _canonical_payload(batch_id, peer_device_id, batch_index, records_payload)
