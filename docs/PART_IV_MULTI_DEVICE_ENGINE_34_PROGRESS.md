@@ -194,3 +194,20 @@ Le point 34 est donc implémenté au niveau orchestration/politiques dans le COR
 - Tests ajoutés mais non exécutés; compilation, exécution sur Termux et test multi-appareils non validés.
 
 **État : SOURCE ADDED / TESTS ADDED / NOT RUN. Réception réelle et synchronisation multi-appareils : NOT OPERATIONAL.**
+
+
+### Point 34 — orchestration d'approbation et d'import Termux — 30/11/2026
+
+- La façade OrionTermuxRuntime.approve_pending_sync_and_apply() relie maintenant la boîte chiffrée à l'import mémoire.
+- L'action exige explicitly_approved=True, l'identité du pair attendu, le vérificateur de signature et l'identifiant local du destinataire.
+- Avant import, le runtime retrouve le wire chiffré en attente, compare exactement l'identifiant appareil/empreinte de clé à l'identité épinglée fournie, puis revalide le schéma, le destinataire, le hash du payload, la confiance locale et la signature.
+- L'import réutilise le chemin existant : domaines autorisés uniquement, aucun écrasement, aucun tombstone, conflit intégralement renvoyé pour revue. L'entrée n'est marquée APPLIED qu'après un résultat APPLIED; les conflits et échecs partiels restent en attente.
+- Le flux n'émet aucun ACK réseau et n'exécute aucune action distante.
+
+**Limites de sécurité restantes :**
+- La revalidation d'approbation utilise un ReplayGuard neuf pour ne pas rejeter la séquence déjà consommée à la réception. La déduplication du wire exact est persistée par le hash de l'inbox, mais le journal anti-rejeu par session/séquence n'est pas encore durable : un stockage atomique des séquences avec la mise en boîte reste nécessaire.
+- Le handler HTTPS concret (résolution de l'identité annoncée à partir du registre épinglé, réception, staging durable et réponse positive après commit) n'est pas encore raccordé.
+- La gestion d'une panne au milieu de l'import peut encore laisser un import partiel; l'entrée reste alors en attente et une nouvelle tentative est idempotente pour les éléments déjà importés.
+- Tests et exécution Termux : NOT RUN. Validation sur Infinix et transfert réel entre deux appareils : NOT TESTED.
+
+**État : APPROVAL ORCHESTRATION ADDED / AUTOMATIC NETWORK RECEIVER NOT CONNECTED / END-TO-END SYNC NOT OPERATIONAL.**
