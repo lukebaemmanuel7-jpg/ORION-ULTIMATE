@@ -6,7 +6,7 @@ or silently stores plaintext when encryption is unavailable.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 import json
 import os
@@ -231,6 +231,77 @@ class SQLiteSyncJournalStore:
                 return cursor.rowcount == 1
             except Exception:
                 self._db.execute("ROLLBACK")
+                return False
+
+
+    def transition(self, entry_id: str, *, expected_states: tuple[SyncState, ...],
+                   new_state: SyncState, now: int, error_code: str | None = None) -> bool:
+        """Atomically advance one outbox row under SQLite's cross-process write lock."""
+        allowed = {
+            SyncState.IN_FLIGHT: {SyncState.PENDING, SyncState.FAILED},
+            SyncState.FAILED: {SyncState.IN_FLIGHT},
+            SyncState.ACKNOWLEDGED: {SyncState.IN_FLIGHT},
+        }
+        if (not isinstance(entry_id, str) or not self._ID.fullmatch(entry_id)
+            or not isinstance(expected_states, tuple) or not expected_states
+            or any(not isinstance(state, SyncState) for state in expected_states)
+            or not isinstance(new_state, SyncState)
+            or new_state not in allowed or any(state not in allowed[new_state] for state in expected_states)
+            or type(now) is not int or now <= 0
+            or (error_code is not None and
+                (not isinstance(error_code, str) or not self._ERROR.fullmatch(error_code)))):
+            return False
+        with self._lock:
+            try:
+                self._db.execute("BEGIN IMMEDIATE")
+                row = self._db.execute(
+                    "SELECT key_version,payload_cipher FROM sync_journal WHERE entry_id = ?",
+                    (entry_id,),
+                ).fetchone()
+                if row is None:
+                    self._db.execute("ROLLBACK")
+                    return False
+                key_version, ciphertext = row
+                clear = self._decrypt(ciphertext, self._aad(entry_id), key_version)
+                current = self._decode(entry_id, clear)
+                if current.state not in expected_states or now < current.updated_at:
+                    self._db.execute("ROLLBACK")
+                    return False
+                attempts = current.attempts + 1 if new_state == SyncState.IN_FLIGHT else current.attempts
+                if attempts > 32:
+                    self._db.execute("ROLLBACK")
+                    return False
+                next_attempt = now
+                if new_state == SyncState.FAILED:
+                    next_attempt = now + min(30 * (2 ** min(attempts, 7)), 3_600)
+                    if error_code is None:
+                        self._db.execute("ROLLBACK")
+                        return False
+                elif error_code is not None:
+                    self._db.execute("ROLLBACK")
+                    return False
+                updated = replace(
+                    current, state=new_state, attempts=attempts,
+                    updated_at=now, next_attempt_at=next_attempt,
+                    last_error_code=error_code,
+                )
+                encoded = self._encode(updated)
+                new_key_version, new_cipher = self._encrypt(encoded, self._aad(entry_id))
+                if (type(new_key_version) is not int or new_key_version <= 0
+                    or not isinstance(new_cipher, bytes) or not new_cipher):
+                    self._db.execute("ROLLBACK")
+                    return False
+                self._db.execute(
+                    "UPDATE sync_journal SET key_version = ?, payload_cipher = ? WHERE entry_id = ?",
+                    (new_key_version, new_cipher, entry_id),
+                )
+                self._db.execute("COMMIT")
+                return True
+            except Exception:
+                try:
+                    self._db.execute("ROLLBACK")
+                except Exception:
+                    pass
                 return False
 
     def count(self) -> int:
