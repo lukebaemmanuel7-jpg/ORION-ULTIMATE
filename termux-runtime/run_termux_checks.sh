@@ -6,7 +6,7 @@ cd "$ROOT"
 
 echo "== ORION Termux validation =="
 python --version || exit 10
-bash --version | head -n 1 || exit 11
+bash --version | sed -n "1p" || exit 11
 
 echo "[1/4] Vérification syntaxique Python"
 python -m compileall -q . || exit 20
