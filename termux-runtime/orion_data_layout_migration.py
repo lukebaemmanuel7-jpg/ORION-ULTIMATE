@@ -36,7 +36,7 @@ def migrate_legacy_nested_data(data_container: str | os.PathLike[str], *,
                                confirmed: bool = False) -> dict:
     """Plan first; copy only with confirmed=True. Source data is never removed."""
     root = Path(data_container).expanduser()
-    if root.exists() and root.is_symlink():
+    if root.is_symlink():
         raise ValueError("La racine ORION ne peut pas être un lien symbolique.")
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     if root.is_symlink() or not root.is_dir():
@@ -46,18 +46,22 @@ def migrate_legacy_nested_data(data_container: str | os.PathLike[str], *,
     destination = root / "data"
     _ensure_directory(destination)
     source = destination / "data"
+    if source.is_symlink():
+        raise ValueError("L'ancien dossier data/data/ ne peut pas être un lien symbolique.")
     if not source.exists():
         return {"status": "no_legacy_layout", "files": 0, "bytes": 0, "copied": 0, "identical": 0}
-    if source.is_symlink() or not source.is_dir():
+    if not source.is_dir():
         raise ValueError("L'ancien dossier data/data n'est pas un dossier sûr.")
 
     plan = []
     total_bytes = 0
     for category in CATEGORIES:
         source_category = source / category
+        if source_category.is_symlink():
+            raise ValueError("Ancienne catégorie non sûre: " + category)
         if not source_category.exists():
             continue
-        if source_category.is_symlink() or not source_category.is_dir():
+        if not source_category.is_dir():
             raise ValueError(f"Ancienne catégorie non sûre: {category}")
         for current, dirs, names in os.walk(source_category, followlinks=False):
             current_path = Path(current)
@@ -76,8 +80,10 @@ def migrate_legacy_nested_data(data_container: str | os.PathLike[str], *,
                     raise ValueError("Migration dépassant les quotas autorisés.")
                 target = destination / relative
                 digest = _sha256(item)
+                if target.is_symlink():
+                    raise ValueError("Collision avec une destination symbolique.")
                 if target.exists():
-                    if target.is_symlink() or not target.is_file():
+                    if not target.is_file():
                         raise ValueError("Collision avec une destination non régulière.")
                     if _sha256(target) != digest:
                         raise FileExistsError(f"Collision de données: {relative.as_posix()}")
