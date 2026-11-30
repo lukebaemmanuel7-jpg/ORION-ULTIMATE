@@ -17,7 +17,7 @@ its behaviour is checked on the target Infinix X6725.
 
 ## P2 — Local model launcher
 - [x] Add explicit environment-based llama.cpp server and model path configuration.
-- [ ] Verify GGUF size and SHA-256 before loading.
+- [x] Verify GGUF size and mandatory SHA-256 before loading; the model is hashed in 1 MiB blocks and rejected on mismatch.
 - [x] Add a single-process Qwen supervisor with bounded context/thread settings and loopback bind.
 - [x] Ensure startup/import failures enter one cleanup scope so an owned Qwen process is stopped.
 - [x] Wait for the local `/health` endpoint with a bounded startup timeout.
@@ -53,10 +53,9 @@ its behaviour is checked on the target Infinix X6725.
 - [x] Add tests for restart layout, repeated conversation turns and private permissions (execution pending).\n- [ ] Test corruption recovery, quotas and migration from legacy stores.
 
 ## P6 — Feature adapters
-- [ ] PDF extraction adapter and tests.
-- [ ] OCR adapter and tests.
-- [ ] Verify FR/EN translation coverage; dictionary-only results must be labelled
-      partial and not represented as full translation.
+- [x] Optional bounded pypdf PDF text extraction adapter and tests.
+- [x] Explicit PDF OCR adapter using Poppler + Tesseract with page, render-size and timeout bounds.
+- [x] Offline dictionary translation reports its partial quality and measured coverage; no full-translation claim.
 - [ ] Run real Web provider tests, with explicit user selection before saving.
 - [ ] Supply and test concrete skill handlers; empty handler maps are not full
       phone-action integration.
@@ -140,3 +139,14 @@ its behaviour is checked on the target Infinix X6725.
   and validated both installer and generated script with `bash -n` (PASS).
 - These are focused local checks, not a full repository test run and not an
   Infinix/Termux acceptance test. Full Termux suite remains NOT RUN.
+
+
+## Latest shared-data, document and history iteration
+- Confirmed the portable Kotlin repository stores files under `<root>/data/<area>/<domain>/`; Termux follows the same contract. Corrected the old default from `$HOME/ORION_DATA/data` to container root `$HOME/ORION_DATA`, preventing `data/data/` nesting.
+- Termux portable memory now applies private directory permissions (0700) and a private lock file (0600). Added tests for permissions, symlink-root rejection and expected shared data layout.
+- Conversation turns now have unique IDs, so repeating an identical question no longer overwrites the earlier turn. Added a bounded recent-history service, a loopback-only `/api/history` endpoint and UI restoration.
+- Added optional pypdf extraction and explicit PDF OCR via Poppler/Tesseract. OCR is only activated with `/document --ocr PATH`; rendering is capped at 8 pages and 1600 pixels with bounded command timeouts.
+- Offline translation output now includes quality and coverage, so dictionary-only partial results are not presented as complete translations.
+- Confirmed the Qwen supervisor requires `ORION_GGUF_SHA256`, hashes the model in 1 MiB blocks, and rejects mismatches before spawning llama-server.
+- Executed isolated adapter checks in the development container: 4 tests PASS; real pypdf extraction PASS; real Poppler rendering plus Tesseract OCR PASS. Generated the Widget shortcut under a temporary HOME and validated both installer and generated script with `bash -n` (PASS).
+- These focused checks are not a full repository test run and not an Infinix/Termux acceptance test. Full Termux suite remains NOT RUN.
