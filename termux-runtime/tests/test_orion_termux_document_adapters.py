@@ -23,6 +23,7 @@ class TermuxDocumentAdapterTests(unittest.TestCase):
             result = adapter.extract_pdf_text(b"%PDF", 35)
         self.assertEqual(35, len(result))
         self.assertIn("PDF text", result)
+        self.assertTrue(result.truncated)
 
     def test_encrypted_pdf_is_rejected(self):
         class Reader:
@@ -73,7 +74,7 @@ class TermuxDocumentAdapterTests(unittest.TestCase):
         )
         result = adapter.extract_pdf_ocr("scan.pdf", "application/pdf", b"%PDF", 200)
         self.assertEqual("Texte OCR français", result)
-        self.assertEqual("2", calls[0][calls[0].index("-l") + 1])
+        self.assertEqual("3", calls[0][calls[0].index("-l") + 1])
         self.assertIn("fra+eng", calls[1])
 
 
