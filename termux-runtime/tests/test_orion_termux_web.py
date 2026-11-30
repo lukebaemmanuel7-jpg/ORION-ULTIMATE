@@ -18,6 +18,44 @@ class FakeRuntime:
         self.skill_granted = False
         self.skill_enabled = True
         self.skills = self
+        self.automation = self
+        self.rules = []
+        self.runs = []
+
+    def all(self):
+        return tuple(self.rules)
+
+    def history(self, limit=20):
+        return ()
+
+    def create(self, skill_id, interval):
+        if skill_id not in {"device.status", "model.status"} or not 15 <= interval <= 525600:
+            raise ValueError("invalid automation")
+        rule = types.SimpleNamespace(rule_id="b" * 32, skill_id=skill_id,
+            interval_minutes=interval, enabled=True, last_run_ms=None, last_result="")
+        self.rules.append(rule)
+        return rule
+
+    def set_enabled(self, rule_id, enabled):
+        for rule in self.rules:
+            if rule.rule_id == rule_id:
+                rule.enabled = enabled
+                return True
+        return False
+
+    def delete(self, rule_id):
+        before = len(self.rules)
+        self.rules = [rule for rule in self.rules if rule.rule_id != rule_id]
+        return len(self.rules) != before
+
+    def run_due_automations(self):
+        return tuple(self.runs)
+
+    def memory_integrity_report(self):
+        return {"valid_records": 2, "corrupt_records": 0, "issues": []}
+
+    def recover_memory(self):
+        return {"quarantined": [], "skipped": []}
 
     def skill_catalog(self):
         return [{"id": "memory.search", "name": "Recherche mémoire", "risk": "read_only",
@@ -351,6 +389,46 @@ class OrionWebConsoleTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             OrionWebConsole(FakeRuntime(), host="0.0.0.0", port=8788)
 
+
+
+    def test_memory_health_endpoint_and_explicit_recovery(self):
+        with urlopen(self.url + "api/memory/health", timeout=3) as response:
+            report = json.loads(response.read())
+        self.assertEqual(0, report["corrupt_records"])
+        denied = Request(self.url + "api/memory/recover", data=b"{}",
+                         headers={"Content-Type": "application/json"}, method="POST")
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(denied, timeout=3)
+        self.assertEqual(400, caught.exception.code)
+        approved = Request(self.url + "api/memory/recover",
+            data=json.dumps({"confirm": True}).encode(),
+            headers={"Content-Type": "application/json"}, method="POST")
+        with urlopen(approved, timeout=3) as response:
+            self.assertEqual([], json.loads(response.read())["quarantined"])
+
+    def test_automation_api_matches_manual_cli_contract(self):
+        with urlopen(self.url + "api/automations", timeout=3) as response:
+            payload = json.loads(response.read())
+        self.assertEqual("manual", payload["execution_mode"])
+        self.assertFalse(payload["background_scheduler"])
+        denied = Request(self.url + "api/automations/create",
+            data=json.dumps({"skill_id": "device.status", "interval_minutes": 60}).encode(),
+            headers={"Content-Type": "application/json"}, method="POST")
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(denied, timeout=3)
+        self.assertEqual(400, caught.exception.code)
+        create = Request(self.url + "api/automations/create",
+            data=json.dumps({"skill_id": "device.status", "interval_minutes": 60, "confirm": True}).encode(),
+            headers={"Content-Type": "application/json"}, method="POST")
+        with urlopen(create, timeout=3) as response:
+            created = json.loads(response.read())
+        self.assertEqual("device.status", created["skill_id"])
+        self.assertEqual("manual", created["execution_mode"])
+        run = Request(self.url + "api/automations/run",
+            data=json.dumps({"confirm": True}).encode(),
+            headers={"Content-Type": "application/json"}, method="POST")
+        with urlopen(run, timeout=3) as response:
+            self.assertEqual([], json.loads(response.read())["runs"])
 
 if __name__ == "__main__":
     unittest.main()
