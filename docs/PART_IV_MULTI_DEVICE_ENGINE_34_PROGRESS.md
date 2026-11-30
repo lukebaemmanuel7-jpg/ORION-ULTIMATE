@@ -164,3 +164,12 @@ Le point 34 est donc implémenté au niveau orchestration/politiques dans le COR
 - Sécurité/custody : aucune génération, dérivation, sauvegarde ou protection de clé privée n'est réalisée ici. Le callback doit provenir d'un fournisseur de clés réellement protégé. Une clé privée chargée en mémoire via `cryptography` reste une clé logicielle et n'est pas présentée comme équivalente à Android Keystore.
 - Tests Ed25519 réels ajoutés (signature/vérification, altération, clé privée non correspondante, entrée malformée, limites de taille) : **ADDED / NOT RUN**.
 - Aucun socket, TLS, échange de session, coffre matériel Termux, pont Android Keystore ni transfert réseau n'est encore raccordé. Validation Android/Termux/Infinix : **NOT TESTED**.
+
+### Point 34 — transport HTTPS/mTLS Termux (30/11/2026)
+- Ajout de `termux-runtime/orion_sync_transport.py` : client HTTPS et endpoint serveur HTTPS avec TLS mutuel (certificat client exigé côté serveur, validation du certificat et du nom côté client, TLS 1.2 minimum).
+- Limites HTTP strictes : route unique `POST /v1/sync`, Content-Length obligatoire, transfert chunked refusé, type MIME imposé, taille wire limitée à 6 Mio, réponse limitée à 16 Kio, redirections refusées côté client, délais bornés, aucune donnée de requête journalisée.
+- L'écoute reste liée à une adresse loopback par défaut; une adresse LAN nécessite `allow_lan=True` explicitement. Le serveur n'est jamais démarré automatiquement.
+- Le callback de réception est une frontière de sécurité : il doit vérifier l'enveloppe Ed25519 ORION, le pair épinglé, la session et le rejeu, puis placer le lot en attente d'approbation. Le transport n'importe aucune mémoire et n'accepte pas automatiquement les lots.
+- Façade Termux : `create_sync_https_server` et `send_sync_wire_https`, sans démarrage implicite.
+- Tests de politique TLS, liaison LAN, URL, chemins et limites ajoutés : **ADDED / NOT RUN**.
+- Certificats, CA, gestion de clés client/serveur, callback de réception complet, endpoints de staging/approbation, ACK applicatif, Android Keystore, tests réels sur deux appareils et validation Infinix : **REMAINING / NOT TESTED**.
