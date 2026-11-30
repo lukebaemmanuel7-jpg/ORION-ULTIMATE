@@ -235,3 +235,41 @@ The focused PASS harnesses listed above belong to earlier isolated revisions of 
 - Les rappels ne constituent pas des alarmes Android indépendantes : leur remise dépend du runtime actif et de Termux:API. L'arrêt du runtime suspend leur remise.
 - Les contrôles de cycle de vie restent partiels : le terminal possède `/status` et une fermeture ordonnée dans le flux principal, mais aucune commande unifiée dédiée `stop/restart/status` pour piloter un runtime déjà lancé depuis un autre processus n'est revendiquée.
 - Les modifications ci-dessus sont présentes dans la branche, mais les tests Python, le parcours terminal, les notifications Termux:API et l'interface Web restent **NOT RUN / NOT TESTED** dans cet environnement.
+
+
+
+## Audit complémentaire — mémoire, cycle de vie, permissions et interfaces (30/11/2026)
+
+### Mémoire portable et reprise après interruption
+- Les enregistrements .ormem restent indépendants et vérifiés par checksum; une écriture validée utilise un fichier temporaire privé, fsync, remplacement atomique puis synchronisation du répertoire.
+- Le verrou du dépôt utilise maintenant flock (au lieu de verrous POSIX par processus) pour sérialiser aussi les accès concurrents entre instances du dépôt dans un même processus, ainsi qu'entre processus coopérants.
+- La lecture d'un enregistrement refuse les fichiers non réguliers, les liens symboliques finaux, les tailles supérieures à 64 Kio et les changements de taille pendant la lecture.
+- Ajout de inspect_integrity() et recover_corrupt_records(): les enregistrements endommagés sont signalés individuellement; les fichiers réguliers corrompus peuvent être déplacés atomiquement dans .orion-staging/quarantine/, sans supprimer leurs octets. Les liens symboliques et fichiers non réguliers sont signalés mais ne sont pas déplacés.
+- CLI: /memory check et /memory recover (confirmation exacte OUI). API locale: GET /api/memory/health et POST /api/memory/recover avec confirm: true; le panneau JARVIS expose les mêmes contrôles.
+- Le statut runtime devient degraded si le moteur local ou le dépôt mémoire ne peut pas être confirmé opérationnel. Une conversation peut continuer sans injecter de souvenirs si la recherche mémoire échoue; l'indisponibilité est annoncée dans la réponse.
+- La persistance des conversations demeure opt-in (--save-conversations). Les souvenirs personnels demeurent soumis au réglage et à la demande explicite.
+- Limites: le format .ormem n'est pas chiffré au repos; la quarantaine est une récupération conservatrice, pas une réparation du contenu corrompu; les liens symboliques/non-réguliers exigent une intervention manuelle. Les garanties de coupure électrique dépendent toujours du système de fichiers et du matériel.
+
+### Cycle de vie du runtime et de la console
+- La fermeture du runtime tente toujours d'annuler les compétences en attente même si la fermeture du journal de synchronisation échoue.
+- La fermeture de la console JARVIS garantit server_close() même si shutdown() lève une exception; l'instance reste marquée active jusqu'à la fermeture du socket, ce qui évite une course avec un redémarrage concurrent.
+- Tests de non-régression ajoutés pour l'arrêt idempotent et le redémarrage de la console, et pour le nettoyage du runtime en cas d'erreur de fermeture.
+- Toujours non implémenté: commande de contrôle externe unifiée stop/restart/status pour piloter un runtime déjà lancé depuis une autre session. Le flux courant se termine par Ctrl+C, /quit ou arrêt du processus; les notifications de rappels cessent avec le runtime.
+
+### Permissions et cohérence des compétences
+- Le catalogue Termux renvoie maintenant toutes les compétences intégrées, y compris les compétences désactivées, avec états séparés: enabled, registered, granted, adapter_available, platform_available et available.
+- Le CLI /skills, l'API /api/skills et le panneau JARVIS utilisent le même catalogue d'état. Une compétence désactivée reste visible et peut être réactivée.
+- Un accord de permission est refusé si l'adaptateur concret ou l'autorisation de plateforme est indisponible; la vérification de permission est toujours répétée à l'exécution/confirmation.
+- Les contrôles de compétences restent limités aux adaptateurs intégrés; aucune exécution de shell ou de code fourni par l'utilisateur n'est exposée.
+
+### Automatisations et parité CLI/API/JARVIS
+- Les routines autorisées device.status et model.status sont désormais exposées par CLI, API locale /api/automations et panneau JARVIS: création, activation/désactivation, suppression, consultation et lancement manuel.
+- Les intervalles sont bornés de 15 minutes à un an; seules les compétences de statut en lecture seule sont acceptées.
+- L'API exige confirm: true pour les mutations et le lancement manuel. L'exécution reste soumise aux permissions des compétences.
+- Aucun planificateur en arrière-plan n'est créé: l'interface indique explicitement « exécution manuelle uniquement ». Les rappels restent dépendants du runtime actif et de Termux:API.
+
+### Contrôles ajoutés et état d'exécution
+- Régressions ajoutées: interruption avant remplacement atomique, taille mémoire excessive, verrouillage entre instances, quarantaine non destructive, catalogue de compétences désactivées, disponibilité avant attribution de permission, dégradation/récupération mémoire, arrêt du runtime en erreur, arrêt/redémarrage de console, endpoints HTTP de mémoire et d'automatisation.
+- Tous ces tests sont ADDED / NOT RUN dans cette session. Le runner run_termux_checks.sh couvre compilation Python, syntaxe Bash, installateur de raccourci en HOME temporaire et découverte complète des tests unitaires.
+- Aucun test Termux, aucune suite complète, aucun test de coupure réelle, aucun lancement Qwen et aucune validation sur Infinix n'ont été exécutés ici.
+- La porte de lancement reste fermée jusqu'à un PASS du runner complet sur Termux et aux contrôles d'acceptation sur l'Infinix X6725.
