@@ -300,8 +300,13 @@ class OrionWebConsoleTests(unittest.TestCase):
         hostile_headers = (
             {"Host": "evil.example"},
             {"Host": "127.0.0.1:1"},
+            {"Host": "127.0.0.1@evil.example"},
+            {"Host": ""},
             {"Origin": "http://evil.example"},
             {"Origin": "http://127.0.0.1:invalid"},
+            {"Origin": "https://127.0.0.1"},
+            {"Origin": "http://127.0.0.1:1"},
+            {"Origin": "http://user@127.0.0.1"},
         )
         for headers in hostile_headers:
             with self.subTest(headers=headers):
