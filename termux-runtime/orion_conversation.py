@@ -109,7 +109,10 @@ def analyze(text: str, previous_user_text: str | None = None, previous_assistant
 
     if not value:
         intent = Intent.UNKNOWN
-    elif value in {"bonjour", "salut", "bonsoir", "coucou", "hello", "hi"} or value.startswith(("bonjour ", "salut ", "hello ")):
+    elif value in {"bonjour", "salut", "bonsoir", "coucou", "hello", "hi"} or (
+        value.startswith(("bonjour ", "salut ", "hello "))
+        and not has("qui es tu", "presente toi", "who are you", "what is your name")
+    ):
         intent = Intent.GREETING
     elif has("qui es tu", "presente toi", "who are you", "what is your name"):
         intent = Intent.IDENTITY
@@ -361,5 +364,15 @@ class OfflineConversationOrchestrator:
     def complete(self, response: str) -> None:
         self.session.add("assistant", response)
 
-    def context(self, max_chars: int = 2000) -> str:
+    def context(self, max_chars: int = 2000, *, exclude_current_user: bool = False) -> str:
+        if not exclude_current_user:
+            return self.session.context(max_chars)
+        turns = self.session.turns
+        if turns and turns[-1][0] == "user":
+            prior = ConversationSession(
+                max_turns=self.session.max_turns,
+                max_chars_per_turn=self.session.max_chars_per_turn,
+                turns=list(turns[:-1]),
+            )
+            return prior.context(max_chars)
         return self.session.context(max_chars)
