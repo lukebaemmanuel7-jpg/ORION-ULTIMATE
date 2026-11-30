@@ -436,3 +436,15 @@ Commits : 65a641267be15ce02777b7dbfb4f1e41a90ba44c (source), puis 8cbcb8a261e7f9
 **Validation :** source et tests ajoutés, mais non exécutés localement. Les deux workflows déclenchés sur le dernier commit (Python Termux et Android) se sont terminés en échec sans aucune étape publiée (steps=[]); cela ne démontre ni un échec du code ni un PASS des tests. Les suites Kotlin/JVM, Python, Gradle/Android/NDK et le test matériel restent non validés.
 
 **Décision : BLOCKED.** Ne pas lancer ORION sur le téléphone comme version prête à l'emploi avant l'exécution réelle des tests, la compilation requise et la validation sur Infinix X6725.
+
+
+## 16. Alignement dépendances OCR français — 30 novembre 2026
+
+La revue des dépendances facultatives a révélé une incohérence : l'adaptateur OCR accepte correctement les données linguistiques fra seules, mais l'installateur exigeait eng même lorsque fra était disponible. L'installateur pouvait donc bloquer une configuration OCR française pourtant prise en charge par le moteur.
+
+Correction : l'installateur accepte désormais au moins l'une des langues fra ou eng et annonce clairement le mode disponible (fra+eng, français seul ou anglais seul). Un test de régression statique vérifie que le chemin fra seul n'est plus exclu.
+
+Fichiers : termux-runtime/install_orion_termux.sh et termux-runtime/tests/test_orion_termux_document_adapters.py.
+Commits : aad89b2d18f3c3dd4c26fca7c59728d8bd44ba9e (installateur), 9ee58a2bda70782d769f3314592d92f19068fa12 (test).
+
+Validation : correction relue dans le code; test ajouté mais non exécuté. Aucun test global Termux, build Android/NDK ou essai matériel n'est confirmé PASS. Décision : BLOCKED jusqu'à exécution des validations requises.
