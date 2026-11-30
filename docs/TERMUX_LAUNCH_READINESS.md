@@ -98,3 +98,13 @@ its behaviour is checked on the target Infinix X6725.
 - Conversation history is persisted as unique turns and can be restored by the local JARVIS console when enabled.
 - PDF/OCR support is optional and bounded; missing dependencies produce an unavailable extraction path rather than an invented result.
 - The Qwen supervisor requires `ORION_GGUF_SHA256` and refuses a mismatched model before process creation.
+
+
+## Latest implementation pass — document pipeline and startup integrity
+- Connected the existing optional Termux PDF/OCR adapters through the runtime. Missing pypdf is reported as unsupported rather than a fabricated extraction failure.
+- Hardened OCR output handling: Tesseract writes into the private temporary directory; ORION validates the output file and caps its size before reading it. Subprocess diagnostics are discarded to avoid unbounded stderr capture.
+- Added PDF/OCR input validation (non-empty bytes, 12 MiB input ceiling, 500,000-character ceiling).
+- Qwen startup now requires a 64-hex SHA-256 value in ORION_GGUF_SHA256, recalculates the GGUF digest in 1 MiB blocks, and rejects mismatches before reusing an existing local /health endpoint or starting a process.
+- The Widget preflight and quick-start guide now require and explain the GGUF checksum.
+- The web console serializes concurrent chat requests to protect the shared dialogue/runtime state.
+- Added a concurrency test, PDF/OCR bound tests, and Qwen checksum tests. All remain NOT RUN until the Termux runner is executed.
