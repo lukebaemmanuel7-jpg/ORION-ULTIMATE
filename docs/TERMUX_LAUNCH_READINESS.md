@@ -41,10 +41,12 @@ its behaviour is checked on the target Infinix X6725.
 - [x] Verify portable Kotlin contract: `<root>/data/<area>/<domain>/`.
 - [x] Correct Termux default root to `$HOME/ORION_DATA` to prevent `data/data/`.
 - [x] Apply 0700 to Termux memory directories and 0600 to its lock file.
+- [x] Route skills, automation, trust records and sync stores under the same `data/` tree.
 - [x] Place skills, automation, trust records and sync journals under the same `data/` tree.
 - [x] Give repeated identical conversation turns unique record identities.
 - [x] Add restart/layout/permissions/repeated-turn tests (source added; execution pending).
-- [ ] Inspect and explicitly migrate any legacy Termux database without deleting source data.
+- [x] Add explicit preflight + confirmation migration from legacy `data/data/` to `data/`; copy-only, collision-safe and resumable, source retained.
+- [ ] Run migration against the actual Infinix data directory and inspect the resulting report.
 - [ ] Add corruption recovery, quota, snapshot and rollback acceptance tests.
 
 ## P6 — Feature adapters
@@ -85,6 +87,7 @@ its behaviour is checked on the target Infinix X6725.
 
 ## Current validation truth
 - Four isolated PDF/OCR adapter checks: PASS in the development container.
+- Four isolated legacy-layout migration checks: PASS in the development container.
 - Real pypdf extraction smoke test: PASS.
 - Real Poppler rendering + Tesseract OCR smoke test: PASS.
 - Widget installer and generated shortcut Bash syntax: PASS in temporary HOME.
@@ -96,6 +99,7 @@ its behaviour is checked on the target Infinix X6725.
 
 ## Latest development notes
 - The Termux data root now matches the portable Kotlin path contract and no longer nests `data/data/`; skills, automation, trust records and sync stores are also routed under `data/`.
+- Added an explicit migration command for old `data/data/` records; it previews, requires the exact confirmation `OUI`, checks collisions before copying and never deletes the source.
 - Conversation history is persisted as unique turns and can be restored by the local JARVIS console when enabled.
 - PDF/OCR support is optional and bounded; missing dependencies produce an unavailable extraction path rather than an invented result.
 - The Qwen supervisor requires `ORION_GGUF_SHA256` and refuses a mismatched model before process creation.
