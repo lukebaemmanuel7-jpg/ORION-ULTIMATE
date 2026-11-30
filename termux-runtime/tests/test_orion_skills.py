@@ -244,5 +244,19 @@ class SkillExecutionTests(unittest.TestCase):
             self.assertEqual(["com.example.reader"], calls)
 
 
+
+    def test_grant_requires_real_adapter_and_platform_availability(self):
+        from orion_skills_runtime import OrionTermuxSkillsRuntime
+        with tempfile.TemporaryDirectory() as root:
+            no_adapter = OrionTermuxSkillsRuntime(root, {}, lambda _: True)
+            with self.assertRaises(PermissionError):
+                no_adapter.grant_skill("memory.search")
+        with tempfile.TemporaryDirectory() as root:
+            denied_platform = OrionTermuxSkillsRuntime(
+                root, {SkillCapability.MEMORY_SEARCH: lambda args: "ok"}, lambda _: False
+            )
+            with self.assertRaises(PermissionError):
+                denied_platform.grant_skill("memory.search")
+
 if __name__ == "__main__":
     unittest.main()
