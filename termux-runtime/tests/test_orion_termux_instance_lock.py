@@ -104,7 +104,9 @@ class TermuxInstanceLockTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             data = Path(tmp) / "data"
             data.mkdir()
-            (data / ".orion-runtime.lock").write_text("{not-json")
+            lock_file = data / ".orion-runtime.lock"
+            lock_file.write_text("{not-json")
+            lock_file.chmod(0o600)
             with self.assertRaisesRegex(RuntimeError, "invalides"):
                 status(tmp)
 
