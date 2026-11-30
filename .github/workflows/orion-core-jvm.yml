@@ -18,6 +18,7 @@ on:
       - "settings.gradle.kts"
       - "gradle.properties"
       - ".github/workflows/orion-core-jvm.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
