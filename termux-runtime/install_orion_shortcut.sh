@@ -15,7 +15,7 @@ if [[ -z "\${ORION_LLAMA_SERVER:-}" || -z "\${ORION_GGUF_MODEL:-}" ]]; then
   echo "Configurez ORION_LLAMA_SERVER et ORION_GGUF_MODEL dans ~/.bashrc, puis relancez ORION."
   exit 2
 fi
-exec python "$SOURCE_DIR/start_orion_termux.py" --manage-model --web --data "\${ORION_DATA_ROOT:-$HOME/ORION_DATA/data}"
+exec python "$SOURCE_DIR/start_orion_termux.py" --manage-model --web --save-conversations --data "\${ORION_DATA_ROOT:-$HOME/ORION_DATA/data}"
 EOF
 chmod 700 "$SHORTCUT_DIR/ORION.sh"
 
