@@ -88,5 +88,50 @@ class PortableMemoryRepositoryTests(unittest.TestCase):
         self.assertFalse(self.repository.upsert(second))
 
 
+    def test_interrupted_temporary_write_does_not_replace_committed_record(self):
+        record = make_record("KNOWLEDGE", "science", "Plants", "Committed content", now_epoch_ms=2)
+        self.assertTrue(self.repository.upsert(record))
+        target = self.root / "data" / "knowledge" / "knowledge" / (record.id + ".ormem")
+        (target.parent / ".orion-memory-interrupted.tmp").write_bytes(b"partial")
+        reopened = PortableMemoryRepository(self.root)
+        self.assertEqual(record, reopened.get(record.id))
+
+    def test_oversized_record_is_rejected_before_unbounded_read(self):
+        record = make_record("KNOWLEDGE", "science", "Plants", "Content", now_epoch_ms=2)
+        self.assertTrue(self.repository.upsert(record))
+        target = self.root / "data" / "knowledge" / "knowledge" / (record.id + ".ormem")
+        target.write_bytes(b"x" * (64 * 1024 + 1))
+        with self.assertRaisesRegex(ValueError, "invalid memory record file|exceeds quota"):
+            self.repository.get(record.id)
+
+    def test_file_lock_serializes_distinct_repository_instances_in_one_process(self):
+        import threading
+        import time
+        other = PortableMemoryRepository(self.root)
+        entered = threading.Event()
+        release = threading.Event()
+        acquired = threading.Event()
+
+        def hold_first():
+            with self.repository._locked():
+                entered.set()
+                release.wait(2)
+
+        def acquire_second():
+            with other._locked():
+                acquired.set()
+
+        first = threading.Thread(target=hold_first)
+        second = threading.Thread(target=acquire_second)
+        first.start()
+        self.assertTrue(entered.wait(1))
+        second.start()
+        time.sleep(0.1)
+        self.assertFalse(acquired.is_set())
+        release.set()
+        first.join(2)
+        second.join(2)
+        self.assertTrue(acquired.is_set())
+
 if __name__ == "__main__":
     unittest.main()
