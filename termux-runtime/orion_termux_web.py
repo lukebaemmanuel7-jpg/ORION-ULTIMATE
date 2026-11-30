@@ -133,6 +133,39 @@ class OrionWebConsole:
             def do_POST(self):
                 if not self._local_request():
                     return self._json(403, {"error": "Accès local uniquement."})
+                if self.path in ("/api/voice/enable", "/api/voice/listen", "/api/voice/speak"):
+                    if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
+                        return self._json(415, {"error": "JSON requis."})
+                    try:
+                        length = int(self.headers.get("Content-Length", "0"))
+                        if not 1 <= length <= 2_048:
+                            return self._json(413, {"error": "Requête vocale trop volumineuse."})
+                        payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                        if not isinstance(payload, dict):
+                            raise ValueError()
+                    except (TypeError, ValueError, UnicodeDecodeError, json.JSONDecodeError):
+                        return self._json(400, {"error": "Requête vocale invalide."})
+                    if self.path == "/api/voice/enable":
+                        enabled = payload.get("enabled")
+                        if not isinstance(enabled, bool):
+                            return self._json(400, {"error": "État du microphone invalide."})
+                        owner.runtime.enable_microphone(enabled)
+                        return self._json(200, {"enabled": enabled})
+                    if self.path == "/api/voice/listen":
+                        try:
+                            transcript = owner.runtime.listen_once()
+                            return self._json(200, {"transcript": str(transcript)[:4_000]})
+                        except PermissionError:
+                            return self._json(403, {"error": "Activez explicitement le microphone avant l’écoute."})
+                        except Exception:
+                            return self._json(503, {"error": "Reconnaissance vocale indisponible."})
+                    spoken = payload.get("text")
+                    if not isinstance(spoken, str) or not spoken.strip() or len(spoken) > 1_200:
+                        return self._json(400, {"error": "Texte vocal invalide."})
+                    try:
+                        return self._json(200, {"spoken": bool(owner.runtime.speak(spoken))})
+                    except Exception:
+                        return self._json(503, {"error": "Synthèse vocale indisponible."})
                 if self.path != "/api/chat":
                     return self._json(404, {"error": "Introuvable."})
                 if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/json":
