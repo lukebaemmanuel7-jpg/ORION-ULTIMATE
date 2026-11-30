@@ -22,11 +22,29 @@ def main() -> int:
     parser.add_argument("--web-port", type=int, default=8788)
     parser.add_argument("--manage-model", action="store_true", help="Démarrer et arrêter Qwen via le superviseur ORION")
     parser.add_argument("--save-conversations", action="store_true", help="Persister les échanges dans data/")
+    parser.add_argument("--migrate-legacy-data", action="store_true", help="Prévisualiser puis copier l’ancien data/data/ sans supprimer la source")
     args = parser.parse_args()
 
     supervisor = None
     runtime = None
     try:
+        if args.migrate_legacy_data:
+            from orion_data_layout_migration import migrate_legacy_nested_data
+            plan = migrate_legacy_nested_data(args.data)
+            if plan["status"] == "no_legacy_layout":
+                print("Aucun ancien dossier data/data/ détecté. Aucune migration nécessaire.")
+                return 0
+            print(f"Migration proposée : {plan['files']} fichier(s), {plan['bytes']} octet(s).")
+            print(f"Déjà identiques : {plan['identical']}. Les sources ne seront jamais supprimées.")
+            confirmation = input("Copier les données vers data/ ? Tapez OUI pour confirmer : ").strip()
+            if confirmation != "OUI":
+                print("Migration annulée; aucune donnée source modifiée.")
+                return 0
+            result = migrate_legacy_nested_data(args.data, confirmed=True)
+            print(f"Migration terminée : {result['copied']} copié(s), {result['identical']} identique(s).")
+            print("Les anciennes données restent intactes dans data/data/.")
+            return 0
+
         if args.manage_model:
             from orion_qwen_supervisor import OrionQwenSupervisor
             supervisor = OrionQwenSupervisor.from_environment()
