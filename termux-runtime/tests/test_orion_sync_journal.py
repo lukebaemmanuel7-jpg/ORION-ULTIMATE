@@ -85,6 +85,29 @@ class SQLiteSyncJournalStoreTests(unittest.TestCase):
             finally:
                 store.close()
 
+    def test_malformed_unhashable_item_is_rejected_without_exception(self):
+        with tempfile.TemporaryDirectory() as root:
+            store = SQLiteSyncJournalStore(
+                Path(root) / "journal.db", encrypt=test_encrypt, decrypt=test_decrypt
+            )
+            try:
+                malformed = sample().__class__(
+                    entry_id="batch-malformed-01",
+                    peer_device_id="device-peer-001",
+                    batch_index=0,
+                    batch_digest="a" * 64,
+                    item_ids=(["not", "hashable"],),
+                    state=SyncState.PENDING,
+                    attempts=0,
+                    created_at=100,
+                    updated_at=100,
+                    next_attempt_at=100,
+                )
+                self.assertFalse(store.put(malformed))
+                self.assertEqual([], store.load_all())
+            finally:
+                store.close()
+
     def test_requires_explicit_encryption_provider(self):
         with tempfile.TemporaryDirectory() as root:
             with self.assertRaises(ValueError):
