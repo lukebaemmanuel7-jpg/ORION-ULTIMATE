@@ -336,3 +336,11 @@ Le script ne migre/supprime aucune mémoire et n'installe aucun paquet. Les test
 - Les workflows ont été rafraîchis pour déclencher une nouvelle validation sur les changements de scripts. À la dernière interrogation du HEAD, aucun run ni statut CI n'était encore retourné par l'API du connecteur. Les derniers runs effectivement inspectés (HEAD antérieur) échouaient avec `steps=null`, et les logs répondaient `BlobNotFound`; aucun checkout, compile ou test n'est confirmé.
 - Limite d'exécution de cette session: le dépôt est accessible via le connecteur GitHub, mais aucun shell/runner de build local, aucun Android SDK/NDK local, aucun environnement Termux et aucun canal ADB vers l'Infinix ne sont disponibles. Par conséquent, il est impossible de revendiquer une suite Python PASS, une compilation Kotlin/Android PASS, un test Qwen réel ou un test microphone/notification sur le téléphone depuis cette session.
 - Statut de lancement: **BLOCKED / NOT READY** jusqu'à résultats réels du runner Python, Gradle JVM, Gradle Android/NDK et du script d'acceptation sur Infinix.
+
+
+### Résultat final CI sur HEAD 11e5588a7ed1de24b478fd10abc9f984a1f9983e
+- Termux Python: run 46381225392 — FAILURE; job 141720537375 — steps=null.
+- Kotlin/JVM CORE: run 46381225302 — FAILURE; job 141720537827 — steps=null.
+- Android/NDK: run 46381225361 — FAILURE; job 141720537761 — steps=null.
+- J'ai relancé une fois chacun des trois jobs via l'API GitHub. Les trois nouvelles tentatives ont également terminé en FAILURE avant toute étape (steps=null). Les logs ne contiennent pas de trace récupérable de commande; les tentatives précédentes ont répondu BlobNotFound.
+- Conclusion: aucune des suites, aucune compilation Kotlin/Android et aucun build NDK n'a réellement été confirmé comme exécuté. Ce blocage est côté exécution GitHub Actions/runner, pas un résultat de test source. Les workflows sont présents et correctement configurés, mais la validation reste BLOCKED.
