@@ -148,7 +148,7 @@ class PortableMemoryRepositoryTests(unittest.TestCase):
         recovery = self.repository.recover_corrupt_records()
         self.assertEqual(1, len(recovery["quarantined"]))
         self.assertEqual([], recovery["skipped"])
-        quarantine_file = self.root / ".orion-staging" / "quarantine" / recovery["quarantined"][0]["file"]
+        quarantine_file = self.root / "data" / "security" / "quarantine" / recovery["quarantined"][0]["file"]
         self.assertEqual(original[:-1] + bytes([original[-1] ^ 0x01]), quarantine_file.read_bytes())
         self.assertEqual(good, self.repository.get(good.id))
         self.assertEqual(1, self.repository.count("KNOWLEDGE"))
