@@ -37,6 +37,26 @@ class TermuxDocumentAdapterTests(unittest.TestCase):
         adapter = TermuxDocumentAdapters(executable_finder=lambda name: "/usr/bin/tesseract" if name == "tesseract" else None)
         self.assertIsNone(adapter.available_ocr_extractor())
 
+    def test_pdf_missing_dependency_is_reported_as_import_error(self):
+        adapter = TermuxDocumentAdapters()
+        with patch.dict(sys.modules, {"pypdf": None}):
+            with self.assertRaises(ImportError):
+                adapter.extract_pdf_text(b"%PDF", 100)
+
+    def test_ocr_output_file_is_bounded(self):
+        def runner(command, **kwargs):
+            if command[0].endswith("pdftoppm"):
+                prefix = Path(command[-1])
+                (prefix.parent / "page-1.png").write_bytes(b"fake-image")
+            else:
+                Path(command[1] + ".txt").write_text("X" * 5000, encoding="utf-8")
+            return types.SimpleNamespace(stdout=b"", stderr=b"")
+        adapter = TermuxDocumentAdapters(
+            executable_finder=lambda name: "/usr/bin/" + name,
+            command_runner=runner, max_pages=1,
+        )
+        with self.assertRaises(ValueError):
+            adapter.extract_pdf_ocr("scan.pdf", "application/pdf", b"%PDF", 100)
     def test_pdf_ocr_uses_bounded_page_render_and_tesseract(self):
         calls = []
         def runner(command, **kwargs):
@@ -45,7 +65,8 @@ class TermuxDocumentAdapterTests(unittest.TestCase):
                 prefix = Path(command[-1])
                 (prefix.parent / "page-1.png").write_bytes(b"fake-image")
                 return types.SimpleNamespace(stdout="", stderr=b"")
-            return types.SimpleNamespace(stdout="Texte OCR français", stderr=b"")
+            Path(command[1] + ".txt").write_text("Texte OCR français", encoding="utf-8")
+            return types.SimpleNamespace(stdout=b"", stderr=b"")
         adapter = TermuxDocumentAdapters(
             executable_finder=lambda name: "/usr/bin/" + name,
             command_runner=runner, max_pages=2,
