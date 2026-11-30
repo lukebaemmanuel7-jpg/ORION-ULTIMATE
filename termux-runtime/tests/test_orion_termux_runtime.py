@@ -80,6 +80,57 @@ class RuntimeIntegrationTests(unittest.TestCase):
             finally:
                 runtime.close()
 
+
+    def test_runtime_queues_only_consented_trusted_knowledge_batch(self):
+        from orion_federation import FederatedDevice, JsonPeerTrustStore
+        from orion_memory import make_record
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})()
+            )
+            peer = FederatedDevice("device-peer-001", "Peer", b"peer-public-key")
+            trust = JsonPeerTrustStore(Path(root) / "data")
+            self.assertTrue(trust.pin(peer))
+            record = make_record(
+                "KNOWLEDGE", "web_research", "Selected knowledge",
+                "Only explicitly approved knowledge should enter the batch.",
+                source="https://example.invalid/", tags=("selected",),
+                now_epoch_ms=1000,
+            )
+            self.assertTrue(runtime.memory.repository.upsert(record))
+            try:
+                runtime.unlock_sync_journal(
+                    "correct-horse-battery-staple", initialize_if_missing=True
+                )
+                prepared = runtime.prepare_sync_batch(
+                    peer_device_id=peer.device_id,
+                    peer_key_id=peer.signing_key_id,
+                    local_device_id="device-local-001",
+                    requested_domains={"KNOWLEDGE"},
+                    approved_domains={"KNOWLEDGE"},
+                    consent_approved_at=100,
+                    consent_expires_at=200,
+                    now=150,
+                )
+                self.assertEqual((record.id,), prepared.entry.item_ids)
+                self.assertEqual(prepared.payload, runtime.reconstruct_sync_payload(
+                    prepared.entry.entry_id
+                ))
+                with self.assertRaises(PermissionError):
+                    runtime.prepare_sync_batch(
+                        peer_device_id=peer.device_id,
+                        peer_key_id=peer.signing_key_id,
+                        local_device_id="device-local-001",
+                        requested_domains={"PERSONAL"},
+                        approved_domains={"PERSONAL"},
+                        consent_approved_at=100,
+                        consent_expires_at=200,
+                        now=150,
+                    )
+            finally:
+                runtime.close()
+
     def test_local_model_rejects_remote_host(self):
         with self.assertRaises(ValueError):
             LocalQwenClient("http://example.com:8080")
