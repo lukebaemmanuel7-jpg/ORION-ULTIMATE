@@ -19,6 +19,7 @@ its behaviour is checked on the target Infinix X6725.
 - [x] Add explicit environment-based llama.cpp server and model path configuration.
 - [ ] Verify GGUF size and SHA-256 before loading.
 - [x] Add a single-process Qwen supervisor with bounded context/thread settings and loopback bind.
+- [x] Ensure startup/import failures enter one cleanup scope so an owned Qwen process is stopped.
 - [x] Wait for the local `/health` endpoint with a bounded startup timeout.
 - [x] Add graceful terminate/kill cleanup for the process managed by this launcher; device restart/orphan acceptance still pending.
 - [ ] Measure peak RAM and temperature on the Infinix X6725.
@@ -34,11 +35,14 @@ its behaviour is checked on the target Infinix X6725.
 - [x] Added local status and conversation endpoints with bounded JSON input.
 - [x] Added `--web` mode to the Termux entry point.
 - [x] Changed the Widget script to request the web interface.
+- [x] Use a dedicated ~/.orion-env file instead of sourcing interactive ~/.bashrc from the Widget shortcut.
+- [x] Add run_termux_checks.sh for Python compilation, Bash syntax and unit-test execution.
 - [ ] Run the four focused web-console tests (source added; execution unavailable here).
 - [ ] Verify browser opening and mobile layout on Android.
 - [ ] Connect remaining screens: memory, documents, skills, automations, settings,
       model controls and voice controls.
 - [ ] Add conversation history UI and explicit persistence controls.
+- [x] Add a restart-persistence integration test for opted-in conversation history (execution pending).
 
 ## P5 — Shared memory
 - [ ] Inspect current portable repository and legacy Termux databases.
@@ -87,6 +91,9 @@ its behaviour is checked on the target Infinix X6725.
 
 ## Current validation truth
 - Web console source and four focused tests: ADDED; NOT RUN.
+- Qwen supervisor source and four focused tests: ADDED; NOT RUN.
+- Conversation restart-persistence integration test: ADDED; NOT RUN.
+- Local validation runner: ADDED; NOT RUN (must be executed in Termux).
 - Python test suite: NOT RUN in this development session.
 - Qwen, API 8002, browser, Widget and voice: NOT TESTED on device.
 - Android build and Infinix acceptance: NOT TESTED.
@@ -101,3 +108,11 @@ its behaviour is checked on the target Infinix X6725.
 - The old API port 8002 is not part of this new direct runtime + web console path; no claim is made that the separate API service is started.
 
 - Runtime status now exposes whether conversation persistence is enabled; the web console can display it in a later UI pass.
+
+
+## Latest audit and correction pass
+- Launcher lifecycle: moved model-client import and runtime construction inside the supervisor cleanup scope. A failure after Qwen startup now reaches the same guaranteed cleanup path.
+- Widget environment: stopped sourcing arbitrary interactive ~/.bashrc commands. The shortcut now reads only ~/.orion-env; the quick-start guide documents the dedicated file and its permissions.
+- Added a restart-persistence integration test that opens the same data root in a second runtime instance and checks that both conversation turns remain.
+- Added a local runner: bash run_termux_checks.sh. It compiles Python sources, checks installer shell syntax, then runs the complete Termux-runtime unittest discovery set. It does not load the GGUF model or modify user data.
+- Static source review completed for the launcher, shortcut, web console and Qwen supervisor. Automated execution remains NOT RUN because no live Termux shell or repository checkout is available in this session.
