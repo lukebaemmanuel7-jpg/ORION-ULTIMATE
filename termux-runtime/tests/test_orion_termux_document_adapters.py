@@ -1,0 +1,60 @@
+import sys
+import tempfile
+import types
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from orion_termux_document_adapters import TermuxDocumentAdapters
+
+
+class TermuxDocumentAdapterTests(unittest.TestCase):
+    def test_pdf_text_extraction_is_page_and_character_bounded(self):
+        class Page:
+            def extract_text(self):
+                return "PDF text " * 20
+        class Reader:
+            is_encrypted = False
+            pages = [Page(), Page(), Page()]
+        fake = types.SimpleNamespace(PdfReader=lambda *_args, **_kwargs: Reader())
+        with patch.dict(sys.modules, {"pypdf": fake}):
+            adapter = TermuxDocumentAdapters(max_pages=2)
+            result = adapter.extract_pdf_text(b"%PDF", 35)
+        self.assertEqual(35, len(result))
+        self.assertIn("PDF text", result)
+
+    def test_encrypted_pdf_is_rejected(self):
+        class Reader:
+            is_encrypted = True
+            pages = []
+        fake = types.SimpleNamespace(PdfReader=lambda *_args, **_kwargs: Reader())
+        with patch.dict(sys.modules, {"pypdf": fake}):
+            with self.assertRaises(ValueError):
+                TermuxDocumentAdapters().extract_pdf_text(b"%PDF", 1000)
+
+    def test_ocr_requires_both_system_binaries(self):
+        adapter = TermuxDocumentAdapters(executable_finder=lambda name: "/usr/bin/tesseract" if name == "tesseract" else None)
+        self.assertIsNone(adapter.available_ocr_extractor())
+
+    def test_pdf_ocr_uses_bounded_page_render_and_tesseract(self):
+        calls = []
+        def runner(command, **kwargs):
+            calls.append(command)
+            if command[0] == "/usr/bin/pdftoppm":
+                prefix = Path(command[-1])
+                (prefix.parent / "page-1.png").write_bytes(b"fake-image")
+                return types.SimpleNamespace(stdout="", stderr=b"")
+            return types.SimpleNamespace(stdout="Texte OCR français", stderr=b"")
+        adapter = TermuxDocumentAdapters(
+            executable_finder=lambda name: "/usr/bin/" + name,
+            command_runner=runner, max_pages=2,
+        )
+        result = adapter.extract_pdf_ocr("scan.pdf", "application/pdf", b"%PDF", 200)
+        self.assertEqual("Texte OCR français", result)
+        self.assertEqual("2", calls[0][calls[0].index("-l") + 1])
+        self.assertIn("fra+eng", calls[1])
+
+
+if __name__ == "__main__":
+    unittest.main()
