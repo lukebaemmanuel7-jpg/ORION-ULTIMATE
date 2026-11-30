@@ -98,3 +98,14 @@ Le point 34 est donc implémenté au niveau orchestration/politiques dans le COR
 - L'adaptateur n'est pas encore appelé par le runtime ORION/CLI, ni par un écran de déverrouillage. La synchronisation réseau, le transport, l'appairage réel et les ACK restent non opérationnels.
 
 **État : SOURCE ADDED / TESTS ADDED / NOT RUN.** Compilation Python et tests complets toujours bloqués par l'absence d'exécution confirmée. La fédération reste **NOT OPERATIONAL**.
+
+
+### Raccordement au runtime et à la CLI Termux — 30/11/2026
+
+- `OrionTermuxRuntime` expose désormais le cycle du journal local : `unlock_sync_journal`, `rotate_sync_key`, `lock_sync_journal`; fermeture du runtime = fermeture SQLite puis verrouillage best-effort du trousseau.
+- Le déverrouillage vérifie/déchiffre toutes les lignes existantes avant de rendre le magasin disponible. Le statut indique seulement locked/unlocked et le nombre d'entrées; une erreur de déchiffrement ne fait pas tomber le statut global.
+- La CLI interactive ajoute `/sync init`, `/sync unlock`, `/sync rotate`, `/sync lock`. La phrase secrète est saisie via `getpass`, jamais passée en argument de commande ni affichée.
+- Initialisation et déverrouillage restent des actions explicites. Aucun daemon, micro actif, transfert ou appairage n'est lancé par ces commandes.
+- Tests runtime ajoutés pour initialisation, rotation, verrouillage, statut et phrase incorrecte.
+
+**Limite restante :** le journal est désormais accessible depuis le runtime Termux, mais aucune couche métier ne crée encore des lots à partir des souvenirs/documents, aucun transport n'envoie ces lots et aucun ACK distant ne les retire. La synchronisation reste **NON OPÉRATIONNELLE**.
