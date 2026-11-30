@@ -23,6 +23,6 @@ exec python "$SOURCE_DIR/start_orion_termux.py" --manage-model --web --save-conv
 EOF
 chmod 700 "$SHORTCUT_DIR/ORION.sh"
 
-printf '%s\\n' "Raccourci ORION créé dans : $SHORTCUT_DIR/ORION.sh"
-printf '%s\\n' "Configurez d'abord ~/.orion-env, puis activez Termux:Widget et ajoutez son widget à l'écran d'accueil."
-printf '%s\\n' "Qwen et l'interface seront démarrés à la demande; le microphone reste désactivé."
+printf '%s\n' "Raccourci ORION créé dans : $SHORTCUT_DIR/ORION.sh"
+printf '%s\n' "Configurez d'abord ~/.orion-env, puis activez Termux:Widget et ajoutez son widget à l'écran d'accueil."
+printf '%s\n' "Qwen et l'interface seront démarrés à la demande; le microphone reste désactivé."
