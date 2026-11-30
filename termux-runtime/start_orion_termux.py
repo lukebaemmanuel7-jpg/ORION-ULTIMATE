@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import getpass
 import os
 from pathlib import Path
 import sys
@@ -28,7 +29,7 @@ def main() -> int:
     print("O.R.I.O.N. — Comprendre. Anticiper. Analyser. Agir.")
     print("Commandes : /status, /skills, /skill enable|disable|grant|revoke ID,")
     print("            /skill history, /automation run|history, /voice on|off, /listen, /speak TEXTE,")
-    print("            /search QUESTION, /document CHEMIN, /translate TEXTE, /quit")
+    print("            /search QUESTION, /document CHEMIN, /translate TEXTE, /sync init|unlock|lock|rotate, /quit")
     print("La voix reste désactivée tant que /voice on n'a pas été demandé.")
     try:
         while True:
@@ -44,7 +45,35 @@ def main() -> int:
             if line in {"/help", "/aide"}:
                 print("Utilisez /status, /skills, /skill enable|disable|grant|revoke ID,")
                 print("/skill history, /automation run|history, /voice on|off, /listen,")
-                print("/speak TEXTE, /search QUESTION, /document CHEMIN, /translate TEXTE, /quit")
+                print("/speak TEXTE, /search QUESTION, /document CHEMIN, /translate TEXTE, /sync init|unlock|lock|rotate, /quit")
+                continue
+
+            if line.startswith("/sync"):
+                parts = line.split()
+                if len(parts) != 2 or parts[1] not in {"init", "unlock", "lock", "rotate"}:
+                    print("Syntaxe : /sync init|unlock|lock|rotate")
+                    continue
+                try:
+                    if parts[1] in {"init", "unlock"}:
+                        first = getpass.getpass("Phrase secrète du journal ORION : ")
+                        if parts[1] == "init":
+                            second = getpass.getpass("Confirmer la phrase secrète : ")
+                            if first != second:
+                                print("Confirmation différente; aucune initialisation.")
+                                continue
+                            version = runtime.unlock_sync_journal(first, initialize_if_missing=True)
+                            print(f"Trousseau initialisé et déverrouillé (clé v{version}). Aucun transfert réseau démarré.")
+                        else:
+                            version = runtime.unlock_sync_journal(first)
+                            print(f"Journal déverrouillé (clé active v{version}). Aucun transfert réseau démarré.")
+                    elif parts[1] == "lock":
+                        runtime.lock_sync_journal()
+                        print("Journal verrouillé; clés en mémoire effacées best-effort.")
+                    else:
+                        version = runtime.rotate_sync_key()
+                        print(f"Nouvelle version de clé active : v{version}. Les anciennes versions restent lisibles.")
+                except Exception as exc:
+                    print("Opération de synchronisation refusée :", type(exc).__name__)
                 continue
             if line == "/status":
                 print(json_status(runtime.status()))
