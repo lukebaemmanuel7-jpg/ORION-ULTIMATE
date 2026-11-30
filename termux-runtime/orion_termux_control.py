@@ -28,7 +28,10 @@ def _lock_path(data_root: str | os.PathLike[str]) -> Path:
     root = Path(data_root).expanduser()
     if root.is_symlink():
         raise RuntimeError("La racine ORION ne peut pas être un lien symbolique.")
-    return root / "data" / ".orion-runtime.lock"
+    data = root / "data"
+    if data.is_symlink():
+        raise RuntimeError("Le dossier data/ ne peut pas être un lien symbolique.")
+    return data / ".orion-runtime.lock"
 
 
 def _read_payload(fd: int) -> dict:
@@ -80,15 +83,12 @@ def _verified_process(pid: int, launcher: Path) -> bool:
         parts = proc.read_bytes().split(b"\\0")
     except OSError:
         return False
-    for item in parts:
-        if not item:
-            continue
-        try:
-            if Path(os.fsdecode(item)).resolve() == launcher.resolve():
-                return True
-        except (OSError, RuntimeError, ValueError):
-            continue
-    return False
+    if len(parts) < 2 or not parts[1]:
+        return False
+    try:
+        return Path(os.fsdecode(parts[1])).resolve() == launcher.resolve()
+    except (OSError, RuntimeError, ValueError):
+        return False
 
 
 def stop(data_root: str | os.PathLike[str], *, timeout: float = 60.0) -> dict:
@@ -126,6 +126,13 @@ def restart(data_root: str | os.PathLike[str]) -> None:
         for key, value in environment.items()
     ):
         raise RuntimeError("Environnement de redémarrage invalide; redémarrage refusé.")
+    canonical_root = str(Path(data_root).expanduser().resolve())
+    if "--data" in argv:
+        index = argv.index("--data")
+        if index + 1 >= len(argv) or str(Path(argv[index + 1]).expanduser().resolve()) != canonical_root:
+            raise RuntimeError("La racine data/ mémorisée ne correspond pas à la demande.")
+    else:
+        argv = [*argv, "--data", canonical_root]
     if state["running"]:
         stop(data_root)
     env = os.environ.copy()
