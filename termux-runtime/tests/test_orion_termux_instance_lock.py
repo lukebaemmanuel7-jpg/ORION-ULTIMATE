@@ -1,3 +1,5 @@
+import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -38,6 +40,33 @@ class TermuxInstanceLockTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 OrionTermuxInstanceLock(root)
 
+
+    def test_lock_metadata_contains_restartable_launch_arguments(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            lock = OrionTermuxInstanceLock(tmp)
+            try:
+                payload = json.loads((Path(tmp) / "data" / ".orion-runtime.lock").read_text())
+                self.assertEqual(os.getpid(), payload["pid"])
+                self.assertIsInstance(payload["argv"], list)
+                self.assertIn("environment", payload)
+            finally:
+                lock.release()
+
+    def test_external_status_reports_stopped_after_lock_release(self):
+        from orion_termux_control import status
+        with tempfile.TemporaryDirectory() as tmp:
+            lock = OrionTermuxInstanceLock(tmp)
+            lock.release()
+            self.assertEqual({"state": "stopped", "pid": None}, status(tmp))
+
+    def test_external_control_fails_closed_on_corrupt_lock_metadata(self):
+        from orion_termux_control import status
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp) / "data"
+            data.mkdir()
+            (data / ".orion-runtime.lock").write_text("{not-json")
+            with self.assertRaisesRegex(RuntimeError, "invalides"):
+                status(tmp)
 
 if __name__ == "__main__":
     unittest.main()
