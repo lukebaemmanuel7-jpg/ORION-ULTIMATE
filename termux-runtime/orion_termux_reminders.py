@@ -5,6 +5,7 @@ Android alarm is installed by this module.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 import os
@@ -59,8 +60,18 @@ class TermuxReminderStore:
         os.chmod(self.database, 0o600)
         return db
 
+    @contextmanager
+    def _connection(self):
+        """Yield a transactional SQLite connection and always close it."""
+        db = self._connect()
+        try:
+            with db:
+                yield db
+        finally:
+            db.close()
+
     def _initialize(self):
-        with self._connect() as db:
+        with self._connection() as db:
             db.execute("""
                 CREATE TABLE IF NOT EXISTS reminders (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -81,7 +92,7 @@ class TermuxReminderStore:
         now = int(time.time() * 1000) if now_ms is None else int(now_ms)
         if now <= 0:
             raise ValueError("Invalid reminder timestamp.")
-        with self._connect() as db:
+        with self._connection() as db:
             count = db.execute("SELECT COUNT(*) FROM reminders WHERE status='active'").fetchone()[0]
             if count >= self.MAX_REMINDERS:
                 raise ValueError("Maximum active reminder count reached.")
