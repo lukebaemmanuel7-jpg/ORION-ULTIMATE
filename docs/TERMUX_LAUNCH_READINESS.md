@@ -10,14 +10,14 @@ its behaviour is checked on the target Infinix X6725.
 - [x] Shared `ORION_DATA_ROOT` convention is used by the Termux launcher and shortcut.
 - [x] Provide an atomic, idempotent Widget shortcut installer that refuses to overwrite an unrelated shortcut (runner test added; NOT RUN).
 - [ ] Provide package/dependency provisioning and model setup without overwriting existing user data.
-- [ ] Inspect and migrate legacy data only through an explicit, reviewed plan.
-- [ ] Execute installer twice and prove the second run is non-destructive.
+- [x] Implement explicit preview/confirmation migration; source files are retained (device migration execution still pending).
+- [x] Exercise installer twice in temporary HOME and prove unrelated shortcut preservation (development smoke test PASS; device install pending).
 
 ## P2 — Local model launcher
 - [x] Explicit environment-based llama.cpp executable and model paths.
 - [x] Require model SHA-256; hash in 1 MiB blocks and reject mismatches before spawning.
-- [x] Bounded context/thread settings and loopback bind.
-- [x] Bounded health wait and graceful terminate/kill for the process owned by this launcher.
+- [x] Bounded context/thread settings, single inference slot, 128/64 batch limits, and loopback bind.
+- [x] Bounded health wait, GGUF checksum verification, refusal of unmanaged port-8080 services, and graceful terminate/kill for the owned process.
 - [ ] Verify actual llama.cpp build compatibility and model startup on the Infinix.
 - [ ] Measure peak RAM, storage use and temperature on the Infinix X6725.
 
@@ -54,7 +54,7 @@ its behaviour is checked on the target Infinix X6725.
 - [x] Optional bounded PDF text extraction through `pypdf`.
 - [x] Explicit PDF OCR through Poppler/Tesseract; max 8 pages, 1600-pixel render and bounded command timeout.
 - [x] CLI requires `/document --ocr PATH` before OCR can run.
-- [x] Offline dictionary translation reports quality and coverage as partial.
+- [x] Local Qwen FR/EN translation with quality warnings; dictionary fallback reports quality and coverage as partial.
 - [ ] Run real Web provider tests and verify explicit selection before memory save.
 - [x] Add concrete grant-gated handlers for memory search, Web search, selected-document reading, model/device status, TTS and Android app launch; local-change skills still require explicit confirmation.
 - [x] Add explicit personal-memory opt-in; default remains disabled.
@@ -186,3 +186,6 @@ The repository source is progressing, but the Termux runtime has not yet passed 
 - Latest observed Termux workflow run: `46361100974` (run 864), conclusion `failure`; its job reports `runner_id: 0` and `steps: []`.
 - Latest observed Core JVM workflow run: `46361100985` (run 1271), conclusion `failure`; its job reports `runner_id: 0` and `steps: []`.
 - These runs failed before a GitHub-hosted runner executed any step. They are infrastructure/billing-blocked observations, not evidence that the source tests passed or failed. The local Termux runner remains the executable validation path once the branch is available on the phone.
+
+## Validation scope clarification
+The focused PASS harnesses listed above belong to earlier isolated revisions of those components. Subsequent edits added further regression tests and changed several behaviours (notably PDF truncation reporting, OCR page ordering, Qwen port ownership and the translation/web routes); those newer tests have NOT RUN. The full 34-file Termux test suite has not run in this session.
