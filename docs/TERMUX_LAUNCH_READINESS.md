@@ -37,20 +37,20 @@ its behaviour is checked on the target Infinix X6725.
 - [x] Changed the Widget script to request the web interface.
 - [x] Use a dedicated ~/.orion-env file instead of sourcing interactive ~/.bashrc from the Widget shortcut.
 - [x] Add run_termux_checks.sh for Python compilation, Bash syntax and unit-test execution.
-- [ ] Run the four focused web-console tests (source added; execution unavailable here).
+- [ ] Run the focused web-console tests on Termux (source added; repository suite execution pending).
 - [ ] Verify browser opening and mobile layout on Android.
 - [ ] Connect remaining screens: memory, documents, skills, automations, settings,
       model controls and voice controls.
-- [ ] Add conversation history UI and explicit persistence controls.
+- [x] Add bounded `/api/history` endpoint and restore persisted turns in the JARVIS console when conversation persistence is enabled.
 - [x] Add a restart-persistence integration test for opted-in conversation history (execution pending).
 
 ## P5 — Shared memory
 - [ ] Inspect current portable repository and legacy Termux databases.
-- [ ] Verify all data domains and paths against the shared `data/` contract.
+- [x] Verify Termux portable storage path against Kotlin `<root>/data/` and Android `filesDir/data/` contract.\n- [x] Correct default root to `$HOME/ORION_DATA` to prevent accidental `data/data/` nesting.\n- [x] Enforce private 0700 directory and 0600 lock permissions in the Termux portable repository.
 - [ ] Add explicit, recoverable migration from legacy stores; never silently move
       or delete source databases.
 - [ ] Complete versioned snapshots before enabling remote conflict strategies.
-- [ ] Test restart, corruption handling, quotas and permissions.
+- [x] Add tests for restart layout, repeated conversation turns and private permissions (execution pending).\n- [ ] Test corruption recovery, quotas and migration from legacy stores.
 
 ## P6 — Feature adapters
 - [ ] PDF extraction adapter and tests.
@@ -90,7 +90,7 @@ its behaviour is checked on the target Infinix X6725.
 - [ ] Do not call the release functional until all acceptance checks pass.
 
 ## Current validation truth
-- Web console source and four focused tests: ADDED; NOT RUN.
+- Web console source and six focused tests: ADDED; NOT RUN.\n- PDF/OCR adapter tests: ADDED; 4 isolated adapter checks PASS in this development container, including real pypdf + Poppler + Tesseract smoke test; full repository test file NOT RUN.\n- Widget installer and generated shortcut: bash syntax and temporary-HOME generation PASS in this development container; Termux:Widget device test NOT RUN.
 - Qwen supervisor source and four focused tests: ADDED; NOT RUN.
 - Conversation restart-persistence integration test: ADDED; NOT RUN.
 - Local validation runner: ADDED; NOT RUN (must be executed in Termux).
@@ -116,3 +116,27 @@ its behaviour is checked on the target Infinix X6725.
 - Added a restart-persistence integration test that opens the same data root in a second runtime instance and checks that both conversation turns remain.
 - Added a local runner: bash run_termux_checks.sh. It compiles Python sources, checks installer shell syntax, then runs the complete Termux-runtime unittest discovery set. It does not load the GGUF model or modify user data.
 - Static source review completed for the launcher, shortcut, web console and Qwen supervisor. Automated execution remains NOT RUN because no live Termux shell or repository checkout is available in this session.
+
+
+## Latest shared-data, document and history iteration
+- Confirmed the portable Kotlin repository stores files under `<root>/data/<area>/<domain>/`;
+  the Termux adapter follows the same contract. The old Termux default pointed at
+  `$HOME/ORION_DATA/data`, which would have created `data/data/`; corrected the
+  launcher and Widget default to the container root `$HOME/ORION_DATA`.
+- Termux portable memory now applies private directory permissions (0700) and a
+  private lock file (0600). Added tests for permissions, symlink-root rejection
+  and expected shared data layout.
+- Conversation records now receive unique turn identities, so repeating the
+  same exact question no longer overwrites the earlier turn. Added a bounded
+  recent-history service, a loopback-only `/api/history` endpoint and UI restore.
+- Added optional pypdf extraction and explicit PDF OCR via Poppler/Tesseract.
+  OCR is only activated by `/document --ocr PATH`; it renders at most 8 pages
+  at a maximum 1600-pixel dimension and limits each command's runtime.
+- Offline translation output now includes its quality label and coverage so a
+  dictionary-only partial result cannot be mistaken for a full translation.
+- Executed an isolated adapter verification in the development container:
+  4 unit checks PASS; real pypdf extraction PASS; real Poppler rendering plus
+  Tesseract OCR PASS. Also generated the Widget shortcut under a temporary HOME
+  and validated both installer and generated script with `bash -n` (PASS).
+- These are focused local checks, not a full repository test run and not an
+  Infinix/Termux acceptance test. Full Termux suite remains NOT RUN.
