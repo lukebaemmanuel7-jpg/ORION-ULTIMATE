@@ -81,6 +81,39 @@ class TermuxDocumentAdapterTests(unittest.TestCase):
         self.assertEqual("eng", result.ocr_languages)
         self.assertTrue(result.startswith("page1\npage2"))
         self.assertNotIn("page13", result)
+    def test_ocr_uses_french_when_english_pack_is_absent(self):
+        calls = []
+        def runner(command, **kwargs):
+            calls.append(command)
+            if command[-1] == "--list-langs":
+                return types.SimpleNamespace(stdout=b"List of available languages (1):\\nfra\\n", stderr=b"")
+            if command[0].endswith("pdftoppm"):
+                prefix = Path(command[-1])
+                (prefix.parent / "page-1.png").write_bytes(b"image")
+            else:
+                Path(command[2] + ".txt").write_text("Texte français", encoding="utf-8")
+            return types.SimpleNamespace(stdout=b"", stderr=b"")
+        adapter = TermuxDocumentAdapters(
+            executable_finder=lambda name: "/usr/bin/" + name,
+            command_runner=runner, max_pages=1,
+        )
+        result = adapter.extract_pdf_ocr("scan.pdf", "application/pdf", b"%PDF", 100)
+        self.assertEqual("fra", result.ocr_languages)
+        self.assertIn("fra", calls[2])
+
+    def test_ocr_rejects_when_no_language_data_is_installed(self):
+        calls = []
+        def runner(command, **kwargs):
+            calls.append(command)
+            return types.SimpleNamespace(stdout=b"List of available languages (0):\\n", stderr=b"")
+        adapter = TermuxDocumentAdapters(
+            executable_finder=lambda name: "/usr/bin/" + name,
+            command_runner=runner,
+        )
+        with self.assertRaisesRegex(RuntimeError, "Aucune donnée OCR"):
+            adapter.extract_pdf_ocr("scan.pdf", "application/pdf", b"%PDF", 100)
+        self.assertEqual(1, len(calls))
+
     def test_pdf_ocr_uses_bounded_page_render_and_tesseract(self):
         calls = []
         def runner(command, **kwargs):
