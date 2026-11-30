@@ -11,9 +11,23 @@ from orion_termux_web import OrionWebConsole
 
 
 class FakeRuntime:
+    def __init__(self):
+        self.voice_enabled = False
+
     def status(self):
         return {"runtime": "ready", "model_local": True,
-                "memory_records": 3, "voice_microphone_enabled": False}
+                "memory_records": 3, "voice_microphone_enabled": self.voice_enabled}
+
+    def enable_microphone(self, enabled):
+        self.voice_enabled = bool(enabled)
+
+    def listen_once(self):
+        if not self.voice_enabled:
+            raise PermissionError("Microphone disabled")
+        return "Transcription de test"
+
+    def speak(self, text):
+        return bool(text.strip())
 
     def conversation_history(self, limit=50):
         return [{"role": "user", "text": "Bonjour", "created_at_ms": 10},
@@ -81,6 +95,26 @@ class OrionWebConsoleTests(unittest.TestCase):
             urlopen(request, timeout=3)
         self.assertEqual(415, caught.exception.code)
 
+    def test_voice_listening_requires_explicit_enablement(self):
+        request = Request(self.url + "api/voice/listen", data=b"{}",
+                          headers={"Content-Type": "application/json"}, method="POST")
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=3)
+        self.assertEqual(403, caught.exception.code)
+        enable = Request(self.url + "api/voice/enable", data=json.dumps({"enabled": True}).encode(),
+                         headers={"Content-Type": "application/json"}, method="POST")
+        with urlopen(enable, timeout=3) as response:
+            self.assertTrue(json.loads(response.read())["enabled"])
+        listen = Request(self.url + "api/voice/listen", data=b"{}",
+                         headers={"Content-Type": "application/json"}, method="POST")
+        with urlopen(listen, timeout=3) as response:
+            self.assertEqual("Transcription de test", json.loads(response.read())["transcript"])
+
+    def test_voice_speak_has_bounded_text_contract(self):
+        request = Request(self.url + "api/voice/speak", data=json.dumps({"text": "Bonjour"}).encode(),
+                          headers={"Content-Type": "application/json"}, method="POST")
+        with urlopen(request, timeout=3) as response:
+            self.assertTrue(json.loads(response.read())["spoken"])
     def test_concurrent_chat_requests_are_serialized(self):
         class ConcurrentRuntime(FakeRuntime):
             def __init__(self):
