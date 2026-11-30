@@ -63,6 +63,21 @@ class DataLayoutMigrationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 migrate_legacy_nested_data(root, confirmed=True)
 
+    def test_symlinked_destination_parent_aborts_before_any_copy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            memory_source = root / "data" / "data" / "memory" / "personal"
+            knowledge_source = root / "data" / "data" / "knowledge" / "knowledge"
+            memory_source.mkdir(parents=True)
+            knowledge_source.mkdir(parents=True)
+            (memory_source / "a.ormem").write_bytes(b"safe-memory")
+            (knowledge_source / "b.ormem").write_bytes(b"unsafe-parent")
+            outside = root / "outside"
+            outside.mkdir()
+            (root / "data" / "knowledge").symlink_to(outside, target_is_directory=True)
+            with self.assertRaisesRegex(ValueError, "Parent de destination symbolique"):
+                migrate_legacy_nested_data(root, confirmed=True)
+            self.assertFalse((root / "data" / "memory" / "personal" / "a.ormem").exists())
     def test_symlink_in_legacy_tree_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
