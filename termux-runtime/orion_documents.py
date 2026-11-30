@@ -161,8 +161,12 @@ class DocumentProcessor:
             elif fmt in {"docx","odt"}:
                 text=self._office_text(data,fmt)
             elif fmt=="pdf":
-                if self.pdf_extractor is None: return result(DocumentStatus.UNSUPPORTED,warnings=("Aucun extracteur PDF configuré.",))
-                text=self.pdf_extractor(data,self.max_characters)
+                if self.pdf_extractor is None:
+                    if not allow_ocr or self.ocr_extractor is None:
+                        return result(DocumentStatus.UNSUPPORTED,warnings=("Aucun extracteur PDF configuré; OCR explicite éventuellement disponible.",))
+                    text=""
+                else:
+                    text=self.pdf_extractor(data,self.max_characters)
             else: return result(DocumentStatus.UNSUPPORTED)
         except UnicodeDecodeError: return result(DocumentStatus.INVALID_ENCODING)
         except ImportError:
