@@ -73,6 +73,15 @@ class OrionTermuxSkillsRuntime:
         self.refresh_registry()
 
     def grant_skill(self, skill_id: str) -> None:
+        skill = builtin_skills().get(skill_id)
+        if skill is None or skill.capability not in self.handlers:
+            raise PermissionError("Skill adapter is unavailable")
+        try:
+            available = self.permission_check(skill.capability) is True
+        except Exception:
+            available = False
+        if not available:
+            raise PermissionError("Platform permission is unavailable")
         self.configuration.grant(skill_id)
 
     def revoke_skill(self, skill_id: str) -> None:
