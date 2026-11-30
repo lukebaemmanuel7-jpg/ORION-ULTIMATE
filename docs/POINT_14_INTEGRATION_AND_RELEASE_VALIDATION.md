@@ -331,3 +331,8 @@ Les adaptateurs ne sont pas encore raccordés à un cycle de synchronisation ré
 - Les données PERSONAL, CONVERSATION et SYSTEM restent exclues. Les doublons identiques sont idempotents; les conflits sont rejetés avant toute écriture et aucune suppression distante n'est appliquée.
 - Les tests d'import sont ajoutés mais non exécutés. Les écritures restent individuelles, donc un incident disque peut encore produire un résultat partiel.
 - Le transport réseau, le fournisseur Ed25519/Keystore réel, l'import Android et la validation physique restent bloqués/non implémentés.
+
+### Point 34 — progression de l'adaptateur crypto multi-appareils (30/11/2026)
+- Le runtime Termux dispose maintenant d'un adaptateur Ed25519 réel pour signer les enveloppes et accusés ORION-SYNC, et vérifier les signatures des pairs épinglés.
+- La clé privée reste fournie par un callback externe; le module valide la preuve de possession contre la clé publique de l'identité avant d'autoriser la signature.
+- Tests ciblés ajoutés mais non exécutés. Cette avancée ne clôt pas le point 34 : custody de clé protégée, transport TLS, négociation de session, endpoints de réception, approbation d'import et tests Android/Termux restent à raccorder ou valider.
