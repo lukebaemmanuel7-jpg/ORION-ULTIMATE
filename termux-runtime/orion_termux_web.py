@@ -1,8 +1,9 @@
 """Loopback-only responsive ORION JARVIS web console for Termux.
 
-The dashboard exposes chat/history, explicit skill permissions, bounded selected
-file import, voice controls and local translation. It never exposes arbitrary
-filesystem paths, shell execution, sync administration or network proxies.
+The dashboard exposes chat/history, memory integrity and recovery, explicit skill
+permissions, manual allowlisted automations, bounded selected-file import, voice
+controls and local translation. It never exposes arbitrary filesystem paths,
+shell execution, sync administration or network proxies.
 """
 from __future__ import annotations
 
