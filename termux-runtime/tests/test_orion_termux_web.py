@@ -50,23 +50,9 @@ class FakeRuntime:
         return bool(text.strip())
 
     def import_document_bytes(self, name, data, allow_ocr=False):
-        from types import SimpleNamespace
         if "/" in name or chr(92) in name:
             raise ValueError("filename path rejected")
         self.document_call = (name, data, allow_ocr)
-        chunk = SimpleNamespace(id="a" * 32, index=0, text="Extrait de document")
-        return SimpleNamespace(status=SimpleNamespace(value="extracted"), file_name=name,
-                               format="txt", language=SimpleNamespace(value="fr"),
-                               warnings=(), chunks=(chunk,))
-
-    def save_document_chunks(self, selected):
-        self.saved_chunk_ids = list(selected)
-        return len(set(selected))
-
-    def respond(self, message):
-        return "Réponse : " + message
-
-    def import_document_bytes(self, name, data, allow_ocr=False):
         self.last_document_token = "document-token-1234567890"
         self.saved_chunks = []
         chunk = types.SimpleNamespace(id="a" * 32, index=0, text=data.decode("utf-8"))
@@ -85,7 +71,7 @@ class FakeRuntime:
         if document_token != self.last_document_token:
             return 0
         self.saved_chunks.extend(ids)
-        return len(ids)
+        return len(set(ids))
 
     def translate(self, text, source, target):
         return types.SimpleNamespace(text=f"{target}: {text}", quality=types.SimpleNamespace(value="local_model_translation"), coverage=1.0, warnings=("Vérification recommandée.",))
@@ -209,7 +195,7 @@ class OrionWebConsoleTests(unittest.TestCase):
             urlopen(request, timeout=3)
         self.assertEqual(400, caught.exception.code)
         confirmed = Request(self.url + "api/document/save",
-                            data=json.dumps({"chunk_ids": ["a" * 32], "confirm": True}).encode(),
+                            data=json.dumps({"chunk_ids": ["a" * 32], "document_token": "document-token-1234567890", "confirm": True}).encode(),
                             headers={"Content-Type": "application/json"}, method="POST")
         with urlopen(confirmed, timeout=3) as response:
             payload = json.loads(response.read())
