@@ -167,5 +167,11 @@ class OrionMemoryService:
         ranked.sort(key=lambda row: (-row[0], -row[1], -row[2], row[3].id))
         return [row[3] for row in ranked[:limit]]
 
+    def integrity_report(self) -> dict:
+        return self.repository.inspect_integrity()
+
+    def recover_corrupt_records(self) -> dict:
+        return self.repository.recover_corrupt_records()
+
     def count(self, domain: str | None = None) -> int:
         return self.repository.count(domain)
