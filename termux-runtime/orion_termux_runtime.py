@@ -429,12 +429,78 @@ class OrionTermuxRuntime:
             self.memory, message, explicitly_approved=explicitly_approved,
         )
 
+    def unlock_sync_inbox(self, *, capacity: int = 256):
+        """Open the encrypted receive inbox using the already-unlocked sync keyring."""
+        if self._sync_keyring is None:
+            raise RuntimeError("Déverrouillez d'abord le trousseau de synchronisation.")
+        if getattr(self, "_sync_inbox", None) is not None:
+            raise RuntimeError("Boîte de réception déjà ouverte.")
+        from orion_sync_aead import AesGcmSyncCipher
+        from orion_sync_inbox import SQLiteSyncInboxStore
+        cipher = AesGcmSyncCipher(
+            active_key_version=lambda: self._sync_keyring.active_key_version,
+            key_resolver=self._sync_keyring.resolve_key,
+        )
+        inbox = SQLiteSyncInboxStore(
+            self.data_root / "sync" / "orion-sync-inbox.db",
+            encrypt=cipher.encrypt, decrypt=cipher.decrypt, capacity=capacity,
+        )
+        # Fail closed before exposing the inbox if any pending ciphertext is bad.
+        inbox.list_pending(limit=min(capacity, 256))
+        self._sync_inbox = inbox
+        return len(inbox.list_pending(limit=min(capacity, 256)))
+
+    def receive_sync_wire_for_approval(
+        self, raw: bytes, *, expected_sender, verifier, replay_guard,
+        local_device_id: str,
+    ) -> str:
+        """Verify and persist an incoming envelope; never imports it."""
+        if getattr(self, "_sync_inbox", None) is None:
+            raise RuntimeError("Déverrouillez d'abord la boîte de réception.")
+        from orion_federation import JsonPeerTrustStore
+        from orion_sync_inbox import OrionSyncReceiver
+        if self._peer_trust_store is None:
+            self._peer_trust_store = JsonPeerTrustStore(self.data_root / "data")
+        receiver = OrionSyncReceiver(
+            self._sync_inbox, trust_store=self._peer_trust_store,
+            verifier=verifier, replay_guard=replay_guard,
+            local_device_id=local_device_id,
+        )
+        return receiver.receive(raw, expected_sender=expected_sender)
+
+    def list_pending_sync_approvals(self, *, limit: int = 100):
+        if getattr(self, "_sync_inbox", None) is None:
+            raise RuntimeError("Déverrouillez d'abord la boîte de réception.")
+        return self._sync_inbox.list_pending(limit=limit)
+
+    def mark_sync_inbox_applied(self, pending_id: str, *, explicitly_approved: bool):
+        """Reserved for the approval orchestrator after a verified import succeeds."""
+        if getattr(self, "_sync_inbox", None) is None:
+            raise RuntimeError("Déverrouillez d'abord la boîte de réception.")
+        return self._sync_inbox.mark(
+            pending_id, state="APPLIED", explicitly_approved=explicitly_approved,
+        )
+
+    def reject_pending_sync_approval(self, pending_id: str, *, explicitly_approved: bool):
+        if explicitly_approved is not True:
+            raise PermissionError("Le rejet doit être une action explicite.")
+        if getattr(self, "_sync_inbox", None) is None:
+            raise RuntimeError("Déverrouillez d'abord la boîte de réception.")
+        return self._sync_inbox.mark(pending_id, state="REJECTED")
+
+    def lock_sync_inbox(self) -> None:
+        inbox = getattr(self, "_sync_inbox", None)
+        self._sync_inbox = None
+        if inbox is not None:
+            inbox.close()
+
     def rotate_sync_key(self) -> int:
         if self._sync_keyring is None:
             raise RuntimeError("Déverrouillez d'abord le journal de synchronisation.")
         return self._sync_keyring.rotate()
 
     def lock_sync_journal(self) -> None:
+        self.lock_sync_inbox()
         store, keyring = self._sync_store, self._sync_keyring
         self._sync_store = None
         self._sync_keyring = None
