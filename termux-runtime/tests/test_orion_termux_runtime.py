@@ -454,5 +454,29 @@ class RuntimeIntegrationTests(unittest.TestCase):
             finally:
                 runtime.close()
 
+
+    def test_memory_corruption_degrades_readiness_and_can_be_recovered_safely(self):
+        from orion_memory import make_record
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})())
+            try:
+                record = make_record("KNOWLEDGE", "science", "Integrity", "Keep valid data", now_epoch_ms=10)
+                self.assertTrue(runtime.memory.repository.upsert(record))
+                target = Path(root) / "data" / "knowledge" / "knowledge" / (record.id + ".ormem")
+                raw = target.read_bytes()
+                target.write_bytes(raw[:-1] + bytes([raw[-1] ^ 1]))
+                status = runtime.status()
+                self.assertEqual("degraded", status["runtime"])
+                self.assertEqual("degraded", status["memory_health"])
+                report = runtime.memory_integrity_report()
+                self.assertEqual(1, report["corrupt_records"])
+                recovery = runtime.recover_memory()
+                self.assertEqual(1, len(recovery["quarantined"]))
+                self.assertEqual("ready", runtime.status()["runtime"])
+                self.assertEqual("ok", runtime.status()["memory_health"])
+            finally:
+                runtime.close()
+
 if __name__ == "__main__":
     unittest.main()
