@@ -1,10 +1,10 @@
 package com.orion.assistant.core
 
+import org.junit.Test
+
 /**
- * Standalone smoke test for CORE knowledge persistence.
- * Compile this file together with the production OrionCore.kt:
- * kotlinc OrionCore.kt OrionCoreKnowledgePersistenceSmokeTest.kt -include-runtime -d core-smoke.jar
- * java -jar core-smoke.jar
+ * Automated local JVM tests for CORE knowledge persistence.
+ * Executed by Gradle's testDebugUnitTest task when the Android build environment is available.
  */
 private class TestMemoryRepository : OrionMemoryRepository {
     override fun search(query: String, limit: Int) = emptyList<OrionKnowledgeItem>()
@@ -39,7 +39,9 @@ private fun verify(condition: Boolean, label: String) {
     check(condition) { "FAIL: $label" }
     println("PASS — $label")
 }
-fun main() {
+class OrionCoreKnowledgePersistenceSmokeTest {
+    @Test
+    fun knowledgePersistenceAndRetrievalFallback() {
     val duplicateA = OrionKnowledgeItem("Page", "Texte A", "https://EXAMPLE.com:443/a#part1")
     val duplicateB = OrionKnowledgeItem("Page duplicate", "Texte B", "https://example.com/a#part2")
     val unique = OrionKnowledgeItem("Autre page", "Texte C", "https://example.org/B?Key=Value")
@@ -123,4 +125,5 @@ fun main() {
         invalidLocalRepository.saved == listOf(unique),
         "seul le résultat Web valide est ajouté après des résultats locaux invalides"
     )
+}
 }
