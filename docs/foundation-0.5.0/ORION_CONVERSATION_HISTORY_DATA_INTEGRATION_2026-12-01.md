@@ -61,12 +61,13 @@ Commits de code :
 - `87c0623ec832164bcc62950b2d73b45b94614d73` — ajout des primitives de stockage conversationnel.
 - `a437e506fbca19e4369aaa8ebe1190d87854e91f` — raccordement de l'interface au DATA et migration.
 - `7717de231aa3be43818d7da1a0a5cc9aea420cbf` — correction du séparateur de lignes du format persistant.
-- `415c3b28967b3947802f729b55a185bd53aa485f` — tests de persistance ajoutés.
+- `415c3b28967b3947802f729b55a185bd53aa485f` — premiers tests de persistance ajoutés.
+- `8bedde377b9a13bcb6162415d5bfc08d2a13c04e` — test corrigé pour exercer un véritable retour à la ligne.
 - `a1fe69c962dc3772c4f7b64e2a56067c411a19f7` — sauvegarde immédiate du tour utilisateur.
 
 Blob SHA vérifiés après écriture :
 - `OrionFileDataRepository.kt` : `c1b5af3302615398d168e8e1e2f00d2068ebdd31`
 - `MainActivity.kt` : `901e284343d2eb0e5b9945b451adddf609da2497`
-- `OrionCoreSmoke.kt` : `4000f006a09c67d000e64636a2f8384427d444cc`
+- `OrionCoreSmoke.kt` : `5499fbb6a6b1265f5503482241a840334f655fcb`
 
 La branche principale n'a pas été modifiée.
