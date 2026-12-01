@@ -210,11 +210,6 @@ class OrionCore(
      * normalized so fragments, host casing and default ports do not create
      * duplicate records. Items without URLs fall back to normalized content.
      */
-    /**
-     * Stable identity for retrieved knowledge. HTTP(S) source URLs are
-     * normalized so fragments, host casing and default ports do not create
-     * duplicate records. Items without URLs fall back to normalized content.
-     */
     private fun knowledgeIdentity(item: OrionKnowledgeItem): String {
         val source = item.source?.trim().orEmpty()
         if (source.isNotEmpty()) {
