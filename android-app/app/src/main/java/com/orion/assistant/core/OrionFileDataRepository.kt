@@ -1,91 +1,80 @@
 package com.orion.assistant.core
 
 import java.io.File
-import java.net.URLDecoder
-import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import java.util.Base64
 import java.util.UUID
 
 /**
- * One durable, portable DATA root for ORION memory and knowledge.
- * Records are UTF-8 TSV with Base64URL fields; no Android framework dependency.
+ * Shared durable DATA root for ORION memory and knowledge.
+ * UTF-8 TSV/Base64URL format; Android-framework independent.
  *
- * This is local app-private persistence, not encryption or cross-device sync.
- * Sensitive data must not be stored until the Keystore-backed layer is connected.
+ * App-private persistence only: this is neither encryption nor cross-device sync.
+ * Do not persist sensitive data until the Keystore-backed layer is connected.
  */
-class OrionFileDataRepository(dataRoot: File) :
-    OrionMemoryRepository,
-    OrionKnowledgeRepository {
-
+class OrionFileDataStore(dataRoot: File) {
     private val root = File(dataRoot, "data")
     private val memoryFile = File(File(root, "memory"), "memory.tsv")
     private val knowledgeFile = File(File(root, "knowledge"), "knowledge.tsv")
 
-    init {
-        check(memoryFile.parentFile?.mkdirs() != false || memoryFile.parentFile?.isDirectory == true)
-        check(knowledgeFile.parentFile?.mkdirs() != false || knowledgeFile.parentFile?.isDirectory == true)
-    }
+    val memoryRepository: OrionMemoryRepository = FileRepository(memoryFile)
+    val knowledgeRepository: OrionKnowledgeRepository = FileRepository(knowledgeFile)
 
-    @Synchronized
     fun remember(title: String, content: String, source: String? = "user"): Boolean =
         append(memoryFile, title, content, source)
 
-    @Synchronized
     fun learn(title: String, content: String, source: String): Boolean =
         append(knowledgeFile, title, content, source)
 
-    @Synchronized
-    override fun search(query: String, limit: Int): List<OrionKnowledgeItem> =
-        searchFile(memoryFile, query, limit)
-
-    @Synchronized
-    fun searchKnowledge(query: String, limit: Int): List<OrionKnowledgeItem> =
-        searchFile(knowledgeFile, query, limit)
-
-    @Synchronized
-    override fun search(query: String, limit: Int,): List<OrionKnowledgeItem> =
-        searchKnowledge(query, limit)
-
-    @Synchronized
-    fun counts(): Pair<Int, Int> =
+    fun counts(): Pair<Int, Int> = synchronized(lock) {
         read(memoryFile).size to read(knowledgeFile).size
+    }
 
-    private fun append(file: File, title: String, content: String, source: String?): Boolean {
-        val cleanTitle = title.trim()
-        val cleanContent = content.trim()
-        if (cleanTitle.isEmpty() || cleanContent.isEmpty()) return false
-        val existing = read(file)
-        if (existing.any {
-            it.title.equals(cleanTitle, true) &&
-                it.content.equals(cleanContent, true)
-        }) return false
+    private fun append(file: File, title: String, content: String, source: String?): Boolean =
+        synchronized(lock) {
+            val cleanTitle = title.trim()
+            val cleanContent = content.trim()
+            if (cleanTitle.isEmpty() || cleanContent.isEmpty()) return@synchronized false
+            val existing = read(file)
+            if (existing.any {
+                it.title.equals(cleanTitle, true) &&
+                    it.content.equals(cleanContent, true)
+            }) return@synchronized false
 
-        val fields = listOf(
-            UUID.randomUUID().toString(),
-            cleanTitle,
-            cleanContent,
-            source.orEmpty()
-        ).joinToString("\t") { encode(it) }
-        file.parentFile?.mkdirs()
-        file.appendText(fields + "\n", Charsets.UTF_8)
-        return true
+            val line = listOf(
+                UUID.randomUUID().toString(),
+                cleanTitle,
+                cleanContent,
+                source.orEmpty()
+            ).joinToString("\t") { encode(it) }
+            check(file.parentFile?.mkdirs() != false || file.parentFile?.isDirectory == true)
+            file.appendText(line + "\n", Charsets.UTF_8)
+            true
+        }
+
+    private inner class FileRepository(private val file: File) :
+        OrionMemoryRepository, OrionKnowledgeRepository {
+        override fun search(query: String, limit: Int): List<OrionKnowledgeItem> =
+            searchFile(file, query, limit)
     }
 
     private fun searchFile(file: File, query: String, limit: Int): List<OrionKnowledgeItem> {
         if (limit <= 0) return emptyList()
         val terms = tokens(query)
         if (terms.isEmpty()) return emptyList()
-        return read(file).mapNotNull { item ->
-            val titleTerms = tokens(item.title)
-            val bodyTerms = tokens(item.content)
-            val score = terms.sumOf { term ->
-                (if (term in titleTerms) 3 else 0) +
-                    (if (term in bodyTerms) 1 else 0)
-            }
-            if (score == 0) null else score to item
-        }.sortedByDescending { it.first }
-            .take(limit)
-            .map { it.second }
+        return synchronized(lock) {
+            read(file).mapNotNull { item ->
+                val titleTerms = tokens(item.title)
+                val bodyTerms = tokens(item.content)
+                val score = terms.sumOf { term ->
+                    (if (term in titleTerms) 3 else 0) +
+                        (if (term in bodyTerms) 1 else 0)
+                }
+                if (score == 0) null else score to item
+            }.sortedByDescending { it.first }
+                .take(limit)
+                .map { it.second }
+        }
     }
 
     private fun read(file: File): List<OrionKnowledgeItem> {
@@ -111,9 +100,11 @@ class OrionFileDataRepository(dataRoot: File) :
             .toSet()
 
     private fun encode(value: String): String =
-        java.util.Base64.getUrlEncoder().withoutPadding()
+        Base64.getUrlEncoder().withoutPadding()
             .encodeToString(value.toByteArray(StandardCharsets.UTF_8))
 
     private fun decode(value: String): String =
-        String(java.util.Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8)
+        String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8)
+
+    private val lock = Any()
 }
