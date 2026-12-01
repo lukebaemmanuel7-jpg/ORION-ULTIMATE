@@ -68,20 +68,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         theme = prefs.getString("interface", "JARVIS") ?: "JARVIS"
 
-        val orderedHistory = prefs.getString("history_ordered", null)
-        if (!orderedHistory.isNullOrBlank()) {
-            runCatching {
-                val saved = JSONArray(orderedHistory)
-                for (index in 0 until saved.length()) {
-                    history.add(saved.getString(index))
+        // DATA commun est désormais la source prioritaire de l'historique.
+        history.addAll(orionDataStore.loadConversationHistory(200))
+        if (history.isEmpty()) {
+            // Migration unique des anciennes préférences vers le DATA durable.
+            val orderedHistory = prefs.getString("history_ordered", null)
+            if (!orderedHistory.isNullOrBlank()) {
+                runCatching {
+                    val saved = JSONArray(orderedHistory)
+                    for (index in 0 until saved.length()) {
+                        history.add(saved.getString(index))
+                    }
+                }.onFailure {
+                    history.clear()
                 }
-            }.onFailure {
-                history.clear()
+            } else {
+                // Migration de l'ancien StringSet : son ordre historique n'était pas garanti.
+                history.addAll(prefs.getStringSet("history", emptySet())?.toList() ?: emptyList())
             }
-        } else {
-            // Migration de l'ancien StringSet : son ordre historique n'était pas garanti.
-            history.addAll(prefs.getStringSet("history", emptySet())?.toList() ?: emptyList())
+            while (history.size > 200) history.removeAt(0)
+            if (history.isNotEmpty()) orionDataStore.saveConversationHistory(history, 200)
         }
+        prefs.edit().remove("history").remove("history_ordered").apply()
 
         applyTheme()
 
@@ -532,12 +540,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         while (history.size > 200) history.removeAt(0)
-        val ordered = JSONArray()
-        history.forEach { ordered.put(it) }
-        prefs.edit()
-            .putString("history_ordered", ordered.toString())
-            .remove("history")
-            .apply()
+        // Texte et voix écrivent dans le même historique persistant DATA.
+        orionDataStore.saveConversationHistory(history, 200)
     }
 
     // ------------------------------------------------
@@ -907,6 +911,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .setNegativeButton("Annuler", null)
                     .setPositiveButton("Effacer") { _, _ ->
                         history.clear()
+                        orionDataStore.clearConversationHistory()
                         prefs.edit()
                             .remove("history")
                             .remove("history_ordered")
