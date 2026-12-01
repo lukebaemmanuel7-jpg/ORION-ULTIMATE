@@ -120,7 +120,7 @@ class OrionCore(
         val localKnowledge = runCatching {
             knowledgeRepository.search(normalized, retrievalLimit).take(retrievalLimit)
         }.getOrDefault(emptyList())
-        val onlineKnowledge = if (localKnowledge.size < retrievalLimit) {
+        val onlineKnowledge = if (localKnowledge.size < retrievalLimit && shouldSearchOnline(normalized)) {
             runCatching {
                 searchProvider.search(normalized, retrievalLimit - localKnowledge.size)
             }.getOrDefault(emptyList())
@@ -185,6 +185,9 @@ class OrionCore(
         }
         return bounded.toList()
     }
+
+    private fun shouldSearchOnline(message: String): Boolean =
+        message.length >= 6 && !Regex("^(bonjour|bonsoir|salut|merci|ok|d'accord|ça va)[.!? ]*$", RegexOption.IGNORE_CASE).matches(message)
 
     private fun fallbackResponse(message: String): String {
         return when {
