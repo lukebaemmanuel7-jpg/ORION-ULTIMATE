@@ -49,5 +49,22 @@ fun main() {
     }
     check(OrionCore(failingGateway).respond("test", emptyList()).state == OrionReplyState.PROVIDER_ERROR)
 
-    println("PASS: normalisation, contexte borné, récupération de connaissances, modèle, indisponibilité, entrée vide et panne fournisseur")
+
+    val dataRoot = java.nio.file.Files.createTempDirectory("orion-data-test").toFile()
+    try {
+        val store = OrionFileDataStore(dataRoot)
+        check(store.remember("Préférence", "Répondre en français", "test"))
+        check(!store.remember("Préférence", "Répondre en français", "test"))
+        check(store.learn("Télécommunication", "Transmission d'informations à distance", "test-source"))
+        check(store.memoryRepository.search("français", 5).size == 1)
+        check(store.knowledgeRepository.search("transmission information", 5).size == 1)
+        check(store.memoryRepository.search("télécommunication", 5).isEmpty())
+        val reopened = OrionFileDataStore(dataRoot)
+        check(reopened.counts() == (1 to 1))
+        check(reopened.knowledgeRepository.search("distance", 5).single().source == "test-source")
+    } finally {
+        dataRoot.deleteRecursively()
+    }
+
+    println("PASS: CORE, dépôts DATA persistants, déduplication, recherche séparée mémoire/connaissances, réouverture, modèle et gestion des erreurs")
 }
