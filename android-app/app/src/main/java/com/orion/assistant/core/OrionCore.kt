@@ -150,13 +150,13 @@ class OrionCore(
     ): List<OrionConversationTurn> {
         val selected = turns.takeLast(maxHistoryMessages)
         var remaining = maxContextCharacters
-        val bounded = ArrayDeque<OrionConversationTurn>()
+        val bounded = mutableListOf<OrionConversationTurn>()
 
         for (turn in selected.asReversed()) {
             if (remaining <= 0) break
             val content = turn.content.trim().take(maxCharactersPerMessage).take(remaining)
             if (content.isNotEmpty()) {
-                bounded.addFirst(turn.copy(content = content))
+                bounded.add(0, turn.copy(content = content))
                 remaining -= content.length
             }
         }
