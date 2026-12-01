@@ -61,6 +61,8 @@ interface OrionMemoryRepository {
 
 interface OrionKnowledgeRepository {
     fun search(query: String, limit: Int): List<OrionKnowledgeItem>
+    /** Persist an approved/relevant acquired item; read-only adapters may keep the default. */
+    fun save(item: OrionKnowledgeItem): Boolean = false
 }
 
 /** Optional online search port. Providers must return source URLs in each hit. */
@@ -125,6 +127,9 @@ class OrionCore(
                 searchProvider.search(normalized, retrievalLimit - localKnowledge.size)
             }.getOrDefault(emptyList())
         } else emptyList()
+        onlineKnowledge.forEach { item ->
+            runCatching { knowledgeRepository.save(item) }
+        }
         val seenSources = mutableSetOf<String>()
         val knowledge = (localKnowledge + onlineKnowledge)
             .filter { item ->
