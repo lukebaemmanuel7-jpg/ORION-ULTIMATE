@@ -61,9 +61,9 @@ class OrionFileDataStore(dataRoot: File) {
             val parent = conversationFile.parentFile ?: return@synchronized false
             if (!parent.mkdirs() && !parent.isDirectory) return@synchronized false
             val temporary = File(parent, "history.tsv.tmp")
-            val payload = cleanEntries.joinToString("\\n") { encode(it) }
+            val payload = cleanEntries.joinToString("\n") { encode(it) }
             runCatching {
-                temporary.writeText(if (payload.isEmpty()) "" else "$payload\\n", Charsets.UTF_8)
+                temporary.writeText(if (payload.isEmpty()) "" else "$payload\n", Charsets.UTF_8)
                 try {
                     java.nio.file.Files.move(
                         temporary.toPath(),
