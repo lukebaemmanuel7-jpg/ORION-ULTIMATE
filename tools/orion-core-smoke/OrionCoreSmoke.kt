@@ -134,7 +134,7 @@ fun main() {
 
         val savedTurns = listOf(
             "MOI: Bonjour ORION",
-            "ORION: Réponse avec accents — et plusieurs lignes\\nDeuxième ligne",
+            "ORION: Réponse avec accents — et plusieurs lignes\nDeuxième ligne",
             "MOI: 你好"
         )
         check(reopened.saveConversationHistory(savedTurns))
