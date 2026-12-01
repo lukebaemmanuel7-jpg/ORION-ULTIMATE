@@ -87,9 +87,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 history.addAll(prefs.getStringSet("history", emptySet())?.toList() ?: emptyList())
             }
             while (history.size > 200) history.removeAt(0)
-            if (history.isNotEmpty()) orionDataStore.saveConversationHistory(history, 200)
         }
-        prefs.edit().remove("history").remove("history_ordered").apply()
+
+        // Ne supprimer les anciennes préférences qu'après une migration durable.
+        // En cas d'échec d'écriture du DATA, elles restent disponibles pour réessayer.
+        val hasLegacyHistory = prefs.contains("history") || prefs.contains("history_ordered")
+        val migrationPersisted = when {
+            history.isNotEmpty() -> orionDataStore.saveConversationHistory(history, 200)
+            hasLegacyHistory -> false
+            else -> true
+        }
+        if (migrationPersisted) {
+            prefs.edit().remove("history").remove("history_ordered").apply()
+        }
 
         applyTheme()
 
