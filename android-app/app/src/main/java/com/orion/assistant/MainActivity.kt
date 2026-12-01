@@ -51,6 +51,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var orionDataStore: OrionFileDataStore
     private lateinit var orionSearchEngine: OrionUnifiedSearchEngine
     private val responseExecutor = Executors.newSingleThreadExecutor()
+    private var speakNextAssistantTurn = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -525,6 +526,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val response = "ORION: $answer"
         history.add(response)
         addMessageView(response)
+        if (speakNextAssistantTurn) {
+            speakNextAssistantTurn = false
+            speak(answer)
+        }
 
         while (history.size > 200) history.removeAt(0)
         val ordered = JSONArray()
@@ -694,7 +699,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
 
             else -> {
-                speak("Commande reçue. Le moteur IA complet n'est pas encore connecté.")
+                // Les demandes vocales générales empruntent le même pipeline CORE
+                // que les messages écrits : contexte, mémoire, recherche et modèle.
+                speakNextAssistantTurn = true
+                showChat()
+                processMessage(command)
             }
         }
     }
