@@ -9,11 +9,11 @@ Branche : `audit/foundation-0.5.0-integration-status-20261201`
 - Les recherches mémoire et connaissances sont isolées : une panne d'un dépôt ne bloque pas le traitement du message.
 - Le contexte est borné par défaut à 24 messages, 1 600 caractères par message et 8 000 caractères au total.
 - Le résultat distingue réponse modèle, modèle indisponible, erreur fournisseur et entrée vide.
-- `MainActivity.processMessage` transmet désormais les échanges précédents au CORE au lieu de produire directement une réponse générique. Les commandes de navigation déjà existantes sont conservées.
+- `MainActivity.processMessage` transmet désormais les échanges précédents au CORE au lieu de produire directement une réponse générique. Les commandes de navigation déjà existantes sont conservées.\n- L'historique est maintenant sérialisé en JSON ordonné (au lieu d'un `StringSet` non ordonné), avec migration de lecture de l'ancien format et plafond de 200 entrées conservées.
 
 ## Validation effectuée
 - Compilation Kotlin/JVM isolée du nouveau CORE avec `kotlinc` : PASS.
-- Test exécutable local : PASS — normalisation, contexte borné, récupération de connaissances, réponse du modèle simulé, modèle indisponible, entrée vide et panne fournisseur.
+- Test exécutable local : PASS — normalisation, contexte borné, récupération de connaissances, réponse du modèle simulé, modèle indisponible, entrée vide et panne fournisseur.\n- La logique d'historique Android a été revue statiquement ; aucun build Android/Gradle n'a été lancé.
 - La source Android utilise le package `com.orion.assistant.core` depuis le source set standard de l'application.
 
 ## Limites non masquées
