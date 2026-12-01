@@ -52,6 +52,40 @@ fun main() {
     webCore.respond("bonjour", emptyList())
     check(!onlineSearchCalled)
 
+    var firstProviderCalls = 0
+    val unifiedSearch = OrionUnifiedSearchEngine(
+        providers = listOf(
+            object : OrionSearchProvider {
+                override fun search(query: String, limit: Int): List<OrionKnowledgeItem> {
+                    firstProviderCalls++
+                    return listOf(
+                        OrionKnowledgeItem("Télécommunication", "Transmission d'informations à distance", "https://example.test/telecom"),
+                        OrionKnowledgeItem("Réseaux", "Communication entre appareils", "https://example.test/networks")
+                    )
+                }
+            },
+            object : OrionSearchProvider {
+                override fun search(query: String, limit: Int): List<OrionKnowledgeItem> =
+                    listOf(OrionKnowledgeItem("Doublon", "Même source", "https://example.test/telecom#section"))
+            },
+            object : OrionSearchProvider {
+                override fun search(query: String, limit: Int): List<OrionKnowledgeItem> =
+                    error("source indisponible")
+            }
+        ),
+        timeoutMillis = 1_000,
+        cacheTtlMillis = 30_000
+    )
+    try {
+        val firstResults = unifiedSearch.search("télécommunication distance", 5)
+        check(firstResults.size == 2)
+        check(firstResults.first().title == "Télécommunication")
+        check(unifiedSearch.search("télécommunication distance", 5).size == 2)
+        check(firstProviderCalls == 1)
+    } finally {
+        unifiedSearch.close()
+    }
+
     val unavailable = OrionCore(UnavailableOrionModelGateway)
         .respond("bonjour", emptyList())
     check(unavailable.state == OrionReplyState.MODEL_UNAVAILABLE)
@@ -83,5 +117,5 @@ fun main() {
         dataRoot.deleteRecursively()
     }
 
-    println("PASS: CORE, dépôts DATA persistants, déduplication, recherche locale et web de repli, modèle et gestion des erreurs")
+    println("PASS: CORE, DATA persistante, recherche web de repli, moteur multi-source, classement, déduplication, cache, modèle et gestion des erreurs")
 }
