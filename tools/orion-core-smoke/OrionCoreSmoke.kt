@@ -104,6 +104,16 @@ fun main() {
     val dataRoot = java.nio.file.Files.createTempDirectory("orion-data-test").toFile()
     try {
         val store = OrionFileDataStore(dataRoot)
+        val learningCore = OrionCore(
+            modelGateway = gateway,
+            knowledgeRepository = store.knowledgeRepository,
+            searchProvider = object : OrionSearchProvider {
+                override fun search(query: String, limit: Int) =
+                    listOf(OrionKnowledgeItem("Donnée web", "contenu acquis utile", "https://example.test/learned"))
+            }
+        )
+        learningCore.respond("contenu acquis utile", emptyList())
+        check(store.knowledgeRepository.search("contenu acquis", 5).single().source == "https://example.test/learned")
         check(store.remember("Préférence", "Répondre en français", "test"))
         check(!store.remember("Préférence", "Répondre en français", "test"))
         check(store.learn("Télécommunication", "Transmission d'informations à distance", "test-source"))
@@ -117,5 +127,5 @@ fun main() {
         dataRoot.deleteRecursively()
     }
 
-    println("PASS: CORE, DATA persistante, recherche web de repli, moteur multi-source, classement, déduplication, cache, modèle et gestion des erreurs")
+    println("PASS: CORE, DATA persistante, apprentissage automatique de résultats sourcés, recherche web de repli, moteur multi-source, classement, déduplication, cache, modèle et gestion des erreurs")
 }
