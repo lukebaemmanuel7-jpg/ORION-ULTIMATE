@@ -1006,6 +1006,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
 
+        responseExecutor.shutdownNow()
         speechRecognizer?.destroy()
         speechRecognizer = null
 
