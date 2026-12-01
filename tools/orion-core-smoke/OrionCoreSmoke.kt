@@ -35,6 +35,20 @@ fun main() {
     check(captured!!.conversation.sumOf { it.content.length } <= 6)
     check(captured!!.knowledge.size == 1)
 
+    var onlineSearchCalled = false
+    val webCore = OrionCore(
+        modelGateway = gateway,
+        searchProvider = object : OrionSearchProvider {
+            override fun search(query: String, limit: Int): List<OrionKnowledgeItem> {
+                onlineSearchCalled = true
+                return listOf(OrionKnowledgeItem("Source web", "Résultat distant", "https://example.test/source"))
+            }
+        }
+    )
+    webCore.respond("question sans connaissance locale", emptyList())
+    check(onlineSearchCalled)
+    check(captured!!.knowledge.any { it.source == "https://example.test/source" })
+
     val unavailable = OrionCore(UnavailableOrionModelGateway)
         .respond("bonjour", emptyList())
     check(unavailable.state == OrionReplyState.MODEL_UNAVAILABLE)
@@ -66,5 +80,5 @@ fun main() {
         dataRoot.deleteRecursively()
     }
 
-    println("PASS: CORE, dépôts DATA persistants, déduplication, recherche séparée mémoire/connaissances, réouverture, modèle et gestion des erreurs")
+    println("PASS: CORE, dépôts DATA persistants, déduplication, recherche locale et web de repli, modèle et gestion des erreurs")
 }
