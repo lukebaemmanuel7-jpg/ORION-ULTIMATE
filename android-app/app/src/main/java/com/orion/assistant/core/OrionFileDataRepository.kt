@@ -129,20 +129,35 @@ class OrionFileDataStore(dataRoot: File) {
 
     private fun searchFile(file: File, query: String, limit: Int): List<OrionKnowledgeItem> {
         if (limit <= 0) return emptyList()
-        val terms = tokens(query)
+        val terms = tokens(query).filterNot { it in SEARCH_STOP_WORDS }.toSet()
         if (terms.isEmpty()) return emptyList()
+        val normalizedQuery = normalizeSearchText(query)
         return synchronized(lock) {
-            read(file).mapNotNull { item ->
+            read(file).mapIndexedNotNull { index, item ->
                 val titleTerms = tokens(item.title)
                 val bodyTerms = tokens(item.content)
-                val score = terms.sumOf { term ->
-                    (if (term in titleTerms) 3 else 0) +
-                        (if (term in bodyTerms) 1 else 0)
+                val matchedTerms = terms.count { it in titleTerms || it in bodyTerms }
+                if (matchedTerms == 0) {
+                    null
+                } else {
+                    // Priorité au titre, puis à la couverture de la demande.
+                    // L'ordre d'origine départage les scores égaux : le plus récent gagne.
+                    val titleScore = terms.count { it in titleTerms } * 4
+                    val bodyScore = terms.count { it in bodyTerms }
+                    val coverageScore = matchedTerms * 3 / terms.size
+                    val normalizedTitle = normalizeSearchText(item.title)
+                    val normalizedBody = normalizeSearchText(item.content)
+                    val phraseScore = when {
+                        normalizedTitle.contains(normalizedQuery) -> 10
+                        normalizedBody.contains(normalizedQuery) -> 5
+                        else -> 0
+                    }
+                    (titleScore + bodyScore + coverageScore + phraseScore) to (index to item)
                 }
-                if (score == 0) null else score to item
-            }.sortedByDescending { it.first }
-                .take(limit)
-                .map { it.second }
+            }.sortedWith(
+                compareByDescending<Pair<Int, Pair<Int, OrionKnowledgeItem>>> { it.first }
+                    .thenByDescending { it.second.first }
+            ).take(limit).map { it.second.second }
         }
     }
 
@@ -167,12 +182,29 @@ class OrionFileDataStore(dataRoot: File) {
      * the user types accents or not (e.g. "telecommunication" / "télécommunication").
      * This remains lexical retrieval; it does not claim semantic understanding.
      */
-    private fun tokens(value: String): Set<String> =
+    private fun normalizeSearchText(value: String): String =
         Normalizer.normalize(value.lowercase(), Normalizer.Form.NFD)
             .replace(Regex("\\p{Mn}+"), "")
-            .split(Regex("[^\\p{L}\\p{N}]+"))
+            .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+            .trim()
+            .replace(Regex("\\s+"), " ")
+
+    private fun tokens(value: String): Set<String> =
+        normalizeSearchText(value)
+            .split(' ')
             .filter { it.length >= 2 }
             .toSet()
+
+    private companion object {
+        val SEARCH_STOP_WORDS = setOf(
+            "a", "au", "aux", "avec", "ce", "ces", "dans", "de", "des", "du",
+            "elle", "en", "et", "eux", "il", "ils", "je", "la", "le", "les",
+            "leur", "lui", "ma", "mais", "me", "mes", "moi", "mon", "ne", "nos",
+            "notre", "nous", "on", "ou", "par", "pas", "pour", "que", "qui",
+            "sa", "se", "ses", "son", "sur", "ta", "te", "tes", "toi", "ton",
+            "tu", "un", "une", "vos", "votre", "vous", "y"
+        )
+    }
 
     private fun encode(value: String): String =
         Base64.getUrlEncoder().withoutPadding()
