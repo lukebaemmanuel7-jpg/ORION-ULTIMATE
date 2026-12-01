@@ -460,7 +460,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val coreReply = orionCore.respond(message, previousTurns)
 
+        val explicitMemoryText = listOf(
+            "mémorise que ",
+            "souviens-toi que ",
+            "retiens que "
+        ).firstNotNullOfOrNull { prefix ->
+            message.trim().takeIf { it.startsWith(prefix, ignoreCase = true) }
+                ?.drop(prefix.length)?.trim()?.takeIf { it.isNotEmpty() }
+        }
         val answer = when {
+            explicitMemoryText != null -> {
+                if (orionDataStore.remember(
+                    title = "Mémoire utilisateur",
+                    content = explicitMemoryText,
+                    source = "conversation:user-explicit"
+                )) "C'est enregistré dans la mémoire locale ORION."
+                else "Cette information est vide ou déjà présente dans la mémoire locale."
+            }
             message.contains("paramètre", true) -> "Ouverture des paramètres."
             message.contains("interface", true) -> "Vous pouvez changer d'interface dans les paramètres."
             message.contains("module", true) -> "Ouverture des modules."
