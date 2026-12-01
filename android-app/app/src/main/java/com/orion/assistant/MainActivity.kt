@@ -22,7 +22,7 @@ import com.orion.assistant.core.OrionCore
 import com.orion.assistant.core.OrionFileDataStore
 import com.orion.assistant.core.OrionConversationTurn
 import com.orion.assistant.core.OrionTurnRole
-import com.orion.assistant.core.UnavailableOrionModelGateway
+import java.util.concurrent.Executors
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
@@ -48,6 +48,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val history = mutableListOf<String>()
     private lateinit var orionCore: OrionCore
     private lateinit var orionDataStore: OrionFileDataStore
+    private val responseExecutor = Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,9 +56,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         prefs = getSharedPreferences("orion_settings", MODE_PRIVATE)
         orionDataStore = OrionFileDataStore(filesDir)
         orionCore = OrionCore(
-            modelGateway = UnavailableOrionModelGateway,
+            modelGateway = TermuxQwenModelGateway(),
             memoryRepository = orionDataStore.memoryRepository,
-            knowledgeRepository = orionDataStore.knowledgeRepository
+            knowledgeRepository = orionDataStore.knowledgeRepository,
+            searchProvider = WikipediaSearchProvider()
         )
 
         theme = prefs.getString("interface", "JARVIS") ?: "JARVIS"
@@ -443,12 +445,51 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun processMessage(message: String) {
+        val trimmed = message.trim()
+        if (trimmed.isEmpty()) return
 
-        val userMessage = "MOI: $message"
+        history.add("MOI: $trimmed")
+        addMessageView("MOI: $trimmed")
 
-        history.add(userMessage)
-        addMessageView(userMessage)
+        val explicitMemoryText = listOf(
+            "mémorise que ",
+            "souviens-toi que ",
+            "retiens que "
+        ).firstNotNullOfOrNull { prefix ->
+            trimmed.takeIf { it.startsWith(prefix, ignoreCase = true) }
+                ?.drop(prefix.length)?.trim()?.takeIf { it.isNotEmpty() }
+        }
 
+        if (explicitMemoryText != null) {
+            val saved = orionDataStore.remember(
+                title = "Mémoire utilisateur",
+                content = explicitMemoryText,
+                source = "conversation:user-explicit"
+            )
+            finishAssistantTurn(
+                if (saved) "C'est enregistré dans la mémoire locale ORION."
+                else "Cette information est vide ou déjà présente dans la mémoire locale."
+            )
+            return
+        }
+
+        if (trimmed.contains("paramètre", true)) {
+            finishAssistantTurn("Ouverture des paramètres.")
+            showSettings()
+            return
+        }
+        if (trimmed.contains("module", true)) {
+            finishAssistantTurn("Ouverture des modules.")
+            showModules()
+            return
+        }
+        if (trimmed.contains("mémoire", true)) {
+            finishAssistantTurn("Ouverture de la mémoire locale.")
+            showMemory()
+            return
+        }
+
+        addMessageView("ORION: Je consulte mes connaissances et prépare une réponse.")
         val previousTurns = history.dropLast(1).mapNotNull { entry ->
             when {
                 entry.startsWith("MOI:") ->
@@ -458,58 +499,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 else -> null
             }
         }
-        val coreReply = orionCore.respond(message, previousTurns)
 
-        val explicitMemoryText = listOf(
-            "mémorise que ",
-            "souviens-toi que ",
-            "retiens que "
-        ).firstNotNullOfOrNull { prefix ->
-            message.trim().takeIf { it.startsWith(prefix, ignoreCase = true) }
-                ?.drop(prefix.length)?.trim()?.takeIf { it.isNotEmpty() }
-        }
-        val answer = when {
-            explicitMemoryText != null -> {
-                if (orionDataStore.remember(
-                    title = "Mémoire utilisateur",
-                    content = explicitMemoryText,
-                    source = "conversation:user-explicit"
-                )) "C'est enregistré dans la mémoire locale ORION."
-                else "Cette information est vide ou déjà présente dans la mémoire locale."
+        responseExecutor.execute {
+            val reply = orionCore.respond(trimmed, previousTurns)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                finishAssistantTurn(reply.text)
             }
-            message.contains("paramètre", true) -> "Ouverture des paramètres."
-            message.contains("interface", true) -> "Vous pouvez changer d'interface dans les paramètres."
-            message.contains("module", true) -> "Ouverture des modules."
-            message.contains("mémoire", true) -> "Ouverture de la mémoire locale."
-            else -> coreReply.text
         }
+    }
 
+    private fun finishAssistantTurn(answer: String) {
         val response = "ORION: $answer"
-
         history.add(response)
         addMessageView(response)
 
-        while (history.size > 200) {
-            history.removeAt(0)
-        }
+        while (history.size > 200) history.removeAt(0)
         val ordered = JSONArray()
         history.forEach { ordered.put(it) }
         prefs.edit()
             .putString("history_ordered", ordered.toString())
             .remove("history")
             .apply()
-
-        if (message.contains("paramètre", true)) {
-            showSettings()
-        }
-
-        if (message.contains("module", true)) {
-            showModules()
-        }
-
-        if (message.contains("mémoire", true)) {
-            showMemory()
-        }
     }
 
     // ------------------------------------------------
