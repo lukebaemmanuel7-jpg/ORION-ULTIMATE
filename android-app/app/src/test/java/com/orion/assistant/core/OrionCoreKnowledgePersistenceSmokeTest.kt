@@ -22,7 +22,11 @@ private class TestKnowledgeRepository(
 private class TestSearchProvider(
     private val hits: List<OrionKnowledgeItem>
 ) : OrionSearchProvider {
-    override fun search(query: String, limit: Int) = hits.take(limit)
+    var lastRequestedLimit: Int? = null
+    override fun search(query: String, limit: Int): List<OrionKnowledgeItem> {
+        lastRequestedLimit = limit
+        return hits.take(limit)
+    }
 }
 private class TestModelGateway : OrionModelGateway {
     var lastRequest: OrionModelRequest? = null
@@ -99,4 +103,24 @@ fun main() {
         )
     ).respond("question détaillée", emptyList())
     verify(caseRepository.saved.size == 2, "la casse du chemin URL reste significative")
+
+    val invalidLocalHits = listOf(
+        OrionKnowledgeItem(" ", "Entrée locale invalide", "https://local.example/1"),
+        OrionKnowledgeItem("Doublon", "Entrée locale invalide", "https://LOCAL.example:443/1#section")
+    )
+    val invalidLocalRepository = TestKnowledgeRepository(invalidLocalHits)
+    val onlineFallback = TestSearchProvider(listOf(unique))
+    val invalidLocalReply = OrionCore(
+        TestModelGateway(), TestMemoryRepository(), invalidLocalRepository,
+        retrievalLimit = 2,
+        searchProvider = onlineFallback
+    ).respond("question détaillée", emptyList())
+    verify(
+        onlineFallback.lastRequestedLimit == 2 && invalidLocalReply.references == listOf(unique),
+        "résultats locaux invalides ou dupliqués ne bloquent pas la recherche Web"
+    )
+    verify(
+        invalidLocalRepository.saved == listOf(unique),
+        "seul le résultat Web valide est ajouté après des résultats locaux invalides"
+    )
 }
