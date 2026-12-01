@@ -104,16 +104,22 @@ fun main() {
     val dataRoot = java.nio.file.Files.createTempDirectory("orion-data-test").toFile()
     try {
         val store = OrionFileDataStore(dataRoot)
-        val learningCore = OrionCore(
-            modelGateway = gateway,
-            knowledgeRepository = store.knowledgeRepository,
-            searchProvider = object : OrionSearchProvider {
-                override fun search(query: String, limit: Int) =
-                    listOf(OrionKnowledgeItem("Donnée web", "contenu acquis utile", "https://example.test/learned"))
-            }
-        )
-        learningCore.respond("contenu acquis utile", emptyList())
-        check(store.knowledgeRepository.search("contenu acquis", 5).single().source == "https://example.test/learned")
+        val learningRoot = java.nio.file.Files.createTempDirectory("orion-learning-test").toFile()
+        try {
+            val learningStore = OrionFileDataStore(learningRoot)
+            val learningCore = OrionCore(
+                modelGateway = gateway,
+                knowledgeRepository = learningStore.knowledgeRepository,
+                searchProvider = object : OrionSearchProvider {
+                    override fun search(query: String, limit: Int) =
+                        listOf(OrionKnowledgeItem("Donnée web", "contenu acquis utile", "https://example.test/learned"))
+                }
+            )
+            learningCore.respond("contenu acquis utile", emptyList())
+            check(learningStore.knowledgeRepository.search("contenu acquis", 5).single().source == "https://example.test/learned")
+        } finally {
+            learningRoot.deleteRecursively()
+        }
         check(store.remember("Préférence", "Répondre en français", "test"))
         check(!store.remember("Préférence", "Répondre en français", "test"))
         check(store.learn("Télécommunication", "Transmission d'informations à distance", "test-source"))
