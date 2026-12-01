@@ -63,6 +63,15 @@ interface OrionKnowledgeRepository {
     fun search(query: String, limit: Int): List<OrionKnowledgeItem>
 }
 
+/** Optional online search port. Providers must return source URLs in each hit. */
+interface OrionSearchProvider {
+    fun search(query: String, limit: Int): List<OrionKnowledgeItem>
+}
+
+object EmptyOrionSearchProvider : OrionSearchProvider {
+    override fun search(query: String, limit: Int) = emptyList<OrionKnowledgeItem>()
+}
+
 object EmptyOrionMemoryRepository : OrionMemoryRepository {
     override fun search(query: String, limit: Int) = emptyList<OrionKnowledgeItem>()
 }
@@ -82,7 +91,8 @@ class OrionCore(
     private val maxHistoryMessages: Int = 24,
     private val maxCharactersPerMessage: Int = 1_600,
     private val maxContextCharacters: Int = 8_000,
-    private val retrievalLimit: Int = 5
+    private val retrievalLimit: Int = 5,
+    private val searchProvider: OrionSearchProvider = EmptyOrionSearchProvider
 ) {
     init {
         require(maxHistoryMessages > 0)
@@ -107,9 +117,22 @@ class OrionCore(
         val memories = runCatching {
             memoryRepository.search(normalized, retrievalLimit).take(retrievalLimit)
         }.getOrDefault(emptyList())
-        val knowledge = runCatching {
+        val localKnowledge = runCatching {
             knowledgeRepository.search(normalized, retrievalLimit).take(retrievalLimit)
         }.getOrDefault(emptyList())
+        val onlineKnowledge = if (localKnowledge.size < retrievalLimit) {
+            runCatching {
+                searchProvider.search(normalized, retrievalLimit - localKnowledge.size)
+            }.getOrDefault(emptyList())
+        } else emptyList()
+        val seenSources = mutableSetOf<String>()
+        val knowledge = (localKnowledge + onlineKnowledge)
+            .filter { item ->
+                val key = item.source?.trim()?.lowercase()
+                    ?: "${item.title.trim().lowercase()}|${item.content.trim().lowercase()}"
+                seenSources.add(key)
+            }
+            .take(retrievalLimit)
 
         val request = OrionModelRequest(
             userMessage = normalized,
