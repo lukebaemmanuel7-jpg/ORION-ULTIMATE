@@ -16,6 +16,7 @@ class OrionFileDataStore(dataRoot: File) {
     private val root = File(dataRoot, "data")
     private val memoryFile = File(File(root, "memory"), "memory.tsv")
     private val knowledgeFile = File(File(root, "knowledge"), "knowledge.tsv")
+    private val conversationFile = File(File(root, "conversations"), "history.tsv")
 
     val memoryRepository: OrionMemoryRepository = FileRepository(memoryFile)
     val knowledgeRepository: OrionKnowledgeRepository = FileRepository(knowledgeFile)
@@ -37,6 +38,54 @@ class OrionFileDataStore(dataRoot: File) {
     fun listKnowledge(limit: Int = 100): List<OrionKnowledgeItem> = synchronized(lock) {
         if (limit <= 0) emptyList() else read(knowledgeFile).takeLast(limit)
     }
+
+    /**
+     * Load the single ordered conversation history shared by text and voice UI.
+     * Entries are Base64URL-encoded one per line so arbitrary Unicode/newlines survive.
+     */
+    fun loadConversationHistory(limit: Int = 200): List<String> = synchronized(lock) {
+        if (limit <= 0 || !conversationFile.isFile) return@synchronized emptyList()
+        runCatching {
+            conversationFile.readLines(Charsets.UTF_8)
+                .mapNotNull { line -> runCatching { decode(line) }.getOrNull() }
+                .filter { it.isNotBlank() }
+                .takeLast(limit)
+        }.getOrDefault(emptyList())
+    }
+
+    /** Atomically replace the ordered history; callers own the retention policy. */
+    fun saveConversationHistory(entries: List<String>, limit: Int = 200): Boolean =
+        synchronized(lock) {
+            if (limit <= 0) return@synchronized false
+            val cleanEntries = entries.filter { it.isNotBlank() }.takeLast(limit)
+            val parent = conversationFile.parentFile ?: return@synchronized false
+            if (!parent.mkdirs() && !parent.isDirectory) return@synchronized false
+            val temporary = File(parent, "history.tsv.tmp")
+            val payload = cleanEntries.joinToString("\\n") { encode(it) }
+            runCatching {
+                temporary.writeText(if (payload.isEmpty()) "" else "$payload\\n", Charsets.UTF_8)
+                try {
+                    java.nio.file.Files.move(
+                        temporary.toPath(),
+                        conversationFile.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE
+                    )
+                } catch (_: Exception) {
+                    java.nio.file.Files.move(
+                        temporary.toPath(),
+                        conversationFile.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING
+                    )
+                }
+                true
+            }.getOrElse {
+                temporary.delete()
+                false
+            }
+        }
+
+    fun clearConversationHistory(): Boolean = saveConversationHistory(emptyList())
 
     fun clearMemory(): Boolean = synchronized(lock) {
         !memoryFile.exists() || memoryFile.delete()
