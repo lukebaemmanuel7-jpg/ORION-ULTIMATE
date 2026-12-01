@@ -17,6 +17,7 @@ import android.view.View
 import android.widget.*
 import android.graphics.drawable.GradientDrawable
 import java.util.Locale
+import org.json.JSONArray
 import com.orion.assistant.core.OrionCore
 import com.orion.assistant.core.OrionConversationTurn
 import com.orion.assistant.core.OrionTurnRole
@@ -54,9 +55,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         theme = prefs.getString("interface", "JARVIS") ?: "JARVIS"
 
-        history.addAll(
-            prefs.getStringSet("history", emptySet())?.toList() ?: emptyList()
-        )
+        val orderedHistory = prefs.getString("history_ordered", null)
+        if (!orderedHistory.isNullOrBlank()) {
+            runCatching {
+                val saved = JSONArray(orderedHistory)
+                for (index in 0 until saved.length()) {
+                    history.add(saved.getString(index))
+                }
+            }.onFailure {
+                history.clear()
+            }
+        } else {
+            // Migration de l'ancien StringSet : son ordre historique n'était pas garanti.
+            history.addAll(prefs.getStringSet("history", emptySet())?.toList() ?: emptyList())
+        }
 
         applyTheme()
 
@@ -454,8 +466,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         history.add(response)
         addMessageView(response)
 
+        while (history.size > 200) {
+            history.removeAt(0)
+        }
+        val ordered = JSONArray()
+        history.forEach { ordered.put(it) }
         prefs.edit()
-            .putStringSet("history", history.toSet())
+            .putString("history_ordered", ordered.toString())
+            .remove("history")
             .apply()
 
         if (message.contains("paramètre", true)) {
@@ -807,6 +825,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
                     prefs.edit()
                         .remove("history")
+                        .remove("history_ordered")
                         .apply()
 
                     showMemory()
