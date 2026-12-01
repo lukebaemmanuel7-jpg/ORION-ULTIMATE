@@ -835,51 +835,78 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page = "MÉMOIRE"
         createBase("MÉMOIRE")
 
-        addTitle("HISTORIQUE LOCAL")
-
-        if (history.isEmpty()) {
-
-                        addCard(
-                "AUCUN MESSAGE",
-                "Les conversations apparaîtront ici."
-            ) {}
-
+        addTitle("MÉMOIRE UTILISATEUR")
+        val memories = orionDataStore.listMemory()
+        if (memories.isEmpty()) {
+            addCard("AUCUNE MÉMOIRE", "Les informations explicitement mémorisées apparaîtront ici.") {}
         } else {
+            memories.forEach { item ->
+                addCard(item.title, item.content + (item.source?.let { "\\nSource : $it" } ?: "")) {}
+            }
+            content.addView(makeButton("EFFACER LA MÉMOIRE UTILISATEUR").apply {
+                setOnClickListener {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Effacer les mémoires ?")
+                        .setMessage("Cette opération supprimera les informations mémorisées par ORION.")
+                        .setNegativeButton("Annuler", null)
+                        .setPositiveButton("Effacer") { _, _ ->
+                            orionDataStore.clearMemory()
+                            showMemory()
+                        }
+                        .show()
+                }
+            })
+        }
 
+        addTitle("BASE DE CONNAISSANCES")
+        val knowledge = orionDataStore.listKnowledge()
+        if (knowledge.isEmpty()) {
+            addCard("AUCUNE CONNAISSANCE", "Les résultats pertinents acquis par ORION apparaîtront ici.") {}
+        } else {
+            knowledge.forEach { item ->
+                addCard(item.title, item.content + (item.source?.let { "\\nSource : $it" } ?: "")) {}
+            }
+            content.addView(makeButton("EFFACER LES CONNAISSANCES").apply {
+                setOnClickListener {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Effacer les connaissances ?")
+                        .setMessage("Cette opération supprimera les connaissances acquises localement.")
+                        .setNegativeButton("Annuler", null)
+                        .setPositiveButton("Effacer") { _, _ ->
+                            orionDataStore.clearKnowledge()
+                            showMemory()
+                        }
+                        .show()
+                }
+            })
+        }
+
+        addTitle("HISTORIQUE CONVERSATIONNEL")
+        if (history.isEmpty()) {
+            addCard("AUCUN MESSAGE", "Les conversations apparaîtront ici.") {}
+        } else {
             history.forEach { message ->
-
-                addCard(
-                    message,
-                    "Conversation enregistrée sur cet appareil."
-                ) {}
+                addCard(message, "Conversation enregistrée sur cet appareil.") {}
             }
         }
 
-        val clear = makeButton("EFFACER L'HISTORIQUE")
-
-        clear.setOnClickListener {
-
-            AlertDialog.Builder(this)
-                .setTitle("Effacer l'historique ?")
-                .setMessage(
-                    "Cette opération supprimera les conversations enregistrées."
-                )
-                .setNegativeButton("Annuler", null)
-                .setPositiveButton("Effacer") { _, _ ->
-
-                    history.clear()
-
-                    prefs.edit()
-                        .remove("history")
-                        .remove("history_ordered")
-                        .apply()
-
-                    showMemory()
-                }
-                .show()
-        }
-
-        content.addView(clear)
+        content.addView(makeButton("EFFACER L'HISTORIQUE").apply {
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Effacer l'historique ?")
+                    .setMessage("Cette opération supprimera les conversations enregistrées.")
+                    .setNegativeButton("Annuler", null)
+                    .setPositiveButton("Effacer") { _, _ ->
+                        history.clear()
+                        prefs.edit()
+                            .remove("history")
+                            .remove("history_ordered")
+                            .apply()
+                        showMemory()
+                    }
+                    .show()
+            }
+        })
     }
 
     // ------------------------------------------------
