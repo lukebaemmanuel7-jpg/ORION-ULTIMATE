@@ -56,6 +56,9 @@ class OrionFileDataStore(dataRoot: File) {
         OrionMemoryRepository, OrionKnowledgeRepository {
         override fun search(query: String, limit: Int): List<OrionKnowledgeItem> =
             searchFile(file, query, limit)
+
+        override fun save(item: OrionKnowledgeItem): Boolean =
+            append(file, item.title, item.content, item.source)
     }
 
     private fun searchFile(file: File, query: String, limit: Int): List<OrionKnowledgeItem> {
