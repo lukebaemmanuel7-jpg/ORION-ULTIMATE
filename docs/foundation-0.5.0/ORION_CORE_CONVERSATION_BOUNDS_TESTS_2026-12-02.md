@@ -16,7 +16,16 @@ Trois tests JUnit 4 ciblent les contrats réels du CORE :
 
 ## État de validation
 
-Les tests ont été ajoutés et les fichiers relus depuis GitHub, mais **ils n'ont pas été exécutés** dans cette session. Gradle, wrapper et Android SDK ne sont toujours pas disponibles localement. Aucun résultat PASS n'est revendiqué.
+Les tests ont été ajoutés et les fichiers relus depuis GitHub. Une tentative d'exécution a été effectuée le 2026-12-02 :
+
+- Environnement : OpenJDK 21 disponible ; `kotlinc` disponible.
+- `gradle` : absent du PATH.
+- `gradlew` : absent du dépôt à la racine (vérification de l'arbre Git) et du runtime local.
+- Android SDK : absent.
+- Réseau du runtime : résolution DNS de `raw.githubusercontent.com` impossible, donc impossible de récupérer le projet complet pour monter un harnais alternatif fiable.
+- Action GitHub : aucune exécution de workflow n'est associée au commit testé ; le workflow existant ne lance que la compilation APK sur `main` et ne cible pas cette branche de test.
+
+**Conclusion : exécution bloquée par l'environnement, pas par un échec des tests.** Aucun résultat PASS/FAIL n'est revendiqué.
 
 - Tests JUnit/Gradle : NOT RUN.
 - APK : NOT BUILT.
