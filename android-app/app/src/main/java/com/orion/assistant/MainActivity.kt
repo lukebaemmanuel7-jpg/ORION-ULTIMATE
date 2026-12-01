@@ -17,6 +17,10 @@ import android.view.View
 import android.widget.*
 import android.graphics.drawable.GradientDrawable
 import java.util.Locale
+import com.orion.assistant.core.OrionCore
+import com.orion.assistant.core.OrionConversationTurn
+import com.orion.assistant.core.OrionTurnRole
+import com.orion.assistant.core.UnavailableOrionModelGateway
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
@@ -40,11 +44,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var voiceStatus: TextView
 
     private val history = mutableListOf<String>()
+    private lateinit var orionCore: OrionCore
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         prefs = getSharedPreferences("orion_settings", MODE_PRIVATE)
+        orionCore = OrionCore(modelGateway = UnavailableOrionModelGateway)
 
         theme = prefs.getString("interface", "JARVIS") ?: "JARVIS"
 
@@ -424,31 +430,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         history.add(userMessage)
         addMessageView(userMessage)
 
+        val previousTurns = history.dropLast(1).mapNotNull { entry ->
+            when {
+                entry.startsWith("MOI:") ->
+                    OrionConversationTurn(OrionTurnRole.USER, entry.removePrefix("MOI:").trim())
+                entry.startsWith("ORION:") ->
+                    OrionConversationTurn(OrionTurnRole.ASSISTANT, entry.removePrefix("ORION:").trim())
+                else -> null
+            }
+        }
+        val coreReply = orionCore.respond(message, previousTurns)
+
         val answer = when {
-
-            message.contains("paramètre", true) -> {
-                "Ouverture des paramètres."
-            }
-
-            message.contains("interface", true) -> {
-                "Vous pouvez changer d'interface dans les paramètres."
-            }
-
-            message.contains("module", true) -> {
-                "Ouverture des modules."
-            }
-
-            message.contains("mémoire", true) -> {
-                "Ouverture de la mémoire locale."
-            }
-
-            message.contains("bonjour", true) -> {
-                "Bonjour. Je suis ORION. Mon moteur d'intelligence artificielle doit encore être intégré."
-            }
-
-            else -> {
-                "J'ai bien reçu votre message. Le moteur IA complet n'est pas encore connecté."
-            }
+            message.contains("paramètre", true) -> "Ouverture des paramètres."
+            message.contains("interface", true) -> "Vous pouvez changer d'interface dans les paramètres."
+            message.contains("module", true) -> "Ouverture des modules."
+            message.contains("mémoire", true) -> "Ouverture de la mémoire locale."
+            else -> coreReply.text
         }
 
         val response = "ORION: $answer"
