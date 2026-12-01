@@ -505,7 +505,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val reply = orionCore.respond(trimmed, previousTurns)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                finishAssistantTurn(reply.text, pendingView)
+                val citedAnswer = if (reply.references.isEmpty()) reply.text else {
+                    val sources = reply.references.mapNotNull { item ->
+                        item.source?.takeIf { it.startsWith("https://") }?.let { "• ${item.title}: $it" }
+                    }.distinct().take(3)
+                    if (sources.isEmpty()) reply.text
+                    else reply.text + "\n\nSources consultées :\n" + sources.joinToString("\n")
+                }
+                finishAssistantTurn(citedAnswer, pendingView)
             }
         }
     }
