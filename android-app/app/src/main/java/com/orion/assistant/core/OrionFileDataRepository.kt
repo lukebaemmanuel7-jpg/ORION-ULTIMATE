@@ -30,6 +30,22 @@ class OrionFileDataStore(dataRoot: File) {
         read(memoryFile).size to read(knowledgeFile).size
     }
 
+    fun listMemory(limit: Int = 100): List<OrionKnowledgeItem> = synchronized(lock) {
+        if (limit <= 0) emptyList() else read(memoryFile).takeLast(limit)
+    }
+
+    fun listKnowledge(limit: Int = 100): List<OrionKnowledgeItem> = synchronized(lock) {
+        if (limit <= 0) emptyList() else read(knowledgeFile).takeLast(limit)
+    }
+
+    fun clearMemory(): Boolean = synchronized(lock) {
+        !memoryFile.exists() || memoryFile.delete()
+    }
+
+    fun clearKnowledge(): Boolean = synchronized(lock) {
+        !knowledgeFile.exists() || knowledgeFile.delete()
+    }
+
     private fun append(file: File, title: String, content: String, source: String?): Boolean =
         synchronized(lock) {
             val cleanTitle = title.trim()
