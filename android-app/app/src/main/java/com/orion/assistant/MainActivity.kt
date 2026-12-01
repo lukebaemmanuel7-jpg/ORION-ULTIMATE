@@ -463,6 +463,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         history.add("MOI: $trimmed")
         addMessageView("MOI: $trimmed")
+        // Persister immédiatement le message utilisateur, même si le modèle
+        // devient indisponible ou si l'activité est interrompue pendant le calcul.
+        while (history.size > 200) history.removeAt(0)
+        orionDataStore.saveConversationHistory(history, 200)
 
         val explicitMemoryText = listOf(
             "mémorise que ",
