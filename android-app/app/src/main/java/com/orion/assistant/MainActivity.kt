@@ -19,6 +19,7 @@ import android.graphics.drawable.GradientDrawable
 import java.util.Locale
 import org.json.JSONArray
 import com.orion.assistant.core.OrionCore
+import com.orion.assistant.core.OrionFileDataStore
 import com.orion.assistant.core.OrionConversationTurn
 import com.orion.assistant.core.OrionTurnRole
 import com.orion.assistant.core.UnavailableOrionModelGateway
@@ -46,12 +47,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private val history = mutableListOf<String>()
     private lateinit var orionCore: OrionCore
+    private lateinit var orionDataStore: OrionFileDataStore
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         prefs = getSharedPreferences("orion_settings", MODE_PRIVATE)
-        orionCore = OrionCore(modelGateway = UnavailableOrionModelGateway)
+        orionDataStore = OrionFileDataStore(filesDir)
+        orionCore = OrionCore(
+            modelGateway = UnavailableOrionModelGateway,
+            memoryRepository = orionDataStore.memoryRepository,
+            knowledgeRepository = orionDataStore.knowledgeRepository
+        )
 
         theme = prefs.getString("interface", "JARVIS") ?: "JARVIS"
 
