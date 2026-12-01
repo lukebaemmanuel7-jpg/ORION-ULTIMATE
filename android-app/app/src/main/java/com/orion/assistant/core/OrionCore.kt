@@ -223,7 +223,7 @@ class OrionCore(
                         scheme, uri.userInfo, host, port,
                         uri.path?.trimEnd('/').ifNullOrRoot(),
                         uri.query, null
-                    ).toASCIIString().lowercase()
+                    ).toASCIIString()
                 } else {
                     source.lowercase().replace(Regex("\\\\s+"), " ")
                 }
