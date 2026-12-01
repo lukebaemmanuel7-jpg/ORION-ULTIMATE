@@ -48,6 +48,9 @@ fun main() {
     webCore.respond("question sans connaissance locale", emptyList())
     check(onlineSearchCalled)
     check(captured!!.knowledge.any { it.source == "https://example.test/source" })
+    onlineSearchCalled = false
+    webCore.respond("bonjour", emptyList())
+    check(!onlineSearchCalled)
 
     val unavailable = OrionCore(UnavailableOrionModelGateway)
         .respond("bonjour", emptyList())
