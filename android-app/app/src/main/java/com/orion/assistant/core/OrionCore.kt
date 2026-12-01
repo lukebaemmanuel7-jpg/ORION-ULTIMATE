@@ -119,24 +119,28 @@ class OrionCore(
         val memories = runCatching {
             memoryRepository.search(normalized, retrievalLimit).take(retrievalLimit)
         }.getOrDefault(emptyList())
+        // Validate and deduplicate local hits first. Counting raw hits here
+        // would let invalid/duplicate records suppress useful online retrieval.
+        val seenSources = mutableSetOf<String>()
         val localKnowledge = runCatching {
-            knowledgeRepository.search(normalized, retrievalLimit).take(retrievalLimit)
+            knowledgeRepository.search(normalized, retrievalLimit)
         }.getOrDefault(emptyList())
+            .filter { item ->
+                item.title.isNotBlank() && item.content.isNotBlank() &&
+                    seenSources.add(knowledgeIdentity(item))
+            }
+            .take(retrievalLimit)
+
         val onlineKnowledge = if (localKnowledge.size < retrievalLimit && shouldSearchOnline(normalized)) {
             runCatching {
                 searchProvider.search(normalized, retrievalLimit - localKnowledge.size)
             }.getOrDefault(emptyList())
         } else emptyList()
-        // Deduplicate before persistence: providers may return the same page with
-        // different URL fragments, casing, or surrounding whitespace.
-        val seenSources = mutableSetOf<String>()
+
         val knowledge = (localKnowledge + onlineKnowledge)
             .filter { item ->
-                if (item.title.isBlank() || item.content.isBlank()) {
-                    false
-                } else {
+                item.title.isNotBlank() && item.content.isNotBlank() &&
                     seenSources.add(knowledgeIdentity(item))
-                }
             }
             .take(retrievalLimit)
 
