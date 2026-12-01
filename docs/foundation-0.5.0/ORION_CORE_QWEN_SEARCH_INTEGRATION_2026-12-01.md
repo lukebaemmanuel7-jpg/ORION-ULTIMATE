@@ -52,7 +52,8 @@ Le modèle n'est pas intégré dans l'APK et l'application ne démarre pas Termu
 - Un indicateur temporaire est remplacé par la réponse finale.
 - Les URL HTTPS des sources consultées sont affichées sous la réponse.
 - L'exécuteur et le moteur de recherche sont arrêtés à la fermeture de l'activité.
-- Les commandes explicites de mémorisation déjà ajoutées restent raccordées au même dépôt DATA.
+- Les commandes explicites de mémorisation restent raccordées au même dépôt DATA.
+- L'écran Mémoire affiche désormais les entrées de mémoire, les connaissances acquises et l'historique ; il permet d'effacer séparément la mémoire utilisateur, la base de connaissances ou l'historique, après confirmation.
 
 ## Modèle déjà partagé par l'utilisateur
 
@@ -66,7 +67,8 @@ Un autre échange antérieur mentionnait `qwen2.5-1.5b-instruct-q4_k_m.gguf`. L'
 
 ## Tests et vérifications
 
-- PASS — compilation/exécution locale Kotlin/JVM du CORE, du dépôt DATA et du moteur de recherche dans un harnais de vérification couvrant persistance, déduplication, séparation mémoire/connaissances, capture de résultats web, recherche de repli, classement, dédoublonnage multi-fournisseurs, panne partielle et cache.
+- PASS — compilation/exécution locale Kotlin/JVM du CORE, du dépôt DATA et du moteur de recherche dans un harnais de vérification couvrant persistance, liste/effacement des données, déduplication, séparation mémoire/connaissances, capture de résultats web, recherche de repli, classement, dédoublonnage multi-fournisseurs, panne partielle et cache.
+- PASS — compilation syntaxique Kotlin des adaptateurs réseau Qwen/Wikipédia avec doubles JSON minimaux.
 - PASS — vérification syntaxique Kotlin des adaptateurs Qwen et Wikipédia avec doubles minimaux des classes JSON ; ce contrôle ne remplace pas la compilation Android.
 - PASS — relecture GitHub post-commit prévue dans la vérification finale de cette étape.
 - NOT TESTED — exécution du script `tools/orion-core-smoke/verify.sh` depuis un clone complet du dépôt.
@@ -88,6 +90,7 @@ Un autre échange antérieur mentionnait `qwen2.5-1.5b-instruct-q4_k_m.gguf`. L'
 - `android-app/app/src/main/java/com/orion/assistant/core/OrionCore.kt`
 - `android-app/app/src/main/java/com/orion/assistant/core/OrionFileDataRepository.kt`
 - `android-app/app/src/main/java/com/orion/assistant/core/OrionUnifiedSearchEngine.kt`
+- `android-app/app/src/main/res/xml/network_security_config.xml`
 - `android-app/app/src/main/java/com/orion/assistant/TermuxQwenModelGateway.kt`
 - `android-app/app/src/main/java/com/orion/assistant/WikipediaSearchProvider.kt`
 - `android-app/app/src/main/java/com/orion/assistant/MainActivity.kt`
