@@ -20,6 +20,7 @@ import java.util.Locale
 import org.json.JSONArray
 import com.orion.assistant.core.OrionCore
 import com.orion.assistant.core.OrionFileDataStore
+import com.orion.assistant.core.OrionUnifiedSearchEngine
 import com.orion.assistant.core.OrionConversationTurn
 import com.orion.assistant.core.OrionTurnRole
 import java.util.concurrent.Executors
@@ -48,6 +49,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val history = mutableListOf<String>()
     private lateinit var orionCore: OrionCore
     private lateinit var orionDataStore: OrionFileDataStore
+    private lateinit var orionSearchEngine: OrionUnifiedSearchEngine
     private val responseExecutor = Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -55,11 +57,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         prefs = getSharedPreferences("orion_settings", MODE_PRIVATE)
         orionDataStore = OrionFileDataStore(filesDir)
+        orionSearchEngine = OrionUnifiedSearchEngine(listOf(WikipediaSearchProvider()))
         orionCore = OrionCore(
             modelGateway = TermuxQwenModelGateway(),
             memoryRepository = orionDataStore.memoryRepository,
             knowledgeRepository = orionDataStore.knowledgeRepository,
-            searchProvider = WikipediaSearchProvider()
+            searchProvider = orionSearchEngine
         )
 
         theme = prefs.getString("interface", "JARVIS") ?: "JARVIS"
@@ -1016,6 +1019,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onDestroy() {
 
         responseExecutor.shutdownNow()
+        if (::orionSearchEngine.isInitialized) orionSearchEngine.close()
         speechRecognizer?.destroy()
         speechRecognizer = null
 
