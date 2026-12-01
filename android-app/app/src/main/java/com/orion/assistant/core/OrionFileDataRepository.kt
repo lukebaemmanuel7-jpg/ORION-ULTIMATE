@@ -2,6 +2,7 @@ package com.orion.assistant.core
 
 import java.io.File
 import java.nio.charset.StandardCharsets
+import java.text.Normalizer
 import java.util.Base64
 import java.util.UUID
 
@@ -161,8 +162,14 @@ class OrionFileDataStore(dataRoot: File) {
         }.getOrDefault(emptyList())
     }
 
+    /**
+     * Normalize accents before tokenization so French queries work whether
+     * the user types accents or not (e.g. "telecommunication" / "télécommunication").
+     * This remains lexical retrieval; it does not claim semantic understanding.
+     */
     private fun tokens(value: String): Set<String> =
-        value.lowercase()
+        Normalizer.normalize(value.lowercase(), Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
             .split(Regex("[^\\p{L}\\p{N}]+"))
             .filter { it.length >= 2 }
             .toSet()
