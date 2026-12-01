@@ -127,17 +127,27 @@ class OrionCore(
                 searchProvider.search(normalized, retrievalLimit - localKnowledge.size)
             }.getOrDefault(emptyList())
         } else emptyList()
-        onlineKnowledge.forEach { item ->
-            runCatching { knowledgeRepository.save(item) }
-        }
+        // Deduplicate before persistence: providers may return the same page with
+        // different URL fragments, casing, or surrounding whitespace.
         val seenSources = mutableSetOf<String>()
         val knowledge = (localKnowledge + onlineKnowledge)
             .filter { item ->
-                val key = item.source?.trim()?.lowercase()
-                    ?: "${item.title.trim().lowercase()}|${item.content.trim().lowercase()}"
-                seenSources.add(key)
+                if (item.title.isBlank() || item.content.isBlank()) {
+                    false
+                } else {
+                    seenSources.add(knowledgeIdentity(item))
+                }
             }
             .take(retrievalLimit)
+
+        // Persist only online items that survived validation, deduplication and
+        // the shared retrieval limit. Local repository hits are never re-saved.
+        val persistedKeys = localKnowledge.mapTo(mutableSetOf()) { knowledgeIdentity(it) }
+        knowledge.filter { item ->
+            item in onlineKnowledge && persistedKeys.add(knowledgeIdentity(item))
+        }.forEach { item ->
+            runCatching { knowledgeRepository.save(item) }
+        }
 
         val request = OrionModelRequest(
             userMessage = normalized,
@@ -190,6 +200,43 @@ class OrionCore(
         }
         return bounded.toList()
     }
+
+    /**
+     * Stable identity for retrieved knowledge. HTTP(S) source URLs are
+     * normalized so fragments, host casing and default ports do not create
+     * duplicate records. Items without URLs fall back to normalized content.
+     */
+    private fun knowledgeIdentity(item: OrionKnowledgeItem): String {
+        val source = item.source?.trim().orEmpty()
+        if (source.isNotEmpty()) {
+            val normalizedUrl = runCatching {
+                val uri = java.net.URI(source).normalize()
+                val scheme = uri.scheme?.lowercase()
+                val host = uri.host?.lowercase()
+                if ((scheme == "http" || scheme == "https") && host != null) {
+                    val port = when {
+                        scheme == "http" && uri.port == 80 -> -1
+                        scheme == "https" && uri.port == 443 -> -1
+                        else -> uri.port
+                    }
+                    java.net.URI(
+                        scheme, uri.userInfo, host, port,
+                        uri.path?.trimEnd('/').ifNullOrRoot(),
+                        uri.query, null
+                    ).toASCIIString().lowercase()
+                } else {
+                    source.lowercase().replace(Regex("\\\\s+"), " ")
+                }
+            }.getOrDefault(source.lowercase().replace(Regex("\\\\s+"), " "))
+            return "source:$normalizedUrl"
+        }
+        val title = item.title.trim().lowercase().replace(Regex("\\\\s+"), " ")
+        val content = item.content.trim().lowercase().replace(Regex("\\\\s+"), " ")
+        return "content:$title|$content"
+    }
+
+    private fun String?.ifNullOrRoot(): String? =
+        this?.takeIf { it.isNotEmpty() && it != "/" }
 
     private fun shouldSearchOnline(message: String): Boolean =
         message.length >= 6 && !Regex("^(bonjour|bonsoir|salut|merci|ok|d'accord|ça va)[.!? ]*$", RegexOption.IGNORE_CASE).matches(message)
