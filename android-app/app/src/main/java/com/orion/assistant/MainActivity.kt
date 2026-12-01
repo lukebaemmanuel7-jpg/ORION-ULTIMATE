@@ -478,13 +478,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         while (history.size > 200) history.removeAt(0)
         orionDataStore.saveConversationHistory(history, 200)
 
-        val explicitMemoryText = listOf(
+        // Capture uniquement les demandes explicites de mémorisation.
+        // Les formulations usuelles en français sont acceptées sans déclencher
+        // une sauvegarde lorsqu'on parle simplement de la mémoire.
+        val explicitMemoryPrefixes = listOf(
             "mémorise que ",
+            "mémorise :",
             "souviens-toi que ",
-            "retiens que "
-        ).firstNotNullOfOrNull { prefix ->
+            "souviens-toi de ",
+            "rappelle-toi que ",
+            "retiens que ",
+            "garde en mémoire que ",
+            "garde en memoire que ",
+            "mets en mémoire que ",
+            "mets en memoire que ",
+            "enregistre que ",
+            "note que "
+        )
+        val explicitMemoryText = explicitMemoryPrefixes.firstNotNullOfOrNull { prefix ->
             trimmed.takeIf { it.startsWith(prefix, ignoreCase = true) }
-                ?.drop(prefix.length)?.trim()?.takeIf { it.isNotEmpty() }
+                ?.drop(prefix.length)?.trim()?.trimStart(':', '-', ' ')
+                ?.takeIf { it.isNotEmpty() }
         }
 
         if (explicitMemoryText != null) {
