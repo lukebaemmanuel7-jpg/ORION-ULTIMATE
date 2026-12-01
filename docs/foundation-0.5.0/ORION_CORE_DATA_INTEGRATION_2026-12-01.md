@@ -28,7 +28,7 @@ Branche : `audit/foundation-0.5.0-integration-status-20261201`
 - Le test reproductible couvre l'écriture, la déduplication, la séparation mémoire/connaissances, la recherche, la réouverture du dépôt et la persistance.
 - Le script `verify.sh` compile désormais le CORE, le dépôt DATA et les tests ensemble avec `kotlinc`.
 - **Tests exécutés dans cette étape : NON** — le connecteur GitHub permet de modifier et relire les sources, mais ne fournit pas ici d'environnement Kotlin local pour lancer le script. Les tests sont ajoutés, pas déclarés PASS.
-- **Relecture des fichiers après commit : à effectuer avant de considérer cette étape enregistrée et vérifiée.**
+- Relecture GitHub après commit effectuée pour les cinq fichiers listés ; les contenus et SHA de blobs ont été récupérés avec succès. Cette relecture confirme l'enregistrement, pas la compilation.
 
 ## Limites et éléments non revendiqués
 
