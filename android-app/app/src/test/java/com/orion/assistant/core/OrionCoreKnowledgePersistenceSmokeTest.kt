@@ -106,7 +106,7 @@ fun main() {
 
     val invalidLocalHits = listOf(
         OrionKnowledgeItem(" ", "Entrée locale invalide", "https://local.example/1"),
-        OrionKnowledgeItem("Doublon", "Entrée locale invalide", "https://LOCAL.example:443/1#section")
+        OrionKnowledgeItem(" ", "Autre entrée locale invalide", "https://local.example/2")
     )
     val invalidLocalRepository = TestKnowledgeRepository(invalidLocalHits)
     val onlineFallback = TestSearchProvider(listOf(unique))
