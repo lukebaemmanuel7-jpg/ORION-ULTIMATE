@@ -409,7 +409,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         content.addView(composer)
     }
 
-    private fun addMessageView(message: String) {
+    private fun addMessageView(message: String): View {
 
         val user = message.startsWith("MOI:")
 
@@ -442,6 +442,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         scroll.post {
             scroll.fullScroll(View.FOCUS_DOWN)
         }
+        return row
     }
 
     private fun processMessage(message: String) {
@@ -489,7 +490,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
-        addMessageView("ORION: Je consulte mes connaissances et prépare une réponse.")
+        val pendingView = addMessageView("ORION: Je consulte mes connaissances et prépare une réponse.")
         val previousTurns = history.dropLast(1).mapNotNull { entry ->
             when {
                 entry.startsWith("MOI:") ->
@@ -504,12 +505,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             val reply = orionCore.respond(trimmed, previousTurns)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                finishAssistantTurn(reply.text)
+                finishAssistantTurn(reply.text, pendingView)
             }
         }
     }
 
-    private fun finishAssistantTurn(answer: String) {
+    private fun finishAssistantTurn(answer: String, pendingView: View? = null) {
+        (pendingView?.parent as? android.view.ViewGroup)?.removeView(pendingView)
         val response = "ORION: $answer"
         history.add(response)
         addMessageView(response)
