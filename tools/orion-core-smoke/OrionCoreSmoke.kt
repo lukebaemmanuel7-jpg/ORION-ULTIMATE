@@ -131,6 +131,20 @@ fun main() {
         check(reopened.listMemory().single().content == "Répondre en français")
         check(reopened.listKnowledge().single().source == "test-source")
         check(reopened.knowledgeRepository.search("distance", 5).single().source == "test-source")
+
+        val savedTurns = listOf(
+            "MOI: Bonjour ORION",
+            "ORION: Réponse avec accents — et plusieurs lignes\\nDeuxième ligne",
+            "MOI: 你好"
+        )
+        check(reopened.saveConversationHistory(savedTurns))
+        val afterRestart = OrionFileDataStore(dataRoot)
+        check(afterRestart.loadConversationHistory() == savedTurns)
+        check(afterRestart.saveConversationHistory(savedTurns, limit = 2))
+        check(afterRestart.loadConversationHistory() == savedTurns.takeLast(2))
+        check(afterRestart.clearConversationHistory())
+        check(afterRestart.loadConversationHistory().isEmpty())
+
         check(reopened.clearKnowledge())
         check(reopened.counts() == (1 to 0))
     } finally {
