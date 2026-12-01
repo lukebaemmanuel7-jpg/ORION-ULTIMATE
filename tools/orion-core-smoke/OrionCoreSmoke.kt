@@ -128,10 +128,14 @@ fun main() {
         check(store.memoryRepository.search("télécommunication", 5).isEmpty())
         val reopened = OrionFileDataStore(dataRoot)
         check(reopened.counts() == (1 to 1))
+        check(reopened.listMemory().single().content == "Répondre en français")
+        check(reopened.listKnowledge().single().source == "test-source")
         check(reopened.knowledgeRepository.search("distance", 5).single().source == "test-source")
+        check(reopened.clearKnowledge())
+        check(reopened.counts() == (1 to 0))
     } finally {
         dataRoot.deleteRecursively()
     }
 
-    println("PASS: CORE, DATA persistante, apprentissage automatique de résultats sourcés, recherche web de repli, moteur multi-source, classement, déduplication, cache, modèle et gestion des erreurs")
+    println("PASS: CORE, DATA persistante, consultation/effacement mémoire et connaissances, apprentissage automatique de résultats sourcés, recherche web de repli, moteur multi-source, classement, déduplication, cache, modèle et gestion des erreurs")
 }
