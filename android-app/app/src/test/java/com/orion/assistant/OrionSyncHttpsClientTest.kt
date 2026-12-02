@@ -17,6 +17,22 @@ class OrionSyncHttpsClientTest {
         }
     }
 
+    @Test fun outboxAndAckEndpointsAreStrictHttpsPaths() {
+        val client = OrionSyncHttpsClient()
+        assertThrows(IllegalArgumentException::class.java) {
+            client.fetchPendingEnvelope("http://example.org/v1/sync/outbox")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            client.fetchPendingEnvelope("https://example.org/other")
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            client.postSignedAck("https://example.org/other", byteArrayOf(1))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            client.postSignedAck("https://example.org/v1/sync/ack", byteArrayOf())
+        }
+    }
+
     @Test fun rejectsEmptyAndOversizedEnvelope() {
         val client = OrionSyncHttpsClient()
         assertThrows(IllegalArgumentException::class.java) {
