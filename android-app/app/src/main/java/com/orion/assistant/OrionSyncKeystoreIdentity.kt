@@ -16,6 +16,8 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
+import org.json.JSONObject
+import android.util.Base64
 
 /**
  * Hardware-backed (when supported by the device) P-256 identity for ORION sync.
@@ -55,6 +57,21 @@ class OrionSyncKeystoreIdentity(
 
     fun signingPublicKey(): ByteArray = publicKey(signingAlias)
     fun agreementPublicKey(): ByteArray = publicKey(agreementAlias)
+
+    /** Public-only pairing payload suitable for QR or manual transfer. */
+    fun pairingBundle(deviceId: String, displayName: String): String {
+        require(deviceId.length in 1..128 && displayName.length in 1..120)
+        ensureKeys()
+        return JSONObject()
+            .put("version", 1)
+            .put("device_id", deviceId)
+            .put("display_name", displayName)
+            .put("key_id", "android-keystore-p256-v1")
+            .put("signing_public_key_base64", Base64.encodeToString(signingPublicKey(), Base64.NO_WRAP))
+            .put("agreement_public_key_base64", Base64.encodeToString(agreementPublicKey(), Base64.NO_WRAP))
+            .put("fingerprint_sha256", fingerprint())
+            .toString()
+    }
 
     fun fingerprint(): String {
         val digest = MessageDigest.getInstance("SHA-256")
