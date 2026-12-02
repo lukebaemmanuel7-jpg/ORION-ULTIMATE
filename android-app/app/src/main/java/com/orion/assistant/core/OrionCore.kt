@@ -350,16 +350,16 @@ class OrionCore(
         reviews: List<OrionClaimReviewResult>
     ): String {
         if (reviews.isEmpty()) return answer
-        val summary = reviews.take(3).joinToString("\\n") { review ->
+        val newline = 10.toChar().toString()
+        val summary = reviews.take(3).joinToString(newline) { review ->
             "- « ${review.proposition.take(240)} » : ${review.assessment.verdict} " +
                 "(${review.assessment.sourceCount} source(s), " +
                 "${review.assessment.independentSupporters} soutien(s), " +
                 "${review.assessment.independentOpponents} opposition(s)). " +
                 review.assessment.explanation
         }
-        return answer + "\\n\\nÉvaluation des affirmations consultées (revue automatique, non preuve absolue) :\\n" + summary
+        return answer + newline + newline + "Évaluation des affirmations consultées (revue automatique, non preuve absolue) :" + newline + summary
     }
-
     private fun sourceCoverage(items: List<OrionKnowledgeItem>, claimLevelReviewed: Boolean = false): OrionSourceCoverage {
         val hosts = items.mapNotNull { item ->
             runCatching {
