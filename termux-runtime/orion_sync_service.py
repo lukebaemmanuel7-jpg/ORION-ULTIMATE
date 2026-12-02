@@ -6,6 +6,7 @@ enqueue exported batches and apply verified inbox batches after explicit policy 
 from __future__ import annotations
 import argparse
 import getpass
+import threading
 from pathlib import Path
 
 from orion_federation import (
@@ -16,8 +17,9 @@ from orion_sync_crypto import (
     approve_pairing_bundle, load_or_create_storage_key
 )
 from orion_sync_inbox import SQLiteSyncInboxStore, SQLiteSyncOutboxStore
+from orion_sync_data_adapter import EncryptedPortableDataAdapter
 from orion_sync_https_handler import (
-    OrionSyncHttpsReceiveHandler, OrionSyncAckReceiveHandler, OrionSyncPollAuthorizer
+    OrionSyncHttpsReceiveHandler, OrionSyncAckReceiveHandler, OrionSyncPollAuthorizer, OrionSyncInboxProcessor
 )
 from orion_sync_https_transport import OrionSyncHttpsServer
 
@@ -25,6 +27,8 @@ from orion_sync_https_transport import OrionSyncHttpsServer
 def main():
     parser = argparse.ArgumentParser(description="Service de synchronisation ORION TLS")
     parser.add_argument("--data-dir", default=str(Path.home() / ".orion" / "data" / "sync"))
+    parser.add_argument("--portable-data-dir", default=str(Path.home() / ".orion" / "data"))
+    parser.add_argument("--queue-outbox-for", help="Queue a current encrypted DATA snapshot for this trusted peer device ID")
     parser.add_argument("--device-id", default="termux-device")
     parser.add_argument("--display-name", default="ORION Termux")
     parser.add_argument("--host", default="127.0.0.1")
@@ -75,13 +79,28 @@ def main():
         trust.close()
         return
 
-    if not args.certificate or not args.private_key:
+    if not args.queue_outbox_for and (not args.certificate or not args.private_key):
         parser.error("Le service exige --certificate et --private-key TLS valides.")
 
     storage_key = load_or_create_storage_key(data_dir / "storage.salt", passphrase)
     codec = AesGcmInboxCodec(storage_key)
     inbox = SQLiteSyncInboxStore(data_dir / "inbox.sqlite", encrypt=codec.encrypt, decrypt=codec.decrypt)
     outbox = SQLiteSyncOutboxStore(data_dir / "outbox.sqlite", encrypt=codec.encrypt, decrypt=codec.decrypt)
+    portable_data = EncryptedPortableDataAdapter(args.portable_data_dir, storage_key)
+    if args.queue_outbox_for:
+        matches = [peer for peer in trust.list_trusted_devices() if peer.device_id == args.queue_outbox_for]
+        if len(matches) != 1:
+            parser.error("Le pair doit être approuvé et posséder une seule clé active.")
+        batch_id = portable_data.enqueue_snapshot(
+            identity, local.device_id, local.display_name, local.signing_key_id,
+            matches[0], outbox
+        )
+        print("Lot DATA chiffré ajouté à la boîte sortante :", batch_id)
+        portable_data.close()
+        outbox.close()
+        trust.close()
+        storage_key = b""
+        return
     replay = SQLiteReplayGuard(data_dir / "replay.sqlite")
     nonces = SQLiteNonceGuard(data_dir / "nonces.sqlite")
 
@@ -105,6 +124,20 @@ def main():
         pending = outbox.next_pending(peer_device_id)
         return pending[1] if pending else None
 
+    processor = OrionSyncInboxProcessor(
+        inbox=inbox, identity=identity, trust_store=trust, local_device=local,
+        apply_batch=portable_data.apply_incoming_batch
+    )
+    stop_worker = threading.Event()
+
+    def process_inbox_loop():
+        while not stop_worker.is_set():
+            processor.process_pending(limit=50)
+            stop_worker.wait(5)
+
+    worker = threading.Thread(target=process_inbox_loop, name="orion-sync-inbox", daemon=True)
+    worker.start()
+
     server = OrionSyncHttpsServer(
         args.host, args.port, receiver,
         certificate=args.certificate, private_key=args.private_key,
@@ -116,13 +149,16 @@ def main():
     try:
         server.serve_forever()
     finally:
+        stop_worker.set()
+        worker.join(timeout=3)
         server.shutdown()
         inbox.close()
         outbox.close()
+        portable_data.close()
         trust.close()
         replay.close()
         nonces.close()
-        storage_key = b"\\x00" * len(storage_key)
+        storage_key = b""
 
 
 if __name__ == "__main__":
