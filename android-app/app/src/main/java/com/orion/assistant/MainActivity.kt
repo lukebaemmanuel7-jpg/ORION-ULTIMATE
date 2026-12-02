@@ -25,6 +25,9 @@ import com.orion.assistant.core.OrionFileDataStore
 import com.orion.assistant.core.OrionUnifiedSearchEngine
 import com.orion.assistant.core.OrionConversationTurn
 import com.orion.assistant.core.OrionTurnRole
+import com.orion.assistant.core.OrionModelGatewayRouter
+import com.orion.assistant.core.OrionModelCandidate
+import com.orion.assistant.core.OrionModelRequirements
 import java.util.concurrent.Executors
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
@@ -52,6 +55,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var orionCore: OrionCore
     private lateinit var orionDataStore: OrionFileDataStore
     private lateinit var orionSearchEngine: OrionUnifiedSearchEngine
+    private lateinit var runtimeProbe: AndroidOrionRuntimeProbe
     private val responseExecutor = Executors.newSingleThreadExecutor()
     private var speakNextAssistantTurn = false
 
@@ -63,9 +67,29 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         prefs = getSharedPreferences("orion_settings", MODE_PRIVATE)
         orionDataStore = OrionFileDataStore(filesDir)
-        orionSearchEngine = OrionUnifiedSearchEngine(listOf(WikipediaSearchProvider()))
+        runtimeProbe = AndroidOrionRuntimeProbe(applicationContext)
+        orionSearchEngine = OrionUnifiedSearchEngine(
+            listOf(WikipediaSearchProvider(), DuckDuckGoInstantAnswerProvider())
+        )
+        val localModelGateway = TermuxQwenModelGateway()
+        val modelRouter = OrionModelGatewayRouter(
+            candidates = listOf(
+                OrionModelCandidate(
+                    id = "termux-qwen-local",
+                    gateway = localModelGateway,
+                    requirements = OrionModelRequirements(
+                        minimumAvailableRamBytes = 768L * 1024L * 1024L,
+                        minimumCpuCores = 4,
+                        requiredAbi = "arm64-v8a",
+                        localOnly = true,
+                        preferred = true
+                    )
+                )
+            ),
+            runtimeProfileProvider = { runtimeProbe.snapshot() }
+        )
         orionCore = OrionCore(
-            modelGateway = TermuxQwenModelGateway(),
+            modelGateway = modelRouter,
             memoryRepository = orionDataStore.memoryRepository,
             knowledgeRepository = orionDataStore.knowledgeRepository,
             searchProvider = orionSearchEngine
