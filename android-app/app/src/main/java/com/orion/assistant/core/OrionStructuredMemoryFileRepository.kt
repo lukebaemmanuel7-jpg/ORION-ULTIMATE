@@ -1,8 +1,6 @@
 package com.orion.assistant.core
 
 import java.io.File
-import java.nio.charset.StandardCharsets
-import java.util.Base64
 
 /** Durable structured-memory adapter backed by an append-only ORION DATA journal. */
 class OrionStructuredMemoryFileRepository(
@@ -50,35 +48,17 @@ class OrionStructuredMemoryFileRepository(
 
     private fun reload() {
         if (!journal.isFile) return
-        memory.restore(journal.readLines(Charsets.UTF_8).mapNotNull(::decodeFact))
+        // Decode the complete journal before replacing in-memory state. Corruption
+        // fails closed instead of silently dropping records during a later rewrite.
+        val restored = OrionMemoryJournalCodec.decode(journal.readText(Charsets.UTF_8))
+        memory.restore(restored)
     }
 
     private fun append(fact: OrionMemoryFact) {
         val parent = journal.parentFile ?: error("Memory journal has no parent.")
         require(parent.mkdirs() || parent.isDirectory) { "Cannot create memory DATA directory." }
-        val fields = listOf(
-            fact.id, fact.subject, fact.predicate, fact.value, fact.content,
-            fact.source, fact.createdAtMillis.toString(), fact.confidence.toString(),
-            fact.tags.sorted().joinToString("\u001f")
-        )
-        journal.appendText(fields.joinToString("\t", transform = ::encode) + "\n", Charsets.UTF_8)
+        val record = OrionMemoryJournalCodec.encode(listOf(fact))
+        journal.appendText(record + "\n", Charsets.UTF_8)
         java.io.FileOutputStream(journal, true).use { it.fd.sync() }
     }
-
-    private fun decodeFact(line: String): OrionMemoryFact? = runCatching {
-        val fields = line.split('\t')
-        require(fields.size == 9)
-        OrionMemoryFact(
-            id = decode(fields[0]), subject = decode(fields[1]), predicate = decode(fields[2]),
-            value = decode(fields[3]), content = decode(fields[4]), source = decode(fields[5]),
-            createdAtMillis = decode(fields[6]).toLong(), confidence = decode(fields[7]).toDouble(),
-            tags = decode(fields[8]).split('\u001f').filter(String::isNotBlank).toSet()
-        )
-    }.getOrNull()
-
-    private fun encode(value: String): String =
-        Base64.getUrlEncoder().withoutPadding().encodeToString(value.toByteArray(StandardCharsets.UTF_8))
-
-    private fun decode(value: String): String =
-        String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8)
 }
