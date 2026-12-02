@@ -191,12 +191,15 @@ class OrionCore(
             }.getOrDefault(emptyList())
         } else emptyList()
 
-        val knowledge = (localKnowledge + onlineKnowledge)
-            .filter { item ->
+        // Local items have already been admitted into seenSources above.
+        // Deduplicate only online additions against that set; filtering the
+        // combined list again would discard every local knowledge result.
+        val knowledge = (
+            localKnowledge + onlineKnowledge.filter { item ->
                 item.title.isNotBlank() && item.content.isNotBlank() &&
                     seenSources.add(knowledgeIdentity(item))
             }
-            .take(retrievalLimit)
+        ).take(retrievalLimit)
 
         // Persist only online items that survived validation, deduplication and
         // the shared retrieval limit. Local repository hits are never re-saved.
