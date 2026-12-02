@@ -17,11 +17,45 @@ class OrionDataBackupManager(private val cipher: OrionDataBackupCipher = OrionDa
     fun exportEncrypted(dataDirectory: File, destination: File, passphrase: CharArray) {
         require(dataDirectory.isDirectory) { "ORION DATA directory does not exist." }
         val root = dataDirectory.canonicalFile
-        val files = root.walkTopDown().filter { it.isFile }.toList()
+        // Files.walk does not follow symbolic links; the bounded limit avoids
+        // materializing an unbounded directory tree before enforcing MAX_ENTRIES.
+        val files = Files.walk(root.toPath()).use { paths ->
+            paths.filter { path ->
+                path != root.toPath() &&
+                    !Files.isDirectory(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+            }.limit((MAX_ENTRIES + 1).toLong()).toList().map { it.toFile() }
+        }
         require(files.isNotEmpty()) { "ORION DATA is empty; nothing to back up." }
         require(files.size <= MAX_ENTRIES) { "Too many DATA files." }
         val parent = destination.absoluteFile.parentFile ?: error("Backup destination has no parent.")
         require(parent.isDirectory || parent.mkdirs()) { "Cannot create backup destination." }
+
+        // Preflight every entry before creating temporary files. Export keeps
+        // both the ZIP and encrypted output until the final atomic publication.
+        var estimatedExpandedBytes = 0L
+        for (file in files) {
+            require(!Files.isSymbolicLink(file.toPath())) { "Symbolic links are not allowed." }
+            require(Files.isRegularFile(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                "DATA entries must be regular files."
+            }
+            val canonical = file.canonicalFile
+            require(canonical.toPath().startsWith(root.toPath())) { "DATA file escapes root." }
+            val relative = root.toPath().relativize(canonical.toPath())
+                .toString().replace(File.separatorChar, '/')
+            validateRelativePath(relative)
+            val size = Files.size(file.toPath())
+            require(size <= maxEntryBytes(relative)) { "DATA entry exceeds category size limit: $relative" }
+            require(size <= MAX_ARCHIVE_BYTES - estimatedExpandedBytes) {
+                "DATA backup exceeds expanded size limit."
+            }
+            estimatedExpandedBytes += size
+        }
+        val estimatedTemporaryBytes = estimatedExpandedBytes * 2L + MIN_TEMPORARY_HEADROOM_BYTES
+        val usableBytes = parent.usableSpace
+        require(usableBytes <= 0L || usableBytes >= estimatedTemporaryBytes) {
+            "Insufficient free space for a safe ORION DATA backup."
+        }
+
         val archive = File(parent, destination.name + ".${UUID.randomUUID()}.zip.part")
         val encrypted = File(parent, destination.name + ".${UUID.randomUUID()}.part")
         try {
@@ -250,5 +284,6 @@ class OrionDataBackupManager(private val cipher: OrionDataBackupCipher = OrionDa
         private const val MAX_MODEL_ENTRY_BYTES = 4L * 1024 * 1024 * 1024
         private const val MAX_ARCHIVE_BYTES = 8L * 1024 * 1024 * 1024
         private const val MAX_ENCRYPTED_BYTES = MAX_ARCHIVE_BYTES + 1024 * 1024
+        private const val MIN_TEMPORARY_HEADROOM_BYTES = 1024L * 1024
     }
 }
