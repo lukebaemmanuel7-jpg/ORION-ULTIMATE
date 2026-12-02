@@ -245,7 +245,7 @@ class EncryptedPortableDataAdapter:
     def enqueue_snapshot(self, identity: TermuxSyncIdentity, sender_device_id: str,
                          sender_display_name: str, sender_key_id: str, peer, outbox):
         payload = self.snapshot_payload()
-        batch_id = str(uuid.uuid4())
+        batch_id = "batch-" + hashlib.sha256(peer.device_id.encode("utf-8") + b"\\x00" + payload).hexdigest()
         wire = build_encrypted_sync_envelope(
             identity, sender_device_id, sender_display_name, sender_key_id,
             peer, batch_id, payload
