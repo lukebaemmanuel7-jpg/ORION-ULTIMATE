@@ -131,9 +131,9 @@ class AesGcmInboxCodec:
 def build_pairing_bundle(identity: TermuxSyncIdentity, device_id: str, display_name: str,
                          key_id: str = "termux-p256-v1") -> str:
     """Export public identity only; the receiver must display and compare the fingerprint."""
-    if not isinstance(identity, TermuxSyncIdentity) or not device_id or len(device_id) > 128:
+    if not isinstance(identity, TermuxSyncIdentity) or not __import__("re").fullmatch(r"[A-Za-z0-9_.-]{1,128}", device_id or ""):
         raise ValueError("Identité de jumelage invalide.")
-    if not display_name or len(display_name) > 120 or not key_id or len(key_id) > 128:
+    if not display_name or len(display_name) > 120 or not __import__("re").fullmatch(r"[A-Za-z0-9_.-]{1,128}", key_id or ""):
         raise ValueError("Métadonnées de jumelage invalides.")
     signing, agreement = identity.signing_public_key, identity.agreement_public_key
     fingerprint = hashlib.sha256(signing + agreement).hexdigest()
