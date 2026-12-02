@@ -170,3 +170,23 @@ def approve_pairing_bundle(raw: str, *, expected_fingerprint: str, user_approved
 def hmac_compare(left: str, right: str) -> bool:
     import hmac
     return hmac.compare_digest(left, right)
+
+
+def load_or_create_storage_key(path, passphrase: str) -> bytes:
+    """Derive a stable 256-bit local SQLite-envelope key from a user passphrase."""
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    if not isinstance(passphrase, str) or len(passphrase) < 12:
+        raise ValueError("Phrase secrète trop courte.")
+    if target.exists():
+        salt = target.read_bytes()
+        if len(salt) != 16:
+            raise ValueError("Sel du coffre de synchronisation invalide.")
+    else:
+        salt = os.urandom(16)
+        temp = target.with_suffix(target.suffix + ".tmp")
+        temp.write_bytes(salt)
+        os.chmod(temp, 0o600)
+        os.replace(temp, target)
+        os.chmod(target, 0o600)
+    return Scrypt(salt=salt, length=32, n=2**15, r=8, p=1).derive(passphrase.encode())
