@@ -68,11 +68,11 @@ class EncryptedPortableDataAdapter:
                 temp = path.with_name(path.name + "." + uuid.uuid4().hex + ".tmp")
                 flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
                 descriptor = os.open(temp, flags, 0o600)
+                staged[path] = temp
                 with os.fdopen(descriptor, "wb") as stream:
                     stream.write(self._seal(relative, clear))
                     stream.flush()
                     os.fsync(stream.fileno())
-                staged[path] = temp
             for path, temp in staged.items():
                 os.replace(temp, path)
                 os.chmod(path, 0o600)
