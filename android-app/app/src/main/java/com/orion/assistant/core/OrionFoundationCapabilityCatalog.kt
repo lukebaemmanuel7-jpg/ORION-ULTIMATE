@@ -18,6 +18,15 @@ data class OrionFoundationCapability(
  * Catalog presence is traceability, never proof of runtime support.
  */
 object OrionFoundationCapabilityCatalog {
+    // PARTIAL means a relevant code path exists but the full behaviour is not
+    // yet demonstrated end-to-end. No entry is promoted to TESTED here.
+    private val partialPhaseOne = setOf(
+        1, 2, 3, 4, 5, 6, 7, 8, 9,
+        12, 13, 14, 15, 16, 17, 18, 19, 20,
+        31, 32, 35, 40, 41, 42, 43, 44, 45, 46, 47
+    )
+    private val partialPhaseTwo = (1..12).toSet() + 14
+
     private val phaseOneNames = listOf(
         "Compréhension du langage naturel",
         "Compréhension des phrases complexes",
@@ -101,13 +110,17 @@ object OrionFoundationCapabilityCatalog {
             }
             add(OrionFoundationCapability(
                 id = "intelligence.2_1.%02d".format(number),
-                phase = 1, number = number, name = name, module = module
+                phase = 1, number = number, name = name, module = module,
+                status = if (number in partialPhaseOne) OrionFoundationCapabilityStatus.PARTIAL
+                    else OrionFoundationCapabilityStatus.AUDIT_REQUIRED
             ))
         }
         phaseTwoNames.forEachIndexed { index, name ->
             add(OrionFoundationCapability(
                 id = "intelligence.2_1.phase2.%02d".format(index + 1),
-                phase = 2, number = index + 1, name = name, module = "core_intelligence"
+                phase = 2, number = index + 1, name = name, module = "core_intelligence",
+                status = if (index + 1 in partialPhaseTwo) OrionFoundationCapabilityStatus.PARTIAL
+                    else OrionFoundationCapabilityStatus.AUDIT_REQUIRED
             ))
         }
     }
