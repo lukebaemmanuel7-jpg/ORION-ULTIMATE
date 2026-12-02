@@ -5,7 +5,6 @@ import com.orion.assistant.core.OrionSearchProvider
 import java.net.HttpURLConnection
 import java.net.URLEncoder
 import java.net.URL
-import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
@@ -51,8 +50,8 @@ class BingRssSearchProvider(
                 setFeature("http://xml.org/sax/features/external-general-entities", false)
                 setFeature("http://xml.org/sax/features/external-parameter-entities", false)
                 setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false)
-                setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "")
-                setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "")
+                setAttribute("http://javax.xml.XMLConstants/property/accessExternalDTD", "")
+                setAttribute("http://javax.xml.XMLConstants/property/accessExternalSchema", "")
                 isXIncludeAware = false
                 isExpandEntityReferences = false
             }
