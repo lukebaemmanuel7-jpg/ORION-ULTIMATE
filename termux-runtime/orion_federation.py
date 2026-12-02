@@ -147,7 +147,9 @@ class SQLiteReplayGuard(ReplayGuard):
             updated_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(device_id,session_id))""")
         columns = {row[1] for row in self._db.execute("PRAGMA table_info(replay_state)")}
         if "updated_at" not in columns:
+            import time
             self._db.execute("ALTER TABLE replay_state ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0")
+            self._db.execute("UPDATE replay_state SET updated_at=?", (int(time.time()),))
 
     def accept(self, device_id: str, session_id: str, sequence: int) -> bool:
         import time
