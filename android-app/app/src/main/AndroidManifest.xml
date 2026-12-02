@@ -28,6 +28,7 @@
         </activity>
 
         <receiver android:name=".OrionReminderReceiver" android:exported="false" />
+        <receiver android:name=".OrionAutomationReceiver" android:exported="false" />
         <receiver android:name=".OrionReminderBootReceiver" android:enabled="true" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
