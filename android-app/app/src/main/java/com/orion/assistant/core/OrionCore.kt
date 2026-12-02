@@ -42,12 +42,20 @@ enum class OrionReplyState {
     EMPTY_INPUT
 }
 
+data class OrionSourceCoverage(
+    val sourceCount: Int,
+    val distinctPublisherHosts: Int,
+    val claimLevelVerdictAvailable: Boolean = false,
+    val note: String = "Les références sont recensées, mais aucune affirmation n'a été extraite et vérifiée automatiquement."
+)
+
 data class OrionAssistantReply(
     val text: String,
     val state: OrionReplyState,
     val provider: String? = null,
     val model: String? = null,
-    val references: List<OrionKnowledgeItem> = emptyList()
+    val references: List<OrionKnowledgeItem> = emptyList(),
+    val sourceCoverage: OrionSourceCoverage? = null
 )
 
 interface OrionModelGateway {
@@ -103,6 +111,10 @@ class OrionCore(
         require(maxContextCharacters > 0)
         require(retrievalLimit > 0)
     }
+
+    /** Claim assessment is exposed through CORE; claims must come from an explicit, traceable extractor. */
+    fun assessEvidence(claims: List<OrionEvidenceClaim>): OrionEvidenceAssessment =
+        OrionEvidenceVerifier.assess(claims)
 
     /** All optional tools are invoked through this CORE-owned permission gate. */
     fun executeCapability(request: OrionCapabilityRequest): OrionCapabilityResult =
@@ -174,7 +186,8 @@ class OrionCore(
             return OrionAssistantReply(
                 text = "Le moteur d'intelligence ORION a rencontré une erreur. Votre demande n'a pas été traitée par un modèle.",
                 state = OrionReplyState.PROVIDER_ERROR,
-                references = knowledge
+                references = knowledge,
+                sourceCoverage = sourceCoverage(knowledge)
             )
         }
 
@@ -191,7 +204,8 @@ class OrionCore(
             state = OrionReplyState.MODEL_ANSWER,
             provider = result.provider,
             model = result.model,
-            references = knowledge
+            references = knowledge,
+            sourceCoverage = sourceCoverage(knowledge)
         )
     }
 
