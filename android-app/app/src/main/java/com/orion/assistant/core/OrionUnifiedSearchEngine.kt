@@ -98,6 +98,7 @@ class OrionUnifiedSearchEngine(
             val scheme = uri.scheme?.lowercase()
             val host = uri.host?.lowercase()
             require((scheme == "http" || scheme == "https") && !host.isNullOrBlank())
+            require(uri.userInfo == null) { "Web source URLs must not embed credentials." }
             val port = when {
                 scheme == "http" && uri.port == 80 -> -1
                 scheme == "https" && uri.port == 443 -> -1
