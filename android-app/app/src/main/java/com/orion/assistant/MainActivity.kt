@@ -1022,6 +1022,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     "pdf" -> AndroidVisualDocumentExtractor.extractPdf(contentResolver, uri)
                     "jpg", "jpeg", "png", "webp" ->
                         AndroidVisualDocumentExtractor.analyzeImage(contentResolver, uri)
+                    "csv" -> {
+                        val rawCsv = com.orion.assistant.core.OrionTextDocumentPolicy.decode(bytes)
+                        rawCsv + "\n\n" + com.orion.assistant.core.OrionCsvDataAnalyzer.analyze(rawCsv).render()
+                    }
                     else -> com.orion.assistant.core.OrionTextDocumentPolicy.decode(bytes)
                 }
                 val saved = orionDataStore.learn(
