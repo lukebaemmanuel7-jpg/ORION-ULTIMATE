@@ -268,7 +268,7 @@ class OrionIntelligencePipelineTest {
         val reply = OrionCore(gateway, memoryRepository = memory)
             .respond("Quel est l'état du réseau ?", emptyList())
 
-        assertTrue(reply.text.startsWith("Attention : la mémoire d'ORION contient des informations contradictoires."))
+        assertTrue(reply.text.startsWith("Attention : ORION a repéré des informations contradictoires ou potentiellement contradictoires."))
         assertTrue(reply.text.contains("activé"))
         assertTrue(reply.text.contains("désactivé"))
         assertTrue(reply.text.endsWith("Le réseau est activé."))
