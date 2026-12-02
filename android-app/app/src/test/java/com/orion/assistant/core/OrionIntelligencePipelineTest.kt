@@ -275,6 +275,32 @@ class OrionIntelligencePipelineTest {
     }
 
     @Test
+    fun coreDetectsAndDisclosesDirectTextContradictionsAcrossKnowledgeSources() {
+        var captured: OrionModelRequest? = null
+        val knowledge = object : OrionKnowledgeRepository {
+            override fun search(query: String, limit: Int) = listOf(
+                OrionKnowledgeItem("État réseau A", "Le réseau est actif.", "source-A"),
+                OrionKnowledgeItem("État réseau B", "Le réseau n'est pas actif.", "source-B")
+            )
+        }
+        val gateway = object : OrionModelGateway {
+            override fun generate(request: OrionModelRequest): OrionModelResult? {
+                captured = request
+                return OrionModelResult("Je ne peux pas confirmer l'état.", "test")
+            }
+        }
+
+        val reply = OrionCore(gateway, knowledgeRepository = knowledge)
+            .respond("Quel est l'état du réseau ?", emptyList())
+
+        assertEquals(1, captured?.textConflicts?.size)
+        assertTrue(captured?.instructions?.any { it.contains("contradictions textuelles possibles") } == true)
+        assertTrue(reply.text.contains("Contradictions textuelles possibles"))
+        assertTrue(reply.text.contains("source-A"))
+        assertTrue(reply.text.contains("source-B"))
+    }
+
+    @Test
     fun coreDoesNotAddConflictNoticeWhenMemoryHasNoConflict() {
         val gateway = object : OrionModelGateway {
             override fun generate(request: OrionModelRequest) =
