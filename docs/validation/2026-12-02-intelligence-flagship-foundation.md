@@ -134,3 +134,21 @@ Commits :
 - 3ad92a4451665961eb7c11b8ee4aba79d1a29c6c — test de régression.
 
 Statut de cette tranche : code commité PASS ; tests de régression ajoutés PASS ; exécution CI du correctif PENDING ; APK et validation Infinix NOT TESTED ; aucune fusion dans main.
+
+## Septième tranche — exécution réelle du contexte de correction dans la passerelle Termux
+
+- Le contrôle CI de la sixième tranche est maintenant terminé avec succès : run 46841776145, étapes « Run all JVM unit tests », « Assemble debug APK » et « Verify APK » toutes réussies.
+- Le signal de correction et la réponse antérieure étaient déjà transmis dans l'analyse, mais l'adaptateur Termux/Qwen ne les exploitait pas dans son prompt système. La correction était donc incomplète côté modèle.
+- Ajout de `correctionDirective(analysis)` dans le pipeline : une correction explicite demande au modèle de réexaminer les faits et le raisonnement, sans défendre automatiquement sa réponse précédente. La réponse ciblée est jointe comme élément à vérifier, jamais comme vérité.
+- La directive est maintenant injectée dans le prompt système de `TermuxQwenModelGateway`, avec une limite de 2 200 caractères ; la réponse précédente reste limitée à 1 600 caractères.
+- Test ajouté : vérifie la transmission de la réponse erronée, l'instruction de ne pas la considérer comme vérité et l'absence de directive pour une demande ordinaire.
+
+Commits :
+- `9c47ec33b33ea0d675a582c19cffed483deb856d` — directive de correction dans le pipeline.
+- `87f063e88ed5a87e057a084879b454aa70f9be3e` — test de la directive.
+- `162d3c85a4b743abc5d2f20eb99db792953045f6` — application dans la passerelle Termux/Qwen.
+
+Validation :
+- Sixième tranche : CI PASS (run 46841776145, commit `687493f7db7486a67d55d9b63d7469ec024fa7b4`), tests JVM + assemblage APK debug + vérification APK réussis.
+- Septième tranche : code et test commités PASS ; nouvelle CI à exécuter/contrôler ; test sur Infinix NOT TESTED.
+- Aucun changement sur `main`, aucune fusion.
