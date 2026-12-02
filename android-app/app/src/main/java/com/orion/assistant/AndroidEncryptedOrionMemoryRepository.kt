@@ -70,6 +70,30 @@ class AndroidEncryptedOrionMemoryRepository(
             }
         }
 
+    /** Merge a bounded portable fact snapshot and persist it as one encrypted journal update. */
+    fun mergeSnapshot(incoming: List<OrionMemoryFact>): Boolean = synchronized(lock) {
+        if (incoming.size > 10_000 || incoming.any {
+            it.subject.length > 500 || it.predicate.length > 500 || it.value.length > 4_000 ||
+                it.content.length > 12_000 || it.source.length > 2_000 || it.tags.size > 64
+        }) return@synchronized false
+        val before = memory.snapshot()
+        val merged = LinkedHashMap<String, OrionMemoryFact>()
+        val triples = mutableSetOf<String>()
+        (before + incoming).forEach { fact ->
+            val triple = listOf(fact.subject, fact.predicate, fact.value)
+                .joinToString("\u0000") { it.trim().lowercase() }
+            if (fact.id !in merged && triples.add(triple)) merged[fact.id] = fact
+        }
+        return@synchronized try {
+            memory.restore(merged.values.toList())
+            persist()
+            true
+        } catch (_: Exception) {
+            memory.restore(before)
+            false
+        }
+    }
+
     fun conflicts(): List<Pair<OrionMemoryFact, OrionMemoryFact>> =
         synchronized(lock) { memory.conflicts() }
 
