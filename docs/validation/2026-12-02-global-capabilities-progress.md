@@ -175,3 +175,10 @@
 - Ce run cible le commit `bc911e3`, antérieur au correctif de fixture PPTX `d9310f79b836976afb0db6f2bf6cb179a6807aff` et au correctif mémoire `d9714c18aafaf388cea8140f8bb633046e60ab1d). Il ne permet donc pas de conclure sur le HEAD actuel.
 - Le test PPTX actuel utilise les URI de namespaces OOXML absolues et vérifie l'ordre numérique des diapositives. Une nouvelle exécution CI sur le HEAD actuel est nécessaire pour valider ce correctif et les tests de sauvegarde streaming.
 - Aucune APK n'a été produite par le run en échec ; validation Android/infinix toujours non réalisée.
+
+## Déclenchement de validation sur la documentation technique
+
+- Le workflow `.github/workflows/orion-validation.yml` surveille désormais aussi `docs/validation/**`. Cela permet qu'une mise à jour du rapport de validation déclenche les tests JVM et la compilation Android, au lieu de laisser le rapport diverger du dernier état testé.
+- Commit workflow : `5325bb4a0febaf016851ccd21d05990d67d2df7d`.
+- Le dernier run observé reste `46817513458`, en échec sur l'ancien SHA `bc911e3`. Aucun run PASS sur le HEAD `5325bb4` n'est encore confirmé au moment de cette mise à jour.
+- Le HEAD de la branche dédiée est distinct de `main` ; `main` reste au commit `479a266ffb9b9db2268d3fb345938f6ca615bddd`.
