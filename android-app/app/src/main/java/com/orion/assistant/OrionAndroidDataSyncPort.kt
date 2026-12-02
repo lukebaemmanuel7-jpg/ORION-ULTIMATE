@@ -65,7 +65,7 @@ class OrionAndroidDataSyncPort(
             require(dataStore.mergeSyncSnapshot(
                 OrionFileDataSnapshot(portableMemory, knowledge, history)
             ))
-            val updated = applied.toMutableSet().apply { add(batchId) }.takeLast(MAX_LEDGER_ENTRIES).toSet()
+            val updated = (applied.toList() + batchId).distinct().takeLast(MAX_LEDGER_ENTRIES).toSet()
             prefs.edit().putStringSet(KEY_APPLIED, updated).commit()
         }.getOrDefault(false)
     }
