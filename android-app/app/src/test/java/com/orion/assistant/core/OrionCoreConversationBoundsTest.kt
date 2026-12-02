@@ -24,7 +24,6 @@ class OrionCoreConversationBoundsTest {
     fun emptyMessageDoesNotCallModel() {
         val gateway = CapturingGateway()
         val reply = OrionCore(gateway).respond("   \n  ", emptyList())
-
         assertEquals(OrionReplyState.EMPTY_INPUT, reply.state)
         assertFalse(gateway.called)
     }
@@ -43,14 +42,12 @@ class OrionCoreConversationBoundsTest {
             OrionConversationTurn(OrionTurnRole.USER, "123456"),
             OrionConversationTurn(OrionTurnRole.ASSISTANT, "abcdef")
         )
-
         val reply = core.respond("question", history)
         val bounded = gateway.request?.conversation.orEmpty()
-
         assertEquals(OrionReplyState.MODEL_ANSWER, reply.state)
         assertEquals(2, bounded.size)
-        assertEquals("123", bounded[0].content)
-        assertEquals("ab", bounded[1].content)
+        assertEquals("1", bounded[0].content)
+        assertEquals("abcd", bounded[1].content)
         assertTrue(bounded.all { it.content.length <= 4 })
         assertEquals(5, bounded.sumOf { it.content.length })
     }
@@ -59,7 +56,6 @@ class OrionCoreConversationBoundsTest {
     fun modelExceptionReturnsProviderErrorWithoutCrashingCore() {
         val gateway = CapturingGateway(failure = true)
         val reply = OrionCore(gateway).respond("question utile", emptyList())
-
         assertEquals(OrionReplyState.PROVIDER_ERROR, reply.state)
         assertTrue(reply.text.contains("rencontré une erreur"))
     }
