@@ -18,8 +18,17 @@ class OrionStructuredMemoryFileRepository(
         subject: String, predicate: String, value: String, content: String,
         source: String, confidence: Double = 0.8, tags: Set<String> = emptySet()
     ): OrionMemoryWriteResult = synchronized(lock) {
+        val before = memory.snapshot()
         val result = memory.remember(subject, predicate, value, content, source, confidence, tags)
-        if (result.relation != OrionMemoryRelation.DUPLICATE) append(result.storedFact)
+        if (result.relation != OrionMemoryRelation.DUPLICATE) {
+            try {
+                append(result.storedFact)
+            } catch (failure: Exception) {
+                // Never leave an in-memory fact marked as saved when DATA append failed.
+                memory.restore(before)
+                throw failure
+            }
+        }
         result
     }
 
