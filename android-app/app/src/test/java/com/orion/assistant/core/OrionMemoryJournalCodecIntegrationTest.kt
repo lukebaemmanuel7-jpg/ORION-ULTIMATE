@@ -51,6 +51,17 @@ class OrionMemoryJournalCodecIntegrationTest {
     }
 
     @Test
+    fun blankFactIdentifiersAreRejected() {
+        var rejected = false
+        try {
+            fact(id = " ")
+        } catch (_: IllegalArgumentException) {
+            rejected = true
+        }
+        assertTrue(rejected)
+    }
+
+    @Test
     fun negativeTimestampsAreRejected() {
         var rejected = false
         try {
