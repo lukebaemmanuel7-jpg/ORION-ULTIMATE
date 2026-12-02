@@ -17,7 +17,7 @@ def post_sync_envelope(endpoint: str, wire_message: bytes, *, timeout: float = 1
     parsed = urlsplit(endpoint)
     if (parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
         or parsed.password is not None or parsed.query or parsed.fragment
-        or parsed.path not in (SYNC_PATH, SYNC_PATH + "/")):
+        or parsed.path != SYNC_PATH):
         raise ValueError("Le point de synchronisation doit être HTTPS et utiliser /v1/sync/inbox.")
     if not isinstance(wire_message, bytes) or not 1 <= len(wire_message) <= MAX_HTTP_BODY:
         raise ValueError("Enveloppe de synchronisation vide ou trop volumineuse.")
