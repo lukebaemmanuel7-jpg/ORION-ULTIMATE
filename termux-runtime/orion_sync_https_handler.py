@@ -143,16 +143,18 @@ class OrionSyncPollAuthorizer:
         self.nonce_guard = nonce_guard
         self.local_device_id = local_device_id
 
-    def __call__(self, device_id: str, key_id: str, nonce: str, signature: bytes) -> bool:
+    def __call__(self, device_id: str, key_id: str, recipient_device_id: str, nonce: str, signature: bytes) -> bool:
         import re
-        if not all(isinstance(x, str) and x for x in (device_id, key_id, nonce)):
+        if not all(isinstance(x, str) and x for x in (device_id, key_id, recipient_device_id, nonce)):
             return False
         if not re.fullmatch(r"[A-Za-z0-9_-]{24,128}", nonce):
+            return False
+        if recipient_device_id != self.local_device_id:
             return False
         peer = self.trust_store.get_trusted_device(device_id, key_id)
         if not isinstance(peer, FederatedDevice) or not peer.valid():
             return False
-        canonical = chr(10).join(("ORION-SYNC-POLL-v1", "GET", "/v1/sync/outbox", device_id, key_id, nonce)).encode("utf-8")
+        canonical = chr(10).join(("ORION-SYNC-POLL-v1", "GET", "/v1/sync/outbox", device_id, key_id, recipient_device_id, nonce)).encode("utf-8")
         if not self.verifier(peer, canonical, signature):
             return False
         return bool(self.nonce_guard.accept(device_id, nonce))
