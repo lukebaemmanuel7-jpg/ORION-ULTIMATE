@@ -124,6 +124,8 @@ class OrionBidirectionalSyncCoordinator(
             outboundSent, inboundApplied, inboundId,
             when {
                 outboundSent && inboundApplied -> "Synchronisation bidirectionnelle effectuée."
+                outboundSent && pollError != null ->
+                    "Lot Android envoyé et accusé vérifié ; retrait entrant non confirmé : $pollError"
                 outboundSent -> "Lot Android envoyé et accusé vérifié ; aucun lot entrant disponible."
                 inboundApplied && outboundError != null ->
                     "Lot entrant appliqué ; envoi sortant non confirmé : $outboundError"
