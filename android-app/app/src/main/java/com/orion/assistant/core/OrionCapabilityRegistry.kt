@@ -15,7 +15,6 @@ data class OrionCapabilityDescriptor(
 data class OrionCapabilityRequest(
     val capabilityId: String,
     val arguments: Map<String, String> = emptyMap(),
-    val grantedPermissions: Set<OrionCapabilityPermission> = emptySet(),
     val confirmed: Boolean = false
 )
 
@@ -30,6 +29,11 @@ data class OrionCapabilityResult(
     val data: Map<String, String> = emptyMap()
 )
 
+fun interface OrionCapabilityPermissionChecker {
+    /** Must consult the host's real permission/consent state; default is deny. */
+    fun isGranted(permission: OrionCapabilityPermission): Boolean
+}
+
 fun interface OrionCapabilityHandler {
     fun execute(arguments: Map<String, String>): Map<String, String>
 }
@@ -40,7 +44,8 @@ fun interface OrionCapabilityHandler {
  */
 class OrionCapabilityRegistry(
     private val maxArguments: Int = 32,
-    private val maxValueCharacters: Int = 8_192
+    private val maxValueCharacters: Int = 8_192,
+    private val permissionChecker: OrionCapabilityPermissionChecker = OrionCapabilityPermissionChecker { false }
 ) {
     private data class Entry(
         val descriptor: OrionCapabilityDescriptor,
@@ -85,7 +90,8 @@ class OrionCapabilityRegistry(
                 "Cette capacité n'est pas installée ou n'est pas disponible."
             )
 
-        if (!request.grantedPermissions.containsAll(entry.descriptor.requiredPermissions)) {
+        val missingPermissions = entry.descriptor.requiredPermissions.filterNot(permissionChecker::isGranted)
+        if (missingPermissions.isNotEmpty()) {
             return OrionCapabilityResult(
                 OrionCapabilityStatus.PERMISSION_DENIED,
                 "Autorisation manquante : ${entry.descriptor.requiredPermissions - request.grantedPermissions}."
