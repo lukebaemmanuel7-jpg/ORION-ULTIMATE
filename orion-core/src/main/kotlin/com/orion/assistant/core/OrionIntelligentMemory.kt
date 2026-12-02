@@ -145,9 +145,28 @@ class OrionIntelligentMemory(
 
     private fun isOpposite(a: String, b: String): Boolean {
         val negations = listOf("not ", "no ", "never ", "false ", "non ", "pas ", "jamais ", "aucun ")
-        return negations.any { a == it + b || b == it + a } ||
-            (a.startsWith("not ") && a.removePrefix("not ") == b) ||
-            (b.startsWith("not ") && b.removePrefix("not ") == a)
+        if (negations.any { a == it + b || b == it + a }) return true
+        if ((a.startsWith("not ") && a.removePrefix("not ") == b) ||
+            (b.startsWith("not ") && b.removePrefix("not ") == a)) return true
+
+        // Common state pairs must be treated as contradictions even when
+        // neither value is written as a grammatical negation.
+        val oppositePairs = listOf(
+            "enabled" to "disabled",
+            "active" to "inactive",
+            "on" to "off",
+            "granted" to "denied",
+            "allowed" to "blocked",
+            "connected" to "disconnected",
+            "online" to "offline",
+            "present" to "absent",
+            "open" to "closed",
+            "true" to "false",
+            "yes" to "no"
+        )
+        return oppositePairs.any { (left, right) ->
+            (a == left && b == right) || (a == right && b == left)
+        }
     }
 
     private fun normalize(value: String): String = Normalizer.normalize(value.lowercase(), Normalizer.Form.NFD)
