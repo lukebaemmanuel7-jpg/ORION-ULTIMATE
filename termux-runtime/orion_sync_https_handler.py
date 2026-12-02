@@ -158,3 +158,52 @@ class OrionSyncPollAuthorizer:
         if not self.verifier(peer, canonical, signature):
             return False
         return bool(self.nonce_guard.accept(device_id, nonce))
+
+
+class OrionSyncInboxProcessor:
+    """Decrypt staged batches and hand them to an idempotent DATA transaction adapter."""
+    def __init__(self, *, inbox, identity, trust_store: PeerTrustStore,
+                 local_device: FederatedDevice,
+                 apply_batch: Callable[[str, str, bytes], bool]):
+        if not callable(apply_batch):
+            raise TypeError("Un adaptateur DATA transactionnel est obligatoire.")
+        self.inbox = inbox
+        self.identity = identity
+        self.trust_store = trust_store
+        self.local_device = local_device
+        self.apply_batch = apply_batch
+
+    def process_pending(self, limit: int = 50) -> tuple[int, int]:
+        from orion_sync_crypto import TermuxSyncIdentity, decrypt_verified_sync_payload
+        if not isinstance(self.identity, TermuxSyncIdentity):
+            raise TypeError("Identité cryptographique Termux invalide.")
+        applied = failed = 0
+        for pending in self.inbox.list_pending(limit):
+            try:
+                peer = self.trust_store.get_trusted_device(
+                    pending.sender_device_id, pending.sender_key_id
+                )
+                if not isinstance(peer, FederatedDevice) or not peer.valid():
+                    raise PermissionError("Pair révoqué ou inconnu.")
+                verified = verify_signed_sync_message(
+                    pending.wire_message, expected_sender=peer,
+                    expected_recipient_device_id=self.local_device.device_id,
+                    trust_store=self.trust_store,
+                    verifier=lambda device, message, signature:
+                        TermuxSyncIdentity.verify(device.signing_public_key, message, signature),
+                    replay_guard=ReplayGuard(), consume_replay=False
+                )
+                batch_id, clear = decrypt_verified_sync_payload(self.identity, peer, verified)
+                try:
+                    if not self.apply_batch(peer.device_id, batch_id, clear):
+                        failed += 1
+                        continue
+                finally:
+                    clear = b""
+                if self.inbox.remove(pending.pending_id):
+                    applied += 1
+                else:
+                    failed += 1
+            except Exception:
+                failed += 1
+        return applied, failed
