@@ -253,11 +253,11 @@ class OrionCore(
         conflicts: List<OrionMemoryConflict>
     ): String {
         if (conflicts.isEmpty()) return answer
-        val details = conflicts.take(3).joinToString("\\n") { conflict ->
+        val details = conflicts.take(3).joinToString("\n") { conflict ->
             "- ${conflict.subject} / ${conflict.predicate} : « ${conflict.previousValue} » (source : ${conflict.previousSource}) ; « ${conflict.currentValue} » (source : ${conflict.currentSource})."
         }
-        val notice = "Attention : la mémoire d'ORION contient des informations contradictoires. Aucune des deux valeurs ne doit être considérée comme confirmée sans vérification.\\n$details"
-        return "$notice\\n\\n$answer"
+        val notice = "Attention : la mémoire d'ORION contient des informations contradictoires. Aucune des deux valeurs ne doit être considérée comme confirmée sans vérification.\n$details"
+        return "$notice\n\n$answer"
     }
 
     private fun sourceCoverage(items: List<OrionKnowledgeItem>): OrionSourceCoverage {
