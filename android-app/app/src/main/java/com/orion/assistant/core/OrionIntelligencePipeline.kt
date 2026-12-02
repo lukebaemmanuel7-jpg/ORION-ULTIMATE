@@ -121,8 +121,11 @@ class OrionIntelligencePipeline(
         if (conversation.any {
                 it.role == OrionTurnRole.USER && it.content.isNotBlank()
             }) return false
+        // A definite article followed by a noun is an ordinary object ("explique le réseau"),
+        // not a missing reference. Ask for clarification only when the command ends
+        // with a standalone pronoun/object ("explique-le", "fais ça").
         return Regex(
-            "^(explique|decris|analyse|compare|corrige|fais|modifie|resume|traduis)\\s+(ca|cela|ceci|le|la|les|lui|celui ci|celle ci)\\b"
+            "^(explique|decris|analyse|compare|corrige|fais|modifie|resume|traduis)\\s+(ca|cela|ceci|le|la|les|lui|celui ci|celle ci)$"
         ).containsMatchIn(text) || text in setOf("et ca", "et cela", "lequel", "laquelle")
     }
 
