@@ -41,9 +41,10 @@ Branche : `integration/orion-foundation-capabilities-20261202`
 
 ## Matrice d'état honnête
 - Le catalogue de 64 exigences est complet et traçable.
-- Les chemins CORE déjà existants couvrent des parties de la compréhension, du contexte, des corrections, de la comparaison, de l'orchestration multi-tâches, de la mémoire, de la recherche et des preuves.
+- Audit statique préliminaire après cette tranche : 42 capacités sont classées PARTIAL (29 en Phase 1 et 13 en Phase 2) parce qu'un chemin de code pertinent existe mais que le comportement complet n'est pas encore démontré.
+- Les 22 autres capacités restent AUDIT_REQUIRED, notamment la capacité d'initiatives/suggestions pertinentes (Phase 2, n°13) et plusieurs comportements sans implémentation identifiable.
+- Aucune capacité n'est classée IMPLEMENTED, TESTED ou VALIDATED_ON_DEVICE dans ce lot.
 - Les améliorations de cette tranche sont du code et des tests ciblés, mais les tests n'ont pas été exécutés.
-- Les 64 statuts ne sont donc pas élevés artificiellement : ils restent à auditer exigence par exigence et à qualifier selon les preuves disponibles.
 - Les capacités qui reposent sur un modèle (raisonnement profond, reformulation, compréhension multilingue, argumentation) dépendent toujours d'un gateway réellement connecté et d'un modèle présent. Le code CORE ne télécharge pas de modèle et ne garantit pas qu'un modèle local est installé.
 - Les actions Android, l'OCR/PDF, l'intégration SAF, les adaptateurs de synchronisation Android–Termux–PC et les tests d'appareil ne sont pas validés par cette tranche.
 
