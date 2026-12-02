@@ -113,3 +113,24 @@ Commits :
 - `3dc283660b5938096e53af8aa31d701cd0baa3cf` — tests de transfert du contexte de correction.
 
 Statut : code et tests commités PASS ; exécution CI PENDING ; compilation APK PENDING ; validation Infinix NOT TESTED ; aucune fusion dans `main`.
+
+
+## Sixième tranche — clarification française sans faux positifs
+
+- La CI du commit précédent a révélé un défaut réel : la règle de clarification traitait « explique le réseau » et « explique la télécommunication » comme des pronoms sans référent, car elle s'arrêtait à l'article « le/la » sans vérifier la suite.
+- La règle exige désormais que la formulation se termine par le pronom isolé. Un complément nominal (« explique le réseau ») poursuit le traitement normal ; une commande réellement incomplète (« explique-le », « fais ça ») demande toujours une précision.
+- Ce correctif rétablit également le parcours de récupération des connaissances Web, qui était court-circuité par cette clarification erronée.
+- Test de régression ajouté pour les formulations « explique le réseau », « explique la télécommunication », « explique-le » et « fais ça ».
+
+Validation de la CI précédente (run 46840601280, commit 63825c74bc4bd20afd846ba19a88d53cc505baee) :
+- 79 tests exécutés ; 2 échecs.
+- OrionIntelligencePipelineTest.coreDoesNotAddConflictNoticeWhenMemoryHasNoConflict échouait parce que « Explique le réseau » était mal classé comme référence manquante.
+- OrionCoreKnowledgePersistenceSmokeTest.knowledgePersistenceAndRetrievalFallback échouait pour la même cause avec « explique la télécommunication » ; le CORE retournait avant la recherche et la persistance des connaissances.
+- Compilation Kotlin réussie dans ce run ; la tâche de tests a échoué et la compilation APK a été ignorée.
+- Le correctif ci-dessus traite la cause commune. La confirmation finale dépend du nouveau run CI.
+
+Commits :
+- 8d3b699d4faa0e03338ea7ec0cfdec7e7921bd6f — correction de la règle de clarification.
+- 3ad92a4451665961eb7c11b8ee4aba79d1a29c6c — test de régression.
+
+Statut de cette tranche : code commité PASS ; tests de régression ajoutés PASS ; exécution CI du correctif PENDING ; APK et validation Infinix NOT TESTED ; aucune fusion dans main.
