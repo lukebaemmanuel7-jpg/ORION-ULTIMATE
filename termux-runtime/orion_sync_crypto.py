@@ -206,7 +206,7 @@ def build_encrypted_sync_envelope(identity: TermuxSyncIdentity, sender_device_id
         raise ValueError("Le pair doit posséder une clé ECDH approuvée.")
     if not isinstance(batch_id, str) or not batch_id or len(batch_id) > 128:
         raise ValueError("Identifiant de lot invalide.")
-    if not isinstance(plaintext_json, bytes) or not 1 <= len(plaintext_json) <= MAX_PAYLOAD_BYTES - 1024:
+    if not isinstance(plaintext_json, bytes) or not 1 <= len(plaintext_json) <= 700_000:
         raise ValueError("Données DATA hors limites.")
     session = session_id or __import__("base64").urlsafe_b64encode(secrets.token_bytes(24)).decode().rstrip("=")
     if not __import__("re").fullmatch(r"[A-Za-z0-9_-]{16,128}", session):
@@ -232,6 +232,7 @@ def build_encrypted_sync_envelope(identity: TermuxSyncIdentity, sender_device_id
 def decrypt_verified_sync_payload(identity: TermuxSyncIdentity, peer, verified_message) -> tuple[str, bytes]:
     """Decrypt a previously signature-verified Android/Termux message wrapper."""
     from orion_federation import FederatedDevice
+    from orion_sync_protocol import MAX_PAYLOAD_BYTES
     if not isinstance(identity, TermuxSyncIdentity) or not isinstance(peer, FederatedDevice):
         raise TypeError("Identités ORION invalides.")
     if not peer.valid() or not peer.agreement_public_key:
