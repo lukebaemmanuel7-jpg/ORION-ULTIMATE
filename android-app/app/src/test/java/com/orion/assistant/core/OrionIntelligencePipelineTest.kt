@@ -132,6 +132,7 @@ class OrionIntelligencePipelineTest {
         assertTrue(instructions.any { it.contains("poursuit ce sujet") })
         assertTrue(instructions.any { it.contains("DEEP") })
         assertTrue(instructions.any { it.contains("valeurs contradictoires") })
+        assertTrue(instructions.any { it.contains("Politique de preuve") })
     }
 
     @Test
