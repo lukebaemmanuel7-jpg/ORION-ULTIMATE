@@ -51,6 +51,33 @@ class OrionModelSelectionPolicyTest {
             OrionModelSelectionPolicy.rank(listOf(remote, local), profile).map { it.id })
     }
 
+    @Test fun routerFallsBackFromLocalToRemoteOnlyWhenNetworkIsAvailable() {
+        var networkAvailable = false
+        var remoteCalls = 0
+        val local = object : OrionModelGateway {
+            override fun generate(request: OrionModelRequest): OrionModelResult? = null
+        }
+        val remote = object : OrionModelGateway {
+            override fun generate(request: OrionModelRequest): OrionModelResult? {
+                remoteCalls++
+                return OrionModelResult("Réponse distante", "remote")
+            }
+        }
+        val router = OrionModelGatewayRouter(
+            candidates = listOf(
+                OrionModelCandidate("local", local, OrionModelRequirements(localOnly = true, preferred = true)),
+                OrionModelCandidate("remote", remote, OrionModelRequirements(requiresNetwork = true))
+            ),
+            runtimeProfileProvider = { profile.copy(networkAvailable = networkAvailable) }
+        )
+        val request = OrionModelRequest("test", emptyList(), emptyList(), emptyList())
+        assertEquals(null, router.generate(request))
+        assertEquals(0, remoteCalls)
+        networkAvailable = true
+        assertEquals("Réponse distante", router.generate(request)?.answer)
+        assertEquals(1, remoteCalls)
+    }
+
     @Test fun unknownProfilePreservesConfiguredOrder() {
         val first = OrionModelCandidate("first", StubGateway())
         val second = OrionModelCandidate("second", StubGateway())
