@@ -312,8 +312,21 @@ class OrionCore(
             )
         }
 
+        val initiativeSuggestions = OrionInitiativeSuggestionEngine().suggest(
+            userMessage = normalized,
+            answer = result.answer,
+            hasWebEvidence = onlineKnowledge.isNotEmpty(),
+            hasMemoryConflicts = memoryConflicts.isNotEmpty(),
+            hasTextConflicts = textConflicts.isNotEmpty()
+        )
         return OrionAssistantReply(
-            text = appendClaimReviewDisclosure(withConflictDisclosure(result.answer.trim(), memoryConflicts, textConflicts), claimReviewResults).take(12_000),
+            text = appendInitiativeSuggestions(
+                appendClaimReviewDisclosure(
+                    withConflictDisclosure(result.answer.trim(), memoryConflicts, textConflicts),
+                    claimReviewResults
+                ),
+                initiativeSuggestions
+            ).take(12_000),
             state = OrionReplyState.MODEL_ANSWER,
             provider = result.provider,
             model = result.model,
@@ -345,6 +358,12 @@ class OrionCore(
         return "Attention : ORION a repéré des informations contradictoires ou potentiellement contradictoires. Aucune valeur ne doit être considérée comme confirmée sans vérification.\n$sections\n\n$answer"
     }
 
+    private fun appendInitiativeSuggestions(answer: String, suggestions: List<String>): String {
+        if (suggestions.isEmpty()) return answer
+        val newline = 10.toChar().toString()
+        return answer + newline + newline + "Prochaine(s) étape(s) possible(s) :" + newline +
+            suggestions.joinToString(newline) { "- $it" }
+    }
     private fun appendClaimReviewDisclosure(
         answer: String,
         reviews: List<OrionClaimReviewResult>
