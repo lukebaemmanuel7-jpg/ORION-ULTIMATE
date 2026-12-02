@@ -10,7 +10,8 @@ class OrionSyncPeerStore(context: Context) {
     private val cipher = AndroidKeystoreOrionDataCipher()
 
     @Synchronized
-    fun trust(peer: OrionSyncPeerIdentity) {
+    fun trust(peer: OrionSyncPeerIdentity, userApproved: Boolean) {
+        require(userApproved) { "L'approbation explicite du pair est obligatoire." }
         require(peer.deviceId.length in 1..128 && peer.keyId.length in 1..128)
         val actualFingerprint = java.security.MessageDigest.getInstance("SHA-256")
             .digest(peer.signingPublicKey + peer.agreementPublicKey)
