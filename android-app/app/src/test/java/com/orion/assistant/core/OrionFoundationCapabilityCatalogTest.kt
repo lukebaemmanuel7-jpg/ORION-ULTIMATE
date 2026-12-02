@@ -38,9 +38,11 @@ class OrionFoundationCapabilityCatalogTest {
         val entries = OrionFoundationCapabilityCatalog.required
         assertEquals(entries.size, entries.map { it.id }.distinct().size)
         assertTrue(entries.all { it.id.isNotBlank() && it.name.isNotBlank() })
-        assertTrue(entries.all {
-            it.status == OrionFoundationCapabilityStatus.AUDIT_REQUIRED
-        })
+        assertTrue(entries.any { it.phase == 1 && it.number == 1 && it.status == OrionFoundationCapabilityStatus.PARTIAL })
+        assertTrue(entries.any { it.phase == 2 && it.number == 14 && it.status == OrionFoundationCapabilityStatus.PARTIAL })
+        assertTrue(entries.any { it.phase == 2 && it.number == 13 && it.status == OrionFoundationCapabilityStatus.AUDIT_REQUIRED })
+        assertTrue(entries.none { it.status == OrionFoundationCapabilityStatus.TESTED ||
+            it.status == OrionFoundationCapabilityStatus.VALIDATED_ON_DEVICE })
         assertTrue(entries.all { it.id.startsWith("intelligence.2_1.") })
     }
 
