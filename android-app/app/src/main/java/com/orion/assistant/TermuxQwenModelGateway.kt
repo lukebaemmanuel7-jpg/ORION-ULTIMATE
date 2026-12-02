@@ -69,23 +69,15 @@ class TermuxQwenModelGateway(
                 .append(it.content.take(550))
             it.source?.let { source -> append(" (source: ").append(source.take(300)).append(")") }
         }
+        request.instructions.take(8).forEach { instruction ->
+            append("\n\n[DIRECTIVE ORION]\n")
+            append(instruction.take(2_400))
+        }
         request.analysis?.let { analysis ->
-            val pipeline = OrionIntelligencePipeline()
-            pipeline.taskExecutionDirective(analysis)?.let { directive ->
-                append("\n\n[ORCHESTRATION DES SOUS-TÂCHES]\n")
-                append(directive.take(3_200))
+            if (analysis.primaryIntent == com.orion.assistant.core.OrionIntent.MULTIPLE) {
+                append("\n[NOMBRE DE SOUS-TÂCHES] ")
+                append(analysis.subtasks.size)
             }
-            pipeline.correctionDirective(analysis)?.let { directive ->
-                append("\n\n[DIRECTIVE DE CORRECTION]\n")
-                append(directive.take(2_200))
-            }
-            if (analysis.isFollowUp && !analysis.contextualReference.isNullOrBlank()) {
-                append("\n\n[CONTEXTE DE LA RELANCE]\n")
-                append("La demande actuelle poursuit le sujet suivant : ")
-                append(analysis.contextualReference.take(600))
-            }
-            append("\n[NIVEAU DE RAISONNEMENT] ")
-            append(analysis.reasoningDepth.name)
         }
         append("\nDevise : Comprendre. Anticiper. Analyser. Agir.")
     }
