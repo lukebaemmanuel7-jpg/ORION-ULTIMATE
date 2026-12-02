@@ -214,7 +214,37 @@ class OrionCore(
             memoryConflicts = memoryConflicts
         )
 
-        val result = try {
+        val multiTaskExecution = if (
+            analysis.primaryIntent == OrionIntent.MULTIPLE && analysis.subtasks.size >= 2
+        ) {
+            OrionMultiTaskOrchestrator(modelGateway, intelligencePipeline).execute(request)
+        } else null
+
+        if (multiTaskExecution != null && multiTaskExecution.completedCount == 0) {
+            val providerFailed = multiTaskExecution.failedCount > 0 &&
+                multiTaskExecution.providerErrorCount > 0
+            return OrionAssistantReply(
+                text = withConflictDisclosure(
+                    if (providerFailed) {
+                        "Le moteur d'intelligence ORION a rencontré une erreur pendant l'exécution des sous-tâches. Aucune réponse exploitable n'a été produite."
+                    } else {
+                        "Aucun modèle d'intelligence n'est actuellement disponible pour traiter les sous-tâches."
+                    },
+                    memoryConflicts
+                ),
+                state = if (providerFailed) OrionReplyState.PROVIDER_ERROR else OrionReplyState.MODEL_UNAVAILABLE,
+                references = knowledge,
+                sourceCoverage = sourceCoverage(knowledge)
+            )
+        }
+
+        val result = if (multiTaskExecution != null) {
+            OrionModelResult(
+                answer = multiTaskExecution.render(),
+                provider = "ORION CORE — exécution séquentielle multi-tâches",
+                model = multiTaskExecution.modelsUsed.takeIf { it.isNotEmpty() }?.joinToString(", ")
+            )
+        } else try {
             modelGateway.generate(request)
         } catch (_: Exception) {
             return OrionAssistantReply(
