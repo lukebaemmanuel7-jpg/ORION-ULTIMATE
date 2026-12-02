@@ -8,6 +8,7 @@ import sqlite3
 import time
 import uuid
 from pathlib import Path
+from threading import RLock
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives import hashes
@@ -29,8 +30,9 @@ class EncryptedPortableDataAdapter:
         self.root.mkdir(parents=True, exist_ok=True)
         self.key = HKDF(algorithm=hashes.SHA256(), length=32, salt=None,
                         info=b"ORION-PORTABLE-DATA-v1").derive(storage_key)
+        self._lock = RLock()
         ledger_path = self.root / "sync-ledger.sqlite"
-        self.ledger = sqlite3.connect(str(ledger_path), isolation_level=None)
+        self.ledger = sqlite3.connect(str(ledger_path), isolation_level=None, check_same_thread=False)
         os.chmod(ledger_path, 0o600)
         self.ledger.execute("""CREATE TABLE IF NOT EXISTS applied_batches(
             peer_id TEXT NOT NULL, batch_id TEXT NOT NULL, applied_at INTEGER NOT NULL,
@@ -193,9 +195,10 @@ class EncryptedPortableDataAdapter:
     def apply_incoming_batch(self, peer_id: str, batch_id: str, payload: bytes) -> bool:
         if not peer_id or not batch_id or not isinstance(payload, bytes) or len(payload) > MAX_SNAPSHOT_BYTES:
             return False
-        row = self.ledger.execute(
-            "SELECT 1 FROM applied_batches WHERE peer_id=? AND batch_id=?", (peer_id, batch_id)
-        ).fetchone()
+        with self._lock:
+            row = self.ledger.execute(
+                "SELECT 1 FROM applied_batches WHERE peer_id=? AND batch_id=?", (peer_id, batch_id)
+            ).fetchone()
         if row:
             return True
         try:
@@ -242,8 +245,9 @@ class EncryptedPortableDataAdapter:
                     for entry in merged_history
                 ) + ("\n" if merged_history else "")).encode("utf-8"),
             })
-            self.ledger.execute("INSERT OR IGNORE INTO applied_batches VALUES(?,?,?)",
-                (peer_id, batch_id, int(time.time() * 1000)))
+            with self._lock:
+                self.ledger.execute("INSERT OR IGNORE INTO applied_batches VALUES(?,?,?)",
+                    (peer_id, batch_id, int(time.time() * 1000)))
             return True
         except Exception:
             return False
@@ -271,4 +275,5 @@ class EncryptedPortableDataAdapter:
         return batch_id
 
     def close(self):
-        self.ledger.close()
+        with self._lock:
+            self.ledger.close()
