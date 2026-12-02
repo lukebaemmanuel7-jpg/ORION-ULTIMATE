@@ -6,6 +6,7 @@ enqueue exported batches and apply verified inbox batches after explicit policy 
 from __future__ import annotations
 import argparse
 import getpass
+import os
 import threading
 from pathlib import Path
 
@@ -41,6 +42,7 @@ def main():
     parser.add_argument("--approve", action="store_true", help="Confirme explicitement le jumelage")
     args = parser.parse_args()
 
+    os.umask(0o077)
     data_dir = Path(args.data_dir).expanduser()
     data_dir.mkdir(parents=True, exist_ok=True)
     passphrase = getpass.getpass("Phrase secrète du coffre ORION : ")
@@ -132,11 +134,12 @@ def main():
 
     def process_inbox_loop():
         while not stop_worker.is_set():
-            processor.process_pending(limit=50)
+            try:
+                processor.process_pending(limit=50)
+            except Exception:
+                # Keep the service alive; staged batches remain available for retry.
+                pass
             stop_worker.wait(5)
-
-    worker = threading.Thread(target=process_inbox_loop, name="orion-sync-inbox", daemon=True)
-    worker.start()
 
     server = OrionSyncHttpsServer(
         args.host, args.port, receiver,
@@ -144,6 +147,8 @@ def main():
         outbox_provider=poll_authorizer, outbox_getter=next_outbox,
         ack_receiver=ack_receiver
     )
+    worker = threading.Thread(target=process_inbox_loop, name="orion-sync-inbox", daemon=True)
+    worker.start()
     print("ORION Sync TLS actif sur", args.host, args.port)
     print("Boîtes chiffrées actives. Les lots DATA doivent être produits par l'adaptateur de données.")
     try:
