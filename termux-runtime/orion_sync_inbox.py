@@ -41,8 +41,16 @@ class SQLiteSyncInboxStore:
         with self._lock:
             self.db.execute("BEGIN IMMEDIATE")
             try:
+                if self.db.execute("SELECT 1 FROM pending_sync WHERE pending_id=?", (pending_id,)).fetchone():
+                    self.db.execute("COMMIT")
+                    return pending_id
+                count, total = self.db.execute(
+                    "SELECT COUNT(*),COALESCE(SUM(length(encrypted_wire)),0) FROM pending_sync"
+                ).fetchone()
+                if count >= MAX_PENDING_ITEMS or total + len(encrypted) > MAX_PENDING_BYTES:
+                    raise ValueError("Quota de boîte de réception ORION atteinte.")
                 self.db.execute(
-                    "INSERT OR IGNORE INTO pending_sync VALUES(?,?,?,?,?)",
+                    "INSERT INTO pending_sync VALUES(?,?,?,?,?)",
                     (pending_id, sender_device_id, sender_key_id, encrypted, int(time.time() * 1000))
                 )
                 self.db.execute("COMMIT")
@@ -108,8 +116,24 @@ class SQLiteSyncOutboxStore:
         if not isinstance(encrypted, bytes) or not 1 <= len(encrypted) <= 2 * 1024 * 1024 + 16 * 1024:
             raise ValueError("Le chiffrement de la boîte sortante a échoué.")
         with self._lock:
-            self.db.execute("INSERT OR REPLACE INTO pending_outbox VALUES(?,?,?,?)",
-                (batch_id, peer_device_id, encrypted, int(time.time() * 1000)))
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                old = self.db.execute(
+                    "SELECT length(encrypted_wire) FROM pending_outbox WHERE batch_id=?", (batch_id,)
+                ).fetchone()
+                count, total = self.db.execute(
+                    "SELECT COUNT(*),COALESCE(SUM(length(encrypted_wire)),0) FROM pending_outbox"
+                ).fetchone()
+                projected = total - (old[0] if old else 0) + len(encrypted)
+                if (old is None and count >= MAX_PENDING_ITEMS) or projected > MAX_PENDING_BYTES:
+                    raise ValueError("Quota de boîte de sortie ORION atteinte.")
+                self.db.execute("INSERT OR REPLACE INTO pending_outbox VALUES(?,?,?,?)",
+                    (batch_id, peer_device_id, encrypted, int(time.time() * 1000)))
+                self.db.execute("COMMIT")
+            except Exception:
+                if self.db.in_transaction:
+                    self.db.execute("ROLLBACK")
+                raise
 
     def next_pending(self, peer_device_id: str):
         with self._lock:
