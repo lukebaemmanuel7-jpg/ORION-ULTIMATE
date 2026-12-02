@@ -74,8 +74,9 @@ class OrionHttpClaimEvidenceProvider(
                 host.endsWith(".edu") || host.endsWith(".ac.uk") || host.endsWith(".edu.fr") -> OrionSourceKind.ACADEMIC
                 else -> OrionSourceKind.UNKNOWN
             }
+            val independentGroup = runCatching { OrionPublisherIndependence.group(host) }.getOrNull() ?: return null
             val source = OrionEvidenceSource(uri.toASCIIString(), publisher, kind,
-                retrievedAtMillis = System.currentTimeMillis(), independentGroup = publisher)
+                retrievedAtMillis = System.currentTimeMillis(), independentGroup = independentGroup)
             val excerpt = bestExcerpt(bounded, item.content, item.title)
             if (excerpt.isBlank()) null else OrionRetrievedClaimEvidence(source, item.title.take(180), bounded, excerpt)
         } catch (_: Exception) { null }
