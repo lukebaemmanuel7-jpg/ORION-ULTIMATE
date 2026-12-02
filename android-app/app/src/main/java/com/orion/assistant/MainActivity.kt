@@ -8,6 +8,8 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.RecognitionListener
@@ -52,6 +54,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var orionSearchEngine: OrionUnifiedSearchEngine
     private val responseExecutor = Executors.newSingleThreadExecutor()
     private var speakNextAssistantTurn = false
+
+    private val documentImportRequestCode = 202
+    private val maxDocumentImportBytes = 256 * 1024
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -810,10 +815,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         addCard(
-            "📁 FICHIERS",
-            "Accès aux documents : à intégrer.",
+            "📁 IMPORTER UN DOCUMENT",
+            "Importer un fichier texte, Markdown, CSV, JSON ou XML dans la base de connaissances locale.",
         ) {
-            showModuleInfo("Fichiers", "Le gestionnaire de documents reste à intégrer.")
+            openDocumentPicker()
         }
 
         addCard(
@@ -821,6 +826,78 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "Commandes Android avec autorisations.",
         ) {
             showModuleInfo("Système", "Les actions Android seront ajoutées progressivement.")
+        }
+    }
+
+    private fun openDocumentPicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(
+                Intent.EXTRA_MIME_TYPES,
+                arrayOf(
+                    "text/plain", "text/markdown", "text/csv",
+                    "application/json", "application/xml", "text/xml"
+                )
+            )
+        }
+        startActivityForResult(intent, documentImportRequestCode)
+    }
+
+    @Deprecated("Deprecated in Android")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != documentImportRequestCode || resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        importTextDocument(uri)
+    }
+
+    private fun importTextDocument(uri: Uri) {
+        val documentName = runCatching {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Document importé"
+
+        Toast.makeText(this, "Import du document en cours…", Toast.LENGTH_SHORT).show()
+        responseExecutor.execute {
+            val result = runCatching {
+                val input = contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("Impossible d'ouvrir ce document.")
+                val bytes = input.use { stream ->
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8 * 1024)
+                    while (true) {
+                        val count = stream.read(buffer)
+                        if (count < 0) break
+                        if (output.size() + count > maxDocumentImportBytes) {
+                            throw IllegalArgumentException("Document trop volumineux : limite de 256 Kio.")
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                    output.toByteArray()
+                }
+                val text = String(bytes, Charsets.UTF_8)
+                    .replace("\u0000", "")
+                    .trim()
+                    .take(24_000)
+                require(text.isNotBlank()) { "Le document ne contient aucun texte exploitable." }
+                val saved = orionDataStore.learn(
+                    title = documentName.take(180),
+                    content = text,
+                    source = "document-local-import"
+                )
+                if (!saved) throw IllegalStateException("Document déjà présent ou impossible à enregistrer.")
+                "Document enregistré dans la base de connaissances ORION."
+            }.getOrElse { failure ->
+                failure.message ?: "Échec de l'importation du document."
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                Toast.makeText(this, result, Toast.LENGTH_LONG).show()
+                if (page == "MÉMOIRE") showMemory()
+            }
         }
     }
 
@@ -845,13 +922,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addTitle("ÉTAT DU MOTEUR")
 
         addCard(
-            "MOTEUR IA",
-            "Non connecté pour le moment.",
+            "PASSERELLE QWEN / TERMUX",
+            "Connecteur local configuré sur localhost:8080. Le modèle doit être démarré dans Termux ; sa disponibilité est vérifiée lors des requêtes.",
         ) {}
 
         addCard(
             "TRAITEMENT LOCAL",
-            "Architecture préparée pour une intégration locale.",
+            "Le CORE consulte la mémoire et les connaissances locales avant la recherche distante et la génération par modèle.",
         ) {}
 
         addCard(
