@@ -1,0 +1,133 @@
+package com.orion.assistant
+
+import android.os.Build
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import java.security.KeyFactory
+import java.security.KeyPair
+import java.security.KeyPairGenerator
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
+import java.security.spec.X509EncodedKeySpec
+import javax.crypto.KeyAgreement
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+
+/**
+ * Hardware-backed (when supported by the device) P-256 identity for ORION sync.
+ * The private keys are non-exportable and remain inside Android Keystore.
+ * Public-key exchange and peer approval must be performed out-of-band.
+ */
+class OrionSyncKeystoreIdentity(
+    private val signingAlias: String = "orion_sync_signing_p256_v1",
+    private val agreementAlias: String = "orion_sync_agreement_p256_v1"
+) {
+    private val store: KeyStore
+        get() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+
+    fun ensureKeys() {
+        val keyStore = store
+        if (!keyStore.containsAlias(signingAlias)) {
+            val generator = KeyPairGenerator.getInstance("EC", "AndroidKeyStore")
+            generator.initialize(KeyGenParameterSpec.Builder(
+                signingAlias,
+                KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY
+            ).setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+                .setDigests(KeyProperties.DIGEST_SHA256).build())
+            generator.generateKeyPair()
+        }
+        if (!keyStore.containsAlias(agreementAlias)) {
+            check(Build.VERSION.SDK_INT >= 31) {
+                "L'accord ECDH Android Keystore exige Android 12 ou ultérieur."
+            }
+            val generator = KeyPairGenerator.getInstance("EC", "AndroidKeyStore")
+            generator.initialize(KeyGenParameterSpec.Builder(
+                agreementAlias,
+                KeyProperties.PURPOSE_AGREE_KEY
+            ).setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1")).build())
+            generator.generateKeyPair()
+        }
+    }
+
+    fun signingPublicKey(): ByteArray = publicKey(signingAlias)
+    fun agreementPublicKey(): ByteArray = publicKey(agreementAlias)
+
+    fun fingerprint(): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(signingPublicKey() + agreementPublicKey())
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    fun sign(canonicalMessage: ByteArray): ByteArray {
+        ensureKeys()
+        return Signature.getInstance("SHA256withECDSA").run {
+            initSign(store.getKey(signingAlias, null) as java.security.PrivateKey)
+            update(canonicalMessage)
+            sign()
+        }
+    }
+
+    fun verifyPeerSignature(peerSigningPublicKey: ByteArray, message: ByteArray, signature: ByteArray): Boolean =
+        runCatching {
+            val publicKey = KeyFactory.getInstance("EC")
+                .generatePublic(X509EncodedKeySpec(peerSigningPublicKey))
+            Signature.getInstance("SHA256withECDSA").run {
+                initVerify(publicKey)
+                update(message)
+                verify(signature)
+            }
+        }.getOrDefault(false)
+
+    /** ECDH + HKDF-SHA256. The same salt/session must be used by both approved peers. */
+    fun deriveSessionKey(peerAgreementPublicKey: ByteArray, salt: ByteArray, sessionId: String): ByteArray {
+        require(salt.size == 32 && sessionId.length in 16..128)
+        ensureKeys()
+        val peer = KeyFactory.getInstance("EC")
+            .generatePublic(X509EncodedKeySpec(peerAgreementPublicKey))
+        val agreement = KeyAgreement.getInstance("ECDH")
+        agreement.init(store.getKey(agreementAlias, null) as java.security.PrivateKey)
+        agreement.doPhase(peer, true)
+        val shared = agreement.generateSecret()
+        val prk = Mac.getInstance("HmacSHA256").run {
+            init(SecretKeySpec(salt, "HmacSHA256"))
+            doFinal(shared)
+        }
+        val info = ("ORION-SYNC-v1:" + sessionId).toByteArray(Charsets.UTF_8)
+        val expand = Mac.getInstance("HmacSHA256").run {
+            init(SecretKeySpec(prk, "HmacSHA256"))
+            update(info)
+            update(1.toByte())
+            doFinal()
+        }
+        shared.fill(0)
+        prk.fill(0)
+        return expand.copyOf(32)
+    }
+
+    fun encryptSessionPayload(key: ByteArray, plaintext: ByteArray): ByteArray {
+        require(key.size == 32 && plaintext.size <= 1_048_576)
+        val nonce = ByteArray(12).also(java.security.SecureRandom()::nextBytes)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, nonce))
+        cipher.updateAAD("ORION-SYNC-PAYLOAD-v1".toByteArray())
+        return nonce + cipher.doFinal(plaintext)
+    }
+
+    fun decryptSessionPayload(key: ByteArray, envelope: ByteArray): ByteArray {
+        require(key.size == 32 && envelope.size in 28..(1_048_576 + 28))
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"),
+            GCMParameterSpec(128, envelope.copyOfRange(0, 12)))
+        cipher.updateAAD("ORION-SYNC-PAYLOAD-v1".toByteArray())
+        return cipher.doFinal(envelope.copyOfRange(12, envelope.size))
+    }
+
+    private fun publicKey(alias: String): ByteArray {
+        ensureKeys()
+        return store.getCertificate(alias).publicKey.encoded
+    }
+}
