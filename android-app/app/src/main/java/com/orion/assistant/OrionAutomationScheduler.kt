@@ -5,6 +5,10 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.os.BatteryManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.content.IntentFilter
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -54,6 +58,7 @@ class OrionAutomationScheduler(context: Context) {
 
     @Synchronized
     fun onAlarm(id: String) {
+        refreshSystemSignals()
         evaluate(id, notify = true)
         val rule = allRules().firstOrNull { it.first.id == id }?.first ?: return
         if (!rule.enabled) { cancelAlarm(id); return }
@@ -64,6 +69,7 @@ class OrionAutomationScheduler(context: Context) {
 
     @Synchronized
     fun restorePending() {
+        refreshSystemSignals()
         val now = System.currentTimeMillis()
         allRules().forEach { (rule, _) ->
             if (rule.enabled) schedule(rule.id, rule.recurrence.nextAfter(now)) else cancelAlarm(rule.id)
@@ -82,8 +88,7 @@ class OrionAutomationScheduler(context: Context) {
         val lastFired = prefs.getLong("$KEY_FIRED$id", -1L)
         val due = decision.occurrenceEpochMillis
         if (notify && decision.shouldRun && due != null && due > lastFired) {
-            postNotification(id, title)
-            prefs.edit().putLong("$KEY_FIRED$id", due).apply()
+            if (postNotification(id, title)) prefs.edit().putLong("$KEY_FIRED$id", due).apply()
         }
     }
 
@@ -107,15 +112,35 @@ class OrionAutomationScheduler(context: Context) {
         )
     }
 
-    private fun postNotification(id: String, title: String) {
+    private fun refreshSystemSignals() {
+        val signals = readSignals()
+        val battery = app.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+        val percent = battery?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: -1
+        if (percent in 0..100) signals.put("battery.percent", percent.toString())
+        val batteryState = app.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val plugged = batteryState?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+        signals.put("charging", (plugged != 0).toString())
+        val connectivity = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val active = connectivity?.activeNetwork
+        val online = active != null && connectivity.getNetworkCapabilities(active)?.let {
+            it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                it.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        } == true
+        signals.put("network.online", online.toString())
+        prefs.edit().putString(KEY_SIGNALS, signals.toString()).apply()
+        allRules().forEach { (rule, _) -> evaluate(rule.id, notify = true) }
+    }
+
+    private fun postNotification(id: String, title: String): Boolean {
         val manager = app.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (!manager.areNotificationsEnabled()) return
+        if (!manager.areNotificationsEnabled()) return false
         if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(
             NotificationChannel(CHANNEL, "Automatisations ORION", NotificationManager.IMPORTANCE_DEFAULT)
         )
         val builder = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(app, CHANNEL) else Notification.Builder(app)
         manager.notify(requestCode(id), builder.setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle("ORION — Automatisation").setContentText(title).setAutoCancel(true).build())
+        return true
     }
 
     private fun allRows() = prefs.getStringSet(KEY_RULES, emptySet()).orEmpty().toList()
