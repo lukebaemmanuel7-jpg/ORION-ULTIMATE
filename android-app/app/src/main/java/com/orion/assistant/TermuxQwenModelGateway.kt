@@ -70,10 +70,22 @@ class TermuxQwenModelGateway(
             it.source?.let { source -> append(" (source: ").append(source.take(300)).append(")") }
         }
         request.analysis?.let { analysis ->
-            OrionIntelligencePipeline().correctionDirective(analysis)?.let { directive ->
+            val pipeline = OrionIntelligencePipeline()
+            pipeline.taskExecutionDirective(analysis)?.let { directive ->
+                append("\n\n[ORCHESTRATION DES SOUS-TÂCHES]\n")
+                append(directive.take(3_200))
+            }
+            pipeline.correctionDirective(analysis)?.let { directive ->
                 append("\n\n[DIRECTIVE DE CORRECTION]\n")
                 append(directive.take(2_200))
             }
+            if (analysis.isFollowUp && !analysis.contextualReference.isNullOrBlank()) {
+                append("\n\n[CONTEXTE DE LA RELANCE]\n")
+                append("La demande actuelle poursuit le sujet suivant : ")
+                append(analysis.contextualReference.take(600))
+            }
+            append("\n[NIVEAU DE RAISONNEMENT] ")
+            append(analysis.reasoningDepth.name)
         }
         append("\nDevise : Comprendre. Anticiper. Analyser. Agir.")
     }
