@@ -244,8 +244,7 @@ class OrionDataBackupManager(
             "DATA root cannot be a symbolic link."
         }
         val root = dataDirectory.canonicalFile
-        if (!root.exists()) require(root.mkdir()) { "Cannot create ORION DATA directory." }
-        require(root.isDirectory && !Files.isSymbolicLink(root.toPath())) {
+        require(!root.exists() || (root.isDirectory && !Files.isSymbolicLink(root.toPath()))) {
             "Unsafe ORION DATA root."
         }
 
