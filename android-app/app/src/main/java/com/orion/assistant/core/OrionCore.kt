@@ -1,0 +1,266 @@
+package com.orion.assistant.core
+
+/**
+ * Central conversation pipeline for ORION.
+ *
+ * Providers are ports: the CORE owns orchestration and context policy while
+ * local models, remote providers, memory and knowledge stores remain replaceable.
+ * No provider is assumed operational until an implementation is connected.
+ */
+enum class OrionTurnRole { USER, ASSISTANT }
+
+data class OrionConversationTurn(
+    val role: OrionTurnRole,
+    val content: String
+)
+
+data class OrionKnowledgeItem(
+    val title: String,
+    val content: String,
+    val source: String? = null
+)
+
+data class OrionModelRequest(
+    val userMessage: String,
+    val conversation: List<OrionConversationTurn>,
+    val memories: List<OrionKnowledgeItem>,
+    val knowledge: List<OrionKnowledgeItem>,
+    val languageHint: String = "fr",
+    val maxOutputCharacters: Int = 12_000
+)
+
+data class OrionModelResult(
+    val answer: String,
+    val provider: String,
+    val model: String? = null
+)
+
+enum class OrionReplyState {
+    MODEL_ANSWER,
+    MODEL_UNAVAILABLE,
+    PROVIDER_ERROR,
+    EMPTY_INPUT
+}
+
+data class OrionAssistantReply(
+    val text: String,
+    val state: OrionReplyState,
+    val provider: String? = null,
+    val model: String? = null,
+    val references: List<OrionKnowledgeItem> = emptyList()
+)
+
+interface OrionModelGateway {
+    /** Returns null only when no model/provider is currently available. */
+    fun generate(request: OrionModelRequest): OrionModelResult?
+}
+
+interface OrionMemoryRepository {
+    fun search(query: String, limit: Int): List<OrionKnowledgeItem>
+}
+
+interface OrionKnowledgeRepository {
+    fun search(query: String, limit: Int): List<OrionKnowledgeItem>
+    /** Persist an approved/relevant acquired item; read-only adapters may keep the default. */
+    fun save(item: OrionKnowledgeItem): Boolean = false
+}
+
+/** Optional online search port. Providers must return source URLs in each hit. */
+interface OrionSearchProvider {
+    fun search(query: String, limit: Int): List<OrionKnowledgeItem>
+}
+
+object EmptyOrionSearchProvider : OrionSearchProvider {
+    override fun search(query: String, limit: Int) = emptyList<OrionKnowledgeItem>()
+}
+
+object EmptyOrionMemoryRepository : OrionMemoryRepository {
+    override fun search(query: String, limit: Int) = emptyList<OrionKnowledgeItem>()
+}
+
+object EmptyOrionKnowledgeRepository : OrionKnowledgeRepository {
+    override fun search(query: String, limit: Int) = emptyList<OrionKnowledgeItem>()
+}
+
+object UnavailableOrionModelGateway : OrionModelGateway {
+    override fun generate(request: OrionModelRequest): OrionModelResult? = null
+}
+
+class OrionCore(
+    private val modelGateway: OrionModelGateway,
+    private val memoryRepository: OrionMemoryRepository = EmptyOrionMemoryRepository,
+    private val knowledgeRepository: OrionKnowledgeRepository = EmptyOrionKnowledgeRepository,
+    private val maxHistoryMessages: Int = 24,
+    private val maxCharactersPerMessage: Int = 1_600,
+    private val maxContextCharacters: Int = 8_000,
+    private val retrievalLimit: Int = 5,
+    private val searchProvider: OrionSearchProvider = EmptyOrionSearchProvider,
+    private val capabilityRegistry: OrionCapabilityRegistry = OrionCapabilityRegistry()
+) {
+    init {
+        require(maxHistoryMessages > 0)
+        require(maxCharactersPerMessage > 0)
+        require(maxContextCharacters > 0)
+        require(retrievalLimit > 0)
+    }
+
+    /** All optional tools are invoked through this CORE-owned permission gate. */
+    fun executeCapability(request: OrionCapabilityRequest): OrionCapabilityResult =
+        capabilityRegistry.execute(request)
+
+    fun availableCapabilities(): List<OrionCapabilityDescriptor> =
+        capabilityRegistry.available()
+
+    fun respond(
+        message: String,
+        previousConversation: List<OrionConversationTurn>
+    ): OrionAssistantReply {
+        val normalized = message.trim().replace(Regex("\\s+"), " ")
+        if (normalized.isEmpty()) {
+            return OrionAssistantReply(
+                text = "Votre message est vide.",
+                state = OrionReplyState.EMPTY_INPUT
+            )
+        }
+
+        val context = boundConversation(previousConversation)
+        val memories = runCatching {
+            memoryRepository.search(normalized, retrievalLimit).take(retrievalLimit)
+        }.getOrDefault(emptyList())
+        // Validate and deduplicate local hits first. Counting raw hits here
+        // would let invalid/duplicate records suppress useful online retrieval.
+        val seenSources = mutableSetOf<String>()
+        val localKnowledge = runCatching {
+            knowledgeRepository.search(normalized, retrievalLimit)
+        }.getOrDefault(emptyList())
+            .filter { item ->
+                item.title.isNotBlank() && item.content.isNotBlank() &&
+                    seenSources.add(knowledgeIdentity(item))
+            }
+            .take(retrievalLimit)
+
+        val onlineKnowledge = if (localKnowledge.size < retrievalLimit && shouldSearchOnline(normalized)) {
+            runCatching {
+                searchProvider.search(normalized, retrievalLimit - localKnowledge.size)
+            }.getOrDefault(emptyList())
+        } else emptyList()
+
+        val knowledge = (localKnowledge + onlineKnowledge)
+            .filter { item ->
+                item.title.isNotBlank() && item.content.isNotBlank() &&
+                    seenSources.add(knowledgeIdentity(item))
+            }
+            .take(retrievalLimit)
+
+        // Persist only online items that survived validation, deduplication and
+        // the shared retrieval limit. Local repository hits are never re-saved.
+        val persistedKeys = localKnowledge.mapTo(mutableSetOf()) { knowledgeIdentity(it) }
+        knowledge.filter { item ->
+            item in onlineKnowledge && persistedKeys.add(knowledgeIdentity(item))
+        }.forEach { item ->
+            runCatching { knowledgeRepository.save(item) }
+        }
+
+        val request = OrionModelRequest(
+            userMessage = normalized,
+            conversation = context,
+            memories = memories,
+            knowledge = knowledge
+        )
+
+        val result = try {
+            modelGateway.generate(request)
+        } catch (_: Exception) {
+            return OrionAssistantReply(
+                text = "Le moteur d'intelligence ORION a rencontré une erreur. Votre demande n'a pas été traitée par un modèle.",
+                state = OrionReplyState.PROVIDER_ERROR,
+                references = knowledge
+            )
+        }
+
+        if (result == null || result.answer.isBlank()) {
+            return OrionAssistantReply(
+                text = fallbackResponse(normalized),
+                state = OrionReplyState.MODEL_UNAVAILABLE,
+                references = knowledge
+            )
+        }
+
+        return OrionAssistantReply(
+            text = result.answer.trim().take(12_000),
+            state = OrionReplyState.MODEL_ANSWER,
+            provider = result.provider,
+            model = result.model,
+            references = knowledge
+        )
+    }
+
+    private fun boundConversation(
+        turns: List<OrionConversationTurn>
+    ): List<OrionConversationTurn> {
+        val selected = turns.takeLast(maxHistoryMessages)
+        var remaining = maxContextCharacters
+        val bounded = mutableListOf<OrionConversationTurn>()
+
+        for (turn in selected.asReversed()) {
+            if (remaining <= 0) break
+            val content = turn.content.trim().take(maxCharactersPerMessage).take(remaining)
+            if (content.isNotEmpty()) {
+                bounded.add(0, turn.copy(content = content))
+                remaining -= content.length
+            }
+        }
+        return bounded.toList()
+    }
+
+    /**
+     * Stable identity for retrieved knowledge. HTTP(S) source URLs are
+     * normalized so fragments, host casing and default ports do not create
+     * duplicate records. Items without URLs fall back to normalized content.
+     */
+    private fun knowledgeIdentity(item: OrionKnowledgeItem): String {
+        val source = item.source?.trim().orEmpty()
+        if (source.isNotEmpty()) {
+            val normalizedUrl = runCatching {
+                val uri = java.net.URI(source).normalize()
+                val scheme = uri.scheme?.lowercase()
+                val host = uri.host?.lowercase()
+                if ((scheme == "http" || scheme == "https") && host != null) {
+                    val port = when {
+                        scheme == "http" && uri.port == 80 -> -1
+                        scheme == "https" && uri.port == 443 -> -1
+                        else -> uri.port
+                    }
+                    java.net.URI(
+                        scheme, uri.userInfo, host, port,
+                        uri.path?.trimEnd('/').ifNullOrRoot(),
+                        uri.query, null
+                    ).toASCIIString()
+                } else {
+                    source.lowercase().replace(Regex("\\s+"), " ")
+                }
+            }.getOrDefault(source.lowercase().replace(Regex("\\s+"), " "))
+            return "source:$normalizedUrl"
+        }
+        val title = item.title.trim().lowercase().replace(Regex("\\s+"), " ")
+        val content = item.content.trim().lowercase().replace(Regex("\\s+"), " ")
+        return "content:$title|$content"
+    }
+
+    private fun String?.ifNullOrRoot(): String? =
+        this?.takeIf { it.isNotEmpty() && it != "/" }
+
+    private fun shouldSearchOnline(message: String): Boolean =
+        message.length >= 6 && !Regex("^(bonjour|bonsoir|salut|merci|ok|d'accord|ça va)[.!? ]*$", RegexOption.IGNORE_CASE).matches(message)
+
+    private fun fallbackResponse(message: String): String {
+        return when {
+            message.contains("bonjour", ignoreCase = true) ||
+                message.contains("bonsoir", ignoreCase = true) ->
+                "Bonjour. Je suis ORION. Mon orchestrateur conversationnel est actif, mais aucun modèle d'intelligence n'est actuellement connecté."
+
+            else ->
+                "J'ai reçu votre demande. Le CORE ORION peut préparer le contexte et consulter ses dépôts, mais aucun modèle d'intelligence n'est actuellement connecté pour produire une réponse complète."
+        }
+    }
+}

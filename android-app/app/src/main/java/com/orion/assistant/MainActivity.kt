@@ -8,6 +8,8 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.RecognitionListener
@@ -17,6 +19,18 @@ import android.view.View
 import android.widget.*
 import android.graphics.drawable.GradientDrawable
 import java.util.Locale
+import org.json.JSONArray
+import com.orion.assistant.core.OrionCore
+import com.orion.assistant.core.OrionFileDataStore
+import com.orion.assistant.core.OrionDataBackupManager
+import com.orion.assistant.core.OrionUnifiedSearchEngine
+import com.orion.assistant.core.OrionConversationTurn
+import com.orion.assistant.core.OrionTurnRole
+import com.orion.assistant.core.OrionModelGatewayRouter
+import com.orion.assistant.core.OrionModelCandidate
+import com.orion.assistant.core.OrionModelRequirements
+import com.orion.assistant.core.OrionCapabilityRegistry
+import java.util.concurrent.Executors
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
@@ -40,17 +54,94 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var voiceStatus: TextView
 
     private val history = mutableListOf<String>()
+    private lateinit var orionCore: OrionCore
+    private lateinit var orionDataStore: OrionFileDataStore
+    private lateinit var structuredMemoryRepository: AndroidEncryptedOrionMemoryRepository
+    private lateinit var orionSearchEngine: OrionUnifiedSearchEngine
+    private lateinit var runtimeProbe: AndroidOrionRuntimeProbe
+    private val responseExecutor = Executors.newSingleThreadExecutor()
+    private var speakNextAssistantTurn = false
+
+    private val documentImportRequestCode = 202
+    private val dataBackupExportRequestCode = 203
+    private val dataBackupImportRequestCode = 204
+    private val maxDocumentImportBytes = 256 * 1024
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         prefs = getSharedPreferences("orion_settings", MODE_PRIVATE)
+        orionDataStore = OrionFileDataStore(filesDir)
+        structuredMemoryRepository = AndroidEncryptedOrionMemoryRepository(
+            encryptedJournal = java.io.File(orionDataStore.dataDirectory, "memory/facts.enc"),
+            legacyPlainJournal = java.io.File(orionDataStore.dataDirectory, "memory/facts.tsv")
+        )
+        runtimeProbe = AndroidOrionRuntimeProbe(applicationContext)
+        orionSearchEngine = OrionUnifiedSearchEngine(
+            listOf(WikipediaSearchProvider(), DuckDuckGoInstantAnswerProvider(), BingRssSearchProvider())
+        )
+        val localModelGateway = TermuxQwenModelGateway()
+        val modelRouter = OrionModelGatewayRouter(
+            candidates = listOf(
+                OrionModelCandidate(
+                    id = "termux-qwen-local",
+                    gateway = localModelGateway,
+                    requirements = OrionModelRequirements(
+                        minimumAvailableRamBytes = 768L * 1024L * 1024L,
+                        minimumCpuCores = 4,
+                        requiredAbi = "arm64-v8a",
+                        localOnly = true,
+                        preferred = true
+                    )
+                )
+            ),
+            runtimeProfileProvider = { runtimeProbe.snapshot() }
+        )
+        val capabilityRegistry = OrionCapabilityRegistry(
+            permissionChecker = AndroidOrionCapabilityPermissionChecker(applicationContext)
+        )
+        orionCore = OrionCore(
+            modelGateway = modelRouter,
+            capabilityRegistry = capabilityRegistry,
+            memoryRepository = structuredMemoryRepository,
+            knowledgeRepository = orionDataStore.knowledgeRepository,
+            searchProvider = orionSearchEngine
+        )
 
         theme = prefs.getString("interface", "JARVIS") ?: "JARVIS"
 
-        history.addAll(
-            prefs.getStringSet("history", emptySet())?.toList() ?: emptyList()
-        )
+        // DATA commun est désormais la source prioritaire de l'historique.
+        history.addAll(orionDataStore.loadConversationHistory(200))
+        if (history.isEmpty()) {
+            // Migration unique des anciennes préférences vers le DATA durable.
+            val orderedHistory = prefs.getString("history_ordered", null)
+            if (!orderedHistory.isNullOrBlank()) {
+                runCatching {
+                    val saved = JSONArray(orderedHistory)
+                    for (index in 0 until saved.length()) {
+                        history.add(saved.getString(index))
+                    }
+                }.onFailure {
+                    history.clear()
+                }
+            } else {
+                // Migration de l'ancien StringSet : son ordre historique n'était pas garanti.
+                history.addAll(prefs.getStringSet("history", emptySet())?.toList() ?: emptyList())
+            }
+            while (history.size > 200) history.removeAt(0)
+        }
+
+        // Ne supprimer les anciennes préférences qu'après une migration durable.
+        // En cas d'échec d'écriture du DATA, elles restent disponibles pour réessayer.
+        val hasLegacyHistory = prefs.contains("history") || prefs.contains("history_ordered")
+        val migrationPersisted = when {
+            history.isNotEmpty() -> orionDataStore.saveConversationHistory(history, 200)
+            hasLegacyHistory -> false
+            else -> true
+        }
+        if (migrationPersisted) {
+            prefs.edit().remove("history").remove("history_ordered").apply()
+        }
 
         applyTheme()
 
@@ -382,7 +473,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         content.addView(composer)
     }
 
-    private fun addMessageView(message: String) {
+    private fun addMessageView(message: String): View {
 
         val user = message.startsWith("MOI:")
 
@@ -415,62 +506,120 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         scroll.post {
             scroll.fullScroll(View.FOCUS_DOWN)
         }
+        return row
     }
 
     private fun processMessage(message: String) {
+        val trimmed = message.trim()
+        if (trimmed.isEmpty()) return
 
-        val userMessage = "MOI: $message"
+        history.add("MOI: $trimmed")
+        addMessageView("MOI: $trimmed")
+        // Persister immédiatement le message utilisateur, même si le modèle
+        // devient indisponible ou si l'activité est interrompue pendant le calcul.
+        while (history.size > 200) history.removeAt(0)
+        orionDataStore.saveConversationHistory(history, 200)
 
-        history.add(userMessage)
-        addMessageView(userMessage)
+        // Capture uniquement les demandes explicites de mémorisation.
+        // Les formulations usuelles en français sont acceptées sans déclencher
+        // une sauvegarde lorsqu'on parle simplement de la mémoire.
+        val explicitMemoryPrefixes = listOf(
+            "mémorise que ",
+            "mémorise :",
+            "souviens-toi que ",
+            "souviens-toi de ",
+            "rappelle-toi que ",
+            "retiens que ",
+            "garde en mémoire que ",
+            "garde en memoire que ",
+            "mets en mémoire que ",
+            "mets en memoire que ",
+            "enregistre que ",
+            "note que "
+        )
+        val explicitMemoryText = explicitMemoryPrefixes.firstNotNullOfOrNull { prefix ->
+            trimmed.takeIf { it.startsWith(prefix, ignoreCase = true) }
+                ?.drop(prefix.length)?.trim()?.trimStart(':', '-', ' ')
+                ?.takeIf { it.isNotEmpty() }
+        }
 
-        val answer = when {
+        if (explicitMemoryText != null) {
+            val structuredResult = runCatching {
+                structuredMemoryRepository.remember(
+                    subject = "Utilisateur",
+                    predicate = "information déclarée",
+                    value = explicitMemoryText,
+                    content = explicitMemoryText,
+                    source = "conversation:user-explicit",
+                    confidence = 0.95,
+                    tags = setOf("utilisateur", "explicite")
+                )
+            }.getOrNull()
+            val saved = structuredResult != null &&
+                structuredResult.relation != com.orion.assistant.core.OrionMemoryRelation.DUPLICATE
+            finishAssistantTurn(
+                if (saved) "C'est enregistré dans la mémoire locale ORION."
+                else "Cette information est vide ou déjà présente dans la mémoire locale."
+            )
+            return
+        }
 
-            message.contains("paramètre", true) -> {
-                "Ouverture des paramètres."
-            }
+        if (trimmed.contains("paramètre", true)) {
+            finishAssistantTurn("Ouverture des paramètres.")
+            showSettings()
+            return
+        }
+        if (trimmed.contains("module", true)) {
+            finishAssistantTurn("Ouverture des modules.")
+            showModules()
+            return
+        }
+        if (trimmed.contains("mémoire", true)) {
+            finishAssistantTurn("Ouverture de la mémoire locale.")
+            showMemory()
+            return
+        }
 
-            message.contains("interface", true) -> {
-                "Vous pouvez changer d'interface dans les paramètres."
-            }
-
-            message.contains("module", true) -> {
-                "Ouverture des modules."
-            }
-
-            message.contains("mémoire", true) -> {
-                "Ouverture de la mémoire locale."
-            }
-
-            message.contains("bonjour", true) -> {
-                "Bonjour. Je suis ORION. Mon moteur d'intelligence artificielle doit encore être intégré."
-            }
-
-            else -> {
-                "J'ai bien reçu votre message. Le moteur IA complet n'est pas encore connecté."
+        val pendingView = addMessageView("ORION: Je consulte mes connaissances et prépare une réponse.")
+        val previousTurns = history.dropLast(1).mapNotNull { entry ->
+            when {
+                entry.startsWith("MOI:") ->
+                    OrionConversationTurn(OrionTurnRole.USER, entry.removePrefix("MOI:").trim())
+                entry.startsWith("ORION:") ->
+                    OrionConversationTurn(OrionTurnRole.ASSISTANT, entry.removePrefix("ORION:").trim())
+                else -> null
             }
         }
 
-        val response = "ORION: $answer"
+        responseExecutor.execute {
+            val reply = orionCore.respond(trimmed, previousTurns)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val citedAnswer = if (reply.references.isEmpty()) reply.text else {
+                    val sources = reply.references.mapNotNull { item ->
+                        item.source?.takeIf { it.startsWith("https://") }?.let { "• ${item.title}: $it" }
+                    }.distinct().take(3)
+                    if (sources.isEmpty()) reply.text
+                    else reply.text + "\n\nSources consultées :\n" + sources.joinToString("\n")
+                }
+                finishAssistantTurn(citedAnswer, pendingView)
+            }
+        }
+    }
 
+    private fun finishAssistantTurn(answer: String, pendingView: View? = null) {
+        (pendingView?.parent as? android.view.ViewGroup)?.removeView(pendingView)
+        val response = "ORION: $answer"
         history.add(response)
         addMessageView(response)
-
-        prefs.edit()
-            .putStringSet("history", history.toSet())
-            .apply()
-
-        if (message.contains("paramètre", true)) {
-            showSettings()
+        if (speakNextAssistantTurn) {
+            speakNextAssistantTurn = false
+            speak(answer)
         }
 
-        if (message.contains("module", true)) {
-            showModules()
-        }
-
-        if (message.contains("mémoire", true)) {
-            showMemory()
-        }
+        while (history.size > 200) history.removeAt(0)
+        // Texte et voix écrivent dans le même historique persistant DATA.
+        orionDataStore.saveConversationHistory(history, 200)
     }
 
     // ------------------------------------------------
@@ -632,7 +781,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
 
             else -> {
-                speak("Commande reçue. Le moteur IA complet n'est pas encore connecté.")
+                // Les demandes vocales générales empruntent le même pipeline CORE
+                // que les messages écrits : contexte, mémoire, recherche et modèle.
+                speakNextAssistantTurn = true
+                showChat()
+                processMessage(command)
             }
         }
     }
@@ -701,16 +854,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         addCard(
             "🌐 RECHERCHE",
-            "Module de recherche Internet : à connecter.",
+            "Recherche distante via Wikipédia en français ; les autres moteurs Web ne sont pas encore raccordés.",
         ) {
-            showModuleInfo("Recherche", "Le connecteur Internet reste à intégrer.")
+            showModuleInfo("Recherche", "ORION utilise actuellement l'API publique de Wikipédia FR comme premier fournisseur. Ce n'est pas encore un moteur de recherche Web exhaustif.")
         }
 
         addCard(
-            "📁 FICHIERS",
-            "Accès aux documents : à intégrer.",
+            "📁 IMPORTER UN DOCUMENT",
+            "Importer un fichier texte, Markdown, CSV, JSON ou XML dans la base de connaissances locale.",
         ) {
-            showModuleInfo("Fichiers", "Le gestionnaire de documents reste à intégrer.")
+            openDocumentPicker()
         }
 
         addCard(
@@ -718,6 +871,162 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "Commandes Android avec autorisations.",
         ) {
             showModuleInfo("Système", "Les actions Android seront ajoutées progressivement.")
+        }
+    }
+
+    private fun openDocumentPicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(
+                Intent.EXTRA_MIME_TYPES,
+                arrayOf(
+                    "text/plain", "text/markdown", "text/csv",
+                    "application/json", "application/xml", "text/xml"
+                )
+            )
+        }
+        startActivityForResult(intent, documentImportRequestCode)
+    }
+
+    @Deprecated("Deprecated in Android")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        when (requestCode) {
+            documentImportRequestCode -> importTextDocument(uri)
+            dataBackupExportRequestCode -> promptBackupPassphrase(uri, exporting = true)
+            dataBackupImportRequestCode -> promptBackupPassphrase(uri, exporting = false)
+        }
+    }
+
+    private fun launchDataBackupPicker(exporting: Boolean) {
+        val intent = if (exporting) {
+            Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/octet-stream"
+                putExtra(Intent.EXTRA_TITLE, "ORION_DATA.orionbackup")
+            }
+        } else {
+            Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/octet-stream"))
+            }
+        }
+        startActivityForResult(intent, if (exporting) dataBackupExportRequestCode else dataBackupImportRequestCode)
+    }
+
+    private fun promptBackupPassphrase(uri: Uri, exporting: Boolean) {
+        val field = EditText(this).apply {
+            hint = "Phrase secrète (12 caractères minimum)"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        AlertDialog.Builder(this)
+            .setTitle(if (exporting) "Chiffrer la sauvegarde DATA" else "Déverrouiller la sauvegarde DATA")
+            .setMessage("Cette phrase secrète n'est pas enregistrée. Conservez-la : elle sera nécessaire pour restaurer les données.")
+            .setView(field)
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Continuer") { _, _ ->
+                val passphrase = field.text.toString().toCharArray()
+                if (passphrase.size < 12) {
+                    Toast.makeText(this, "La phrase secrète doit contenir au moins 12 caractères.", Toast.LENGTH_LONG).show()
+                    passphrase.fill(0.toChar())
+                    return@setPositiveButton
+                }
+                responseExecutor.execute {
+                    var dataRestored = false
+                    val result = runCatching {
+                        val manager = OrionDataBackupManager()
+                        val temporary = java.io.File(cacheDir, "orion-data-backup-${System.nanoTime()}.tmp")
+                        try {
+                            if (exporting) {
+                                manager.exportEncrypted(orionDataStore.dataDirectory, temporary, passphrase)
+                                contentResolver.openOutputStream(uri, "w")?.use { output ->
+                                    temporary.inputStream().use { it.copyTo(output) }
+                                } ?: throw IllegalStateException("Impossible d'écrire le fichier sélectionné.")
+                                "Sauvegarde ORION DATA chiffrée créée."
+                            } else {
+                                contentResolver.openInputStream(uri)?.use { input ->
+                                    temporary.outputStream().use { output ->
+                                        val buffer = ByteArray(16 * 1024)
+                                        var total = 0L
+                                        while (true) {
+                                            val count = input.read(buffer)
+                                            if (count < 0) break
+                                            total += count
+                                            require(total <= 64L * 1024L * 1024L + 128L) { "Sauvegarde trop volumineuse." }
+                                            output.write(buffer, 0, count)
+                                        }
+                                    }
+                                } ?: throw IllegalStateException("Impossible de lire le fichier sélectionné.")
+                                val restored = manager.importEncrypted(
+                                    temporary, orionDataStore.dataDirectory, passphrase,
+                                    OrionDataBackupManager.ConflictPolicy.REJECT_EXISTING
+                                )
+                                dataRestored = true
+                                "Restauration terminée : $restored fichier(s) importé(s)."
+                            }
+                        } finally { temporary.delete(); passphrase.fill(0.toChar()) }
+                    }.getOrElse { "Échec de la sauvegarde/restauration : ${it.message ?: "erreur inconnue"}" }
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            if (dataRestored) {
+                                history.clear()
+                                history.addAll(orionDataStore.loadConversationHistory(200))
+                                if (page == "MESSAGERIE") showChat()
+                            }
+                            AlertDialog.Builder(this).setMessage(result).setPositiveButton("OK", null).show()
+                        }
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun importTextDocument(uri: Uri) {
+        val documentName = runCatching {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Document importé"
+
+        Toast.makeText(this, "Import du document en cours…", Toast.LENGTH_SHORT).show()
+        responseExecutor.execute {
+            val result = runCatching {
+                val input = contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("Impossible d'ouvrir ce document.")
+                val bytes = input.use { stream ->
+                    val output = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8 * 1024)
+                    while (true) {
+                        val count = stream.read(buffer)
+                        if (count < 0) break
+                        if (output.size() + count > maxDocumentImportBytes) {
+                            throw IllegalArgumentException("Document trop volumineux : limite de 256 Kio.")
+                        }
+                        output.write(buffer, 0, count)
+                    }
+                    output.toByteArray()
+                }
+                val text = com.orion.assistant.core.OrionTextDocumentPolicy.decode(bytes)
+                val saved = orionDataStore.learn(
+                    title = documentName.take(180),
+                    content = text,
+                    source = "document-local-import"
+                )
+                if (!saved) throw IllegalStateException("Document déjà présent ou impossible à enregistrer.")
+                "Document enregistré dans la base de connaissances ORION."
+            }.getOrElse { failure ->
+                failure.message ?: "Échec de l'importation du document."
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                Toast.makeText(this, result, Toast.LENGTH_LONG).show()
+                if (page == "MÉMOIRE") showMemory()
+            }
         }
     }
 
@@ -742,13 +1051,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addTitle("ÉTAT DU MOTEUR")
 
         addCard(
-            "MOTEUR IA",
-            "Non connecté pour le moment.",
+            "PASSERELLE QWEN / TERMUX",
+            "Connecteur local configuré sur localhost:8080. Le modèle doit être démarré dans Termux ; sa disponibilité est vérifiée lors des requêtes.",
         ) {}
 
         addCard(
             "TRAITEMENT LOCAL",
-            "Architecture préparée pour une intégration locale.",
+            "Le CORE consulte la mémoire et les connaissances locales avant la recherche distante et la génération par modèle.",
         ) {}
 
         addCard(
@@ -773,50 +1082,79 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page = "MÉMOIRE"
         createBase("MÉMOIRE")
 
-        addTitle("HISTORIQUE LOCAL")
-
-        if (history.isEmpty()) {
-
-                        addCard(
-                "AUCUN MESSAGE",
-                "Les conversations apparaîtront ici."
-            ) {}
-
+        addTitle("MÉMOIRE UTILISATEUR")
+        val memories = orionDataStore.listMemory()
+        if (memories.isEmpty()) {
+            addCard("AUCUNE MÉMOIRE", "Les informations explicitement mémorisées apparaîtront ici.") {}
         } else {
+            memories.forEach { item ->
+                addCard(item.title, item.content + (item.source?.let { "\\nSource : $it" } ?: "")) {}
+            }
+            content.addView(makeButton("EFFACER LA MÉMOIRE UTILISATEUR").apply {
+                setOnClickListener {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Effacer les mémoires ?")
+                        .setMessage("Cette opération supprimera les informations mémorisées par ORION.")
+                        .setNegativeButton("Annuler", null)
+                        .setPositiveButton("Effacer") { _, _ ->
+                            orionDataStore.clearMemory()
+                            showMemory()
+                        }
+                        .show()
+                }
+            })
+        }
 
+        addTitle("BASE DE CONNAISSANCES")
+        val knowledge = orionDataStore.listKnowledge()
+        if (knowledge.isEmpty()) {
+            addCard("AUCUNE CONNAISSANCE", "Les résultats pertinents acquis par ORION apparaîtront ici.") {}
+        } else {
+            knowledge.forEach { item ->
+                addCard(item.title, item.content + (item.source?.let { "\\nSource : $it" } ?: "")) {}
+            }
+            content.addView(makeButton("EFFACER LES CONNAISSANCES").apply {
+                setOnClickListener {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Effacer les connaissances ?")
+                        .setMessage("Cette opération supprimera les connaissances acquises localement.")
+                        .setNegativeButton("Annuler", null)
+                        .setPositiveButton("Effacer") { _, _ ->
+                            orionDataStore.clearKnowledge()
+                            showMemory()
+                        }
+                        .show()
+                }
+            })
+        }
+
+        addTitle("HISTORIQUE CONVERSATIONNEL")
+        if (history.isEmpty()) {
+            addCard("AUCUN MESSAGE", "Les conversations apparaîtront ici.") {}
+        } else {
             history.forEach { message ->
-
-                addCard(
-                    message,
-                    "Conversation enregistrée sur cet appareil."
-                ) {}
+                addCard(message, "Conversation enregistrée sur cet appareil.") {}
             }
         }
 
-        val clear = makeButton("EFFACER L'HISTORIQUE")
-
-        clear.setOnClickListener {
-
-            AlertDialog.Builder(this)
-                .setTitle("Effacer l'historique ?")
-                .setMessage(
-                    "Cette opération supprimera les conversations enregistrées."
-                )
-                .setNegativeButton("Annuler", null)
-                .setPositiveButton("Effacer") { _, _ ->
-
-                    history.clear()
-
-                    prefs.edit()
-                        .remove("history")
-                        .apply()
-
-                    showMemory()
-                }
-                .show()
-        }
-
-        content.addView(clear)
+        content.addView(makeButton("EFFACER L'HISTORIQUE").apply {
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Effacer l'historique ?")
+                    .setMessage("Cette opération supprimera les conversations enregistrées.")
+                    .setNegativeButton("Annuler", null)
+                    .setPositiveButton("Effacer") { _, _ ->
+                        history.clear()
+                        orionDataStore.clearConversationHistory()
+                        prefs.edit()
+                            .remove("history")
+                            .remove("history_ordered")
+                            .apply()
+                        showMemory()
+                    }
+                    .show()
+            }
+        })
     }
 
     // ------------------------------------------------
@@ -842,6 +1180,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             theme
         ) {
             chooseTheme()
+        }
+
+        addTitle("DONNÉES ORION")
+
+        addCard(
+            "EXPORTER UNE SAUVEGARDE CHIFFRÉE",
+            "Créer un fichier ORION DATA protégé par phrase secrète."
+        ) {
+            launchDataBackupPicker(exporting = true)
+        }
+
+        addCard(
+            "RESTAURER UNE SAUVEGARDE",
+            "Importer une sauvegarde chiffrée. Les fichiers existants sont préservés : les conflits interrompent la restauration."
+        ) {
+            launchDataBackupPicker(exporting = false)
         }
 
         addTitle("SYSTÈME")
@@ -955,6 +1309,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
 
+        responseExecutor.shutdownNow()
+        if (::orionSearchEngine.isInitialized) orionSearchEngine.close()
         speechRecognizer?.destroy()
         speechRecognizer = null
 
