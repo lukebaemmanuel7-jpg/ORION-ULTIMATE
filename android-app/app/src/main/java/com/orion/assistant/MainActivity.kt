@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
+import android.os.Build
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
@@ -36,7 +37,6 @@ import com.orion.assistant.core.OrionAutomationCondition
 import com.orion.assistant.core.OrionConditionOperator
 import com.orion.assistant.core.OrionRecurrence
 import com.orion.assistant.core.OrionRecurrenceUnit
-import com.orion.assistant.core.OrionIndependentClaimReview
 import java.util.concurrent.Executors
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
