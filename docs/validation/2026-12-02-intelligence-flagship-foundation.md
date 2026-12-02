@@ -97,3 +97,19 @@ Commits de cette tranche :
 - `f5810001997bb2722279638659724f664bde9c9c` — tests de divulgation.
 
 Statut : code et tests commités PASS ; exécution CI PENDING ; compilation APK PENDING ; validation Infinix NOT TESTED ; aucune fusion dans `main`.
+
+
+## Cinquième tranche — contexte explicite pour les demandes de correction
+
+- Le signal lexical de correction existait déjà, mais il n'identifiait pas la réponse antérieure que le modèle devait réexaminer.
+- `OrionRequestAnalysis` expose maintenant `previousAssistantAnswer` : dernière réponse non vide de l'assistant, limitée à 1 600 caractères, uniquement lorsqu'une formulation de correction est détectée.
+- Le champ est transmis avec l'analyse structurée dans `OrionModelRequest.analysis` ; la passerelle peut ainsi distinguer une correction d'une demande ordinaire et réexaminer explicitement la réponse ciblée.
+- Deux tests ajoutés : transfert de la réponse précédente au modèle lors d'une correction et absence de cible de correction pour une requête ordinaire.
+
+Limites : ORION fournit désormais le bon contexte, mais ne valide pas lui-même la correction factuelle. La qualité de la nouvelle réponse dépend encore du modèle connecté et de ses sources. Les tests viennent d'être ajoutés ; leur exécution CI est à vérifier sur le nouveau commit. Pas de validation appareil.
+
+Commits :
+- `f974fe99463fb5485b0f820283318dba6e6ecd14` — champ de réponse précédente dans l'analyse.
+- `3dc283660b5938096e53af8aa31d701cd0baa3cf` — tests de transfert du contexte de correction.
+
+Statut : code et tests commités PASS ; exécution CI PENDING ; compilation APK PENDING ; validation Infinix NOT TESTED ; aucune fusion dans `main`.
