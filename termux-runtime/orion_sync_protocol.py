@@ -53,6 +53,8 @@ def _decode(raw: bytes):
         signature = base64.b64decode(signature_text, validate=True)
     except Exception as exc:
         raise ValueError("Signature mal encodée.") from exc
+    if not 16 <= len(signature) <= 512:
+        raise ValueError("Taille de signature hors limites.")
     return value, signature
 
 def build_signed_sync_message(payload: bytes, *, sender: FederatedDevice,
