@@ -135,7 +135,7 @@ class EncryptedPortableDataAdapter:
         if len(lines) > MAX_FACTS:
             raise ValueError("Trop de faits structurés.")
         for line in lines:
-            fields = line.split("\\t")
+            fields = line.split(chr(9))
             if len(fields) != 9 or len(line) > 100_000:
                 raise ValueError("Enregistrement de mémoire mal formé.")
             decoded = []
@@ -206,7 +206,7 @@ class EncryptedPortableDataAdapter:
             self._validate_facts(existing_facts_text)
             existing_facts = existing_facts_text.splitlines()
             merged_facts = list(dict.fromkeys(existing_facts + facts.splitlines()))
-            self._validate_facts("\\n".join(merged_facts))
+            self._validate_facts(chr(10).join(merged_facts))
             existing_memory = self._decode_rows(self._read("memory/memory.tsv"))
             existing_knowledge = self._decode_rows(self._read("knowledge/knowledge.tsv"))
             merged_memory = self._merge_items(existing_memory, memory)
