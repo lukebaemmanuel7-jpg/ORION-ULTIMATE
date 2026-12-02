@@ -126,3 +126,47 @@ class AesGcmInboxCodec:
         if not isinstance(envelope, bytes) or len(envelope) < 33 or not envelope.startswith(b"OGCM1"):
             raise ValueError("Enveloppe AES-GCM invalide.")
         return AESGCM(self._key).decrypt(envelope[5:17], envelope[17:], b"ORION-SYNC-INBOX-v1")
+
+
+def build_pairing_bundle(identity: TermuxSyncIdentity, device_id: str, display_name: str,
+                         key_id: str = "termux-p256-v1") -> str:
+    """Export public identity only; the receiver must display and compare the fingerprint."""
+    if not isinstance(identity, TermuxSyncIdentity) or not device_id or len(device_id) > 128:
+        raise ValueError("Identité de jumelage invalide.")
+    if not display_name or len(display_name) > 120 or not key_id or len(key_id) > 128:
+        raise ValueError("Métadonnées de jumelage invalides.")
+    signing, agreement = identity.signing_public_key, identity.agreement_public_key
+    fingerprint = hashlib.sha256(signing + agreement).hexdigest()
+    return json.dumps({
+        "version": 1, "device_id": device_id, "display_name": display_name,
+        "key_id": key_id, "signing_public_key_base64": base64.b64encode(signing).decode(),
+        "agreement_public_key_base64": base64.b64encode(agreement).decode(),
+        "fingerprint_sha256": fingerprint
+    }, sort_keys=True, separators=(",", ":"))
+
+def approve_pairing_bundle(raw: str, *, expected_fingerprint: str, user_approved: bool):
+    """Parse a QR/manual bundle only after an explicit out-of-band fingerprint approval."""
+    from orion_federation import FederatedDevice
+    if user_approved is not True:
+        raise PermissionError("Le jumelage exige une approbation explicite de l'utilisateur.")
+    if not isinstance(raw, str) or len(raw) > 16_384:
+        raise ValueError("Code de jumelage hors limites.")
+    value = json.loads(raw)
+    if not isinstance(value, dict) or value.get("version") != 1:
+        raise ValueError("Version de jumelage non prise en charge.")
+    signing = base64.b64decode(value["signing_public_key_base64"], validate=True)
+    agreement = base64.b64decode(value["agreement_public_key_base64"], validate=True)
+    fingerprint = hashlib.sha256(signing + agreement).hexdigest()
+    if not isinstance(expected_fingerprint, str) or not hmac_compare(fingerprint, expected_fingerprint.lower()):
+        raise PermissionError("L'empreinte affichée ne correspond pas à la clé reçue.")
+    device = FederatedDevice(
+        value["device_id"], value["display_name"], signing,
+        value["key_id"], agreement
+    )
+    if not device.valid():
+        raise ValueError("Identité distante invalide.")
+    return device
+
+def hmac_compare(left: str, right: str) -> bool:
+    import hmac
+    return hmac.compare_digest(left, right)
