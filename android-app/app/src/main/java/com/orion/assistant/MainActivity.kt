@@ -914,7 +914,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val passphrase = field.text.toString().toCharArray()
                 if (passphrase.size < 12) {
                     Toast.makeText(this, "La phrase secrète doit contenir au moins 12 caractères.", Toast.LENGTH_LONG).show()
-                    passphrase.fill('\\u0000')
+                    passphrase.fill(0.toChar())
                     return@setPositiveButton
                 }
                 responseExecutor.execute {
@@ -950,7 +950,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 dataRestored = true
                                 "Restauration terminée : $restored fichier(s) importé(s)."
                             }
-                        } finally { temporary.delete(); passphrase.fill('\\u0000') }
+                        } finally { temporary.delete(); passphrase.fill(0.toChar()) }
                     }.getOrElse { "Échec de la sauvegarde/restauration : ${it.message ?: "erreur inconnue"}" }
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
