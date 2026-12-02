@@ -1,5 +1,6 @@
 package com.orion.assistant.core
 
+import java.net.URI
 import java.util.LinkedHashMap
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
@@ -75,8 +76,8 @@ class OrionUnifiedSearchEngine(
         val seen = mutableSetOf<String>()
         return items.mapNotNull { item ->
             if (item.title.isBlank() || item.content.isBlank()) return@mapNotNull null
-            val sourceKey = item.source?.trim()?.lowercase()?.substringBefore('#')
-                ?: "${item.title.trim().lowercase()}|${item.content.trim().lowercase()}"
+            // Web hits require a valid HTTP(S) source before returning or persisting.
+            val sourceKey = normalizedWebSource(item.source) ?: return@mapNotNull null
             if (!seen.add(sourceKey)) return@mapNotNull null
             val titleTerms = tokens(item.title)
             val bodyTerms = tokens(item.content)
@@ -89,6 +90,20 @@ class OrionUnifiedSearchEngine(
                 .thenBy { it.second.title.lowercase() }
         ).take(limit).map { it.second }
     }
+
+    private fun normalizedWebSource(raw: String?): String? = runCatching {
+        val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val uri = URI(value).normalize()
+        val scheme = uri.scheme?.lowercase()
+        val host = uri.host?.lowercase()
+        if ((scheme != "http" && scheme != "https") || host.isNullOrBlank()) return null
+        val port = when {
+            scheme == "http" && uri.port == 80 -> -1
+            scheme == "https" && uri.port == 443 -> -1
+            else -> uri.port
+        }
+        URI(scheme, uri.userInfo, host, port, uri.path?.takeIf { it.isNotEmpty() }, uri.query, null).toASCIIString()
+    }.getOrNull()
 
     private fun cached(key: String): List<OrionKnowledgeItem>? = synchronized(cache) {
         val entry = cache[key] ?: return@synchronized null
