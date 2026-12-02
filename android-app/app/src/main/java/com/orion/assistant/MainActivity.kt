@@ -918,6 +918,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     return@setPositiveButton
                 }
                 responseExecutor.execute {
+                    var dataRestored = false
                     val result = runCatching {
                         val manager = OrionDataBackupManager()
                         val temporary = java.io.File(cacheDir, "orion-data-backup-${System.nanoTime()}.tmp")
@@ -946,12 +947,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     temporary, orionDataStore.dataDirectory, passphrase,
                                     OrionDataBackupManager.ConflictPolicy.REJECT_EXISTING
                                 )
+                                dataRestored = true
                                 "Restauration terminée : $restored fichier(s) importé(s)."
                             }
                         } finally { temporary.delete(); passphrase.fill('\\u0000') }
                     }.getOrElse { "Échec de la sauvegarde/restauration : ${it.message ?: "erreur inconnue"}" }
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
+                            if (dataRestored) {
+                                history.clear()
+                                history.addAll(orionDataStore.loadConversationHistory(200))
+                                if (page == "MESSAGERIE") showChat()
+                            }
                             AlertDialog.Builder(this).setMessage(result).setPositiveButton("OK", null).show()
                         }
                     }
