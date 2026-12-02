@@ -11,7 +11,14 @@ import java.util.UUID
  * UTF-8 TSV/Base64URL records with an optional host-provided authenticated cipher.
  * Android supplies AES-GCM backed by Android Keystore; ciphertext is installation-bound.
  */
-interface OrionDataCipher { fun encrypt(plain: ByteArray): ByteArray; fun decrypt(encrypted: ByteArray): ByteArray }
+interface OrionDataCipher {
+    fun encrypt(plain: ByteArray): ByteArray
+    fun decrypt(encrypted: ByteArray): ByteArray
+
+    /** Authenticated context binds ciphertext to its DATA category and relative file path. */
+    fun encrypt(plain: ByteArray, context: String): ByteArray = encrypt(plain)
+    fun decrypt(encrypted: ByteArray, context: String): ByteArray = decrypt(encrypted)
+}
 
 class OrionFileDataStore(dataRoot: File, private val cipher: OrionDataCipher? = null) {
     val dataDirectory: File = File(dataRoot, "data")
@@ -162,10 +169,10 @@ class OrionFileDataStore(dataRoot: File, private val cipher: OrionDataCipher? = 
     private fun readText(legacyFile: File): String {
         val active = cipher ?: return if (legacyFile.isFile) legacyFile.readText(Charsets.UTF_8) else ""
         val encrypted = encryptedFileFor(legacyFile)
-        if (encrypted.isFile) return String(active.decrypt(encrypted.readBytes()), Charsets.UTF_8)
+        if (encrypted.isFile) return String(active.decrypt(encrypted.readBytes(), dataContext(legacyFile)), Charsets.UTF_8)
         if (!legacyFile.isFile) return ""
         val bytes = legacyFile.readBytes()
-        writeEncrypted(encrypted, active.encrypt(bytes))
+        writeEncrypted(encrypted, active.encrypt(bytes, dataContext(legacyFile)))
         check(legacyFile.delete()) { "Encrypted DATA was written, but legacy plaintext could not be removed." }
         return String(bytes, Charsets.UTF_8)
     }
@@ -175,12 +182,15 @@ class OrionFileDataStore(dataRoot: File, private val cipher: OrionDataCipher? = 
         val active = cipher
         if (active == null) writeEncrypted(legacyFile, bytes)
         else {
-            writeEncrypted(encryptedFileFor(legacyFile), active.encrypt(bytes))
+            writeEncrypted(encryptedFileFor(legacyFile), active.encrypt(bytes, dataContext(legacyFile)))
             if (legacyFile.isFile) check(legacyFile.delete()) {
                 "Encrypted DATA was written, but legacy plaintext could not be removed."
             }
         }
     }
+
+    private fun dataContext(file: File): String =
+        file.relativeTo(dataDirectory).invariantSeparatorsPath
 
     private fun encryptedFileFor(file: File) =
         File(file.parentFile, file.nameWithoutExtension + ".enc")
