@@ -809,9 +809,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         addCard(
             "🌐 RECHERCHE",
-            "Module de recherche Internet : à connecter.",
+            "Recherche distante via Wikipédia en français ; les autres moteurs Web ne sont pas encore raccordés.",
         ) {
-            showModuleInfo("Recherche", "Le connecteur Internet reste à intégrer.")
+            showModuleInfo("Recherche", "ORION utilise actuellement l'API publique de Wikipédia FR comme premier fournisseur. Ce n'est pas encore un moteur de recherche Web exhaustif.")
         }
 
         addCard(
@@ -878,7 +878,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                     output.toByteArray()
                 }
-                val text = String(bytes, Charsets.UTF_8)
+                val decoded = Charsets.UTF_8.newDecoder()
+                    .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                    .decode(java.nio.ByteBuffer.wrap(bytes))
+                    .toString()
+                val text = decoded
                     .replace("\u0000", "")
                     .trim()
                     .take(24_000)
