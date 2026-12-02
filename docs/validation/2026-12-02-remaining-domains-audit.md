@@ -1,65 +1,66 @@
-# ORION — audit actualisé des sept domaines prioritaires
+# ORION — état des sept domaines prioritaires
 
 Date : 2026-12-02  
 Branche : `integration/orion-foundation-capabilities-20261202`
 
-## Modifications intégrées dans ce cycle
+## Réalisations ajoutées dans ce cycle
 
-### Synchronisation et cryptographie
-- Identités P-256 côté Termux : signature ECDSA/SHA-256, accord ECDH, dérivation HKDF-SHA-256 et chiffrement AES-256-GCM.
-- Coffre d'identité Termux chiffré par Scrypt + AES-GCM ; clés privées non stockées en clair dans le fichier d'identité.
-- Android : génération de clés ECDSA/ECDH dans Android Keystore, signatures, accord ECDH, HKDF et AES-GCM.
-- Formats publics de jumelage communs Android/Termux, empreinte SHA-256 et import exigeant une approbation explicite de l'empreinte.
-- Stockage Android des clés publiques approuvées chiffré et lié au contexte ; magasin Termux SQLite persistant pour les clés publiques et leur révocation.
-- Anti-rejeu persistant SQLite et nonce à usage unique pour les interrogations de boîte sortante.
-- Transport Termux TLS 1.2+ : réception d'enveloppes signées, staging chiffré avant accusé, boîte sortante, interrogation authentifiée et suppression d'un lot uniquement après validation d'un accusé signé correspondant.
-- Client Android : envoi HTTPS, retrait authentifié des lots et envoi d'accusés signés.
-- Tests source ajoutés pour les signatures, l'accord de clés, AES-GCM, jumelage, anti-rejeu, staging, accusés et transport. Ils ne sont pas encore exécutés.
+### Synchronisation Android–Termux–PC
+- Android : identités ECDSA/ECDH P-256 dans Android Keystore, dérivation HKDF-SHA-256, AES-256-GCM, export/import de bundles publics avec empreinte SHA-256 et approbation explicite.
+- Android : magasin persistant de pairs approuvés, chiffré et lié au contexte ; interface de jumelage manuel, export de l'identité publique et sélection du pair.
+- Android : client HTTPS pour envoyer des lots, retirer la boîte sortante avec une requête signée à nonce unique, et transmettre des accusés signés.
+- Android : coordinateur bidirectionnel raccordé à un adaptateur DATA qui exporte/import les mémoires structurées, mémoires portables, connaissances et historique.
+- Termux/PC : identité P-256, coffre privé Scrypt + AES-GCM, trust store SQLite, anti-rejeu persistant avec expiration, garde nonce, transport TLS 1.2+, boîtes entrante/sortante chiffrées et quotas.
+- Termux/PC : service exécutable `orion_sync_service.py`, jumelage par comparaison d'empreinte, traitement des lots entrants et adaptateur portable DATA AES-GCM avec fusion transactionnelle.
+- Termux/PC : snapshots sortants chiffrés adressés à un pair approuvé via `--queue-outbox-for`.
+- Tests source ajoutés pour ECDSA/ECDH, AES-GCM, appariement, anti-rejeu, autorisation de retrait, accusés, traitement d'inbox et stockage DATA.
 
 ### Vérification Web
-- Adaptateur Android réel de recherche indépendante utilisant le moteur multi-fournisseurs existant.
-- Récupération HTTPS des pages, limites de taille/délai, refus des URL avec identifiants, des destinations locales/privées et des redirections.
-- Extraction d'extraits présents dans le texte réellement récupéré.
-- Juge sémantique raccordé au routeur de modèles local-first ; chaque affirmation est évaluée séparément.
-- Intégration dans le CORE : les évaluations disponibles sont ajoutées à la réponse et aux métadonnées de couverture.
-- Une évaluation ambiguë, insuffisante ou sans deux groupes éditoriaux distincts ne devient pas une confirmation.
+- Recherche multi-fournisseurs et récupération HTTPS de pages réelles raccordées au CORE.
+- Chaque affirmation candidate est vérifiée séparément avec des extraits présents dans les pages récupérées.
+- Un juge sémantique raccordé au routeur de modèles évalue le soutien ou la contradiction ; les verdicts disponibles sont affichés dans la réponse.
+- Les sources insuffisantes ou ambiguës ne sont pas transformées en faits confirmés.
 
 ### Automatisations
-- Ordonnanceur Android persistant pour les règles récurrentes.
-- Restauration après redémarrage, annulation, date de fin, conditions déclaratives et signaux d'événements persistés.
-- Une notification est la seule action actuellement exécutée par ce nouvel ordonnanceur. Les actions multi-étapes restent bloquées jusqu'à l'intégration d'un exécuteur distinct et permissionné.
+- Ordonnanceur Android persistant et restauré au redémarrage.
+- Récurrences en minutes, heures, jours et semaines ; conditions EXISTS, EQUALS, NOT_EQUALS, CONTAINS et GREATER_THAN.
+- Signaux système lus : pourcentage batterie, état de charge et réseau validé.
+- Interface Android de création des règles et demande de permission notification avant enregistrement.
 
-### Permissions et catalogue
-- Le contrôle réseau exige désormais une connectivité Android validée.
-- Les permissions fichiers, actions appareil et comptes externes restent refusées par défaut.
-- Catalogue 64 : 42 PARTIAL, 22 AUDIT_REQUIRED, 0 TESTED, 0 VALIDATED_ON_DEVICE.
+### Capacités et permissions
+- La capacité Phase 2 n°13 « Initiatives et suggestions pertinentes » est maintenant raccordée au CORE et possède des tests ciblés.
+- Le catalogue compte 43 PARTIAL et 21 AUDIT_REQUIRED.
+- Audit statique des permissions Android 15 ajouté ; les accès non couverts restent refusés par défaut.
 
-## État des sept domaines
+## État réel des sept domaines
 
-| Domaine | État réel | Reste bloquant |
+| Domaine | État | Travail restant |
 |---|---|---|
-| Synchronisation Android–Termux–PC | PARTIEL renforcé : primitives cryptographiques multiplateformes, jumelage par empreinte, trust stores, anti-rejeu persistant, files entrante/sortante et transports Android/Termux. | Le flux complet n'est pas encore relié au DATA réel : sérialisation/delta, import transactionnel, conflits, reprise, suppression/tombstones et synchronisation multi-appareils. Le jumelage doit encore être présenté dans l'interface (QR ou saisie), les paramètres AEAD doivent être initialisés dans le service de production, et l'agent PC doit être raccordé au même protocole. Aucun essai réseau réel entre les trois appareils. |
-| Vision | PARTIEL : OCR PDF et images, étiquettes génériques ML Kit locales. | Pas de modèle multimodal raccordé au dialogue, pas de relations/localisation d'objets, raisonnement de scène, suivi multi-images ou analyse vidéo. |
-| Vérification Web | PARTIEL renforcé et raccordé au CORE : récupération indépendante, extraits contrôlés, juge sémantique via le routeur de modèles, affichage des verdicts. | Le juge utilise le routeur de modèles ORION, pas un second évaluateur indépendant garanti. Les résultats dépendent de la disponibilité et de la qualité des pages accessibles ; les domaines/hôtes ne prouvent pas à eux seuls l'indépendance éditoriale. Il faut des tests réseau contrôlés, un second évaluateur distinct et une validation de précision. |
-| Automatisations | PARTIEL renforcé : récurrences persistées, signaux conditionnels, alarmes restaurées et notifications. | Les règles ne déclenchent pas encore des workflows multi-étapes ni des actions Android/PC/Termux. Les alarmes Android restent inexactes et soumises aux restrictions du système et du constructeur. Pas de journal d'exécution complet ni de tests appareil. |
-| 64 capacités | AUDIT EN COURS : 50 exigences Phase 1 + 14 Phase 2 ; 42 partielles et 22 à auditer. | Chaque capacité doit être reliée à un test comportemental positif, négatif, limite et intégration CORE. Aucun statut TESTED ou VALIDATED_ON_DEVICE n'est attribué. |
-| Permissions | PARTIEL : INTERNET, ACCESS_NETWORK_STATE, RECORD_AUDIO, POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED sont déclarées. Microphone, caméra et réseau sont vérifiés à l'exécution ; réseau exige NET_CAPABILITY_VALIDATED. Les accès fichiers/action/applications externes restent refusés par défaut. | Audit complet des parcours SAF et URI persistantes, révocations, notification, démarrage, Keystore et matrice Android 15 non exécuté. La caméra n'est pas déclarée ni raccordée. |
-| Interface Android 15 | NON VALIDÉE. Les composants de synchronisation et d'automatisation sont des services de code, pas encore des parcours UI complets. | Aucun test instrumenté, test UI ou essai physique sur Infinix X6725 / Android 15. Stabilité, freezes, navigation, microphone, jumelage et synchronisation restent à vérifier. |
+| Synchronisation Android–Termux–PC | PARTIEL avancé : jumelage cryptographique, transport bidirectionnel, snapshots DATA chiffrés, fusion et service Termux/PC. | Pas de scan QR ; les snapshots Termux/PC sortants sont encore déclenchés manuellement ; pas de détection automatique des changements ni de deltas ; limites de volume à 700 Ko ; gestion de conflits/versions et tombstones à approfondir ; configuration de certificats et tests réseau réels encore requis. |
+| Vision | PARTIEL : OCR PDF et images, étiquetage général d'images. | Pas de compréhension multimodale avancée raccordée au dialogue, de relations/localisation d'objets, de raisonnement de scène, d'analyse vidéo ou de suivi multi-images. |
+| Vérification Web | PARTIEL avancé et raccordé au CORE. | Le juge utilise le routeur ORION, pas un second évaluateur indépendant garanti. L'indépendance éditoriale des domaines ne peut pas être déduite du seul nom d'hôte. Il faut un second juge indépendant, des tests réseau et une évaluation de précision. |
+| Automatisations | PARTIEL avancé : règles récurrentes persistées, conditions, signaux batterie/charge/réseau, notifications. | Pas encore d'orchestration multi-étapes, de déclencheurs applicatifs complets, de journal d'exécution ou d'actions appareil/PC/Termux. Alarmes Android inexactes et soumises à Doze/XOS. |
+| 64 capacités | AUDIT EN COURS : 43 PARTIAL, 21 AUDIT_REQUIRED, 0 TESTED, 0 VALIDATED_ON_DEVICE. | Les 64 identifiants nécessitent chacun tests positifs, négatifs, limites et intégration CORE. Voir la matrice individuelle. |
+| Permissions | AUDIT STATIQUE EFFECTUÉ : permissions limitées aux besoins raccordés ; contrôles à l'exécution et refus par défaut. | Les URI SAF, révocations pendant l'exécution, notifications et Keystore doivent encore être vérifiés par tests instrumentés Android 15. La caméra, les actions appareil et les comptes externes restent désactivés. |
+| Interface Android 15 | NON VALIDÉE. Les parcours de jumelage, synchronisation et automatisation sont ajoutés. | Aucun test instrumenté ni essai physique sur Infinix X6725 / Android 15. Les freezes, retours arrière, micro, performances, permissions et synchronisation réseau doivent être testés sur l'appareil. |
 
-## Limites de sécurité et d'intégration à respecter
+## Limites de sécurité et de fidélité DATA
 
-- Les clés privées Android restent dans Android Keystore ; la clé privée Termux est protégée par un coffre chiffré dont la phrase secrète doit être fournie par l'utilisateur, jamais codée en dur.
-- Le jumelage ne doit jamais approuver automatiquement une nouvelle clé. L'empreinte doit être comparée par un canal distinct et confirmée.
-- Le serveur HTTPS Termux nécessite un certificat valide et une configuration pare-feu. Le callback d'autorisation de la boîte sortante doit être raccordé à `OrionSyncPollAuthorizer`, au registre de confiance et au garde nonce persistant.
-- `AesGcmInboxCodec` fournit le codec AES-GCM concret ; l'instance de production doit être construite avec une clé de stockage protégée. Les codecs de tests ne sont pas des codecs de production.
-- La revue Web reste une aide de vérification, pas une preuve de vérité. Les verdicts INSUFFICIENT et DISPUTED doivent rester visibles comme tels.
+- Les clés privées Android restent dans Android Keystore. Termux/PC protège son identité avec Scrypt + AES-GCM.
+- Le jumelage exige une approbation explicite d'une empreinte comparée par un canal distinct. Les clés privées ne sont jamais exportées.
+- Les enveloppes de synchronisation sont signées ; les charges DATA sont chiffrées par ECDH/HKDF/AES-GCM ; les boîtes locales sont chiffrées au repos.
+- Le service Termux exige un certificat TLS approuvé par Android et une configuration pare-feu adaptée. Aucun contournement de validation TLS n'est ajouté.
+- Le dossier portable Termux/PC `OPDATA1` est un miroir chiffré séparé ; il ne migre pas automatiquement les anciens fichiers en clair d'une autre installation.
+- L'historique de conversation est fusionné par contenu distinct ; des messages identiques répétés peuvent être dédupliqués. Un modèle de versions/tombstones est encore nécessaire pour une synchronisation sans perte.
+- Les snapshots sont limités à 700 Ko. Le découpage en lots n'est pas encore implémenté.
+- Les tests source utilisent aussi des fixtures cryptographiques de test ; elles ne sont pas des clés de production.
 
 ## Validation et livraison
 
-- Les modifications sont poussées sur la branche d'intégration uniquement.
-- `main` reste inchangée ; aucun merge n'a été effectué.
-- Les tests Kotlin/JUnit et Python sont ajoutés mais non exécutés dans cet environnement.
-- Aucun build Gradle, APK, résultat CI, test instrumenté ou validation Android 15 n'est déclaré.
-- Le code présent ne constitue pas encore une synchronisation DATA complète ni une livraison finale.
+- Toutes les modifications restent sur la branche d'intégration.
+- `main` n'est pas modifiée ; aucun merge n'a été effectué.
+- Des tests Kotlin/JUnit et Python sont ajoutés, mais ils n'ont pas été exécutés dans cet environnement.
+- Aucun build Gradle, APK, résultat CI, test instrumenté ou validation sur Infinix X6725 n'est déclaré.
+- Le développement a progressé, mais ORION n'est pas encore déclaré terminé.
 
-Ce rapport sépare explicitement les primitives et raccordements présents des parcours opérationnels encore à terminer.
+Ce rapport distingue les composants intégrés des validations et fonctionnalités encore manquantes.
