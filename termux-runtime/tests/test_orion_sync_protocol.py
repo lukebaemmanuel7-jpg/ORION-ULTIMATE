@@ -3,7 +3,7 @@ import hmac
 import json
 import unittest
 
-from orion_federation import FederatedDevice, PeerTrustStore, ReplayGuard, SQLitePeerTrustStore, public_key_fingerprint
+from orion_federation import FederatedDevice, PeerTrustStore, ReplayGuard, SQLitePeerTrustStore, SQLiteReplayGuard, public_key_fingerprint
 from orion_sync_protocol import (
     build_signed_sync_message, verify_signed_sync_message,
     build_signed_sync_ack, verify_signed_sync_ack,
@@ -82,6 +82,20 @@ class SyncProtocolTests(unittest.TestCase):
             self.assertTrue(store.revoke("pc-01", "pc-key"))
             self.assertFalse(store.is_trusted("pc-01", "pc-key"))
             store.close()
+
+    def test_replay_guard_persists_across_process_restarts(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "replay.db"
+            first = SQLiteReplayGuard(path)
+            self.assertTrue(first.accept("peer", "session", 10))
+            first.close()
+            second = SQLiteReplayGuard(path)
+            self.assertFalse(second.accept("peer", "session", 10))
+            self.assertFalse(second.accept("peer", "session", 9))
+            self.assertTrue(second.accept("peer", "session", 11))
+            second.close()
 
     def test_untrusted_sender_and_malformed_session_fail_closed(self):
         sender, recipient, payload = sample_payload()
