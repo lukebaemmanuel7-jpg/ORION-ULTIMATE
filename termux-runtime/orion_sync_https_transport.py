@@ -67,6 +67,10 @@ class OrionSyncHttpsServer:
                 if not all((device_id, key_id, recipient_id, nonce, signature_text)):
                     self.send_error(401)
                     return
+                if (len(device_id) > 128 or len(key_id) > 128 or len(recipient_id) > 128
+                    or len(nonce) > 128 or len(signature_text) > 1024):
+                    self.send_error(431)
+                    return
                 try:
                     import base64
                     signature = base64.b64decode(signature_text, validate=True)
