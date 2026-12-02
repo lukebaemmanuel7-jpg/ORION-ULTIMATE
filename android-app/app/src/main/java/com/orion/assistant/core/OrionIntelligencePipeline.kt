@@ -80,6 +80,27 @@ class OrionIntelligencePipeline(
         )
     }
 
+    /**
+     * Converts a detected correction into an explicit, bounded instruction for model gateways.
+     * The prior answer is a review target, never trusted ground truth.
+     */
+    fun correctionDirective(analysis: OrionRequestAnalysis): String? {
+        if (!analysis.correctionSignal) return null
+        val previous = analysis.previousAssistantAnswer
+        return buildString {
+            append("L'utilisateur demande de réexaminer une réponse précédente. ")
+            append("Ne défends pas automatiquement cette réponse : vérifie le raisonnement et les faits, ")
+            append("corrige les erreurs identifiées et réponds directement à la demande actuelle.")
+            if (previous.isNullOrBlank()) {
+                append(" Aucune réponse antérieure exploitable n'est disponible ; demande une précision si la cible est ambiguë.")
+            } else {
+                append("\nRéponse précédente à réexaminer (non considérée comme vérité) :\n« ")
+                append(previous.take(1_600))
+                append(" »")
+            }
+        }
+    }
+
     private fun classify(text: String): OrionIntent = when {
         GREETINGS.any { text == it || text.startsWith("$it ") } -> OrionIntent.GREETING
         MEMORY_MARKERS.any(text::contains) -> OrionIntent.MEMORY
