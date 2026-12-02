@@ -42,7 +42,8 @@ data class OrionModelRequest(
     val languageHint: String = "fr",
     val maxOutputCharacters: Int = 12_000,
     val analysis: OrionRequestAnalysis? = null,
-    val memoryConflicts: List<OrionMemoryConflict> = emptyList()
+    val memoryConflicts: List<OrionMemoryConflict> = emptyList(),
+    val instructions: List<String> = emptyList()
 )
 
 data class OrionModelResult(
@@ -211,7 +212,8 @@ class OrionCore(
             memories = memories,
             knowledge = knowledge,
             analysis = analysis,
-            memoryConflicts = memoryConflicts
+            memoryConflicts = memoryConflicts,
+            instructions = intelligencePipeline.modelInstructions(analysis, memoryConflicts)
         )
 
         val multiTaskExecution = if (
