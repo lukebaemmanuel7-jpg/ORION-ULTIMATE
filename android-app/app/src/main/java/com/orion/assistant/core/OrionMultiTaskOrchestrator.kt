@@ -31,7 +31,7 @@ internal class OrionMultiTaskOrchestrator(
                 userMessage = task,
                 conversation = context,
                 analysis = taskAnalysis,
-                instructions = pipeline.modelInstructions(taskAnalysis, request.memoryConflicts)
+                instructions = pipeline.modelInstructions(taskAnalysis, request.memoryConflicts, request.textConflicts)
             )
             val attempt = try {
                 gateway.generate(taskRequest)
