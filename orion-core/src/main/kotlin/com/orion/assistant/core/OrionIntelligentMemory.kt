@@ -25,6 +25,7 @@ data class OrionMemoryFact(
         require(subject.isNotBlank() && predicate.isNotBlank() && value.isNotBlank())
         require(content.isNotBlank() && source.isNotBlank())
         require(confidence in 0.0..1.0)
+        require(createdAtMillis >= 0L) { "Memory fact timestamp cannot be negative." }
     }
 }
 
