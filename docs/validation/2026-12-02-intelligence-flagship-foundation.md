@@ -224,3 +224,57 @@ Limites : le CORE exécute des générations de modèle indépendantes, pas des 
 - Étapes confirmées SUCCESS : tous les tests JVM, assemblage APK debug, vérification APK et téléversement des rapports/APK.
 - Dernier commit de code : `8a1570fafddb1c0e4e3aa4f37f542d92ece66189`. Les modifications restent sur `integration/orion-all-capabilities-20261202` ; `main` est préservée et aucune fusion n'est effectuée.
 - Tests sur Infinix X6725 : NOT TESTED.
+
+
+## Douzième tranche — instructions partagées, revue de cohérence et contradictions textuelles
+
+- Le contrat `OrionModelRequest` transporte maintenant une liste commune d'instructions calculées par le CORE : correction d'une réponse antérieure, continuité contextuelle, profondeur de raisonnement et prudence en présence de conflits.
+- La passerelle Termux/Qwen consomme ces instructions communes au lieu de reconstruire elle-même les règles. Le routeur transmet le même contrat aux passerelles candidates ; toute nouvelle passerelle peut exploiter le même champ.
+- Pour les demandes multiples, le CORE effectue maintenant une revue supplémentaire des résultats obtenus. Elle recherche les contradictions internes, omissions et dépendances non satisfaites. Le rapport reste distinct des réponses initiales et porte explicitement la mention « avis du modèle, non vérification factuelle ».
+- Ajout de `OrionTextConflictDetector`, détecteur local conservateur qui repère certaines propositions lexicalement identiques dont la polarité s'oppose (négation française explicite et petit dictionnaire d'antonymes). Les éléments sont transmis au modèle et signalés dans la réponse finale avec leurs sources.
+- Limite assumée : ce détecteur ne comprend pas les paraphrases générales, ne tranche pas entre deux sources et peut manquer des contradictions exprimées avec un vocabulaire différent. La revue multi-tâches est une auto-revue du modèle, pas une validation indépendante.
+
+## Treizième tranche — préflight de restauration et correction de récupération des connaissances
+
+- Avant l'extraction d'une sauvegarde authentifiée, le gestionnaire inspecte maintenant les métadonnées ZIP avec `ZipFile` : nombre d'entrées, chemins, doublons, tailles décompressées, quotas par catégorie, conflits de destination et liens symboliques.
+- Le préflight estime l'espace nécessaire pour les fichiers décompressés et les fichiers existants à sauvegarder en cas de remplacement. Si l'espace est insuffisant, la restauration s'arrête avant l'extraction et avant la publication de données.
+- Un fournisseur d'espace disque injectable permet de tester le scénario de stockage insuffisant de manière déterministe.
+- Une régression découverte pendant les tests a été corrigée dans `OrionCore` : les connaissances locales validées étaient réévaluées avec le même ensemble de déduplication et donc toutes rejetées. Le CORE conserve désormais les résultats locaux et déduplique uniquement les ajouts en ligne par rapport à eux.
+
+## Fichiers modifiés dans ces tranches
+
+- `android-app/app/src/main/java/com/orion/assistant/core/OrionCore.kt`
+- `android-app/app/src/main/java/com/orion/assistant/core/OrionIntelligencePipeline.kt`
+- `android-app/app/src/main/java/com/orion/assistant/core/OrionMultiTaskOrchestrator.kt`
+- `android-app/app/src/main/java/com/orion/assistant/core/OrionTextConflictDetector.kt` (nouveau)
+- `android-app/app/src/main/java/com/orion/assistant/core/OrionDataBackupManager.kt`
+- `android-app/app/src/main/java/com/orion/assistant/TermuxQwenModelGateway.kt`
+- `android-app/app/src/test/java/com/orion/assistant/core/OrionIntelligencePipelineTest.kt`
+- `android-app/app/src/test/java/com/orion/assistant/core/OrionTextConflictDetectorTest.kt` (nouveau)
+- `android-app/app/src/test/java/com/orion/assistant/core/OrionDataBackupManagerTest.kt`
+
+## Commits de cette reprise
+
+- `51e9e731e126cb1d003a26aa6c42871872c357a6` — politique commune d'instructions modèle.
+- `e815d142091fdd3fd43c1487515c5372dce9fb6a` — contrat des instructions dans le CORE.
+- `ac2ee17682882df38f725582974d12da96dc66da` — revue de cohérence multi-tâches.
+- `ed1ed0b64ee3428083c559383fb7832db264fe4e` — consommation des instructions communes par Termux/Qwen.
+- `a9bcf3965833b9bb8fa14bf7bbd6102bb26151bd` — rendu du rapport de cohérence.
+- `ced0d8fcf43eb5d71526a6bbaee97fed3e8f6921` / `36fd38e3cc34763cf8fb5b855841ed43da3b9b47` / `5d2c9b14377a009f2b5bed6d7ed27e09e03a1a07` — préflight de restauration et corrections associées.
+- `ca9cff20b67691991685a4b4919315d31fe3340d` / `a7fff95bcaf4a637ee285bdba363c4ebf92347b0` / `61acfcb2e48007c897782a166f087c33ae0151c0` / `11a82a24bf026fc9444737a0f6aec012ea3f0cb4` — détecteur de contradictions textuelles et raccordement au CORE.
+- `bcda0a71f04ecebf71e681ebdaacb1ac204a58c7` — correction de la déduplication des connaissances locales.
+- `e5759cea2ea59ee3ca8bb2c58b1b99d030cc468b` / `2faef1b5a6aaebce91f9530052bf199a596ea6db` — ajustements des tests de régression.
+
+## Validation CI de la douzième et treizième tranches
+
+- Run `46865616267`, HEAD `2faef1b5a6aaebce91f9530052bf199a596ea6db` : SUCCESS.
+- Tests JVM : SUCCESS.
+- Assemblage APK debug : SUCCESS.
+- Vérification APK : SUCCESS.
+- Téléversement des rapports et de l'APK : SUCCESS.
+- Les runs précédents ayant échoué pendant cette reprise ont servi à corriger des assertions de tests et une déduplication fautive ; le HEAD courant est validé par le run final ci-dessus.
+- Tests sur Infinix X6725 : NOT TESTED.
+
+- Branche de travail : `integration/orion-all-capabilities-20261202`.
+- Branche `main` : `479a266ffb9b9db2268d3fb345938f6ca615bddd`, préservée.
+- Écart après cette reprise : 133 commits en avance, 0 en retard ; aucune fusion.
