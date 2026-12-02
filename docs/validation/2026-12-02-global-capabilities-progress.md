@@ -90,3 +90,11 @@
 - Correction ciblée dans ce commit : remplacement des constantes XML non disponibles par leurs identifiants de propriétés JAXP sous forme de chaînes. La désactivation des DTD et entités externes reste activée.
 - Correction d'un message d'erreur d'import documentaire qui annonçait 256 Kio alors que la limite configurée est 8 Mio.
 - Les autres erreurs CI sont encore ouvertes ; aucun build vert n'est revendiqué.
+
+
+## Corrections compilation — étape suivante
+
+- Ajout de `PortableDataStagingContracts.kt` : contrats de staging, payload, politique de conflit et validation canonique des chemins DATA. Catégories autorisées : mémoire, connaissances, conversations, documents, dictionnaires, modèles et recherches.
+- Les chemins absolus, traversées `..`, séparateurs alternatifs, caractères de contrôle et catégories inconnues sont rejetés.
+- Remplacement des appels `takeLast` dans le dépôt DATA par une sélection via `drop` et calcul de taille, pour contourner l'erreur de résolution observée dans le workflow précédent.
+- Ces corrections sont commitées mais pas encore validées par une nouvelle exécution CI. La politique des tailles par catégorie doit être confirmée par les tests de l'importeur.
