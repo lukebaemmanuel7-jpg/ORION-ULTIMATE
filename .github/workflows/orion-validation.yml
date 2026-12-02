@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - 'audit/**'
+      - 'integration/**'
     paths:
       - 'android-app/**'
       - 'build.gradle.kts'
