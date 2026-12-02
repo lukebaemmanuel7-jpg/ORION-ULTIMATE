@@ -49,12 +49,13 @@ class OrionBidirectionalSyncCoordinator(
         if (outgoing != null) {
             val session = newSessionId()
             val salt = ByteArray(32).also(SecureRandom()::nextBytes)
-            val sessionKey = identity.deriveSessionKey(peer.agreementPublicKey, salt, session)
+            var sessionKey: ByteArray? = null
             val clear = outgoing.jsonPayload.copyOf()
             try {
                 require(clear.isNotEmpty() && clear.size <= 700_000) { "Lot DATA trop volumineux pour le protocole actuel." }
+                sessionKey = identity.deriveSessionKey(peer.agreementPublicKey, salt, session)
                 require(outgoing.batchId.isNotBlank() && outgoing.batchId.length <= 128)
-                val encrypted = identity.encryptSessionPayload(sessionKey, clear)
+                val encrypted = identity.encryptSessionPayload(sessionKey!!, clear)
                 val payload = JSONObject()
                     .put("batch_id", outgoing.batchId)
                     .put("session_id", session)
@@ -69,7 +70,7 @@ class OrionBidirectionalSyncCoordinator(
                 // No outgoing batch is considered delivered without a verified signed ACK.
                 outboundError = failure.message ?: "Envoi non confirmé."
             } finally {
-                sessionKey.fill(0)
+                sessionKey?.fill(0)
                 clear.fill(0)
             }
         }
@@ -96,9 +97,11 @@ class OrionBidirectionalSyncCoordinator(
                 require(salt.size == 32)
                 val encrypted = Base64.decode(payload.getString("encrypted_payload_base64"), Base64.NO_WRAP)
                 require(encrypted.size in 28..700_028)
-                sessionKey = identity.deriveSessionKey(peer.agreementPublicKey, salt, session)
-                clear = identity.decryptSessionPayload(sessionKey, encrypted)
-                if (!dataPort.applyIncomingBatch(peer.deviceId, inboundId!!, clear)) {
+                val derivedKey = identity.deriveSessionKey(peer.agreementPublicKey, salt, session)
+                sessionKey = derivedKey
+                val decryptedPayload = identity.decryptSessionPayload(derivedKey, encrypted)
+                clear = decryptedPayload
+                if (!dataPort.applyIncomingBatch(peer.deviceId, inboundId!!, decryptedPayload)) {
                     return OrionBidirectionalSyncReport(outboundSent, false, inboundId,
                         "Le lot reçu n'a pas été validé ou enregistré ; aucun accusé n'a été envoyé.")
                 }
