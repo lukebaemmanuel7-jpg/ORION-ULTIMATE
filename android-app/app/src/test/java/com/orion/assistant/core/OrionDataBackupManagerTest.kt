@@ -97,6 +97,25 @@ class OrionDataBackupManagerTest {
             source.deleteRecursively(); target.deleteRecursively(); backup.delete()
         }
     }
+    @Test fun exportEnforcesTheSamePerCategoryQuotaAsPortableDataStaging() {
+        val source = Files.createTempDirectory("orion-category-quota").toFile()
+        val backup = Files.createTempFile("orion-category-quota", ".orionbackup").toFile()
+        try {
+            val memory = File(source, "memory/oversized-memory.bin")
+            memory.parentFile.mkdirs()
+            FileOutputStream(memory).use { output ->
+                output.write(ByteArray(8 * 1024 * 1024 + 1))
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                manager.exportEncrypted(source, backup, passphrase)
+            }
+            assertFalse(backup.length() > 0L)
+        } finally {
+            source.deleteRecursively()
+            backup.delete()
+        }
+    }
+
     @Test fun streamingBackupRoundTripsModelLargerThanLegacyEnvelopeLimit() {
         val source = Files.createTempDirectory("orion-large-source").toFile()
         val target = Files.createTempDirectory("orion-large-target").toFile()
