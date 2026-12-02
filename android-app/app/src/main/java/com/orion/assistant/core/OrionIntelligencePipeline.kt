@@ -117,6 +117,41 @@ class OrionIntelligencePipeline(
         }
     }
 
+    /**
+     * Shared model-facing instructions carried by OrionModelRequest so every
+     * current or future gateway receives the same correction, context and
+     * uncertainty policy instead of reimplementing lexical policy itself.
+     */
+    fun modelInstructions(
+        analysis: OrionRequestAnalysis,
+        conflicts: List<OrionMemoryConflict> = emptyList()
+    ): List<String> = buildList {
+        correctionDirective(analysis)?.let { add(it.take(2_200)) }
+        if (analysis.isFollowUp && !analysis.contextualReference.isNullOrBlank()) {
+            add(
+                "La demande actuelle poursuit ce sujet : " +
+                    analysis.contextualReference.take(600) +
+                    ". Réponds en tenant compte de ce contexte, sans supposer des détails absents."
+            )
+        }
+        add(
+            when (analysis.reasoningDepth) {
+                OrionReasoningDepth.QUICK -> "Niveau QUICK : réponds directement et brièvement."
+                OrionReasoningDepth.STANDARD -> "Niveau STANDARD : explique les étapes utiles et distingue les faits des hypothèses."
+                OrionReasoningDepth.DEEP -> "Niveau DEEP : analyse les étapes, examine les alternatives, justifie les conclusions et signale les incertitudes."
+            }
+        )
+        if (conflicts.isNotEmpty()) {
+            val details = conflicts.take(3).joinToString(" ; ") {
+                "${it.subject}/${it.predicate}: ${it.previousValue} (${it.previousSource}) contre ${it.currentValue} (${it.currentSource})"
+            }
+            add(
+                "La mémoire contient des valeurs contradictoires : ${details.take(1_200)}. " +
+                    "Ne choisis pas arbitrairement une valeur ; expose le conflit et demande une source ou confirmation."
+            )
+        }
+    }
+
     private fun classify(text: String): OrionIntent = when {
         GREETINGS.any { text == it || text.startsWith("$it ") } -> OrionIntent.GREETING
         MEMORY_MARKERS.any(text::contains) -> OrionIntent.MEMORY
