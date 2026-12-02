@@ -80,3 +80,20 @@ Commits de cette tranche :
 - `a42f421c1239d281e935574ccc152bf667e0bc4b` — test du transfert des conflits.
 
 Statut de cette tranche : code commité PASS ; test ajouté PASS ; exécution CI PENDING ; compilation APK PENDING ; validation Infinix NOT TESTED ; aucune fusion dans `main`.
+
+## Quatrième tranche — divulgation obligatoire des conflits dans la réponse
+
+- Le CORE ne se contente plus de transmettre les contradictions au modèle : il les signale également dans la réponse finale.
+- Si des conflits mémoire pertinents existent, ORION ajoute un avertissement explicite avant la réponse du modèle, présente les deux valeurs et leurs sources, et précise qu'aucune ne doit être considérée comme confirmée sans vérification.
+- La règle s'applique aussi aux réponses de repli et aux erreurs du fournisseur, afin qu'une indisponibilité du modèle ne masque pas le conflit.
+- Le message normal du modèle reste conservé après l'avertissement ; sans conflit, la réponse n'est pas modifiée.
+- Deux tests supplémentaires vérifient la divulgation même lorsque le modèle choisit une valeur, et l'absence d'avertissement en l'absence de conflit.
+
+Limites : l'avertissement est une garde de transparence, pas une résolution automatique du conflit. La validation de la valeur actuelle doit venir d'une source fiable ou d'une confirmation explicite. Les conflits exposés restent ceux que l'adaptateur mémoire sait relier à la requête.
+
+Commits de cette tranche :
+- `cdb1a590d0cdf1f5f6ef8e1337e53c0446294f8c` — divulgation des conflits dans les réponses CORE.
+- `5044664871d6c8226e3a168acd5bed0c1ae6772f` — correction du formatage de l'avertissement.
+- `f5810001997bb2722279638659724f664bde9c9c` — tests de divulgation.
+
+Statut : code et tests commités PASS ; exécution CI PENDING ; compilation APK PENDING ; validation Infinix NOT TESTED ; aucune fusion dans `main`.
