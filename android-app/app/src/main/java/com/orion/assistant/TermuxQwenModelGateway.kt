@@ -4,7 +4,6 @@ import com.orion.assistant.core.OrionConversationTurn
 import com.orion.assistant.core.OrionModelGateway
 import com.orion.assistant.core.OrionModelRequest
 import com.orion.assistant.core.OrionModelResult
-import com.orion.assistant.core.OrionIntelligencePipeline
 import com.orion.assistant.core.OrionTurnRole
 import org.json.JSONArray
 import org.json.JSONObject
