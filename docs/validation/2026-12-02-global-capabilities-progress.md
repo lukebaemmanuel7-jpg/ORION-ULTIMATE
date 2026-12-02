@@ -115,3 +115,12 @@
 - Le run `46815559799` encore en cours cible le commit antérieur à ces deux derniers correctifs ; il ne valide donc pas le HEAD actuel.
 - Commit actuel de code avant ce rapport : `f78b09f9a54f45dffbd2df1238a984e5f6e4a6c2`.
 - Validation CI sur ce commit, compilation APK et test sur appareil : en attente / non réalisés.
+
+
+## Correctif Kotlin — échappement du séparateur Windows
+
+- Le workflow `46815690955` a révélé une erreur de syntaxe précise dans `PortableDataStagingContracts.kt:60` : échappement invalide du caractère antislash.
+- Correction appliquée : le contrôle du séparateur alternatif utilise maintenant un littéral caractère Kotlin valide (`'\\'`), en plus du rejet des chemins UNC.
+- Vérification locale isolée : compilation Kotlin 1.9 du contrat de staging et de la politique de chemins réussie. Ce contrôle isolé ne remplace pas la compilation Gradle du dépôt.
+- Commit du correctif : `fe204017791fdd30288382a887315f3aeb867beb`.
+- Le dernier workflow disponible reste celui du commit précédent ; aucun résultat CI n'est encore associé à ce HEAD. Compilation Android complète et tests d'intégration toujours non confirmés.
