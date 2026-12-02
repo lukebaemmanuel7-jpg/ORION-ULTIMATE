@@ -9,7 +9,6 @@
 
     <application
         android:allowBackup="false"
-        android:fullBackupContent="false"
         android:theme="@style/AppTheme"
         android:label="ORION ULTIMATE"
         android:usesCleartextTraffic="false"
