@@ -195,7 +195,8 @@ class OrionCore(
             return OrionAssistantReply(
                 text = fallbackResponse(normalized),
                 state = OrionReplyState.MODEL_UNAVAILABLE,
-                references = knowledge
+                references = knowledge,
+                sourceCoverage = sourceCoverage(knowledge)
             )
         }
 
@@ -206,6 +207,18 @@ class OrionCore(
             model = result.model,
             references = knowledge,
             sourceCoverage = sourceCoverage(knowledge)
+        )
+    }
+
+    private fun sourceCoverage(items: List<OrionKnowledgeItem>): OrionSourceCoverage {
+        val hosts = items.mapNotNull { item ->
+            runCatching {
+                java.net.URI(item.source ?: return@runCatching null).host?.lowercase()
+            }.getOrNull()
+        }.toSet()
+        return OrionSourceCoverage(
+            sourceCount = items.count { !it.source.isNullOrBlank() },
+            distinctPublisherHosts = hosts.size
         )
     }
 
