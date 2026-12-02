@@ -21,7 +21,7 @@ class OrionAndroidDataSyncPort(
 ) : OrionSyncDataPort {
     private val prefs = context.applicationContext.getSharedPreferences("orion_sync_applied_batches", Context.MODE_PRIVATE)
 
-    override fun createOutboundBatch(peerDeviceId: String): OrionSyncDataBatch? = runCatching {
+    override fun createOutboundBatch(peerDeviceId: String): OrionSyncDataBatch? {
         require(peerDeviceId.isNotBlank())
         val portable = dataStore.snapshotForSync()
         val facts = structuredMemory.snapshot()
@@ -36,8 +36,8 @@ class OrionAndroidDataSyncPort(
         val payload = json.toString().toByteArray(Charsets.UTF_8)
         val digest = MessageDigest.getInstance("SHA-256").digest(payload)
             .joinToString("") { "%02x".format(it) }
-        OrionSyncDataBatch("android-$digest", payload)
-    }.getOrNull()
+        return OrionSyncDataBatch("android-$digest", payload)
+    }
 
     override fun applyIncomingBatch(peerDeviceId: String, batchId: String, jsonPayload: ByteArray): Boolean {
         if (peerDeviceId.isBlank() || batchId.isBlank() || jsonPayload.isEmpty() || jsonPayload.size > 700_000) return false
