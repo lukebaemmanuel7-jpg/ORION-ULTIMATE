@@ -158,4 +158,46 @@ class OrionIntelligencePipelineTest {
         assertEquals("disabled", captured?.memoryConflicts?.single()?.currentValue)
     }
 
+
+    @Test
+    fun coreDisclosesMemoryConflictsEvenWhenModelChoosesOneValue() {
+        val memory = object : OrionConflictAwareMemoryRepository {
+            override fun search(query: String, limit: Int) = emptyList<OrionKnowledgeItem>()
+            override fun findConflicts(query: String, limit: Int) = listOf(
+                OrionMemoryConflict(
+                    subject = "ORION",
+                    predicate = "réseau",
+                    previousValue = "activé",
+                    currentValue = "désactivé",
+                    previousSource = "préférence enregistrée",
+                    currentSource = "état système"
+                )
+            )
+        }
+        val gateway = object : OrionModelGateway {
+            override fun generate(request: OrionModelRequest) =
+                OrionModelResult("Le réseau est activé.", "test")
+        }
+
+        val reply = OrionCore(gateway, memoryRepository = memory)
+            .respond("Quel est l'état du réseau ?", emptyList())
+
+        assertTrue(reply.text.startsWith("Attention : la mémoire d'ORION contient des informations contradictoires."))
+        assertTrue(reply.text.contains("activé"))
+        assertTrue(reply.text.contains("désactivé"))
+        assertTrue(reply.text.endsWith("Le réseau est activé."))
+    }
+
+    @Test
+    fun coreDoesNotAddConflictNoticeWhenMemoryHasNoConflict() {
+        val gateway = object : OrionModelGateway {
+            override fun generate(request: OrionModelRequest) =
+                OrionModelResult("Tout est cohérent.", "test")
+        }
+
+        val reply = OrionCore(gateway).respond("Explique le réseau.", emptyList())
+
+        assertEquals("Tout est cohérent.", reply.text)
+    }
+
 }
