@@ -69,6 +69,32 @@ class SyncProtocolTests(unittest.TestCase):
                 expected_recipient_device_id=recipient, trust_store=Trust(sender),
                 verifier=verifier, replay_guard=ReplayGuard())
 
+    def test_replay_guard_migrates_legacy_schema_without_resetting_high_water_mark(self):
+        import sqlite3
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "legacy-replay.db"
+            db = sqlite3.connect(path)
+            db.execute("CREATE TABLE replay_state(device_id TEXT, session_id TEXT, highest_sequence INTEGER, PRIMARY KEY(device_id,session_id))")
+            db.execute("INSERT INTO replay_state VALUES(?,?,?)", ("peer", "session", 8))
+            db.commit()
+            db.close()
+            guard = SQLiteReplayGuard(path)
+            self.assertFalse(guard.accept("peer", "session", 8))
+            self.assertTrue(guard.accept("peer", "session", 9))
+            guard.close()
+
+    def test_replay_guard_expires_old_session_rows(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as folder:
+            guard = SQLiteReplayGuard(Path(folder) / "replay.db", ttl_seconds=60)
+            self.assertTrue(guard.accept("peer", "session", 9))
+            guard._db.execute("UPDATE replay_state SET updated_at=0")
+            self.assertTrue(guard.accept("peer", "session", 0))
+            guard.close()
+
     def test_peer_pins_persist_and_can_be_revoked(self):
         import tempfile
         from pathlib import Path
