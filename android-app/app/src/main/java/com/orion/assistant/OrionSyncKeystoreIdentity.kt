@@ -11,6 +11,7 @@ import java.security.MessageDigest
 import java.security.Signature
 import java.security.spec.ECGenParameterSpec
 import java.security.spec.X509EncodedKeySpec
+import java.security.interfaces.ECPublicKey
 import javax.crypto.KeyAgreement
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
@@ -113,6 +114,7 @@ class OrionSyncKeystoreIdentity(
         runCatching {
             val publicKey = KeyFactory.getInstance("EC")
                 .generatePublic(X509EncodedKeySpec(peerSigningPublicKey))
+            require(publicKey is ECPublicKey && publicKey.params.order.bitLength() == 256)
             Signature.getInstance("SHA256withECDSA").run {
                 initVerify(publicKey)
                 update(message)
@@ -181,7 +183,8 @@ class OrionSyncKeystoreIdentity(
             val factory = KeyFactory.getInstance("EC")
             val signingKey = factory.generatePublic(X509EncodedKeySpec(signing))
             val agreementKey = factory.generatePublic(X509EncodedKeySpec(agreement))
-            require(signingKey.algorithm == "EC" && agreementKey.algorithm == "EC")
+            require(signingKey is ECPublicKey && agreementKey is ECPublicKey &&
+                signingKey.params.order.bitLength() == 256 && agreementKey.params.order.bitLength() == 256)
             val fingerprint = MessageDigest.getInstance("SHA-256")
                 .digest(signing + agreement).joinToString("") { "%02x".format(it) }
             require(fingerprint.equals(expectedFingerprint, ignoreCase = true) &&
