@@ -20,7 +20,8 @@ data class OrionRequestAnalysis(
     val correctionSignal: Boolean = false,
     val isFollowUp: Boolean = false,
     val contextualReference: String? = null,
-    val previousAssistantAnswer: String? = null
+    val previousAssistantAnswer: String? = null,
+    val suggestionOpportunity: Boolean = false
 )
 
 /**
@@ -76,8 +77,19 @@ class OrionIntelligencePipeline(
             contextualReference = contextualReference,
             previousAssistantAnswer = if (correction) conversation.lastOrNull {
                 it.role == OrionTurnRole.ASSISTANT && it.content.isNotBlank()
-            }?.content?.trim()?.take(1_600) else null
+            }?.content?.trim()?.take(1_600) else null,
+            suggestionOpportunity = shouldSuggestNextStep(normalized, intent)
         )
+    }
+
+    /**
+     * Suggestion is opt-in by intent: it is useful for planning, analysis and comparison,
+     * but should not clutter greetings, direct facts or explicit action commands.
+     */
+    private fun shouldSuggestNextStep(text: String, intent: OrionIntent): Boolean {
+        if (intent !in setOf(OrionIntent.PLANNING, OrionIntent.ANALYSIS, OrionIntent.COMPARISON)) return false
+        if (EXPLICIT_NO_SUGGESTION_MARKERS.any(text::contains)) return false
+        return true
     }
 
     /**
@@ -128,6 +140,13 @@ class OrionIntelligencePipeline(
         textConflicts: List<OrionTextConflict> = emptyList()
     ): List<String> = buildList {
         correctionDirective(analysis)?.let { add(it.take(2_200)) }
+        if (analysis.suggestionOpportunity) {
+            add(
+                "Après avoir répondu à la demande principale, propose au maximum une prochaine étape " +
+                    "concrète et directement pertinente si elle apporte une réelle valeur. " +
+                    "Ne lance aucune action, ne présume pas d'autorisation et n'ajoute pas de suggestion artificielle."
+            )
+        }
         if (analysis.isFollowUp && !analysis.contextualReference.isNullOrBlank()) {
             add(
                 "La demande actuelle poursuit ce sujet : " +
@@ -281,5 +300,6 @@ class OrionIntelligencePipeline(
         )
         val DEEP_MARKERS = listOf("en detail", "approfondis", "etape par etape", "plusieurs facteurs", "complexe")
         val CORRECTION_MARKERS = listOf("tu te trompes", "c est faux", "ce n est pas exact", "corrige ta reponse", "je voulais dire")
+        val EXPLICIT_NO_SUGGESTION_MARKERS = listOf("sans suggestion", "pas de suggestion", "reponds uniquement", "juste la reponse")
     }
 }
