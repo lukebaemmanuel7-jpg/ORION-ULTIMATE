@@ -19,7 +19,8 @@ data class OrionRequestAnalysis(
     val clarificationQuestion: String? = null,
     val correctionSignal: Boolean = false,
     val isFollowUp: Boolean = false,
-    val contextualReference: String? = null
+    val contextualReference: String? = null,
+    val previousAssistantAnswer: String? = null
 )
 
 /**
@@ -72,7 +73,10 @@ class OrionIntelligencePipeline(
             else null,
             correctionSignal = correction,
             isFollowUp = followUp,
-            contextualReference = contextualReference
+            contextualReference = contextualReference,
+            previousAssistantAnswer = if (correction) conversation.lastOrNull {
+                it.role == OrionTurnRole.ASSISTANT && it.content.isNotBlank()
+            }?.content?.trim()?.take(1_600) else null
         )
     }
 
