@@ -278,3 +278,30 @@ Limites : le CORE exécute des générations de modèle indépendantes, pas des 
 - Branche de travail : `integration/orion-all-capabilities-20261202`.
 - Branche `main` : `479a266ffb9b9db2268d3fb345938f6ca615bddd`, préservée.
 - Écart après cette reprise : 133 commits en avance, 0 en retard ; aucune fusion.
+
+
+## Quatorzième tranche — compréhension contextuelle et formulations françaises élargies
+
+- Extension des formulations d'information reconnues : « que sais-tu de… », « peux-tu me dire… », « quelles sont… », « à quoi sert… ».
+- Extension des marqueurs de comparaison, planification, action, explication et analyse avec des synonymes et formulations conversationnelles courantes.
+- La résolution des relances détecte maintenant les pronoms isolés avec des frontières de mots : « Explique ça plus simplement » peut retrouver le dernier sujet utilisateur au lieu de perdre le référent à cause d'un espace final absent.
+- La décomposition des demandes reconnaît aussi des connecteurs d'ordre tels que « d'abord », « premièrement », « deuxièmement », « enfin » et « finalement ».
+- Le CORE transmet au modèle que la classification locale est indicative : le modèle doit interpréter sémantiquement le message complet et ne pas forcer sa réponse dans une catégorie lexicale imprécise.
+- L'orchestrateur conserve les instructions de la demande initiale (notamment une correction) lorsqu'il crée les requêtes individuelles de chaque sous-tâche.
+
+Tests ajoutés : formulations naturelles d'information, résolution de « ça » dans le contexte et segmentation avec connecteurs ordinaux.
+
+Commit de cette tranche :
+- `ad9191988fd9b99c1f6167981716b2cac93e5eca` — extension du pipeline de compréhension.
+- `eb6cfcf60748d91fece56393b81d781774bdfc27` — consigne de fallback sémantique et synonymes d'analyse.
+- `8540c3a59f7aa40a68222a65a89c8e40d790a164` — conservation des instructions initiales dans l'orchestrateur.
+- `e08d90cce999d247a56060ecca73b778ef705d41` — tests de formulations naturelles et connecteurs.
+
+Validation CI du HEAD `e08d90cce999d247a56060ecca73b778ef705d41` :
+- Run `46866687029` : SUCCESS.
+- Tests JVM : SUCCESS.
+- Assemblage APK debug : SUCCESS.
+- Vérification APK : SUCCESS.
+- Téléversement des rapports et APK : SUCCESS.
+
+Limites : la compréhension reste hybride. Les règles locales fournissent des indices structurés, tandis que l'interprétation sémantique complète dépend toujours du modèle effectivement connecté. Les formulations inconnues ne sont pas encore classées par un classificateur linguistique indépendant du modèle.
