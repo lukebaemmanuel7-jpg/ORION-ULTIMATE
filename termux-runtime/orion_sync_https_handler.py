@@ -152,8 +152,7 @@ class OrionSyncPollAuthorizer:
         peer = self.trust_store.get_trusted_device(device_id, key_id)
         if not isinstance(peer, FederatedDevice) or not peer.valid():
             return False
-        canonical = ("ORION-SYNC-POLL-v1\\nGET\\n/v1/sync/outbox\\n" +
-                     device_id + "\\n" + key_id + "\\n" + nonce).encode("utf-8")
+        canonical = chr(10).join(("ORION-SYNC-POLL-v1", "GET", "/v1/sync/outbox", device_id, key_id, nonce)).encode("utf-8")
         if not self.verifier(peer, canonical, signature):
             return False
         return bool(self.nonce_guard.accept(device_id, nonce))
