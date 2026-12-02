@@ -150,6 +150,22 @@ class EncryptedPortableDataAdapter:
             if int(decoded[6]) < 0 or not 0.0 <= float(decoded[7]) <= 1.0:
                 raise ValueError("Métadonnées de fait invalides.")
 
+    @staticmethod
+    def _dedupe_facts(lines):
+        result, seen = [], set()
+        for line in lines:
+            fields = line.split(chr(9))
+            values = [
+                base64.b64decode(fields[index] + "=" * (-len(fields[index]) % 4),
+                                 altchars=b"-_", validate=True).decode("utf-8")
+                for index in (1, 2, 3)
+            ]
+            key = tuple(value.strip().lower() for value in values)
+            if key not in seen:
+                seen.add(key)
+                result.append(line)
+        return result
+
     def snapshot_payload(self) -> bytes:
         facts = self._read("memory/facts.tsv").decode("utf-8")
         self._validate_facts(facts)
@@ -205,7 +221,7 @@ class EncryptedPortableDataAdapter:
             existing_facts_text = self._read("memory/facts.tsv").decode("utf-8")
             self._validate_facts(existing_facts_text)
             existing_facts = existing_facts_text.splitlines()
-            merged_facts = list(dict.fromkeys(existing_facts + facts.splitlines()))
+            merged_facts = self._dedupe_facts(existing_facts + facts.splitlines())
             self._validate_facts(chr(10).join(merged_facts))
             existing_memory = self._decode_rows(self._read("memory/memory.tsv"))
             existing_knowledge = self._decode_rows(self._read("knowledge/knowledge.tsv"))
