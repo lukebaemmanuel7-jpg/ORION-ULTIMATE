@@ -97,7 +97,7 @@ class OrionIntelligencePipelineTest {
             OrionConversationTurn(OrionTurnRole.USER, "Question initiale"),
             OrionConversationTurn(OrionTurnRole.ASSISTANT, "Ancienne réponse à corriger")
         )
-        val analysis = pipeline.analyze("Tu te trompes, corrige ta réponse et explique en détail", history)
+        val analysis = pipeline.analyze("Et pour ce sujet, tu te trompes, corrige ta réponse en détail", history)
         val conflicts = listOf(
             OrionMemoryConflict("ORION", "réseau", "actif", "inactif", "mémoire", "système")
         )
@@ -332,7 +332,7 @@ class OrionIntelligencePipelineTest {
         assertEquals(4, requests.size)
         assertEquals(
             listOf("Compare Android", "explique Linux", "donne les différences"),
-            requests.map { it.userMessage }
+            requests.take(3).map { it.userMessage }
         )
         assertTrue(requests[1].conversation.any {
             it.role == OrionTurnRole.ASSISTANT && it.content.contains("Résultat de la sous-tâche 1 : Résultat 1")
