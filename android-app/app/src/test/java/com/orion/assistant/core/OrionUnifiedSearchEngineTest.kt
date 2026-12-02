@@ -26,6 +26,34 @@ class OrionUnifiedSearchEngineTest {
         }
     }
 
+    @Test fun rejectsMissingAndNonHttpSourcesBeforeReturningReferences() {
+        val provider = object : OrionSearchProvider {
+            override fun search(query: String, limit: Int) = listOf(
+                OrionKnowledgeItem("Sans source", "Contenu sans URL"),
+                OrionKnowledgeItem("Schéma dangereux", "Contenu", "javascript:alert(1)"),
+                OrionKnowledgeItem("URL malformée", "Contenu", "https:///missing-host"),
+                OrionKnowledgeItem("Source valide", "Contenu utile", "https://example.org/article#section")
+            )
+        }
+        OrionUnifiedSearchEngine(listOf(provider)).use { engine ->
+            val result = engine.search("contenu", 5)
+            assertEquals(1, result.size)
+            assertEquals("Source valide", result.single().title)
+        }
+    }
+
+    @Test fun deduplicatesEquivalentHttpSourcesIgnoringFragmentAndDefaultPort() {
+        val provider = object : OrionSearchProvider {
+            override fun search(query: String, limit: Int) = listOf(
+                OrionKnowledgeItem("Premier", "Contenu", "HTTPS://Example.org:443/article#one"),
+                OrionKnowledgeItem("Doublon", "Autre contenu", "https://example.org/article#two")
+            )
+        }
+        OrionUnifiedSearchEngine(listOf(provider)).use { engine ->
+            assertEquals(1, engine.search("contenu", 5).size)
+        }
+    }
+
     @Test fun isolatesProviderFailureAndKeepsHealthyResults() {
         val failing = object : OrionSearchProvider {
             override fun search(query: String, limit: Int): List<OrionKnowledgeItem> =
