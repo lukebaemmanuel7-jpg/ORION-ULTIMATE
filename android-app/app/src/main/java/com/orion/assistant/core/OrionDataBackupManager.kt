@@ -1,7 +1,5 @@
 package com.orion.assistant.core
 
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -19,37 +17,60 @@ class OrionDataBackupManager(private val cipher: OrionDataBackupCipher = OrionDa
     fun exportEncrypted(dataDirectory: File, destination: File, passphrase: CharArray) {
         require(dataDirectory.isDirectory) { "ORION DATA directory does not exist." }
         val root = dataDirectory.canonicalFile
-        val archive = ByteArrayOutputStream()
-        ZipOutputStream(archive).use { zip ->
-            val files = root.walkTopDown().filter { it.isFile }.toList()
-            require(files.isNotEmpty()) { "ORION DATA is empty; nothing to back up." }
-            require(files.size <= MAX_ENTRIES) { "Too many DATA files." }
-            var total = 0L
-            for (file in files) {
-                require(!Files.isSymbolicLink(file.toPath())) { "Symbolic links are not allowed." }
-                val canonical = file.canonicalFile
-                require(canonical.toPath().startsWith(root.toPath())) { "DATA file escapes root." }
-                val relative = root.toPath().relativize(canonical.toPath()).toString().replace(File.separatorChar, '/')
-                validateRelativePath(relative)
-                total += file.length()
-                require(total <= MAX_ARCHIVE_BYTES) { "DATA backup exceeds size limit." }
-                zip.putNextEntry(ZipEntry("data/$relative"))
-                FileInputStream(file).use { it.copyTo(zip) }
-                zip.closeEntry()
-            }
-        }
-        val encrypted = cipher.encrypt(archive.toByteArray(), passphrase)
+        val files = root.walkTopDown().filter { it.isFile }.toList()
+        require(files.isNotEmpty()) { "ORION DATA is empty; nothing to back up." }
+        require(files.size <= MAX_ENTRIES) { "Too many DATA files." }
         val parent = destination.absoluteFile.parentFile ?: error("Backup destination has no parent.")
         require(parent.isDirectory || parent.mkdirs()) { "Cannot create backup destination." }
-        val temporary = File(parent, destination.name + ".${UUID.randomUUID()}.part")
+        val archive = File(parent, destination.name + ".${UUID.randomUUID()}.zip.part")
+        val encrypted = File(parent, destination.name + ".${UUID.randomUUID()}.part")
         try {
-            FileOutputStream(temporary).use { it.write(encrypted); it.fd.sync() }
-            try {
-                Files.move(temporary.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-            } catch (_: Exception) {
-                Files.move(temporary.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            var total = 0L
+            ZipOutputStream(FileOutputStream(archive)).use { zip ->
+                for (file in files) {
+                    require(!Files.isSymbolicLink(file.toPath())) { "Symbolic links are not allowed." }
+                    val canonical = file.canonicalFile
+                    require(canonical.toPath().startsWith(root.toPath())) { "DATA file escapes root." }
+                    val relative = root.toPath().relativize(canonical.toPath())
+                        .toString().replace(File.separatorChar, '/')
+                    validateRelativePath(relative)
+                    val limit = maxEntryBytes(relative)
+                    val size = file.length()
+                    require(size <= limit) { "DATA entry exceeds category size limit: $relative" }
+                    total += size
+                    require(total <= MAX_ARCHIVE_BYTES) { "DATA backup exceeds expanded size limit." }
+                    zip.putNextEntry(ZipEntry("data/$relative"))
+                    FileInputStream(file).use { input ->
+                        val buffer = ByteArray(STREAM_BUFFER_BYTES)
+                        var copied = 0L
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            if (count == 0) continue
+                            copied += count
+                            require(copied <= limit) { "DATA entry grew beyond category size limit: $relative" }
+                            zip.write(buffer, 0, count)
+                        }
+                    }
+                    zip.closeEntry()
+                }
             }
-        } finally { temporary.delete() }
+            FileInputStream(archive).use { input ->
+                FileOutputStream(encrypted).use { output ->
+                    cipher.encrypt(input, output, passphrase)
+                    output.fd.sync()
+                }
+            }
+            try {
+                Files.move(encrypted.toPath(), destination.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: Exception) {
+                Files.move(encrypted.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        } finally {
+            archive.delete()
+            encrypted.delete()
+        }
     }
 
     fun importEncrypted(
@@ -57,16 +78,25 @@ class OrionDataBackupManager(private val cipher: OrionDataBackupCipher = OrionDa
         conflictPolicy: ConflictPolicy = ConflictPolicy.REJECT_EXISTING
     ): Int {
         require(source.isFile && source.length() <= MAX_ENCRYPTED_BYTES) { "Invalid or oversized backup file." }
-        val decrypted = cipher.decrypt(source.readBytes(), passphrase)
         val parent = dataDirectory.absoluteFile.parentFile ?: error("DATA directory has no parent.")
         require(parent.isDirectory || parent.mkdirs()) { "Cannot create DATA parent." }
         val transaction = File(parent, ".orion-restore-${UUID.randomUUID()}")
+        require(transaction.mkdir()) { "Cannot create restore staging area." }
+        val archive = File(transaction, "decrypted.zip")
         val staged = File(transaction, "staged")
         val backups = File(transaction, "backups")
-        require(staged.mkdirs() && backups.mkdirs()) { "Cannot create restore staging area." }
+        require(staged.mkdir() && backups.mkdir()) { "Cannot create restore staging area." }
         try {
+            // GCM plaintext is confined to this private transaction directory.
+            // The ZIP parser is not invoked until doFinal verifies the GCM tag.
+            FileInputStream(source).use { input ->
+                FileOutputStream(archive).use { output ->
+                    cipher.decrypt(input, output, passphrase)
+                    output.fd.sync()
+                }
+            }
             val stagedFiles = linkedMapOf<String, File>()
-            ZipInputStream(ByteArrayInputStream(decrypted)).use { zip ->
+            ZipInputStream(FileInputStream(archive)).use { zip ->
                 var total = 0L
                 var entries = 0
                 while (true) {
@@ -77,17 +107,24 @@ class OrionDataBackupManager(private val cipher: OrionDataBackupCipher = OrionDa
                     val relative = entry.name.removePrefix("data/")
                     validateRelativePath(relative)
                     require(relative !in stagedFiles) { "Duplicate backup entry." }
+                    val limit = maxEntryBytes(relative)
                     val target = File(staged, relative)
-                    require(target.canonicalFile.toPath().startsWith(staged.canonicalFile.toPath())) { "Path escapes staging." }
+                    require(target.canonicalFile.toPath().startsWith(staged.canonicalFile.toPath())) {
+                        "Path escapes staging."
+                    }
                     require(target.parentFile?.mkdirs() != false || target.parentFile?.isDirectory == true)
                     var entryBytes = 0L
                     FileOutputStream(target).use { output ->
-                        val buffer = ByteArray(16 * 1024)
+                        val buffer = ByteArray(STREAM_BUFFER_BYTES)
                         while (true) {
                             val count = zip.read(buffer)
                             if (count < 0) break
-                            entryBytes += count; total += count
-                            require(entryBytes <= MAX_ENTRY_BYTES && total <= MAX_ARCHIVE_BYTES) { "Backup expands beyond limits." }
+                            if (count == 0) continue
+                            entryBytes += count
+                            total += count
+                            require(entryBytes <= limit && total <= MAX_ARCHIVE_BYTES) {
+                                "Backup expands beyond category or total size limits."
+                            }
                             output.write(buffer, 0, count)
                         }
                         output.fd.sync()
@@ -123,9 +160,11 @@ class OrionDataBackupManager(private val cipher: OrionDataBackupCipher = OrionDa
                     val target = File(root, relative)
                     ensureSafeDirectories(root.toPath(), target.parentFile!!.toPath())
                     verifyNoSymbolicLinkComponents(root.toPath(), target.toPath())
-                    val backup = if (Files.exists(target.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) File(backups, relative).also {
-                        ensureSafeDirectories(backups.toPath(), it.parentFile!!.toPath())
-                        moveFile(target, it)
+                    val backup = if (Files.exists(target.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                        File(backups, relative).also {
+                            ensureSafeDirectories(backups.toPath(), it.parentFile!!.toPath())
+                            moveFile(target, it)
+                        }
                     } else null
                     moved += target to backup
                     moveFile(stagedFile, target)
@@ -135,7 +174,8 @@ class OrionDataBackupManager(private val cipher: OrionDataBackupCipher = OrionDa
                     runCatching {
                         if (target.exists()) target.delete()
                         if (backup != null && backup.exists()) {
-                            target.parentFile?.mkdirs()
+                            ensureSafeDirectories(root.toPath(), target.parentFile!!.toPath())
+                            verifyNoSymbolicLinkComponents(root.toPath(), target.toPath())
                             moveFile(backup, target)
                         }
                     }
@@ -143,8 +183,14 @@ class OrionDataBackupManager(private val cipher: OrionDataBackupCipher = OrionDa
                 throw failure
             }
             return publish.size
-        } finally { transaction.deleteRecursively() }
+        } finally {
+            transaction.deleteRecursively()
+        }
     }
+
+    private fun maxEntryBytes(relativePath: String): Long =
+        if (relativePath.substringBefore('/') == "models") MAX_MODEL_ENTRY_BYTES
+        else MAX_STANDARD_ENTRY_BYTES
 
     private fun moveFile(source: File, destination: File) {
         try {
@@ -199,8 +245,10 @@ class OrionDataBackupManager(private val cipher: OrionDataBackupCipher = OrionDa
 
     companion object {
         private const val MAX_ENTRIES = 4096
-        private const val MAX_ENTRY_BYTES = 8L * 1024 * 1024
-        private const val MAX_ARCHIVE_BYTES = 48L * 1024 * 1024
-        private const val MAX_ENCRYPTED_BYTES = 64L * 1024 * 1024 + 128
+        private const val STREAM_BUFFER_BYTES = 32 * 1024
+        private const val MAX_STANDARD_ENTRY_BYTES = 64L * 1024 * 1024
+        private const val MAX_MODEL_ENTRY_BYTES = 4L * 1024 * 1024 * 1024
+        private const val MAX_ARCHIVE_BYTES = 8L * 1024 * 1024 * 1024
+        private const val MAX_ENCRYPTED_BYTES = MAX_ARCHIVE_BYTES + 1024 * 1024
     }
 }
