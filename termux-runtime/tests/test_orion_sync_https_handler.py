@@ -102,8 +102,8 @@ class HttpsReceiveHandlerTests(unittest.TestCase):
             local_device_id=self.local.device_id,
         )
         nonce = "A" * 32
-        canonical = "\\n".join(("ORION-SYNC-POLL-v1", "GET", "/v1/sync/outbox",
-            self.sender.device_id, self.sender.signing_key_id, nonce)).encode()
+        canonical = chr(10).join(("ORION-SYNC-POLL-v1", "GET", "/v1/sync/outbox",
+            self.sender.device_id, self.sender.signing_key_id, self.local.device_id, nonce)).encode()
         signature = signer(canonical)
         self.assertTrue(authorizer(self.sender.device_id, self.sender.signing_key_id, self.local.device_id, nonce, signature))
         self.assertFalse(authorizer(self.sender.device_id, self.sender.signing_key_id, self.local.device_id, nonce, signature))
