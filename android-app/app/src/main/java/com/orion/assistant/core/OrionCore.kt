@@ -122,6 +122,7 @@ class OrionCore(
     private val maxContextCharacters: Int = 8_000,
     private val retrievalLimit: Int = 5,
     private val searchProvider: OrionSearchProvider = EmptyOrionSearchProvider,
+    private val claimReview: OrionIndependentClaimReview? = null,
     private val capabilityRegistry: OrionCapabilityRegistry = OrionCapabilityRegistry(),
     private val intelligencePipeline: OrionIntelligencePipeline = OrionIntelligencePipeline()
 ) {
@@ -214,6 +215,14 @@ class OrionCore(
             runCatching { knowledgeRepository.save(item) }
         }
 
+        // Review a small number of source-linked web claims independently before
+        // asking the answer model to synthesize them. If adapters fail, the review
+        // remains unavailable rather than manufacturing a verdict.
+        val claimReviewResults = if (onlineKnowledge.isNotEmpty()) runCatching {
+            val candidates = OrionWebClaimExtractor.extract(onlineKnowledge, maxCandidates = 3)
+            claimReview?.review(candidates).orEmpty()
+        }.getOrDefault(emptyList()) else emptyList()
+
         val textEvidence = buildList {
             memories.forEach { item ->
                 add(OrionTextEvidence(item.content, "mémoire : ${item.title}"))
@@ -240,7 +249,15 @@ class OrionCore(
             knowledge = knowledge,
             analysis = analysis,
             memoryConflicts = memoryConflicts,
-            instructions = intelligencePipeline.modelInstructions(analysis, memoryConflicts, textConflicts),
+            instructions = intelligencePipeline.modelInstructions(analysis, memoryConflicts, textConflicts) +
+                claimReviewResults.take(3).map { reviewed ->
+                    "REVUE INDÉPENDANTE DE L'AFFIRMATION « ${reviewed.proposition.take(500)} » : " +
+                        "verdict=${reviewed.assessment.verdict}, sources=${reviewed.assessment.sourceCount}, " +
+                        "soutiens indépendants=${reviewed.assessment.independentSupporters}, " +
+                        "oppositions indépendantes=${reviewed.assessment.independentOpponents}. " +
+                        reviewed.assessment.explanation +
+                        " Présente cette évaluation avec prudence et ne transforme pas un verdict insuffisant en fait établi."
+                },
             textConflicts = textConflicts
         )
 
