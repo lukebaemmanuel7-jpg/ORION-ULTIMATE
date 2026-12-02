@@ -193,9 +193,16 @@ class OrionIntelligencePipeline(
 
     private fun splitTasks(message: String): List<String> {
         val parts = message.split(
-            Regex("(?i)\\s*(?:;|\\b(?:d'abord|premièrement|deuxièmement|puis|ensuite|et aussi|par ailleurs|enfin|finalement)\\b)\\s*")
+            Regex("(?i)\\s*(?:;|\\b(?:d'abord|premièrement|deuxièmement|troisièmement|quatrièmement|cinquièmement|puis|ensuite|et aussi|par ailleurs|de plus|enfin|finalement)\\b)\\s*")
         ).map { it.trim().trim(',', '.', ' ') }.filter { it.length >= 4 }
-        return if (parts.size in 2..maxSubtasks) parts else listOf(message.trim())
+        if (parts.size < 2) return listOf(message.trim())
+        if (parts.size <= maxSubtasks) return parts
+
+        // Preserve every requested clause when the task limit is reached:
+        // reserve the final slot for the complete remaining tail instead of
+        // silently reverting to a single task or dropping later instructions.
+        return parts.take(maxSubtasks - 1) +
+            parts.drop(maxSubtasks - 1).joinToString(" ; ")
     }
 
     private fun resolveContextualReference(
