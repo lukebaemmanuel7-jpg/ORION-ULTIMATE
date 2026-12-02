@@ -21,6 +21,11 @@ class OrionDataBackupManager(
     fun exportEncrypted(dataDirectory: File, destination: File, passphrase: CharArray) {
         require(dataDirectory.isDirectory) { "ORION DATA directory does not exist." }
         val root = dataDirectory.canonicalFile
+        require(!Files.isSymbolicLink(destination.toPath())) { "Backup destination cannot be a symbolic link." }
+        val destinationPath = destination.canonicalFile.toPath()
+        require(!destinationPath.startsWith(root.toPath())) {
+            "Backup destination must be outside ORION DATA."
+        }
         // Files.walk does not follow symbolic links; the bounded limit avoids
         // materializing an unbounded directory tree before enforcing MAX_ENTRIES.
         val files = Files.walk(root.toPath()).use { paths ->
@@ -79,6 +84,7 @@ class OrionDataBackupManager(
                     total += size
                     require(total <= MAX_ARCHIVE_BYTES) { "DATA backup exceeds expanded size limit." }
                     zip.putNextEntry(ZipEntry("data/$relative"))
+                    val expectedSize = file.length()
                     FileInputStream(file).use { input ->
                         val buffer = ByteArray(STREAM_BUFFER_BYTES)
                         var copied = 0L
@@ -87,8 +93,13 @@ class OrionDataBackupManager(
                             if (count < 0) break
                             if (count == 0) continue
                             copied += count
-                            require(copied <= limit) { "DATA entry grew beyond category size limit: $relative" }
+                            require(copied <= limit && copied <= expectedSize) {
+                                "DATA entry changed or grew beyond its validated size: $relative"
+                            }
                             zip.write(buffer, 0, count)
+                        }
+                        require(copied == expectedSize && file.length() == expectedSize) {
+                            "DATA entry changed while the backup was being created: $relative"
                         }
                     }
                     zip.closeEntry()
@@ -318,13 +329,50 @@ class OrionDataBackupManager(
         }
 
     private fun moveFile(source: File, destination: File) {
+        require(source.isFile && !Files.isSymbolicLink(source.toPath())) {
+            "DATA transaction source is not a regular file."
+        }
+        require(!Files.exists(destination.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            "DATA transaction destination already exists."
+        }
         try {
             Files.move(source.toPath(), destination.toPath(), StandardCopyOption.ATOMIC_MOVE)
+            return
         } catch (_: Exception) {
-            require(source.renameTo(destination) || run {
-                source.copyTo(destination, overwrite = false)
-                source.delete()
-            }) { "Could not publish DATA file." }
+            // Fall through to a non-atomic move, then to a verified durable copy
+            // for filesystems that cannot move across the staging/live boundary.
+        }
+        try {
+            Files.move(source.toPath(), destination.toPath())
+            return
+        } catch (_: Exception) {
+            // Copy fallback is deliberately last: it must be complete and synced
+            // before the source is removed, otherwise rollback could lose data.
+        }
+
+        try {
+            Files.createFile(destination.toPath())
+            FileInputStream(source).use { input ->
+                FileOutputStream(destination, true).use { output ->
+                    val buffer = ByteArray(STREAM_BUFFER_BYTES)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        if (count == 0) continue
+                        output.write(buffer, 0, count)
+                    }
+                    output.fd.sync()
+                }
+            }
+            require(destination.length() == source.length()) {
+                "DATA transaction copy was incomplete."
+            }
+            require(Files.deleteIfExists(source.toPath())) {
+                "DATA transaction source could not be removed after verified copy."
+            }
+        } catch (failure: Exception) {
+            runCatching { Files.deleteIfExists(destination.toPath()) }
+            throw IllegalStateException("Could not safely publish DATA file.", failure)
         }
     }
 
