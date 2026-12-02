@@ -16,8 +16,9 @@ import java.net.URL
  * started by Termux. It never contacts a remote host.
  */
 class TermuxQwenModelGateway(
-    private val baseUrl: String = OrionLocalModelEndpointPolicy.normalize("http://localhost:8080")
+    baseUrl: String = "http://localhost:8080"
 ) : OrionModelGateway {
+    private val baseUrl = OrionLocalModelEndpointPolicy.normalize(baseUrl)
 
     override fun generate(request: OrionModelRequest): OrionModelResult? {
         val model = discoverModel() ?: return null
