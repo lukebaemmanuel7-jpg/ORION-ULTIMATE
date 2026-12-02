@@ -12,6 +12,12 @@ class OrionSyncPeerStore(context: Context) {
     @Synchronized
     fun trust(peer: OrionSyncPeerIdentity) {
         require(peer.deviceId.length in 1..128 && peer.keyId.length in 1..128)
+        val actualFingerprint = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(peer.signingPublicKey + peer.agreementPublicKey)
+            .joinToString("") { "%02x".format(it) }
+        require(actualFingerprint.equals(peer.fingerprint, ignoreCase = true)) {
+            "Empreinte du pair incohérente ; aucun enregistrement effectué."
+        }
         val json = JSONObject()
             .put("device_id", peer.deviceId)
             .put("display_name", peer.displayName)
@@ -37,7 +43,12 @@ class OrionSyncPeerStore(context: Context) {
                     Base64.decode(json.getString("signing_public_key"), Base64.NO_WRAP),
                     Base64.decode(json.getString("agreement_public_key"), Base64.NO_WRAP),
                     json.getString("fingerprint")
-                )
+                ).also { peer ->
+                    val actual = java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(peer.signingPublicKey + peer.agreementPublicKey)
+                        .joinToString("") { "%02x".format(it) }
+                    require(actual.equals(peer.fingerprint, ignoreCase = true))
+                }
             } finally { clear.fill(0) }
         }.getOrNull()
     }
