@@ -4,6 +4,7 @@ import com.orion.assistant.core.OrionConversationTurn
 import com.orion.assistant.core.OrionModelGateway
 import com.orion.assistant.core.OrionModelRequest
 import com.orion.assistant.core.OrionModelResult
+import com.orion.assistant.core.OrionLocalModelEndpointPolicy
 import com.orion.assistant.core.OrionTurnRole
 import org.json.JSONArray
 import org.json.JSONObject
@@ -15,7 +16,7 @@ import java.net.URL
  * started by Termux. It never contacts a remote host.
  */
 class TermuxQwenModelGateway(
-    private val baseUrl: String = "http://localhost:8080"
+    private val baseUrl: String = OrionLocalModelEndpointPolicy.normalize("http://localhost:8080")
 ) : OrionModelGateway {
 
     override fun generate(request: OrionModelRequest): OrionModelResult? {
@@ -96,7 +97,7 @@ class TermuxQwenModelGateway(
         val connection = open(path, "GET") ?: return null
         return try {
             if (connection.responseCode !in 200..299) null
-            else JSONObject(connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
+            else JSONObject(readBounded(connection.inputStream, 1_048_576))
         } catch (_: Exception) {
             null
         } finally {
@@ -119,8 +120,23 @@ class TermuxQwenModelGateway(
         }
     }
 
+    private fun readBounded(input: java.io.InputStream, maximumBytes: Int): String =
+        input.use { stream ->
+            val output = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8_192)
+            var total = 0
+            while (true) {
+                val count = stream.read(buffer)
+                if (count < 0) break
+                total += count
+                require(total <= maximumBytes) { "Réponse du modèle local trop volumineuse." }
+                output.write(buffer, 0, count)
+            }
+            output.toString(Charsets.UTF_8.name())
+        }
     private fun open(path: String, method: String): HttpURLConnection? = try {
         (URL(baseUrl.trimEnd('/') + path).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
             requestMethod = method
             connectTimeout = 1_800
             readTimeout = 75_000
