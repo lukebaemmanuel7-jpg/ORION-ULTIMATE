@@ -78,6 +78,7 @@ class SyncProtocolTests(unittest.TestCase):
             store.trust(device)
             self.assertTrue(store.is_trusted("pc-01", "pc-key"))
             self.assertEqual(device, store.get_trusted_device("pc-01", "pc-key"))
+            self.assertEqual((device,), store.list_trusted_devices())
             self.assertEqual(b"E" * 32, store.get_trusted_device("pc-01", "pc-key").agreement_public_key)
             self.assertEqual(64, len(public_key_fingerprint(device)))
             self.assertTrue(store.revoke("pc-01", "pc-key"))
