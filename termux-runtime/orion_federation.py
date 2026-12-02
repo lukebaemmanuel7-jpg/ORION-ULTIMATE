@@ -161,3 +161,46 @@ class SQLiteReplayGuard(ReplayGuard):
     def close(self):
         with self._lock:
             self._db.close()
+
+
+class SQLiteNonceGuard:
+    """Persistent one-use nonce registry for authenticated outbox polling."""
+    def __init__(self, path, ttl_seconds: int = 600):
+        import sqlite3
+        from pathlib import Path
+        import time
+        if not 60 <= ttl_seconds <= 86_400:
+            raise ValueError("Durée de nonce hors limites.")
+        target = Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        self.ttl_seconds = ttl_seconds
+        self._lock = RLock()
+        self._db = sqlite3.connect(str(target), check_same_thread=False, isolation_level=None)
+        self._db.execute("""CREATE TABLE IF NOT EXISTS used_nonces(
+            device_id TEXT NOT NULL, nonce TEXT NOT NULL, used_at INTEGER NOT NULL,
+            PRIMARY KEY(device_id,nonce))""")
+
+    def accept(self, device_id: str, nonce: str) -> bool:
+        import time
+        if not device_id or not nonce or len(nonce) > 128:
+            return False
+        now = int(time.time())
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                self._db.execute("DELETE FROM used_nonces WHERE used_at < ?", (now - self.ttl_seconds,))
+                try:
+                    self._db.execute("INSERT INTO used_nonces VALUES(?,?,?)", (device_id, nonce, now))
+                except Exception:
+                    self._db.execute("ROLLBACK")
+                    return False
+                self._db.execute("COMMIT")
+                return True
+            except Exception:
+                if self._db.in_transaction:
+                    self._db.execute("ROLLBACK")
+                raise
+
+    def close(self):
+        with self._lock:
+            self._db.close()
