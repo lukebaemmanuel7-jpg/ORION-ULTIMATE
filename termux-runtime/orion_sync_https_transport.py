@@ -43,7 +43,7 @@ def post_sync_envelope(endpoint: str, wire_message: bytes, *, timeout: float = 1
 
 class OrionSyncHttpsServer:
     """Small TLS server. Certificate provisioning and firewall policy are external."""
-    def __init__(self, host: str, port: int, receiver, *, certificate: str, private_key: str):
+    def __init__(self, host: str, port: int, receiver, *, certificate: str, private_key: str, outbox_provider=None, ack_receiver=None):
         if not callable(receiver) or not 1 <= int(port) <= 65535:
             raise ValueError("Configuration du serveur invalide.")
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -51,10 +51,35 @@ class OrionSyncHttpsServer:
         context.load_cert_chain(certificate, private_key)
         self.receiver = receiver
         receiver_fn = receiver
+        self.outbox_provider = outbox_provider
+        self.ack_receiver = ack_receiver
 
         class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path != "/v1/sync/outbox" or not callable(self.server.outbox_provider):
+                    self.send_error(404)
+                    return
+                try:
+                    wire = self.server.outbox_provider()
+                    if wire is None:
+                        self.send_response(204)
+                        self.send_header("Cache-Control", "no-store")
+                        self.end_headers()
+                        return
+                    if not isinstance(wire, bytes) or not 1 <= len(wire) <= MAX_HTTP_BODY:
+                        raise ValueError("Enveloppe sortante invalide.")
+                except Exception:
+                    self.send_error(500)
+                    return
+                self.send_response(200)
+                self.send_header("Content-Type", "application/vnd.orion.sync+json")
+                self.send_header("Content-Length", str(len(wire)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(wire)
+
             def do_POST(self):
-                if self.path != SYNC_PATH:
+                if self.path not in (SYNC_PATH, "/v1/sync/ack"):
                     self.send_error(404)
                     return
                 if self.headers.get("Content-Type", "").split(";")[0].strip().lower() != "application/vnd.orion.sync+json":
@@ -73,9 +98,14 @@ class OrionSyncHttpsServer:
                     self.send_error(400)
                     return
                 try:
-                    ack = receiver_fn(raw)
-                    if not isinstance(ack, bytes) or not 1 <= len(ack) <= MAX_HTTP_BODY:
-                        raise ValueError("Accusé invalide.")
+                    if self.path == "/v1/sync/ack":
+                        if not callable(self.server.ack_receiver) or not self.server.ack_receiver(raw):
+                            raise PermissionError("Accusé non vérifié.")
+                        ack = b'{"status":"acknowledged"}'
+                    else:
+                        ack = receiver_fn(raw)
+                        if not isinstance(ack, bytes) or not 1 <= len(ack) <= MAX_HTTP_BODY:
+                            raise ValueError("Accusé invalide.")
                 except PermissionError:
                     self.send_error(403)
                     return
@@ -97,6 +127,8 @@ class OrionSyncHttpsServer:
                 return
 
         self.httpd = ThreadingHTTPServer((host, int(port)), Handler)
+        self.httpd.outbox_provider = outbox_provider
+        self.httpd.ack_receiver = ack_receiver
         self.httpd.daemon_threads = True
         self.httpd.socket = context.wrap_socket(self.httpd.socket, server_side=True)
 
