@@ -64,4 +64,53 @@ class OrionFileDataRepositoryTest {
             root.deleteRecursively()
         }
     }
+    @Test
+    fun encryptedStoreMigratesMemoryKnowledgeAndHistoryBeforeRemovingPlaintext() {
+        val root = Files.createTempDirectory("orion-data-encryption").toFile()
+        try {
+            val legacy = OrionFileDataStore(root)
+            assertTrue(legacy.remember("Mémoire", "Contenu privé"))
+            assertTrue(legacy.learn("Connaissance", "Fait conservé", "https://example.org"))
+            val history = listOf("Utilisateur: Bonjour", "ORION: Réponse")
+            assertTrue(legacy.saveConversationHistory(history))
+
+            val cipher = object : OrionDataCipher {
+                override fun encrypt(plain: ByteArray): ByteArray = plain.map { (it.toInt() xor 0x5A).toByte() }.toByteArray()
+                override fun decrypt(encrypted: ByteArray): ByteArray = encrypted.map { (it.toInt() xor 0x5A).toByte() }.toByteArray()
+            }
+            val secured = OrionFileDataStore(root, cipher)
+            assertEquals(1, secured.memoryRepository.search("Mémoire", 5).size)
+            assertEquals(1, secured.knowledgeRepository.search("Connaissance", 5).size)
+            assertEquals(history, secured.loadConversationHistory())
+
+            val data = secured.dataDirectory
+            assertTrue(java.io.File(data, "memory/memory.enc").isFile)
+            assertTrue(java.io.File(data, "knowledge/knowledge.enc").isFile)
+            assertTrue(java.io.File(data, "conversations/history.enc").isFile)
+            assertFalse(java.io.File(data, "memory/memory.tsv").exists())
+            assertFalse(java.io.File(data, "knowledge/knowledge.tsv").exists())
+            assertFalse(java.io.File(data, "conversations/history.tsv").exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun encryptedStoreDoesNotSilentlyReplaceUnreadableCiphertextWithEmptyData() {
+        val root = Files.createTempDirectory("orion-data-corrupt").toFile()
+        try {
+            val data = java.io.File(root, "data/memory").apply { mkdirs() }
+            java.io.File(data, "memory.enc").writeBytes(byteArrayOf(1, 2, 3))
+            val cipher = object : OrionDataCipher {
+                override fun encrypt(plain: ByteArray) = plain
+                override fun decrypt(encrypted: ByteArray): ByteArray = error("authentication failed")
+            }
+            val secured = OrionFileDataStore(root, cipher)
+            val failure = runCatching { secured.memoryRepository.search("test", 5) }.exceptionOrNull()
+            assertTrue(failure != null)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
 }
