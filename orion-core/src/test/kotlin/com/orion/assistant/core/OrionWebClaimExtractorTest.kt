@@ -18,6 +18,15 @@ class OrionWebClaimExtractorTest {
         assertTrue(candidates.all { it.sourceTitle == "Rapport technique" })
     }
 
+    @Test fun extractionIsReachableThroughTheSingleCore() {
+        val core = OrionCore(UnavailableOrionModelGateway)
+        val candidates = core.extractWebClaimCandidates(listOf(
+            OrionKnowledgeItem("Source", "Le service traite 24 demandes par seconde en 2025.", "https://example.org/metrics")
+        ))
+        assertEquals(1, candidates.size)
+        assertEquals("https://example.org/metrics", candidates.single().sourceUri)
+    }
+
     @Test fun rejectsCredentialUrlsAndNonWebSources() {
         val items = listOf(
             OrionKnowledgeItem("Secret", "Une phrase suffisamment longue pour être candidate.", "https://user:pass@example.org/a"),
