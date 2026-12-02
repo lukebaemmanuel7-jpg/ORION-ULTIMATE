@@ -1,0 +1,48 @@
+# ORION — pilier fondateur intelligence conversationnelle (2026-12-02)
+
+## Décision produit confirmée
+
+Les 50 capacités de la Phase 1 et les 14 sous-capacités de la Phase 2 constituent le premier pilier fonctionnel d'ORION. Elles doivent être réellement possédées par ORION, raccordées aux parcours d'exécution et validées par des tests. Les 14 sous-capacités sont des fonctionnalités de première classe, pas une décoration documentaire ni une simple grille d'évaluation.
+
+Les comportements observables d'assistants avancés comme ChatGPT servent de référence fonctionnelle. ORION doit les réimplémenter dans sa propre architecture, sans prétendre accéder au code ou aux composants propriétaires. Les capacités propres à ORION (offline-first, DATA exportable/chiffrée, adaptation aux ressources, outils autorisés et coopération facultative entre appareils) doivent être préservées. Les domaines supplémentaires passent après ce socle.
+
+## Première intégration de code
+
+- Ajout de `OrionIntelligencePipeline`, analyse déterministe et offline-first des requêtes.
+- Reconnaissance initiale des intentions : salutation, explication, comparaison, analyse, planification, mémorisation, action, information, demandes multiples et inconnu.
+- Normalisation de formulations françaises familières courantes, notamment « c koi » et « qcq », ainsi que des espaces, accents et apostrophes.
+- Décomposition initiale de demandes explicitement séquencées (point-virgule, puis, ensuite, et aussi, par ailleurs), avec limite de sous-tâches.
+- Adaptation initiale de la profondeur : rapide, standard ou approfondie selon la longueur, le nombre de tâches et les marqueurs de complexité.
+- Détection de formulations explicites de correction de l'assistant.
+- Détection prudente de références non résolues (« explique ça », « fais-le ») lorsqu'aucun contexte antérieur n'existe ; le CORE demande une précision plutôt que d'inventer le référent.
+- Raccordement à `OrionCore.respond()` : chaque requête envoyée au modèle transporte désormais une analyse structurée. Les cas de référence clairement manquante produisent l'état `CLARIFICATION_REQUIRED` sans appeler le modèle.
+
+## Tests ajoutés
+
+- Formulation familière équivalente.
+- Reconnaissance d'une intention de comparaison.
+- Décomposition d'une demande multiple.
+- Clarification en absence de contexte et absence de clarification si le contexte existe.
+- Signal de correction et adaptation de profondeur.
+- Vérification que le CORE n'appelle pas le modèle pour une référence non résolue.
+- Vérification que la passerelle modèle reçoit l'analyse structurée.
+
+## Limites explicites
+
+- Cette livraison est une première tranche opérationnelle, pas l'achèvement des 50 capacités et 14 sous-capacités.
+- L'analyse lexicale est déterministe et volontairement limitée ; elle ne remplace pas le modèle linguistique local.
+- La détection générale des contradictions, l'autocorrection complète, l'argumentation robuste, les suggestions pertinentes et l'exécution fiable de toutes les tâches multiples nécessitent des intégrations et tests supplémentaires.
+- La décomposition identifie les sous-tâches, mais ne prétend pas les exécuter automatiquement.
+- Les tests ont été ajoutés mais leur exécution, la compilation APK et le test sur Infinix restent à confirmer par CI/appareil.
+
+## Traçabilité Git
+
+- Dépôt : `lukebaemmanuel7-jpg/ORION-ULTIMATE`
+- Branche : `integration/orion-all-capabilities-20261202`
+- Base `main` conservée ; aucune fusion effectuée.
+- Commits de cette tranche :
+  - `bc2cc40e29a22e738fa66a036a0ec6e46fe9fc57` — pipeline d'analyse.
+  - `5bb69fec931f797eda53a71b5da3f428f7048896` — raccordement au CORE.
+  - `d9a9c61cbd5cd255511a33d53aec264c63b8ad58` — tests.
+  - `fa7b8723439b1ef1c4a347a4e0f0f0907284167e` — référentiel marqué comme pilier fondateur.
+- Statut : code commité PASS ; tests ajoutés PASS ; exécution tests/Gradle/APK PENDING ; validation Infinix NOT TESTED ; main NOT MERGED.
