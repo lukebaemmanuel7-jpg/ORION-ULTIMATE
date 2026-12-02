@@ -96,4 +96,49 @@ class OrionDataBackupManagerTest {
             source.deleteRecursively(); target.deleteRecursively(); backup.delete()
         }
     }
+    @Test fun restoreRejectsUnknownDataCategory() {
+        val target = Files.createTempDirectory("orion-target").toFile()
+        val backup = Files.createTempFile("orion-invalid-category", ".orionbackup").toFile()
+        try {
+            val archive = java.io.ByteArrayOutputStream()
+            java.util.zip.ZipOutputStream(archive).use { zip ->
+                zip.putNextEntry(java.util.zip.ZipEntry("data/untrusted/payload.bin"))
+                zip.write(byteArrayOf(1, 2, 3))
+                zip.closeEntry()
+            }
+            backup.writeBytes(OrionDataBackupCipher().encrypt(archive.toByteArray(), passphrase))
+            assertThrows(IllegalArgumentException::class.java) {
+                manager.importEncrypted(backup, target, passphrase)
+            }
+            assertFalse(File(target, "untrusted/payload.bin").exists())
+        } finally {
+            target.deleteRecursively()
+            backup.delete()
+        }
+    }
+
+    @Test fun restoreRejectsSymbolicLinkInDestinationPath() {
+        val source = Files.createTempDirectory("orion-source").toFile()
+        val target = Files.createTempDirectory("orion-target").toFile()
+        val backup = Files.createTempFile("orion-symlink", ".orionbackup").toFile()
+        try {
+            File(source, "memory").mkdirs()
+            File(source, "memory/private.tsv").writeText("must not escape")
+            File(target, "knowledge").mkdirs()
+            Files.createSymbolicLink(
+                File(target, "memory").toPath(),
+                File(target, "knowledge").toPath()
+            )
+            manager.exportEncrypted(source, backup, passphrase)
+            assertThrows(IllegalArgumentException::class.java) {
+                manager.importEncrypted(backup, target, passphrase)
+            }
+            assertFalse(File(target, "knowledge/private.tsv").exists())
+        } finally {
+            source.deleteRecursively()
+            target.deleteRecursively()
+            backup.delete()
+        }
+    }
+
 }
