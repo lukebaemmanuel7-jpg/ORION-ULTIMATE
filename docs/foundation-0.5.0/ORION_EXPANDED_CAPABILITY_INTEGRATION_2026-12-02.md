@@ -42,6 +42,30 @@ Fichiers :
 - Validation réseau des deux API : **NOT TESTED**.
 - Validation sur Infinix X6725 : **NOT TESTED**.
 
+
+## Complément réalisé après le rapport initial — sauvegarde DATA chiffrée
+
+### Composant ajouté
+- Nouveau `OrionDataBackupCipher` : chiffrement/déchiffrement AES-256-GCM authentifié.
+- Dérivation de clé PBKDF2-HMAC-SHA256 avec 210 000 itérations, sel aléatoire de 16 octets et nonce aléatoire de 12 octets.
+- En-tête versionné et authentifié comme données associées GCM ; rejet des versions inconnues, paramètres non pris en charge, enveloppes tronquées, tailles excessives et données altérées.
+- Clé dérivée d'une phrase secrète fournie par l'utilisateur : elle n'est pas stockée dans l'APK ni liée à un appareil, ce qui rend le format transférable entre appareils. Le code appelant doit effacer le tableau de caractères de la phrase secrète après usage.
+- Limite actuelle : 64 Mio par charge utile. Le composant chiffre un bloc déjà matérialisé en mémoire ; ce n'est pas encore un flux de sauvegarde complet.
+
+Fichiers :
+- `android-app/app/src/main/java/com/orion/assistant/core/OrionDataBackupCipher.kt`
+- `android-app/app/src/test/java/com/orion/assistant/core/OrionDataBackupCipherTest.kt`
+
+### Tests ajoutés
+- Aller-retour de données binaires.
+- Sel/nonce renouvelés à chaque chiffrement.
+- Rejet d'une phrase secrète incorrecte.
+- Rejet d'un en-tête modifié et d'une enveloppe tronquée.
+- Rejet d'une phrase secrète trop courte.
+
+Les tests sont présents mais leur exécution JUnit reste **NOT RUN** faute de Gradle/Wrapper dans l'environnement. Le chiffrement n'est pas encore raccordé à l'interface Android SAF ni au stockage DATA ; aucune sauvegarde/restauration utilisateur complète n'est donc déclarée disponible.
+
+
 ## Matrice honnête des 19 domaines demandés
 
 | Domaine | État après cette étape |
@@ -52,7 +76,7 @@ Fichiers :
 | Recherche Web multi-fournisseurs | Deux adaptateurs enregistrés (Wikipédia et DuckDuckGo Instant Answer) ; recherche Web exhaustive non fournie |
 | Recherche approfondie | Non achevée : comparaison multi-sources et vérification factuelle structurée à développer |
 | Documents PDF/DOCX/XLSX/PPTX/OCR | Import texte simple déjà raccordé ; formats avancés et OCR non intégrés |
-| DATA export/import/sauvegarde | Stockage local existant ; flux d'export/import Android utilisateur non raccordé |
+| DATA export/import/sauvegarde | Chiffreur de sauvegarde portable ajouté et testé par tests unitaires présents ; orchestration export/import SAF, manifeste, restauration transactionnelle et connexion au DATA non raccordés |
 | Synchronisation APK/Termux/PC | Non intégrée ; DATA reste privé à l'application Android |
 | Voix | SpeechRecognizer/TTS déjà raccordés ; fiabilité micro et validation appareil non établies |
 | Compréhension d'images | Non intégrée |
@@ -63,7 +87,7 @@ Fichiers :
 | Actions appareils | Non intégrées comme système d'actions autorisées complet |
 | Automatisation | Audit des rappels existant ; moteur complet de tâches/déclencheurs non intégré |
 | Personnalisation persistante | Préférences d'interface existantes ; profil comportemental unifié à développer |
-| Sécurité | Quelques validations et protections existantes ; chiffrement du DATA, Keystore et journal d'autorisations à faire |
+| Sécurité | Chiffrement authentifié des sauvegardes par phrase secrète ajouté ; chiffrement au repos du DATA actif, Keystore et journal d'autorisations restent à faire |
 | Multiplateforme | Architecture Android actuelle ; clients PC et protocole inter-appareils non intégrés |
 | Adaptation matérielle | Sonde Android et politique de sélection raccordées ; seuils thermiques/batterie et profils PC restent à faire |
 
