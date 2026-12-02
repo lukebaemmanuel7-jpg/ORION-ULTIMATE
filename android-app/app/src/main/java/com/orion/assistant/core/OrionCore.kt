@@ -282,7 +282,7 @@ class OrionCore(
                 ),
                 state = if (providerFailed) OrionReplyState.PROVIDER_ERROR else OrionReplyState.MODEL_UNAVAILABLE,
                 references = knowledge,
-                sourceCoverage = sourceCoverage(knowledge)
+                sourceCoverage = sourceCoverage(knowledge, claimReviewResults.isNotEmpty())
             )
         }
 
@@ -299,7 +299,7 @@ class OrionCore(
                 text = withConflictDisclosure("Le moteur d'intelligence ORION a rencontré une erreur. Votre demande n'a pas été traitée par un modèle.", memoryConflicts, textConflicts),
                 state = OrionReplyState.PROVIDER_ERROR,
                 references = knowledge,
-                sourceCoverage = sourceCoverage(knowledge)
+                sourceCoverage = sourceCoverage(knowledge, claimReviewResults.isNotEmpty())
             )
         }
 
@@ -308,17 +308,17 @@ class OrionCore(
                 text = withConflictDisclosure(fallbackResponse(normalized), memoryConflicts, textConflicts),
                 state = OrionReplyState.MODEL_UNAVAILABLE,
                 references = knowledge,
-                sourceCoverage = sourceCoverage(knowledge)
+                sourceCoverage = sourceCoverage(knowledge, claimReviewResults.isNotEmpty())
             )
         }
 
         return OrionAssistantReply(
-            text = withConflictDisclosure(result.answer.trim(), memoryConflicts, textConflicts).take(12_000),
+            text = appendClaimReviewDisclosure(withConflictDisclosure(result.answer.trim(), memoryConflicts, textConflicts), claimReviewResults).take(12_000),
             state = OrionReplyState.MODEL_ANSWER,
             provider = result.provider,
             model = result.model,
             references = knowledge,
-            sourceCoverage = sourceCoverage(knowledge)
+            sourceCoverage = sourceCoverage(knowledge, claimReviewResults.isNotEmpty())
         )
     }
 
@@ -345,7 +345,22 @@ class OrionCore(
         return "Attention : ORION a repéré des informations contradictoires ou potentiellement contradictoires. Aucune valeur ne doit être considérée comme confirmée sans vérification.\n$sections\n\n$answer"
     }
 
-    private fun sourceCoverage(items: List<OrionKnowledgeItem>): OrionSourceCoverage {
+    private fun appendClaimReviewDisclosure(
+        answer: String,
+        reviews: List<OrionClaimReviewResult>
+    ): String {
+        if (reviews.isEmpty()) return answer
+        val summary = reviews.take(3).joinToString("\\n") { review ->
+            "- « ${review.proposition.take(240)} » : ${review.assessment.verdict} " +
+                "(${review.assessment.sourceCount} source(s), " +
+                "${review.assessment.independentSupporters} soutien(s), " +
+                "${review.assessment.independentOpponents} opposition(s)). " +
+                review.assessment.explanation
+        }
+        return answer + "\\n\\nÉvaluation des affirmations consultées (revue automatique, non preuve absolue) :\\n" + summary
+    }
+
+    private fun sourceCoverage(items: List<OrionKnowledgeItem>, claimLevelReviewed: Boolean = false): OrionSourceCoverage {
         val hosts = items.mapNotNull { item ->
             runCatching {
                 java.net.URI(item.source ?: return@runCatching null).host?.lowercase()
@@ -353,7 +368,11 @@ class OrionCore(
         }.toSet()
         return OrionSourceCoverage(
             sourceCount = items.count { !it.source.isNullOrBlank() },
-            distinctPublisherHosts = hosts.size
+            distinctPublisherHosts = hosts.size,
+            claimLevelVerdictAvailable = claimLevelReviewed,
+            note = if (claimLevelReviewed)
+                "Une revue sémantique distincte a été tentée pour les affirmations extraites ; chaque verdict reste limité aux sources récupérées."
+            else "Les références sont recensées, mais aucune affirmation n'a pu être revue automatiquement."
         )
     }
 
