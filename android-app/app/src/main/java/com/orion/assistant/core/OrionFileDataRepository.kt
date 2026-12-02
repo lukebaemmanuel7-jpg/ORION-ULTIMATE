@@ -8,10 +8,8 @@ import java.util.UUID
 
 /**
  * Shared durable DATA root for ORION memory and knowledge.
- * UTF-8 TSV/Base64URL format; Android-framework independent.
- *
- * App-private persistence only: this is neither encryption nor cross-device sync.
- * Do not persist sensitive data until the Keystore-backed layer is connected.
+ * UTF-8 TSV/Base64URL records with an optional host-provided authenticated cipher.
+ * Android supplies AES-GCM backed by Android Keystore; ciphertext is installation-bound.
  */
 interface OrionDataCipher { fun encrypt(plain: ByteArray): ByteArray; fun decrypt(encrypted: ByteArray): ByteArray }
 
@@ -49,12 +47,10 @@ class OrionFileDataStore(dataRoot: File, private val cipher: OrionDataCipher? = 
      */
     fun loadConversationHistory(limit: Int = 200): List<String> = synchronized(lock) {
         if (limit <= 0) return@synchronized emptyList()
-        runCatching {
-            readText(conversationFile).lineSequence()
-                .mapNotNull { line -> runCatching { decode(line) }.getOrNull() }
-                .filter { it.isNotBlank() }
-                .takeLast(limit)
-        }.getOrDefault(emptyList())
+        readText(conversationFile).lineSequence()
+            .mapNotNull { line -> runCatching { decode(line) }.getOrNull() }
+            .filter { it.isNotBlank() }
+            .takeLast(limit)
     }
 
     /** Atomically replace the ordered history; callers own the retention policy. */
