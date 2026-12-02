@@ -72,7 +72,7 @@ def build_signed_sync_message(payload: bytes, *, sender: FederatedDevice,
 
 def verify_signed_sync_message(raw: bytes, *, expected_sender: FederatedDevice,
                                expected_recipient_device_id: str,
-                               trust_store: PeerTrustStore, verifier, replay_guard: ReplayGuard):
+                               trust_store: PeerTrustStore, verifier, replay_guard: ReplayGuard, consume_replay: bool = True):
     fields, signature = _decode(raw)
     if fields.get("version") != 1 or fields.get("message_type") != "sync_batch":
         raise ValueError("Version ou type de message non pris en charge.")
@@ -99,7 +99,7 @@ def verify_signed_sync_message(raw: bytes, *, expected_sender: FederatedDevice,
         raise ValueError("Lot JSON invalide.") from exc
     if not isinstance(batch, dict) or not isinstance(batch.get("batch_id"), str) or not batch["batch_id"]:
         raise ValueError("Identifiant du lot absent.")
-    if not replay_guard.accept(expected_sender.device_id, session, sequence):
+    if consume_replay and not replay_guard.accept(expected_sender.device_id, session, sequence):
         raise PermissionError("Message rejoué ou séquence périmée.")
     return VerifiedSyncMessage(payload, session, sequence, expected_sender.device_id)
 
