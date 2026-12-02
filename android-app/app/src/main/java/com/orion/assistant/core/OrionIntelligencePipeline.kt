@@ -136,6 +136,11 @@ class OrionIntelligencePipeline(
             )
         }
         add(
+            "Politique de preuve : distingue les faits présents dans les sources, les déductions et les hypothèses. " +
+                "N'invente ni citation, ni URL, ni extrait. Si les éléments fournis ne suffisent pas, indique ce qui manque. " +
+                "Ne présente jamais le simple nombre de sources comme une vérification factuelle ; un verdict exige des affirmations traçables et des extraits contrôlables."
+        )
+        add(
             when (analysis.reasoningDepth) {
                 OrionReasoningDepth.QUICK -> "Niveau QUICK : réponds directement et brièvement."
                 OrionReasoningDepth.STANDARD -> "Niveau STANDARD : explique les étapes utiles et distingue les faits des hypothèses."
