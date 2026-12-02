@@ -182,3 +182,11 @@
 - Commit workflow : `5325bb4a0febaf016851ccd21d05990d67d2df7d`.
 - Le dernier run observé reste `46817513458`, en échec sur l'ancien SHA `bc911e3`. Aucun run PASS sur le HEAD `5325bb4` n'est encore confirmé au moment de cette mise à jour.
 - Le HEAD de la branche dédiée est distinct de `main` ; `main` reste au commit `479a266ffb9b9db2268d3fb345938f6ca615bddd`.
+
+## Correctif PPTX/XLSX après analyse du run 46818128004
+
+- Le run `46818128004` a compilé le code Android et les tests, puis exécuté 65 tests : 64 réussis, 1 échec. La seule défaillance restait l'ordre PPTX.
+- Cause précise trouvée dans le tri : `substringAfter("slide")` capturait le premier segment `slide` dans le dossier `slides`, et non le nom de fichier `slideN.xml`. Les numéros devenaient donc non interprétables et l'ordre ZIP d'origine était conservé.
+- Correction dans `OrionOfficeDocumentExtractor.numericPart` : extraction explicite du numéro final du nom de fichier par préfixe et suffixe XML. Le tri est appliqué aux diapositives PPTX et aux feuilles XLSX, afin d'éviter le même défaut dans les classeurs.
+- Commits correctifs : `f1b5b19553f99ca4ec9845ea17e38825c929f5e7` puis `3f8f10ffda63b8769b0e1e809d332323108a4178` (ajustement du motif regex).
+- La nouvelle validation doit encore confirmer les 65 tests et lancer ensuite l'assemblage APK. Aucun PASS n'est revendiqué avant ce résultat.
