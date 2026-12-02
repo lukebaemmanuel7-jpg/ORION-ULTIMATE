@@ -111,9 +111,9 @@ class OrionIntelligencePipeline(
             append("La demande contient plusieurs tâches. Traite-les toutes, dans cet ordre, ")
             append("sans en omettre et sans prétendre avoir exécuté une action externe non réalisée :")
             analysis.subtasks.take(maxSubtasks).forEachIndexed { index, task ->
-                append("\\n").append(index + 1).append(". ").append(task.take(500))
+                append(" | ").append(index + 1).append(". ").append(task.take(500))
             }
-            append("\\nPrésente une réponse distincte et claire pour chaque tâche.")
+            append(" | Présente une réponse distincte et claire pour chaque tâche.")
         }
     }
 
