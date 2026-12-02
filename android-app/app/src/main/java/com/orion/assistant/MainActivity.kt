@@ -62,6 +62,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var runtimeProbe: AndroidOrionRuntimeProbe
     private val responseExecutor = Executors.newSingleThreadExecutor()
     private var speakNextAssistantTurn = false
+    private var pendingReminderDraft: Pair<String, Long>? = null
 
     private val documentImportRequestCode = 202
     private val dataBackupExportRequestCode = 203
@@ -466,14 +467,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             input,
             LinearLayout.LayoutParams(0, -2, 1f)
         )
-
-        val mic = makeButton("🎙")
-
-        mic.setOnClickListener {
-            startListening()
-        }
-
-        composer.addView(mic)
 
         val send = makeButton("➤")
 
@@ -1096,23 +1089,55 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         val valid = runCatching {
                             require(title.text.isNotBlank()) { "Le rappel doit avoir un titre." }
                             require(minutes != null && minutes in 1..525_600) { "Délai invalide : 1 à 525600 minutes." }
-                            val id = kotlin.random.Random.nextInt(1, Int.MAX_VALUE)
-                            scheduler.schedule(id, title.text.toString(), minutes!!)
+                            title.text.toString().trim().take(180) to minutes!!
                         }
-                        if (valid.isSuccess) {
-                            if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 301)
-                            }
+                        if (valid.isFailure) {
+                            AlertDialog.Builder(this).setMessage(valid.exceptionOrNull()?.message ?: "Délai invalide.").setPositiveButton("OK", null).show()
+                            return@setOnClickListener
+                        }
+                        val draft = valid.getOrThrow()
+                        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                            pendingReminderDraft = draft
+                            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 301)
                             dialog.dismiss()
-                            Toast.makeText(this, "Rappel programmé sur cet appareil.", Toast.LENGTH_LONG).show()
-                        } else {
-                            AlertDialog.Builder(this).setMessage(valid.exceptionOrNull()?.message ?: "Impossible de programmer ce rappel.").setPositiveButton("OK", null).show()
+                            return@setOnClickListener
                         }
+                        scheduleReminder(draft.first, draft.second)
+                        dialog.dismiss()
                     }
                 }
                 dialog.show()
             }
     }
+    private fun scheduleReminder(title: String, minutes: Long) {
+        runCatching {
+            val id = kotlin.random.Random.nextInt(1, Int.MAX_VALUE)
+            OrionReminderScheduler(applicationContext).schedule(id, title, minutes)
+        }.onSuccess {
+            Toast.makeText(this, "Rappel programmé sur cet appareil.", Toast.LENGTH_LONG).show()
+        }.onFailure {
+            Toast.makeText(this, it.message ?: "Impossible de programmer le rappel.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 301) {
+            val draft = pendingReminderDraft
+            pendingReminderDraft = null
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && draft != null) {
+                scheduleReminder(draft.first, draft.second)
+            } else if (draft != null) {
+                Toast.makeText(this, "Autorisation de notifications refusée : le rappel n'a pas été programmé.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     private fun showModuleInfo(title: String, description: String) {
 
         AlertDialog.Builder(this)
