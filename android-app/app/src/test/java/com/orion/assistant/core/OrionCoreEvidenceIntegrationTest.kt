@@ -191,6 +191,20 @@ class OrionCoreEvidenceIntegrationTest {
     }
 
     @Test
+    fun coreAddsRelevantInitiativeForProjectRequestsOnly() {
+        val core = OrionCore(
+            modelGateway = object : OrionModelGateway {
+                override fun generate(request: OrionModelRequest) =
+                    OrionModelResult("Voici une première proposition.", "test")
+            }
+        )
+        val projectReply = core.respond("Aide-moi à organiser ce projet en étapes.", emptyList())
+        assertTrue(projectReply.text.contains("Prochaine(s) étape(s) possible(s)"))
+        val greetingReply = core.respond("Bonjour", emptyList())
+        assertTrue(!greetingReply.text.contains("Prochaine(s) étape(s) possible(s)"))
+    }
+
+    @Test
     fun explicitTraceableClaimsCanBeAssessedByCoreVerifierPort() {
         val source = OrionEvidenceSource(
             uri = "https://official.example/facts",
