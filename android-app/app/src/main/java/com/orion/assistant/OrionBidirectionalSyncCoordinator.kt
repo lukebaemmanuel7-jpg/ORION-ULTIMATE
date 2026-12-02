@@ -118,6 +118,8 @@ class OrionBidirectionalSyncCoordinator(
             when {
                 outboundSent && inboundApplied -> "Synchronisation bidirectionnelle effectuée."
                 outboundSent -> "Lot Android envoyé et accusé vérifié ; aucun lot entrant disponible."
+                inboundApplied && outboundError != null ->
+                    "Lot entrant appliqué ; envoi sortant non confirmé : $outboundError"
                 inboundApplied -> "Lot Termux reçu, enregistré et accusé."
                 outgoing == null && incomingWire == null && outboundError == null && pollError == null ->
                     "Aucun changement à synchroniser."
