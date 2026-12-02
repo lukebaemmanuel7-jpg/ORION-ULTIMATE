@@ -1008,7 +1008,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         val count = stream.read(buffer)
                         if (count < 0) break
                         if (output.size() + count > maxDocumentImportBytes) {
-                            throw IllegalArgumentException("Document trop volumineux : limite de 256 Kio.")
+                            throw IllegalArgumentException("Document trop volumineux : limite de 8 Mio.")
                         }
                         output.write(buffer, 0, count)
                     }
