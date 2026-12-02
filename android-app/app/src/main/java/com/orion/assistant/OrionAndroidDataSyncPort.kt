@@ -7,7 +7,7 @@ import com.orion.assistant.core.OrionKnowledgeItem
 import com.orion.assistant.core.OrionMemoryJournalCodec
 import org.json.JSONArray
 import org.json.JSONObject
-import java.util.UUID
+import java.security.MessageDigest
 
 /**
  * Connects the signed/encrypted sync coordinator to ORION's existing DATA
@@ -33,7 +33,10 @@ class OrionAndroidDataSyncPort(
             .put("conversation_history", JSONArray().apply {
                 portable.conversationHistory.forEach { put(it) }
             })
-        OrionSyncDataBatch(UUID.randomUUID().toString(), json.toString().toByteArray(Charsets.UTF_8))
+        val payload = json.toString().toByteArray(Charsets.UTF_8)
+        val digest = MessageDigest.getInstance("SHA-256").digest(payload)
+            .joinToString("") { "%02x".format(it) }
+        OrionSyncDataBatch("android-$digest", payload)
     }.getOrNull()
 
     override fun applyIncomingBatch(peerDeviceId: String, batchId: String, jsonPayload: ByteArray): Boolean {
