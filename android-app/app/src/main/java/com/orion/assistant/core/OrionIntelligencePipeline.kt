@@ -1,0 +1,125 @@
+package com.orion.assistant.core
+
+import java.text.Normalizer
+import java.util.Locale
+
+enum class OrionIntent {
+    GREETING, EXPLANATION, COMPARISON, ANALYSIS, PLANNING, MEMORY, ACTION, INFORMATION, MULTIPLE, UNKNOWN
+}
+
+enum class OrionReasoningDepth { QUICK, STANDARD, DEEP }
+
+data class OrionRequestAnalysis(
+    val normalizedMessage: String,
+    val primaryIntent: OrionIntent,
+    val confidence: Double,
+    val subtasks: List<String>,
+    val reasoningDepth: OrionReasoningDepth,
+    val requiresClarification: Boolean = false,
+    val clarificationQuestion: String? = null,
+    val correctionSignal: Boolean = false
+)
+
+/**
+ * Deterministic, offline-first language and request analysis.
+ *
+ * This is a lightweight first-pass capability, not a replacement for the
+ * connected language model. It gives every model gateway a consistent,
+ * testable intent/task/depth signal and handles clear missing-reference cases.
+ */
+class OrionIntelligencePipeline(
+    private val maxSubtasks: Int = 6
+) {
+    init {
+        require(maxSubtasks > 0)
+    }
+
+    fun analyze(
+        message: String,
+        conversation: List<OrionConversationTurn>
+    ): OrionRequestAnalysis {
+        val cleaned = message.trim().replace(Regex("\\s+"), " ")
+        val normalized = normalize(cleaned)
+        val correction = CORRECTION_MARKERS.any(normalized::contains)
+        val subtasks = splitTasks(cleaned)
+        val intent = if (subtasks.size > 1) OrionIntent.MULTIPLE else classify(normalized)
+        val confidence = when {
+            intent == OrionIntent.MULTIPLE -> 0.92
+            intent == OrionIntent.UNKNOWN -> 0.25
+            intent == OrionIntent.INFORMATION -> 0.55
+            else -> 0.82
+        }
+        val clarify = missingReference(normalized, conversation)
+        val depth = when {
+            cleaned.length > 420 || subtasks.size >= 3 ||
+                DEEP_MARKERS.any(normalized::contains) -> OrionReasoningDepth.DEEP
+            cleaned.length < 70 && subtasks.size <= 1 -> OrionReasoningDepth.QUICK
+            else -> OrionReasoningDepth.STANDARD
+        }
+        return OrionRequestAnalysis(
+            normalizedMessage = normalized,
+            primaryIntent = intent,
+            confidence = confidence,
+            subtasks = subtasks,
+            reasoningDepth = depth,
+            requiresClarification = clarify,
+            clarificationQuestion = if (clarify)
+                "À quoi faites-vous référence exactement ? Je n'ai pas encore le contexte nécessaire."
+            else null,
+            correctionSignal = correction
+        )
+    }
+
+    private fun classify(text: String): OrionIntent = when {
+        GREETINGS.any { text == it || text.startsWith("$it ") } -> OrionIntent.GREETING
+        MEMORY_MARKERS.any(text::contains) -> OrionIntent.MEMORY
+        COMPARISON_MARKERS.any(text::contains) -> OrionIntent.COMPARISON
+        PLANNING_MARKERS.any(text::contains) -> OrionIntent.PLANNING
+        ACTION_MARKERS.any { text.startsWith(it) } -> OrionIntent.ACTION
+        EXPLANATION_MARKERS.any(text::contains) -> OrionIntent.EXPLANATION
+        ANALYSIS_MARKERS.any(text::contains) -> OrionIntent.ANALYSIS
+        text.startsWith("qui ") || text.startsWith("ou ") ||
+            text.startsWith("quand ") || text.startsWith("combien ") ||
+            text.startsWith("quel ") || text.startsWith("quelle ") ||
+            text.startsWith("est ce que ") || text.startsWith("comment ") ->
+            OrionIntent.INFORMATION
+        else -> OrionIntent.UNKNOWN
+    }
+
+    private fun splitTasks(message: String): List<String> {
+        val parts = message.split(
+            Regex("(?i)\\s*(?:;|\\b(?:puis|ensuite|et aussi|par ailleurs)\\b)\\s*")
+        ).map { it.trim().trim(',', '.', ' ') }.filter { it.length >= 4 }
+        return if (parts.size in 2..maxSubtasks) parts else listOf(message.trim())
+    }
+
+    private fun missingReference(text: String, conversation: List<OrionConversationTurn>): Boolean {
+        if (conversation.any { it.content.isNotBlank() }) return false
+        return Regex(
+            "^(explique|decris|analyse|compare|corrige|fais|modifie|resume|traduis)\\s+(ca|cela|ceci|le|la|les|lui|celui ci|celle ci)\\b"
+        ).containsMatchIn(text) || text in setOf("et ca", "et cela", "lequel", "laquelle")
+    }
+
+    private fun normalize(value: String): String = Normalizer.normalize(
+        value.lowercase(Locale.ROOT), Normalizer.Form.NFD
+    ).replace(Regex("\\p{Mn}+"), "")
+        .replace("c koi", "c'est quoi")
+        .replace("qcq", "qu'est ce que")
+        .replace("stp", "s'il te plait")
+        .replace("svp", "s'il vous plait")
+        .replace(Regex("[’']"), " ")
+        .replace(Regex("[^\\p{L}\\p{N}? ]"), " ")
+        .replace(Regex("\\s+"), " ").trim()
+
+    private companion object {
+        val GREETINGS = listOf("bonjour", "bonsoir", "salut", "hello", "coucou")
+        val MEMORY_MARKERS = listOf("souviens toi", "memorise", "rappelle toi", "garde en memoire")
+        val COMPARISON_MARKERS = listOf("compare", "comparaison", "difference entre", "versus", " vs ")
+        val PLANNING_MARKERS = listOf("planifie", "organise", "programme", "etapes pour", "comment proceder")
+        val ACTION_MARKERS = listOf("ouvre ", "lance ", "envoie ", "supprime ", "cree ", "installe ", "execute ")
+        val EXPLANATION_MARKERS = listOf("explique", "c est quoi", "qu est ce que", "que signifie", "definis", "definition")
+        val ANALYSIS_MARKERS = listOf("analyse", "evalue", "pourquoi", "quels sont les avantages", "quels sont les risques")
+        val DEEP_MARKERS = listOf("en detail", "approfondis", "etape par etape", "plusieurs facteurs", "complexe")
+        val CORRECTION_MARKERS = listOf("tu te trompes", "c est faux", "ce n est pas exact", "corrige ta reponse", "je voulais dire")
+    }
+}
