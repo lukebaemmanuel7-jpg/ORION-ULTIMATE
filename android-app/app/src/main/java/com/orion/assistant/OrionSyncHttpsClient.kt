@@ -79,6 +79,7 @@ class OrionSyncHttpsClient(
             setRequestProperty("Accept", "application/vnd.orion.sync+json")
             setRequestProperty("X-ORION-DEVICE-ID", authorization.deviceId)
             setRequestProperty("X-ORION-KEY-ID", authorization.keyId)
+            setRequestProperty("X-ORION-RECIPIENT-ID", authorization.recipientDeviceId)
             setRequestProperty("X-ORION-NONCE", authorization.nonce)
             setRequestProperty("X-ORION-SIGNATURE", authorization.signatureBase64)
         }
