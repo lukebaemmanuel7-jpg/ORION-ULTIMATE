@@ -54,6 +54,7 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
     ) : PortableDataStagingSession {
         private val staged = linkedMapOf<String, Path>()
         private var finished = false
+        private var committed = false
 
         override fun stage(path: String, input: InputStream, maxBytes: Long): PortableDataPayload {
             check(!finished) { "Import session is already closed." }
@@ -89,7 +90,10 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
                 Files.deleteIfExists(temporary)
                 throw failure
             }
-            return PortableDataPayload { Files.newInputStream(destination) }
+            return PortableDataPayload {
+                val readable = if (committed) resolveUnder(dataRoot, parsed.relativePath) else destination
+                Files.newInputStream(readable)
+            }
         }
 
         override fun commit(conflictPolicy: PortableDataConflictPolicy): Int = synchronized(commitLock) {
@@ -126,6 +130,7 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
                     move(staged.getValue(key), destination)
                 }
                 writeJournal(sessionDirectory, "COMMITTED", emptyList())
+                committed = true
                 finished = true
                 deleteTree(sessionDirectory)
                 publish.size
@@ -152,8 +157,10 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
      * back; COMMITTED means publication completed and only cleanup is needed.
      */
     private fun recoverInterruptedTransactions() {
-        Files.newDirectoryStream(stagingRoot).use { sessions ->
-            for (session in sessions) {
+        // Snapshot entries before cleanup: deleting the current directory while
+        // iterating a live DirectoryStream can cause provider-dependent skips.
+        val sessions = Files.newDirectoryStream(stagingRoot).use { it.toList() }
+        for (session in sessions) {
                 if (Files.isSymbolicLink(session) || !Files.isDirectory(session, LinkOption.NOFOLLOW_LINKS)) continue
                 val journal = session.resolve("transaction.journal")
                 if (!Files.exists(journal, LinkOption.NOFOLLOW_LINKS)) {
@@ -170,8 +177,6 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
                     }
                     else -> throw IllegalStateException("Unknown ORION transaction journal; refusing to modify data.")
                 }
-            }
-        }
     }
 
     private fun rollbackPlan(session: Path, paths: List<String>) {
