@@ -57,4 +57,35 @@ class OrionModelSelectionPolicyTest {
         assertEquals(listOf(first, second),
             OrionModelSelectionPolicy.rank(listOf(first, second), null))
     }
+    @Test fun routerUsesInjectedRuntimeProfileToFilterCandidates() {
+        val rejectedCalls = intArrayOf(0)
+        val selectedCalls = intArrayOf(0)
+        val rejected = object : OrionModelGateway {
+            override fun generate(request: OrionModelRequest): OrionModelResult? {
+                rejectedCalls[0]++
+                return OrionModelResult("should not run", "too-large")
+            }
+        }
+        val selected = object : OrionModelGateway {
+            override fun generate(request: OrionModelRequest): OrionModelResult? {
+                selectedCalls[0]++
+                return OrionModelResult("local answer", "local")
+            }
+        }
+        val router = OrionModelGatewayRouter(
+            candidates = listOf(
+                OrionModelCandidate(
+                    "too-large", rejected,
+                    OrionModelRequirements(minimumAvailableRamBytes = 3L * 1024 * 1024 * 1024)
+                ),
+                OrionModelCandidate("fits", selected)
+            ),
+            runtimeProfileProvider = { profile }
+        )
+        val request = OrionModelRequest("test", emptyList(), emptyList(), emptyList())
+        assertEquals("local answer", router.generate(request)?.answer)
+        assertEquals(0, rejectedCalls[0])
+        assertEquals(1, selectedCalls[0])
+    }
+
 }
