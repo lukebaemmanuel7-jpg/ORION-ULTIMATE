@@ -39,6 +39,22 @@ class OrionIntelligencePipelineTest {
     }
 
     @Test
+    fun preservesEveryClauseWhenRequestExceedsSubtaskLimit() {
+        val request = "D'abord explique Android ; puis compare Linux ; ensuite présente Windows ; " +
+            "par ailleurs explique macOS ; de plus compare iOS ; enfin résume les différences"
+        val result = OrionIntelligencePipeline(maxSubtasks = 4).analyze(request, emptyList())
+
+        assertEquals(OrionIntent.MULTIPLE, result.primaryIntent)
+        assertEquals(4, result.subtasks.size)
+        assertTrue(result.subtasks[0].contains("explique Android"))
+        assertTrue(result.subtasks[1].contains("compare Linux"))
+        assertTrue(result.subtasks[2].contains("présente Windows"))
+        assertTrue(result.subtasks[3].contains("explique macOS"))
+        assertTrue(result.subtasks[3].contains("compare iOS"))
+        assertTrue(result.subtasks[3].contains("résume les différences"))
+    }
+
+    @Test
     fun recognizesComparisonIntent() {
         val result = OrionIntelligencePipeline().analyze("Compare Android et iOS", emptyList())
         assertEquals(OrionIntent.COMPARISON, result.primaryIntent)
