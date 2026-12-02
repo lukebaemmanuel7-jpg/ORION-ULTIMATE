@@ -9,7 +9,8 @@ from orion_sync_inbox import SQLiteSyncInboxStore, SQLiteSyncOutboxStore
 from orion_sync_protocol import (
     build_signed_sync_message, verify_signed_sync_ack,
 )
-from orion_sync_https_handler import OrionSyncHttpsReceiveHandler, OrionSyncAckReceiveHandler, OrionSyncPollAuthorizer
+from orion_sync_https_handler import OrionSyncHttpsReceiveHandler, OrionSyncAckReceiveHandler, OrionSyncPollAuthorizer, OrionSyncInboxProcessor
+from orion_sync_crypto import TermuxSyncIdentity, build_encrypted_sync_envelope
 from test_orion_sync_protocol import Trust, sample_payload, signer, verifier
 from test_orion_sync_inbox import TestOnlyCodec
 
@@ -108,6 +109,39 @@ class HttpsReceiveHandlerTests(unittest.TestCase):
         self.assertFalse(authorizer(self.sender.device_id, self.sender.signing_key_id, nonce, signature))
         self.assertFalse(authorizer(self.sender.device_id, self.sender.signing_key_id, "short", signature))
         guard.close()
+
+    def test_inbox_processor_decrypts_then_applies_and_removes_batch(self):
+        sender_identity = TermuxSyncIdentity.generate()
+        receiver_identity = TermuxSyncIdentity.generate()
+        sender = FederatedDevice(
+            "android-source", "Android", sender_identity.signing_public_key,
+            "android-key", sender_identity.agreement_public_key
+        )
+        receiver = FederatedDevice(
+            "termux-target", "Termux", receiver_identity.signing_public_key,
+            "termux-key", receiver_identity.agreement_public_key
+        )
+        trust = TrustWithLookup(sender)
+        clear = b'{"memory_facts_tsv":"","portable_memory":[],"knowledge":[],"conversation_history":[]}'
+        wire = build_encrypted_sync_envelope(
+            sender_identity, sender.device_id, sender.display_name,
+            sender.signing_key_id, receiver, "processor-batch", clear,
+            session_id="0123456789abcdef"
+        )
+        pending_id = self.inbox.stage(
+            wire, sender_device_id=sender.device_id, sender_key_id=sender.signing_key_id
+        )
+        applied = []
+        processor = OrionSyncInboxProcessor(
+            inbox=self.inbox, identity=receiver_identity, trust_store=trust,
+            local_device=receiver,
+            apply_batch=lambda peer_id, batch_id, payload: (
+                applied.append((peer_id, batch_id, payload)) or True
+            )
+        )
+        self.assertEqual((1, 0), processor.process_pending())
+        self.assertEqual((sender.device_id, "processor-batch", clear), applied[0])
+        self.assertEqual((), self.inbox.list_pending())
 
     def test_stages_before_returning_verifiable_ack(self):
         ack_raw = self.handler(self.raw)
