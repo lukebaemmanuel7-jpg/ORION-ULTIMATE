@@ -38,7 +38,7 @@ class OrionAndroidDataSyncPort(
             })
         val payload = canonicalJson(json).toByteArray(Charsets.UTF_8)
         val digest = MessageDigest.getInstance("SHA-256").digest(payload)
-            .joinToString("") { "%02x".format(it) }
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
         return OrionSyncDataBatch("android-$digest", payload)
     }
 
