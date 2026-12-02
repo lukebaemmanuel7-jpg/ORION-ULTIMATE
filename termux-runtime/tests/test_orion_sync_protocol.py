@@ -72,12 +72,13 @@ class SyncProtocolTests(unittest.TestCase):
     def test_peer_pins_persist_and_can_be_revoked(self):
         import tempfile
         from pathlib import Path
-        device = FederatedDevice("pc-01", "PC", b"P" * 32, "pc-key")
+        device = FederatedDevice("pc-01", "PC", b"P" * 32, "pc-key", b"E" * 32)
         with tempfile.TemporaryDirectory() as folder:
             store = SQLitePeerTrustStore(Path(folder) / "trust.db")
             store.trust(device)
             self.assertTrue(store.is_trusted("pc-01", "pc-key"))
             self.assertEqual(device, store.get_trusted_device("pc-01", "pc-key"))
+            self.assertEqual(b"E" * 32, store.get_trusted_device("pc-01", "pc-key").agreement_public_key)
             self.assertEqual(64, len(public_key_fingerprint(device)))
             self.assertTrue(store.revoke("pc-01", "pc-key"))
             self.assertFalse(store.is_trusted("pc-01", "pc-key"))
