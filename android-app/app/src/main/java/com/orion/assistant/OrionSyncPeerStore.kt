@@ -55,6 +55,18 @@ class OrionSyncPeerStore(context: Context) {
     }
 
     @Synchronized
+    fun list(): List<OrionSyncPeerIdentity> =
+        prefs.all.keys.filter { it.startsWith("peer_") }.mapNotNull { storedKey ->
+            runCatching {
+                val encoded = storedKey.removePrefix("peer_")
+                val decoded = String(Base64.decode(encoded, Base64.URL_SAFE or Base64.NO_WRAP), Charsets.UTF_8)
+                val split = decoded.indexOf('|')
+                require(split in 1 until decoded.lastIndex)
+                get(decoded.substring(0, split), decoded.substring(split + 1))
+            }.getOrNull()
+        }.filterNotNull().distinctBy { it.deviceId to it.keyId }
+
+    @Synchronized
     fun revoke(deviceId: String, keyId: String): Boolean {
         val key = storageKey(deviceId, keyId)
         if (!prefs.contains(key)) return false
