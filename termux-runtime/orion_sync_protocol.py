@@ -60,7 +60,7 @@ def build_signed_sync_message(payload: bytes, *, sender: FederatedDevice,
                               sequence: int, signer) -> bytes:
     if not sender.valid() or not isinstance(payload, bytes) or not 1 <= len(payload) <= MAX_PAYLOAD_BYTES:
         raise ValueError("Identité ou contenu du lot invalide.")
-    if not recipient_device_id or not SESSION_RE.fullmatch(session_id or "") or sequence < 0:
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", recipient_device_id or "") or not SESSION_RE.fullmatch(session_id or "") or type(sequence) is not int or sequence < 0:
         raise ValueError("Destination, session ou séquence invalide.")
     fields = {
         "version": 1, "message_type": "sync_batch",
@@ -97,7 +97,7 @@ def verify_signed_sync_message(raw: bytes, *, expected_sender: FederatedDevice,
         batch = json.loads(payload.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ValueError("Lot JSON invalide.") from exc
-    if not isinstance(batch, dict) or not isinstance(batch.get("batch_id"), str) or not batch["batch_id"]:
+    if not isinstance(batch, dict) or not isinstance(batch.get("batch_id"), str) or not 1 <= len(batch["batch_id"]) <= 128:
         raise ValueError("Identifiant du lot absent.")
     if consume_replay and not replay_guard.accept(expected_sender.device_id, session, sequence):
         raise PermissionError("Message rejoué ou séquence périmée.")
@@ -105,7 +105,7 @@ def verify_signed_sync_message(raw: bytes, *, expected_sender: FederatedDevice,
 
 def build_signed_sync_ack(*, batch_id: str, batch_digest: str, sender: FederatedDevice,
                           recipient_device_id: str, session_id: str, sequence: int, signer) -> bytes:
-    if not sender.valid() or not batch_id or not re.fullmatch(r"[0-9a-f]{64}", batch_digest or ""):
+    if not sender.valid() or not isinstance(batch_id, str) or not 1 <= len(batch_id) <= 128 or not re.fullmatch(r"[0-9a-f]{64}", batch_digest or ""):
         raise ValueError("Accusé de réception invalide.")
     if not recipient_device_id or not SESSION_RE.fullmatch(session_id or "") or sequence < 0:
         raise ValueError("Destination, session ou séquence invalide.")
@@ -132,7 +132,7 @@ def verify_signed_sync_ack(raw: bytes, *, expected_sender: FederatedDevice,
     if not verifier(expected_sender, _canonical(fields), signature):
         raise PermissionError("Signature de l'accusé invalide.")
     batch_id, digest = fields.get("batch_id"), fields.get("batch_digest")
-    if not isinstance(batch_id, str) or not batch_id or not re.fullmatch(r"[0-9a-f]{64}", digest or ""):
+    if not isinstance(batch_id, str) or not 1 <= len(batch_id) <= 128 or not re.fullmatch(r"[0-9a-f]{64}", digest or ""):
         raise ValueError("Contenu de l'accusé invalide.")
     if not replay_guard.accept(expected_sender.device_id, session, sequence):
         raise PermissionError("Accusé rejoué.")
