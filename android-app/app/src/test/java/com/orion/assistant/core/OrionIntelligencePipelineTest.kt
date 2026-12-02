@@ -127,4 +127,35 @@ class OrionIntelligencePipelineTest {
         assertEquals("Présente Android", captured?.analysis?.contextualReference)
     }
 
+
+    @Test
+    fun corePassesRelevantMemoryConflictsToModelGateway() {
+        var captured: OrionModelRequest? = null
+        val memory = object : OrionConflictAwareMemoryRepository {
+            override fun search(query: String, limit: Int) = emptyList<OrionKnowledgeItem>()
+            override fun findConflicts(query: String, limit: Int) = listOf(
+                OrionMemoryConflict(
+                    subject = "ORION",
+                    predicate = "network",
+                    previousValue = "enabled",
+                    currentValue = "disabled",
+                    previousSource = "user",
+                    currentSource = "device"
+                )
+            )
+        }
+        val gateway = object : OrionModelGateway {
+            override fun generate(request: OrionModelRequest): OrionModelResult? {
+                captured = request
+                return OrionModelResult("Conflit signalé", "test")
+            }
+        }
+
+        OrionCore(gateway, memoryRepository = memory).respond("Quel est l'état du réseau ORION ?", emptyList())
+
+        assertEquals(1, captured?.memoryConflicts?.size)
+        assertEquals("enabled", captured?.memoryConflicts?.single()?.previousValue)
+        assertEquals("disabled", captured?.memoryConflicts?.single()?.currentValue)
+    }
+
 }
