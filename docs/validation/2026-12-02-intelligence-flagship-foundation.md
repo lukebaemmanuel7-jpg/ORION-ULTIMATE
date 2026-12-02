@@ -219,6 +219,6 @@ Limites : le CORE exécute des générations de modèle indépendantes, pas des 
 
 - Le premier run de validation du lot Portable DATA / sauvegarde (`46860339584`, commit `fac73c7dcc039a20d4dd10e3784e87220e9b9ce9`) a échoué à la compilation des tests : les méthodes `Files.writeString/readString` ne sont pas exposées par la configuration Android des tests.
 - Les tests ont été corrigés pour utiliser `Files.write` et `Files.readAllBytes`. Le code d'export a également été ajusté pour rester compatible avec les API de flux Java 8.
-- Le commit de correction des tests est `b50b86c2abc2e58213a7bd08c4c24a5c86c49770` ; le dernier commit de code est `7e4a1e61fc381df761f3e680d0e8a55829a783f0`. Une nouvelle validation complète du HEAD courant doit confirmer ces correctifs.
+- Le commit de correction des tests est `b50b86c2abc2e58213a7bd08c4c24a5c86c49770` ; le dernier commit de code est `b50b86c2abc2e58213a7bd08c4c24a5c86c49770`. Une nouvelle validation complète du HEAD courant doit confirmer ces correctifs.
 - Les modifications sont effectuées uniquement sur `integration/orion-all-capabilities-20261202`. `main` reste inchangée et aucune fusion n'est effectuée.
 - Tests sur Infinix X6725 : NOT TESTED.
