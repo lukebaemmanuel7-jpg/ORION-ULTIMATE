@@ -2,7 +2,7 @@
 ## CATÉGORIE 2.1 — COMPRÉHENSION ET RAISONNEMENT
 ### PHASE 1 — Référentiel des capacités de référence
 
-**Statut : référentiel de capacités cible — les cases cochées indiquent les capacités à intégrer à ORION. Elles ne constituent pas une preuve que chaque capacité est déjà implémentée ou validée.**
+**STATUT : PILIER FONDATEUR PRIORITAIRE D'ORION. Les 50 capacités de la Phase 1 et les 14 sous-capacités de la Phase 2 sont des fonctionnalités que le produit ORION doit réellement posséder. Elles constituent le premier socle de développement, avant l'ajout de domaines secondaires. Une ligne documentaire, une interface ou une classe isolée ne suffit pas : chaque comportement doit être raccordé au parcours conversationnel, testé et validé.**
 
 Ce document transforme la liste fournie en exigences fonctionnelles traçables. Chaque capacité devra être comparée à l'implémentation réelle d'ORION, classée comme absente, partielle, présente ou validée, puis améliorée et testée si nécessaire. Ne pas confondre la présence d'une classe ou d'une interface avec un comportement réellement opérationnel.
 
@@ -136,4 +136,4 @@ Pour chaque ligne, identifier les classes, services et points d'entrée réellem
 - encadrer les initiatives et suggestions par la pertinence, les préférences, les autorisations et la sécurité ;
 - vérifier qu'une demande multiple est décomposée, suivie et exécutée sans perdre ses contraintes ni prétendre avoir accompli une action non réalisée.
 
-**Décision d'intégration :** conserver les 14 sous-capacités comme grille comparative complémentaire aux 50 exigences de la Phase 1. L'audit technique doit établir la correspondance entre les deux listes afin d'éviter les doublons, sans supprimer les nuances propres à cette matrice.
+**Décision fondatrice :** les 14 sous-capacités ne sont ni décoratives ni une simple grille d'évaluation. Elles sont des capacités fonctionnelles de première classe qu'ORION doit lui-même posséder. Elles reprennent des comportements observables d'assistants conversationnels avancés, notamment ChatGPT, comme références fonctionnelles ; ORION doit les réimplémenter dans sa propre architecture, sans dépendre du code ou des composants propriétaires de ChatGPT. Les 50 capacités et les 14 sous-capacités forment ensemble le premier pilier produit. Certaines se recouvrent : elles doivent être reliées par une matrice de traçabilité, mais aucune nuance ne doit être supprimée. Le développement prioritaire porte sur leur implémentation réelle, leur raccordement au CORE et aux moteurs, leurs tests et leur validation. Les autres capacités pourront être ajoutées après la réalisation de ce socle.
