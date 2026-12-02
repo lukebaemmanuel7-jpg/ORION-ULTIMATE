@@ -14,61 +14,61 @@ data class OrionFoundationCapability(
 )
 
 /**
- * Canonical first-pillar requirements imported from the foundation.
+ * Canonical first-pillar requirements imported from the approved specification.
  * Catalog presence is traceability, never proof of runtime support.
  */
 object OrionFoundationCapabilityCatalog {
     private val phaseOneNames = listOf(
         "Compréhension du langage naturel",
         "Compréhension des phrases complexes",
-        "Synonymes et formulations équivalentes",
-        "Langage familier",
-        "Tolérance aux fautes de frappe et de langue",
-        "Compréhension d’instructions complexes",
-        "Reconnaissance des intentions",
+        "Compréhension des synonymes et formulations équivalentes",
+        "Compréhension du langage familier",
+        "Interprétation des fautes de frappe et de langue",
+        "Compréhension des instructions complexes",
+        "Reconnaissance de l'intention d'une demande",
         "Compréhension des demandes implicites",
-        "Interprétation contextuelle du sens",
-        "Compréhension multilingue",
-        "Traduction entre langues",
-        "Conservation du contexte conversationnel",
+        "Interprétation du sens d'une phrase selon son contexte",
+        "Compréhension de plusieurs langues",
+        "Traduction entre différentes langues",
+        "Conservation du contexte d'une conversation",
         "Prise en compte des messages précédents",
-        "Résolution des références implicites",
-        "Suivi du sujet",
+        "Compréhension des références aux éléments précédents",
+        "Maintien du sujet d'une conversation",
         "Gestion des changements de sujet",
-        "Conversations longues",
-        "Adaptation au contexte",
-        "Préférences mémorisées",
-        "Demandes de précisions",
+        "Suivi des conversations longues",
+        "Adaptation des réponses au contexte",
+        "Prise en compte des instructions et préférences mémorisées",
+        "Demande de précisions lorsque nécessaire",
         "Raisonnement logique",
         "Raisonnement en plusieurs étapes",
         "Résolution de problèmes",
-        "Décomposition des problèmes",
+        "Décomposition de problèmes complexes",
         "Analyse de situations",
-        "Comparaison de possibilités",
-        "Identification des relations",
-        "Formulation et examen d’hypothèses",
+        "Comparaison de plusieurs possibilités",
+        "Identification des relations entre différents éléments",
+        "Formulation et examen d'hypothèses",
         "Raisonnement causal",
-        "Vérification de cohérence",
+        "Vérification de la cohérence d'une réponse",
         "Détection de contradictions",
-        "Révision après nouvelles informations",
-        "Réponses structurées",
+        "Révision d'une réponse après réception de nouvelles informations",
+        "Production de réponses structurées",
         "Explication de concepts complexes",
         "Adaptation du niveau de détail",
         "Présentation de plusieurs solutions",
-        "Avantages et inconvénients",
-        "Recommandations",
+        "Présentation des avantages et inconvénients",
+        "Formulation de recommandations",
         "Justification des recommandations",
-        "Reconnaissance des limites",
-        "Reconnaissance de l’incertitude",
+        "Reconnaissance des limites de ses connaissances",
+        "Reconnaissance de l'incertitude",
         "Correction des erreurs détectées",
-        "Profondeur adaptative",
-        "Réponses rapides",
-        "Analyse approfondie",
-        "Gestion de plusieurs consignes",
-        "Gestion de demandes multi-objectifs",
-        "Adaptation du style",
-        "Adaptation au niveau de connaissance",
-        "Amélioration à partir des corrections reçues"
+        "Adaptation de la profondeur du raisonnement selon la demande",
+        "Réponses rapides aux demandes simples",
+        "Réflexion approfondie sur les problèmes complexes",
+        "Gestion de plusieurs consignes simultanées",
+        "Gestion de demandes comportant plusieurs objectifs",
+        "Adaptation du style de communication",
+        "Adaptation aux connaissances de l'interlocuteur",
+        "Amélioration d'une réponse à partir des corrections reçues"
     )
 
     private val phaseTwoNames = listOf(
@@ -93,8 +93,7 @@ object OrionFoundationCapabilityCatalog {
             val number = index + 1
             val module = when (number) {
                 in 1..11 -> "language"
-                in 12..19 -> "context"
-                20 -> "reasoning"
+                in 12..20 -> "context"
                 in 21..32 -> "reasoning"
                 in 33..42 -> "response"
                 in 43..47 -> "reasoning"
@@ -107,7 +106,7 @@ object OrionFoundationCapabilityCatalog {
         }
         phaseTwoNames.forEachIndexed { index, name ->
             add(OrionFoundationCapability(
-                id = "phase2.%02d".format(index + 1),
+                id = "intelligence.2_1.phase2.%02d".format(index + 1),
                 phase = 2, number = index + 1, name = name, module = "core_intelligence"
             ))
         }
