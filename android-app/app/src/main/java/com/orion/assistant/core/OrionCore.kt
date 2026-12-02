@@ -132,7 +132,11 @@ class OrionCore(
         require(retrievalLimit > 0)
     }
 
-    /** Claim assessment is exposed through CORE; claims must come from an explicit, traceable extractor. */
+    /** Extract bounded, source-linked candidate propositions; candidates are not verified facts. */
+    fun extractWebClaimCandidates(sources: List<OrionKnowledgeItem>): List<OrionWebClaimCandidate> =
+        OrionWebClaimExtractor.extract(sources)
+
+    /** Claim assessment is exposed through CORE; only explicit, traceable claims may be assessed. */
     fun assessEvidence(claims: List<OrionEvidenceClaim>): OrionEvidenceAssessment =
         OrionEvidenceVerifier.assess(claims)
 
