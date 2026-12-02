@@ -248,4 +248,76 @@ class OrionIntelligencePipelineTest {
         assertEquals("Tout est cohérent.", reply.text)
     }
 
+
+    @Test
+    fun coreExecutesEachSubtaskIndependentlyAndPassesEarlierResultsForward() {
+        val requests = mutableListOf<OrionModelRequest>()
+        val gateway = object : OrionModelGateway {
+            override fun generate(request: OrionModelRequest): OrionModelResult {
+                requests += request
+                return OrionModelResult("Résultat ${requests.size}", "test", "model-test")
+            }
+        }
+
+        val reply = OrionCore(gateway).respond(
+            "Compare Android ; puis explique Linux ; ensuite donne les différences",
+            emptyList()
+        )
+
+        assertEquals(OrionReplyState.MODEL_ANSWER, reply.state)
+        assertEquals(3, requests.size)
+        assertEquals(
+            listOf("Compare Android", "explique Linux", "donne les différences"),
+            requests.map { it.userMessage }
+        )
+        assertTrue(requests[1].conversation.any {
+            it.role == OrionTurnRole.ASSISTANT && it.content.contains("Résultat de la sous-tâche 1 : Résultat 1")
+        })
+        assertTrue(requests[2].conversation.any {
+            it.role == OrionTurnRole.ASSISTANT && it.content.contains("Résultat de la sous-tâche 2 : Résultat 2")
+        })
+        assertTrue(reply.text.contains("1. Compare Android"))
+        assertTrue(reply.text.contains("2. explique Linux"))
+        assertTrue(reply.text.contains("3. donne les différences"))
+        assertTrue(reply.text.contains("Résultat 3"))
+    }
+
+    @Test
+    fun coreReportsFailedSubtaskWithoutDiscardingSuccessfulResults() {
+        var calls = 0
+        val gateway = object : OrionModelGateway {
+            override fun generate(request: OrionModelRequest): OrionModelResult? {
+                calls++
+                if (calls == 2) error("simulated provider failure")
+                return OrionModelResult("Réponse $calls", "test")
+            }
+        }
+
+        val reply = OrionCore(gateway).respond(
+            "Explique Android ; puis explique Linux ; ensuite compare les deux",
+            emptyList()
+        )
+
+        assertEquals(3, calls)
+        assertEquals(OrionReplyState.MODEL_ANSWER, reply.state)
+        assertTrue(reply.text.contains("Réponse 1"))
+        assertTrue(reply.text.contains("Non exécutée : le fournisseur d'intelligence a rencontré une erreur."))
+        assertTrue(reply.text.contains("Réponse 3"))
+    }
+
+    @Test
+    fun coreDoesNotClaimMultiTaskSuccessWhenEverySubtaskFails() {
+        val gateway = object : OrionModelGateway {
+            override fun generate(request: OrionModelRequest): OrionModelResult? = null
+        }
+
+        val reply = OrionCore(gateway).respond(
+            "Explique Android ; puis explique Linux",
+            emptyList()
+        )
+
+        assertEquals(OrionReplyState.MODEL_UNAVAILABLE, reply.state)
+        assertTrue(reply.text.contains("Aucun modèle d'intelligence"))
+    }
+
 }
