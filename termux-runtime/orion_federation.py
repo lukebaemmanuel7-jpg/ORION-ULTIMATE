@@ -13,9 +13,9 @@ class FederatedDevice:
 
     def valid(self) -> bool:
         return (
-            isinstance(self.device_id, str) and 1 <= len(self.device_id) <= 128
+            isinstance(self.device_id, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", self.device_id) is not None
             and isinstance(self.display_name, str) and 1 <= len(self.display_name) <= 120
-            and isinstance(self.signing_key_id, str) and 1 <= len(self.signing_key_id) <= 128
+            and isinstance(self.signing_key_id, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", self.signing_key_id) is not None
             and isinstance(self.signing_public_key, bytes) and 16 <= len(self.signing_public_key) <= 4096
             and isinstance(self.agreement_public_key, bytes) and (not self.agreement_public_key or 16 <= len(self.agreement_public_key) <= 4096)
         )
