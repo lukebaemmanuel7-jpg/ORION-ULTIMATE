@@ -7,7 +7,7 @@ from typing import Callable
 
 from orion_federation import FederatedDevice, PeerTrustStore, ReplayGuard
 from orion_sync_protocol import (
-    MAX_WIRE_BYTES, build_signed_sync_ack, verify_signed_sync_message,
+    MAX_WIRE_BYTES, build_signed_sync_ack, verify_signed_sync_message, verify_signed_sync_ack,
 )
 
 
@@ -86,3 +86,49 @@ class OrionSyncHttpsReceiveHandler:
             sequence=verified.sequence,
             signer=self.signer,
         )
+
+
+class OrionSyncAckReceiveHandler:
+    """Verify an authenticated ACK and delete only its matching durable outbox item."""
+    def __init__(self, *, outbox, trust_store: PeerTrustStore,
+                 local_device: FederatedDevice,
+                 verifier: Callable[[FederatedDevice, bytes, bytes], bool],
+                 replay_guard: ReplayGuard):
+        if outbox is None or not isinstance(local_device, FederatedDevice) or not local_device.valid():
+            raise ValueError("Boîte sortante et identité locale obligatoires.")
+        self.outbox = outbox
+        self.trust_store = trust_store
+        self.local_device = local_device
+        self.verifier = verifier
+        self.replay_guard = replay_guard
+
+    def __call__(self, raw: bytes) -> bool:
+        if not isinstance(raw, bytes) or not 1 <= len(raw) <= MAX_WIRE_BYTES:
+            raise ValueError("Accusé ORION invalide.")
+        try:
+            header = json.loads(raw.decode("utf-8"))
+            sender_id, key_id = header.get("sender_device_id"), header.get("sender_key_id")
+        except Exception as exc:
+            raise ValueError("En-tête d'accusé invalide.") from exc
+        resolver = getattr(self.trust_store, "get_trusted_device", None)
+        peer = resolver(sender_id, key_id) if callable(resolver) else None
+        if not isinstance(peer, FederatedDevice) or not peer.valid():
+            raise PermissionError("Émetteur de l'accusé non approuvé.")
+        ack = verify_signed_sync_ack(
+            raw, expected_sender=peer,
+            expected_recipient_device_id=self.local_device.device_id,
+            trust_store=self.trust_store, verifier=self.verifier,
+            replay_guard=self.replay_guard
+        )
+        pending = self.outbox.next_pending(peer.device_id)
+        if pending is None:
+            raise ValueError("Aucun lot en attente pour cet appareil.")
+        batch_id, wire = pending
+        try:
+            envelope = json.loads(wire.decode("utf-8"))
+            payload = __import__("base64").b64decode(envelope["payload_base64"], validate=True)
+        except Exception as exc:
+            raise ValueError("Lot sortant stocké invalide.") from exc
+        if ack.batch_id != batch_id or __import__("hashlib").sha256(payload).hexdigest() != ack.batch_digest:
+            raise PermissionError("L'accusé ne correspond pas au lot sortant.")
+        return bool(self.outbox.acknowledge(batch_id))
