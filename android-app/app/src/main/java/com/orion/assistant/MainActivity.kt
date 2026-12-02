@@ -71,7 +71,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
 
         prefs = getSharedPreferences("orion_settings", MODE_PRIVATE)
-        orionDataStore = OrionFileDataStore(filesDir)
+        orionDataStore = OrionFileDataStore(filesDir, AndroidKeystoreOrionDataCipher())
         structuredMemoryRepository = AndroidEncryptedOrionMemoryRepository(
             encryptedJournal = java.io.File(orionDataStore.dataDirectory, "memory/facts.enc"),
             legacyPlainJournal = java.io.File(orionDataStore.dataDirectory, "memory/facts.tsv")
