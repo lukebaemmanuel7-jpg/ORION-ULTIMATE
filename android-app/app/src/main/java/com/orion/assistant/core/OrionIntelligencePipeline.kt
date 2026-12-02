@@ -248,8 +248,11 @@ class OrionIntelligencePipeline(
         // not a missing reference. Ask for clarification only when the command ends
         // with a standalone pronoun/object ("explique-le", "fais ça").
         return Regex(
-            "^(explique|decris|analyse|compare|corrige|fais|modifie|resume|traduis)\\s+(ca|cela|ceci|le|la|les|lui|celui ci|celle ci)$"
-        ).containsMatchIn(text) || text in setOf("et ca", "et cela", "lequel", "laquelle")
+            "^(explique|decris|analyse|compare|corrige|fais|modifie|resume|resous|traduis|continue|developpe)\\s+(ca|cela|ceci|le|la|les|lui|celui ci|celle ci|pareil|de meme)$"
+        ).containsMatchIn(text) || text in setOf(
+            "et ca", "et cela", "lequel", "laquelle", "compare les deux",
+            "fais pareil", "fais de meme", "continue", "poursuis", "developpe davantage"
+        )
     }
 
     private fun normalize(value: String): String = Normalizer.normalize(
