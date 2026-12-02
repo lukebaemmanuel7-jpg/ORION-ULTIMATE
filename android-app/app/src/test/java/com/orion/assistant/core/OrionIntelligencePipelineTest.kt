@@ -429,4 +429,46 @@ class OrionIntelligencePipelineTest {
         assertTrue(reply.text.contains("Aucun modèle d'intelligence"))
     }
 
+
+    @Test
+    fun offersNextStepOnlyForIntentsWhereItCanAddValue() {
+        val pipeline = OrionIntelligencePipeline()
+        val planning = pipeline.analyze("Établis un plan pour apprendre Kotlin", emptyList())
+        val analysis = pipeline.analyze("Analyse les avantages et les risques de cette architecture", emptyList())
+        val fact = pipeline.analyze("Quelle est la capitale du Japon ?", emptyList())
+        val greeting = pipeline.analyze("Bonjour ORION", emptyList())
+
+        assertTrue(planning.suggestionOpportunity)
+        assertTrue(analysis.suggestionOpportunity)
+        assertFalse(fact.suggestionOpportunity)
+        assertFalse(greeting.suggestionOpportunity)
+    }
+
+    @Test
+    fun respectsExplicitRequestToAvoidSuggestions() {
+        val result = OrionIntelligencePipeline().analyze(
+            "Compare Android et iOS, réponds uniquement",
+            emptyList()
+        )
+        assertEquals(OrionIntent.COMPARISON, result.primaryIntent)
+        assertFalse(result.suggestionOpportunity)
+    }
+
+    @Test
+    fun sendsBoundedNextStepPolicyToModelGateway() {
+        var captured: OrionModelRequest? = null
+        val gateway = object : OrionModelGateway {
+            override fun generate(request: OrionModelRequest): OrionModelResult? {
+                captured = request
+                return OrionModelResult("Analyse terminée.", "test")
+            }
+        }
+
+        OrionCore(gateway).respond("Établis un plan pour sécuriser mon projet", emptyList())
+
+        assertTrue(captured?.instructions?.any {
+            it.contains("prochaine étape") && it.contains("n'ajoute pas de suggestion artificielle")
+        } == true)
+    }
+
 }
