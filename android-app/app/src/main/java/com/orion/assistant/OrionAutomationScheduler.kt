@@ -36,7 +36,8 @@ class OrionAutomationScheduler(context: Context) {
         all.removeAll { runCatching { JSONObject(it).optString("id") == rule.id }.getOrDefault(false) }
         all += row
         prefs.edit().putStringSet(KEY_RULES, all).apply()
-        if (rule.enabled) schedule(rule.id, rule.recurrence.nextAfter(System.currentTimeMillis())) else cancelAlarm(rule.id)
+        val next = if (rule.enabled) rule.recurrence.nextAfter(System.currentTimeMillis()) else null
+        if (next == null) cancelAlarm(rule.id) else schedule(rule.id, next)
     }
 
     @Synchronized
@@ -72,7 +73,8 @@ class OrionAutomationScheduler(context: Context) {
         refreshSystemSignals()
         val now = System.currentTimeMillis()
         allRules().forEach { (rule, _) ->
-            if (rule.enabled) schedule(rule.id, rule.recurrence.nextAfter(now)) else cancelAlarm(rule.id)
+            val next = if (rule.enabled) rule.recurrence.nextAfter(now) else null
+            if (next == null) cancelAlarm(rule.id) else schedule(rule.id, next)
         }
     }
 
