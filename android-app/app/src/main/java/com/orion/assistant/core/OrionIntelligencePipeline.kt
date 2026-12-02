@@ -101,6 +101,22 @@ class OrionIntelligencePipeline(
         }
     }
 
+    /**
+     * Preserves the complete order of explicitly segmented tasks for a model gateway.
+     * This is guidance for one response, not a claim that external actions were executed.
+     */
+    fun taskExecutionDirective(analysis: OrionRequestAnalysis): String? {
+        if (analysis.primaryIntent != OrionIntent.MULTIPLE || analysis.subtasks.size < 2) return null
+        return buildString {
+            append("La demande contient plusieurs tâches. Traite-les toutes, dans cet ordre, ")
+            append("sans en omettre et sans prétendre avoir exécuté une action externe non réalisée :")
+            analysis.subtasks.take(maxSubtasks).forEachIndexed { index, task ->
+                append("\\n").append(index + 1).append(". ").append(task.take(500))
+            }
+            append("\\nPrésente une réponse distincte et claire pour chaque tâche.")
+        }
+    }
+
     private fun classify(text: String): OrionIntent = when {
         GREETINGS.any { text == it || text.startsWith("$it ") } -> OrionIntent.GREETING
         MEMORY_MARKERS.any(text::contains) -> OrionIntent.MEMORY
