@@ -32,6 +32,6 @@ class PortableDataPathPolicyTest {
 
     @Test fun appliesCategorySpecificEntryQuota() {
         assertEquals(8L * 1024 * 1024, PortableDataPathPolicy.parse("memory/facts.enc")?.area?.maxEntryBytes)
-        assertEquals(64L * 1024 * 1024, PortableDataPathPolicy.parse("models/model.gguf")?.area?.maxEntryBytes)
+        assertEquals(4L * 1024 * 1024 * 1024, PortableDataPathPolicy.parse("models/model.gguf")?.area?.maxEntryBytes)
     }
 }
