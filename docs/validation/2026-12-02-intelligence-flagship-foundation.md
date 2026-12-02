@@ -199,7 +199,7 @@ Statut : intégration correction + multi-tâches PASS en CI ; APK assemblé et v
 - Tests ajoutés : appels indépendants et ordonnés, transmission du résultat précédent, échec partiel et indisponibilité totale.
 - Validation CI dédiée au code multi-tâches : run `46859814194`, SUCCESS, tests JVM + assemblage APK + vérification APK.
 
-Limites : le CORE exécute des générations de modèle indépendantes, pas des actions externes autonomes. L'identification des dépendances reste séquentielle et fondée sur les séparateurs explicites ; aucun planificateur de graphe de tâches ni vérificateur factuel automatique n'est encore intégré.
+Limites : le CORE exécute des générations de modèle indépendantes, pas des actions externes autonomes. L'identification des dépendances reste séquentielle et fondée sur les séparateurs explicites ; aucun planificateur de graphe de tâches ni vérificateur factuel automatique n'est encore intégré. La revue de cohérence croisée des réponses reste à intégrer.
 
 ## Dixième tranche — corrections Portable DATA
 
@@ -213,6 +213,7 @@ Limites : le CORE exécute des générations de modèle indépendantes, pas des 
 - L'export énumère les fichiers avec une limite de `MAX_ENTRIES + 1`, au lieu de matérialiser sans borne tout l'arbre DATA.
 - Les entrées sont contrôlées avant la création des fichiers temporaires : liens symboliques, types de fichiers, chemins canoniques, limites par catégorie et taille totale.
 - Un préflight d'espace libre est effectué avant export. Il estime l'espace nécessaire pour conserver simultanément l'archive ZIP et le fichier chiffré, avec une marge minimale.
+- Le préflight d'espace pour l'import/restauration n'est pas encore traité ; il devra tenir compte de l'archive déchiffrée, des fichiers extraits et des sauvegardes de remplacement.
 - Le parcours utilise les flux NIO compatibles Java 8, sans dépendre de `Stream.toList()` sur les appareils Android plus anciens.
 
 ## Validation et limites de cette reprise
