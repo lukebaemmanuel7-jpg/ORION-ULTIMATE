@@ -93,3 +93,47 @@ Ce document transforme la liste fournie en exigences fonctionnelles traçables. 
 8. **Traçabilité :** maintenir pour chaque numéro un état explicite : ABSENT, PARTIEL, IMPLÉMENTÉ, TESTÉ ou VALIDÉ SUR APPAREIL. N'utiliser VALIDÉ que si les tests correspondants ont effectivement réussi.
 
 **Résultat attendu :** ORION doit comprendre les demandes dans leur sens et leur contexte, suivre une conversation cohérente, raisonner de façon fiable, construire des réponses utiles et adapter son effort au besoin. Les 50 lignes constituent des exigences à traiter, pas une déclaration d'équivalence actuelle avec ChatGPT.
+
+## PHASE 2 — Matrice comparative : apport de référence et capacités propres à ORION
+
+Cette matrice complémentaire reprend les 14 sous-capacités et les cases transmises. Les colonnes « Apport ChatGPT » et « Propre à ORION » décrivent l'origine fonctionnelle visée : s'inspirer des comportements d'assistants conversationnels avancés et développer les mécanismes spécifiques à l'architecture ORION. Il s'agit d'une comparaison de conception, pas d'une copie de composants propriétaires.
+
+**Légende de l'état fourni :** 🟢 confirmé/validé ; 🟡 partiel ou à renforcer ; ❓ état à auditer. Les états ci-dessous sont conservés tels qu'ils ont été fournis et restent préliminaires tant qu'ils n'ont pas été vérifiés par le code et les tests.
+
+| N° | Sous-capacité | Apport ChatGPT | Propre à ORION | État actuel communiqué |
+|---:|---|:---:|:---:|:---:|
+| 1 | Compréhension du langage naturel | ☑ | ☐ | 🟡 |
+| 2 | Compréhension contextuelle | ☑ | ☐ | 🟡 |
+| 3 | Reconnaissance des intentions et formulations | ☑ | ☐ | ❓ |
+| 4 | Gestion des conversations longues | ☑ | ☐ | 🟡 |
+| 5 | Raisonnement et résolution de problèmes | ☑ | ☐ | ❓ |
+| 6 | Analyse des situations complexes | ☑ | ☐ | ❓ |
+| 7 | Comparaison de plusieurs solutions | ☑ | ☐ | ❓ |
+| 8 | Argumentation et explication | ☑ | ☐ | ❓ |
+| 9 | Détection des contradictions | ☑ | ☐ | ❓ |
+| 10 | Autocorrection | ☑ | ☐ | ❓ |
+| 11 | Réflexion adaptative | ☑ | ☑ | 🟡 |
+| 12 | Questions de clarification | ☑ | ☐ | ❓ |
+| 13 | Initiatives et suggestions pertinentes | ☑ | ☑ | ❓ |
+| 14 | Gestion de demandes multiples | ☑ | ☑ | 🟡 |
+
+### Règles d'interprétation de la matrice
+
+- Une case ☑ dans « Apport ChatGPT » signifie qu'ORION doit prendre ce comportement comme référence fonctionnelle observable. Cela ne signifie pas accéder au code, aux poids ou aux mécanismes internes propriétaires de ChatGPT.
+- Une case ☑ dans « Propre à ORION » signifie que la capacité doit aussi exploiter les mécanismes spécifiques d'ORION : fonctionnement local/offline-first, mémoire DATA exportable et chiffrée, adaptation aux ressources, coopération facultative entre appareils, outils et actions autorisées.
+- Les cases ☐ sont conservées telles que fournies. Elles n'interdisent pas d'utiliser un mécanisme ORION partagé lorsqu'il est nécessaire à l'implémentation.
+- Les états 🟡 et ❓ ne doivent pas être transformés automatiquement en PASS. Ils déclenchent un audit du code, des tests ciblés et une mise à jour de la matrice avec des preuves.
+- La réflexion adaptative et la gestion des demandes multiples doivent préserver les deux apports : comportements conversationnels avancés et orchestration native ORION.
+
+### Vérifications attendues pour les 14 sous-capacités
+
+Pour chaque ligne, identifier les classes, services et points d'entrée réellement utilisés ; vérifier les chemins d'exécution Android et CORE ; créer ou compléter des tests représentatifs ; consigner les résultats et limites. En particulier :
+- vérifier la compréhension avec des synonymes, formulations familières, fautes et demandes implicites ;
+- vérifier la continuité sur plusieurs tours et la reprise correcte des références antérieures ;
+- tester raisonnement, analyse, comparaison, argumentation et détection de contradictions sur des cas avec résultats attendus ;
+- tester l'autocorrection après signalement d'une erreur et après réception d'informations nouvelles ;
+- vérifier que les questions de clarification apparaissent uniquement lorsque l'ambiguïté empêche une réponse fiable ;
+- encadrer les initiatives et suggestions par la pertinence, les préférences, les autorisations et la sécurité ;
+- vérifier qu'une demande multiple est décomposée, suivie et exécutée sans perdre ses contraintes ni prétendre avoir accompli une action non réalisée.
+
+**Décision d'intégration :** conserver les 14 sous-capacités comme grille comparative complémentaire aux 50 exigences de la Phase 1. L'audit technique doit établir la correspondance entre les deux listes afin d'éviter les doublons, sans supprimer les nuances propres à cette matrice.
