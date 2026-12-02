@@ -65,6 +65,32 @@ class OrionFileDataRepositoryTest {
         }
     }
     @Test
+    fun portableSnapshotMergePreservesExistingDataAndDeduplicatesRetries() {
+        val rootA = Files.createTempDirectory("orion-sync-source").toFile()
+        val rootB = Files.createTempDirectory("orion-sync-target").toFile()
+        try {
+            val source = OrionFileDataStore(rootA)
+            assertTrue(source.remember("Mémoire", "Fait partagé"))
+            assertTrue(source.learn("Connaissance", "Savoir partagé", "https://example.org/fact"))
+            assertTrue(source.saveConversationHistory(listOf("MOI: Bonjour", "ORION: Réponse")))
+
+            val target = OrionFileDataStore(rootB)
+            assertTrue(target.remember("Local", "Fait local"))
+            val snapshot = source.snapshotForSync()
+            assertTrue(target.mergeSyncSnapshot(snapshot))
+            assertTrue(target.mergeSyncSnapshot(snapshot))
+
+            assertEquals(2, target.counts().first)
+            assertEquals(1, target.counts().second)
+            assertEquals(1, target.memoryRepository.search("Fait partagé", 5).size)
+            assertEquals(listOf("MOI: Bonjour", "ORION: Réponse"), target.loadConversationHistory())
+        } finally {
+            rootA.deleteRecursively()
+            rootB.deleteRecursively()
+        }
+    }
+
+    @Test
     fun encryptedStoreMigratesMemoryKnowledgeAndHistoryBeforeRemovingPlaintext() {
         val root = Files.createTempDirectory("orion-data-encryption").toFile()
         try {
