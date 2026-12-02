@@ -471,4 +471,33 @@ class OrionIntelligencePipelineTest {
         } == true)
     }
 
+
+    @Test
+    fun requestsClarificationForAdditionalUnresolvedReferences() {
+        val pipeline = OrionIntelligencePipeline()
+        listOf(
+            "Résume ça",
+            "Fais pareil",
+            "Compare les deux",
+            "Continue",
+            "Développe davantage"
+        ).forEach { phrase ->
+            assertTrue("Expected clarification for: $phrase",
+                pipeline.analyze(phrase, emptyList()).requiresClarification)
+        }
+    }
+
+    @Test
+    fun doesNotMistakeExplicitObjectsForMissingContext() {
+        val pipeline = OrionIntelligencePipeline()
+        listOf(
+            "Explique le réseau",
+            "Compare les deux téléphones",
+            "Résume ce document"
+        ).forEach { phrase ->
+            assertFalse("Unexpected clarification for: $phrase",
+                pipeline.analyze(phrase, emptyList()).requiresClarification)
+        }
+    }
+
 }
