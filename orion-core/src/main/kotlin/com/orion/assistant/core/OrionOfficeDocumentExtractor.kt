@@ -72,7 +72,7 @@ object OrionOfficeDocumentExtractor {
     }
 
     private fun numericPart(path: String, prefix: String): Int =
-        Regex("""${Regex.escape(prefix)}([0-9]+)\\.xml$""")
+        Regex(Regex.escape(prefix) + "([0-9]+)\\.xml$")
             .find(path)?.groupValues?.get(1)?.toIntOrNull() ?: Int.MAX_VALUE
 
     private fun extractWorkbook(entries: Map<String, ByteArray>): String {
