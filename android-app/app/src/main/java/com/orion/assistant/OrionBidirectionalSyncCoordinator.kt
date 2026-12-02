@@ -89,9 +89,13 @@ class OrionBidirectionalSyncCoordinator(
                 val verified = verifyBatchEnvelope(incomingWire, peer.deviceId, peer.keyId)
                 val payload = JSONObject(String(verified.payload, Charsets.UTF_8))
                 inboundId = payload.getString("batch_id")
+                require(inboundId!!.length in 1..128)
                 val session = verified.sessionId
+                require(payload.getString("session_id") == session)
                 val salt = Base64.decode(payload.getString("salt_base64"), Base64.NO_WRAP)
+                require(salt.size == 32)
                 val encrypted = Base64.decode(payload.getString("encrypted_payload_base64"), Base64.NO_WRAP)
+                require(encrypted.size in 28..700_028)
                 sessionKey = identity.deriveSessionKey(peer.agreementPublicKey, salt, session)
                 clear = identity.decryptSessionPayload(sessionKey, encrypted)
                 if (!dataPort.applyIncomingBatch(peer.deviceId, inboundId!!, clear)) {
