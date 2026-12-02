@@ -468,11 +468,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             )
         }
         val conditionKey = field("Condition facultative (ex. battery.percent)")
+        val conditionOperator = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                listOf("Présence", "Égal à", "Différent de", "Contient", "Supérieur à")
+            )
+        }
         val conditionValue = field("Valeur attendue (vide = présence du signal)")
         form.addView(title)
         form.addView(interval)
         form.addView(unit)
         form.addView(conditionKey)
+        form.addView(conditionOperator)
         form.addView(conditionValue)
 
         val current = scheduler.list()
@@ -523,14 +531,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                     emptyList()
                 } else {
+                    val operator = when (conditionOperator.selectedItemPosition) {
+                        0 -> OrionConditionOperator.EXISTS
+                        1 -> OrionConditionOperator.EQUALS
+                        2 -> OrionConditionOperator.NOT_EQUALS
+                        3 -> OrionConditionOperator.CONTAINS
+                        else -> OrionConditionOperator.GREATER_THAN
+                    }
+                    if (operator != OrionConditionOperator.EXISTS && expected.isBlank()) {
+                        Toast.makeText(this, "Saisissez la valeur attendue pour cette condition.", Toast.LENGTH_SHORT).show()
+                        return@setOnClickListener
+                    }
                     runCatching {
-                        listOf(
-                            OrionAutomationCondition(
-                                key,
-                                if (expected.isBlank()) OrionConditionOperator.EXISTS else OrionConditionOperator.EQUALS,
-                                expected.takeIf { it.isNotBlank() }
-                            )
-                        )
+                        listOf(OrionAutomationCondition(
+                            key, operator,
+                            if (operator == OrionConditionOperator.EXISTS) null else expected
+                        ))
                     }.getOrElse {
                         Toast.makeText(this, "Clé de condition invalide.", Toast.LENGTH_SHORT).show()
                         return@setOnClickListener
