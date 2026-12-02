@@ -154,3 +154,16 @@
 - Commits des correctifs : `f3db61832aed036fbf9aebc274e4028ac5c7e406`, `d9310f79b836976afb0db6f2bf6cb179a6807aff`, `d9714c18aafaf388cea8140f8bb633046e60ab1d`.
 - Un nouveau workflow doit encore valider ces modifications. Aucun APK récent n'est validé par ce run en échec.
 - Le streaming des sauvegardes reste la prochaine évolution DATA, après stabilisation de cette suite de tests ; le format actuel reste limité et bufferisé.
+
+
+## Sauvegardes DATA — streaming ORIONBK2
+
+- Ajout d'un chiffrement/déchiffrement AES-256-GCM en flux, blocs de 32 KiB, PBKDF2-HMAC-SHA256 à 210 000 itérations, sel 16 octets, nonce 12 octets et authentification du header.
+- Nouveau format streaming `ORIONBK2`. Le déchiffreur accepte également l'ancien format `ORIONBK1` en flux ; les API ByteArray historiques restent présentes.
+- Export : création ZIP sur fichier temporaire, puis chiffrement en flux vers fichier temporaire avant publication atomique.
+- Import : déchiffrement vers un ZIP temporaire privé ; le ZIP n'est parcouru qu'après validation du tag GCM. Toute erreur entraîne la suppression de la transaction temporaire.
+- Quotas : 64 MiB par entrée standard, 4 GiB par entrée de modèles, 8 GiB de données décompressées au total, 4 096 entrées maximum. Traitement des contenus par blocs de 32 KiB ; aucun modèle complet n'est chargé en mémoire.
+- Durcissement : restauration rollback vérifie à nouveau les composants de répertoire et les liens symboliques avant de remettre en place une sauvegarde.
+- Tests ajoutés : aller-retour d'un modèle GGUF simulé de 70 MiB (au-delà de l'ancien plafond d'enveloppe), corruption du tag GCM sans publication de fichiers.
+- Commits : `3b9ed7b30cb9a19c6e63ad4f6fb8acb450df7f96` (cipher), `86c5f48c58c08fc85e46d9265c22ec78baef21d0` (gestionnaire), `bc911e3602ba6674d287e3ec54c48188d9f1034c` (tests).
+- Limite : le plafond global de 8 GiB est un plafond logique ; l'espace disque disponible doit encore être contrôlé avant export/import. Les tests Android/CI doivent confirmer la compatibilité effective des fournisseurs AES-GCM sur les runtimes visés.
