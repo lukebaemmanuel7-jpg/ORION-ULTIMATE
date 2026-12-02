@@ -20,6 +20,20 @@ data class OrionKnowledgeItem(
     val source: String? = null
 )
 
+data class OrionMemoryConflict(
+    val subject: String,
+    val predicate: String,
+    val previousValue: String,
+    val currentValue: String,
+    val previousSource: String,
+    val currentSource: String
+)
+
+interface OrionConflictAwareMemoryRepository : OrionMemoryRepository {
+    /** Returns only conflicts relevant to the current query, already bounded by the adapter. */
+    fun findConflicts(query: String, limit: Int): List<OrionMemoryConflict>
+}
+
 data class OrionModelRequest(
     val userMessage: String,
     val conversation: List<OrionConversationTurn>,
@@ -27,7 +41,8 @@ data class OrionModelRequest(
     val knowledge: List<OrionKnowledgeItem>,
     val languageHint: String = "fr",
     val maxOutputCharacters: Int = 12_000,
-    val analysis: OrionRequestAnalysis? = null
+    val analysis: OrionRequestAnalysis? = null,
+    val memoryConflicts: List<OrionMemoryConflict> = emptyList()
 )
 
 data class OrionModelResult(
@@ -150,6 +165,12 @@ class OrionCore(
         val memories = runCatching {
             memoryRepository.search(normalized, retrievalLimit).take(retrievalLimit)
         }.getOrDefault(emptyList())
+        // Surface only conflicts selected by the memory adapter as relevant to this query.
+        // A plain repository remains fully compatible and contributes no conflict metadata.
+        val memoryConflicts = runCatching {
+            (memoryRepository as? OrionConflictAwareMemoryRepository)
+                ?.findConflicts(normalized, retrievalLimit).orEmpty().take(retrievalLimit)
+        }.getOrDefault(emptyList())
         // Validate and deduplicate local hits first. Counting raw hits here
         // would let invalid/duplicate records suppress useful online retrieval.
         val seenSources = mutableSetOf<String>()
@@ -189,7 +210,8 @@ class OrionCore(
             conversation = context,
             memories = memories,
             knowledge = knowledge,
-            analysis = analysis
+            analysis = analysis,
+            memoryConflicts = memoryConflicts
         )
 
         val result = try {
