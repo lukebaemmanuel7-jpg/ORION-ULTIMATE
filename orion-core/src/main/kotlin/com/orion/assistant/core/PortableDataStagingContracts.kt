@@ -29,7 +29,7 @@ enum class PortableDataArea(val maxEntryBytes: Long) {
     CONVERSATIONS(16L * 1024 * 1024),
     DOCUMENTS(32L * 1024 * 1024),
     DICTIONARIES(16L * 1024 * 1024),
-    MODELS(64L * 1024 * 1024),
+    MODELS(4L * 1024 * 1024 * 1024),
     RESEARCH(16L * 1024 * 1024)
 }
 
