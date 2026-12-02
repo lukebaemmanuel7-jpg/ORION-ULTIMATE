@@ -306,8 +306,16 @@ class OrionDataBackupManager(
     }
 
     private fun maxEntryBytes(relativePath: String): Long =
-        if (relativePath.substringBefore('/') == "models") MAX_MODEL_ENTRY_BYTES
-        else MAX_STANDARD_ENTRY_BYTES
+        when (relativePath.substringBefore('/')) {
+            "memory" -> MAX_MEMORY_ENTRY_BYTES
+            "knowledge" -> MAX_KNOWLEDGE_ENTRY_BYTES
+            "conversations" -> MAX_CONVERSATIONS_ENTRY_BYTES
+            "documents" -> MAX_DOCUMENTS_ENTRY_BYTES
+            "dictionaries" -> MAX_DICTIONARIES_ENTRY_BYTES
+            "models" -> MAX_MODEL_ENTRY_BYTES
+            "research" -> MAX_RESEARCH_ENTRY_BYTES
+            else -> throw IllegalArgumentException("Unknown ORION DATA category.")
+        }
 
     private fun moveFile(source: File, destination: File) {
         try {
@@ -363,8 +371,16 @@ class OrionDataBackupManager(
     companion object {
         private const val MAX_ENTRIES = 4096
         private const val STREAM_BUFFER_BYTES = 32 * 1024
-        private const val MAX_STANDARD_ENTRY_BYTES = 64L * 1024 * 1024
+        // Keep backup limits identical to PortableDataArea.maxEntryBytes.
+        // A shared category contract prevents backup import/export from accepting
+        // files that the live DATA staging layer would later reject.
+        private const val MAX_MEMORY_ENTRY_BYTES = 8L * 1024 * 1024
+        private const val MAX_KNOWLEDGE_ENTRY_BYTES = 16L * 1024 * 1024
+        private const val MAX_CONVERSATIONS_ENTRY_BYTES = 16L * 1024 * 1024
+        private const val MAX_DOCUMENTS_ENTRY_BYTES = 32L * 1024 * 1024
+        private const val MAX_DICTIONARIES_ENTRY_BYTES = 16L * 1024 * 1024
         private const val MAX_MODEL_ENTRY_BYTES = 4L * 1024 * 1024 * 1024
+        private const val MAX_RESEARCH_ENTRY_BYTES = 16L * 1024 * 1024
         private const val MAX_ARCHIVE_BYTES = 8L * 1024 * 1024 * 1024
         private const val MAX_ENCRYPTED_BYTES = MAX_ARCHIVE_BYTES + 1024 * 1024
         private const val MIN_TEMPORARY_HEADROOM_BYTES = 1024L * 1024
