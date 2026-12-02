@@ -12,7 +12,7 @@ class OrionSyncPeerStore(context: Context) {
     @Synchronized
     fun trust(peer: OrionSyncPeerIdentity, userApproved: Boolean) {
         require(userApproved) { "L'approbation explicite du pair est obligatoire." }
-        require(peer.deviceId.length in 1..128 && peer.keyId.length in 1..128)
+        require(peer.deviceId.matches(Regex("[A-Za-z0-9_.-]{1,128}")) && peer.keyId.matches(Regex("[A-Za-z0-9_.-]{1,128}")))
         val actualFingerprint = java.security.MessageDigest.getInstance("SHA-256")
             .digest(peer.signingPublicKey + peer.agreementPublicKey)
             .joinToString("") { "%02x".format(it) }
