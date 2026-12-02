@@ -69,7 +69,11 @@ class PortableDataFileSystemStoreTest {
         assertEquals(4L * 1024 * 1024 * 1024, PortableDataArea.MODELS.maxEntryBytes)
     }
 
-    private fun writeText(path: java.nio.file.Path, value: String) {\n        Files.write(path, value.toByteArray(Charsets.UTF_8))\n    }\n\n    private fun writePreparedJournal(session: java.nio.file.Path, path: String) {
+    private fun writeText(path: java.nio.file.Path, value: String) {
+        Files.write(path, value.toByteArray(Charsets.UTF_8))
+    }
+
+    private fun writePreparedJournal(session: java.nio.file.Path, path: String) {
         val encoded = Base64.getUrlEncoder().withoutPadding()
             .encodeToString(path.toByteArray(Charsets.UTF_8))
         Files.write(session.resolve("transaction.journal"), "PREPARED\n$encoded\n".toByteArray(Charsets.UTF_8))
