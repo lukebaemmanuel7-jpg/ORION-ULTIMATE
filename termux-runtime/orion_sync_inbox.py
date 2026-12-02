@@ -34,8 +34,8 @@ class SQLiteSyncInboxStore:
             raise ValueError("Identité du pair absente.")
         pending_id = hashlib.sha256(wire_message).hexdigest()
         encrypted = self.encrypt(wire_message)
-        if not isinstance(encrypted, bytes) or not encrypted:
-            raise ValueError("Le chiffrement de la boîte a échoué.")
+        if not isinstance(encrypted, bytes) or not 1 <= len(encrypted) <= 2 * 1024 * 1024 + 16 * 1024:
+            raise ValueError("Le chiffrement de la boîte a échoué ou a produit un résultat excessif.")
         self.db.execute("BEGIN IMMEDIATE")
         try:
             self.db.execute(
@@ -57,6 +57,8 @@ class SQLiteSyncInboxStore:
         ).fetchall()
         result = []
         for pending_id, sender, key_id, encrypted, received in rows:
+            if not 1 <= len(encrypted) <= 2 * 1024 * 1024 + 16 * 1024:
+                raise ValueError("Bloc chiffré de boîte hors limites.")
             wire = self.decrypt(bytes(encrypted))
             if not isinstance(wire, bytes) or hashlib.sha256(wire).hexdigest() != pending_id:
                 raise ValueError("Intégrité de l'élément en attente invalide.")
