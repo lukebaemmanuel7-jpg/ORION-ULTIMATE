@@ -4,6 +4,9 @@ import unittest
 from pathlib import Path
 
 from orion_sync_data_adapter import EncryptedPortableDataAdapter
+from orion_sync_crypto import TermuxSyncIdentity, AesGcmInboxCodec
+from orion_sync_inbox import SQLiteSyncOutboxStore
+from orion_federation import FederatedDevice
 
 class PortableDataAdapterTests(unittest.TestCase):
     def setUp(self):
@@ -52,6 +55,26 @@ class PortableDataAdapterTests(unittest.TestCase):
             "knowledge": [], "conversation_history": []
         }).encode()
         self.assertFalse(self.adapter.apply_incoming_batch("peer-a", "bad-item", payload))
+
+    def test_outbox_snapshot_batch_id_is_stable_for_unchanged_data(self):
+        identity = TermuxSyncIdentity.generate()
+        peer_identity = TermuxSyncIdentity.generate()
+        peer = FederatedDevice("android-peer", "Android",
+            peer_identity.signing_public_key, "android-p256-v1",
+            peer_identity.agreement_public_key)
+        codec = AesGcmInboxCodec(b"O" * 32)
+        outbox = SQLiteSyncOutboxStore(
+            self.root / "outbox.sqlite", encrypt=codec.encrypt, decrypt=codec.decrypt
+        )
+        first = self.adapter.enqueue_snapshot(
+            identity, "termux-local", "Termux", "termux-p256-v1", peer, outbox
+        )
+        second = self.adapter.enqueue_snapshot(
+            identity, "termux-local", "Termux", "termux-p256-v1", peer, outbox
+        )
+        self.assertEqual(first, second)
+        self.assertEqual(first, outbox.next_pending(peer.device_id)[0])
+        outbox.close()
 
     def test_authenticated_data_file_rejects_tampering(self):
         self.assertTrue(self.adapter.apply_incoming_batch("peer-a", "batch-b", json.dumps({
