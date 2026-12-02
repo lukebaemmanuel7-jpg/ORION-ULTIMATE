@@ -68,6 +68,12 @@
 - Les anciens fichiers ne sont migrés qu'au premier accès correspondant. Une vérification de migration complète des trois catégories au démarrage reste à ajouter.
 - La vérification de claims est raccordée comme port CORE, mais l'extraction automatique de claims à partir des pages Web n'est pas implémentée.\n- Ce lot ne constitue pas encore l'achèvement des autres domaines du chantier.
 
+## Intégration continue
+
+- Le workflow GitHub Actions « ORION — tests JVM et compilation Android » a été déclenché après les modifications de code.
+- Exécution : `46814948720` — état observé : `pending` (aucun job n'était encore disponible lors du dernier contrôle).
+- Aucun résultat de compilation ou de test n'est donc revendiqué à ce stade.
+
 ## Statut vérifiable
 
 - Code écrit et commité sur la branche dédiée : PASS.
