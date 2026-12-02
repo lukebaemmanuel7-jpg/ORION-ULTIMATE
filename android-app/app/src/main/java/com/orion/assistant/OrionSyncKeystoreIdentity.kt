@@ -19,7 +19,9 @@ import javax.crypto.spec.GCMParameterSpec
 import org.json.JSONObject
 import android.util.Base64
 
-data class OrionSyncPollAuthorization(val deviceId: String, val keyId: String, val nonce: String, val signatureBase64: String)\n\ndata class OrionSyncPeerIdentity(
+data class OrionSyncPollAuthorization(val deviceId: String, val keyId: String, val nonce: String, val signatureBase64: String)
+
+data class OrionSyncPeerIdentity(
     val deviceId: String,
     val displayName: String,
     val keyId: String,
@@ -72,7 +74,7 @@ class OrionSyncKeystoreIdentity(
         val nonceBytes = ByteArray(24).also(java.security.SecureRandom()::nextBytes)
         val nonce = Base64.encodeToString(nonceBytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
         val canonical = listOf("ORION-SYNC-POLL-v1", "GET", "/v1/sync/outbox",
-            deviceId, keyId, nonce).joinToString("\\n").toByteArray(Charsets.UTF_8)
+            deviceId, keyId, nonce).joinToString(10.toChar().toString()).toByteArray(Charsets.UTF_8)
         return OrionSyncPollAuthorization(deviceId, keyId, nonce,
             Base64.encodeToString(sign(canonical), Base64.NO_WRAP))
     }
