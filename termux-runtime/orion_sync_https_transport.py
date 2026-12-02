@@ -61,15 +61,16 @@ class OrionSyncHttpsServer:
                     return
                 device_id = self.headers.get("X-ORION-DEVICE-ID", "")
                 key_id = self.headers.get("X-ORION-KEY-ID", "")
+                recipient_id = self.headers.get("X-ORION-RECIPIENT-ID", "")
                 nonce = self.headers.get("X-ORION-NONCE", "")
                 signature_text = self.headers.get("X-ORION-SIGNATURE", "")
-                if not all((device_id, key_id, nonce, signature_text)):
+                if not all((device_id, key_id, recipient_id, nonce, signature_text)):
                     self.send_error(401)
                     return
                 try:
                     import base64
                     signature = base64.b64decode(signature_text, validate=True)
-                    if not self.server.outbox_provider(device_id, key_id, nonce, signature):
+                    if not self.server.outbox_provider(device_id, key_id, recipient_id, nonce, signature):
                         self.send_error(403)
                         return
                     wire = self.server.outbox_getter(device_id)
