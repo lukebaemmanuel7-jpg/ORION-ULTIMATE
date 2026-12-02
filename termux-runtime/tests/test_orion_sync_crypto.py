@@ -1,7 +1,9 @@
 import tempfile
 import unittest
 from pathlib import Path
-from orion_sync_crypto import TermuxSyncIdentity, AesGcmInboxCodec, build_pairing_bundle, approve_pairing_bundle
+from orion_sync_crypto import TermuxSyncIdentity, AesGcmInboxCodec, build_pairing_bundle, approve_pairing_bundle, build_encrypted_sync_envelope, decrypt_verified_sync_payload
+from orion_federation import FederatedDevice, PeerTrustStore, ReplayGuard
+from orion_sync_protocol import verify_signed_sync_message
 
 class SyncCryptoTests(unittest.TestCase):
     def test_p256_signatures_and_shared_key_agreement(self):
@@ -15,6 +17,35 @@ class SyncCryptoTests(unittest.TestCase):
             a.derive_shared_key(b.agreement_public_key, salt=salt, session_id=session),
             b.derive_shared_key(a.agreement_public_key, salt=salt, session_id=session)
         )
+
+    def test_encrypted_cross_device_batch_round_trip_matches_android_wire_contract(self):
+        termux_identity = TermuxSyncIdentity.generate()
+        android_identity = TermuxSyncIdentity.generate()
+        termux = FederatedDevice("termux-01", "Termux",
+            termux_identity.signing_public_key, "termux-p256-v1",
+            termux_identity.agreement_public_key)
+        android = FederatedDevice("android-01", "Android",
+            android_identity.signing_public_key, "android-p256-v1",
+            android_identity.agreement_public_key)
+        clear = b'{"facts":[{"subject":"ORION","predicate":"mode","value":"offline"}]}'
+        wire = build_encrypted_sync_envelope(
+            termux_identity, termux.device_id, termux.display_name,
+            termux.signing_key_id, android, "batch-01", clear,
+            sequence=0, session_id="0123456789abcdef"
+        )
+        trust = PeerTrustStore()
+        trust.trust(termux)
+        verified = verify_signed_sync_message(
+            wire, expected_sender=termux,
+            expected_recipient_device_id=android.device_id,
+            trust_store=trust,
+            verifier=lambda peer, message, signature:
+                TermuxSyncIdentity.verify(peer.signing_public_key, message, signature),
+            replay_guard=ReplayGuard()
+        )
+        batch_id, decrypted = decrypt_verified_sync_payload(android_identity, termux, verified)
+        self.assertEqual("batch-01", batch_id)
+        self.assertEqual(clear, decrypted)
 
     def test_encrypted_identity_round_trip_and_wrong_passphrase(self):
         identity = TermuxSyncIdentity.generate()
