@@ -19,7 +19,7 @@ class OrionSyncHttpsClientTest {
 
     @Test fun outboxAndAckEndpointsAreStrictHttpsPaths() {
         val client = OrionSyncHttpsClient()
-        val auth = OrionSyncPollAuthorization("device", "key", "A".repeat(32), "signature")
+        val auth = OrionSyncPollAuthorization("device", "key", "receiver", "A".repeat(32), "signature")
         assertThrows(IllegalArgumentException::class.java) {
             client.fetchPendingEnvelope("http://example.org/v1/sync/outbox", auth)
         }
