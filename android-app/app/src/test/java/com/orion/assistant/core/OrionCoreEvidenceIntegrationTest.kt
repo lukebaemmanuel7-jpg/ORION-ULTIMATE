@@ -147,6 +147,50 @@ class OrionCoreEvidenceIntegrationTest {
     }
 
     @Test
+    fun coreRunsClaimLevelReviewAndDisclosesItsBoundedVerdict() {
+        val search = object : OrionSearchProvider {
+            override fun search(query: String, limit: Int) = listOf(
+                OrionKnowledgeItem(
+                    "Rapport Apollo",
+                    "La mission Apollo 11 a atterri sur la Lune en 1969.",
+                    "https://origin.example/report"
+                )
+            ).take(limit)
+        }
+        val reviewer = OrionIndependentClaimReview(
+            evidenceProvider = OrionClaimEvidenceProvider { candidate, _ ->
+                listOf(
+                    OrionRetrievedClaimEvidence(
+                        OrionEvidenceSource("https://a.example/fact", "A", OrionSourceKind.OFFICIAL,
+                            retrievedAtMillis = 100L, independentGroup = "a"),
+                        "A", "La mission Apollo 11 a atterri sur la Lune en 1969.",
+                        "La mission Apollo 11 a atterri sur la Lune en 1969."
+                    ),
+                    OrionRetrievedClaimEvidence(
+                        OrionEvidenceSource("https://b.example/fact", "B", OrionSourceKind.ACADEMIC,
+                            retrievedAtMillis = 100L, independentGroup = "b"),
+                        "B", "La mission Apollo 11 a atterri sur la Lune en 1969.",
+                        "La mission Apollo 11 a atterri sur la Lune en 1969."
+                    )
+                )
+            },
+            entailmentJudge = OrionSemanticEntailmentJudge { _, _ -> true }
+        )
+        val core = OrionCore(
+            modelGateway = object : OrionModelGateway {
+                override fun generate(request: OrionModelRequest) =
+                    OrionModelResult("Réponse principale.", "test")
+            },
+            searchProvider = search,
+            claimReview = reviewer
+        )
+        val reply = core.respond("Explique la mission Apollo 11", emptyList())
+        assertTrue(reply.sourceCoverage?.claimLevelVerdictAvailable == true)
+        assertTrue(reply.text.contains("Évaluation des affirmations consultées"))
+        assertTrue(reply.text.contains("STRONGLY_SUPPORTED"))
+    }
+
+    @Test
     fun explicitTraceableClaimsCanBeAssessedByCoreVerifierPort() {
         val source = OrionEvidenceSource(
             uri = "https://official.example/facts",
