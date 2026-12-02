@@ -26,7 +26,8 @@ data class OrionModelRequest(
     val memories: List<OrionKnowledgeItem>,
     val knowledge: List<OrionKnowledgeItem>,
     val languageHint: String = "fr",
-    val maxOutputCharacters: Int = 12_000
+    val maxOutputCharacters: Int = 12_000,
+    val analysis: OrionRequestAnalysis? = null
 )
 
 data class OrionModelResult(
@@ -39,7 +40,8 @@ enum class OrionReplyState {
     MODEL_ANSWER,
     MODEL_UNAVAILABLE,
     PROVIDER_ERROR,
-    EMPTY_INPUT
+    EMPTY_INPUT,
+    CLARIFICATION_REQUIRED
 }
 
 data class OrionSourceCoverage(
@@ -103,7 +105,8 @@ class OrionCore(
     private val maxContextCharacters: Int = 8_000,
     private val retrievalLimit: Int = 5,
     private val searchProvider: OrionSearchProvider = EmptyOrionSearchProvider,
-    private val capabilityRegistry: OrionCapabilityRegistry = OrionCapabilityRegistry()
+    private val capabilityRegistry: OrionCapabilityRegistry = OrionCapabilityRegistry(),
+    private val intelligencePipeline: OrionIntelligencePipeline = OrionIntelligencePipeline()
 ) {
     init {
         require(maxHistoryMessages > 0)
@@ -136,6 +139,14 @@ class OrionCore(
         }
 
         val context = boundConversation(previousConversation)
+        val analysis = intelligencePipeline.analyze(normalized, context)
+        if (analysis.requiresClarification) {
+            return OrionAssistantReply(
+                text = analysis.clarificationQuestion
+                    ?: "Pouvez-vous préciser votre demande ?",
+                state = OrionReplyState.CLARIFICATION_REQUIRED
+            )
+        }
         val memories = runCatching {
             memoryRepository.search(normalized, retrievalLimit).take(retrievalLimit)
         }.getOrDefault(emptyList())
@@ -177,7 +188,8 @@ class OrionCore(
             userMessage = normalized,
             conversation = context,
             memories = memories,
-            knowledge = knowledge
+            knowledge = knowledge,
+            analysis = analysis
         )
 
         val result = try {
