@@ -43,7 +43,8 @@ data class OrionModelRequest(
     val maxOutputCharacters: Int = 12_000,
     val analysis: OrionRequestAnalysis? = null,
     val memoryConflicts: List<OrionMemoryConflict> = emptyList(),
-    val instructions: List<String> = emptyList()
+    val instructions: List<String> = emptyList(),
+    val textConflicts: List<OrionTextConflict> = emptyList()
 )
 
 data class OrionModelResult(
@@ -206,6 +207,25 @@ class OrionCore(
             runCatching { knowledgeRepository.save(item) }
         }
 
+        val textEvidence = buildList {
+            memories.forEach { item ->
+                add(OrionTextEvidence(item.content, "mémoire : ${item.title}"))
+            }
+            knowledge.forEach { item ->
+                add(OrionTextEvidence(item.content, item.source ?: "connaissance : ${item.title}"))
+            }
+            context.forEach { turn ->
+                add(
+                    OrionTextEvidence(
+                        turn.content,
+                        if (turn.role == OrionTurnRole.USER) "conversation : utilisateur"
+                        else "conversation : assistant"
+                    )
+                )
+            }
+        }
+        val textConflicts = OrionTextConflictDetector.detect(textEvidence)
+
         val request = OrionModelRequest(
             userMessage = normalized,
             conversation = context,
@@ -213,7 +233,8 @@ class OrionCore(
             knowledge = knowledge,
             analysis = analysis,
             memoryConflicts = memoryConflicts,
-            instructions = intelligencePipeline.modelInstructions(analysis, memoryConflicts)
+            instructions = intelligencePipeline.modelInstructions(analysis, memoryConflicts, textConflicts),
+            textConflicts = textConflicts
         )
 
         val multiTaskExecution = if (
@@ -250,7 +271,7 @@ class OrionCore(
             modelGateway.generate(request)
         } catch (_: Exception) {
             return OrionAssistantReply(
-                text = withConflictDisclosure("Le moteur d'intelligence ORION a rencontré une erreur. Votre demande n'a pas été traitée par un modèle.", memoryConflicts),
+                text = withConflictDisclosure("Le moteur d'intelligence ORION a rencontré une erreur. Votre demande n'a pas été traitée par un modèle.", memoryConflicts, textConflicts),
                 state = OrionReplyState.PROVIDER_ERROR,
                 references = knowledge,
                 sourceCoverage = sourceCoverage(knowledge)
@@ -267,7 +288,7 @@ class OrionCore(
         }
 
         return OrionAssistantReply(
-            text = withConflictDisclosure(result.answer.trim(), memoryConflicts).take(12_000),
+            text = withConflictDisclosure(result.answer.trim(), memoryConflicts, textConflicts).take(12_000),
             state = OrionReplyState.MODEL_ANSWER,
             provider = result.provider,
             model = result.model,
@@ -282,14 +303,21 @@ class OrionCore(
      */
     private fun withConflictDisclosure(
         answer: String,
-        conflicts: List<OrionMemoryConflict>
+        conflicts: List<OrionMemoryConflict>,
+        textConflicts: List<OrionTextConflict> = emptyList()
     ): String {
-        if (conflicts.isEmpty()) return answer
-        val details = conflicts.take(3).joinToString("\n") { conflict ->
+        if (conflicts.isEmpty() && textConflicts.isEmpty()) return answer
+        val memoryDetails = conflicts.take(3).joinToString("\n") { conflict ->
             "- ${conflict.subject} / ${conflict.predicate} : « ${conflict.previousValue} » (source : ${conflict.previousSource}) ; « ${conflict.currentValue} » (source : ${conflict.currentSource})."
         }
-        val notice = "Attention : la mémoire d'ORION contient des informations contradictoires. Aucune des deux valeurs ne doit être considérée comme confirmée sans vérification.\n$details"
-        return "$notice\n\n$answer"
+        val textDetails = textConflicts.take(3).joinToString("\n") { conflict ->
+            "- « ${conflict.firstStatement} » (${conflict.firstSource}) ; « ${conflict.secondStatement} » (${conflict.secondSource})."
+        }
+        val sections = listOfNotNull(
+            memoryDetails.takeIf { it.isNotBlank() }?.let { "Conflits de mémoire :\n$it" },
+            textDetails.takeIf { it.isNotBlank() }?.let { "Contradictions textuelles possibles :\n$it" }
+        ).joinToString("\n")
+        return "Attention : ORION a repéré des informations contradictoires ou potentiellement contradictoires. Aucune valeur ne doit être considérée comme confirmée sans vérification.\n$sections\n\n$answer"
     }
 
     private fun sourceCoverage(items: List<OrionKnowledgeItem>): OrionSourceCoverage {
