@@ -55,6 +55,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private val history = mutableListOf<String>()
     private lateinit var orionCore: OrionCore
+    private lateinit var capabilityRegistry: OrionCapabilityRegistry
     private lateinit var orionDataStore: OrionFileDataStore
     private lateinit var structuredMemoryRepository: AndroidEncryptedOrionMemoryRepository
     private lateinit var orionSearchEngine: OrionUnifiedSearchEngine
@@ -80,33 +81,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         orionSearchEngine = OrionUnifiedSearchEngine(
             listOf(WikipediaSearchProvider(), DuckDuckGoInstantAnswerProvider(), BingRssSearchProvider())
         )
-        val localModelGateway = TermuxQwenModelGateway()
-        val modelRouter = OrionModelGatewayRouter(
-            candidates = listOf(
-                OrionModelCandidate(
-                    id = "termux-qwen-local",
-                    gateway = localModelGateway,
-                    requirements = OrionModelRequirements(
-                        minimumAvailableRamBytes = 768L * 1024L * 1024L,
-                        minimumCpuCores = 4,
-                        requiredAbi = "arm64-v8a",
-                        localOnly = true,
-                        preferred = true
-                    )
-                )
-            ),
-            runtimeProfileProvider = { runtimeProbe.snapshot() }
-        )
-        val capabilityRegistry = OrionCapabilityRegistry(
+        capabilityRegistry = OrionCapabilityRegistry(
             permissionChecker = AndroidOrionCapabilityPermissionChecker(applicationContext)
         )
-        orionCore = OrionCore(
-            modelGateway = modelRouter,
-            capabilityRegistry = capabilityRegistry,
-            memoryRepository = structuredMemoryRepository,
-            knowledgeRepository = orionDataStore.knowledgeRepository,
-            searchProvider = orionSearchEngine
-        )
+        rebuildOrionCore()
 
         theme = prefs.getString("interface", "JARVIS") ?: "JARVIS"
 
@@ -150,6 +128,46 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         showHome()
     }
 
+    private fun rebuildOrionCore() {
+        val candidates = mutableListOf(
+            OrionModelCandidate(
+                id = "termux-qwen-local",
+                gateway = TermuxQwenModelGateway(),
+                requirements = OrionModelRequirements(
+                    minimumAvailableRamBytes = 768L * 1024L * 1024L,
+                    minimumCpuCores = 4, requiredAbi = "arm64-v8a",
+                    localOnly = true, preferred = true
+                )
+            )
+        )
+        val endpoint = prefs.getString("remote_model_endpoint", null)
+        val model = prefs.getString("remote_model_name", null)
+        val encryptedKey = prefs.getString("remote_model_key_enc", null)
+        if (!endpoint.isNullOrBlank() && !model.isNullOrBlank() && !encryptedKey.isNullOrBlank() &&
+            prefs.getBoolean("remote_model_consent", false)) {
+            runCatching {
+                val cipher = AndroidKeystoreOrionDataCipher()
+                val gateway = OpenAiCompatibleRemoteModelGateway(endpoint, model) {
+                    runCatching {
+                        val encrypted = android.util.Base64.decode(encryptedKey, android.util.Base64.NO_WRAP)
+                        val clear = cipher.decrypt(encrypted, "settings/remote-model-api-key")
+                        try { String(clear, Charsets.UTF_8) } finally { clear.fill(0) }
+                    }.getOrNull()
+                }
+                candidates += OrionModelCandidate(
+                    id = "remote-openai-compatible", gateway = gateway,
+                    requirements = OrionModelRequirements(requiresNetwork = true)
+                )
+            }
+        }
+        val router = OrionModelGatewayRouter(candidates, runtimeProfileProvider = { runtimeProbe.snapshot() })
+        orionCore = OrionCore(
+            modelGateway = router, capabilityRegistry = capabilityRegistry,
+            memoryRepository = structuredMemoryRepository,
+            knowledgeRepository = orionDataStore.knowledgeRepository,
+            searchProvider = orionSearchEngine
+        )
+    }
     // ------------------------------------------------
     // THEMES
     // ------------------------------------------------
