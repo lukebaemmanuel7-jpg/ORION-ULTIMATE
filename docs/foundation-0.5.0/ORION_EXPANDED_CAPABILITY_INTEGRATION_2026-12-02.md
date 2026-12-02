@@ -1,7 +1,7 @@
 # ORION — intégration élargie des capacités manquantes
 
 Date : 2026-12-02  
-Branche de travail : `audit/foundation-0.5.0-integration-status-20261201`
+Branche de travail : `integration/all-capabilities-core-bridge-20261202`
 
 ## Travail effectivement réalisé dans cette étape
 
@@ -110,7 +110,7 @@ Date : 2026-12-02
 | Intelligence et raisonnement | Fondations CORE et contexte existantes ; amélioration du modèle/raisonnement non achevée |
 | Plusieurs modèles IA et sélection matérielle | Politique et routeur raccordés ; un seul fournisseur concret (Termux/Qwen), pas de sélection multi-modèles réelle |
 | Mémoire avancée | Mémoire persistante et recherche lexicale existantes ; recherche sémantique, consolidation et contradictions à faire |
-| Recherche Web multi-fournisseurs | Deux adaptateurs enregistrés (Wikipédia et DuckDuckGo Instant Answer) ; recherche Web exhaustive non fournie |
+| Recherche Web multi-fournisseurs | Trois adaptateurs enregistrés (Wikipédia, DuckDuckGo Instant Answer et Bing RSS) ; recherche Web exhaustive non fournie |
 | Recherche approfondie | Non achevée : comparaison multi-sources et vérification factuelle structurée à développer |
 | Documents PDF/DOCX/XLSX/PPTX/OCR | Import texte simple déjà raccordé ; formats avancés et OCR non intégrés |
 | DATA export/import/sauvegarde | Chiffreur + gestionnaire ZIP + sélecteurs Android SAF raccordés au DATA ; tests ajoutés mais non exécutés ; restauration transactionnelle sans journal de reprise après coupure |
@@ -120,7 +120,7 @@ Date : 2026-12-02
 | Génération/modification d'images | Non intégrée |
 | Analyse de données | Non intégrée comme module dédié |
 | Programmation | Pas d'environnement d'exécution/analyse de code intégré |
-| Outils/services externes | Ports CORE et adaptateurs existants ; registre d'outils et permissions unifiés à développer |
+| Outils/services externes | Registre unifié raccordé au CORE, permissions OS vérifiées par adaptateur Android ; aucun catalogue complet de gestionnaires opérationnels encore enregistré |
 | Actions appareils | Non intégrées comme système d'actions autorisées complet |
 | Automatisation | Audit des rappels existant ; moteur complet de tâches/déclencheurs non intégré |
 | Personnalisation persistante | Préférences d'interface existantes ; profil comportemental unifié à développer |
@@ -137,3 +137,15 @@ Date : 2026-12-02
 
 ## Suite du travail
 Continuer l'intégration par des composants réellement exécutables et raccordés, en donnant la priorité au DATA portable sécurisé, à la mémoire structurée, aux formats documentaires avancés, puis aux outils/automatisations et capacités multimodales. Chaque étape doit être testée et rapportée sans revendiquer les validations indisponibles.
+
+
+## Mise à jour — 2026-12-02, branche integration/all-capabilities-core-bridge-20261202
+
+- Le registre `OrionCapabilityRegistry` est ajouté et raccordé au constructeur du CORE.
+- L'adaptateur Android `AndroidOrionCapabilityPermissionChecker` vérifie à l'exécution les permissions microphone/caméra et la disponibilité réseau. L'accès fichiers via SAF, les actions appareil et les comptes externes restent refusés par défaut en l'absence de consentement dédié.
+- Le moteur unifié utilise désormais trois sources : Wikipédia FR, DuckDuckGo Instant Answer et Bing RSS. Bing RSS applique des délais réseau, une limite de réponse et des protections XML contre les entités externes.
+- Tests unitaires ajoutés pour le registre de capacités et la validation des entrées Bing RSS.
+- Compilation Kotlin/JVM isolée du registre et du fournisseur Bing RSS : PASS.
+- Smoke test Kotlin exécuté pour capacité absente, permission refusée puis accordée, confirmation destructive et exception : PASS.
+- Les tests JUnit/Gradle, la compilation Android complète, le fonctionnement réseau sur Android et le test sur Infinix restent NOT RUN / NOT TESTED.
+- Les capacités non implémentées dans les autres domaines du tableau restent ouvertes. Ce complément ne constitue pas la fin des intégrations demandées.
