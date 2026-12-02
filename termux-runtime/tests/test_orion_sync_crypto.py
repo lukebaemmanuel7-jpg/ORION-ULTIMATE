@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-from orion_sync_crypto import TermuxSyncIdentity, AesGcmInboxCodec, build_pairing_bundle, approve_pairing_bundle, build_encrypted_sync_envelope, decrypt_verified_sync_payload
+from orion_sync_crypto import TermuxSyncIdentity, AesGcmInboxCodec, build_pairing_bundle, approve_pairing_bundle, build_encrypted_sync_envelope, decrypt_verified_sync_payload, load_or_create_storage_key
 from orion_federation import FederatedDevice, PeerTrustStore, ReplayGuard
 from orion_sync_protocol import verify_signed_sync_message
 
@@ -56,6 +56,16 @@ class SyncCryptoTests(unittest.TestCase):
             self.assertEqual(identity.fingerprint, loaded.fingerprint)
             with self.assertRaises(Exception):
                 TermuxSyncIdentity.load_encrypted(path, "incorrect passphrase")
+
+    def test_portable_storage_key_is_stable_and_passphrase_bound(self):
+        with tempfile.TemporaryDirectory() as folder:
+            salt_path = Path(folder) / "storage.salt"
+            first = load_or_create_storage_key(salt_path, "correct horse battery staple")
+            second = load_or_create_storage_key(salt_path, "correct horse battery staple")
+            wrong = load_or_create_storage_key(salt_path, "another different passphrase")
+            self.assertEqual(32, len(first))
+            self.assertEqual(first, second)
+            self.assertNotEqual(first, wrong)
 
     def test_pairing_requires_explicit_approval_and_fingerprint_match(self):
         identity = TermuxSyncIdentity.generate()
