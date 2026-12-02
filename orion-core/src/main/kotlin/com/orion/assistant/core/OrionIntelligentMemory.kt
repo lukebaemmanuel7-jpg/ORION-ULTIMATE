@@ -162,7 +162,23 @@ class OrionIntelligentMemory(
             "present" to "absent",
             "open" to "closed",
             "true" to "false",
-            "yes" to "no"
+            "yes" to "no",
+            // French state pairs used by ORION's user-facing memory.
+            "actif" to "inactif",
+            "active" to "inactive",
+            "activee" to "inactivee",
+            "active" to "desactive",
+            "activee" to "desactivee",
+            "connecte" to "deconnecte",
+            "connectee" to "deconnectee",
+            "autorise" to "interdit",
+            "autorisee" to "interdite",
+            "disponible" to "indisponible",
+            "ouvert" to "ferme",
+            "ouverte" to "fermee",
+            "vrai" to "faux",
+            "present" to "absent",
+            "oui" to "non"
         )
         return oppositePairs.any { (left, right) ->
             (a == left && b == right) || (a == right && b == left)
