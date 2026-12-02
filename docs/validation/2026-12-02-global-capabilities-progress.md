@@ -134,3 +134,12 @@
 - Commits : `778c57ebb06fd5c114b199355533247a19ea494c`, `4fc61803c57fb4726edbdf332b0244fe6a73998c`, `d5780f0ac238b880343bbd780bf935a5434999c6`.
 - Le workflow `46816603074` a été créé pour le commit `d5780f0...` et était en attente au dernier contrôle. Les tests et la compilation complète restent donc non confirmés.
 - Limite connue non résolue : le format actuel du backup est bufferisé en mémoire et plafonné à 64 Mio ; il ne peut pas sauvegarder/restaurer les gros modèles GGUF d'ORION (ex. modèle local d'environ 485 Mio). Une version streaming et une stratégie dédiée aux modèles restent nécessaires avant de qualifier la sauvegarde DATA de complète.
+
+
+## CI — correction d'une erreur de compilation des tests
+
+- Le workflow `46816603074` sur `d5780f0...` a échoué dans `compileDebugUnitTestKotlin` : `OrionFileDataRepositoryTest.kt:124` appelait `reversedArray()` sur une `List<Byte>`.
+- Correction du fixture de chiffrement de test : conversion explicite en `ByteArray` avant inversion, et correction du décodage XOR afin que le test exerce un véritable aller-retour réversible.
+- Commit correctif : `d2f8aeb99c1bf3609214af4ac6ff75ffc2b019b3`.
+- Aucun résultat CI ne valide encore ce correctif au moment de la rédaction.
+- La sauvegarde reste actuellement bufferisée en mémoire et ne couvre pas les gros fichiers modèles. Le passage au streaming est différé jusqu'à l'ajout d'un format d'enveloppe versionné et de tests d'authentification en flux ; ne pas présenter la sauvegarde comme compatible GGUF avant cette validation.
