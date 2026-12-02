@@ -91,6 +91,44 @@ class OrionIntelligencePipelineTest {
     }
 
     @Test
+    fun sharedModelInstructionsCarryCorrectionFollowUpDepthAndConflictPolicy() {
+        val pipeline = OrionIntelligencePipeline()
+        val history = listOf(
+            OrionConversationTurn(OrionTurnRole.USER, "Question initiale"),
+            OrionConversationTurn(OrionTurnRole.ASSISTANT, "Ancienne réponse à corriger")
+        )
+        val analysis = pipeline.analyze("Tu te trompes, corrige ta réponse et explique en détail", history)
+        val conflicts = listOf(
+            OrionMemoryConflict("ORION", "réseau", "actif", "inactif", "mémoire", "système")
+        )
+        val instructions = pipeline.modelInstructions(analysis, conflicts)
+
+        assertTrue(instructions.any { it.contains("Ancienne réponse à corriger") })
+        assertTrue(instructions.any { it.contains("poursuit ce sujet") })
+        assertTrue(instructions.any { it.contains("DEEP") })
+        assertTrue(instructions.any { it.contains("valeurs contradictoires") })
+    }
+
+    @Test
+    fun coreAttachesSharedInstructionsToModelRequest() {
+        var captured: OrionModelRequest? = null
+        val gateway = object : OrionModelGateway {
+            override fun generate(request: OrionModelRequest): OrionModelResult? {
+                captured = request
+                return OrionModelResult("Réponse", "test")
+            }
+        }
+        val history = listOf(
+            OrionConversationTurn(OrionTurnRole.USER, "Question"),
+            OrionConversationTurn(OrionTurnRole.ASSISTANT, "Réponse erronée")
+        )
+
+        OrionCore(gateway).respond("Tu te trompes, corrige ta réponse", history)
+
+        assertTrue(captured?.instructions?.any { it.contains("Réponse erronée") } == true)
+    }
+
+    @Test
     fun coreReturnsClarificationInsteadOfCallingModelForUnresolvedReference() {
         var called = false
         val gateway = object : OrionModelGateway {
@@ -265,7 +303,7 @@ class OrionIntelligencePipelineTest {
         )
 
         assertEquals(OrionReplyState.MODEL_ANSWER, reply.state)
-        assertEquals(3, requests.size)
+        assertEquals(4, requests.size)
         assertEquals(
             listOf("Compare Android", "explique Linux", "donne les différences"),
             requests.map { it.userMessage }
@@ -280,6 +318,9 @@ class OrionIntelligencePipelineTest {
         assertTrue(reply.text.contains("2. explique Linux"))
         assertTrue(reply.text.contains("3. donne les différences"))
         assertTrue(reply.text.contains("Résultat 3"))
+        assertTrue(requests[3].userMessage.contains("revue de cohérence interne"))
+        assertTrue(reply.text.contains("Contrôle de cohérence interne"))
+        assertTrue(reply.text.contains("non vérification factuelle"))
     }
 
     @Test
@@ -298,7 +339,7 @@ class OrionIntelligencePipelineTest {
             emptyList()
         )
 
-        assertEquals(3, calls)
+        assertEquals(4, calls)
         assertEquals(OrionReplyState.MODEL_ANSWER, reply.state)
         assertTrue(reply.text.contains("Réponse 1"))
         assertTrue(reply.text.contains("Non exécutée : le fournisseur d'intelligence a rencontré une erreur."))
