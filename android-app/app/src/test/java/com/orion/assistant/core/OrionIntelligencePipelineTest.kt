@@ -102,4 +102,29 @@ class OrionIntelligencePipelineTest {
         assertEquals(null, result.contextualReference)
     }
 
+
+    @Test
+    fun recognizesGreetingWithAssistantName() {
+        val result = OrionIntelligencePipeline().analyze("Bonjour ORION", emptyList())
+        assertEquals(OrionIntent.GREETING, result.primaryIntent)
+    }
+
+    @Test
+    fun corePassesResolvedFollowUpReferenceToModelGateway() {
+        var captured: OrionModelRequest? = null
+        val gateway = object : OrionModelGateway {
+            override fun generate(request: OrionModelRequest): OrionModelResult? {
+                captured = request
+                return OrionModelResult("Réponse de suivi", "test")
+            }
+        }
+        val history = listOf(
+            OrionConversationTurn(OrionTurnRole.USER, "Présente Android"),
+            OrionConversationTurn(OrionTurnRole.ASSISTANT, "Android est un système mobile.")
+        )
+        OrionCore(gateway).respond("Et pour la sécurité ?", history)
+        assertTrue(captured?.analysis?.isFollowUp == true)
+        assertEquals("Présente Android", captured?.analysis?.contextualReference)
+    }
+
 }
