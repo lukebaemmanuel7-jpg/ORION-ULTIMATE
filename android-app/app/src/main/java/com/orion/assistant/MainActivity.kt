@@ -878,6 +878,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         addCard(
+            "⏰ RAPPELS ET AUTOMATISATIONS",
+            "Créer un rappel local ponctuel, restauré après redémarrage. Aucun micro permanent ni surveillance en arrière-plan.",
+        ) {
+            showReminderDialog()
+        }
+
+        addCard(
             "📁 IMPORTER UN DOCUMENT",
             "Importer TXT, Markdown, CSV, JSON, XML, DOCX, XLSX, PPTX, PDF et images (OCR + étiquetage visuel local).",
         ) {
@@ -1064,6 +1071,48 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun showReminderDialog() {
+        val title = EditText(this).apply { hint = "Que faut-il rappeler ?" }
+        val delay = EditText(this).apply {
+            hint = "Dans combien de minutes ? (1 à 525600)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        }
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 8)
+            addView(title); addView(delay)
+        }
+        val scheduler = OrionReminderScheduler(applicationContext)
+        val pending = scheduler.pending()
+        val message = if (pending.isEmpty()) "Aucun rappel programmé." else pending.joinToString("\n") {
+            "• ${it.second} — ${java.text.DateFormat.getDateTimeInstance().format(java.util.Date(it.third))}"
+        }
+        AlertDialog.Builder(this).setTitle("Rappels ORION").setMessage(message).setView(form)
+            .setNegativeButton("Fermer", null)
+            .setNeutralButton("Annuler le plus proche", if (pending.isEmpty()) null else { _, _ -> scheduler.cancel(pending.first().first); showReminderDialog() })
+            .setPositiveButton("Programmer", null).create().also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val minutes = delay.text.toString().toLongOrNull()
+                        val valid = runCatching {
+                            require(title.text.isNotBlank()) { "Le rappel doit avoir un titre." }
+                            require(minutes != null && minutes in 1..525_600) { "Délai invalide : 1 à 525600 minutes." }
+                            val id = kotlin.random.Random.nextInt(1, Int.MAX_VALUE)
+                            scheduler.schedule(id, title.text.toString(), minutes!!)
+                        }
+                        if (valid.isSuccess) {
+                            if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 301)
+                            }
+                            dialog.dismiss()
+                            Toast.makeText(this, "Rappel programmé sur cet appareil.", Toast.LENGTH_LONG).show()
+                        } else {
+                            AlertDialog.Builder(this).setMessage(valid.exceptionOrNull()?.message ?: "Impossible de programmer ce rappel.").setPositiveButton("OK", null).show()
+                        }
+                    }
+                }
+                dialog.show()
+            }
+    }
     private fun showModuleInfo(title: String, description: String) {
 
         AlertDialog.Builder(this)
