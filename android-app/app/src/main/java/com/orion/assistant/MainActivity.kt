@@ -1086,8 +1086,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         addCard(
             "PASSERELLE QWEN / TERMUX",
-            "Connecteur local configuré sur localhost:8080. Le modèle doit être démarré dans Termux ; sa disponibilité est vérifiée lors des requêtes.",
+            "Connecteur local sur localhost:8080. Le modèle doit être démarré dans Termux ; sa disponibilité est vérifiée à chaque requête.",
         ) {}
+
+        addCard(
+            "CONFIGURER UN MODÈLE DISTANT",
+            "Passerelle HTTPS compatible OpenAI, facultative et chiffrée dans Android Keystore. ORION essaie d'abord le modèle local puis le distant si nécessaire.",
+        ) {
+            showRemoteModelSettings()
+        }
 
         addCard(
             "TRAITEMENT LOCAL",
@@ -1107,6 +1114,80 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ) {}
     }
 
+    private fun showRemoteModelSettings() {
+        val endpoint = EditText(this).apply {
+            hint = "https://fournisseur.example/v1"
+            setText(prefs.getString("remote_model_endpoint", ""))
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+        }
+        val model = EditText(this).apply {
+            hint = "Nom exact du modèle"
+            setText(prefs.getString("remote_model_name", ""))
+        }
+        val key = EditText(this).apply {
+            hint = "Clé API (jamais affichée ni conservée en clair)"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        val consent = CheckBox(this).apply {
+            text = "J'autorise explicitement l'envoi de mes messages et du contexte utile à ce fournisseur HTTPS. Je comprends que son service peut être payant.")
+            isChecked = prefs.getBoolean("remote_model_consent", false)
+        }
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 8, 24, 8)
+            addView(endpoint); addView(model); addView(key); addView(consent)
+        }
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Modèle distant facultatif")
+            .setMessage("Utilise uniquement un fournisseur auquel tu es autorisé à accéder. La clé est chiffrée avec Android Keystore. L'URL doit être en HTTPS.")
+            .setView(form)
+            .setNegativeButton("Annuler", null)
+            .setNeutralButton("Désactiver", null)
+            .setPositiveButton("Enregistrer", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val enteredKey = key.text.toString().trim()
+                val existingKey = prefs.getString("remote_model_key_enc", null)
+                val validation = runCatching {
+                    val normalizedEndpoint = com.orion.assistant.core.OrionRemoteModelEndpointPolicy.normalize(endpoint.text.toString())
+                    val modelName = model.text.toString().trim()
+                    require(modelName.isNotBlank() && modelName.length <= 160) { "Nom de modèle invalide." }
+                    require(consent.isChecked) { "Le consentement explicite est requis pour activer le fournisseur distant." }
+                    require(enteredKey.isNotBlank() || !existingKey.isNullOrBlank()) { "Une clé API est nécessaire." }
+                    val editor = prefs.edit()
+                        .putString("remote_model_endpoint", normalizedEndpoint)
+                        .putString("remote_model_name", modelName)
+                        .putBoolean("remote_model_consent", true)
+                    if (enteredKey.isNotBlank()) {
+                        require(enteredKey.length in 12..8_192) { "Format de clé API invalide." }
+                        val encrypted = AndroidKeystoreOrionDataCipher().encrypt(
+                            enteredKey.toByteArray(Charsets.UTF_8), "settings/remote-model-api-key"
+                        )
+                        editor.putString("remote_model_key_enc", android.util.Base64.encodeToString(encrypted, android.util.Base64.NO_WRAP))
+                    }
+                    editor.apply()
+                    rebuildOrionCore()
+                    true
+                }
+                if (validation.isSuccess) {
+                    key.text.clear()
+                    dialog.dismiss()
+                    Toast.makeText(this, "Passerelle distante enregistrée et chiffrée.", Toast.LENGTH_LONG).show()
+                } else {
+                    AlertDialog.Builder(this).setMessage(validation.exceptionOrNull()?.message ?: "Configuration invalide.").setPositiveButton("OK", null).show()
+                }
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                prefs.edit().remove("remote_model_endpoint").remove("remote_model_name")
+                    .remove("remote_model_key_enc").putBoolean("remote_model_consent", false).apply()
+                rebuildOrionCore()
+                dialog.dismiss()
+                Toast.makeText(this, "Fournisseur distant désactivé.", Toast.LENGTH_SHORT).show()
+            }
+        }
+        dialog.show()
+    }
     // ------------------------------------------------
     // MEMORY
     // ------------------------------------------------
