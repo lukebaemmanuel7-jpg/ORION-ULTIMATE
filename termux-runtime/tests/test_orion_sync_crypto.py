@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-from orion_sync_crypto import TermuxSyncIdentity, AesGcmInboxCodec
+from orion_sync_crypto import TermuxSyncIdentity, AesGcmInboxCodec, build_pairing_bundle, approve_pairing_bundle
 
 class SyncCryptoTests(unittest.TestCase):
     def test_p256_signatures_and_shared_key_agreement(self):
@@ -25,6 +25,20 @@ class SyncCryptoTests(unittest.TestCase):
             self.assertEqual(identity.fingerprint, loaded.fingerprint)
             with self.assertRaises(Exception):
                 TermuxSyncIdentity.load_encrypted(path, "incorrect passphrase")
+
+    def test_pairing_requires_explicit_approval_and_fingerprint_match(self):
+        identity = TermuxSyncIdentity.generate()
+        bundle = build_pairing_bundle(identity, "termux-01", "Termux")
+        imported = approve_pairing_bundle(bundle,
+            expected_fingerprint=identity.fingerprint, user_approved=True)
+        self.assertEqual(identity.signing_public_key, imported.signing_public_key)
+        self.assertEqual(identity.agreement_public_key, imported.agreement_public_key)
+        with self.assertRaises(PermissionError):
+            approve_pairing_bundle(bundle,
+                expected_fingerprint=identity.fingerprint, user_approved=False)
+        with self.assertRaises(PermissionError):
+            approve_pairing_bundle(bundle,
+                expected_fingerprint="0" * 64, user_approved=True)
 
     def test_aes_gcm_inbox_rejects_tampering(self):
         codec = AesGcmInboxCodec(b"K" * 32)
