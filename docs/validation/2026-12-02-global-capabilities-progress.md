@@ -106,3 +106,12 @@
 - Dernier workflow observé pour la correction de l'historique : `46815559799`, encore en attente au moment de la vérification. Il précède le commit des tests de politique ; aucun résultat vert n'est disponible.
 - Dernier commit de code/tests avant ce rapport : `69483bfefe3d510ad0eac87802bd70ef40b44fc5`.
 - Validation locale, compilation Android et test sur appareil : non exécutés dans cet environnement.
+
+
+## Correctif supplémentaire après lecture des logs CI
+
+- Le journal du workflow `46815338867` confirme que les erreurs `PortableDataStagingStore`, `PortableDataStagingSession`, `PortableDataPayload`, `PortableDataPath` et `PortableDataConflictPolicy` provenaient de contrats absents ; les contrats et la politique de chemins sont maintenant présents dans `orion-core`.
+- Le journal signalait aussi `takeLast` dans le chargement de l'historique. Le flux de lignes est désormais matérialisé en liste avant application de la rétention, ce qui évite d'utiliser une opération de collection non disponible sur la séquence.
+- Le run `46815559799` encore en cours cible le commit antérieur à ces deux derniers correctifs ; il ne valide donc pas le HEAD actuel.
+- Commit actuel de code avant ce rapport : `f78b09f9a54f45dffbd2df1238a984e5f6e4a6c2`.
+- Validation CI sur ce commit, compilation APK et test sur appareil : en attente / non réalisés.
