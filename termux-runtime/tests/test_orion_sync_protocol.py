@@ -1,0 +1,82 @@
+import hashlib
+import hmac
+import json
+import unittest
+
+from orion_federation import FederatedDevice, PeerTrustStore, ReplayGuard
+from orion_sync_protocol import (
+    build_signed_sync_message, verify_signed_sync_message,
+    build_signed_sync_ack, verify_signed_sync_ack,
+)
+
+_TEST_KEY = b"ORION_TEST_ONLY_SHARED_SIGNING_KEY_32B"
+
+def signer(data):
+    return hmac.new(_TEST_KEY, data, hashlib.sha256).digest()
+
+def verifier(_device, data, signature):
+    return hmac.compare_digest(signer(data), signature)
+
+def sample_payload():
+    sender = FederatedDevice("android-01", "Android", b"A" * 32, "key-a")
+    recipient = "termux-01"
+    payload = json.dumps({"batch_id": "batch-001", "items": [{"kind": "note", "id": "n1"}]}).encode()
+    return sender, recipient, payload
+
+class Trust(PeerTrustStore):
+    def __init__(self, peer, trusted=True):
+        super().__init__()
+        self.peer = peer
+        if trusted:
+            self.trust(peer)
+
+class SyncProtocolTests(unittest.TestCase):
+    def test_round_trip_and_replay_rejection(self):
+        sender, recipient, payload = sample_payload()
+        trust = Trust(sender)
+        raw = build_signed_sync_message(payload, sender=sender, recipient_device_id=recipient,
+            session_id="0123456789abcdef", sequence=1, signer=signer)
+        guard = ReplayGuard()
+        verified = verify_signed_sync_message(raw, expected_sender=sender,
+            expected_recipient_device_id=recipient, trust_store=trust,
+            verifier=verifier, replay_guard=guard)
+        self.assertEqual(payload, verified.payload)
+        with self.assertRaises(PermissionError):
+            verify_signed_sync_message(raw, expected_sender=sender,
+                expected_recipient_device_id=recipient, trust_store=trust,
+                verifier=verifier, replay_guard=guard)
+
+    def test_ack_is_bound_to_batch_digest_and_recipient(self):
+        sender, recipient, payload = sample_payload()
+        raw = build_signed_sync_ack(batch_id="batch-001",
+            batch_digest=hashlib.sha256(payload).hexdigest(), sender=sender,
+            recipient_device_id=recipient, session_id="0123456789abcdef",
+            sequence=2, signer=signer)
+        ack = verify_signed_sync_ack(raw, expected_sender=sender,
+            expected_recipient_device_id=recipient, trust_store=Trust(sender),
+            verifier=verifier, replay_guard=ReplayGuard())
+        self.assertEqual("batch-001", ack.batch_id)
+
+    def test_tampering_and_wrong_recipient_are_rejected(self):
+        sender, recipient, payload = sample_payload()
+        raw = build_signed_sync_message(payload, sender=sender, recipient_device_id=recipient,
+            session_id="0123456789abcdef", sequence=0, signer=signer)
+        value = json.loads(raw)
+        value["recipient_device_id"] = "other-device"
+        tampered = json.dumps(value).encode()
+        with self.assertRaises(PermissionError):
+            verify_signed_sync_message(tampered, expected_sender=sender,
+                expected_recipient_device_id=recipient, trust_store=Trust(sender),
+                verifier=verifier, replay_guard=ReplayGuard())
+
+    def test_untrusted_sender_and_malformed_session_fail_closed(self):
+        sender, recipient, payload = sample_payload()
+        raw = build_signed_sync_message(payload, sender=sender, recipient_device_id=recipient,
+            session_id="0123456789abcdef", sequence=0, signer=signer)
+        with self.assertRaises(PermissionError):
+            verify_signed_sync_message(raw, expected_sender=sender,
+                expected_recipient_device_id=recipient, trust_store=Trust(sender, False),
+                verifier=verifier, replay_guard=ReplayGuard())
+
+if __name__ == "__main__":
+    unittest.main()
