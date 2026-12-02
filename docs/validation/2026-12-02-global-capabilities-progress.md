@@ -190,3 +190,19 @@
 - Correction dans `OrionOfficeDocumentExtractor.numericPart` : extraction explicite du numéro final du nom de fichier par préfixe et suffixe XML. Le tri est appliqué aux diapositives PPTX et aux feuilles XLSX, afin d'éviter le même défaut dans les classeurs.
 - Commits correctifs : `f1b5b19553f99ca4ec9845ea17e38825c929f5e7` puis `3f8f10ffda63b8769b0e1e809d332323108a4178` (ajustement du motif regex).
 - La nouvelle validation doit encore confirmer les 65 tests et lancer ensuite l'assemblage APK. Aucun PASS n'est revendiqué avant ce résultat.
+
+
+## Reprise simultanée — cohérence des quotas DATA (2026-12-02)
+
+- Réaudit effectué avant modification : HEAD initial `dbfa6785809c4ddf86bf425516cd6c65571ac1c1`, `main` à `479a266ffb9b9db2268d3fb345938f6ca615bddd`, branche de travail en avance de 142 commits et 0 en retard.
+- Le staging DATA définissait déjà des quotas distincts par catégorie (mémoire 8 Mio, connaissances 16 Mio, conversations 16 Mio, documents 32 Mio, dictionnaires 16 Mio, modèles 4 Gio, recherche 16 Mio), mais le gestionnaire de sauvegarde acceptait 64 Mio pour toutes les catégories non-modèles. Cette divergence permettait d'exporter/importer des archives qu'un parcours de staging DATA pouvait ensuite refuser.
+- Correction : `OrionDataBackupManager.maxEntryBytes` applique maintenant les mêmes plafonds par catégorie que `PortableDataArea`. Les catégories inconnues sont refusées explicitement.
+- Test de régression ajouté : un fichier mémoire de 8 Mio + 1 octet est refusé par l'export avant publication de l'archive.
+- Fichiers modifiés :
+  - `android-app/app/src/main/java/com/orion/assistant/core/OrionDataBackupManager.kt`
+  - `android-app/app/src/test/java/com/orion/assistant/core/OrionDataBackupManagerTest.kt`
+- Commits :
+  - `aa40e1173b786ddd47e9ac327d7cfa41dff81095` — alignement des quotas de sauvegarde.
+  - `65a9ef0a282a5d149edcc20cbfb01a6693343663` — test de quota par catégorie.
+- Validation CI du commit de test : run `46888113191`, déclenché et en attente lors de la rédaction de cette mise à jour. Aucun résultat de test/build n'est revendiqué tant que ce run n'est pas terminé.
+- Tests sur Infinix X6725 : NOT TESTED. `main` reste intacte ; aucune fusion.
