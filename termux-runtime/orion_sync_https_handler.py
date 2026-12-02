@@ -68,16 +68,14 @@ class OrionSyncHttpsReceiveHandler:
         )
         if not isinstance(pending_id, str) or len(pending_id) != 64:
             raise RuntimeError("La boîte n'a pas confirmé le staging durable.")
-        # Consume the replay sequence only after durable staging. A disk failure
-        # must not make a legitimate retry impossible.
-        if not self.replay_guard.accept(peer.device_id, verified.session_id, verified.sequence):
-            raise PermissionError("Message rejoué ou séquence déjà consommée.")
+        # Construct the signed ACK before consuming the replay sequence so a
+        # transient signing failure does not make a durable staged batch unacknowledgeable.
         try:
             batch = json.loads(verified.payload.decode("utf-8"))
             batch_id = batch["batch_id"]
         except (UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError) as exc:
             raise ValueError("Lot vérifié illisible.") from exc
-        return build_signed_sync_ack(
+        ack = build_signed_sync_ack(
             batch_id=batch_id,
             batch_digest=hashlib.sha256(verified.payload).hexdigest(),
             sender=self.local_device,
@@ -86,6 +84,10 @@ class OrionSyncHttpsReceiveHandler:
             sequence=verified.sequence,
             signer=self.signer,
         )
+        # Consume only after the inbox is durable and the response is ready.
+        if not self.replay_guard.accept(peer.device_id, verified.session_id, verified.sequence):
+            raise PermissionError("Message rejoué ou séquence déjà consommée.")
+        return ack
 
 
 class OrionSyncAckReceiveHandler:
