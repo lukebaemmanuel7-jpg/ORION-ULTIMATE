@@ -1121,23 +1121,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 301) {
-            val draft = pendingReminderDraft
-            pendingReminderDraft = null
-            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && draft != null) {
-                scheduleReminder(draft.first, draft.second)
-            } else if (draft != null) {
-                Toast.makeText(this, "Autorisation de notifications refusée : le rappel n'a pas été programmé.", Toast.LENGTH_LONG).show()
-            }
-        }
-    }
-
     private fun showModuleInfo(title: String, description: String) {
 
         AlertDialog.Builder(this)
@@ -1460,6 +1443,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             permissions,
             grantResults
         )
+
+        if (requestCode == 301) {
+            val draft = pendingReminderDraft
+            pendingReminderDraft = null
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && draft != null) {
+                scheduleReminder(draft.first, draft.second)
+            } else if (draft != null) {
+                Toast.makeText(this, "Autorisation de notifications refusée : le rappel n'a pas été programmé.", Toast.LENGTH_LONG).show()
+            }
+            return
+        }
 
         if (requestCode == 101 &&
             grantResults.isNotEmpty() &&
