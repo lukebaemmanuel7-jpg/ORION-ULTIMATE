@@ -17,7 +17,9 @@ data class OrionRequestAnalysis(
     val reasoningDepth: OrionReasoningDepth,
     val requiresClarification: Boolean = false,
     val clarificationQuestion: String? = null,
-    val correctionSignal: Boolean = false
+    val correctionSignal: Boolean = false,
+    val isFollowUp: Boolean = false,
+    val contextualReference: String? = null
 )
 
 /**
@@ -49,6 +51,8 @@ class OrionIntelligencePipeline(
             intent == OrionIntent.INFORMATION -> 0.55
             else -> 0.82
         }
+        val contextualReference = resolveContextualReference(normalized, conversation)
+        val followUp = isFollowUp(normalized) && contextualReference != null
         val clarify = missingReference(normalized, conversation)
         val depth = when {
             cleaned.length > 420 || subtasks.size >= 3 ||
@@ -66,7 +70,9 @@ class OrionIntelligencePipeline(
             clarificationQuestion = if (clarify)
                 "À quoi faites-vous référence exactement ? Je n'ai pas encore le contexte nécessaire."
             else null,
-            correctionSignal = correction
+            correctionSignal = correction,
+            isFollowUp = followUp,
+            contextualReference = contextualReference
         )
     }
 
@@ -93,8 +99,24 @@ class OrionIntelligencePipeline(
         return if (parts.size in 2..maxSubtasks) parts else listOf(message.trim())
     }
 
+    private fun resolveContextualReference(
+        text: String,
+        conversation: List<OrionConversationTurn>
+    ): String? {
+        if (!isFollowUp(text)) return null
+        return conversation.lastOrNull {
+            it.role == OrionTurnRole.USER && it.content.isNotBlank()
+        }?.content?.trim()?.take(600)
+    }
+
+    private fun isFollowUp(text: String): Boolean =
+        FOLLOW_UP_MARKERS.any { text == it || text.startsWith("$it ") } ||
+            FOLLOW_UP_PRONOUNS.any(text::contains)
+
     private fun missingReference(text: String, conversation: List<OrionConversationTurn>): Boolean {
-        if (conversation.any { it.content.isNotBlank() }) return false
+        if (conversation.any {
+                it.role == OrionTurnRole.USER && it.content.isNotBlank()
+            }) return false
         return Regex(
             "^(explique|decris|analyse|compare|corrige|fais|modifie|resume|traduis)\\s+(ca|cela|ceci|le|la|les|lui|celui ci|celle ci)\\b"
         ).containsMatchIn(text) || text in setOf("et ca", "et cela", "lequel", "laquelle")
@@ -112,6 +134,14 @@ class OrionIntelligencePipeline(
         .replace(Regex("\\s+"), " ").trim()
 
     private companion object {
+        val FOLLOW_UP_MARKERS = listOf(
+            "et aussi", "et pour", "et dans ce cas", "dans ce cas",
+            "par rapport a ca", "a ce sujet", "qu en est il", "et ensuite"
+        )
+        val FOLLOW_UP_PRONOUNS = listOf(
+            " ca ", " cela ", " ceci ", " ce sujet", " cette solution",
+            " cette idee", " ce dernier", " cette derniere"
+        )
         val GREETINGS = listOf("bonjour", "bonsoir", "salut", "hello", "coucou")
         val MEMORY_MARKERS = listOf("souviens toi", "memorise", "rappelle toi", "garde en memoire")
         val COMPARISON_MARKERS = listOf("compare", "comparaison", "difference entre", "versus", " vs ")
