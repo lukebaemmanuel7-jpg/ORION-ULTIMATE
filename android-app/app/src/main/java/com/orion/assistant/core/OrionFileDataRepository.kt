@@ -20,6 +20,12 @@ interface OrionDataCipher {
     fun decrypt(encrypted: ByteArray, context: String): ByteArray = decrypt(encrypted)
 }
 
+data class OrionFileDataSnapshot(
+    val memory: List<OrionKnowledgeItem>,
+    val knowledge: List<OrionKnowledgeItem>,
+    val conversationHistory: List<String>
+)
+
 class OrionFileDataStore(dataRoot: File, private val cipher: OrionDataCipher? = null) {
     val dataDirectory: File = File(dataRoot, "data")
     private val root = dataDirectory
@@ -35,6 +41,65 @@ class OrionFileDataStore(dataRoot: File, private val cipher: OrionDataCipher? = 
 
     fun learn(title: String, content: String, source: String): Boolean =
         append(knowledgeFile, title, content, source)
+
+    /** Bounded snapshot of portable file-backed DATA; ciphertext remains encrypted at rest. */
+    fun snapshotForSync(): OrionFileDataSnapshot = synchronized(lock) {
+        OrionFileDataSnapshot(
+            memory = read(memoryFile).takeLast(10_000),
+            knowledge = read(knowledgeFile).takeLast(10_000),
+            conversationHistory = loadConversationHistory(200)
+        )
+    }
+
+    /**
+     * Merge portable DATA with rollback of all affected files if any encrypted
+     * write fails. This is a local file transaction, not a network protocol.
+     */
+    fun mergeSyncSnapshot(snapshot: OrionFileDataSnapshot): Boolean = synchronized(lock) {
+        if (snapshot.memory.size > 10_000 || snapshot.knowledge.size > 10_000 ||
+            snapshot.conversationHistory.size > 200) return@synchronized false
+        if ((snapshot.memory + snapshot.knowledge).any {
+            it.title.isBlank() || it.content.isBlank() || it.title.length > 500 ||
+                it.content.length > 20_000 || (it.source?.length ?: 0) > 2_000
+        } || snapshot.conversationHistory.any { it.isBlank() || it.length > 2_000 }) {
+            return@synchronized false
+        }
+        val affected = listOf(memoryFile, encryptedFileFor(memoryFile),
+            knowledgeFile, encryptedFileFor(knowledgeFile),
+            conversationFile, encryptedFileFor(conversationFile))
+        val originals = affected.associateWith { file -> if (file.isFile) file.readBytes() else null }
+        try {
+            val mergedMemory = (read(memoryFile) + snapshot.memory)
+                .distinctBy { listOf(it.title.lowercase(), it.content.lowercase(), it.source.orEmpty().lowercase()) }
+                .takeLast(10_000)
+            val mergedKnowledge = (read(knowledgeFile) + snapshot.knowledge)
+                .distinctBy { listOf(it.title.lowercase(), it.content.lowercase(), it.source.orEmpty().lowercase()) }
+                .takeLast(10_000)
+            val mergedHistory = (loadConversationHistory(200) + snapshot.conversationHistory)
+                .distinct().takeLast(200)
+            writeText(memoryFile, encodeItems(mergedMemory))
+            writeText(knowledgeFile, encodeItems(mergedKnowledge))
+            writeText(conversationFile, if (mergedHistory.isEmpty()) "" else
+                mergedHistory.joinToString("\n") { encode(it) } + "\n")
+            true
+        } catch (_: Exception) {
+            originals.forEach { (file, bytes) ->
+                runCatching {
+                    if (bytes == null) file.delete() else {
+                        file.parentFile?.mkdirs()
+                        file.writeBytes(bytes)
+                    }
+                }
+            }
+            false
+        }
+    }
+
+    private fun encodeItems(items: List<OrionKnowledgeItem>): String =
+        if (items.isEmpty()) "" else items.joinToString("\n") { item ->
+            listOf(UUID.randomUUID().toString(), item.title, item.content, item.source.orEmpty())
+                .joinToString("\t") { encode(it) }
+        } + "\n"
 
     fun counts(): Pair<Int, Int> = synchronized(lock) {
         read(memoryFile).size to read(knowledgeFile).size
