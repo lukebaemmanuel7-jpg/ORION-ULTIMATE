@@ -32,7 +32,7 @@ class OrionAutomationScheduler(context: Context) {
         all.removeAll { runCatching { JSONObject(it).optString("id") == rule.id }.getOrDefault(false) }
         all += row
         prefs.edit().putStringSet(KEY_RULES, all).apply()
-        schedule(rule.id, rule.recurrence.nextAfter(System.currentTimeMillis()))
+        if (rule.enabled) schedule(rule.id, rule.recurrence.nextAfter(System.currentTimeMillis())) else cancelAlarm(rule.id)
     }
 
     @Synchronized
@@ -46,13 +46,7 @@ class OrionAutomationScheduler(context: Context) {
 
     @Synchronized
     fun cancel(id: String) {
-        val intent = Intent(app, OrionAutomationReceiver::class.java).putExtra(EXTRA_RULE_ID, id)
-        val pending = PendingIntent.getBroadcast(app, requestCode(id), intent,
-            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
-        if (pending != null) {
-            (app.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(pending)
-            pending.cancel()
-        }
+        cancelAlarm(id)
         prefs.edit().putStringSet(KEY_RULES,
             allRows().filterNot { runCatching { JSONObject(it).optString("id") == id }.getOrDefault(false) }.toSet()
         ).apply()
@@ -89,6 +83,16 @@ class OrionAutomationScheduler(context: Context) {
         if (notify && decision.shouldRun && due != null && due > lastFired) {
             postNotification(id, title)
             prefs.edit().putLong("$KEY_FIRED$id", due).apply()
+        }
+    }
+
+    private fun cancelAlarm(id: String) {
+        val intent = Intent(app, OrionAutomationReceiver::class.java).putExtra(EXTRA_RULE_ID, id)
+        val pending = PendingIntent.getBroadcast(app, requestCode(id), intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
+        if (pending != null) {
+            (app.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(pending)
+            pending.cancel()
         }
     }
 
