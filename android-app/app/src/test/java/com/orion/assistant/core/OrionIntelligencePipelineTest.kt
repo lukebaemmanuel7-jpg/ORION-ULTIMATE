@@ -103,6 +103,16 @@ class OrionIntelligencePipelineTest {
     }
 
 
+
+    @Test
+    fun doesNotMistakeFrenchDefiniteArticleForMissingReference() {
+        val pipeline = OrionIntelligencePipeline()
+        assertFalse(pipeline.analyze("Explique le réseau", emptyList()).requiresClarification)
+        assertFalse(pipeline.analyze("Explique la télécommunication", emptyList()).requiresClarification)
+        assertTrue(pipeline.analyze("Explique-le", emptyList()).requiresClarification)
+        assertTrue(pipeline.analyze("Fais ça", emptyList()).requiresClarification)
+    }
+
     @Test
     fun recognizesGreetingWithAssistantName() {
         val result = OrionIntelligencePipeline().analyze("Bonjour ORION", emptyList())
