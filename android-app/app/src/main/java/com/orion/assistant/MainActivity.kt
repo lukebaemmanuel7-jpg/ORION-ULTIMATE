@@ -56,7 +56,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val history = mutableListOf<String>()
     private lateinit var orionCore: OrionCore
     private lateinit var orionDataStore: OrionFileDataStore
-    private lateinit var structuredMemoryRepository: com.orion.assistant.core.OrionStructuredMemoryFileRepository
+    private lateinit var structuredMemoryRepository: AndroidEncryptedOrionMemoryRepository
     private lateinit var orionSearchEngine: OrionUnifiedSearchEngine
     private lateinit var runtimeProbe: AndroidOrionRuntimeProbe
     private val responseExecutor = Executors.newSingleThreadExecutor()
@@ -72,8 +72,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         prefs = getSharedPreferences("orion_settings", MODE_PRIVATE)
         orionDataStore = OrionFileDataStore(filesDir)
-        structuredMemoryRepository = com.orion.assistant.core.OrionStructuredMemoryFileRepository(
-            java.io.File(orionDataStore.dataDirectory, "memory/facts.tsv")
+        structuredMemoryRepository = AndroidEncryptedOrionMemoryRepository(
+            encryptedJournal = java.io.File(orionDataStore.dataDirectory, "memory/facts.enc"),
+            legacyPlainJournal = java.io.File(orionDataStore.dataDirectory, "memory/facts.tsv")
         )
         runtimeProbe = AndroidOrionRuntimeProbe(applicationContext)
         orionSearchEngine = OrionUnifiedSearchEngine(
