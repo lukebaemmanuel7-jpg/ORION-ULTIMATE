@@ -22,6 +22,7 @@ data class OrionMemoryFact(
     val embedding: FloatArray? = null
 ) {
     init {
+        require(id.isNotBlank()) { "Memory fact identifier cannot be blank." }
         require(subject.isNotBlank() && predicate.isNotBlank() && value.isNotBlank())
         require(content.isNotBlank() && source.isNotBlank())
         require(confidence in 0.0..1.0)
