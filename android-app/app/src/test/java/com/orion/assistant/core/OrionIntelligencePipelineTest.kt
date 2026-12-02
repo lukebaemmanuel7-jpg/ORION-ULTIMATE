@@ -79,4 +79,27 @@ class OrionIntelligencePipelineTest {
         assertEquals(OrionIntent.COMPARISON, captured?.analysis?.primaryIntent)
         assertEquals(OrionReasoningDepth.QUICK, captured?.analysis?.reasoningDepth)
     }
+
+    @Test
+    fun resolvesFollowUpAgainstMostRecentUserTurn() {
+        val history = listOf(
+            OrionConversationTurn(OrionTurnRole.USER, "Présente Android"),
+            OrionConversationTurn(OrionTurnRole.ASSISTANT, "Android est un système mobile."),
+            OrionConversationTurn(OrionTurnRole.USER, "Présente iOS")
+        )
+        val result = OrionIntelligencePipeline().analyze("Et pour la sécurité ?", history)
+        assertTrue(result.isFollowUp)
+        assertEquals("Présente iOS", result.contextualReference)
+    }
+
+    @Test
+    fun assistantOnlyHistoryDoesNotCountAsUserContextForUnresolvedReference() {
+        val result = OrionIntelligencePipeline().analyze(
+            "Fais ça",
+            listOf(OrionConversationTurn(OrionTurnRole.ASSISTANT, "Je peux vous aider."))
+        )
+        assertTrue(result.requiresClarification)
+        assertEquals(null, result.contextualReference)
+    }
+
 }
