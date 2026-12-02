@@ -113,4 +113,33 @@ class OrionFileDataRepositoryTest {
         }
     }
 
+    @Test
+    fun newWritesUseCiphertextForEveryDataCategory() {
+        val root = Files.createTempDirectory("orion-data-new-encrypted").toFile()
+        try {
+            val cipher = object : OrionDataCipher {
+                override fun encrypt(plain: ByteArray): ByteArray = byteArrayOf(0x7F) + plain.reversedArray()
+                override fun decrypt(encrypted: ByteArray): ByteArray {
+                    require(encrypted.firstOrNull() == 0x7F.toByte())
+                    return encrypted.drop(1).reversedArray()
+                }
+            }
+            val store = OrionFileDataStore(root, cipher)
+            assertTrue(store.remember("Mémoire", "Donnée privée"))
+            assertTrue(store.learn("Savoir", "Connaissance privée", "https://example.org"))
+            assertTrue(store.saveConversationHistory(listOf("Échange privé")))
+            val data = store.dataDirectory
+            val paths = listOf("memory/memory", "knowledge/knowledge", "conversations/history")
+            paths.forEach { stem ->
+                val encrypted = java.io.File(data, "$stem.enc")
+                val plaintext = java.io.File(data, "$stem.tsv")
+                assertTrue(encrypted.isFile)
+                assertFalse(plaintext.exists())
+                assertEquals(0x7F.toByte(), encrypted.readBytes().first())
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
 }
