@@ -142,6 +142,11 @@ class OrionIntelligencePipeline(
                 OrionReasoningDepth.DEEP -> "Niveau DEEP : analyse les étapes, examine les alternatives, justifie les conclusions et signale les incertitudes."
             }
         )
+        add(
+            "L'intention détectée par les règles locales est une indication, pas une contrainte. " +
+                "Interprète sémantiquement le message complet et réponds à l'objectif réel, même si la formulation est familière ou si l'étiquette semble imprécise. " +
+                "Intention indicative : ${analysis.primaryIntent.name} (confiance ${"%.2f".format(Locale.ROOT, analysis.confidence)})."
+        )
         if (textConflicts.isNotEmpty()) {
             val details = textConflicts.take(3).joinToString(" ; ") {
                 "« ${it.firstStatement} » (${it.firstSource}) contredit « ${it.secondStatement} » (${it.secondSource})"
@@ -257,7 +262,11 @@ class OrionIntelligencePipeline(
             "explique", "c est quoi", "qu est ce que", "que signifie", "que veut dire",
             "comment fonctionne", "comment marche", "definis", "definition"
         )
-        val ANALYSIS_MARKERS = listOf("analyse", "evalue", "pourquoi", "quels sont les avantages", "quels sont les risques")
+        val ANALYSIS_MARKERS = listOf(
+            "analyse", "evalue", "examine", "diagnostique", "identifie les causes",
+            "pourquoi", "quels sont les avantages", "quels sont les risques",
+            "points forts et faibles", "quelles sont les limites"
+        )
         val DEEP_MARKERS = listOf("en detail", "approfondis", "etape par etape", "plusieurs facteurs", "complexe")
         val CORRECTION_MARKERS = listOf("tu te trompes", "c est faux", "ce n est pas exact", "corrige ta reponse", "je voulais dire")
     }
