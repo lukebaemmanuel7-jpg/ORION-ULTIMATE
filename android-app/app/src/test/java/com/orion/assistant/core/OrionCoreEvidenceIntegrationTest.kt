@@ -58,6 +58,66 @@ class OrionCoreEvidenceIntegrationTest {
     }
 
     @Test
+    fun publisherGroupWhitespaceAndCaseDoNotInflateIndependentSupport() {
+        val first = OrionEvidenceSource(
+            uri = "https://publisher.example/a",
+            publisher = "Publisher A",
+            kind = OrionSourceKind.OFFICIAL,
+            retrievedAtMillis = 10L,
+            independentGroup = "  MEDIA GROUP  "
+        )
+        val syndicated = OrionEvidenceSource(
+            uri = "https://publisher.example/b",
+            publisher = "Publisher A",
+            kind = OrionSourceKind.NEWS,
+            retrievedAtMillis = 11L,
+            independentGroup = "media group"
+        )
+        val assessment = OrionEvidenceVerifier.assess(
+            listOf(
+                OrionEvidenceClaim("a", "Une proposition", true, first, "Extrait A", 0.9),
+                OrionEvidenceClaim("b", "Une proposition", true, syndicated, "Extrait B", 1.0)
+            )
+        )
+
+        assertEquals(1, assessment.independentSupporters)
+        assertEquals(1, assessment.sourceCount)
+    }
+
+    @Test
+    fun evidenceSourceRejectsPublicationAfterRetrieval() {
+        var rejected = false
+        try {
+            OrionEvidenceSource(
+                uri = "https://publisher.example/future",
+                publisher = "Publisher",
+                kind = OrionSourceKind.OFFICIAL,
+                publishedAtMillis = 20L,
+                retrievedAtMillis = 10L
+            )
+        } catch (_: IllegalArgumentException) {
+            rejected = true
+        }
+        assertTrue(rejected)
+    }
+
+    @Test
+    fun evidenceSourceRejectsCredentialsEmbeddedInUrl() {
+        var rejected = false
+        try {
+            OrionEvidenceSource(
+                uri = "https://user:secret@publisher.example/fact",
+                publisher = "Publisher",
+                kind = OrionSourceKind.OFFICIAL,
+                retrievedAtMillis = 10L
+            )
+        } catch (_: IllegalArgumentException) {
+            rejected = true
+        }
+        assertTrue(rejected)
+    }
+
+    @Test
     fun searchReferencesExposeCoverageWithoutInventingClaimVerdicts() {
         val search = object : OrionSearchProvider {
             override fun search(query: String, limit: Int) = listOf(
