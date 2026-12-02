@@ -132,3 +132,28 @@ class OrionSyncAckReceiveHandler:
         if ack.batch_id != batch_id or __import__("hashlib").sha256(payload).hexdigest() != ack.batch_digest:
             raise PermissionError("L'accusé ne correspond pas au lot sortant.")
         return bool(self.outbox.acknowledge(batch_id))
+
+
+class OrionSyncPollAuthorizer:
+    """Authenticates a peer's signed, one-use outbox poll request."""
+    def __init__(self, *, trust_store: PeerTrustStore, verifier,
+                 nonce_guard, local_device_id: str):
+        self.trust_store = trust_store
+        self.verifier = verifier
+        self.nonce_guard = nonce_guard
+        self.local_device_id = local_device_id
+
+    def __call__(self, device_id: str, key_id: str, nonce: str, signature: bytes) -> bool:
+        import re
+        if not all(isinstance(x, str) and x for x in (device_id, key_id, nonce)):
+            return False
+        if not re.fullmatch(r"[A-Za-z0-9_-]{24,128}", nonce):
+            return False
+        peer = self.trust_store.get_trusted_device(device_id, key_id)
+        if not isinstance(peer, FederatedDevice) or not peer.valid():
+            return False
+        canonical = ("ORION-SYNC-POLL-v1\\nGET\\n/v1/sync/outbox\\n" +
+                     device_id + "\\n" + key_id + "\\n" + nonce).encode("utf-8")
+        if not self.verifier(peer, canonical, signature):
+            return False
+        return bool(self.nonce_guard.accept(device_id, nonce))
