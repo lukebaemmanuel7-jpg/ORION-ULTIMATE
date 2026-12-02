@@ -30,7 +30,8 @@ internal class OrionMultiTaskOrchestrator(
             val taskRequest = request.copy(
                 userMessage = task,
                 conversation = context,
-                analysis = taskAnalysis
+                analysis = taskAnalysis,
+                instructions = pipeline.modelInstructions(taskAnalysis, request.memoryConflicts)
             )
             val attempt = try {
                 gateway.generate(taskRequest)
@@ -69,7 +70,39 @@ internal class OrionMultiTaskOrchestrator(
                 )
             }
         }
-        return OrionMultiTaskExecution(outcomes)
+        val reviewAttempted = outcomes.any { !it.answer.isNullOrBlank() }
+        val reviewRequest = if (reviewAttempted) {
+            val reviewAnalysis = pipeline.analyze(
+                "Vérifie la cohérence interne des réponses précédentes",
+                context
+            )
+            request.copy(
+                userMessage = buildString {
+                    append("Effectue une revue de cohérence interne des sous-tâches ci-dessous. ")
+                    append("Repère uniquement les contradictions, omissions ou dépendances non satisfaites. ")
+                    append("Ne réécris pas les réponses et ne prétends pas vérifier les faits externes. ")
+                    append("Si aucune incohérence n'apparaît, indique-le explicitement.\\n\\n")
+                    append(OrionMultiTaskExecution(outcomes).render().take(5_000))
+                },
+                conversation = boundContext(context),
+                analysis = reviewAnalysis,
+                instructions = listOf(
+                    "Tu effectues une revue interne des réponses d'un même modèle. Ce n'est pas une vérification factuelle indépendante.",
+                    "N'invente pas de contradiction. Distingue contradiction réelle, information manquante et incertitude.",
+                    "Ne remplace ni ne corrige silencieusement les réponses initiales ; formule uniquement un rapport de cohérence."
+                )
+            )
+        } else null
+        val reviewResult = reviewRequest?.let { review ->
+            runCatching { gateway.generate(review) }.getOrNull()
+                ?.takeIf { it.answer.isNotBlank() }
+        }
+        return OrionMultiTaskExecution(
+            outcomes = outcomes,
+            consistencyReview = reviewResult?.answer?.trim()?.take(2_500),
+            consistencyReviewAttempted = reviewAttempted,
+            consistencyReviewModel = reviewResult?.model
+        )
     }
 
     private fun boundContext(turns: List<OrionConversationTurn>): List<OrionConversationTurn> {
@@ -105,7 +138,7 @@ internal data class OrionMultiTaskExecution(
     val failedCount: Int get() = outcomes.size - completedCount
     val providerErrorCount: Int get() =
         outcomes.count { it.failure == OrionSubtaskFailure.PROVIDER_ERROR }
-    val modelsUsed: List<String> get() = outcomes.mapNotNull { it.model }.distinct()
+    val modelsUsed: List<String> get() = (outcomes.mapNotNull { it.model } + listOfNotNull(consistencyReviewModel)).distinct()
 
     fun render(): String = outcomes.joinToString("\n\n") { outcome ->
         val heading = "${outcome.index}. ${outcome.task}"
