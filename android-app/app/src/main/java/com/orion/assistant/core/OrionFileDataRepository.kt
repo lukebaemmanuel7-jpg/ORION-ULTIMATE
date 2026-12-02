@@ -13,7 +13,9 @@ import java.util.UUID
  * App-private persistence only: this is neither encryption nor cross-device sync.
  * Do not persist sensitive data until the Keystore-backed layer is connected.
  */
-class OrionFileDataStore(dataRoot: File) {
+interface OrionDataCipher { fun encrypt(plain: ByteArray): ByteArray; fun decrypt(encrypted: ByteArray): ByteArray }
+
+class OrionFileDataStore(dataRoot: File, private val cipher: OrionDataCipher? = null) {
     val dataDirectory: File = File(dataRoot, "data")
     private val root = dataDirectory
     private val memoryFile = File(File(root, "memory"), "memory.tsv")
@@ -46,9 +48,9 @@ class OrionFileDataStore(dataRoot: File) {
      * Entries are Base64URL-encoded one per line so arbitrary Unicode/newlines survive.
      */
     fun loadConversationHistory(limit: Int = 200): List<String> = synchronized(lock) {
-        if (limit <= 0 || !conversationFile.isFile) return@synchronized emptyList()
+        if (limit <= 0) return@synchronized emptyList()
         runCatching {
-            conversationFile.readLines(Charsets.UTF_8)
+            readText(conversationFile).lineSequence()
                 .mapNotNull { line -> runCatching { decode(line) }.getOrNull() }
                 .filter { it.isNotBlank() }
                 .takeLast(limit)
@@ -90,11 +92,11 @@ class OrionFileDataStore(dataRoot: File) {
     fun clearConversationHistory(): Boolean = saveConversationHistory(emptyList())
 
     fun clearMemory(): Boolean = synchronized(lock) {
-        !memoryFile.exists() || memoryFile.delete()
+        deleteStored(memoryFile)
     }
 
     fun clearKnowledge(): Boolean = synchronized(lock) {
-        !knowledgeFile.exists() || knowledgeFile.delete()
+        deleteStored(knowledgeFile)
     }
 
     private fun append(file: File, title: String, content: String, source: String?): Boolean =
@@ -115,7 +117,7 @@ class OrionFileDataStore(dataRoot: File) {
                 source.orEmpty()
             ).joinToString("\t") { encode(it) }
             check(file.parentFile?.mkdirs() != false || file.parentFile?.isDirectory == true)
-            file.appendText(line + "\n", Charsets.UTF_8)
+            writeText(file, (readText(file).trimEnd() + "\n" + line + "\n").trimStart('\n'))
             true
         }
 
@@ -165,7 +167,7 @@ class OrionFileDataStore(dataRoot: File) {
     private fun read(file: File): List<OrionKnowledgeItem> {
         if (!file.isFile) return emptyList()
         return runCatching {
-            file.readLines(Charsets.UTF_8).mapNotNull { line ->
+            readText(file).lineSequence().mapNotNull { line ->
                 val fields = line.split('\t')
                 if (fields.size != 4) null else runCatching {
                     OrionKnowledgeItem(
@@ -176,6 +178,59 @@ class OrionFileDataStore(dataRoot: File) {
                 }.getOrNull()
             }
         }.getOrDefault(emptyList())
+    }
+
+
+    /** Encrypted file takes precedence. Plaintext is deleted only after encrypted migration succeeds. */
+    private fun readText(legacyFile: File): String {
+        val active = cipher ?: return if (legacyFile.isFile) legacyFile.readText(Charsets.UTF_8) else ""
+        val encrypted = encryptedFileFor(legacyFile)
+        if (encrypted.isFile) return String(active.decrypt(encrypted.readBytes()), Charsets.UTF_8)
+        if (!legacyFile.isFile) return ""
+        val bytes = legacyFile.readBytes()
+        writeEncrypted(encrypted, active.encrypt(bytes))
+        check(legacyFile.delete()) { "Encrypted DATA was written, but legacy plaintext could not be removed." }
+        return String(bytes, Charsets.UTF_8)
+    }
+
+    private fun writeText(legacyFile: File, value: String) {
+        val bytes = value.toByteArray(Charsets.UTF_8)
+        val active = cipher
+        if (active == null) writeEncrypted(legacyFile, bytes)
+        else {
+            writeEncrypted(encryptedFileFor(legacyFile), active.encrypt(bytes))
+            if (legacyFile.isFile) check(legacyFile.delete()) {
+                "Encrypted DATA was written, but legacy plaintext could not be removed."
+            }
+        }
+    }
+
+    private fun encryptedFileFor(file: File) =
+        File(file.parentFile, file.nameWithoutExtension + ".enc")
+
+    private fun deleteStored(file: File): Boolean {
+        val encrypted = encryptedFileFor(file)
+        return (!file.exists() || file.delete()) && (!encrypted.exists() || encrypted.delete())
+    }
+
+    private fun writeEncrypted(destination: File, bytes: ByteArray) {
+        val parent = destination.parentFile ?: error("DATA file has no parent.")
+        check(parent.mkdirs() || parent.isDirectory) { "Cannot create DATA directory." }
+        val temporary = File(parent, destination.name + ".tmp")
+        try {
+            java.io.FileOutputStream(temporary).use { output ->
+                output.write(bytes)
+                output.fd.sync()
+            }
+            try {
+                java.nio.file.Files.move(temporary.toPath(), destination.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: Exception) {
+                java.nio.file.Files.move(temporary.toPath(), destination.toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
+        } finally { temporary.delete() }
     }
 
     /**
