@@ -1,0 +1,70 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from orion_sync_data_adapter import EncryptedPortableDataAdapter
+
+class PortableDataAdapterTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name) / "portable-data"
+        self.adapter = EncryptedPortableDataAdapter(self.root, b"K" * 32)
+
+    def tearDown(self):
+        self.adapter.close()
+        self.temp.cleanup()
+
+    def test_import_snapshot_is_encrypted_and_idempotent(self):
+        payload = json.dumps({
+            "schema_version": 1,
+            "memory_facts_tsv": "",
+            "portable_memory": [{"title": "Note", "content": "Private fact", "source": "user"}],
+            "knowledge": [{"title": "Science", "content": "Verified source text", "source": "https://example.org"}],
+            "conversation_history": ["User: Bonjour", "ORION: Réponse"]
+        }, ensure_ascii=False).encode()
+        self.assertTrue(self.adapter.apply_incoming_batch("peer-a", "batch-a", payload))
+        self.assertTrue(self.adapter.apply_incoming_batch("peer-a", "batch-a", payload))
+        snapshot = json.loads(self.adapter.snapshot_payload())
+        self.assertEqual(1, len(snapshot["portable_memory"]))
+        self.assertEqual(1, len(snapshot["knowledge"]))
+        self.assertEqual(["User: Bonjour", "ORION: Réponse"], snapshot["conversation_history"])
+        for relative in (
+            "memory/facts.tsv", "memory/memory.tsv",
+            "knowledge/knowledge.tsv", "conversations/history.tsv"
+        ):
+            raw = (self.root / relative).read_bytes()
+            self.assertTrue(raw.startswith(b"OPDATA1"))
+            self.assertNotIn(b"Private fact", raw)
+
+    def test_invalid_memory_journal_is_rejected_before_write(self):
+        payload = json.dumps({
+            "schema_version": 1, "memory_facts_tsv": "not-a-nine-field-journal",
+            "portable_memory": [], "knowledge": [], "conversation_history": []
+        }).encode()
+        self.assertFalse(self.adapter.apply_incoming_batch("peer-a", "bad-batch", payload))
+        self.assertEqual([], json.loads(self.adapter.snapshot_payload())["portable_memory"])
+
+    def test_rejects_oversized_or_malformed_records(self):
+        payload = json.dumps({
+            "schema_version": 1, "memory_facts_tsv": "",
+            "portable_memory": [{"title": "", "content": "x"}],
+            "knowledge": [], "conversation_history": []
+        }).encode()
+        self.assertFalse(self.adapter.apply_incoming_batch("peer-a", "bad-item", payload))
+
+    def test_authenticated_data_file_rejects_tampering(self):
+        self.assertTrue(self.adapter.apply_incoming_batch("peer-a", "batch-b", json.dumps({
+            "schema_version": 1, "memory_facts_tsv": "",
+            "portable_memory": [{"title": "A", "content": "B", "source": None}],
+            "knowledge": [], "conversation_history": []
+        }).encode()))
+        path = self.root / "memory" / "memory.tsv"
+        raw = bytearray(path.read_bytes())
+        raw[-1] ^= 1
+        path.write_bytes(raw)
+        with self.assertRaises(Exception):
+            self.adapter.snapshot_payload()
+
+if __name__ == "__main__":
+    unittest.main()
