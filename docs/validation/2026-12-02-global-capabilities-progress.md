@@ -98,3 +98,11 @@
 - Les chemins absolus, traversées `..`, séparateurs alternatifs, caractères de contrôle et catégories inconnues sont rejetés.
 - Remplacement des appels `takeLast` dans le dépôt DATA par une sélection via `drop` et calcul de taille, pour contourner l'erreur de résolution observée dans le workflow précédent.
 - Ces corrections sont commitées mais pas encore validées par une nouvelle exécution CI. La politique des tailles par catégorie doit être confirmée par les tests de l'importeur.
+
+
+## Tests de politique DATA portable
+
+- Ajout de tests unitaires pour catégories autorisées, chemins canonisés, traversal, chemins absolus, séparateurs alternatifs, caractères de contrôle et quotas par catégorie.
+- Dernier workflow observé pour la correction de l'historique : `46815559799`, encore en attente au moment de la vérification. Il précède le commit des tests de politique ; aucun résultat vert n'est disponible.
+- Dernier commit de code/tests avant ce rapport : `69483bfefe3d510ad0eac87802bd70ef40b44fc5`.
+- Validation locale, compilation Android et test sur appareil : non exécutés dans cet environnement.
