@@ -31,4 +31,4 @@ Quatre tests JUnit ajoutés : ressources insuffisantes, ABI/réseau incompatible
 
 ## Suite d'intégration
 
-Raccorder une sonde Android non bloquante à ce profil, puis appliquer la politique au routeur de passerelles. Continuer ensuite les intégrations multimodales, recherche multi-fournisseurs, DATA portable partagé, documents avancés, outils et automatisations.
+Prochaine étape immédiate : raccorder une sonde Android non bloquante et injecter les mesures réelles dans le routeur, puis déclarer les contraintes des passerelles réellement disponibles. Les champs batterie et état thermique sont exposés mais ne déclenchent pas encore de seuil d'exclusion. Poursuivre ensuite les intégrations multimodales, recherche multi-fournisseurs, DATA portable partagé, documents avancés, outils et automatisations.
