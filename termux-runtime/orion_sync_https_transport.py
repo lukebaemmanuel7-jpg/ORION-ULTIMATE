@@ -43,7 +43,7 @@ def post_sync_envelope(endpoint: str, wire_message: bytes, *, timeout: float = 1
 
 class OrionSyncHttpsServer:
     """Small TLS server. Certificate provisioning and firewall policy are external."""
-    def __init__(self, host: str, port: int, receiver, *, certificate: str, private_key: str, outbox_provider=None, ack_receiver=None):
+    def __init__(self, host: str, port: int, receiver, *, certificate: str, private_key: str, outbox_provider=None, outbox_getter=None, ack_receiver=None):
         if not callable(receiver) or not 1 <= int(port) <= 65535:
             raise ValueError("Configuration du serveur invalide.")
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -59,8 +59,20 @@ class OrionSyncHttpsServer:
                 if self.path != "/v1/sync/outbox" or not callable(self.server.outbox_provider):
                     self.send_error(404)
                     return
+                device_id = self.headers.get("X-ORION-DEVICE-ID", "")
+                key_id = self.headers.get("X-ORION-KEY-ID", "")
+                nonce = self.headers.get("X-ORION-NONCE", "")
+                signature_text = self.headers.get("X-ORION-SIGNATURE", "")
+                if not all((device_id, key_id, nonce, signature_text)):
+                    self.send_error(401)
+                    return
                 try:
-                    wire = self.server.outbox_provider()
+                    import base64
+                    signature = base64.b64decode(signature_text, validate=True)
+                    if not self.server.outbox_provider(device_id, key_id, nonce, signature):
+                        self.send_error(403)
+                        return
+                    wire = self.server.outbox_getter(device_id)
                     if wire is None:
                         self.send_response(204)
                         self.send_header("Cache-Control", "no-store")
@@ -128,6 +140,7 @@ class OrionSyncHttpsServer:
 
         self.httpd = ThreadingHTTPServer((host, int(port)), Handler)
         self.httpd.outbox_provider = outbox_provider
+        self.httpd.outbox_getter = outbox_getter if outbox_getter is not None else (lambda _device_id: None)
         self.httpd.ack_receiver = ack_receiver
         self.httpd.daemon_threads = True
         self.httpd.socket = context.wrap_socket(self.httpd.socket, server_side=True)
