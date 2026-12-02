@@ -28,7 +28,7 @@ object OrionOfficeDocumentExtractor {
                 require(count <= MAX_ENTRIES) { "Archive Office contenant trop d'éléments." }
                 require(
                     !entry.name.startsWith("/") &&
-                        !entry.name.contains('\\\\') &&
+                        !entry.name.contains('\\') &&
                         '\u0000' !in entry.name &&
                         !Regex("^[A-Za-z]:").containsMatchIn(entry.name) &&
                         entry.name.split('/').none { it == ".." }
