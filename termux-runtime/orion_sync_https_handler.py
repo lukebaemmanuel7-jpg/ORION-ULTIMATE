@@ -60,7 +60,7 @@ class OrionSyncHttpsReceiveHandler:
             raw, expected_sender=peer,
             expected_recipient_device_id=self.local_device.device_id,
             trust_store=self.trust_store, verifier=self.verifier,
-            replay_guard=self.replay_guard,
+            replay_guard=self.replay_guard, consume_replay=False,
         )
         # Durable AEAD staging must succeed before the sender receives an ACK.
         pending_id = self.inbox.stage(
@@ -68,6 +68,10 @@ class OrionSyncHttpsReceiveHandler:
         )
         if not isinstance(pending_id, str) or len(pending_id) != 64:
             raise RuntimeError("La boîte n'a pas confirmé le staging durable.")
+        # Consume the replay sequence only after durable staging. A disk failure
+        # must not make a legitimate retry impossible.
+        if not self.replay_guard.accept(peer.device_id, verified.session_id, verified.sequence):
+            raise PermissionError("Message rejoué ou séquence déjà consommée.")
         try:
             batch = json.loads(verified.payload.decode("utf-8"))
             batch_id = batch["batch_id"]
