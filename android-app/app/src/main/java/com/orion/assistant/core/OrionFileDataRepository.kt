@@ -34,11 +34,11 @@ class OrionFileDataStore(dataRoot: File, private val cipher: OrionDataCipher? = 
     }
 
     fun listMemory(limit: Int = 100): List<OrionKnowledgeItem> = synchronized(lock) {
-        if (limit <= 0) emptyList() else read(memoryFile).takeLast(limit)
+        if (limit <= 0) emptyList() else read(memoryFile).let { items -> items.drop((items.size - limit).coerceAtLeast(0)) }
     }
 
     fun listKnowledge(limit: Int = 100): List<OrionKnowledgeItem> = synchronized(lock) {
-        if (limit <= 0) emptyList() else read(knowledgeFile).takeLast(limit)
+        if (limit <= 0) emptyList() else read(knowledgeFile).let { items -> items.drop((items.size - limit).coerceAtLeast(0)) }
     }
 
     /**
@@ -50,7 +50,7 @@ class OrionFileDataStore(dataRoot: File, private val cipher: OrionDataCipher? = 
         readText(conversationFile).lineSequence()
             .mapNotNull { line -> runCatching { decode(line) }.getOrNull() }
             .filter { it.isNotBlank() }
-            .takeLast(limit)
+            .let { items -> items.drop((items.size - limit).coerceAtLeast(0)) }
     }
 
     /** Atomically replace the ordered history; callers own the retention policy. */
