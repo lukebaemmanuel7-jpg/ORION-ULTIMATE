@@ -145,6 +145,27 @@ class OrionDataBackupManagerTest {
         }
     }
 
+    @Test fun restorePreflightRejectsInsufficientFreeSpaceBeforeExtractingFiles() {
+        val source = Files.createTempDirectory("orion-preflight-source").toFile()
+        val target = Files.createTempDirectory("orion-preflight-target").toFile()
+        val backup = Files.createTempFile("orion-preflight", ".orionbackup").toFile()
+        try {
+            File(source, "memory").mkdirs()
+            File(source, "memory/fact.txt").writeText("authenticated restore content")
+            manager.exportEncrypted(source, backup, passphrase)
+
+            val constrainedManager = OrionDataBackupManager(usableSpaceProvider = { 1L })
+            assertThrows(IllegalArgumentException::class.java) {
+                constrainedManager.importEncrypted(backup, target, passphrase)
+            }
+            assertFalse(File(target, "memory/fact.txt").exists())
+        } finally {
+            source.deleteRecursively()
+            target.deleteRecursively()
+            backup.delete()
+        }
+    }
+
     @Test fun restoreRejectsUnknownDataCategory() {
         val target = Files.createTempDirectory("orion-target").toFile()
         val backup = Files.createTempFile("orion-invalid-category", ".orionbackup").toFile()
