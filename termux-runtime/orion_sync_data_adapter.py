@@ -29,7 +29,9 @@ class EncryptedPortableDataAdapter:
         self.root.mkdir(parents=True, exist_ok=True)
         self.key = HKDF(algorithm=hashes.SHA256(), length=32, salt=None,
                         info=b"ORION-PORTABLE-DATA-v1").derive(storage_key)
-        self.ledger = sqlite3.connect(str(self.root / "sync-ledger.sqlite"), isolation_level=None)
+        ledger_path = self.root / "sync-ledger.sqlite"
+        self.ledger = sqlite3.connect(str(ledger_path), isolation_level=None)
+        os.chmod(ledger_path, 0o600)
         self.ledger.execute("""CREATE TABLE IF NOT EXISTS applied_batches(
             peer_id TEXT NOT NULL, batch_id TEXT NOT NULL, applied_at INTEGER NOT NULL,
             PRIMARY KEY(peer_id,batch_id))""")
@@ -64,12 +66,24 @@ class EncryptedPortableDataAdapter:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 backups[path] = path.read_bytes() if path.exists() else None
                 temp = path.with_name(path.name + ".tmp")
-                temp.write_bytes(self._seal(relative, clear))
+                with temp.open("wb") as stream:
+                    stream.write(self._seal(relative, clear))
+                    stream.flush()
+                    os.fsync(stream.fileno())
                 os.chmod(temp, 0o600)
                 staged[path] = temp
             for path, temp in staged.items():
                 os.replace(temp, path)
                 os.chmod(path, 0o600)
+            for directory in {path.parent for path in staged}:
+                try:
+                    descriptor = os.open(directory, os.O_RDONLY)
+                    try:
+                        os.fsync(descriptor)
+                    finally:
+                        os.close(descriptor)
+                except OSError:
+                    pass
         except Exception:
             for path, previous in backups.items():
                 try:
