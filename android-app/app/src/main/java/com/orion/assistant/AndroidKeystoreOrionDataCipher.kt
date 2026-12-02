@@ -19,29 +19,43 @@ import javax.crypto.spec.GCMParameterSpec
 class AndroidKeystoreOrionDataCipher : OrionDataCipher {
     private val random = SecureRandom()
 
-    override fun encrypt(plain: ByteArray): ByteArray {
+    override fun encrypt(plain: ByteArray): ByteArray = encrypt(plain, "")
+
+    override fun encrypt(plain: ByteArray, context: String): ByteArray {
         val nonce = ByteArray(NONCE_BYTES).also(random::nextBytes)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, nonce))
-        cipher.updateAAD(MAGIC)
+        cipher.updateAAD(aad(V2_MAGIC, context))
         val sealed = cipher.doFinal(plain)
-        return ByteBuffer.allocate(MAGIC.size + nonce.size + sealed.size)
-            .put(MAGIC).put(nonce).put(sealed).array()
+        return ByteBuffer.allocate(V2_MAGIC.size + nonce.size + sealed.size)
+            .put(V2_MAGIC).put(nonce).put(sealed).array()
     }
 
-    override fun decrypt(encrypted: ByteArray): ByteArray {
-        require(encrypted.size >= MAGIC.size + NONCE_BYTES + TAG_BYTES) {
+    override fun decrypt(encrypted: ByteArray): ByteArray = decrypt(encrypted, "")
+
+    override fun decrypt(encrypted: ByteArray, context: String): ByteArray {
+        require(encrypted.size >= V1_MAGIC.size + NONCE_BYTES + TAG_BYTES) {
             "Encrypted ORION DATA file is truncated."
         }
         val buffer = ByteBuffer.wrap(encrypted)
-        val magic = ByteArray(MAGIC.size).also(buffer::get)
-        require(magic.contentEquals(MAGIC)) { "Unknown encrypted ORION DATA format." }
+        val magic = ByteArray(V1_MAGIC.size).also(buffer::get)
+        val aad = when {
+            magic.contentEquals(V1_MAGIC) -> V1_MAGIC // Backward-compatible v1 envelope.
+            magic.contentEquals(V2_MAGIC) -> aad(V2_MAGIC, context)
+            else -> throw IllegalArgumentException("Unknown encrypted ORION DATA format.")
+        }
         val nonce = ByteArray(NONCE_BYTES).also(buffer::get)
         val sealed = ByteArray(buffer.remaining()).also(buffer::get)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, nonce))
-        cipher.updateAAD(MAGIC)
+        cipher.updateAAD(aad)
         return cipher.doFinal(sealed)
+    }
+
+    private fun aad(magic: ByteArray, context: String): ByteArray {
+        val contextBytes = context.toByteArray(StandardCharsets.UTF_8)
+        return ByteBuffer.allocate(magic.size + 4 + contextBytes.size)
+            .put(magic).putInt(contextBytes.size).put(contextBytes).array()
     }
 
     private fun key(): SecretKey {
@@ -68,6 +82,7 @@ class AndroidKeystoreOrionDataCipher : OrionDataCipher {
         const val NONCE_BYTES = 12
         const val TAG_BITS = 128
         const val TAG_BYTES = TAG_BITS / 8
-        val MAGIC = "ORIONDATA1".toByteArray(StandardCharsets.US_ASCII)
+        val V1_MAGIC = "ORIONDATA1".toByteArray(StandardCharsets.US_ASCII)
+        val V2_MAGIC = "ORIONDATA2".toByteArray(StandardCharsets.US_ASCII)
     }
 }
