@@ -94,7 +94,8 @@ class OrionCore(
     private val maxCharactersPerMessage: Int = 1_600,
     private val maxContextCharacters: Int = 8_000,
     private val retrievalLimit: Int = 5,
-    private val searchProvider: OrionSearchProvider = EmptyOrionSearchProvider
+    private val searchProvider: OrionSearchProvider = EmptyOrionSearchProvider,
+    private val capabilityRegistry: OrionCapabilityRegistry = OrionCapabilityRegistry()
 ) {
     init {
         require(maxHistoryMessages > 0)
@@ -102,6 +103,13 @@ class OrionCore(
         require(maxContextCharacters > 0)
         require(retrievalLimit > 0)
     }
+
+    /** All optional tools are invoked through this CORE-owned permission gate. */
+    fun executeCapability(request: OrionCapabilityRequest): OrionCapabilityResult =
+        capabilityRegistry.execute(request)
+
+    fun availableCapabilities(): List<OrionCapabilityDescriptor> =
+        capabilityRegistry.available()
 
     fun respond(
         message: String,
