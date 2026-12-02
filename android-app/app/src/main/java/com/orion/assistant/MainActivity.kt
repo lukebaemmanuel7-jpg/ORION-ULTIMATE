@@ -65,7 +65,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val documentImportRequestCode = 202
     private val dataBackupExportRequestCode = 203
     private val dataBackupImportRequestCode = 204
-    private val maxDocumentImportBytes = 256 * 1024
+    private val maxDocumentImportBytes = 8 * 1024 * 1024
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -882,7 +882,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 Intent.EXTRA_MIME_TYPES,
                 arrayOf(
                     "text/plain", "text/markdown", "text/csv",
-                    "application/json", "application/xml", "text/xml"
+                    "application/json", "application/xml", "text/xml",
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    "application/vnd.openxmlformats-officedocument.presentationml.presentation"
                 )
             )
         }
@@ -1011,7 +1014,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                     output.toByteArray()
                 }
-                val text = com.orion.assistant.core.OrionTextDocumentPolicy.decode(bytes)
+                val extension = documentName.substringAfterLast('.', "").lowercase()
+                val text = if (extension in setOf("docx", "xlsx", "pptx")) {
+                    com.orion.assistant.core.OrionOfficeDocumentExtractor.extract(documentName, bytes)
+                } else {
+                    com.orion.assistant.core.OrionTextDocumentPolicy.decode(bytes)
+                }
                 val saved = orionDataStore.learn(
                     title = documentName.take(180),
                     content = text,
