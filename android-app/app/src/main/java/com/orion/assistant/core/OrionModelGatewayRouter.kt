@@ -12,14 +12,16 @@ package com.orion.assistant.core
  */
 data class OrionModelCandidate(
     val id: String,
-    val gateway: OrionModelGateway
+    val gateway: OrionModelGateway,
+    val requirements: OrionModelRequirements = OrionModelRequirements()
 )
 
 class OrionModelGatewayRouter(
     candidates: List<OrionModelCandidate>,
     private val failuresBeforeCooldown: Int = 2,
     private val cooldownMillis: Long = 30_000L,
-    private val clockMillis: () -> Long = System::currentTimeMillis
+    private val clockMillis: () -> Long = System::currentTimeMillis,
+    private val runtimeProfileProvider: () -> OrionRuntimeProfile? = { null }
 ) : OrionModelGateway {
 
     private data class Health(
@@ -43,7 +45,8 @@ class OrionModelGatewayRouter(
     @Synchronized
     override fun generate(request: OrionModelRequest): OrionModelResult? {
         val now = clockMillis()
-        for (candidate in candidates) {
+        val orderedCandidates = OrionModelSelectionPolicy.rank(candidates, runtimeProfileProvider())
+        for (candidate in orderedCandidates) {
             val state = health.getValue(candidate.id)
             if (state.unavailableUntilMillis > now) continue
 
