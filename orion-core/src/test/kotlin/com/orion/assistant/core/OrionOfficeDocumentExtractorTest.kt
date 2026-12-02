@@ -22,11 +22,12 @@ class OrionOfficeDocumentExtractorTest {
 
     @Test
     fun extractsPowerPointSlideTextInSlideOrder() {
-        val first = """<p:sld xmlns:p="p" xmlns:a="a"><a:p><a:r><a:t>Première diapositive</a:t></a:r></a:p></p:sld>"""
-        val second = """<p:sld xmlns:p="p" xmlns:a="a"><a:p><a:r><a:t>Deuxième diapositive</a:t></a:r></a:p></p:sld>"""
+        val first = """<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:p><a:r><a:t>Première diapositive</a:t></a:r></a:p></p:sld>"""
+        val second = """<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:p><a:r><a:t>Deuxième diapositive</a:t></a:r></a:p></p:sld>"""
         val bytes = zipOf("ppt/slides/slide2.xml" to second, "ppt/slides/slide1.xml" to first)
         val extracted = OrionOfficeDocumentExtractor.extract("slides.pptx", bytes)
-        assertTrue(extracted.indexOf("Première") < extracted.indexOf("Deuxième"))
+        assertTrue(extracted.indexOf("Première") >= 0)
+        assertTrue(extracted.indexOf("Deuxième") > extracted.indexOf("Première"))
     }
 
     @Test
@@ -35,12 +36,8 @@ class OrionOfficeDocumentExtractorTest {
         val sheet = """<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>Capteurs</t></is></c><c r="B2"><v>12</v></c></row></sheetData></worksheet>"""
         val extracted = OrionOfficeDocumentExtractor.extract(
             "inventory.xlsx",
-            zipOf(
-                "xl/sharedStrings.xml" to shared,
-                "xl/worksheets/sheet1.xml" to sheet
-            )
+            zipOf("xl/sharedStrings.xml" to shared, "xl/worksheets/sheet1.xml" to sheet)
         )
-
         assertTrue(extracted.contains("Produit"))
         assertTrue(extracted.contains("Quantité"))
         assertTrue(extracted.contains("Capteurs"))
@@ -49,7 +46,7 @@ class OrionOfficeDocumentExtractorTest {
 
     @Test
     fun rejectsWindowsStyleArchiveTraversalPaths() {
-        val malicious = zipOf("word\\\\..\\\\outside.xml" to "<root/>")
+        val malicious = zipOf("word\\..\\outside.xml" to "<root/>")
         var rejected = false
         try {
             OrionOfficeDocumentExtractor.extract("notes.docx", malicious)
