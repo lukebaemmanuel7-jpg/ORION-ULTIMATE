@@ -81,3 +81,12 @@
 - Exécution JUnit / compilation Android : NOT RUN.
 - Essai sur Infinix X6725 : NOT TESTED.
 - Fusion dans `main` : NOT MERGED.
+
+
+## Diagnostic CI — échec identifié
+
+- L'exécution GitHub Actions `46814948720` s'est terminée en échec pendant `Run all JVM unit tests`; les étapes APK ont été ignorées.
+- Les erreurs Kotlin observées incluent les propriétés XML `ACCESS_EXTERNAL_DTD/SCHEMA` non résolues sur la cible Android, des références `PortableDataStagingStore/Session/Payload/ConflictPolicy/PathPolicy` absentes de l'arbre compilé, ainsi qu'un appel `takeLast` non résolu dans `OrionFileDataRepository.kt`.
+- Correction ciblée dans ce commit : remplacement des constantes XML non disponibles par leurs identifiants de propriétés JAXP sous forme de chaînes. La désactivation des DTD et entités externes reste activée.
+- Correction d'un message d'erreur d'import documentaire qui annonçait 256 Kio alors que la limite configurée est 8 Mio.
+- Les autres erreurs CI sont encore ouvertes ; aucun build vert n'est revendiqué.
