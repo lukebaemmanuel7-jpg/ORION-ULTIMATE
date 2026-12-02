@@ -60,7 +60,7 @@ class HttpsReceiveHandlerTests(unittest.TestCase):
         ack = __import__("orion_sync_protocol").build_signed_sync_ack(
             batch_id="outgoing-01", batch_digest=hashlib.sha256(payload).hexdigest(),
             sender=self.sender, recipient_device_id=self.local.device_id,
-            session_id="0123456789abcdef", sequence=4, signer=signer,
+            session_id="0123456789abcdef", sequence=3, signer=signer,
         )
         receiver = OrionSyncAckReceiveHandler(
             outbox=outbox, trust_store=self.trust, local_device=self.local,
@@ -84,7 +84,7 @@ class HttpsReceiveHandlerTests(unittest.TestCase):
         ack = __import__("orion_sync_protocol").build_signed_sync_ack(
             batch_id="outgoing-02", batch_digest="0" * 64, sender=self.sender,
             recipient_device_id=self.local.device_id, session_id="0123456789abcdef",
-            sequence=6, signer=signer,
+            sequence=5, signer=signer,
         )
         receiver = OrionSyncAckReceiveHandler(
             outbox=outbox, trust_store=self.trust, local_device=self.local,
