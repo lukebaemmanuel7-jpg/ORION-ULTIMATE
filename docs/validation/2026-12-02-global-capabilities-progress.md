@@ -167,3 +167,11 @@
 - Tests ajoutés : aller-retour d'un modèle GGUF simulé de 70 MiB (au-delà de l'ancien plafond d'enveloppe), corruption du tag GCM sans publication de fichiers.
 - Commits : `3b9ed7b30cb9a19c6e63ad4f6fb8acb450df7f96` (cipher), `86c5f48c58c08fc85e46d9265c22ec78baef21d0` (gestionnaire), `bc911e3602ba6674d287e3ec54c48188d9f1034c` (tests).
 - Limite : le plafond global de 8 GiB est un plafond logique ; l'espace disque disponible doit encore être contrôlé avant export/import. Les tests Android/CI doivent confirmer la compatibilité effective des fournisseurs AES-GCM sur les runtimes visés.
+
+## Contrôle CI après ajout des tests de sauvegarde streaming — 2026-12-02
+
+- Le workflow `46817513458` s'est terminé en échec sur le commit `bc911e3602ba6674d287e3ec54c48188d9f1034c`.
+- Le job a compilé le Kotlin Android et les tests JVM ; 65 tests ont été exécutés. L'unique échec signalé est `OrionOfficeDocumentExtractorTest > extractsPowerPointSlideTextInSlideOrder` (assertion ligne 30). La tâche APK a été ignorée à cause de cet échec.
+- Ce run cible le commit `bc911e3`, antérieur au correctif de fixture PPTX `d9310f79b836976afb0db6f2bf6cb179a6807aff` et au correctif mémoire `d9714c18aafaf388cea8140f8bb633046e60ab1d). Il ne permet donc pas de conclure sur le HEAD actuel.
+- Le test PPTX actuel utilise les URI de namespaces OOXML absolues et vérifie l'ordre numérique des diapositives. Une nouvelle exécution CI sur le HEAD actuel est nécessaire pour valider ce correctif et les tests de sauvegarde streaming.
+- Aucune APK n'a été produite par le run en échec ; validation Android/infinix toujours non réalisée.
