@@ -62,3 +62,21 @@ Ces changements sont commités. L'exécution des tests et la compilation restent
   - `d9a9c61cbd5cd255511a33d53aec264c63b8ad58` — tests.
   - `fa7b8723439b1ef1c4a347a4e0f0f0907284167e` — référentiel marqué comme pilier fondateur.
 - Statut : code commité PASS ; tests ajoutés PASS ; exécution tests/Gradle/APK PENDING ; validation Infinix NOT TESTED ; main NOT MERGED.
+
+## Troisième tranche — détection de contradictions mémoire raccordée au CORE
+
+- Le moteur de mémoire structurée savait déjà repérer des faits contradictoires, mais cette information n'était pas transmise au modèle conversationnel.
+- Ajout du contrat `OrionConflictAwareMemoryRepository` et du type `OrionMemoryConflict`.
+- `OrionCore.respond()` demande à l'adaptateur mémoire les conflits pertinents pour la requête, avec une limite contrôlée et un repli sûr vers une liste vide si le dépôt ne prend pas en charge cette capacité.
+- `OrionModelRequest.memoryConflicts` transporte maintenant les deux valeurs en conflit et leurs sources jusqu'à la passerelle du modèle.
+- `AndroidEncryptedOrionMemoryRepository` implémente le contrat : il sélectionne les conflits à partir des faits retrouvés par la recherche mémoire, plutôt que d'exposer indistinctement toute la mémoire.
+- Test ajouté : vérifie que le CORE transmet effectivement les valeurs contradictoires à la passerelle modèle.
+
+Limites : détection fondée sur les oppositions actuellement reconnues par `OrionIntelligentMemory` ; elle ne constitue pas une détection universelle de contradictions en langage naturel. La réponse finale doit encore interpréter ces éléments correctement via le modèle. L'exécution du test, la compilation et la validation sur appareil restent à confirmer.
+
+Commits de cette tranche :
+- `8d80b6ac8451eaa051aa4d0e6fe28d5e5d19d4f3` — contrat de conflits et transmission CORE → modèle.
+- `18bef0ae1fba17ac3539979567cc6ff9365ac5cb` — adaptateur mémoire Android chiffré.
+- `a42f421c1239d281e935574ccc152bf667e0bc4b` — test du transfert des conflits.
+
+Statut de cette tranche : code commité PASS ; test ajouté PASS ; exécution CI PENDING ; compilation APK PENDING ; validation Infinix NOT TESTED ; aucune fusion dans `main`.
