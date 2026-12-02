@@ -49,7 +49,8 @@ class OrionReminderScheduler(private val context: Context) {
     }
 
     private fun scheduleAt(id: Int, title: String, triggerAt: Long) {
-        val intent = Intent(context, OrionReminderReceiver::class.java).putExtra(EXTRA_TITLE, title)
+        val intent = Intent(context, OrionReminderReceiver::class.java)
+            .putExtra(EXTRA_TITLE, title).putExtra(EXTRA_ID, id)
         val pending = PendingIntent.getBroadcast(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).setAndAllowWhileIdle(
             AlarmManager.RTC_WAKEUP, triggerAt.coerceAtLeast(System.currentTimeMillis() + 1_000L), pending
@@ -60,6 +61,7 @@ class OrionReminderScheduler(private val context: Context) {
         private const val PREFS = "orion_reminders"
         private const val KEY_ENTRIES = "entries"
         const val EXTRA_TITLE = "orion.reminder.title"
+        const val EXTRA_ID = "orion.reminder.id"
         fun removePersisted(context: Context, id: Int) {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val remaining = prefs.getStringSet(KEY_ENTRIES, emptySet()).orEmpty()
