@@ -124,3 +124,13 @@
 - Vérification locale isolée : compilation Kotlin 1.9 du contrat de staging et de la politique de chemins réussie. Ce contrôle isolé ne remplace pas la compilation Gradle du dépôt.
 - Commit du correctif : `fe204017791fdd30288382a887315f3aeb867beb`.
 - Le dernier workflow disponible reste celui du commit précédent ; aucun résultat CI n'est encore associé à ce HEAD. Compilation Android complète et tests d'intégration toujours non confirmés.
+
+
+## Durcissement de la restauration chiffrée DATA
+
+- `OrionDataBackupManager` valide maintenant les catégories DATA autorisées (`memory`, `knowledge`, `conversations`, `documents`, `dictionaries`, `models`, `research`), les segments ambigus, les caractères de contrôle, les deux-points et les suffixes point/espace.
+- Avant publication, le restaurateur vérifie les composants du chemin avec `NOFOLLOW_LINKS`, refuse les liens symboliques et crée les répertoires parents un à un sans suivre de lien.
+- Ajout de tests : rejet d'une archive chiffrée contenant une catégorie inconnue et rejet d'un dossier DATA contenant un lien symbolique dans le chemin de destination.
+- Commits : `778c57ebb06fd5c114b199355533247a19ea494c`, `4fc61803c57fb4726edbdf332b0244fe6a73998c`, `d5780f0ac238b880343bbd780bf935a5434999c6`.
+- Le workflow `46816603074` a été créé pour le commit `d5780f0...` et était en attente au dernier contrôle. Les tests et la compilation complète restent donc non confirmés.
+- Limite connue non résolue : le format actuel du backup est bufferisé en mémoire et plafonné à 64 Mio ; il ne peut pas sauvegarder/restaurer les gros modèles GGUF d'ORION (ex. modèle local d'environ 485 Mio). Une version streaming et une stratégie dédiée aux modèles restent nécessaires avant de qualifier la sauvegarde DATA de complète.
