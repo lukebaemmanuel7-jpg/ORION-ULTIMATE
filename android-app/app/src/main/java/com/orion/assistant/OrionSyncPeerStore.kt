@@ -1,0 +1,59 @@
+package com.orion.assistant
+
+import android.content.Context
+import android.util.Base64
+import org.json.JSONObject
+
+/** Stores only explicitly approved peer public keys, encrypted and context-bound in ORION DATA. */
+class OrionSyncPeerStore(context: Context) {
+    private val prefs = context.applicationContext.getSharedPreferences("orion_sync_peers", Context.MODE_PRIVATE)
+    private val cipher = AndroidKeystoreOrionDataCipher()
+
+    @Synchronized
+    fun trust(peer: OrionSyncPeerIdentity) {
+        require(peer.deviceId.length in 1..128 && peer.keyId.length in 1..128)
+        val json = JSONObject()
+            .put("device_id", peer.deviceId)
+            .put("display_name", peer.displayName)
+            .put("key_id", peer.keyId)
+            .put("signing_public_key", Base64.encodeToString(peer.signingPublicKey, Base64.NO_WRAP))
+            .put("agreement_public_key", Base64.encodeToString(peer.agreementPublicKey, Base64.NO_WRAP))
+            .put("fingerprint", peer.fingerprint)
+        val context = contextKey(peer.deviceId, peer.keyId)
+        val encrypted = cipher.encrypt(json.toString().toByteArray(Charsets.UTF_8), context)
+        prefs.edit().putString(storageKey(peer.deviceId, peer.keyId),
+            Base64.encodeToString(encrypted, Base64.NO_WRAP)).apply()
+    }
+
+    @Synchronized
+    fun get(deviceId: String, keyId: String): OrionSyncPeerIdentity? {
+        val encoded = prefs.getString(storageKey(deviceId, keyId), null) ?: return null
+        return runCatching {
+            val clear = cipher.decrypt(Base64.decode(encoded, Base64.NO_WRAP), contextKey(deviceId, keyId))
+            try {
+                val json = JSONObject(String(clear, Charsets.UTF_8))
+                OrionSyncPeerIdentity(
+                    json.getString("device_id"), json.getString("display_name"), json.getString("key_id"),
+                    Base64.decode(json.getString("signing_public_key"), Base64.NO_WRAP),
+                    Base64.decode(json.getString("agreement_public_key"), Base64.NO_WRAP),
+                    json.getString("fingerprint")
+                )
+            } finally { clear.fill(0) }
+        }.getOrNull()
+    }
+
+    @Synchronized
+    fun revoke(deviceId: String, keyId: String): Boolean {
+        val key = storageKey(deviceId, keyId)
+        if (!prefs.contains(key)) return false
+        prefs.edit().remove(key).apply()
+        return true
+    }
+
+    private fun storageKey(deviceId: String, keyId: String) =
+        "peer_" + android.util.Base64.encodeToString(
+            (deviceId + "|" + keyId).toByteArray(Charsets.UTF_8), Base64.URL_SAFE or Base64.NO_WRAP
+        )
+
+    private fun contextKey(deviceId: String, keyId: String) = "sync/peer/$deviceId/$keyId"
+}
