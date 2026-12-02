@@ -436,6 +436,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             showAutomationDialog()
         }
 
+        val trustedSyncPeers = OrionSyncPeerStore(this).list().size
+        addCard(
+            "🔐 SYNCHRONISATION SÉCURISÉE",
+            "$trustedSyncPeers appareil(s) approuvé(s) — Android / Termux / PC",
+        ) {
+            showSyncDialog()
+        }
+
         addCard(
             "⚙ PARAMÈTRES",
             "Personnalisation et configuration",
@@ -573,6 +581,179 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         dialog.show()
+    }
+
+
+    private fun syncLocalDeviceId(): String {
+        prefs.getString("sync_device_id", null)?.let { return it }
+        val created = "android-" + java.util.UUID.randomUUID().toString().replace("-", "")
+        prefs.edit().putString("sync_device_id", created).apply()
+        return created
+    }
+
+    private fun showSyncIdentityExport() {
+        val identity = OrionSyncKeystoreIdentity()
+        val bundle = runCatching {
+            identity.pairingBundle(syncLocalDeviceId(), "ORION Android")
+        }.getOrElse {
+            Toast.makeText(this, "Impossible de préparer l'identité sécurisée.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val display = TextView(this).apply {
+            text = "Empreinte SHA-256 :\n${identity.fingerprint()}\n\nBundle public à transférer :\n$bundle"
+            setTextIsSelectable(true)
+            setPadding(24, 16, 24, 16)
+            setTextColor(textColor())
+        }
+        AlertDialog.Builder(this)
+            .setTitle("IDENTITÉ PUBLIQUE ORION")
+            .setView(ScrollView(this).apply { addView(display) })
+            .setPositiveButton("Copier le bundle") { _, _ ->
+                val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("ORION pairing", bundle))
+                Toast.makeText(this, "Bundle public copié. Vérifiez l'empreinte par un autre canal.", Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton("Fermer", null)
+            .show()
+    }
+
+    private fun showSyncPairingDialog() {
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 12, 24, 8)
+        }
+        val bundle = EditText(this).apply {
+            hint = "Coller le bundle public reçu de Termux ou du PC"
+            minLines = 4
+            maxLines = 8
+            setTextColor(textColor())
+        }
+        val fingerprint = EditText(this).apply {
+            hint = "Empreinte SHA-256 vérifiée hors bande"
+            setSingleLine(true)
+            setTextColor(textColor())
+        }
+        val approval = CheckBox(this).apply {
+            text = "J'ai comparé l'empreinte par un canal distinct et j'approuve ce pair."
+            setTextColor(textColor())
+        }
+        form.addView(bundle)
+        form.addView(fingerprint)
+        form.addView(approval)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("JUMELER UN APPAREIL")
+            .setView(form)
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Approuver la clé", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val result = runCatching {
+                    OrionSyncKeystoreIdentity.parseApprovedPairingBundle(
+                        bundle.text.toString().trim(),
+                        fingerprint.text.toString().trim(),
+                        approval.isChecked
+                    )
+                }
+                result.onSuccess { peer ->
+                    OrionSyncPeerStore(this).trust(peer, userApproved = true)
+                    dialog.dismiss()
+                    Toast.makeText(this, "Pair approuvé et clé publique chiffrée.", Toast.LENGTH_LONG).show()
+                    showSyncDialog()
+                }.onFailure {
+                    Toast.makeText(this, it.message ?: "Jumelage refusé.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun showSyncDialog() {
+        val peerStore = OrionSyncPeerStore(this)
+        val peers = peerStore.list()
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 12, 24, 8)
+        }
+        val endpoint = EditText(this).apply {
+            hint = "URL HTTPS du service Termux (ex. https://127.0.0.1:8769)"
+            setSingleLine(true)
+            setText(prefs.getString("sync_endpoint", "https://127.0.0.1:8769"))
+            setTextColor(textColor())
+        }
+        val peerSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                peers.map { "${it.displayName} — ${it.deviceId}" }.ifEmpty { listOf("Aucun pair approuvé") }
+            )
+        }
+        form.addView(TextView(this).apply {
+            text = "Point de synchronisation HTTPS"
+            setTextColor(textColor())
+        })
+        form.addView(endpoint)
+        form.addView(TextView(this).apply {
+            text = "Appareil approuvé"
+            setTextColor(textColor())
+        })
+        form.addView(peerSpinner)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("SYNCHRONISATION CHIFFRÉE")
+            .setView(form)
+            .setNegativeButton("Fermer", null)
+            .setNeutralButton("Jumeler", null)
+            .setPositiveButton("Synchroniser", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                dialog.dismiss()
+                showSyncPairingDialog()
+            }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val selected = peers.getOrNull(peerSpinner.selectedItemPosition)
+                val address = endpoint.text.toString().trim().trimEnd('/')
+                if (selected == null) {
+                    Toast.makeText(this, "Approuvez d'abord un appareil.", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                val validEndpoint = runCatching {
+                    val uri = java.net.URI(address)
+                    require(uri.scheme.equals("https", true) && !uri.host.isNullOrBlank() &&
+                        uri.userInfo == null && uri.query == null && uri.fragment == null &&
+                        uri.path.isNullOrEmpty())
+                    address
+                }.getOrNull()
+                if (validEndpoint == null) {
+                    Toast.makeText(this, "L'adresse doit être une origine HTTPS valide.", Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
+                prefs.edit().putString("sync_endpoint", validEndpoint).apply()
+                dialog.dismiss()
+                val coordinator = OrionBidirectionalSyncCoordinator(
+                    OrionSyncKeystoreIdentity(), peerStore, OrionSyncHttpsClient(),
+                    syncLocalDeviceId()
+                )
+                val dataPort = OrionAndroidDataSyncPort(this, orionDataStore, structuredMemoryRepository)
+                Toast.makeText(this, "Synchronisation en cours…", Toast.LENGTH_SHORT).show()
+                responseExecutor.execute {
+                    val report = coordinator.synchronize(
+                        validEndpoint, selected.deviceId, selected.keyId, dataPort
+                    )
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            Toast.makeText(this, report.message, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+        }
+        dialog.show()
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnLongClickListener {
+            dialog.dismiss()
+            showSyncIdentityExport()
+            true
+        }
     }
 
     // ------------------------------------------------
