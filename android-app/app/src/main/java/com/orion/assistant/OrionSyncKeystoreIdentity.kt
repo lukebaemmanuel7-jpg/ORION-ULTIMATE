@@ -98,7 +98,7 @@ class OrionSyncKeystoreIdentity(
     fun fingerprint(): String {
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(signingPublicKey() + agreementPublicKey())
-        return digest.joinToString("") { "%02x".format(it) }
+        return digest.joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
 
     fun sign(canonicalMessage: ByteArray): ByteArray {
@@ -186,7 +186,7 @@ class OrionSyncKeystoreIdentity(
             require(signingKey is ECPublicKey && agreementKey is ECPublicKey &&
                 signingKey.params.order.bitLength() == 256 && agreementKey.params.order.bitLength() == 256)
             val fingerprint = MessageDigest.getInstance("SHA-256")
-                .digest(signing + agreement).joinToString("") { "%02x".format(it) }
+                .digest(signing + agreement).joinToString("") { "%02x".format(it.toInt() and 0xff) }
             require(fingerprint.equals(expectedFingerprint, ignoreCase = true) &&
                 fingerprint.equals(json.getString("fingerprint_sha256"), ignoreCase = true)) {
                 "L'empreinte de la clé distante ne correspond pas."
