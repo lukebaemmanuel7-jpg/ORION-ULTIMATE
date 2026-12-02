@@ -30,6 +30,7 @@ import com.orion.assistant.core.OrionModelGatewayRouter
 import com.orion.assistant.core.OrionModelCandidate
 import com.orion.assistant.core.OrionModelRequirements
 import com.orion.assistant.core.OrionCapabilityRegistry
+import com.orion.assistant.core.OrionIndependentClaimReview
 import java.util.concurrent.Executors
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
@@ -164,6 +165,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val router = OrionModelGatewayRouter(candidates, runtimeProfileProvider = { runtimeProbe.snapshot() })
         orionCore = OrionCore(
             modelGateway = router, capabilityRegistry = capabilityRegistry,
+            claimReview = OrionIndependentClaimReview(
+                evidenceProvider = OrionHttpClaimEvidenceProvider(orionSearchEngine),
+                entailmentJudge = OrionModelSemanticEntailmentJudge(router),
+                maxSourcesPerClaim = 4
+            ),
             memoryRepository = structuredMemoryRepository,
             knowledgeRepository = orionDataStore.knowledgeRepository,
             searchProvider = orionSearchEngine
