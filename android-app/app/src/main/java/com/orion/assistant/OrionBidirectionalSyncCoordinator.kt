@@ -43,7 +43,9 @@ class OrionBidirectionalSyncCoordinator(
         var inboundApplied = false
         var inboundId: String? = null
 
-        val outgoing = runCatching { dataPort.createOutboundBatch(peerDeviceId) }.getOrNull()
+        val outgoingResult = runCatching { dataPort.createOutboundBatch(peerDeviceId) }
+        val outgoing = outgoingResult.getOrNull()
+        var outboundError = outgoingResult.exceptionOrNull()?.message
         if (outgoing != null) {
             val session = newSessionId()
             val salt = ByteArray(32).also(SecureRandom()::nextBytes)
@@ -63,8 +65,9 @@ class OrionBidirectionalSyncCoordinator(
                 val ackRaw = transport.postSignedEnvelope(inboxEndpoint, wire)
                 verifyAck(ackRaw, peer.deviceId, peer.keyId, session, 0L, outgoing.batchId, payload)
                 outboundSent = true
-            } catch (_: Exception) {
+            } catch (failure: Exception) {
                 // No outgoing batch is considered delivered without a verified signed ACK.
+                outboundError = failure.message ?: "Envoi non confirmé."
             } finally {
                 sessionKey.fill(0)
                 clear.fill(0)
@@ -74,9 +77,11 @@ class OrionBidirectionalSyncCoordinator(
         val pollAuthorization = identity.createPollAuthorization(
             localDeviceId, localKeyId, peer.deviceId
         )
-        val incomingWire = runCatching {
+        val incomingResult = runCatching {
             transport.fetchPendingEnvelope(outboxEndpoint, pollAuthorization)
-        }.getOrNull()
+        }
+        val incomingWire = incomingResult.getOrNull()
+        val pollError = incomingResult.exceptionOrNull()?.message
         if (incomingWire != null) {
             var sessionKey: ByteArray? = null
             var clear: ByteArray? = null
@@ -114,11 +119,22 @@ class OrionBidirectionalSyncCoordinator(
                 outboundSent && inboundApplied -> "Synchronisation bidirectionnelle effectuée."
                 outboundSent -> "Lot Android envoyé et accusé vérifié ; aucun lot entrant disponible."
                 inboundApplied -> "Lot Termux reçu, enregistré et accusé."
-                outgoing == null && incomingWire == null -> "Aucun changement à synchroniser."
+                outgoing == null && incomingWire == null && outboundError == null && pollError == null ->
+                    "Aucun changement à synchroniser."
+                outgoingErrorMessage(outboundError, pollError) != null ->
+                    outgoingErrorMessage(outboundError, pollError)!!
                 else -> "Synchronisation partielle ou en attente ; aucun succès non vérifié n'est déclaré."
             }
         )
     }
+
+    private fun outgoingErrorMessage(outbound: String?, poll: String?): String? =
+        when {
+            outbound != null && poll != null -> "Export/envoi : $outbound. Retrait entrant : $poll"
+            outbound != null -> "Envoi sortant non confirmé : $outbound"
+            poll != null -> "Retrait entrant non confirmé : $poll"
+            else -> null
+        }
 
     private data class VerifiedBatch(val payload: ByteArray, val sessionId: String, val sequence: Long)
 
