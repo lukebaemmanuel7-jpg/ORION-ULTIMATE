@@ -26,8 +26,13 @@ object OrionOfficeDocumentExtractor {
                 val entry = zip.nextEntry ?: break
                 count++
                 require(count <= MAX_ENTRIES) { "Archive Office contenant trop d'éléments." }
-                require(!entry.name.startsWith("/") &&
-                    entry.name.split('/').none { it == ".." }) { "Chemin d'archive invalide." }
+                require(
+                    !entry.name.startsWith("/") &&
+                        !entry.name.contains('\\\\') &&
+                        '\u0000' !in entry.name &&
+                        !Regex("^[A-Za-z]:").containsMatchIn(entry.name) &&
+                        entry.name.split('/').none { it == ".." }
+                ) { "Chemin d'archive invalide." }
                 if (entry.isDirectory) { zip.closeEntry(); continue }
                 val output = java.io.ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
