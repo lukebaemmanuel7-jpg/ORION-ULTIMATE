@@ -671,6 +671,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun showSyncDialog() {
         val peerStore = OrionSyncPeerStore(this)
         val peers = peerStore.list()
+        var syncDialog: AlertDialog? = null
         val form = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 12, 24, 8)
@@ -710,7 +711,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         .setNegativeButton("Garder", null)
                         .setPositiveButton("Révoquer") { _, _ ->
                             peerStore.revoke(selected.deviceId, selected.keyId)
-                            dialog.dismiss()
+                            syncDialog?.dismiss()
                             showSyncDialog()
                         }.show()
                 }
@@ -726,6 +727,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setNeutralButton("Jumeler", null)
             .setPositiveButton("Synchroniser", null)
             .create()
+        syncDialog = dialog
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
                 dialog.dismiss()
