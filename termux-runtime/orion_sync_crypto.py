@@ -87,15 +87,31 @@ class TermuxSyncIdentity:
         ciphertext = AESGCM(key).encrypt(nonce, json.dumps(payload, separators=(",", ":")).encode(), _AAD)
         target = Path(path)
         target.parent.mkdir(parents=True, exist_ok=True)
-        temp = target.with_suffix(target.suffix + ".tmp")
-        temp.write_bytes(_MAGIC + salt + nonce + ciphertext)
-        os.chmod(temp, 0o600)
-        os.replace(temp, target)
-        os.chmod(target, 0o600)
+        if target.is_symlink():
+            raise ValueError("Le coffre d'identité ne peut pas être un lien symbolique.")
+        temp = target.with_name(target.name + "." + os.urandom(8).hex() + ".tmp")
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+        descriptor = os.open(temp, flags, 0o600)
+        try:
+            with os.fdopen(descriptor, "wb") as stream:
+                stream.write(_MAGIC + salt + nonce + ciphertext)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temp, target)
+            os.chmod(target, 0o600)
+        finally:
+            temp.unlink(missing_ok=True)
 
     @classmethod
     def load_encrypted(cls, path, passphrase: str):
-        raw = Path(path).read_bytes()
+        target = Path(path)
+        if target.is_symlink():
+            raise ValueError("Le coffre d'identité ne peut pas être un lien symbolique.")
+        descriptor = os.open(target, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        with os.fdopen(descriptor, "rb") as stream:
+            raw = stream.read(1_048_577)
+        if len(raw) > 1_048_576:
+            raise ValueError("Coffre d'identité trop volumineux.")
         if len(raw) < len(_MAGIC) + 16 + 12 + 16 or not raw.startswith(_MAGIC):
             raise ValueError("Coffre d'identité ORION invalide.")
         offset = len(_MAGIC)
