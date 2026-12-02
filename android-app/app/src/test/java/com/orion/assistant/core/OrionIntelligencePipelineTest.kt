@@ -53,6 +53,25 @@ class OrionIntelligencePipelineTest {
     }
 
     @Test
+    fun correctionDirectiveIncludesPreviousAnswerAndDoesNotTrustIt() {
+        val pipeline = OrionIntelligencePipeline()
+        val history = listOf(
+            OrionConversationTurn(OrionTurnRole.USER, "Quelle est la capitale de l'Australie ?"),
+            OrionConversationTurn(OrionTurnRole.ASSISTANT, "Sydney est la capitale de l'Australie.")
+        )
+        val analysis = pipeline.analyze("Tu te trompes, corrige ta réponse.", history)
+        val directive = pipeline.correctionDirective(analysis)
+
+        assertTrue(analysis.correctionSignal)
+        assertEquals("Sydney est la capitale de l'Australie.", analysis.previousAssistantAnswer)
+        assertTrue(directive!!.contains("Sydney est la capitale de l'Australie."))
+        assertTrue(directive.contains("non considérée comme vérité"))
+        assertEquals(null, pipeline.correctionDirective(
+            pipeline.analyze("Explique le réseau.", history)
+        ))
+    }
+
+    @Test
     fun coreReturnsClarificationInsteadOfCallingModelForUnresolvedReference() {
         var called = false
         val gateway = object : OrionModelGateway {
