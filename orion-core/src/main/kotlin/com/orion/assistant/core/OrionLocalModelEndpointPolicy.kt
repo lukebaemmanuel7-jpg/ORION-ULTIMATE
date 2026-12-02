@@ -9,7 +9,8 @@ object OrionLocalModelEndpointPolicy {
     fun normalize(raw: String): String {
         val uri = URI(raw.trim()).normalize()
         require(uri.scheme?.lowercase(Locale.ROOT) == "http") { "Le pont local doit utiliser HTTP sur loopback." }
-        val host = uri.host?.lowercase(Locale.ROOT) ?: throw IllegalArgumentException("Hôte local invalide.")
+        val host = uri.host?.removePrefix("[")?.removeSuffix("]")?.lowercase(Locale.ROOT)
+            ?: throw IllegalArgumentException("Hôte local invalide.")
         require(host in allowedHosts) { "Le pont llama.cpp doit rester sur l'appareil." }
         require(uri.port == 8080) { "Le pont local doit utiliser le port 8080." }
         require(uri.userInfo == null && uri.query == null && uri.fragment == null) { "URL locale contenant des données interdites." }
