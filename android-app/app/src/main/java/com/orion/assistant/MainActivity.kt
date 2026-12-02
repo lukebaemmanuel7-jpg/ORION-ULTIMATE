@@ -31,6 +31,7 @@ import com.orion.assistant.core.OrionModelCandidate
 import com.orion.assistant.core.OrionModelRequirements
 import com.orion.assistant.core.OrionCapabilityRegistry
 import com.orion.assistant.core.OrionIndependentClaimReview
+import com.orion.assistant.core.OrionIndependentClaimReview
 import java.util.concurrent.Executors
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
