@@ -1,0 +1,128 @@
+"""Production cryptographic primitives for Termux ORION sync.
+
+Private identity material is encrypted at rest with Scrypt + AES-256-GCM.
+The passphrase must be obtained from a secure user prompt; never hard-code it.
+"""
+from __future__ import annotations
+import base64, hashlib, json, os
+from pathlib import Path
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+
+_MAGIC = b"ORION-ID-1"
+_AAD = b"ORION-TERMUX-IDENTITY-v1"
+
+class TermuxSyncIdentity:
+    def __init__(self, signing_private, agreement_private):
+        self.signing_private = signing_private
+        self.agreement_private = agreement_private
+
+    @classmethod
+    def generate(cls):
+        return cls(
+            ec.generate_private_key(ec.SECP256R1()),
+            ec.generate_private_key(ec.SECP256R1())
+        )
+
+    @staticmethod
+    def _public_bytes(key):
+        return key.public_key().public_bytes(
+            serialization.Encoding.DER,
+            serialization.PublicFormat.SubjectPublicKeyInfo
+        )
+
+    @property
+    def signing_public_key(self):
+        return self._public_bytes(self.signing_private)
+
+    @property
+    def agreement_public_key(self):
+        return self._public_bytes(self.agreement_private)
+
+    @property
+    def fingerprint(self):
+        material = self.signing_public_key + self.agreement_public_key
+        return hashlib.sha256(material).hexdigest()
+
+    def sign(self, message: bytes) -> bytes:
+        return self.signing_private.sign(message, ec.ECDSA(hashes.SHA256()))
+
+    @staticmethod
+    def verify(signing_public_key: bytes, message: bytes, signature: bytes) -> bool:
+        try:
+            key = serialization.load_der_public_key(signing_public_key)
+            if not isinstance(key, ec.EllipticCurvePublicKey) or not isinstance(key.curve, ec.SECP256R1):
+                return False
+            key.verify(signature, message, ec.ECDSA(hashes.SHA256()))
+            return True
+        except Exception:
+            return False
+
+    def derive_shared_key(self, peer_agreement_public_key: bytes, *, salt: bytes, session_id: str) -> bytes:
+        if not isinstance(salt, bytes) or len(salt) != 32 or not session_id or len(session_id) > 128:
+            raise ValueError("Paramètres d'accord de clé invalides.")
+        peer = serialization.load_der_public_key(peer_agreement_public_key)
+        if not isinstance(peer, ec.EllipticCurvePublicKey) or not isinstance(peer.curve, ec.SECP256R1):
+            raise ValueError("La clé publique du pair n'est pas P-256.")
+        shared = self.agreement_private.exchange(ec.ECDH(), peer)
+        return HKDF(algorithm=hashes.SHA256(), length=32, salt=salt,
+                    info=("ORION-SYNC-v1:" + session_id).encode()).derive(shared)
+
+    def save_encrypted(self, path, passphrase: str) -> None:
+        if not isinstance(passphrase, str) or len(passphrase) < 12:
+            raise ValueError("Phrase secrète trop courte (12 caractères minimum).")
+        payload = {
+            "signing": base64.b64encode(self.signing_private.private_bytes(
+                serialization.Encoding.DER, serialization.PrivateFormat.PKCS8,
+                serialization.NoEncryption())).decode(),
+            "agreement": base64.b64encode(self.agreement_private.private_bytes(
+                serialization.Encoding.DER, serialization.PrivateFormat.PKCS8,
+                serialization.NoEncryption())).decode()
+        }
+        salt, nonce = os.urandom(16), os.urandom(12)
+        key = Scrypt(salt=salt, length=32, n=2**15, r=8, p=1).derive(passphrase.encode())
+        ciphertext = AESGCM(key).encrypt(nonce, json.dumps(payload, separators=(",", ":")).encode(), _AAD)
+        target = Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        temp = target.with_suffix(target.suffix + ".tmp")
+        temp.write_bytes(_MAGIC + salt + nonce + ciphertext)
+        os.chmod(temp, 0o600)
+        os.replace(temp, target)
+        os.chmod(target, 0o600)
+
+    @classmethod
+    def load_encrypted(cls, path, passphrase: str):
+        raw = Path(path).read_bytes()
+        if len(raw) < len(_MAGIC) + 16 + 12 + 16 or not raw.startswith(_MAGIC):
+            raise ValueError("Coffre d'identité ORION invalide.")
+        offset = len(_MAGIC)
+        salt, nonce, ciphertext = raw[offset:offset+16], raw[offset+16:offset+28], raw[offset+28:]
+        key = Scrypt(salt=salt, length=32, n=2**15, r=8, p=1).derive(passphrase.encode())
+        clear = AESGCM(key).decrypt(nonce, ciphertext, _AAD)
+        payload = json.loads(clear.decode())
+        signing = serialization.load_der_private_key(base64.b64decode(payload["signing"]), None)
+        agreement = serialization.load_der_private_key(base64.b64decode(payload["agreement"]), None)
+        if not isinstance(signing, ec.EllipticCurvePrivateKey) or not isinstance(agreement, ec.EllipticCurvePrivateKey):
+            raise ValueError("Type de clé privée inattendu.")
+        if not isinstance(signing.curve, ec.SECP256R1) or not isinstance(agreement.curve, ec.SECP256R1):
+            raise ValueError("Courbe de clé non autorisée.")
+        return cls(signing, agreement)
+
+class AesGcmInboxCodec:
+    """Injectable authenticated encryption codec for SQLiteSyncInboxStore."""
+    def __init__(self, key: bytes):
+        if not isinstance(key, bytes) or len(key) != 32:
+            raise ValueError("Une clé AES-256 de 32 octets est obligatoire.")
+        self._key = key
+
+    def encrypt(self, plaintext: bytes) -> bytes:
+        nonce = os.urandom(12)
+        return b"OGCM1" + nonce + AESGCM(self._key).encrypt(nonce, plaintext, b"ORION-SYNC-INBOX-v1")
+
+    def decrypt(self, envelope: bytes) -> bytes:
+        if not isinstance(envelope, bytes) or len(envelope) < 33 or not envelope.startswith(b"OGCM1"):
+            raise ValueError("Enveloppe AES-GCM invalide.")
+        return AESGCM(self._key).decrypt(envelope[5:17], envelope[17:], b"ORION-SYNC-INBOX-v1")
