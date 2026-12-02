@@ -698,6 +698,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setTextColor(textColor())
         })
         form.addView(peerSpinner)
+        form.addView(makeButton("RÉVOQUER LE PAIR SÉLECTIONNÉ").apply {
+            setOnClickListener {
+                val selected = peers.getOrNull(peerSpinner.selectedItemPosition)
+                if (selected == null) {
+                    Toast.makeText(this@MainActivity, "Aucun pair sélectionné.", Toast.LENGTH_SHORT).show()
+                } else {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Révoquer l'appareil ?")
+                        .setMessage("Les prochains échanges avec cet appareil seront refusés.")
+                        .setNegativeButton("Garder", null)
+                        .setPositiveButton("Révoquer") { _, _ ->
+                            peerStore.revoke(selected.deviceId, selected.keyId)
+                            dialog.dismiss()
+                            showSyncDialog()
+                        }.show()
+                }
+            }
+        })
         form.addView(makeButton("EXPORTER MON IDENTITÉ PUBLIQUE").apply {
             setOnClickListener { showSyncIdentityExport() }
         })
