@@ -7,6 +7,57 @@ import org.junit.Test
 
 class OrionCoreEvidenceIntegrationTest {
     @Test
+    fun evidenceVerifierDoesNotAggregateDifferentPropositions() {
+        val sourceA = OrionEvidenceSource(
+            uri = "https://a.example/fact",
+            publisher = "Publisher A",
+            kind = OrionSourceKind.OFFICIAL,
+            retrievedAtMillis = 1L
+        )
+        val sourceB = OrionEvidenceSource(
+            uri = "https://b.example/fact",
+            publisher = "Publisher B",
+            kind = OrionSourceKind.PRIMARY,
+            retrievedAtMillis = 2L
+        )
+        val assessment = OrionCore(UnavailableOrionModelGateway).assessEvidence(
+            listOf(
+                OrionEvidenceClaim("claim-a", "La Terre est ronde", true, sourceA, "Extrait A", 1.0),
+                OrionEvidenceClaim("claim-b", "La Lune est un satellite", true, sourceB, "Extrait B", 1.0)
+            )
+        )
+
+        assertEquals(OrionEvidenceVerdict.INSUFFICIENT, assessment.verdict)
+        assertTrue(assessment.explanation.contains("affirmations différentes"))
+        assertEquals(0.0, assessment.supportScore, 0.0)
+    }
+
+    @Test
+    fun evidenceVerifierTreatsAccentAndWhitespaceVariantsAsSameProposition() {
+        val sourceA = OrionEvidenceSource(
+            uri = "https://a.example/fact",
+            publisher = "Publisher A",
+            kind = OrionSourceKind.OFFICIAL,
+            retrievedAtMillis = 1L
+        )
+        val sourceB = OrionEvidenceSource(
+            uri = "https://b.example/fact",
+            publisher = "Publisher B",
+            kind = OrionSourceKind.ACADEMIC,
+            retrievedAtMillis = 2L
+        )
+        val assessment = OrionCore(UnavailableOrionModelGateway).assessEvidence(
+            listOf(
+                OrionEvidenceClaim("claim-a", "La télécommunication est utile", true, sourceA, "Extrait A", 0.8),
+                OrionEvidenceClaim("claim-b", "la telecommunication   est utile", true, sourceB, "Extrait B", 0.8)
+            )
+        )
+
+        assertEquals(OrionEvidenceVerdict.SUPPORTED, assessment.verdict)
+        assertEquals(2, assessment.independentSupporters)
+    }
+
+    @Test
     fun searchReferencesExposeCoverageWithoutInventingClaimVerdicts() {
         val search = object : OrionSearchProvider {
             override fun search(query: String, limit: Int) = listOf(
