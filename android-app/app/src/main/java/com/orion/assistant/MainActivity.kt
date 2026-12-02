@@ -29,6 +29,7 @@ import com.orion.assistant.core.OrionTurnRole
 import com.orion.assistant.core.OrionModelGatewayRouter
 import com.orion.assistant.core.OrionModelCandidate
 import com.orion.assistant.core.OrionModelRequirements
+import com.orion.assistant.core.OrionCapabilityRegistry
 import java.util.concurrent.Executors
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
@@ -91,8 +92,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ),
             runtimeProfileProvider = { runtimeProbe.snapshot() }
         )
+        val capabilityRegistry = OrionCapabilityRegistry(
+            permissionChecker = AndroidOrionCapabilityPermissionChecker(applicationContext)
+        )
         orionCore = OrionCore(
             modelGateway = modelRouter,
+            capabilityRegistry = capabilityRegistry,
             memoryRepository = orionDataStore.memoryRepository,
             knowledgeRepository = orionDataStore.knowledgeRepository,
             searchProvider = orionSearchEngine
