@@ -27,6 +27,21 @@ Les comportements observables d'assistants avancés comme ChatGPT servent de ré
 - Vérification que le CORE n'appelle pas le modèle pour une référence non résolue.
 - Vérification que la passerelle modèle reçoit l'analyse structurée.
 
+
+## Deuxième tranche — continuité conversationnelle
+
+- Analyse des relances et formulations de suivi (par exemple « Et pour la sécurité ? », « à ce sujet », « par rapport à ça »).
+- Résolution du référent conversationnel vers le dernier message utilisateur pertinent, transmis explicitement dans `OrionRequestAnalysis.contextualReference`.
+- Ajout du signal `isFollowUp` dans l'analyse structurée fournie à la passerelle du modèle.
+- Correction d'un cas limite : un message antérieur de l'assistant seul ne constitue plus un contexte utilisateur suffisant pour résoudre « fais ça » ; ORION demande alors une précision.
+- Deux tests supplémentaires couvrent la résolution du dernier message utilisateur et l'absence de faux contexte lorsqu'il n'y a que des messages de l'assistant.
+
+Commits supplémentaires :
+- `cee7afeafa2c161aa02c9e63bf5ca8493f51abeb` — résolution contextuelle des relances.
+- `0711f9816c7bee8198b8691a68f6fe71ecc3145f` — tests de continuité conversationnelle.
+
+Ces changements sont commités. L'exécution des tests et la compilation restent à confirmer par CI ; aucun test sur appareil n'a été effectué.
+
 ## Limites explicites
 
 - Cette livraison est une première tranche opérationnelle, pas l'achèvement des 50 capacités et 14 sous-capacités.
