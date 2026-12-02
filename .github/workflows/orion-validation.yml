@@ -12,6 +12,7 @@ on:
       - 'settings.gradle.kts'
       - 'gradle.properties'
       - '.github/workflows/orion-validation.yml'
+      - 'docs/validation/**'
 
 permissions:
   contents: read
