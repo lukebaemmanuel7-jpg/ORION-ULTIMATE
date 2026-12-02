@@ -1,5 +1,6 @@
 """Device identity, pinned peer trust and replay protection for ORION sync."""
 from __future__ import annotations
+import re
 from dataclasses import dataclass
 from threading import RLock
 
@@ -51,7 +52,7 @@ class ReplayGuard:
         self._lock = RLock()
 
     def accept(self, device_id: str, session_id: str, sequence: int) -> bool:
-        if not device_id or not session_id or not isinstance(sequence, int) or sequence < 0:
+        if not device_id or not session_id or type(sequence) is not int or sequence < 0:
             return False
         key = (device_id, session_id)
         with self._lock:
