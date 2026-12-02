@@ -127,6 +127,8 @@ class OrionSyncAckReceiveHandler:
         try:
             envelope = json.loads(wire.decode("utf-8"))
             payload = __import__("base64").b64decode(envelope["payload_base64"], validate=True)
+            if ack.session_id != envelope.get("session_id") or ack.sequence != envelope.get("sequence"):
+                raise PermissionError("Session ou séquence de l'accusé non liée au lot sortant.")
         except Exception as exc:
             raise ValueError("Lot sortant stocké invalide.") from exc
         if ack.batch_id != batch_id or __import__("hashlib").sha256(payload).hexdigest() != ack.batch_digest:
