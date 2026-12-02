@@ -1,6 +1,7 @@
 package com.orion.assistant.core
 
 import java.io.File
+import java.io.FileOutputStream
 import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -96,6 +97,54 @@ class OrionDataBackupManagerTest {
             source.deleteRecursively(); target.deleteRecursively(); backup.delete()
         }
     }
+    @Test fun streamingBackupRoundTripsModelLargerThanLegacyEnvelopeLimit() {
+        val source = Files.createTempDirectory("orion-large-source").toFile()
+        val target = Files.createTempDirectory("orion-large-target").toFile()
+        val backup = Files.createTempFile("orion-large-backup", ".orionbackup").toFile()
+        try {
+            val model = File(source, "models/large-model.gguf")
+            model.parentFile.mkdirs()
+            val random = java.util.Random(73L)
+            FileOutputStream(model).use { output ->
+                val block = ByteArray(1024 * 1024)
+                repeat(70) {
+                    random.nextBytes(block)
+                    output.write(block)
+                }
+            }
+            manager.exportEncrypted(source, backup, passphrase)
+            val restored = manager.importEncrypted(backup, target, passphrase)
+            assertEquals(1, restored)
+            assertEquals(70L * 1024 * 1024, File(target, "models/large-model.gguf").length())
+        } finally {
+            source.deleteRecursively()
+            target.deleteRecursively()
+            backup.delete()
+        }
+    }
+
+    @Test fun corruptedStreamingBackupDoesNotPublishAnyData() {
+        val source = Files.createTempDirectory("orion-corrupt-source").toFile()
+        val target = Files.createTempDirectory("orion-corrupt-target").toFile()
+        val backup = Files.createTempFile("orion-corrupt-backup", ".orionbackup").toFile()
+        try {
+            File(source, "memory").mkdirs()
+            File(source, "memory/fact.txt").writeText("authenticated content")
+            manager.exportEncrypted(source, backup, passphrase)
+            val bytes = backup.readBytes()
+            bytes[bytes.lastIndex] = (bytes.last().toInt() xor 0x01).toByte()
+            backup.writeBytes(bytes)
+            assertThrows(SecurityException::class.java) {
+                manager.importEncrypted(backup, target, passphrase)
+            }
+            assertFalse(File(target, "memory/fact.txt").exists())
+        } finally {
+            source.deleteRecursively()
+            target.deleteRecursively()
+            backup.delete()
+        }
+    }
+
     @Test fun restoreRejectsUnknownDataCategory() {
         val target = Files.createTempDirectory("orion-target").toFile()
         val backup = Files.createTempFile("orion-invalid-category", ".orionbackup").toFile()
