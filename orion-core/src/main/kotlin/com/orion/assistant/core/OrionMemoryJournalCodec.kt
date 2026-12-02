@@ -19,13 +19,17 @@ object OrionMemoryJournalCodec {
         require(facts.map { it.id }.distinct().size == facts.size) {
             "Memory journal contains duplicate fact identifiers."
         }
-        return facts.joinToString("\n") { fact ->
+        val encoded = facts.joinToString("\n") { fact ->
             listOf(
                 fact.id, fact.subject, fact.predicate, fact.value, fact.content,
                 fact.source, fact.createdAtMillis.toString(), fact.confidence.toString(),
                 fact.tags.sorted().joinToString("\u001f")
             ).joinToString("\t", transform = ::encodeField)
         }
+        require(encoded.toByteArray(StandardCharsets.UTF_8).size <= MAX_JOURNAL_BYTES) {
+            "Encoded memory journal exceeds the maximum supported size."
+        }
+        return encoded
     }
 
     fun decode(text: String): List<OrionMemoryFact> {
