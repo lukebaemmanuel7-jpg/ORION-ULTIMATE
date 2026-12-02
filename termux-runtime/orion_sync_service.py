@@ -85,16 +85,19 @@ def main():
     replay = SQLiteReplayGuard(data_dir / "replay.sqlite")
     nonces = SQLiteNonceGuard(data_dir / "nonces.sqlite")
 
+    verifier = lambda peer, message, signature: TermuxSyncIdentity.verify(
+        peer.signing_public_key, message, signature
+    )
     receiver = OrionSyncHttpsReceiveHandler(
         inbox=inbox, trust_store=trust, local_device=local,
-        signer=identity.sign, verifier=TermuxSyncIdentity.verify, replay_guard=replay
+        signer=identity.sign, verifier=verifier, replay_guard=replay
     )
     ack_receiver = OrionSyncAckReceiveHandler(
         outbox=outbox, trust_store=trust, local_device=local,
-        verifier=TermuxSyncIdentity.verify, replay_guard=replay
+        verifier=verifier, replay_guard=replay
     )
     poll_authorizer = OrionSyncPollAuthorizer(
-        trust_store=trust, verifier=TermuxSyncIdentity.verify,
+        trust_store=trust, verifier=verifier,
         nonce_guard=nonces, local_device_id=local.device_id
     )
 
