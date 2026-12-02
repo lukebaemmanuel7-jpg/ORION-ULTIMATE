@@ -9,6 +9,7 @@ class FederatedDevice:
     display_name: str
     signing_public_key: bytes
     signing_key_id: str = "default"
+    agreement_public_key: bytes = b""
 
     def valid(self) -> bool:
         return (
@@ -16,6 +17,7 @@ class FederatedDevice:
             and isinstance(self.display_name, str) and 1 <= len(self.display_name) <= 120
             and isinstance(self.signing_key_id, str) and 1 <= len(self.signing_key_id) <= 128
             and isinstance(self.signing_public_key, bytes) and 16 <= len(self.signing_public_key) <= 4096
+            and isinstance(self.agreement_public_key, bytes) and (not self.agreement_public_key or 16 <= len(self.agreement_public_key) <= 4096)
         )
 
 class PeerTrustStore:
@@ -71,7 +73,10 @@ class SQLitePeerTrustStore(PeerTrustStore):
         self._db = sqlite3.connect(str(trust_path), check_same_thread=False)
         self._db.execute("""CREATE TABLE IF NOT EXISTS trusted_peers(
             device_id TEXT NOT NULL, key_id TEXT NOT NULL, display_name TEXT NOT NULL,
-            public_key BLOB NOT NULL, PRIMARY KEY(device_id,key_id))""")
+            public_key BLOB NOT NULL, agreement_public_key BLOB NOT NULL DEFAULT X'', PRIMARY KEY(device_id,key_id))""")
+        columns = {row[1] for row in self._db.execute("PRAGMA table_info(trusted_peers)")}
+        if "agreement_public_key" not in columns:
+            self._db.execute("ALTER TABLE trusted_peers ADD COLUMN agreement_public_key BLOB NOT NULL DEFAULT X''")
         self._db.commit()
 
     def trust(self, device: FederatedDevice) -> None:
@@ -79,18 +84,18 @@ class SQLitePeerTrustStore(PeerTrustStore):
             raise ValueError("Identité d'appareil invalide.")
         with self._lock:
             self._db.execute(
-                "INSERT OR REPLACE INTO trusted_peers VALUES(?,?,?,?)",
-                (device.device_id, device.signing_key_id, device.display_name, device.signing_public_key)
+                "INSERT OR REPLACE INTO trusted_peers(device_id,key_id,display_name,public_key,agreement_public_key) VALUES(?,?,?,?,?)",
+                (device.device_id, device.signing_key_id, device.display_name, device.signing_public_key, device.agreement_public_key)
             )
             self._db.commit()
 
     def get_trusted_device(self, device_id: str, key_id: str):
         with self._lock:
             row = self._db.execute(
-                "SELECT display_name,public_key FROM trusted_peers WHERE device_id=? AND key_id=?",
+                "SELECT display_name,public_key,agreement_public_key FROM trusted_peers WHERE device_id=? AND key_id=?",
                 (device_id, key_id)
             ).fetchone()
-        return FederatedDevice(device_id, row[0], bytes(row[1]), key_id) if row else None
+        return FederatedDevice(device_id, row[0], bytes(row[1]), key_id, bytes(row[2])) if row else None
 
     def is_trusted(self, device_id: str, key_id: str) -> bool:
         return self.get_trusted_device(device_id, key_id) is not None
@@ -112,7 +117,7 @@ def public_key_fingerprint(device: FederatedDevice) -> str:
     import hashlib
     if not isinstance(device, FederatedDevice) or not device.valid():
         raise ValueError("Identité d'appareil invalide.")
-    return hashlib.sha256(device.signing_public_key).hexdigest()
+    return hashlib.sha256(device.signing_public_key + device.agreement_public_key).hexdigest()
 
 
 class SQLiteReplayGuard(ReplayGuard):
