@@ -50,6 +50,7 @@ class OrionFileDataStore(dataRoot: File, private val cipher: OrionDataCipher? = 
         readText(conversationFile).lineSequence()
             .mapNotNull { line -> runCatching { decode(line) }.getOrNull() }
             .filter { it.isNotBlank() }
+            .toList()
             .let { items -> items.drop((items.size - limit).coerceAtLeast(0)) }
     }
 
