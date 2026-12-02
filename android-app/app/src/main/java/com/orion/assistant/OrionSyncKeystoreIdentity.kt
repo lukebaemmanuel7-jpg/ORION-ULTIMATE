@@ -19,6 +19,15 @@ import javax.crypto.spec.GCMParameterSpec
 import org.json.JSONObject
 import android.util.Base64
 
+data class OrionSyncPeerIdentity(
+    val deviceId: String,
+    val displayName: String,
+    val keyId: String,
+    val signingPublicKey: ByteArray,
+    val agreementPublicKey: ByteArray,
+    val fingerprint: String
+)
+
 /**
  * Hardware-backed (when supported by the device) P-256 identity for ORION sync.
  * The private keys are non-exportable and remain inside Android Keystore.
@@ -141,6 +150,34 @@ class OrionSyncKeystoreIdentity(
             GCMParameterSpec(128, envelope.copyOfRange(0, 12)))
         cipher.updateAAD("ORION-SYNC-PAYLOAD-v1".toByteArray())
         return cipher.doFinal(envelope.copyOfRange(12, envelope.size))
+    }
+
+    companion object {
+        /** Rejects pairing unless the user explicitly approved the independently compared fingerprint. */
+        fun parseApprovedPairingBundle(raw: String, expectedFingerprint: String, userApproved: Boolean): OrionSyncPeerIdentity {
+            require(userApproved) { "Une approbation explicite du jumelage est obligatoire." }
+            require(raw.length in 1..16_384 && expectedFingerprint.matches(Regex("[0-9a-fA-F]{64}")))
+            val json = JSONObject(raw)
+            require(json.optInt("version") == 1)
+            val deviceId = json.getString("device_id")
+            val displayName = json.getString("display_name")
+            val keyId = json.getString("key_id")
+            require(deviceId.length in 1..128 && displayName.length in 1..120 && keyId.length in 1..128)
+            val signing = Base64.decode(json.getString("signing_public_key_base64"), Base64.DEFAULT)
+            val agreement = Base64.decode(json.getString("agreement_public_key_base64"), Base64.DEFAULT)
+            // Parse both public keys before trusting their fingerprints.
+            val factory = KeyFactory.getInstance("EC")
+            val signingKey = factory.generatePublic(X509EncodedKeySpec(signing))
+            val agreementKey = factory.generatePublic(X509EncodedKeySpec(agreement))
+            require(signingKey.algorithm == "EC" && agreementKey.algorithm == "EC")
+            val fingerprint = MessageDigest.getInstance("SHA-256")
+                .digest(signing + agreement).joinToString("") { "%02x".format(it) }
+            require(fingerprint.equals(expectedFingerprint, ignoreCase = true) &&
+                fingerprint.equals(json.getString("fingerprint_sha256"), ignoreCase = true)) {
+                "L'empreinte de la clé distante ne correspond pas."
+            }
+            return OrionSyncPeerIdentity(deviceId, displayName, keyId, signing, agreement, fingerprint)
+        }
     }
 
     private fun publicKey(alias: String): ByteArray {
