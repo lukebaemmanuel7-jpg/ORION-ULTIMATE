@@ -23,6 +23,8 @@ class VerifiedSyncMessage:
 class VerifiedSyncAck:
     batch_id: str
     batch_digest: str
+    session_id: str
+    sequence: int
 
 def _canonical(fields: dict) -> bytes:
     return json.dumps(fields, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
@@ -138,4 +140,4 @@ def verify_signed_sync_ack(raw: bytes, *, expected_sender: FederatedDevice,
         raise ValueError("Contenu de l'accusé invalide.")
     if not replay_guard.accept(expected_sender.device_id, session, sequence):
         raise PermissionError("Accusé rejoué.")
-    return VerifiedSyncAck(batch_id, digest)
+    return VerifiedSyncAck(batch_id, digest, session, sequence)
