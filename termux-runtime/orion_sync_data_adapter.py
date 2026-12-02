@@ -65,12 +65,13 @@ class EncryptedPortableDataAdapter:
                 path = self._path(relative)
                 path.parent.mkdir(parents=True, exist_ok=True)
                 backups[path] = path.read_bytes() if path.exists() else None
-                temp = path.with_name(path.name + ".tmp")
-                with temp.open("wb") as stream:
+                temp = path.with_name(path.name + "." + uuid.uuid4().hex + ".tmp")
+                flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+                descriptor = os.open(temp, flags, 0o600)
+                with os.fdopen(descriptor, "wb") as stream:
                     stream.write(self._seal(relative, clear))
                     stream.flush()
                     os.fsync(stream.fileno())
-                os.chmod(temp, 0o600)
                 staged[path] = temp
             for path, temp in staged.items():
                 os.replace(temp, path)
