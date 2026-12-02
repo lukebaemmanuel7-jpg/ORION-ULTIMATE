@@ -18,9 +18,9 @@ Les anciens décodeurs de mémoire utilisaient `mapNotNull` / `getOrNull` pour i
 ## Tests ajoutés
 - Aller-retour de sérialisation avec accents et caractères Unicode.
 - Rejet d'une ligne corrompue.
-- Rejet d'identifiants dupliqués.
+- Rejet d'identifiants vides ou dupliqués.
 - Rejet d'horodatages négatifs.
-- Rejet des journaux dépassant la limite.
+- Rejet des journaux dépassant la limite à la lecture comme à l'écriture.
 - Vérification qu'un dépôt ne restaure pas une partie seulement d'un journal corrompu.
 
 Les tests sont présents dans le source Android, mais n'ont pas été exécutés dans cet environnement. Aucune compilation APK ni validation sur téléphone n'est revendiquée.
