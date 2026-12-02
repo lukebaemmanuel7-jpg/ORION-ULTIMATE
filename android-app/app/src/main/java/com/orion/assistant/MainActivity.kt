@@ -56,6 +56,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val history = mutableListOf<String>()
     private lateinit var orionCore: OrionCore
     private lateinit var orionDataStore: OrionFileDataStore
+    private lateinit var structuredMemoryRepository: com.orion.assistant.core.OrionStructuredMemoryFileRepository
     private lateinit var orionSearchEngine: OrionUnifiedSearchEngine
     private lateinit var runtimeProbe: AndroidOrionRuntimeProbe
     private val responseExecutor = Executors.newSingleThreadExecutor()
@@ -71,6 +72,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         prefs = getSharedPreferences("orion_settings", MODE_PRIVATE)
         orionDataStore = OrionFileDataStore(filesDir)
+        structuredMemoryRepository = com.orion.assistant.core.OrionStructuredMemoryFileRepository(
+            java.io.File(orionDataStore.dataDirectory, "memory/facts.tsv")
+        )
         runtimeProbe = AndroidOrionRuntimeProbe(applicationContext)
         orionSearchEngine = OrionUnifiedSearchEngine(
             listOf(WikipediaSearchProvider(), DuckDuckGoInstantAnswerProvider(), BingRssSearchProvider())
@@ -98,7 +102,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         orionCore = OrionCore(
             modelGateway = modelRouter,
             capabilityRegistry = capabilityRegistry,
-            memoryRepository = orionDataStore.memoryRepository,
+            memoryRepository = structuredMemoryRepository,
             knowledgeRepository = orionDataStore.knowledgeRepository,
             searchProvider = orionSearchEngine
         )
@@ -539,11 +543,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         if (explicitMemoryText != null) {
-            val saved = orionDataStore.remember(
-                title = "Mémoire utilisateur",
-                content = explicitMemoryText,
-                source = "conversation:user-explicit"
-            )
+            val structuredResult = runCatching {
+                structuredMemoryRepository.remember(
+                    subject = "Utilisateur",
+                    predicate = "information déclarée",
+                    value = explicitMemoryText,
+                    content = explicitMemoryText,
+                    source = "conversation:user-explicit",
+                    confidence = 0.95,
+                    tags = setOf("utilisateur", "explicite")
+                )
+            }.getOrNull()
+            val saved = structuredResult != null &&
+                structuredResult.relation != com.orion.assistant.core.OrionMemoryRelation.DUPLICATE
             finishAssistantTurn(
                 if (saved) "C'est enregistré dans la mémoire locale ORION."
                 else "Cette information est vide ou déjà présente dans la mémoire locale."
