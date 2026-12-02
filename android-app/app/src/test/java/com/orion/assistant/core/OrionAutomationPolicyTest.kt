@@ -40,6 +40,16 @@ class OrionAutomationPolicyTest {
             .evaluate(3_600_000L, emptyMap()).shouldRun)
     }
 
+    @Test fun conditionOperatorsAreDeterministicAndFailClosed() {
+        val values = mapOf("state" to "online", "battery.percent" to "78")
+        assertTrue(OrionAutomationCondition("state", OrionConditionOperator.EXISTS).matches(values))
+        assertTrue(OrionAutomationCondition("state", OrionConditionOperator.NOT_EQUALS, "offline").matches(values))
+        assertTrue(OrionAutomationCondition("state", OrionConditionOperator.CONTAINS, "line").matches(values))
+        assertTrue(OrionAutomationCondition("battery.percent", OrionConditionOperator.GREATER_THAN, "50").matches(values))
+        assertFalse(OrionAutomationCondition("battery.percent", OrionConditionOperator.GREATER_THAN, "not-a-number").matches(values))
+        assertFalse(OrionAutomationCondition("missing", OrionConditionOperator.EXISTS).matches(values))
+    }
+
     @Test fun invalidConditionKeysAndIntervalsAreRejected() {
         assertThrows(IllegalArgumentException::class.java) {
             OrionAutomationCondition("battery;delete", OrionConditionOperator.EXISTS)
