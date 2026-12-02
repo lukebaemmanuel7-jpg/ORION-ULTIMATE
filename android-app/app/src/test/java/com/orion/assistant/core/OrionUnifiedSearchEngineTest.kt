@@ -7,14 +7,14 @@ import org.junit.Test
 
 class OrionUnifiedSearchEngineTest {
     @Test fun combinesProvidersAndDeduplicatesBySource() {
-        val first = OrionSearchProvider { _, _ ->
-            listOf(
+        val first = object : OrionSearchProvider {
+            override fun search(query: String, limit: Int) = listOf(
                 OrionKnowledgeItem("Télécommunication", "Réseaux et transmission", "https://example.org/a"),
                 OrionKnowledgeItem("Autre", "Information complémentaire", "https://example.org/b")
             )
         }
-        val second = OrionSearchProvider { _, _ ->
-            listOf(
+        val second = object : OrionSearchProvider {
+            override fun search(query: String, limit: Int) = listOf(
                 OrionKnowledgeItem("Doublon", "Même source", "https://example.org/a"),
                 OrionKnowledgeItem("Troisième", "Autre contenu", "https://example.org/c")
             )
@@ -27,9 +27,13 @@ class OrionUnifiedSearchEngineTest {
     }
 
     @Test fun isolatesProviderFailureAndKeepsHealthyResults() {
-        val failing = OrionSearchProvider { _, _ -> error("provider unavailable") }
-        val healthy = OrionSearchProvider { _, _ ->
-            listOf(OrionKnowledgeItem("Résultat", "Contenu utile", "https://example.org/ok"))
+        val failing = object : OrionSearchProvider {
+            override fun search(query: String, limit: Int): List<OrionKnowledgeItem> =
+                error("provider unavailable")
+        }
+        val healthy = object : OrionSearchProvider {
+            override fun search(query: String, limit: Int) =
+                listOf(OrionKnowledgeItem("Résultat", "Contenu utile", "https://example.org/ok"))
         }
         OrionUnifiedSearchEngine(listOf(failing, healthy)).use { engine ->
             val result = engine.search("utile", 5)
