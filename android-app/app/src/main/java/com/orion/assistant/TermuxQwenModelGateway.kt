@@ -68,6 +68,12 @@ class TermuxQwenModelGateway(
                 .append(it.content.take(550))
             it.source?.let { source -> append(" (source: ").append(source.take(300)).append(")") }
         }
+        request.analysis?.let { analysis ->
+            OrionIntelligencePipeline().correctionDirective(analysis)?.let { directive ->
+                append("\n\n[DIRECTIVE DE CORRECTION]\n")
+                append(directive.take(2_200))
+            }
+        }
         append("\nDevise : Comprendre. Anticiper. Analyser. Agir.")
     }
 
