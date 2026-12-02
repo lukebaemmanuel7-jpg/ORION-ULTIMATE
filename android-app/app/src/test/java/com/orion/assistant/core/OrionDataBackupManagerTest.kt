@@ -34,6 +34,44 @@ class OrionDataBackupManagerTest {
         }
     }
 
+    @Test fun exportRefusesToWriteItsBackupInsideTheDataTree() {
+        val source = Files.createTempDirectory("orion-nested-backup").toFile()
+        try {
+            val fact = File(source, "memory/fact.txt")
+            fact.parentFile.mkdirs()
+            fact.writeText("preserve this source file")
+            val destination = File(source, "backups/orion.orionbackup")
+            destination.parentFile.mkdirs()
+
+            assertThrows(IllegalArgumentException::class.java) {
+                manager.exportEncrypted(source, destination, passphrase)
+            }
+            assertEquals("preserve this source file", fact.readText())
+            assertFalse(destination.exists())
+        } finally {
+            source.deleteRecursively()
+        }
+    }
+
+    @Test fun exportRejectsSymbolicLinksInsideData() {
+        val source = Files.createTempDirectory("orion-export-symlink").toFile()
+        val outside = Files.createTempFile("orion-outside", ".txt").toFile()
+        val backup = Files.createTempFile("orion-export-symlink", ".orionbackup").toFile()
+        try {
+            File(source, "memory").mkdirs()
+            outside.writeText("outside data")
+            Files.createSymbolicLink(File(source, "memory/external.txt").toPath(), outside.toPath())
+            assertThrows(IllegalArgumentException::class.java) {
+                manager.exportEncrypted(source, backup, passphrase)
+            }
+            assertEquals("outside data", outside.readText())
+        } finally {
+            source.deleteRecursively()
+            outside.delete()
+            backup.delete()
+        }
+    }
+
     @Test fun wrongPassphraseDoesNotCreateDataFiles() {
         val source = Files.createTempDirectory("orion-source").toFile()
         val target = Files.createTempDirectory("orion-target").toFile()
