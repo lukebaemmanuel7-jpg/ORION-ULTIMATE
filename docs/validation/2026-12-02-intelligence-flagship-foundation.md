@@ -217,8 +217,9 @@ Limites : le CORE exécute des générations de modèle indépendantes, pas des 
 
 ## Validation et limites de cette reprise
 
-- Le premier run de validation du lot Portable DATA / sauvegarde (`46860339584`, commit `fac73c7dcc039a20d4dd10e3784e87220e9b9ce9`) a échoué à la compilation des tests : les méthodes `Files.writeString/readString` ne sont pas exposées par la configuration Android des tests.
-- Les tests ont été corrigés pour utiliser `Files.write` et `Files.readAllBytes`. Le code d'export a également été ajusté pour rester compatible avec les API de flux Java 8.
-- Le commit de correction des tests est `b50b86c2abc2e58213a7bd08c4c24a5c86c49770` ; le dernier commit de code est `b50b86c2abc2e58213a7bd08c4c24a5c86c49770`. Une nouvelle validation complète du HEAD courant doit confirmer ces correctifs.
-- Les modifications sont effectuées uniquement sur `integration/orion-all-capabilities-20261202`. `main` reste inchangée et aucune fusion n'est effectuée.
+- Le run `46860339584` (commit `fac73c7dcc039a20d4dd10e3784e87220e9b9ce9`) a révélé que `Files.writeString/readString` n'étaient pas exposées par la configuration Android des tests. Les tests ont été adaptés à `Files.write/readAllBytes`.
+- Le run `46860883698` a ensuite révélé une séquence d'échappement littérale introduite dans le chaînage NIO de l'export. Le code a été corrigé dans `8a1570fafddb1c0e4e3aa4f37f542d92ece66189`.
+- Validation finale du code : run `46861103226`, commit `8a1570fafddb1c0e4e3aa4f37f542d92ece66189`, conclusion SUCCESS.
+- Étapes confirmées SUCCESS : tous les tests JVM, assemblage APK debug, vérification APK et téléversement des rapports/APK.
+- Dernier commit de code : `8a1570fafddb1c0e4e3aa4f37f542d92ece66189`. Les modifications restent sur `integration/orion-all-capabilities-20261202` ; `main` est préservée et aucune fusion n'est effectuée.
 - Tests sur Infinix X6725 : NOT TESTED.
