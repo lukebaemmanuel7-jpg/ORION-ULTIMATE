@@ -36,7 +36,7 @@ class OrionAndroidDataSyncPort(
             .put("conversation_history", JSONArray().apply {
                 portable.conversationHistory.forEach { put(it) }
             })
-        val payload = json.toString().toByteArray(Charsets.UTF_8)
+        val payload = canonicalJson(json).toByteArray(Charsets.UTF_8)
         val digest = MessageDigest.getInstance("SHA-256").digest(payload)
             .joinToString("") { "%02x".format(it) }
         return OrionSyncDataBatch("android-$digest", payload)
@@ -75,6 +75,20 @@ class OrionAndroidDataSyncPort(
             val updated = (applied.toList() + ledgerId).distinct().takeLast(MAX_LEDGER_ENTRIES).toSet()
             prefs.edit().putStringSet(KEY_APPLIED, updated).commit()
         }.getOrDefault(false)
+    }
+
+    private fun canonicalJson(value: Any?): String = when (value) {
+        is JSONObject -> value.keys().asSequence().toList().sorted().joinToString(",", "{", "}") { key ->
+            JSONObject.quote(key) + ":" + canonicalJson(value.get(key))
+        }
+        is JSONArray -> (0 until value.length()).joinToString(",", "[", "]") { index ->
+            canonicalJson(value.get(index))
+        }
+        is String -> JSONObject.quote(value)
+        is Number, is Boolean -> value.toString()
+        JSONObject.NULL -> "null"
+        null -> "null"
+        else -> error("Type JSON non autorisé.")
     }
 
     private fun encodeItems(items: List<OrionKnowledgeItem>): JSONArray = JSONArray().apply {
