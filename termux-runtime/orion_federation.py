@@ -113,3 +113,46 @@ def public_key_fingerprint(device: FederatedDevice) -> str:
     if not isinstance(device, FederatedDevice) or not device.valid():
         raise ValueError("Identité d'appareil invalide.")
     return hashlib.sha256(device.signing_public_key).hexdigest()
+
+
+class SQLiteReplayGuard(ReplayGuard):
+    """Durable anti-replay high-water marks, persisted transactionally."""
+    def __init__(self, path):
+        import sqlite3
+        from pathlib import Path
+        target = Path(path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = RLock()
+        self._db = sqlite3.connect(str(target), check_same_thread=False, isolation_level=None)
+        self._db.execute("""CREATE TABLE IF NOT EXISTS replay_state(
+            device_id TEXT NOT NULL, session_id TEXT NOT NULL, highest_sequence INTEGER NOT NULL,
+            PRIMARY KEY(device_id,session_id))""")
+
+    def accept(self, device_id: str, session_id: str, sequence: int) -> bool:
+        if not device_id or not session_id or type(sequence) is not int or sequence < 0:
+            return False
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                row = self._db.execute(
+                    "SELECT highest_sequence FROM replay_state WHERE device_id=? AND session_id=?",
+                    (device_id, session_id)
+                ).fetchone()
+                if row is not None and sequence <= row[0]:
+                    self._db.execute("ROLLBACK")
+                    return False
+                self._db.execute(
+                    "INSERT INTO replay_state VALUES(?,?,?) "
+                    "ON CONFLICT(device_id,session_id) DO UPDATE SET highest_sequence=excluded.highest_sequence",
+                    (device_id, session_id, sequence)
+                )
+                self._db.execute("COMMIT")
+                return True
+            except Exception:
+                if self._db.in_transaction:
+                    self._db.execute("ROLLBACK")
+                raise
+
+    def close(self):
+        with self._lock:
+            self._db.close()
