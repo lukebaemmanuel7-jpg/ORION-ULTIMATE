@@ -41,20 +41,20 @@ class PortableDataFileSystemStoreTest {
             Files.createDirectories(replacement.resolve("payload"))
             Files.createDirectories(replacement.resolve("backup/memory"))
             Files.createDirectories(data.resolve("memory"))
-            Files.writeString(data.resolve("memory/fact.enc"), "uncommitted-new")
-            Files.writeString(replacement.resolve("backup/memory/fact.enc"), "previous-value")
+            writeText(data.resolve("memory/fact.enc"), "uncommitted-new")
+            writeText(replacement.resolve("backup/memory/fact.enc"), "previous-value")
             writePreparedJournal(replacement, "data/memory/fact.enc")
 
             val creation = staging.resolve("session-creation")
             Files.createDirectories(creation.resolve("payload"))
             Files.createDirectories(creation.resolve("backup"))
             Files.createDirectories(data.resolve("knowledge"))
-            Files.writeString(data.resolve("knowledge/new.txt"), "uncommitted-file")
+            writeText(data.resolve("knowledge/new.txt"), "uncommitted-file")
             writePreparedJournal(creation, "data/knowledge/new.txt")
 
             PortableDataFileSystemStore(root)
 
-            assertEquals("previous-value", Files.readString(data.resolve("memory/fact.enc")))
+            assertEquals("previous-value", String(Files.readAllBytes(data.resolve("memory/fact.enc")), Charsets.UTF_8))
             assertFalse(Files.exists(data.resolve("knowledge/new.txt")))
             Files.newDirectoryStream(staging).use { entries ->
                 assertFalse(entries.iterator().hasNext())
@@ -69,9 +69,9 @@ class PortableDataFileSystemStoreTest {
         assertEquals(4L * 1024 * 1024 * 1024, PortableDataArea.MODELS.maxEntryBytes)
     }
 
-    private fun writePreparedJournal(session: java.nio.file.Path, path: String) {
+    private fun writeText(path: java.nio.file.Path, value: String) {\n        Files.write(path, value.toByteArray(Charsets.UTF_8))\n    }\n\n    private fun writePreparedJournal(session: java.nio.file.Path, path: String) {
         val encoded = Base64.getUrlEncoder().withoutPadding()
             .encodeToString(path.toByteArray(Charsets.UTF_8))
-        Files.writeString(session.resolve("transaction.journal"), "PREPARED\n$encoded\n")
+        Files.write(session.resolve("transaction.journal"), "PREPARED\n$encoded\n".toByteArray(Charsets.UTF_8))
     }
 }
