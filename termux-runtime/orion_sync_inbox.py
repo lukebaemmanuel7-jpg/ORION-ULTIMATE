@@ -71,3 +71,55 @@ class SQLiteSyncInboxStore:
 
     def close(self):
         self.db.close()
+
+
+class SQLiteSyncOutboxStore:
+    """Durable encrypted outbox; records are deleted only after verified signed ACK."""
+    def __init__(self, path, *, encrypt, decrypt):
+        import sqlite3
+        self.path = str(path)
+        Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+        if not callable(encrypt) or not callable(decrypt):
+            raise TypeError("Un chiffrement authentifié est obligatoire.")
+        self.encrypt, self.decrypt = encrypt, decrypt
+        self.db = sqlite3.connect(self.path, isolation_level=None, check_same_thread=False)
+        self.db.execute("PRAGMA journal_mode=WAL")
+        self.db.execute("""CREATE TABLE IF NOT EXISTS pending_outbox(
+            batch_id TEXT PRIMARY KEY, peer_device_id TEXT NOT NULL,
+            encrypted_wire BLOB NOT NULL, created_at INTEGER NOT NULL)""")
+
+    def enqueue(self, batch_id: str, peer_device_id: str, wire_message: bytes) -> None:
+        import time
+        if not isinstance(batch_id, str) or not batch_id or len(batch_id) > 128:
+            raise ValueError("Identifiant de lot invalide.")
+        if not isinstance(peer_device_id, str) or not peer_device_id:
+            raise ValueError("Pair destinataire absent.")
+        if not isinstance(wire_message, bytes) or not 1 <= len(wire_message) <= 2 * 1024 * 1024:
+            raise ValueError("Enveloppe sortante hors limites.")
+        encrypted = self.encrypt(wire_message)
+        if not isinstance(encrypted, bytes) or not 1 <= len(encrypted) <= 2 * 1024 * 1024 + 16 * 1024:
+            raise ValueError("Le chiffrement de la boîte sortante a échoué.")
+        self.db.execute("INSERT OR REPLACE INTO pending_outbox VALUES(?,?,?,?)",
+            (batch_id, peer_device_id, encrypted, int(time.time() * 1000)))
+
+    def next_pending(self, peer_device_id: str):
+        row = self.db.execute(
+            "SELECT batch_id,encrypted_wire FROM pending_outbox WHERE peer_device_id=? ORDER BY created_at LIMIT 1",
+            (peer_device_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        batch_id, encrypted = row
+        if not 1 <= len(encrypted) <= 2 * 1024 * 1024 + 16 * 1024:
+            raise ValueError("Bloc sortant chiffré hors limites.")
+        wire = self.decrypt(bytes(encrypted))
+        if not isinstance(wire, bytes) or not wire:
+            raise ValueError("Enveloppe sortante corrompue.")
+        return batch_id, wire
+
+    def acknowledge(self, batch_id: str) -> bool:
+        cursor = self.db.execute("DELETE FROM pending_outbox WHERE batch_id=?", (batch_id,))
+        return cursor.rowcount == 1
+
+    def close(self):
+        self.db.close()
