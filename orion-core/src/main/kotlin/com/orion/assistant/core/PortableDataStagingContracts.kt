@@ -57,7 +57,7 @@ object PortableDataPathPolicy {
 
     fun parse(path: String): PortableDataPath? {
         if (path.isBlank() || path.length > 512 || path.startsWith("/") ||
-            path.startsWith("\\\\") || '\\\\' in path || ':' in path ||
+            path.startsWith("\\\\") || '\\' in path || ':' in path ||
             path.any { it.code < 0x20 || it.code == 0x7f }
         ) return null
 
