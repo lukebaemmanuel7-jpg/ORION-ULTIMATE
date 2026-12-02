@@ -81,7 +81,7 @@ internal class OrionMultiTaskOrchestrator(
                     append("Effectue une revue de cohérence interne des sous-tâches ci-dessous. ")
                     append("Repère uniquement les contradictions, omissions ou dépendances non satisfaites. ")
                     append("Ne réécris pas les réponses et ne prétends pas vérifier les faits externes. ")
-                    append("Si aucune incohérence n'apparaît, indique-le explicitement.\\n\\n")
+                    append("Si aucune incohérence n'apparaît, indique-le explicitement.\n\n")
                     append(OrionMultiTaskExecution(outcomes).render().take(5_000))
                 },
                 conversation = boundContext(context),
