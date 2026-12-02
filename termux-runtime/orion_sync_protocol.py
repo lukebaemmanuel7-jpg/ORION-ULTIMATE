@@ -107,7 +107,7 @@ def build_signed_sync_ack(*, batch_id: str, batch_digest: str, sender: Federated
                           recipient_device_id: str, session_id: str, sequence: int, signer) -> bytes:
     if not sender.valid() or not isinstance(batch_id, str) or not 1 <= len(batch_id) <= 128 or not re.fullmatch(r"[0-9a-f]{64}", batch_digest or ""):
         raise ValueError("Accusé de réception invalide.")
-    if not recipient_device_id or not SESSION_RE.fullmatch(session_id or "") or sequence < 0:
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", recipient_device_id or "") or not SESSION_RE.fullmatch(session_id or "") or type(sequence) is not int or sequence < 0:
         raise ValueError("Destination, session ou séquence invalide.")
     return _encode({
         "version": 1, "message_type": "sync_ack", "sender_device_id": sender.device_id,
