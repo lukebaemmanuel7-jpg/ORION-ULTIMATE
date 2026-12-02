@@ -14,7 +14,8 @@ import java.util.UUID
  * Do not persist sensitive data until the Keystore-backed layer is connected.
  */
 class OrionFileDataStore(dataRoot: File) {
-    private val root = File(dataRoot, "data")
+    val dataDirectory: File = File(dataRoot, "data")
+    private val root = dataDirectory
     private val memoryFile = File(File(root, "memory"), "memory.tsv")
     private val knowledgeFile = File(File(root, "knowledge"), "knowledge.tsv")
     private val conversationFile = File(File(root, "conversations"), "history.tsv")
