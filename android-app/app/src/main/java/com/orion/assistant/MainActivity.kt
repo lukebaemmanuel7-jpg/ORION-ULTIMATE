@@ -878,16 +878,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                     output.toByteArray()
                 }
-                val decoded = Charsets.UTF_8.newDecoder()
-                    .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
-                    .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
-                    .decode(java.nio.ByteBuffer.wrap(bytes))
-                    .toString()
-                val text = decoded
-                    .replace("\u0000", "")
-                    .trim()
-                    .take(24_000)
-                require(text.isNotBlank()) { "Le document ne contient aucun texte exploitable." }
+                val text = com.orion.assistant.core.OrionTextDocumentPolicy.decode(bytes)
                 val saved = orionDataStore.learn(
                     title = documentName.take(180),
                     content = text,
