@@ -18,6 +18,7 @@ MAGIC = b"OPDATA1"
 MAX_SNAPSHOT_BYTES = 700_000
 MAX_ITEMS = 10_000
 MAX_HISTORY = 200
+MAX_FACTS = 10_000
 
 class EncryptedPortableDataAdapter:
     """Reads/writes only portable ORION DATA categories; every file uses AES-GCM AAD."""
@@ -109,10 +110,37 @@ class EncryptedPortableDataAdapter:
             ))
         return ("\n".join(lines) + ("\n" if lines else "")).encode("utf-8")
 
+    @staticmethod
+    def _validate_facts(text: str) -> None:
+        if not isinstance(text, str) or len(text.encode("utf-8")) > 500_000:
+            raise ValueError("Journal de mémoire hors limites.")
+        identifiers = set()
+        lines = [line for line in text.splitlines() if line.strip()]
+        if len(lines) > MAX_FACTS:
+            raise ValueError("Trop de faits structurés.")
+        for line in lines:
+            fields = line.split("\\t")
+            if len(fields) != 9 or len(line) > 100_000:
+                raise ValueError("Enregistrement de mémoire mal formé.")
+            decoded = []
+            for field in fields:
+                raw = base64.b64decode(field + "=" * (-len(field) % 4), altchars=b"-_", validate=True)
+                decoded.append(raw.decode("utf-8", errors="strict"))
+            if not all(decoded[index] for index in range(6)):
+                raise ValueError("Champs obligatoires de mémoire absents.")
+            if decoded[0] in identifiers:
+                raise ValueError("Identifiant de fait dupliqué.")
+            identifiers.add(decoded[0])
+            if int(decoded[6]) < 0 or not 0.0 <= float(decoded[7]) <= 1.0:
+                raise ValueError("Métadonnées de fait invalides.")
+
     def snapshot_payload(self) -> bytes:
         facts = self._read("memory/facts.tsv").decode("utf-8")
+        self._validate_facts(facts)
         memory = self._decode_rows(self._read("memory/memory.tsv"))
         knowledge = self._decode_rows(self._read("knowledge/knowledge.tsv"))
+        if len(memory) > MAX_ITEMS or len(knowledge) > MAX_ITEMS:
+            raise ValueError("Trop d'éléments DATA.")
         history = [
             base64.urlsafe_b64decode(line + "=" * (-len(line) % 4)).decode("utf-8")
             for line in self._read("conversations/history.tsv").decode("utf-8").splitlines()
@@ -143,8 +171,7 @@ class EncryptedPortableDataAdapter:
                 return False
             facts = data.get("memory_facts_tsv", "")
             memory, knowledge, history = data.get("portable_memory", []), data.get("knowledge", []), data.get("conversation_history", [])
-            if not isinstance(facts, str) or len(facts) > 500_000:
-                return False
+            self._validate_facts(facts)
             if not isinstance(memory, list) or not isinstance(knowledge, list) or not isinstance(history, list):
                 return False
             if len(memory) > MAX_ITEMS or len(knowledge) > MAX_ITEMS or len(history) > MAX_HISTORY:
@@ -159,8 +186,11 @@ class EncryptedPortableDataAdapter:
             if any(not isinstance(entry, str) or not entry or len(entry) > 2_000 for entry in history):
                 return False
 
-            existing_facts = self._read("memory/facts.tsv").decode("utf-8").splitlines()
+            existing_facts_text = self._read("memory/facts.tsv").decode("utf-8")
+            self._validate_facts(existing_facts_text)
+            existing_facts = existing_facts_text.splitlines()
             merged_facts = list(dict.fromkeys(existing_facts + facts.splitlines()))
+            self._validate_facts("\\n".join(merged_facts))
             existing_memory = self._decode_rows(self._read("memory/memory.tsv"))
             existing_knowledge = self._decode_rows(self._read("knowledge/knowledge.tsv"))
             merged_memory = self._merge_items(existing_memory, memory)
