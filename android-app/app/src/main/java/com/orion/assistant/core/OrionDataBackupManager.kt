@@ -97,12 +97,17 @@ class OrionDataBackupManager(private val cipher: OrionDataBackupCipher = OrionDa
                 }
             }
             require(stagedFiles.isNotEmpty()) { "Backup contains no DATA files." }
+            require(!Files.isSymbolicLink(dataDirectory.toPath())) { "DATA root cannot be a symbolic link." }
             val root = dataDirectory.canonicalFile
             val publish = stagedFiles.filter { (relative, _) ->
                 val target = File(root, relative)
-                require(target.canonicalFile.toPath().startsWith(root.toPath())) { "Restore path escapes DATA." }
-                if (!target.exists()) true else {
-                    require(target.isFile && !Files.isSymbolicLink(target.toPath())) { "Unsafe DATA destination." }
+                val targetPath = target.toPath().toAbsolutePath().normalize()
+                require(targetPath.startsWith(root.toPath())) { "Restore path escapes DATA." }
+                verifyNoSymbolicLinkComponents(root.toPath(), targetPath)
+                if (!Files.exists(targetPath, java.nio.file.LinkOption.NOFOLLOW_LINKS)) true else {
+                    require(Files.isRegularFile(targetPath, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                        "Unsafe DATA destination."
+                    }
                     when (conflictPolicy) {
                         ConflictPolicy.REJECT_EXISTING -> throw IllegalStateException("DATA already contains '$relative'.")
                         ConflictPolicy.KEEP_EXISTING -> false
@@ -114,9 +119,10 @@ class OrionDataBackupManager(private val cipher: OrionDataBackupCipher = OrionDa
             try {
                 for ((relative, stagedFile) in publish) {
                     val target = File(root, relative)
-                    require(target.parentFile?.mkdirs() != false || target.parentFile?.isDirectory == true)
-                    val backup = if (target.exists()) File(backups, relative).also {
-                        require(it.parentFile?.mkdirs() != false || it.parentFile?.isDirectory == true)
+                    ensureSafeDirectories(root.toPath(), target.parentFile!!.toPath())
+                    verifyNoSymbolicLinkComponents(root.toPath(), target.toPath())
+                    val backup = if (Files.exists(target.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)) File(backups, relative).also {
+                        ensureSafeDirectories(backups.toPath(), it.parentFile!!.toPath())
                         moveFile(target, it)
                     } else null
                     moved += target to backup
