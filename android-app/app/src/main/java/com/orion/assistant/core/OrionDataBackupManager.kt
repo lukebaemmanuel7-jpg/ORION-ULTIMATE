@@ -23,7 +23,7 @@ class OrionDataBackupManager(private val cipher: OrionDataBackupCipher = OrionDa
             paths.filter { path ->
                 path != root.toPath() &&
                     !Files.isDirectory(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)
-            }.limit((MAX_ENTRIES + 1).toLong()).toList().map { it.toFile() }
+            }.limit((MAX_ENTRIES + 1).toLong())\n                .collect(java.util.stream.Collectors.toList()).map { it.toFile() }
         }
         require(files.isNotEmpty()) { "ORION DATA is empty; nothing to back up." }
         require(files.size <= MAX_ENTRIES) { "Too many DATA files." }
