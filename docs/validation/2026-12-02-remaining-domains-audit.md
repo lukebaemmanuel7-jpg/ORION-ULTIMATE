@@ -1,41 +1,40 @@
-# ORION — audit de clôture des domaines restants
+# ORION — audit actualisé des sept domaines restants
 
-Date : 2026-12-02
+Date : 2026-12-02  
 Branche : `integration/orion-foundation-capabilities-20261202`
 
 ## Modifications réellement intégrées dans ce cycle
 
-- Messagerie : retrait du bouton microphone placé dans le compositeur de conversation. L'accès vocal reste dans le module Assistant vocal de l'accueil, conformément à la séparation d'interface demandée.
-- Rappels : le rappel n'est plus créé avant l'autorisation Android 13+ de notifications. Le brouillon (titre et délai) est conservé pendant la demande de permission ; il est programmé après accord et explicitement abandonné avec un message si l'autorisation est refusée.
-- Permissions : fusion du traitement de la nouvelle permission de notification avec le callback microphone déjà existant. Un seul `onRequestPermissionsResult` demeure dans MainActivity.
+- Synchronisation : les dépendances Python précédemment absentes ont été créées : identité d'appareil, épinglage persistant des clés publiques, anti-rejeu, enveloppes JSON signées versionnées, accusés de réception, boîte SQLite chiffrée par adaptateur et transport HTTPS TLS 1.2+ côté Termux. Le client Android HTTPS sortant est ajouté. Le handler ne confirme qu'après staging durable ; la séquence anti-rejeu n'est consommée qu'après ce staging.
+- Vérification Web : ajout d'un pipeline de revue par affirmation. Il refuse les extraits absents du texte source, les sources originales, les évaluations ambiguës et les sources provenant de moins de deux groupes indépendants.
+- Automatisations : ajout au CORE d'une politique de récurrence (minutes, heures, jours, semaines), de dates de fin et de conditions déclaratives en échec fermé.
+- Permissions : la permission réseau n'est accordée que si Android indique un réseau connecté et validé ; la demande de permission notification précède désormais la programmation d'un rappel.
+- Catalogue 64 capacités : correction du statut de la capacité Phase 2 n°13, conformément à son test d'audit. Répartition actuelle : 42 PARTIAL, 22 AUDIT_REQUIRED, 0 TESTED, 0 VALIDATED_ON_DEVICE.
 
-## État des sept domaines — sans gonfler artificiellement les statuts
+## État des sept domaines
 
-| Domaine | État vérifié dans le dépôt | Conclusion |
+| Domaine | État réel | Reste bloquant |
 |---|---|---|
-| Synchronisation Android–Termux–PC | Un handler Python de réception existe et délègue à `orion_federation`, `orion_sync_protocol` et `orion_sync_inbox`. Ces trois modules ne figurent pas dans l'arbre Git de cette branche ; aucun transport Android/PC complet n'est présent. | BLOQUANT — non terminé. Le handler isolé ne constitue pas un protocole utilisable. |
-| Vision | Import PDF avec OCR Latin et analyse d'images par OCR + étiquettes ML Kit. Les originaux ne sont pas conservés et les étiquettes sont des prédictions génériques. | PARTIEL — pas de compréhension conversationnelle de scènes, objets localisés ou raisonnement multi-images. |
-| Vérification Web | Extraction bornée et classe `OrionIndependentClaimReview` : revue séparée par affirmation, contrôle que l'extrait existe dans le texte récupéré, rejet de la source d'origine, du jugement ambigu et des groupes syndiqués. Le fournisseur de preuves et le juge sémantique sont des ports abstraits, non raccordés à un fournisseur réseau ni à un modèle réel dans l'application. | PARTIEL — le contrat de vérification existe, mais il n'est pas opérationnel de bout en bout. |
-| Automatisations | Rappels ponctuels locaux avec AlarmManager ; une politique CORE définit aussi les récurrences minutes/heures/jours/semaines et les conditions déclaratives. | PARTIEL — la politique de récurrence/conditions n'est pas raccordée à un ordonnanceur Android/Termux/PC ; pas d'exécution conditionnelle durable ni d'orchestration multi-étapes de bout en bout. |
-| 64 capacités | Le catalogue conserve 50 + 14 exigences et les statuts PARTIAL/AUDIT_REQUIRED. Les statuts TESTED et VALIDATED_ON_DEVICE ne sont pas attribués sans preuve. | NON TERMINÉ — audit et tests individuels restent nécessaires. |
-| Permissions | Microphone contrôlé au moment de l'action ; caméra contrôlée par le checker mais aucune capture caméra n'est raccordée ; accès fichiers/écriture, actions système et comptes externes restent refusés par défaut. Réseau vérifié selon la connectivité active. | PARTIEL — revue manifeste/runtime/SAF/Keystore et matrice d'essais Android 15 incomplète. |
-| Interface Android 15 | Bouton micro retiré de la conversation ; parcours vocal séparé. Le flux d'autorisation notification a été corrigé pour éviter de programmer un rappel avant le consentement. | NON VALIDÉ — aucun test instrumenté ni test sur Infinix X6725 exécuté. |
+| Synchronisation Android–Termux–PC | PARTIEL renforcé : protocole et transport Termux HTTPS, réception avec staging SQLite, trust pins persistants, anti-rejeu, client HTTPS Android. | Pas d'échange de clés intégré/confirmé par QR ou canal de confiance, pas de signature Android Keystore branchée, pas de chiffrement AEAD de production fourni au magasin SQLite, pas de réception Android ni de transport PC. Pas encore de synchronisation bidirectionnelle de DATA, résolution de conflits, reprise/rotation/révocation de bout en bout ni tests sur appareils. |
+| Vision | PARTIEL : OCR PDF et image, étiquettes génériques ML Kit locales. | Pas de modèle multimodal connecté au dialogue, pas de localisation/relations d'objets, raisonnement de scène, suivi multi-images ou analyse vidéo. Les étiquettes sont des prédictions, pas une certitude. |
+| Vérification Web | PARTIEL : extraction traçable et revue indépendante séparée par affirmation avec ports de récupération et de jugement sémantique. | Aucun fournisseur indépendant ni juge sémantique réel n'est raccordé dans l'application. Le pipeline est prêt à recevoir ces adaptateurs mais ne vérifie pas seul le Web en production. |
+| Automatisations | PARTIEL : rappels ponctuels Android + politique CORE de récurrence et conditions. | La politique n'est pas raccordée à un ordonnanceur persistant Android/Termux/PC. Pas de déclencheurs réels, orchestration multi-étapes, reprise ni journal d'exécution de bout en bout. |
+| 64 capacités | AUDIT EN COURS : 50 exigences Phase 1 + 14 Phase 2 ; 42 partielles et 22 à auditer. | Tests individuels positifs/négatifs/limites et intégration CORE manquants pour plusieurs identifiants. Aucun statut TESTED ou VALIDATED_ON_DEVICE. |
+| Permissions | PARTIEL : INTERNET, ACCESS_NETWORK_STATE, RECORD_AUDIO, POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED sont déclarées. Microphone, caméra et réseau sont contrôlés à l'exécution ; le réseau exige désormais NET_CAPABILITY_VALIDATED. Notifications demandées avant création du rappel. | Pas de capture caméra déclarée ou raccordée ; fichiers SAF et actions appareil restent refusés par défaut. Audit complet des URI persistantes, révocations, notifications, démarrage, Keystore et matrice Android 15 non exécuté. |
+| Interface Android 15 | NON VALIDÉE : les corrections d'interface et de flux de permission sont intégrées dans le code. | Aucun test instrumenté, test UI ni essai physique sur Infinix X6725 / Android 15. Les performances, freezes, retours arrière, microphone et stabilité restent à confirmer. |
 
-## Points de blocage techniques à lever avant livraison
+## Détails techniques de synchronisation
 
-1. Rétablir les trois dépendances Python de synchronisation absentes, définir le transport HTTPS sortant et entrant pour Android et PC, puis tester l'échange de clés, l'épinglage, la rotation/révocation, anti-rejeu, conflits, reprise et restauration.
-2. Ajouter une couche de perception structurée et un juge visuel conversationnel, sans confondre les étiquettes ML Kit avec une reconnaissance certaine.
-3. Brancher `OrionIndependentClaimReview` à un fournisseur de recherche indépendante et à un juge sémantique réel ; chaque affirmation candidate doit être évaluée isolément, source par source, avant agrégation.
-4. Raccorder `OrionAutomationPolicy` à un ordonnanceur persistant, définir les déclencheurs autorisés, leur reprise après redémarrage, leurs conditions d'annulation et leurs confirmations utilisateur ; ne pas introduire d'écoute permanente.
-5. Construire une matrice de tests traçable pour les 64 identifiants, avec tests positifs, négatifs, limites, permissions et intégration CORE.
-6. Tester les chemins de permission Android 15 : accord, refus, refus permanent, révocation dans Paramètres, absence de caméra, notifications désactivées, URI SAF persistante et restauration.
-7. Exécuter Gradle/JUnit, tests Python, build APK, tests UI/instrumentés et validation physique sur l'appareil cible.
+Le protocole Python utilise des fonctions de signature/vérification injectées : aucun algorithme de signature de test n'est présenté comme une protection de production. Les clés privées doivent être fournies par des adaptateurs protégés par plateforme. Les tests emploient un codec de démonstration uniquement ; il ne doit jamais servir en production. Le magasin exige un chiffrement authentifié fourni par l'intégrateur.
 
-## Validation de ce cycle
+Le transport HTTPS vérifie les certificats via le contexte TLS système, interdit les redirections et borne les corps. Le serveur Termux doit être lancé avec un certificat TLS valide et protégé par le pare-feu. Le trust store persistant ne fait qu'épingler des clés publiques explicitement ajoutées ; il ne réalise pas à lui seul l'échange de clés.
 
-- Modifications poussées sur la branche d'intégration uniquement.
-- Aucun changement ni merge vers `main`.
-- La compilation, les tests Kotlin/JUnit, les tests Python et la validation Android 15 ne sont pas revendiqués : ils n'ont pas été exécutés dans cet environnement.
-- Les statuts du catalogue des 64 capacités ne sont pas artificiellement promus.
+## Validation et livraison
 
-Ce rapport est un état d'audit, pas une déclaration de livraison finale.
+- Les modifications sont poussées sur la branche d'intégration uniquement.
+- `main` reste inchangée ; aucun merge n'a été effectué.
+- Les tests Kotlin/JUnit et Python ont été ajoutés, mais pas exécutés dans cet environnement.
+- Aucun build Gradle, APK, résultat CI, test instrumenté ou validation Android 15 n'est déclaré.
+- La présence de tests source ne vaut pas preuve qu'ils passent.
+
+Ce rapport ne déclare pas ORION terminé. Les domaines encore bloqués sont clairement identifiés pour éviter de confondre interfaces de code et fonctionnalités réellement opérationnelles.
