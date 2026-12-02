@@ -177,6 +177,7 @@ class PortableDataFileSystemStore(rootDirectory: Path) : PortableDataStagingStor
                     }
                     else -> throw IllegalStateException("Unknown ORION transaction journal; refusing to modify data.")
                 }
+        }
     }
 
     private fun rollbackPlan(session: Path, paths: List<String>) {
