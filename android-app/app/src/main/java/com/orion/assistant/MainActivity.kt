@@ -698,6 +698,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setTextColor(textColor())
         })
         form.addView(peerSpinner)
+        form.addView(makeButton("EXPORTER MON IDENTITÉ PUBLIQUE").apply {
+            setOnClickListener { showSyncIdentityExport() }
+        })
         val dialog = AlertDialog.Builder(this)
             .setTitle("SYNCHRONISATION CHIFFRÉE")
             .setView(form)
@@ -737,9 +740,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val dataPort = OrionAndroidDataSyncPort(this, orionDataStore, structuredMemoryRepository)
                 Toast.makeText(this, "Synchronisation en cours…", Toast.LENGTH_SHORT).show()
                 responseExecutor.execute {
-                    val report = coordinator.synchronize(
-                        validEndpoint, selected.deviceId, selected.keyId, dataPort
-                    )
+                    val report = runCatching {
+                        coordinator.synchronize(validEndpoint, selected.deviceId, selected.keyId, dataPort)
+                    }.getOrElse {
+                        OrionBidirectionalSyncReport(false, false,
+                            message = it.message ?: "Échec de la synchronisation sécurisée.")
+                    }
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
                             Toast.makeText(this, report.message, Toast.LENGTH_LONG).show()
@@ -749,11 +755,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
         dialog.show()
-        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnLongClickListener {
-            dialog.dismiss()
-            showSyncIdentityExport()
-            true
-        }
     }
 
     // ------------------------------------------------
