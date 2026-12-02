@@ -190,3 +190,63 @@ def load_or_create_storage_key(path, passphrase: str) -> bytes:
         os.replace(temp, target)
         os.chmod(target, 0o600)
     return Scrypt(salt=salt, length=32, n=2**15, r=8, p=1).derive(passphrase.encode())
+
+
+def build_encrypted_sync_envelope(identity: TermuxSyncIdentity, sender_device_id: str,
+                                  sender_display_name: str, sender_key_id: str,
+                                  recipient, batch_id: str, plaintext_json: bytes,
+                                  sequence: int = 0, session_id: str | None = None) -> bytes:
+    """Create an Android-compatible ECDH/HKDF/AES-GCM signed outbox envelope."""
+    import secrets
+    from orion_federation import FederatedDevice
+    from orion_sync_protocol import build_signed_sync_message, MAX_PAYLOAD_BYTES
+    if not isinstance(identity, TermuxSyncIdentity) or not isinstance(recipient, FederatedDevice):
+        raise TypeError("Identités ORION valides obligatoires.")
+    if not recipient.valid() or not recipient.agreement_public_key:
+        raise ValueError("Le pair doit posséder une clé ECDH approuvée.")
+    if not isinstance(batch_id, str) or not batch_id or len(batch_id) > 128:
+        raise ValueError("Identifiant de lot invalide.")
+    if not isinstance(plaintext_json, bytes) or not 1 <= len(plaintext_json) <= MAX_PAYLOAD_BYTES - 1024:
+        raise ValueError("Données DATA hors limites.")
+    session = session_id or __import__("base64").urlsafe_b64encode(secrets.token_bytes(24)).decode().rstrip("=")
+    if not __import__("re").fullmatch(r"[A-Za-z0-9_-]{16,128}", session):
+        raise ValueError("Identifiant de session invalide.")
+    salt, nonce = os.urandom(32), os.urandom(12)
+    key = identity.derive_shared_key(recipient.agreement_public_key, salt=salt, session_id=session)
+    ciphertext = AESGCM(key).encrypt(nonce, plaintext_json, b"ORION-SYNC-PAYLOAD-v1")
+    key = b""
+    wrapper = json.dumps({
+        "batch_id": batch_id, "session_id": session,
+        "salt_base64": base64.b64encode(salt).decode("ascii"),
+        "encrypted_payload_base64": base64.b64encode(nonce + ciphertext).decode("ascii")
+    }, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    sender = FederatedDevice(
+        sender_device_id, sender_display_name, identity.signing_public_key,
+        sender_key_id, identity.agreement_public_key
+    )
+    return build_signed_sync_message(
+        wrapper, sender=sender, recipient_device_id=recipient.device_id,
+        session_id=session, sequence=sequence, signer=identity.sign
+    )
+
+def decrypt_verified_sync_payload(identity: TermuxSyncIdentity, peer, verified_message) -> tuple[str, bytes]:
+    """Decrypt a previously signature-verified Android/Termux message wrapper."""
+    from orion_federation import FederatedDevice
+    if not isinstance(identity, TermuxSyncIdentity) or not isinstance(peer, FederatedDevice):
+        raise TypeError("Identités ORION invalides.")
+    if not peer.valid() or not peer.agreement_public_key:
+        raise ValueError("Clé ECDH du pair absente.")
+    wrapper = json.loads(verified_message.payload.decode("utf-8"))
+    batch_id, session = wrapper.get("batch_id"), wrapper.get("session_id")
+    if not isinstance(batch_id, str) or not batch_id or session != verified_message.session_id:
+        raise ValueError("En-tête DATA chiffré incohérent.")
+    salt = base64.b64decode(wrapper["salt_base64"], validate=True)
+    encrypted = base64.b64decode(wrapper["encrypted_payload_base64"], validate=True)
+    if len(salt) != 32 or not 28 <= len(encrypted) <= MAX_PAYLOAD_BYTES + 28:
+        raise ValueError("Charge utile chiffrée hors limites.")
+    key = identity.derive_shared_key(peer.agreement_public_key, salt=salt, session_id=session)
+    try:
+        clear = AESGCM(key).decrypt(encrypted[:12], encrypted[12:], b"ORION-SYNC-PAYLOAD-v1")
+    finally:
+        key = b""
+    return batch_id, clear
