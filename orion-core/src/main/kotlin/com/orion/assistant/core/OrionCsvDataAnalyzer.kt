@@ -49,6 +49,8 @@ object OrionCsvDataAnalyzer {
         val header = rows.first().mapIndexed { index, value -> value.trim().ifBlank { "Colonne ${index + 1}" }.take(120) }
         val width = header.size
         require(width in 1..MAX_COLUMNS) { "Le CSV contient trop de colonnes." }
+        require(rows.all { it.size <= MAX_COLUMNS }) { "Le CSV contient trop de colonnes." }
+        require(rows.drop(1).all { it.size <= width }) { "Certaines lignes contiennent plus de cellules que l'en-tête." }
         val dataRows = rows.drop(1).take(MAX_ROWS)
         val summaries = (0 until width).map { columnIndex ->
             val values = dataRows.mapNotNull { it.getOrNull(columnIndex)?.trim()?.takeIf(String::isNotEmpty) }
