@@ -48,6 +48,11 @@
 - Test ajouté pour le rejet des chemins de traversée avec antislash.
 - Les tests restent écrits mais non exécutés.
 
+## Interface — cohérence des capacités visibles
+
+- La fiche Recherche décrit désormais les trois fournisseurs réellement raccordés (Wikipédia FR, DuckDuckGo Instant Answer et Bing RSS), avec déduplication, classement et cache.
+- La fiche Import document annonce les formats TXT/Markdown/CSV/JSON/XML et DOCX/XLSX/PPTX effectivement acceptés par le flux d'import.
+
 ## Tests ajoutés
 
 - Migration des journaux mémoire, connaissances et historique vers des fichiers chiffrés ; vérification de la suppression des anciens fichiers en clair après migration.
