@@ -53,6 +53,25 @@ class OrionIntelligencePipelineTest {
     }
 
     @Test
+    fun taskExecutionDirectivePreservesEverySubtaskInOrder() {
+        val pipeline = OrionIntelligencePipeline()
+        val analysis = pipeline.analyze(
+            "Compare Android ; puis explique Linux ; ensuite donne les différences",
+            emptyList()
+        )
+        val directive = pipeline.taskExecutionDirective(analysis)
+
+        assertTrue(directive!!.contains("1. Compare Android"))
+        assertTrue(directive.contains("2. explique Linux"))
+        assertTrue(directive.contains("3. donne les différences"))
+        assertTrue(directive.indexOf("1. Compare Android") < directive.indexOf("2. explique Linux"))
+        assertTrue(directive.indexOf("2. explique Linux") < directive.indexOf("3. donne les différences"))
+        assertEquals(null, pipeline.taskExecutionDirective(
+            pipeline.analyze("Explique Linux", emptyList())
+        ))
+    }
+
+    @Test
     fun correctionDirectiveIncludesPreviousAnswerAndDoesNotTrustIt() {
         val pipeline = OrionIntelligencePipeline()
         val history = listOf(
