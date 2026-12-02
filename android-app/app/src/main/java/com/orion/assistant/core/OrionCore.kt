@@ -218,7 +218,7 @@ class OrionCore(
             modelGateway.generate(request)
         } catch (_: Exception) {
             return OrionAssistantReply(
-                text = "Le moteur d'intelligence ORION a rencontré une erreur. Votre demande n'a pas été traitée par un modèle.",
+                text = withConflictDisclosure("Le moteur d'intelligence ORION a rencontré une erreur. Votre demande n'a pas été traitée par un modèle.", memoryConflicts),
                 state = OrionReplyState.PROVIDER_ERROR,
                 references = knowledge,
                 sourceCoverage = sourceCoverage(knowledge)
@@ -227,7 +227,7 @@ class OrionCore(
 
         if (result == null || result.answer.isBlank()) {
             return OrionAssistantReply(
-                text = fallbackResponse(normalized),
+                text = withConflictDisclosure(fallbackResponse(normalized), memoryConflicts),
                 state = OrionReplyState.MODEL_UNAVAILABLE,
                 references = knowledge,
                 sourceCoverage = sourceCoverage(knowledge)
@@ -235,13 +235,29 @@ class OrionCore(
         }
 
         return OrionAssistantReply(
-            text = result.answer.trim().take(12_000),
+            text = withConflictDisclosure(result.answer.trim(), memoryConflicts).take(12_000),
             state = OrionReplyState.MODEL_ANSWER,
             provider = result.provider,
             model = result.model,
             references = knowledge,
             sourceCoverage = sourceCoverage(knowledge)
         )
+    }
+
+    /**
+     * Never let a model silently collapse conflicting stored facts into one asserted value.
+     * The CORE always discloses the conflict; resolving which value is current remains explicit.
+     */
+    private fun withConflictDisclosure(
+        answer: String,
+        conflicts: List<OrionMemoryConflict>
+    ): String {
+        if (conflicts.isEmpty()) return answer
+        val details = conflicts.take(3).joinToString("\\n") { conflict ->
+            "- ${conflict.subject} / ${conflict.predicate} : « ${conflict.previousValue} » (source : ${conflict.previousSource}) ; « ${conflict.currentValue} » (source : ${conflict.currentSource})."
+        }
+        val notice = "Attention : la mémoire d'ORION contient des informations contradictoires. Aucune des deux valeurs ne doit être considérée comme confirmée sans vérification.\\n$details"
+        return "$notice\\n\\n$answer"
     }
 
     private fun sourceCoverage(items: List<OrionKnowledgeItem>): OrionSourceCoverage {
