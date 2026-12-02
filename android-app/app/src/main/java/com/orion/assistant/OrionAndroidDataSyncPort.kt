@@ -25,9 +25,12 @@ class OrionAndroidDataSyncPort(
         require(peerDeviceId.isNotBlank())
         val portable = dataStore.snapshotForSync()
         val facts = structuredMemory.snapshot()
+        require(facts.size <= 10_000)
+        val factsText = OrionMemoryJournalCodec.encode(facts)
+        require(factsText.toByteArray(Charsets.UTF_8).size <= 500_000)
         val json = JSONObject()
             .put("schema_version", 1)
-            .put("memory_facts_tsv", OrionMemoryJournalCodec.encode(facts))
+            .put("memory_facts_tsv", factsText)
             .put("portable_memory", encodeItems(portable.memory))
             .put("knowledge", encodeItems(portable.knowledge))
             .put("conversation_history", JSONArray().apply {
