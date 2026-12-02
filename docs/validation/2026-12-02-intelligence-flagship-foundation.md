@@ -305,3 +305,24 @@ Validation CI du HEAD `e08d90cce999d247a56060ecca73b778ef705d41` :
 - Téléversement des rapports et APK : SUCCESS.
 
 Limites : la compréhension reste hybride. Les règles locales fournissent des indices structurés, tandis que l'interprétation sémantique complète dépend toujours du modèle effectivement connecté. Les formulations inconnues ne sont pas encore classées par un classificateur linguistique indépendant du modèle.
+
+
+## Quinzième tranche — raisonnement approfondi et limites de vérification factuelle
+
+- Les consignes partagées du CORE demandent maintenant de séparer les faits présents dans les sources, les déductions et les hypothèses.
+- Le modèle doit citer uniquement les sources effectivement transmises, ne pas fabriquer d'URL ou d'extrait et signaler ce qui manque.
+- Le CORE interdit explicitement de transformer le simple nombre de références en verdict de vérité. Le vérificateur existant ne produit un verdict que lorsqu'il reçoit des affirmations traçables, des extraits et des sources indépendantes.
+- Cette tranche renforce la discipline de raisonnement ; elle ne prétend pas ajouter un extracteur automatique de claims ni une vérification factuelle universelle. Ces deux éléments restent à développer.
+
+Commit :
+- `da821789866495ade0f17ca79d02408b5e171449` — politique de preuve et raisonnement sourcé.
+- `9d8d2651d6e4c638a827e08b50bada05aee762a5` — test de la politique de preuve.
+
+Validation CI du HEAD `9d8d2651d6e4c638a827e08b50bada05aee762a5` :
+- Run `46867830694` : SUCCESS.
+- Tests JVM : SUCCESS.
+- Assemblage APK debug : SUCCESS.
+- Vérification APK : SUCCESS.
+- Téléversement des rapports et APK : SUCCESS.
+
+Limite persistante : l'extraction et la vérification automatique d'affirmations individuelles à partir des réponses et des documents ne sont pas encore implémentées. Le verdict factuel reste disponible uniquement via le port explicite `assessEvidence(claims)` alimenté par un extracteur traçable.
