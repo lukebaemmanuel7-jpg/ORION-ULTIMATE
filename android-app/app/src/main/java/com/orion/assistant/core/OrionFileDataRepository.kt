@@ -64,29 +64,11 @@ class OrionFileDataStore(dataRoot: File, private val cipher: OrionDataCipher? = 
             val cleanEntries = entries.filter { it.isNotBlank() }.takeLast(limit)
             val parent = conversationFile.parentFile ?: return@synchronized false
             if (!parent.mkdirs() && !parent.isDirectory) return@synchronized false
-            val temporary = File(parent, "history.tsv.tmp")
             val payload = cleanEntries.joinToString("\n") { encode(it) }
             runCatching {
-                temporary.writeText(if (payload.isEmpty()) "" else "$payload\n", Charsets.UTF_8)
-                try {
-                    java.nio.file.Files.move(
-                        temporary.toPath(),
-                        conversationFile.toPath(),
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                        java.nio.file.StandardCopyOption.ATOMIC_MOVE
-                    )
-                } catch (_: Exception) {
-                    java.nio.file.Files.move(
-                        temporary.toPath(),
-                        conversationFile.toPath(),
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING
-                    )
-                }
+                writeText(conversationFile, if (payload.isEmpty()) "" else "$payload\n")
                 true
-            }.getOrElse {
-                temporary.delete()
-                false
-            }
+            }.getOrDefault(false)
         }
 
     fun clearConversationHistory(): Boolean = saveConversationHistory(emptyList())
@@ -165,19 +147,17 @@ class OrionFileDataStore(dataRoot: File, private val cipher: OrionDataCipher? = 
     }
 
     private fun read(file: File): List<OrionKnowledgeItem> {
-        if (!file.isFile) return emptyList()
-        return runCatching {
-            readText(file).lineSequence().mapNotNull { line ->
-                val fields = line.split('\t')
-                if (fields.size != 4) null else runCatching {
-                    OrionKnowledgeItem(
-                        title = decode(fields[1]),
-                        content = decode(fields[2]),
-                        source = decode(fields[3]).ifBlank { null }
-                    )
-                }.getOrNull()
-            }
-        }.getOrDefault(emptyList())
+        if (!file.isFile && (cipher == null || !encryptedFileFor(file).isFile)) return emptyList()
+        return readText(file).lineSequence().mapNotNull { line ->
+            val fields = line.split('\t')
+            if (fields.size != 4) null else runCatching {
+                OrionKnowledgeItem(
+                    title = decode(fields[1]),
+                    content = decode(fields[2]),
+                    source = decode(fields[3]).ifBlank { null }
+                )
+            }.getOrNull()
+        }.toList()
     }
 
 
