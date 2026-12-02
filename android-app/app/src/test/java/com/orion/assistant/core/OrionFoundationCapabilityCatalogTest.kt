@@ -14,6 +14,26 @@ class OrionFoundationCapabilityCatalogTest {
     }
 
     @Test
+    fun phaseOneNamesMatchTheApprovedSpecificationVerbatim() {
+        val expected = listOf(
+            "Compréhension des phrases complexes",
+            "Compréhension des synonymes et formulations équivalentes",
+            "Interprétation des fautes de frappe et de langue",
+            "Reconnaissance de l'intention d'une demande",
+            "Demande de précisions lorsque nécessaire",
+            "Identification des relations entre différents éléments",
+            "Révision d'une réponse après réception de nouvelles informations",
+            "Adaptation de la profondeur du raisonnement selon la demande",
+            "Gestion de demandes comportant plusieurs objectifs",
+            "Amélioration d'une réponse à partir des corrections reçues"
+        )
+        val indexes = listOf(2, 3, 5, 7, 20, 27, 32, 43, 47, 50)
+        indexes.zip(expected).forEach { (number, name) ->
+            assertEquals(name, OrionFoundationCapabilityCatalog.phaseOne[number - 1].name)
+        }
+    }
+
+    @Test
     fun everyCapabilityHasAUniqueStableIdAndAnExplicitAuditState() {
         val entries = OrionFoundationCapabilityCatalog.required
         assertEquals(entries.size, entries.map { it.id }.distinct().size)
@@ -21,6 +41,7 @@ class OrionFoundationCapabilityCatalogTest {
         assertTrue(entries.all {
             it.status == OrionFoundationCapabilityStatus.AUDIT_REQUIRED
         })
+        assertTrue(entries.all { it.id.startsWith("intelligence.2_1.") })
     }
 
     @Test
