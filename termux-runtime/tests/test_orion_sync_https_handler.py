@@ -60,6 +60,25 @@ class HttpsReceiveHandlerTests(unittest.TestCase):
         self.assertEqual(batch["batch_id"], ack.batch_id)
         self.assertEqual(hashlib.sha256(self._payload()).hexdigest(), ack.batch_digest)
 
+    def test_retry_after_disk_failure_keeps_sequence_available(self):
+        class FlakyInbox:
+            fail = True
+            def stage(inner, *args, **kwargs):
+                if inner.fail:
+                    inner.fail = False
+                    raise OSError("temporary disk failure")
+                return self.inbox.stage(*args, **kwargs)
+        flaky = FlakyInbox()
+        handler = OrionSyncHttpsReceiveHandler(
+            inbox=flaky, trust_store=self.trust, local_device=self.local,
+            signer=signer, verifier=verifier, replay_guard=ReplayGuard(),
+        )
+        with self.assertRaises(OSError):
+            handler(self.raw)
+        ack = handler(self.raw)
+        self.assertTrue(ack)
+        self.assertEqual(1, len(self.inbox.list_pending()))
+
     def _payload(self):
         import base64
         return base64.b64decode(json.loads(self.raw)["payload_base64"])
