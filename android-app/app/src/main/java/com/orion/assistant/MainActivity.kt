@@ -73,7 +73,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         orionDataStore = OrionFileDataStore(filesDir)
         runtimeProbe = AndroidOrionRuntimeProbe(applicationContext)
         orionSearchEngine = OrionUnifiedSearchEngine(
-            listOf(WikipediaSearchProvider(), DuckDuckGoInstantAnswerProvider())
+            listOf(WikipediaSearchProvider(), DuckDuckGoInstantAnswerProvider(), BingRssSearchProvider())
         )
         val localModelGateway = TermuxQwenModelGateway()
         val modelRouter = OrionModelGatewayRouter(
