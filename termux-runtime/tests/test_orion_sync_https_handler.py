@@ -5,11 +5,11 @@ import unittest
 from pathlib import Path
 
 from orion_federation import FederatedDevice, ReplayGuard
-from orion_sync_inbox import SQLiteSyncInboxStore
+from orion_sync_inbox import SQLiteSyncInboxStore, SQLiteSyncOutboxStore
 from orion_sync_protocol import (
     build_signed_sync_message, verify_signed_sync_ack,
 )
-from orion_sync_https_handler import OrionSyncHttpsReceiveHandler
+from orion_sync_https_handler import OrionSyncHttpsReceiveHandler, OrionSyncAckReceiveHandler
 from test_orion_sync_protocol import Trust, sample_payload, signer, verifier
 from test_orion_sync_inbox import TestOnlyCodec
 
@@ -44,6 +44,55 @@ class HttpsReceiveHandlerTests(unittest.TestCase):
     def tearDown(self):
         self.inbox.close()
         self.temp.cleanup()
+
+    def test_signed_ack_removes_only_matching_outbox_batch(self):
+        outbox = SQLiteSyncOutboxStore(
+            Path(self.temp.name) / "outbox.db",
+            encrypt=self.codec.encrypt, decrypt=self.codec.decrypt,
+        )
+        payload = json.dumps({"batch_id": "outgoing-01", "items": [{"id": "x"}]}).encode()
+        wire = build_signed_sync_message(
+            payload, sender=self.local, recipient_device_id=self.sender.device_id,
+            session_id="0123456789abcdef", sequence=3, signer=signer,
+        )
+        outbox.enqueue("outgoing-01", self.sender.device_id, wire)
+        ack = __import__("orion_sync_protocol").build_signed_sync_ack(
+            batch_id="outgoing-01", batch_digest=hashlib.sha256(payload).hexdigest(),
+            sender=self.sender, recipient_device_id=self.local.device_id,
+            session_id="0123456789abcdef", sequence=4, signer=signer,
+        )
+        receiver = OrionSyncAckReceiveHandler(
+            outbox=outbox, trust_store=self.trust, local_device=self.local,
+            verifier=verifier, replay_guard=ReplayGuard(),
+        )
+        self.assertTrue(receiver(ack))
+        self.assertIsNone(outbox.next_pending(self.sender.device_id))
+        outbox.close()
+
+    def test_ack_with_wrong_digest_does_not_remove_outbox_batch(self):
+        outbox = SQLiteSyncOutboxStore(
+            Path(self.temp.name) / "outbox2.db",
+            encrypt=self.codec.encrypt, decrypt=self.codec.decrypt,
+        )
+        payload = json.dumps({"batch_id": "outgoing-02", "items": []}).encode()
+        wire = build_signed_sync_message(
+            payload, sender=self.local, recipient_device_id=self.sender.device_id,
+            session_id="0123456789abcdef", sequence=5, signer=signer,
+        )
+        outbox.enqueue("outgoing-02", self.sender.device_id, wire)
+        ack = __import__("orion_sync_protocol").build_signed_sync_ack(
+            batch_id="outgoing-02", batch_digest="0" * 64, sender=self.sender,
+            recipient_device_id=self.local.device_id, session_id="0123456789abcdef",
+            sequence=6, signer=signer,
+        )
+        receiver = OrionSyncAckReceiveHandler(
+            outbox=outbox, trust_store=self.trust, local_device=self.local,
+            verifier=verifier, replay_guard=ReplayGuard(),
+        )
+        with self.assertRaises(PermissionError):
+            receiver(ack)
+        self.assertIsNotNone(outbox.next_pending(self.sender.device_id))
+        outbox.close()
 
     def test_stages_before_returning_verifiable_ack(self):
         ack_raw = self.handler(self.raw)
