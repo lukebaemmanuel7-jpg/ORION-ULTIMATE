@@ -99,6 +99,7 @@ def main():
         )
         print("Lot DATA chiffré ajouté à la boîte sortante :", batch_id)
         portable_data.close()
+        inbox.close()
         outbox.close()
         trust.close()
         storage_key = b""
@@ -150,7 +151,7 @@ def main():
     worker = threading.Thread(target=process_inbox_loop, name="orion-sync-inbox", daemon=True)
     worker.start()
     print("ORION Sync TLS actif sur", args.host, args.port)
-    print("Boîtes chiffrées actives. Les lots DATA doivent être produits par l'adaptateur de données.")
+    print("DATA chiffrées actives. Utilisez --queue-outbox-for <device-id> pour préparer un snapshot sortant.")
     try:
         server.serve_forever()
     finally:
