@@ -253,7 +253,8 @@ class OrionCore(
                     } else {
                         "Aucun modèle d'intelligence n'est actuellement disponible pour traiter les sous-tâches."
                     },
-                    memoryConflicts
+                    memoryConflicts,
+                    textConflicts
                 ),
                 state = if (providerFailed) OrionReplyState.PROVIDER_ERROR else OrionReplyState.MODEL_UNAVAILABLE,
                 references = knowledge,
@@ -280,7 +281,7 @@ class OrionCore(
 
         if (result == null || result.answer.isBlank()) {
             return OrionAssistantReply(
-                text = withConflictDisclosure(fallbackResponse(normalized), memoryConflicts),
+                text = withConflictDisclosure(fallbackResponse(normalized), memoryConflicts, textConflicts),
                 state = OrionReplyState.MODEL_UNAVAILABLE,
                 references = knowledge,
                 sourceCoverage = sourceCoverage(knowledge)
