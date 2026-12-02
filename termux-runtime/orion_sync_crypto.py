@@ -178,17 +178,29 @@ def load_or_create_storage_key(path, passphrase: str) -> bytes:
     target.parent.mkdir(parents=True, exist_ok=True)
     if not isinstance(passphrase, str) or len(passphrase) < 12:
         raise ValueError("Phrase secrète trop courte.")
+    if target.is_symlink():
+        raise ValueError("Le fichier de sel ne peut pas être un lien symbolique.")
     if target.exists():
-        salt = target.read_bytes()
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        descriptor = os.open(target, flags)
+        with os.fdopen(descriptor, "rb") as stream:
+            salt = stream.read(17)
         if len(salt) != 16:
             raise ValueError("Sel du coffre de synchronisation invalide.")
     else:
         salt = os.urandom(16)
-        temp = target.with_suffix(target.suffix + ".tmp")
-        temp.write_bytes(salt)
-        os.chmod(temp, 0o600)
-        os.replace(temp, target)
-        os.chmod(target, 0o600)
+        temp = target.with_name(target.name + "." + os.urandom(8).hex() + ".tmp")
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+        descriptor = os.open(temp, flags, 0o600)
+        try:
+            with os.fdopen(descriptor, "wb") as stream:
+                stream.write(salt)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temp, target)
+            os.chmod(target, 0o600)
+        finally:
+            temp.unlink(missing_ok=True)
     return Scrypt(salt=salt, length=32, n=2**15, r=8, p=1).derive(passphrase.encode())
 
 
