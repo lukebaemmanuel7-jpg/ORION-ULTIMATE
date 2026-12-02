@@ -108,6 +108,16 @@ class SQLitePeerTrustStore(PeerTrustStore):
             self._db.commit()
             return cursor.rowcount == 1
 
+    def list_trusted_devices(self):
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT device_id,key_id,display_name,public_key,agreement_public_key FROM trusted_peers ORDER BY device_id,key_id"
+            ).fetchall()
+        return tuple(
+            FederatedDevice(row[0], row[2], bytes(row[3]), row[1], bytes(row[4]))
+            for row in rows
+        )
+
     def close(self):
         with self._lock:
             self._db.close()
