@@ -57,7 +57,7 @@ class OrionFileDataStore(dataRoot: File, private val cipher: OrionDataCipher? = 
     fun saveConversationHistory(entries: List<String>, limit: Int = 200): Boolean =
         synchronized(lock) {
             if (limit <= 0) return@synchronized false
-            val cleanEntries = entries.filter { it.isNotBlank() }.takeLast(limit)
+            val cleanEntries = entries.filter { it.isNotBlank() }.let { items -> items.drop((items.size - limit).coerceAtLeast(0)) }
             val parent = conversationFile.parentFile ?: return@synchronized false
             if (!parent.mkdirs() && !parent.isDirectory) return@synchronized false
             val payload = cleanEntries.joinToString("\n") { encode(it) }
