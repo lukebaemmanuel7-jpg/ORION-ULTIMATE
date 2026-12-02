@@ -124,7 +124,8 @@ class OrionIntelligencePipeline(
      */
     fun modelInstructions(
         analysis: OrionRequestAnalysis,
-        conflicts: List<OrionMemoryConflict> = emptyList()
+        conflicts: List<OrionMemoryConflict> = emptyList(),
+        textConflicts: List<OrionTextConflict> = emptyList()
     ): List<String> = buildList {
         correctionDirective(analysis)?.let { add(it.take(2_200)) }
         if (analysis.isFollowUp && !analysis.contextualReference.isNullOrBlank()) {
@@ -141,6 +142,15 @@ class OrionIntelligencePipeline(
                 OrionReasoningDepth.DEEP -> "Niveau DEEP : analyse les étapes, examine les alternatives, justifie les conclusions et signale les incertitudes."
             }
         )
+        if (textConflicts.isNotEmpty()) {
+            val details = textConflicts.take(3).joinToString(" ; ") {
+                "« ${it.firstStatement} » (${it.firstSource}) contredit « ${it.secondStatement} » (${it.secondSource})"
+            }
+            add(
+                "Des contradictions textuelles possibles ont été repérées dans le contexte : ${details.take(1_500)}. " +
+                    "Signale-les comme non résolues et ne décide pas quelle source dit vrai."
+            )
+        }
         if (conflicts.isNotEmpty()) {
             val details = conflicts.take(3).joinToString(" ; ") {
                 "${it.subject}/${it.predicate}: ${it.previousValue} (${it.previousSource}) contre ${it.currentValue} (${it.currentSource})"
