@@ -105,12 +105,14 @@ class EncryptedPortableDataAdapter:
         for line in raw.decode("utf-8").splitlines():
             fields = line.split("\t")
             if len(fields) != 4:
-                continue
-            try:
-                values = [base64.urlsafe_b64decode(x + "=" * (-len(x) % 4)).decode("utf-8") for x in fields]
-                result.append({"title": values[1], "content": values[2], "source": values[3] or None})
-            except Exception:
-                continue
+                raise ValueError("Enregistrement portable DATA mal formé.")
+            values = [
+                base64.b64decode(x + "=" * (-len(x) % 4), altchars=b"-_", validate=True).decode("utf-8", errors="strict")
+                for x in fields
+            ]
+            if not values[1] or not values[2]:
+                raise ValueError("Titre ou contenu DATA absent.")
+            result.append({"title": values[1], "content": values[2], "source": values[3] or None})
         return result
 
     @staticmethod
@@ -181,7 +183,7 @@ class EncryptedPortableDataAdapter:
             return True
         try:
             data = json.loads(payload.decode("utf-8"))
-            if data.get("schema_version") != 1:
+            if type(data.get("schema_version")) is not int or data.get("schema_version") != 1:
                 return False
             facts = data.get("memory_facts_tsv", "")
             memory, knowledge, history = data.get("portable_memory", []), data.get("knowledge", []), data.get("conversation_history", [])
