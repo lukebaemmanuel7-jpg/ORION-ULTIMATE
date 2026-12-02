@@ -173,14 +173,17 @@ class OrionIntelligencePipeline(
         text.startsWith("qui ") || text.startsWith("ou ") ||
             text.startsWith("quand ") || text.startsWith("combien ") ||
             text.startsWith("quel ") || text.startsWith("quelle ") ||
-            text.startsWith("est ce que ") || text.startsWith("comment ") ->
+            text.startsWith("est ce que ") || text.startsWith("comment ") ||
+            text.startsWith("que sais tu ") || text.startsWith("peux tu me dire ") ||
+            text.startsWith("j aimerais savoir ") || text.startsWith("quelle info ") ||
+            text.startsWith("quelles sont ") || text.startsWith("a quoi sert ") ->
             OrionIntent.INFORMATION
         else -> OrionIntent.UNKNOWN
     }
 
     private fun splitTasks(message: String): List<String> {
         val parts = message.split(
-            Regex("(?i)\\s*(?:;|\\b(?:puis|ensuite|et aussi|par ailleurs)\\b)\\s*")
+            Regex("(?i)\\s*(?:;|\\b(?:d'abord|premièrement|deuxièmement|puis|ensuite|et aussi|par ailleurs|enfin|finalement)\\b)\\s*")
         ).map { it.trim().trim(',', '.', ' ') }.filter { it.length >= 4 }
         return if (parts.size in 2..maxSubtasks) parts else listOf(message.trim())
     }
@@ -197,7 +200,9 @@ class OrionIntelligencePipeline(
 
     private fun isFollowUp(text: String): Boolean =
         FOLLOW_UP_MARKERS.any { text == it || text.startsWith("$it ") } ||
-            FOLLOW_UP_PRONOUNS.any(text::contains)
+            FOLLOW_UP_PRONOUNS.any { phrase ->
+            Regex("(^| )${Regex.escape(phrase.trim())}( |$)").containsMatchIn(text)
+        }
 
     private fun missingReference(text: String, conversation: List<OrionConversationTurn>): Boolean {
         if (conversation.any {
@@ -232,11 +237,26 @@ class OrionIntelligencePipeline(
             " cette idee", " ce dernier", " cette derniere"
         )
         val GREETINGS = listOf("bonjour", "bonsoir", "salut", "hello", "coucou")
-        val MEMORY_MARKERS = listOf("souviens toi", "memorise", "rappelle toi", "garde en memoire")
-        val COMPARISON_MARKERS = listOf("compare", "comparaison", "difference entre", "versus", " vs ")
-        val PLANNING_MARKERS = listOf("planifie", "organise", "programme", "etapes pour", "comment proceder")
-        val ACTION_MARKERS = listOf("ouvre ", "lance ", "envoie ", "supprime ", "cree ", "installe ", "execute ")
-        val EXPLANATION_MARKERS = listOf("explique", "c est quoi", "qu est ce que", "que signifie", "definis", "definition")
+        val MEMORY_MARKERS = listOf(
+            "souviens toi", "memorise", "rappelle toi", "garde en memoire",
+            "que sais tu de moi", "qu as tu retenu", "quelle memoire"
+        )
+        val COMPARISON_MARKERS = listOf(
+            "compare", "comparaison", "difference entre", "quelle est la difference",
+            "mieux que", "lequel choisir", "versus", " vs "
+        )
+        val PLANNING_MARKERS = listOf(
+            "planifie", "organise", "programme", "etapes pour", "comment proceder",
+            "etablis un plan", "guide moi", "comment faire pour"
+        )
+        val ACTION_MARKERS = listOf(
+            "ouvre ", "lance ", "envoie ", "supprime ", "cree ", "installe ", "execute ",
+            "peux tu ouvrir ", "pourrais tu lancer ", "je veux installer "
+        )
+        val EXPLANATION_MARKERS = listOf(
+            "explique", "c est quoi", "qu est ce que", "que signifie", "que veut dire",
+            "comment fonctionne", "comment marche", "definis", "definition"
+        )
         val ANALYSIS_MARKERS = listOf("analyse", "evalue", "pourquoi", "quels sont les avantages", "quels sont les risques")
         val DEEP_MARKERS = listOf("en detail", "approfondis", "etape par etape", "plusieurs facteurs", "complexe")
         val CORRECTION_MARKERS = listOf("tu te trompes", "c est faux", "ce n est pas exact", "corrige ta reponse", "je voulais dire")
