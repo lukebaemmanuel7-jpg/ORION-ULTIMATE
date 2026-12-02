@@ -1129,7 +1129,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
         val consent = CheckBox(this).apply {
-            text = "J'autorise explicitement l'envoi de mes messages et du contexte utile à ce fournisseur HTTPS. Je comprends que son service peut être payant.")
+            text = "J'autorise explicitement l'envoi de mes messages et du contexte utile à ce fournisseur HTTPS. Je comprends que son service peut être payant."
             isChecked = prefs.getBoolean("remote_model_consent", false)
         }
         val form = LinearLayout(this).apply {
