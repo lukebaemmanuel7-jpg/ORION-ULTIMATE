@@ -65,8 +65,10 @@ class SQLitePeerTrustStore(PeerTrustStore):
     def __init__(self, path):
         import sqlite3
         from pathlib import Path
+        trust_path = Path(path)
+        trust_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = RLock()
-        self._db = sqlite3.connect(str(path), check_same_thread=False)
+        self._db = sqlite3.connect(str(trust_path), check_same_thread=False)
         self._db.execute("""CREATE TABLE IF NOT EXISTS trusted_peers(
             device_id TEXT NOT NULL, key_id TEXT NOT NULL, display_name TEXT NOT NULL,
             public_key BLOB NOT NULL, PRIMARY KEY(device_id,key_id))""")
