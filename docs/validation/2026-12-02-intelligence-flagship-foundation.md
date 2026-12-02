@@ -187,3 +187,38 @@ Validation CI du commit `a9cf52a5071204aa8bb9e5485d6f48d22709b731` :
 - Tests sur appareil Infinix : NOT TESTED.
 
 Statut : intégration correction + multi-tâches PASS en CI ; APK assemblé et vérifié par CI ; test sur appareil NOT TESTED ; aucune fusion dans `main`.
+
+
+## Neuvième tranche — exécution CORE indépendante des sous-tâches
+
+- Ajout de `OrionMultiTaskOrchestrator`, appelé par `OrionCore.respond()` uniquement lorsque l'analyse identifie au moins deux sous-tâches explicites.
+- Chaque sous-tâche reçoit maintenant un appel distinct à la passerelle de modèle, dans l'ordre détecté (maximum six).
+- Le résultat d'une sous-tâche réussie est ajouté au contexte borné transmis à la suivante ; les sous-tâches dépendantes peuvent donc réutiliser les résultats précédents.
+- Chaque résultat reste séparé dans la réponse finale. Une sous-tâche en échec est marquée « Non exécutée » ; les réponses réussies ne sont pas supprimées.
+- Si aucune sous-tâche n'aboutit, le CORE renvoie un état d'indisponibilité ou d'erreur fournisseur au lieu de déclarer une réussite.
+- Tests ajoutés : appels indépendants et ordonnés, transmission du résultat précédent, échec partiel et indisponibilité totale.
+- Validation CI dédiée au code multi-tâches : run `46859814194`, SUCCESS, tests JVM + assemblage APK + vérification APK.
+
+Limites : le CORE exécute des générations de modèle indépendantes, pas des actions externes autonomes. L'identification des dépendances reste séquentielle et fondée sur les séparateurs explicites ; aucun planificateur de graphe de tâches ni vérificateur factuel automatique n'est encore intégré.
+
+## Dixième tranche — corrections Portable DATA
+
+- La limite de la catégorie `models` dans `PortableDataArea` est alignée sur le contrat de sauvegarde : 4 Gio par entrée, au lieu de 64 Mio. Les autres catégories conservent leurs quotas dédiés.
+- `PortableDataPayload` continue de lire le fichier publié dans `data/` après le commit, au lieu de référencer le fichier temporaire qui vient d'être supprimé.
+- La récupération des transactions prend désormais un instantané des sessions avant de supprimer les répertoires, évitant de modifier le `DirectoryStream` pendant son parcours.
+- Tests ajoutés : lecture du payload avant et après commit, récupération de plusieurs transactions interrompues dans un même démarrage, et quota modèles de 4 Gio.
+
+## Onzième tranche — préflight des sauvegardes
+
+- L'export énumère les fichiers avec une limite de `MAX_ENTRIES + 1`, au lieu de matérialiser sans borne tout l'arbre DATA.
+- Les entrées sont contrôlées avant la création des fichiers temporaires : liens symboliques, types de fichiers, chemins canoniques, limites par catégorie et taille totale.
+- Un préflight d'espace libre est effectué avant export. Il estime l'espace nécessaire pour conserver simultanément l'archive ZIP et le fichier chiffré, avec une marge minimale.
+- Le parcours utilise les flux NIO compatibles Java 8, sans dépendre de `Stream.toList()` sur les appareils Android plus anciens.
+
+## Validation et limites de cette reprise
+
+- Le premier run de validation du lot Portable DATA / sauvegarde (`46860339584`, commit `fac73c7dcc039a20d4dd10e3784e87220e9b9ce9`) a échoué à la compilation des tests : les méthodes `Files.writeString/readString` ne sont pas exposées par la configuration Android des tests.
+- Les tests ont été corrigés pour utiliser `Files.write` et `Files.readAllBytes`. Le code d'export a également été ajusté pour rester compatible avec les API de flux Java 8.
+- Le commit de correction des tests est `b50b86c2abc2e58213a7bd08c4c24a5c86c49770` ; le dernier commit de code est `7e4a1e61fc381df761f3e680d0e8a55829a783f0`. Une nouvelle validation complète du HEAD courant doit confirmer ces correctifs.
+- Les modifications sont effectuées uniquement sur `integration/orion-all-capabilities-20261202`. `main` reste inchangée et aucune fusion n'est effectuée.
+- Tests sur Infinix X6725 : NOT TESTED.
