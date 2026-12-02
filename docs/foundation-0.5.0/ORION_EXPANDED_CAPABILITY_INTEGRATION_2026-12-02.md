@@ -66,6 +66,43 @@ Fichiers :
 Les tests sont présents mais leur exécution JUnit reste **NOT RUN** faute de Gradle/Wrapper dans l'environnement. Le chiffrement n'est pas encore raccordé à l'interface Android SAF ni au stockage DATA ; aucune sauvegarde/restauration utilisateur complète n'est donc déclarée disponible.
 
 
+
+## Nouvelle intégration raccordée — sauvegarde et restauration DATA chiffrées
+
+Date : 2026-12-02
+
+### Réalisation
+- Ajout de `OrionDataBackupManager`, qui relie le chiffreur AES-GCM au véritable dossier DATA de l'application.
+- Export : collecte des fichiers DATA, archive ZIP bornée, chiffrement authentifié, écriture temporaire puis publication du fichier de sauvegarde.
+- Import : déchiffrement/authentification avant extraction, validation stricte des chemins, limites de taille/nombre d'entrées, extraction dans un espace temporaire, puis publication avec sauvegarde temporaire des fichiers remplacés et rollback en cas d'erreur pendant l'opération.
+- Ajout de `OrionFileDataStore.dataDirectory` pour exposer explicitement le dossier DATA utilisé par les dépôts mémoire/connaissances/historique.
+- Raccordement dans `MainActivity` via les sélecteurs Android `ACTION_CREATE_DOCUMENT` et `ACTION_OPEN_DOCUMENT`, sans permission de stockage globale.
+- Les paramètres proposent maintenant « Exporter une sauvegarde chiffrée » et « Restaurer une sauvegarde ».
+- La phrase secrète est demandée à chaque opération, n'est pas sauvegardée par ORION et son tableau de caractères est effacé après l'opération.
+- La restauration Android utilise volontairement la politique `REJECT_EXISTING` : si un fichier du DATA courant existe déjà, l'import est refusé plutôt que d'écraser silencieusement des données. Le moteur conserve aussi les modes KEEP/REPLACE pour des usages contrôlés.
+- Après restauration, l'historique de conversation en mémoire est rechargé depuis DATA ; la vue de conversation est rafraîchie si elle est ouverte.
+
+### Fichiers modifiés/ajoutés
+- `android-app/app/src/main/java/com/orion/assistant/core/OrionDataBackupManager.kt`
+- `android-app/app/src/main/java/com/orion/assistant/core/OrionFileDataRepository.kt`
+- `android-app/app/src/main/java/com/orion/assistant/MainActivity.kt`
+- `android-app/app/src/test/java/com/orion/assistant/core/OrionDataBackupManagerTest.kt`
+
+### Tests ajoutés
+- Export chiffré et restauration dans un autre dossier DATA.
+- Mauvaise phrase secrète : aucun fichier restauré.
+- Conflit REJECT_EXISTING : données existantes préservées.
+- KEEP_EXISTING : fichiers non conflictuels importés, fichiers existants préservés.
+
+### Limites connues
+- Les tests JUnit n'ont pas été exécutés dans cet environnement ; leur présence n'est pas une preuve de réussite.
+- La compilation Android et la validation réelle sur Infinix restent à effectuer.
+- Le gestionnaire matérialise l'archive en mémoire et limite la charge utile chiffrée à 64 Mio ; ce n'est pas encore un flux de sauvegarde de taille illimitée.
+- La transaction de restauration protège contre les erreurs ordinaires pendant l'opération, mais ne possède pas encore le journal durable de reprise après coupure brutale déjà présent dans l'adaptateur JVM portable.
+- La sauvegarde est chiffrée, mais le DATA actif reste en clair dans le stockage privé de l'application. Ce travail ne prétend pas activer le chiffrement au repos du DATA.
+- La synchronisation automatique continue APK/Termux/PC n'est pas intégrée : ce composant fournit un transfert manuel chiffré par fichier de sauvegarde.
+
+
 ## Matrice honnête des 19 domaines demandés
 
 | Domaine | État après cette étape |
@@ -76,8 +113,8 @@ Les tests sont présents mais leur exécution JUnit reste **NOT RUN** faute de G
 | Recherche Web multi-fournisseurs | Deux adaptateurs enregistrés (Wikipédia et DuckDuckGo Instant Answer) ; recherche Web exhaustive non fournie |
 | Recherche approfondie | Non achevée : comparaison multi-sources et vérification factuelle structurée à développer |
 | Documents PDF/DOCX/XLSX/PPTX/OCR | Import texte simple déjà raccordé ; formats avancés et OCR non intégrés |
-| DATA export/import/sauvegarde | Chiffreur de sauvegarde portable ajouté et testé par tests unitaires présents ; orchestration export/import SAF, manifeste, restauration transactionnelle et connexion au DATA non raccordés |
-| Synchronisation APK/Termux/PC | Non intégrée ; DATA reste privé à l'application Android |
+| DATA export/import/sauvegarde | Chiffreur + gestionnaire ZIP + sélecteurs Android SAF raccordés au DATA ; tests ajoutés mais non exécutés ; restauration transactionnelle sans journal de reprise après coupure |
+| Synchronisation APK/Termux/PC | Transfert manuel chiffré par fichier de sauvegarde désormais raccordé ; synchronisation automatique/protocole commun toujours non intégré |
 | Voix | SpeechRecognizer/TTS déjà raccordés ; fiabilité micro et validation appareil non établies |
 | Compréhension d'images | Non intégrée |
 | Génération/modification d'images | Non intégrée |
@@ -87,7 +124,7 @@ Les tests sont présents mais leur exécution JUnit reste **NOT RUN** faute de G
 | Actions appareils | Non intégrées comme système d'actions autorisées complet |
 | Automatisation | Audit des rappels existant ; moteur complet de tâches/déclencheurs non intégré |
 | Personnalisation persistante | Préférences d'interface existantes ; profil comportemental unifié à développer |
-| Sécurité | Chiffrement authentifié des sauvegardes par phrase secrète ajouté ; chiffrement au repos du DATA actif, Keystore et journal d'autorisations restent à faire |
+| Sécurité | Sauvegardes chiffrées/authentifiées par phrase secrète raccordées ; DATA actif en clair dans le stockage privé, Keystore et journal d'autorisations restent à faire |
 | Multiplateforme | Architecture Android actuelle ; clients PC et protocole inter-appareils non intégrés |
 | Adaptation matérielle | Sonde Android et politique de sélection raccordées ; seuils thermiques/batterie et profils PC restent à faire |
 
