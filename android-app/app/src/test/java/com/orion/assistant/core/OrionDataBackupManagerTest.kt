@@ -1,0 +1,99 @@
+package com.orion.assistant.core
+
+import java.io.File
+import java.nio.file.Files
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OrionDataBackupManagerTest {
+    private val manager = OrionDataBackupManager()
+    private val passphrase = "ORION-restore-secret-2026".toCharArray()
+
+    @Test fun encryptedExportCanBeRestoredToAnotherDataDirectory() {
+        val source = Files.createTempDirectory("orion-source").toFile()
+        val target = Files.createTempDirectory("orion-target").toFile()
+        val backup = Files.createTempFile("orion-backup", ".orionbackup").toFile()
+        try {
+            File(source, "memory").mkdirs()
+            File(source, "memory/memory.tsv").writeText("memoire française\nligne deux")
+            File(source, "conversations").mkdirs()
+            File(source, "conversations/history.tsv").writeText("conversation")
+            manager.exportEncrypted(source, backup, passphrase)
+            val count = manager.importEncrypted(
+                backup, target, passphrase, OrionDataBackupManager.ConflictPolicy.REJECT_EXISTING
+            )
+            assertEquals(2, count)
+            assertEquals("memoire française\nligne deux", File(target, "memory/memory.tsv").readText())
+            assertEquals("conversation", File(target, "conversations/history.tsv").readText())
+        } finally {
+            source.deleteRecursively(); target.deleteRecursively(); backup.delete()
+        }
+    }
+
+    @Test fun wrongPassphraseDoesNotCreateDataFiles() {
+        val source = Files.createTempDirectory("orion-source").toFile()
+        val target = Files.createTempDirectory("orion-target").toFile()
+        val backup = Files.createTempFile("orion-backup", ".orionbackup").toFile()
+        try {
+            File(source, "memory").mkdirs()
+            File(source, "memory/memory.tsv").writeText("private")
+            manager.exportEncrypted(source, backup, passphrase)
+            assertThrows(SecurityException::class.java) {
+                manager.importEncrypted(
+                    backup, target, "wrong-secret-2026".toCharArray(),
+                    OrionDataBackupManager.ConflictPolicy.REJECT_EXISTING
+                )
+            }
+            assertFalse(File(target, "memory/memory.tsv").exists())
+        } finally {
+            source.deleteRecursively(); target.deleteRecursively(); backup.delete()
+        }
+    }
+
+    @Test fun rejectExistingPolicyPreservesExistingData() {
+        val source = Files.createTempDirectory("orion-source").toFile()
+        val target = Files.createTempDirectory("orion-target").toFile()
+        val backup = Files.createTempFile("orion-backup", ".orionbackup").toFile()
+        try {
+            File(source, "memory").mkdirs()
+            File(source, "memory/memory.tsv").writeText("new")
+            File(target, "memory").mkdirs()
+            File(target, "memory/memory.tsv").writeText("original")
+            manager.exportEncrypted(source, backup, passphrase)
+            assertThrows(IllegalStateException::class.java) {
+                manager.importEncrypted(
+                    backup, target, passphrase, OrionDataBackupManager.ConflictPolicy.REJECT_EXISTING
+                )
+            }
+            assertEquals("original", File(target, "memory/memory.tsv").readText())
+        } finally {
+            source.deleteRecursively(); target.deleteRecursively(); backup.delete()
+        }
+    }
+
+    @Test fun keepExistingPolicyImportsOnlyNonConflictingFiles() {
+        val source = Files.createTempDirectory("orion-source").toFile()
+        val target = Files.createTempDirectory("orion-target").toFile()
+        val backup = Files.createTempFile("orion-backup", ".orionbackup").toFile()
+        try {
+            File(source, "memory").mkdirs()
+            File(source, "memory/memory.tsv").writeText("new")
+            File(source, "knowledge").mkdirs()
+            File(source, "knowledge/knowledge.tsv").writeText("knowledge")
+            File(target, "memory").mkdirs()
+            File(target, "memory/memory.tsv").writeText("preserve")
+            manager.exportEncrypted(source, backup, passphrase)
+            val count = manager.importEncrypted(
+                backup, target, passphrase, OrionDataBackupManager.ConflictPolicy.KEEP_EXISTING
+            )
+            assertEquals(1, count)
+            assertEquals("preserve", File(target, "memory/memory.tsv").readText())
+            assertTrue(File(target, "knowledge/knowledge.tsv").isFile)
+        } finally {
+            source.deleteRecursively(); target.deleteRecursively(); backup.delete()
+        }
+    }
+}
