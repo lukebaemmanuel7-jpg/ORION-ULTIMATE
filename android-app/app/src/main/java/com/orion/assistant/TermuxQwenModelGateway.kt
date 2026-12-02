@@ -112,7 +112,7 @@ class TermuxQwenModelGateway(
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             if (connection.responseCode !in 200..299) null
-            else JSONObject(connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
+            else JSONObject(readBounded(connection.inputStream, 1_048_576))
         } catch (_: Exception) {
             null
         } finally {
