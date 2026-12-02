@@ -121,23 +121,33 @@ class AndroidEncryptedOrionMemoryRepository(
         val nonce = ByteArray(NONCE_BYTES).also(random::nextBytes)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
-        cipher.updateAAD(MAGIC)
+        cipher.updateAAD(aad(V2_MAGIC, MEMORY_CONTEXT))
         val ciphertext = cipher.doFinal(plain)
-        return ByteBuffer.allocate(MAGIC.size + nonce.size + ciphertext.size)
-            .put(MAGIC).put(nonce).put(ciphertext).array()
+        return ByteBuffer.allocate(V2_MAGIC.size + nonce.size + ciphertext.size)
+            .put(V2_MAGIC).put(nonce).put(ciphertext).array()
     }
 
     private fun decrypt(envelope: ByteArray): String {
         require(envelope.size >= MAGIC.size + NONCE_BYTES + TAG_BYTES) { "Encrypted memory journal is truncated." }
         val buffer = ByteBuffer.wrap(envelope)
         val magic = ByteArray(MAGIC.size).also(buffer::get)
-        require(magic.contentEquals(MAGIC)) { "Unknown encrypted ORION memory format." }
+        val authenticatedData = when {
+            magic.contentEquals(MAGIC) -> MAGIC // Existing installation-bound v1 journal.
+            magic.contentEquals(V2_MAGIC) -> aad(V2_MAGIC, MEMORY_CONTEXT)
+            else -> throw IllegalArgumentException("Unknown encrypted ORION memory format.")
+        }
         val nonce = ByteArray(NONCE_BYTES).also(buffer::get)
         val ciphertext = ByteArray(buffer.remaining()).also(buffer::get)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
-        cipher.updateAAD(MAGIC)
+        cipher.updateAAD(authenticatedData)
         return String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8)
+    }
+
+    private fun aad(magic: ByteArray, context: String): ByteArray {
+        val contextBytes = context.toByteArray(StandardCharsets.UTF_8)
+        return ByteBuffer.allocate(magic.size + 4 + contextBytes.size)
+            .put(magic).putInt(contextBytes.size).put(contextBytes).array()
     }
 
     private fun getOrCreateKey(): SecretKey {
@@ -170,6 +180,8 @@ class AndroidEncryptedOrionMemoryRepository(
         private const val NONCE_BYTES = 12
         private const val TAG_BITS = 128
         private const val TAG_BYTES = TAG_BITS / 8
+        private const val MEMORY_CONTEXT = "memory/facts.tsv"
         private val MAGIC = "ORIONMEM1".toByteArray(StandardCharsets.US_ASCII)
+        private val V2_MAGIC = "ORIONMEM2".toByteArray(StandardCharsets.US_ASCII)
     }
 }
