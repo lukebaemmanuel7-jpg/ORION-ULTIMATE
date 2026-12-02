@@ -169,6 +169,7 @@ class OrionBidirectionalSyncCoordinator(
         require(raw.size in 1..2 * 1024 * 1024)
         val envelope = JSONObject(String(raw, Charsets.UTF_8))
         val signature = Base64.decode(envelope.getString("signature_base64"), Base64.DEFAULT)
+        require(signature.size in 16..512)
         envelope.remove("signature_base64")
         require(envelope.optInt("version") == 1 && envelope.optString("message_type") == "sync_batch")
         require(envelope.getString("sender_device_id") == expectedSender)
@@ -191,6 +192,7 @@ class OrionBidirectionalSyncCoordinator(
                           session: String, sequence: Long, batchId: String, payload: ByteArray) {
         val ack = JSONObject(String(raw, Charsets.UTF_8))
         val signature = Base64.decode(ack.getString("signature_base64"), Base64.DEFAULT)
+        require(signature.size in 16..512)
         ack.remove("signature_base64")
         require(ack.optInt("version") == 1 && ack.optString("message_type") == "sync_ack")
         require(ack.getString("sender_device_id") == expectedSender)
