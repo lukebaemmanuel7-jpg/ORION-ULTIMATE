@@ -149,7 +149,7 @@ class OrionSyncPollAuthorizer:
             return False
         if not re.fullmatch(r"[A-Za-z0-9_-]{24,128}", nonce):
             return False
-        if recipient_device_id != self.local_device_id:
+        if recipient_device_id != self.local_device_id or not isinstance(signature, bytes) or not 16 <= len(signature) <= 512:
             return False
         peer = self.trust_store.get_trusted_device(device_id, key_id)
         if not isinstance(peer, FederatedDevice) or not peer.valid():
