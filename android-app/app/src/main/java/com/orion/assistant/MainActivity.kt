@@ -31,6 +31,11 @@ import com.orion.assistant.core.OrionModelCandidate
 import com.orion.assistant.core.OrionModelRequirements
 import com.orion.assistant.core.OrionCapabilityRegistry
 import com.orion.assistant.core.OrionIndependentClaimReview
+import com.orion.assistant.core.OrionAutomationRule
+import com.orion.assistant.core.OrionAutomationCondition
+import com.orion.assistant.core.OrionConditionOperator
+import com.orion.assistant.core.OrionRecurrence
+import com.orion.assistant.core.OrionRecurrenceUnit
 import com.orion.assistant.core.OrionIndependentClaimReview
 import java.util.concurrent.Executors
 
@@ -423,12 +428,135 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             showModules()
         }
 
+        val automationCount = OrionAutomationScheduler(this).list().size
+        addCard(
+            "⏱ AUTOMATISATIONS",
+            "$automationCount règle(s) récurrente(s) et conditionnelle(s)",
+        ) {
+            showAutomationDialog()
+        }
+
         addCard(
             "⚙ PARAMÈTRES",
             "Personnalisation et configuration",
         ) {
             showSettings()
         }
+    }
+
+
+    private fun showAutomationDialog() {
+        val scheduler = OrionAutomationScheduler(this)
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(24, 12, 24, 8)
+        }
+        fun field(hintText: String): EditText = EditText(this).apply {
+            hint = hintText
+            setSingleLine(true)
+            setTextColor(textColor())
+            setHintTextColor(Color.GRAY)
+        }
+        val title = field("Nom de l'automatisation")
+        val interval = field("Répéter tous les combien ? (nombre)")
+        interval.inputType = android.text.InputType.TYPE_CLASS_NUMBER
+        val unit = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@MainActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                listOf("Minutes", "Heures", "Jours", "Semaines")
+            )
+        }
+        val conditionKey = field("Condition facultative (ex. battery.percent)")
+        val conditionValue = field("Valeur attendue (vide = présence du signal)")
+        form.addView(title)
+        form.addView(interval)
+        form.addView(unit)
+        form.addView(conditionKey)
+        form.addView(conditionValue)
+
+        val current = scheduler.list()
+        val existing = current.joinToString("\n") { (rule, label) ->
+            "• $label — toutes les ${rule.recurrence.every} ${rule.recurrence.unit.name.lowercase(Locale.ROOT)}"
+        }.ifBlank { "Aucune automatisation enregistrée." }
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("AUTOMATISATIONS ORION")
+            .setMessage(existing)
+            .setView(form)
+            .setNegativeButton("Fermer", null)
+            .setPositiveButton("Créer", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (Build.VERSION.SDK_INT >= 33 &&
+                    checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 305)
+                    Toast.makeText(this, "Autorisez les notifications, puis recréez la règle.", Toast.LENGTH_LONG).show()
+                    return@setOnClickListener
+                }
+                val label = title.text.toString().trim()
+                val count = interval.text.toString().toIntOrNull()
+                if (label.isBlank() || count == null || count !in 1..10_000) {
+                    Toast.makeText(this, "Saisissez un nom et un intervalle valide.", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                val recurrenceUnit = when (unit.selectedItemPosition) {
+                    0 -> OrionRecurrenceUnit.MINUTES
+                    1 -> OrionRecurrenceUnit.HOURS
+                    2 -> OrionRecurrenceUnit.DAYS
+                    else -> OrionRecurrenceUnit.WEEKS
+                }
+                val intervalMillis = count.toLong() * when (recurrenceUnit) {
+                    OrionRecurrenceUnit.MINUTES -> 60_000L
+                    OrionRecurrenceUnit.HOURS -> 3_600_000L
+                    OrionRecurrenceUnit.DAYS -> 86_400_000L
+                    OrionRecurrenceUnit.WEEKS -> 604_800_000L
+                }
+                val key = conditionKey.text.toString().trim()
+                val expected = conditionValue.text.toString().trim()
+                val conditions = if (key.isBlank()) {
+                    if (expected.isNotBlank()) {
+                        Toast.makeText(this, "La condition nécessite une clé.", Toast.LENGTH_SHORT).show()
+                        return@setOnClickListener
+                    }
+                    emptyList()
+                } else {
+                    runCatching {
+                        listOf(
+                            OrionAutomationCondition(
+                                key,
+                                if (expected.isBlank()) OrionConditionOperator.EXISTS else OrionConditionOperator.EQUALS,
+                                expected.takeIf { it.isNotBlank() }
+                            )
+                        )
+                    }.getOrElse {
+                        Toast.makeText(this, "Clé de condition invalide.", Toast.LENGTH_SHORT).show()
+                        return@setOnClickListener
+                    }
+                }
+                val now = System.currentTimeMillis()
+                val rule = runCatching {
+                    OrionAutomationRule(
+                        "auto_${now}",
+                        OrionRecurrence(count, recurrenceUnit, now + intervalMillis),
+                        conditions
+                    )
+                }.getOrElse {
+                    Toast.makeText(this, "Paramètres de récurrence invalides.", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                runCatching { scheduler.put(rule, label) }.onSuccess {
+                    dialog.dismiss()
+                    Toast.makeText(this, "Automatisation enregistrée.", Toast.LENGTH_LONG).show()
+                    showHome()
+                }.onFailure {
+                    Toast.makeText(this, "Impossible d'enregistrer la règle.", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        dialog.show()
     }
 
     // ------------------------------------------------
