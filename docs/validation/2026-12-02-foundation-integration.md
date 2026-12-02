@@ -36,3 +36,11 @@ Date : 2026-12-02
 - Les modules spécialisés de la fondation ne sont pas encore tous fusionnés dans l'architecture actuelle.
 - Les problèmes de packaging ZIP sont corrigés dans une copie séparée, pas dans l'archive originale.
 - Aucune modification de `main`.
+
+## Vérifications après création des fichiers du référentiel
+- Compilation isolée du fichier Kotlin du catalogue avec `kotlinc` et un stub minimal de `OrionCore` : PASS (contrôle syntaxique seulement).
+- Le test JUnit du projet n'a pas été exécuté ; le build Gradle global et l'APK restent NOT RUN.
+- Le commit du rapport et du catalogue est vérifié sur la branche dédiée. Aucun statut CI n'est encore retourné pour le dernier commit.
+- Copie réparée de l'archive également conservée dans la bibliothèque : `/ORION/Archives/ORION_FOUNDATION_CLEAN_0.5.0_REPAIRED.zip`.
+- SHA-256 de la copie réparée : `becc19e5f7d758bd6a82e7851aeeda68017a0deace2aff4d6215e0a7cce68f40`.
+- Correction de précision par rapport à l'analyse initiale : le `settings.gradle.kts` de la fondation déclare bien les modules CORE, Intelligence et Android. Le défaut de packaging observé concerne les 15 entrées ZIP parasites, pas l'absence de déclarations Gradle.
