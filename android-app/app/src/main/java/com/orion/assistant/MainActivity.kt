@@ -854,14 +854,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         addCard(
             "🌐 RECHERCHE",
-            "Recherche distante via Wikipédia en français ; les autres moteurs Web ne sont pas encore raccordés.",
+            "Recherche fédérée via Wikipédia FR, DuckDuckGo Instant Answer et Bing RSS, avec références et cache.",
         ) {
-            showModuleInfo("Recherche", "ORION utilise actuellement l'API publique de Wikipédia FR comme premier fournisseur. Ce n'est pas encore un moteur de recherche Web exhaustif.")
+            showModuleInfo("Recherche", "ORION interroge en parallèle Wikipédia FR, DuckDuckGo Instant Answer et Bing RSS. Les résultats sont dédupliqués, classés et conservés avec leur URL source. La recherche reste dépendante de la disponibilité de ces services publics.")
         }
 
         addCard(
             "📁 IMPORTER UN DOCUMENT",
-            "Importer un fichier texte, Markdown, CSV, JSON ou XML dans la base de connaissances locale.",
+            "Importer TXT, Markdown, CSV, JSON, XML, DOCX, XLSX ou PPTX dans la base de connaissances locale chiffrée.",
         ) {
             openDocumentPicker()
         }
