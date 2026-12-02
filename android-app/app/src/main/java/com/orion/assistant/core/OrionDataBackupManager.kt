@@ -99,6 +99,8 @@ class OrionDataBackupManager(private val cipher: OrionDataBackupCipher = OrionDa
             require(stagedFiles.isNotEmpty()) { "Backup contains no DATA files." }
             require(!Files.isSymbolicLink(dataDirectory.toPath())) { "DATA root cannot be a symbolic link." }
             val root = dataDirectory.canonicalFile
+            if (!root.exists()) require(root.mkdir()) { "Cannot create ORION DATA directory." }
+            require(root.isDirectory && !Files.isSymbolicLink(root.toPath())) { "Unsafe ORION DATA root." }
             val publish = stagedFiles.filter { (relative, _) ->
                 val target = File(root, relative)
                 val targetPath = target.toPath().toAbsolutePath().normalize()
@@ -157,9 +159,42 @@ class OrionDataBackupManager(private val cipher: OrionDataBackupCipher = OrionDa
 
     private fun validateRelativePath(path: String) {
         require(path.isNotBlank() && path.length <= 512)
-        require(!path.startsWith('/') && '\\' !in path && path.indexOf(0.toChar()) < 0)
+        require(!path.startsWith('/') && '\\' !in path && ':' !in path)
+        require(path.none { it.code < 0x20 || it.code == 0x7f })
         val parts = path.split('/')
-        require(parts.size <= 12 && parts.all { it.isNotBlank() && it != "." && it != ".." && it.length <= 128 })
+        require(parts.size in 2..12 && parts.all {
+            it.isNotBlank() && it != "." && it != ".." && it.length <= 128 &&
+                !it.endsWith('.') && !it.endsWith(' ')
+        })
+        require(parts.first() in setOf(
+            "memory", "knowledge", "conversations", "documents",
+            "dictionaries", "models", "research"
+        )) { "Unknown ORION DATA category." }
+    }
+
+    private fun verifyNoSymbolicLinkComponents(base: java.nio.file.Path, target: java.nio.file.Path) {
+        require(target.normalize().startsWith(base.normalize())) { "Path escapes DATA root." }
+        var current = base
+        for (part in base.relativize(target.normalize())) {
+            current = current.resolve(part)
+            require(!Files.isSymbolicLink(current)) { "Symbolic link in DATA restore path." }
+        }
+    }
+
+    private fun ensureSafeDirectories(base: java.nio.file.Path, parent: java.nio.file.Path) {
+        require(parent.normalize().startsWith(base.normalize())) { "Directory escapes DATA root." }
+        var current = base
+        for (part in base.relativize(parent.normalize())) {
+            current = current.resolve(part)
+            if (Files.exists(current, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                require(!Files.isSymbolicLink(current) &&
+                    Files.isDirectory(current, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                    "Unsafe DATA directory component."
+                }
+            } else {
+                Files.createDirectory(current)
+            }
+        }
     }
 
     companion object {
