@@ -1158,8 +1158,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         addCard(
-            "PROCHAINE ÉTAPE",
-            "Intégration d'un modèle compatible avec les ressources du téléphone.",
+            "SÉLECTION ADAPTATIVE",
+            "Le routeur classe les modèles selon la RAM, le CPU, l'ABI et le réseau ; priorité au modèle local, puis basculement distant HTTPS si autorisé et disponible.",
         ) {}
     }
 
