@@ -22,6 +22,7 @@ import java.util.Locale
 import org.json.JSONArray
 import com.orion.assistant.core.OrionCore
 import com.orion.assistant.core.OrionFileDataStore
+import com.orion.assistant.core.OrionDataBackupManager
 import com.orion.assistant.core.OrionUnifiedSearchEngine
 import com.orion.assistant.core.OrionConversationTurn
 import com.orion.assistant.core.OrionTurnRole
@@ -60,6 +61,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var speakNextAssistantTurn = false
 
     private val documentImportRequestCode = 202
+    private val dataBackupExportRequestCode = 203
+    private val dataBackupImportRequestCode = 204
     private val maxDocumentImportBytes = 256 * 1024
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -871,9 +874,90 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     @Deprecated("Deprecated in Android")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != documentImportRequestCode || resultCode != RESULT_OK) return
+        if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
-        importTextDocument(uri)
+        when (requestCode) {
+            documentImportRequestCode -> importTextDocument(uri)
+            dataBackupExportRequestCode -> promptBackupPassphrase(uri, exporting = true)
+            dataBackupImportRequestCode -> promptBackupPassphrase(uri, exporting = false)
+        }
+    }
+
+    private fun launchDataBackupPicker(exporting: Boolean) {
+        val intent = if (exporting) {
+            Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/octet-stream"
+                putExtra(Intent.EXTRA_TITLE, "ORION_DATA.orionbackup")
+            }
+        } else {
+            Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/octet-stream", "application/octet-stream"))
+            }
+        }
+        startActivityForResult(intent, if (exporting) dataBackupExportRequestCode else dataBackupImportRequestCode)
+    }
+
+    private fun promptBackupPassphrase(uri: Uri, exporting: Boolean) {
+        val field = EditText(this).apply {
+            hint = "Phrase secrète (12 caractères minimum)"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        AlertDialog.Builder(this)
+            .setTitle(if (exporting) "Chiffrer la sauvegarde DATA" else "Déverrouiller la sauvegarde DATA")
+            .setMessage("Cette phrase secrète n'est pas enregistrée. Conservez-la : elle sera nécessaire pour restaurer les données.")
+            .setView(field)
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Continuer") { _, _ ->
+                val passphrase = field.text.toString().toCharArray()
+                if (passphrase.size < 12) {
+                    Toast.makeText(this, "La phrase secrète doit contenir au moins 12 caractères.", Toast.LENGTH_LONG).show()
+                    passphrase.fill('\\u0000')
+                    return@setPositiveButton
+                }
+                responseExecutor.execute {
+                    val result = runCatching {
+                        val manager = OrionDataBackupManager()
+                        val temporary = java.io.File(cacheDir, "orion-data-backup-${System.nanoTime()}.tmp")
+                        try {
+                            if (exporting) {
+                                manager.exportEncrypted(orionDataStore.dataDirectory, temporary, passphrase)
+                                contentResolver.openOutputStream(uri, "w")?.use { output ->
+                                    temporary.inputStream().use { it.copyTo(output) }
+                                } ?: throw IllegalStateException("Impossible d'écrire le fichier sélectionné.")
+                                "Sauvegarde ORION DATA chiffrée créée."
+                            } else {
+                                contentResolver.openInputStream(uri)?.use { input ->
+                                    temporary.outputStream().use { output ->
+                                        val buffer = ByteArray(16 * 1024)
+                                        var total = 0L
+                                        while (true) {
+                                            val count = input.read(buffer)
+                                            if (count < 0) break
+                                            total += count
+                                            require(total <= 64L * 1024L * 1024L + 128L) { "Sauvegarde trop volumineuse." }
+                                            output.write(buffer, 0, count)
+                                        }
+                                    }
+                                } ?: throw IllegalStateException("Impossible de lire le fichier sélectionné.")
+                                val restored = manager.importEncrypted(
+                                    temporary, orionDataStore.dataDirectory, passphrase,
+                                    OrionDataBackupManager.ConflictPolicy.REJECT_EXISTING
+                                )
+                                "Restauration terminée : $restored fichier(s) importé(s)."
+                            }
+                        } finally { temporary.delete(); passphrase.fill('\\u0000') }
+                    }.getOrElse { "Échec de la sauvegarde/restauration : ${it.message ?: "erreur inconnue"}" }
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            AlertDialog.Builder(this).setMessage(result).setPositiveButton("OK", null).show()
+                        }
+                    }
+                }
+            }
+            .show()
     }
 
     private fun importTextDocument(uri: Uri) {
@@ -1071,6 +1155,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             theme
         ) {
             chooseTheme()
+        }
+
+        addTitle("DONNÉES ORION")
+
+        addCard(
+            "EXPORTER UNE SAUVEGARDE CHIFFRÉE",
+            "Créer un fichier ORION DATA protégé par phrase secrète."
+        ) {
+            launchDataBackupPicker(exporting = true)
+        }
+
+        addCard(
+            "RESTAURER UNE SAUVEGARDE",
+            "Importer une sauvegarde chiffrée. Les fichiers existants sont préservés : les conflits interrompent la restauration."
+        ) {
+            launchDataBackupPicker(exporting = false)
         }
 
         addTitle("SYSTÈME")
