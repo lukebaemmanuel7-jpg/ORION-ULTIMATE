@@ -33,12 +33,27 @@
 - Raccordement au sélecteur de documents Android et import dans la base de connaissances chiffrée.
 - Le PDF/OCR reste à intégrer ; les formats Office anciens binaires ne sont pas pris en charge.
 
+## Vérification des preuves — raccordement CORE réalisé
+
+- `OrionCore.assessEvidence(...)` expose désormais le vérificateur déterministe existant aux composants du CORE.
+- Les réponses du CORE exposent un résumé de couverture des références : nombre de sources et nombre d'hôtes éditeurs distincts.
+- Le système indique explicitement qu'une couverture de sources n'est pas un verdict sur une affirmation.
+- Aucun verdict de soutien/opposition n'est fabriqué à partir du titre, du résumé ou d'une simple proximité lexicale : une extraction de claims traçables reste nécessaire avant une évaluation automatique.
+- Test ajouté pour vérifier que des références Web seules n'activent pas un verdict, et qu'un claim explicitement fourni et sourcé peut être évalué.
+
+## Documents — renforcement XLSX et archive
+
+- Test XLSX ajouté pour les chaînes partagées, les chaînes inline et les valeurs numériques.
+- Validation des noms d'entrées ZIP renforcée contre les séparateurs Windows, les chemins absolus de type lecteur, les caractères NUL et les segments traversant la racine.
+- Test ajouté pour le rejet des chemins de traversée avec antislash.
+- Les tests restent écrits mais non exécutés.
+
 ## Tests ajoutés
 
 - Migration des journaux mémoire, connaissances et historique vers des fichiers chiffrés ; vérification de la suppression des anciens fichiers en clair après migration.
 - Vérification qu'un échec de déchiffrement n'est pas silencieusement converti en données vides.
 - Écriture chiffrée de nouvelles mémoires, connaissances et conversations.
-- Extraction DOCX et ordre des diapositives PPTX.
+- Extraction DOCX, ordre des diapositives PPTX, valeurs XLSX et rejet d'un chemin ZIP de traversée.\n- Couverture des références et absence de verdict automatique sans claims extraits.
 - Les tests JUnit sont écrits mais non exécutés dans cet environnement.
 
 ## Limites / sécurité
@@ -46,7 +61,7 @@
 - Le chiffrement Android Keystore n'a pas encore été validé sur appareil réel.
 - Les sauvegardes exportées restent protégées par leur propre chiffrement à phrase secrète ; ne pas copier les fichiers `.enc` Keystore vers un autre appareil en espérant les déchiffrer.
 - Les anciens fichiers ne sont migrés qu'au premier accès correspondant. Une vérification de migration complète des trois catégories au démarrage reste à ajouter.
-- Ce lot ne constitue pas encore l'achèvement des autres sept domaines du chantier.
+- La vérification de claims est raccordée comme port CORE, mais l'extraction automatique de claims à partir des pages Web n'est pas implémentée.\n- Ce lot ne constitue pas encore l'achèvement des autres domaines du chantier.
 
 ## Statut vérifiable
 
