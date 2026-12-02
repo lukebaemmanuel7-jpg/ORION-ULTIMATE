@@ -5,6 +5,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from threading import RLock
 
+MAX_PENDING_ITEMS = 1000
+MAX_PENDING_BYTES = 100 * 1024 * 1024
+
 @dataclass(frozen=True)
 class PendingSyncItem:
     pending_id: str
