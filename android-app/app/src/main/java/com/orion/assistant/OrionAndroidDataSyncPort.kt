@@ -39,7 +39,8 @@ class OrionAndroidDataSyncPort(
     override fun applyIncomingBatch(peerDeviceId: String, batchId: String, jsonPayload: ByteArray): Boolean {
         if (peerDeviceId.isBlank() || batchId.isBlank() || jsonPayload.isEmpty() || jsonPayload.size > 700_000) return false
         val applied = prefs.getStringSet(KEY_APPLIED, emptySet()).orEmpty()
-        if (batchId in applied) return true
+        val ledgerId = peerDeviceId + "|" + batchId
+        if (ledgerId in applied) return true
         return runCatching {
             val json = JSONObject(String(jsonPayload, Charsets.UTF_8))
             require(json.optInt("schema_version") == 1)
@@ -65,7 +66,7 @@ class OrionAndroidDataSyncPort(
             require(dataStore.mergeSyncSnapshot(
                 OrionFileDataSnapshot(portableMemory, knowledge, history)
             ))
-            val updated = (applied.toList() + batchId).distinct().takeLast(MAX_LEDGER_ENTRIES).toSet()
+            val updated = (applied.toList() + ledgerId).distinct().takeLast(MAX_LEDGER_ENTRIES).toSet()
             prefs.edit().putStringSet(KEY_APPLIED, updated).commit()
         }.getOrDefault(false)
     }
