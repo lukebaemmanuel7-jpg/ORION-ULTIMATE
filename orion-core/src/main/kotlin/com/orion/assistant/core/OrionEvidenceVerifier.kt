@@ -56,6 +56,11 @@ object OrionEvidenceVerifier {
             OrionEvidenceVerdict.INSUFFICIENT, 0.0, 0.0, 0, 0, 0,
             "Aucune source vérifiable n'a été fournie."
         )
+        val propositions = claims.map { normalizeProposition(it.proposition) }.distinct()
+        if (propositions.size != 1) return OrionEvidenceAssessment(
+            OrionEvidenceVerdict.INSUFFICIENT, 0.0, 0.0, 0, 0, claims.size,
+            "Plusieurs affirmations différentes ont été mélangées. Évalue chaque affirmation séparément."
+        )
         val deduped = claims.groupBy { it.source.independentGroup.lowercase() to it.supports }
             .values.map { group -> group.maxBy { it.confidence * sourceWeight(it.source.kind) } }
         val support = deduped.filter { it.supports }
@@ -83,6 +88,13 @@ object OrionEvidenceVerifier {
             deduped.map { it.source.uri }.distinct().size, explanation
         )
     }
+
+    private fun normalizeProposition(value: String): String =
+        java.text.Normalizer.normalize(value.trim().lowercase(), java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+            .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+            .trim()
+            .replace(Regex("\\s+"), " ")
 
     private fun sourceWeight(kind: OrionSourceKind): Double = when (kind) {
         OrionSourceKind.PRIMARY -> 1.25
