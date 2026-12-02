@@ -67,6 +67,14 @@ class OrionAutomationScheduler(context: Context) {
 
     fun list(): List<Pair<OrionAutomationRule, String>> = allRules()
 
+    @Synchronized
+    fun restorePending() {
+        val now = System.currentTimeMillis()
+        allRules().forEach { (rule, _) ->
+            if (rule.enabled) schedule(rule.id, rule.recurrence.nextAfter(now))
+        }
+    }
+
     private fun evaluate(id: String, notify: Boolean) {
         val pair = allRules().firstOrNull { it.first.id == id } ?: return
         val (rule, title) = pair
