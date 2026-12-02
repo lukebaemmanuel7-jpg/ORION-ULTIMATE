@@ -1,6 +1,7 @@
 package com.orion.assistant.core
 
 import java.net.URI
+import java.util.Locale
 
 enum class OrionSourceKind { PRIMARY, OFFICIAL, ACADEMIC, NEWS, REFERENCE, UNKNOWN }
 
@@ -10,13 +11,24 @@ data class OrionEvidenceSource(
     val kind: OrionSourceKind,
     val publishedAtMillis: Long? = null,
     val retrievedAtMillis: Long,
-    val independentGroup: String = publisher.lowercase().trim()
+    val independentGroup: String = publisher.lowercase(Locale.ROOT).trim()
 ) {
     init {
         require(uri.isNotBlank() && publisher.isNotBlank() && independentGroup.isNotBlank())
+        require(retrievedAtMillis >= 0L) { "Retrieval timestamp cannot be negative." }
+        require(publishedAtMillis == null || publishedAtMillis >= 0L) {
+            "Publication timestamp cannot be negative."
+        }
+        require(publishedAtMillis == null || publishedAtMillis <= retrievedAtMillis) {
+            "A source cannot be published after it was retrieved."
+        }
         val parsed = URI(uri)
-        require(parsed.scheme == "https" || parsed.scheme == "http") { "Source URI must use HTTP(S)." }
-        require(parsed.host != null) { "Source URI must contain a host." }
+        require(parsed.scheme?.lowercase(Locale.ROOT) in setOf("https", "http")) {
+            "Source URI must use HTTP(S)."
+        }
+        require(parsed.host != null && parsed.userInfo == null) {
+            "Source URI must contain a host and must not embed credentials."
+        }
     }
 }
 
@@ -61,8 +73,13 @@ object OrionEvidenceVerifier {
             OrionEvidenceVerdict.INSUFFICIENT, 0.0, 0.0, 0, 0, claims.size,
             "Plusieurs affirmations différentes ont été mélangées. Évalue chaque affirmation séparément."
         )
-        val deduped = claims.groupBy { it.source.independentGroup.lowercase() to it.supports }
-            .values.map { group -> group.maxBy { it.confidence * sourceWeight(it.source.kind) } }
+        // Normalize publisher-group identifiers before deduplication so case and
+        // accidental surrounding whitespace cannot inflate independent support.
+        val deduped = claims.groupBy {
+            it.source.independentGroup.trim().lowercase(Locale.ROOT) to it.supports
+        }.values.map { group ->
+            group.maxBy { it.confidence * sourceWeight(it.source.kind) }
+        }
         val support = deduped.filter { it.supports }
         val oppose = deduped.filterNot { it.supports }
         val supportScore = support.sumOf { it.confidence * sourceWeight(it.source.kind) }
@@ -90,7 +107,7 @@ object OrionEvidenceVerifier {
     }
 
     private fun normalizeProposition(value: String): String =
-        java.text.Normalizer.normalize(value.trim().lowercase(), java.text.Normalizer.Form.NFD)
+        java.text.Normalizer.normalize(value.trim().lowercase(Locale.ROOT), java.text.Normalizer.Form.NFD)
             .replace(Regex("\\p{Mn}+"), "")
             .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
             .trim()
