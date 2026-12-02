@@ -9,9 +9,10 @@ import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import java.util.zip.ZipFile
 
 /** Encrypted DATA archive manager. Platform SAF selection remains an Android adapter. */
-class OrionDataBackupManager(private val cipher: OrionDataBackupCipher = OrionDataBackupCipher()) {
+class OrionDataBackupManager(\n    private val cipher: OrionDataBackupCipher = OrionDataBackupCipher(),\n    private val usableSpaceProvider: (File) -> Long = { it.usableSpace }\n) {
     enum class ConflictPolicy { REJECT_EXISTING, KEEP_EXISTING, REPLACE_EXISTING }
 
     fun exportEncrypted(dataDirectory: File, destination: File, passphrase: CharArray) {
@@ -52,7 +53,7 @@ class OrionDataBackupManager(private val cipher: OrionDataBackupCipher = OrionDa
             estimatedExpandedBytes += size
         }
         val estimatedTemporaryBytes = estimatedExpandedBytes * 2L + MIN_TEMPORARY_HEADROOM_BYTES
-        val usableBytes = parent.usableSpace
+        val usableBytes = usableSpaceProvider(parent)
         require(usableBytes <= 0L || usableBytes >= estimatedTemporaryBytes) {
             "Insufficient free space for a safe ORION DATA backup."
         }
@@ -130,6 +131,7 @@ class OrionDataBackupManager(private val cipher: OrionDataBackupCipher = OrionDa
                     output.fd.sync()
                 }
             }
+            preflightRestoreStorage(archive, dataDirectory, parent, conflictPolicy)
             val stagedFiles = linkedMapOf<String, File>()
             ZipInputStream(FileInputStream(archive)).use { zip ->
                 var total = 0L
@@ -220,6 +222,84 @@ class OrionDataBackupManager(private val cipher: OrionDataBackupCipher = OrionDa
             return publish.size
         } finally {
             transaction.deleteRecursively()
+        }
+    }
+
+    /**
+     * Authenticated ZIP metadata is inspected before extracting any entry.
+     * The preflight accounts for staged uncompressed files and replacement
+     * backups, preventing a restore from exhausting the destination volume
+     * midway through publication.
+     */
+    private fun preflightRestoreStorage(
+        archive: File,
+        dataDirectory: File,
+        parent: File,
+        conflictPolicy: ConflictPolicy
+    ) {
+        require(!Files.isSymbolicLink(dataDirectory.toPath())) {
+            "DATA root cannot be a symbolic link."
+        }
+        val root = dataDirectory.canonicalFile
+        if (!root.exists()) require(root.mkdir()) { "Cannot create ORION DATA directory." }
+        require(root.isDirectory && !Files.isSymbolicLink(root.toPath())) {
+            "Unsafe ORION DATA root."
+        }
+
+        var entries = 0
+        var expandedBytes = 0L
+        var replacementBytes = 0L
+        val seen = mutableSetOf<String>()
+        ZipFile(archive).use { zip ->
+            val enumeration = zip.entries()
+            while (enumeration.hasMoreElements()) {
+                val entry = enumeration.nextElement()
+                if (entry.isDirectory) continue
+                entries++
+                require(entries <= MAX_ENTRIES && entry.name.startsWith("data/")) {
+                    "Invalid backup entry."
+                }
+                val relative = entry.name.removePrefix("data/")
+                validateRelativePath(relative)
+                require(seen.add(relative)) { "Duplicate backup entry." }
+                val size = entry.size
+                require(size >= 0L) { "Backup entry has no trustworthy expanded size." }
+                val limit = maxEntryBytes(relative)
+                require(size <= limit && size <= MAX_ARCHIVE_BYTES - expandedBytes) {
+                    "Backup expands beyond category or total size limits."
+                }
+                expandedBytes += size
+
+                val target = root.toPath().resolve(relative).normalize()
+                require(target.startsWith(root.toPath())) { "Restore path escapes DATA." }
+                verifyNoSymbolicLinkComponents(root.toPath(), target)
+                if (Files.exists(target, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                    require(Files.isRegularFile(target, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                        "Unsafe DATA destination."
+                    }
+                    when (conflictPolicy) {
+                        ConflictPolicy.REJECT_EXISTING ->
+                            throw IllegalStateException("DATA already contains '$relative'.")
+                        ConflictPolicy.KEEP_EXISTING -> Unit
+                        ConflictPolicy.REPLACE_EXISTING -> {
+                            val existingSize = Files.size(target)
+                            require(existingSize <= MAX_ARCHIVE_BYTES - replacementBytes) {
+                                "Existing DATA replacement backup exceeds size limit."
+                            }
+                            replacementBytes += existingSize
+                        }
+                    }
+                }
+            }
+        }
+        require(entries > 0) { "Backup contains no DATA files." }
+        require(replacementBytes <= MAX_ARCHIVE_BYTES - expandedBytes) {
+            "Restore staging and replacement backups exceed storage budget."
+        }
+        val requiredBytes = expandedBytes + replacementBytes + MIN_TEMPORARY_HEADROOM_BYTES
+        val availableBytes = usableSpaceProvider(parent)
+        require(availableBytes <= 0L || availableBytes >= requiredBytes) {
+            "Insufficient free space for a safe ORION DATA restore."
         }
     }
 
