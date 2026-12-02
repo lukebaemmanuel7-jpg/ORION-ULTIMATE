@@ -56,6 +56,7 @@ class OrionAutomationScheduler(context: Context) {
     fun onAlarm(id: String) {
         evaluate(id, notify = true)
         val rule = allRules().firstOrNull { it.first.id == id }?.first ?: return
+        if (!rule.enabled) { cancelAlarm(id); return }
         schedule(id, rule.recurrence.nextAfter(System.currentTimeMillis()))
     }
 
@@ -65,7 +66,7 @@ class OrionAutomationScheduler(context: Context) {
     fun restorePending() {
         val now = System.currentTimeMillis()
         allRules().forEach { (rule, _) ->
-            if (rule.enabled) schedule(rule.id, rule.recurrence.nextAfter(now))
+            if (rule.enabled) schedule(rule.id, rule.recurrence.nextAfter(now)) else cancelAlarm(rule.id)
         }
     }
 
