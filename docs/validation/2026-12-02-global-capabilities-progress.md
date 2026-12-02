@@ -22,11 +22,23 @@
 - `android-app/app/src/main/java/com/orion/assistant/AndroidKeystoreOrionDataCipher.kt` (nouveau)
 - `android-app/app/src/main/java/com/orion/assistant/MainActivity.kt`
 - `android-app/app/src/test/java/com/orion/assistant/core/OrionFileDataRepositoryTest.kt`
+- `orion-core/src/main/kotlin/com/orion/assistant/core/OrionOfficeDocumentExtractor.kt` (nouveau)
+- `orion-core/src/test/kotlin/com/orion/assistant/core/OrionOfficeDocumentExtractorTest.kt` (nouveau)
+
+## Documents — première extension réalisée
+
+- Ajout de `OrionOfficeDocumentExtractor` pour DOCX, XLSX et PPTX.
+- Extraction XML en lecture seule, sans exécution de macros ni résolution de liens externes.
+- Limites sur la taille de l'archive, le volume décompressé et le nombre d'entrées ; rejet des chemins traversant la racine.
+- Raccordement au sélecteur de documents Android et import dans la base de connaissances chiffrée.
+- Le PDF/OCR reste à intégrer ; les formats Office anciens binaires ne sont pas pris en charge.
 
 ## Tests ajoutés
 
 - Migration des journaux mémoire, connaissances et historique vers des fichiers chiffrés ; vérification de la suppression des anciens fichiers en clair après migration.
 - Vérification qu'un échec de déchiffrement n'est pas silencieusement converti en données vides.
+- Écriture chiffrée de nouvelles mémoires, connaissances et conversations.
+- Extraction DOCX et ordre des diapositives PPTX.
 - Les tests JUnit sont écrits mais non exécutés dans cet environnement.
 
 ## Limites / sécurité
