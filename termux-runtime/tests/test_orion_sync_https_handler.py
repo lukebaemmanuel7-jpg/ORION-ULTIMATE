@@ -4,12 +4,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from orion_federation import FederatedDevice, ReplayGuard
+from orion_federation import FederatedDevice, ReplayGuard, SQLiteNonceGuard
 from orion_sync_inbox import SQLiteSyncInboxStore, SQLiteSyncOutboxStore
 from orion_sync_protocol import (
     build_signed_sync_message, verify_signed_sync_ack,
 )
-from orion_sync_https_handler import OrionSyncHttpsReceiveHandler, OrionSyncAckReceiveHandler
+from orion_sync_https_handler import OrionSyncHttpsReceiveHandler, OrionSyncAckReceiveHandler, OrionSyncPollAuthorizer
 from test_orion_sync_protocol import Trust, sample_payload, signer, verifier
 from test_orion_sync_inbox import TestOnlyCodec
 
@@ -93,6 +93,21 @@ class HttpsReceiveHandlerTests(unittest.TestCase):
             receiver(ack)
         self.assertIsNotNone(outbox.next_pending(self.sender.device_id))
         outbox.close()
+
+    def test_outbox_poll_requires_valid_signed_one_use_nonce(self):
+        guard = SQLiteNonceGuard(Path(self.temp.name) / "nonces.db")
+        authorizer = OrionSyncPollAuthorizer(
+            trust_store=self.trust, verifier=verifier, nonce_guard=guard,
+            local_device_id=self.local.device_id,
+        )
+        nonce = "A" * 32
+        canonical = "\\n".join(("ORION-SYNC-POLL-v1", "GET", "/v1/sync/outbox",
+            self.sender.device_id, self.sender.signing_key_id, nonce)).encode()
+        signature = signer(canonical)
+        self.assertTrue(authorizer(self.sender.device_id, self.sender.signing_key_id, nonce, signature))
+        self.assertFalse(authorizer(self.sender.device_id, self.sender.signing_key_id, nonce, signature))
+        self.assertFalse(authorizer(self.sender.device_id, self.sender.signing_key_id, "short", signature))
+        guard.close()
 
     def test_stages_before_returning_verifiable_ack(self):
         ack_raw = self.handler(self.raw)
