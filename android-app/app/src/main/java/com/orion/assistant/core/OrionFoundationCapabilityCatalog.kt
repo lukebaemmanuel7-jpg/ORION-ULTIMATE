@@ -25,7 +25,7 @@ object OrionFoundationCapabilityCatalog {
         12, 13, 14, 15, 16, 17, 18, 19, 20,
         31, 32, 35, 40, 41, 42, 43, 44, 45, 46, 47
     )
-    private val partialPhaseTwo = (1..14).toSet()
+    private val partialPhaseTwo = (1..12).toSet() + 14
 
     private val phaseOneNames = listOf(
         "Compréhension du langage naturel",
