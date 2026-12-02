@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib, sqlite3, time
 from dataclasses import dataclass
 from pathlib import Path
+from threading import RLock
 
 @dataclass(frozen=True)
 class PendingSyncItem:
@@ -19,6 +20,7 @@ class SQLiteSyncInboxStore:
         self.path = str(path)
         Path(self.path).parent.mkdir(parents=True, exist_ok=True)
         self.encrypt, self.decrypt = encrypt, decrypt
+        self._lock = RLock()
         self.db = sqlite3.connect(self.path, isolation_level=None, check_same_thread=False)
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA foreign_keys=ON")
@@ -36,25 +38,28 @@ class SQLiteSyncInboxStore:
         encrypted = self.encrypt(wire_message)
         if not isinstance(encrypted, bytes) or not 1 <= len(encrypted) <= 2 * 1024 * 1024 + 16 * 1024:
             raise ValueError("Le chiffrement de la boîte a échoué ou a produit un résultat excessif.")
-        self.db.execute("BEGIN IMMEDIATE")
-        try:
-            self.db.execute(
-                "INSERT OR IGNORE INTO pending_sync VALUES(?,?,?,?,?)",
-                (pending_id, sender_device_id, sender_key_id, encrypted, int(time.time() * 1000))
-            )
-            self.db.execute("COMMIT")
-        except Exception:
-            self.db.execute("ROLLBACK")
-            raise
+        with self._lock:
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                self.db.execute(
+                    "INSERT OR IGNORE INTO pending_sync VALUES(?,?,?,?,?)",
+                    (pending_id, sender_device_id, sender_key_id, encrypted, int(time.time() * 1000))
+                )
+                self.db.execute("COMMIT")
+            except Exception:
+                if self.db.in_transaction:
+                    self.db.execute("ROLLBACK")
+                raise
         return pending_id
 
     def list_pending(self, limit: int = 100):
         if type(limit) is not int or not 1 <= limit <= 1000:
             raise ValueError("Limite de lecture invalide.")
-        rows = self.db.execute(
-            "SELECT pending_id,sender_device_id,sender_key_id,encrypted_wire,received_at "
-            "FROM pending_sync ORDER BY received_at LIMIT ?", (limit,)
-        ).fetchall()
+        with self._lock:
+            rows = self.db.execute(
+                "SELECT pending_id,sender_device_id,sender_key_id,encrypted_wire,received_at "
+                "FROM pending_sync ORDER BY received_at LIMIT ?", (limit,)
+            ).fetchall()
         result = []
         for pending_id, sender, key_id, encrypted, received in rows:
             if not 1 <= len(encrypted) <= 2 * 1024 * 1024 + 16 * 1024:
@@ -66,11 +71,13 @@ class SQLiteSyncInboxStore:
         return tuple(result)
 
     def remove(self, pending_id: str) -> bool:
-        cursor = self.db.execute("DELETE FROM pending_sync WHERE pending_id=?", (pending_id,))
-        return cursor.rowcount == 1
+        with self._lock:
+            cursor = self.db.execute("DELETE FROM pending_sync WHERE pending_id=?", (pending_id,))
+            return cursor.rowcount == 1
 
     def close(self):
-        self.db.close()
+        with self._lock:
+            self.db.close()
 
 
 class SQLiteSyncOutboxStore:
@@ -82,6 +89,7 @@ class SQLiteSyncOutboxStore:
         if not callable(encrypt) or not callable(decrypt):
             raise TypeError("Un chiffrement authentifié est obligatoire.")
         self.encrypt, self.decrypt = encrypt, decrypt
+        self._lock = RLock()
         self.db = sqlite3.connect(self.path, isolation_level=None, check_same_thread=False)
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("""CREATE TABLE IF NOT EXISTS pending_outbox(
@@ -99,14 +107,16 @@ class SQLiteSyncOutboxStore:
         encrypted = self.encrypt(wire_message)
         if not isinstance(encrypted, bytes) or not 1 <= len(encrypted) <= 2 * 1024 * 1024 + 16 * 1024:
             raise ValueError("Le chiffrement de la boîte sortante a échoué.")
-        self.db.execute("INSERT OR REPLACE INTO pending_outbox VALUES(?,?,?,?)",
-            (batch_id, peer_device_id, encrypted, int(time.time() * 1000)))
+        with self._lock:
+            self.db.execute("INSERT OR REPLACE INTO pending_outbox VALUES(?,?,?,?)",
+                (batch_id, peer_device_id, encrypted, int(time.time() * 1000)))
 
     def next_pending(self, peer_device_id: str):
-        row = self.db.execute(
-            "SELECT batch_id,encrypted_wire FROM pending_outbox WHERE peer_device_id=? ORDER BY created_at LIMIT 1",
-            (peer_device_id,)
-        ).fetchone()
+        with self._lock:
+            row = self.db.execute(
+                "SELECT batch_id,encrypted_wire FROM pending_outbox WHERE peer_device_id=? ORDER BY created_at LIMIT 1",
+                (peer_device_id,)
+            ).fetchone()
         if row is None:
             return None
         batch_id, encrypted = row
@@ -118,8 +128,10 @@ class SQLiteSyncOutboxStore:
         return batch_id, wire
 
     def acknowledge(self, batch_id: str) -> bool:
-        cursor = self.db.execute("DELETE FROM pending_outbox WHERE batch_id=?", (batch_id,))
-        return cursor.rowcount == 1
+        with self._lock:
+            cursor = self.db.execute("DELETE FROM pending_outbox WHERE batch_id=?", (batch_id,))
+            return cursor.rowcount == 1
 
     def close(self):
-        self.db.close()
+        with self._lock:
+            self.db.close()
