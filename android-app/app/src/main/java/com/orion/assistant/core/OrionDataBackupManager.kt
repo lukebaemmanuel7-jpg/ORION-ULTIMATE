@@ -12,7 +12,10 @@ import java.util.zip.ZipOutputStream
 import java.util.zip.ZipFile
 
 /** Encrypted DATA archive manager. Platform SAF selection remains an Android adapter. */
-class OrionDataBackupManager(\n    private val cipher: OrionDataBackupCipher = OrionDataBackupCipher(),\n    private val usableSpaceProvider: (File) -> Long = { it.usableSpace }\n) {
+class OrionDataBackupManager(
+    private val cipher: OrionDataBackupCipher = OrionDataBackupCipher(),
+    private val usableSpaceProvider: (File) -> Long = { it.usableSpace }
+) {
     enum class ConflictPolicy { REJECT_EXISTING, KEEP_EXISTING, REPLACE_EXISTING }
 
     fun exportEncrypted(dataDirectory: File, destination: File, passphrase: CharArray) {
