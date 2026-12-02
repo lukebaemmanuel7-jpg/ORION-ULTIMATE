@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from orion_sync_inbox import SQLiteSyncInboxStore
+from orion_sync_inbox import SQLiteSyncInboxStore, SQLiteSyncOutboxStore
 
 class TestOnlyCodec:
     """Test fixture only; production must inject a vetted AEAD codec."""
@@ -40,6 +40,20 @@ class SyncInboxTests(unittest.TestCase):
         self.assertFalse(self.store.remove(pending_id))
         with self.assertRaises(ValueError):
             self.store.list_pending(0)
+
+    def test_outbox_retries_until_acknowledged(self):
+        outbox = SQLiteSyncOutboxStore(Path(self.temp.name) / "outbox.db",
+            encrypt=self.codec.encrypt, decrypt=self.codec.decrypt)
+        try:
+            outbox.enqueue("batch-01", "peer-01", b"signed encrypted wire")
+            pending = outbox.next_pending("peer-01")
+            self.assertEqual(("batch-01", b"signed encrypted wire"), pending)
+            # A transport retry returns the same pending record.
+            self.assertEqual(pending, outbox.next_pending("peer-01"))
+            self.assertTrue(outbox.acknowledge("batch-01"))
+            self.assertIsNone(outbox.next_pending("peer-01"))
+        finally:
+            outbox.close()
 
     def test_ciphertext_tampering_is_detected(self):
         pending_id = self.store.stage(b"wire", sender_device_id="peer", sender_key_id="key")
