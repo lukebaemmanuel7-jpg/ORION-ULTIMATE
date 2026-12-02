@@ -56,6 +56,23 @@ class PortableDataAdapterTests(unittest.TestCase):
         snapshot = json.loads(self.adapter.snapshot_payload())
         self.assertEqual(line, snapshot["memory_facts_tsv"])
 
+    def test_identical_structured_facts_are_deduplicated_but_conflicts_remain(self):
+        def row(fact_id, value):
+            fields = [fact_id, "ORION", "mode", value, "description", "user",
+                      "1700000000000", "0.8", ""]
+            return "\\t".join(
+                base64.urlsafe_b64encode(field.encode()).decode().rstrip("=")
+                for field in fields
+            )
+        facts = "\\n".join((row("f1", "offline"), row("f2", "offline"), row("f3", "online")))
+        payload = json.dumps({
+            "schema_version": 1, "memory_facts_tsv": facts,
+            "portable_memory": [], "knowledge": [], "conversation_history": []
+        }).encode()
+        self.assertTrue(self.adapter.apply_incoming_batch("peer-a", "conflict-batch", payload))
+        saved = json.loads(self.adapter.snapshot_payload())["memory_facts_tsv"].splitlines()
+        self.assertEqual(2, len(saved))
+
     def test_invalid_memory_journal_is_rejected_before_write(self):
         payload = json.dumps({
             "schema_version": 1, "memory_facts_tsv": "not-a-nine-field-journal",
