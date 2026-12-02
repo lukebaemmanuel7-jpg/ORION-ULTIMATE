@@ -50,8 +50,7 @@ object OrionTextConflictDetector {
         "fermee" to ("ouverte" to -1),
         "indisponible" to ("disponible" to -1),
         "deconnecte" to ("connecte" to -1),
-        "deconnectee" to ("connectee" to -1),
-        "desactive" to ("active" to -1)
+        "deconnectee" to ("connectee" to -1)
     )
 
     fun detect(evidence: List<OrionTextEvidence>, limit: Int = 3): List<OrionTextConflict> {
@@ -61,8 +60,8 @@ object OrionTextConflictDetector {
         evidence.take(24).forEach { item ->
             item.text.split(Regex("(?<=[.!?;])\\s+|[\\r\\n]+"))
                 .take(40)
-                .forEach { raw ->
-                    val statement = parse(raw, item.source) ?: return@forEach
+                .forEach sentenceLoop@ { raw ->
+                    val statement = parse(raw, item.source) ?: return@sentenceLoop
                     val previous = seen[statement.signature]
                     if (previous == null) {
                         seen[statement.signature] = statement
