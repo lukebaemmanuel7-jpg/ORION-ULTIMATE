@@ -142,4 +142,39 @@ class OrionFileDataRepositoryTest {
         }
     }
 
+    @Test
+    fun encryptedPayloadCannotBeMovedBetweenDataCategories() {
+        val root = Files.createTempDirectory("orion-data-context-binding").toFile()
+        try {
+            val cipher = object : OrionDataCipher {
+                override fun encrypt(plain: ByteArray): ByteArray = plain
+                override fun decrypt(encrypted: ByteArray): ByteArray = encrypted
+                override fun encrypt(plain: ByteArray, context: String): ByteArray =
+                    context.toByteArray(Charsets.UTF_8) + byteArrayOf(0) + plain
+                override fun decrypt(encrypted: ByteArray, context: String): ByteArray {
+                    val marker = (context + "\u0000").toByteArray(Charsets.UTF_8)
+                    require(encrypted.size >= marker.size &&
+                        encrypted.copyOfRange(0, marker.size).contentEquals(marker)) {
+                        "Authenticated DATA context mismatch."
+                    }
+                    return encrypted.copyOfRange(marker.size, encrypted.size)
+                }
+            }
+            val secured = OrionFileDataStore(root, cipher)
+            assertTrue(secured.remember("Secret", "Mémoire privée"))
+            val memoryFile = java.io.File(secured.dataDirectory, "memory/memory.enc")
+            val knowledgeFile = java.io.File(secured.dataDirectory, "knowledge/knowledge.enc")
+                .apply { parentFile?.mkdirs() }
+            memoryFile.copyTo(knowledgeFile, overwrite = true)
+
+            val reopened = OrionFileDataStore(root, cipher)
+            val failure = runCatching {
+                reopened.knowledgeRepository.search("privée", 5)
+            }.exceptionOrNull()
+            assertTrue("Ciphertext copied across DATA categories must be rejected.", failure != null)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
 }
