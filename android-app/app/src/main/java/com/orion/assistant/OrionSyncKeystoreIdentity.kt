@@ -71,7 +71,7 @@ class OrionSyncKeystoreIdentity(
     fun agreementPublicKey(): ByteArray = publicKey(agreementAlias)
 
     fun createPollAuthorization(deviceId: String, keyId: String, recipientDeviceId: String): OrionSyncPollAuthorization {
-        require(deviceId.length in 1..128 && keyId.length in 1..128 && recipientDeviceId.length in 1..128)
+        require(deviceId.matches(Regex("[A-Za-z0-9_.-]{1,128}")) && keyId.matches(Regex("[A-Za-z0-9_.-]{1,128}")) && recipientDeviceId.matches(Regex("[A-Za-z0-9_.-]{1,128}")))
         val nonceBytes = ByteArray(24).also(java.security.SecureRandom()::nextBytes)
         val nonce = Base64.encodeToString(nonceBytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
         val canonical = listOf("ORION-SYNC-POLL-v1", "GET", "/v1/sync/outbox",
@@ -82,7 +82,7 @@ class OrionSyncKeystoreIdentity(
 
     /** Public-only pairing payload suitable for QR or manual transfer. */
     fun pairingBundle(deviceId: String, displayName: String): String {
-        require(deviceId.length in 1..128 && displayName.length in 1..120)
+        require(deviceId.matches(Regex("[A-Za-z0-9_.-]{1,128}")) && displayName.length in 1..120)
         ensureKeys()
         return JSONObject()
             .put("version", 1)
@@ -176,7 +176,7 @@ class OrionSyncKeystoreIdentity(
             val deviceId = json.getString("device_id")
             val displayName = json.getString("display_name")
             val keyId = json.getString("key_id")
-            require(deviceId.length in 1..128 && displayName.length in 1..120 && keyId.length in 1..128)
+            require(deviceId.matches(Regex("[A-Za-z0-9_.-]{1,128}")) && displayName.length in 1..120 && keyId.matches(Regex("[A-Za-z0-9_.-]{1,128}")))
             val signing = Base64.decode(json.getString("signing_public_key_base64"), Base64.DEFAULT)
             val agreement = Base64.decode(json.getString("agreement_public_key_base64"), Base64.DEFAULT)
             // Parse both public keys before trusting their fingerprints.
