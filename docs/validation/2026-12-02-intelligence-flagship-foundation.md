@@ -152,3 +152,38 @@ Validation :
 - Sixième tranche : CI PASS (run 46841776145, commit `687493f7db7486a67d55d9b63d7469ec024fa7b4`), tests JVM + assemblage APK debug + vérification APK réussis.
 - Septième tranche : code et test commités PASS ; nouvelle CI à exécuter/contrôler ; test sur Infinix NOT TESTED.
 - Aucun changement sur `main`, aucune fusion.
+
+## Mise à jour de validation — correction du prompt et intégration multi-tâches
+
+### Septième tranche — correction réellement appliquée au modèle
+- Le pipeline construit une directive de correction à partir du signal lexical et de la dernière réponse de l'assistant (maximum 1 600 caractères).
+- La passerelle Termux/Qwen injecte cette directive dans le prompt système (maximum 2 200 caractères) : réexaminer les faits et le raisonnement, ne pas défendre automatiquement la réponse précédente et ne pas la traiter comme une vérité.
+- Correctif complémentaire : import explicite de `OrionIntelligencePipeline` dans l'adaptateur Android.
+- Test couvrant la présence de la réponse précédente, l'avertissement de non-fiabilité et l'absence de directive pour une demande ordinaire.
+
+### Huitième tranche — consignes d'exécution des demandes multiples
+- Le pipeline produit désormais une directive lorsque l'intention est `MULTIPLE), avec chaque sous-tâche conservée dans l'ordre détecté et limitée à six éléments / 500 caractères par tâche.
+- La passerelle Termux/Qwen injecte cette liste au modèle et lui demande de traiter toutes les tâches dans l'ordre, de répondre distinctement à chacune et de ne jamais prétendre avoir exécuté une action externe qui n'a pas été réalisée.
+- La passerelle transmet également le sujet de référence des relances conversationnelles et le niveau de raisonnement calculé (QUICK/STANDARD/DEEP).
+- Test ajouté pour vérifier que les trois tâches d'un exemple sont toutes présentes dans l'ordre et qu'aucune directive multi-tâches n'est produite pour une demande simple.
+- Limite : cette tranche orchestre la réponse du modèle en une génération structurée ; elle ne lance pas encore chaque sous-tâche comme une exécution CORE indépendante et ne déclenche pas d'actions externes.
+
+Commits de la septième et huitième tranches :
+- `9c47ec33b33ea0d675a582c19cffed483deb856d` — directive de correction.
+- `87f063e88ed5a87e057a084879b454aa70f9be3e` — test de correction.
+- `162d3c85a4b743abc5d2f20eb99db792953045f6` — injection de correction dans le prompt Termux.
+- `f7c24fd99d307d171a7feec54dd941cd39054aea` — import Android manquant.
+- `a12ebce9397f4164c2e15c9f5e37be07f9cc4853` — directive ordonnée multi-tâches.
+- `c9703dd7fea6b7e664d676045df615ce1001e88a` — test multi-tâches.
+- `a10c1a012d5e926c998a99521f995433ca87b03e` — injection des directives de tâches, relances et profondeur.
+- `a9cf52a5071204aa8bb9e5485d6f48d22709b731` — formatage lisible des séparateurs de sous-tâches.
+
+Validation CI du commit `a9cf52a5071204aa8bb9e5485d6f48d22709b731` :
+- Run `46851425511` : SUCCESS.
+- Tous les tests JVM : SUCCESS.
+- Assemblage APK debug : SUCCESS.
+- Vérification de l'APK : SUCCESS.
+- Téléversement des rapports et de l'APK : SUCCESS.
+- Tests sur appareil Infinix : NOT TESTED.
+
+Statut : intégration correction + multi-tâches PASS en CI ; APK assemblé et vérifié par CI ; test sur appareil NOT TESTED ; aucune fusion dans `main`.
