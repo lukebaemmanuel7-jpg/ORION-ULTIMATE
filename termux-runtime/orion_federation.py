@@ -132,23 +132,32 @@ def public_key_fingerprint(device: FederatedDevice) -> str:
 
 class SQLiteReplayGuard(ReplayGuard):
     """Durable anti-replay high-water marks, persisted transactionally."""
-    def __init__(self, path):
+    def __init__(self, path, ttl_seconds: int = 2_592_000):
         import sqlite3
         from pathlib import Path
+        if not 60 <= ttl_seconds <= 31_536_000:
+            raise ValueError("Durée de conservation anti-rejeu hors limites.")
         target = Path(path)
         target.parent.mkdir(parents=True, exist_ok=True)
+        self.ttl_seconds = ttl_seconds
         self._lock = RLock()
         self._db = sqlite3.connect(str(target), check_same_thread=False, isolation_level=None)
         self._db.execute("""CREATE TABLE IF NOT EXISTS replay_state(
             device_id TEXT NOT NULL, session_id TEXT NOT NULL, highest_sequence INTEGER NOT NULL,
-            PRIMARY KEY(device_id,session_id))""")
+            updated_at INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(device_id,session_id))""")
+        columns = {row[1] for row in self._db.execute("PRAGMA table_info(replay_state)")}
+        if "updated_at" not in columns:
+            self._db.execute("ALTER TABLE replay_state ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0")
 
     def accept(self, device_id: str, session_id: str, sequence: int) -> bool:
-        if not device_id or not session_id or type(sequence) is not int or sequence < 0:
+        import time
+        if not device_id or not session_id or len(device_id) > 128 or len(session_id) > 128 or type(sequence) is not int or sequence < 0:
             return False
+        now = int(time.time())
         with self._lock:
             self._db.execute("BEGIN IMMEDIATE")
             try:
+                self._db.execute("DELETE FROM replay_state WHERE updated_at < ?", (now - self.ttl_seconds,))
                 row = self._db.execute(
                     "SELECT highest_sequence FROM replay_state WHERE device_id=? AND session_id=?",
                     (device_id, session_id)
@@ -157,9 +166,9 @@ class SQLiteReplayGuard(ReplayGuard):
                     self._db.execute("ROLLBACK")
                     return False
                 self._db.execute(
-                    "INSERT INTO replay_state VALUES(?,?,?) "
-                    "ON CONFLICT(device_id,session_id) DO UPDATE SET highest_sequence=excluded.highest_sequence",
-                    (device_id, session_id, sequence)
+                    "INSERT INTO replay_state(device_id,session_id,highest_sequence,updated_at) VALUES(?,?,?,?) "
+                    "ON CONFLICT(device_id,session_id) DO UPDATE SET highest_sequence=excluded.highest_sequence,updated_at=excluded.updated_at",
+                    (device_id, session_id, sequence, now)
                 )
                 self._db.execute("COMMIT")
                 return True
