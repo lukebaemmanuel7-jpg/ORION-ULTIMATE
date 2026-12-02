@@ -15,7 +15,7 @@ class OrionSyncPeerStore(context: Context) {
         require(peer.deviceId.matches(Regex("[A-Za-z0-9_.-]{1,128}")) && peer.keyId.matches(Regex("[A-Za-z0-9_.-]{1,128}")))
         val actualFingerprint = java.security.MessageDigest.getInstance("SHA-256")
             .digest(peer.signingPublicKey + peer.agreementPublicKey)
-            .joinToString("") { "%02x".format(it) }
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
         require(actualFingerprint.equals(peer.fingerprint, ignoreCase = true)) {
             "Empreinte du pair incohérente ; aucun enregistrement effectué."
         }
@@ -49,7 +49,7 @@ class OrionSyncPeerStore(context: Context) {
                     require(peer.displayName.length in 1..120)
                     val actual = java.security.MessageDigest.getInstance("SHA-256")
                         .digest(peer.signingPublicKey + peer.agreementPublicKey)
-                        .joinToString("") { "%02x".format(it) }
+                        .joinToString("") { "%02x".format(it.toInt() and 0xff) }
                     require(actual.equals(peer.fingerprint, ignoreCase = true))
                 }
             } finally { clear.fill(0) }
