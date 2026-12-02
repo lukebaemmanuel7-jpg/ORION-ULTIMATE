@@ -66,15 +66,19 @@ object OrionOfficeDocumentExtractor {
 
     private fun extractSlides(entries: Map<String, ByteArray>): String {
         val slides = entries.filterKeys { it.matches(Regex("ppt/slides/slide[0-9]+\\.xml")) }
-            .toSortedMap(compareBy { it.substringAfter("slide").substringBefore(".").toIntOrNull() ?: Int.MAX_VALUE })
+            .toSortedMap(compareBy { numericPart(it, "slide") })
         require(slides.isNotEmpty()) { "Aucune diapositive PPTX trouvée." }
         return slides.values.joinToString("\n\n") { paragraphs(it) }
     }
 
+    private fun numericPart(path: String, prefix: String): Int =
+        Regex("""${Regex.escape(prefix)}([0-9]+)\\.xml$""")
+            .find(path)?.groupValues?.get(1)?.toIntOrNull() ?: Int.MAX_VALUE
+
     private fun extractWorkbook(entries: Map<String, ByteArray>): String {
         val shared = entries["xl/sharedStrings.xml"]?.let(::sharedStrings).orEmpty()
         val sheets = entries.filterKeys { it.matches(Regex("xl/worksheets/sheet[0-9]+\\.xml")) }
-            .toSortedMap(compareBy { it.substringAfter("sheet").substringBefore(".").toIntOrNull() ?: Int.MAX_VALUE })
+            .toSortedMap(compareBy { numericPart(it, "sheet") })
         require(sheets.isNotEmpty()) { "Aucune feuille XLSX trouvée." }
         return sheets.values.joinToString("\n") { sheet ->
             val document = parseXml(sheet)
