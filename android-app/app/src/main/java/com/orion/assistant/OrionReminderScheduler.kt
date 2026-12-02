@@ -21,6 +21,14 @@ class OrionReminderScheduler(private val context: Context) {
         prefs.edit().putStringSet(KEY_ENTRIES, entries).apply()
     }
 
+    fun pending(): List<Triple<Int, String, Long>> =
+        prefs.getStringSet(KEY_ENTRIES, emptySet()).orEmpty().mapNotNull { row ->
+            val parts = row.split('|', limit = 3)
+            if (parts.size != 3) null else runCatching {
+                Triple(parts[0].toInt(), parts[1], parts[2].toLong())
+            }.getOrNull()
+        }.filter { it.first > 0 && it.third > System.currentTimeMillis() }.sortedBy { it.third }
+
     fun cancel(id: Int) {
         val intent = Intent(context, OrionReminderReceiver::class.java)
         val pending = PendingIntent.getBroadcast(context, id, intent, PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
