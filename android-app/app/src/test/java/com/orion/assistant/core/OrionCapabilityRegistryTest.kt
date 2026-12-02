@@ -17,8 +17,10 @@ class OrionCapabilityRegistryTest {
 
     @Test
     fun requiredPermissionsAreCheckedAtExecutionTime() {
-        val granted = setOf(OrionCapabilityPermission.READ_FILES)
-        val registry = OrionCapabilityRegistry(permissionChecker = OrionCapabilityPermissionChecker { it in granted })
+        var allowRead = false
+        val registry = OrionCapabilityRegistry(permissionChecker = OrionCapabilityPermissionChecker {
+            it == OrionCapabilityPermission.READ_FILES && allowRead
+        })
         assertTrue(registry.register(
             OrionCapabilityDescriptor(
                 id = "files.read",
@@ -31,11 +33,10 @@ class OrionCapabilityRegistryTest {
             OrionCapabilityStatus.PERMISSION_DENIED,
             registry.execute(OrionCapabilityRequest("files.read")).status
         )
+        allowRead = true
         assertEquals(
             OrionCapabilityStatus.SUCCESS,
-            registry.execute(OrionCapabilityRequest(
-                "files.read"
-            )).status
+            registry.execute(OrionCapabilityRequest("files.read")).status
         )
     }
 
