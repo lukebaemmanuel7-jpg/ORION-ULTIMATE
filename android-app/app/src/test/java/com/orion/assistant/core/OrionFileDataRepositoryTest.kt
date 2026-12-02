@@ -118,10 +118,10 @@ class OrionFileDataRepositoryTest {
         val root = Files.createTempDirectory("orion-data-new-encrypted").toFile()
         try {
             val cipher = object : OrionDataCipher {
-                override fun encrypt(plain: ByteArray): ByteArray = byteArrayOf(0x7F) + plain.reversedArray()
+                override fun encrypt(plain: ByteArray): ByteArray = byteArrayOf(0x7F) + plain.map { (it.toInt() xor 0x5A).toByte() }.toByteArray().reversedArray()
                 override fun decrypt(encrypted: ByteArray): ByteArray {
                     require(encrypted.firstOrNull() == 0x7F.toByte())
-                    return encrypted.drop(1).reversedArray()
+                    return encrypted.drop(1).toByteArray().reversedArray().map { (it.toInt() xor 0x5A).toByte() }.toByteArray()
                 }
             }
             val store = OrionFileDataStore(root, cipher)
