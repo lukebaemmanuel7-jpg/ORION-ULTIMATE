@@ -91,19 +91,21 @@ class OrionUnifiedSearchEngine(
         ).take(limit).map { it.second }
     }
 
-    private fun normalizedWebSource(raw: String?): String? = runCatching {
+    private fun normalizedWebSource(raw: String?): String? {
         val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        val uri = URI(value).normalize()
-        val scheme = uri.scheme?.lowercase()
-        val host = uri.host?.lowercase()
-        if ((scheme != "http" && scheme != "https") || host.isNullOrBlank()) return null
-        val port = when {
-            scheme == "http" && uri.port == 80 -> -1
-            scheme == "https" && uri.port == 443 -> -1
-            else -> uri.port
-        }
-        URI(scheme, uri.userInfo, host, port, uri.path?.takeIf { it.isNotEmpty() }, uri.query, null).toASCIIString()
-    }.getOrNull()
+        return runCatching {
+            val uri = URI(value).normalize()
+            val scheme = uri.scheme?.lowercase()
+            val host = uri.host?.lowercase()
+            require((scheme == "http" || scheme == "https") && !host.isNullOrBlank())
+            val port = when {
+                scheme == "http" && uri.port == 80 -> -1
+                scheme == "https" && uri.port == 443 -> -1
+                else -> uri.port
+            }
+            URI(scheme, uri.userInfo, host, port, uri.path?.takeIf { it.isNotEmpty() }, uri.query, null).toASCIIString()
+        }.getOrNull()
+    }
 
     private fun cached(key: String): List<OrionKnowledgeItem>? = synchronized(cache) {
         val entry = cache[key] ?: return@synchronized null
