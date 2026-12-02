@@ -45,6 +45,8 @@ class OrionSyncPeerStore(context: Context) {
                     Base64.decode(json.getString("agreement_public_key"), Base64.NO_WRAP),
                     json.getString("fingerprint")
                 ).also { peer ->
+                    require(peer.deviceId == deviceId && peer.keyId == keyId)
+                    require(peer.displayName.length in 1..120)
                     val actual = java.security.MessageDigest.getInstance("SHA-256")
                         .digest(peer.signingPublicKey + peer.agreementPublicKey)
                         .joinToString("") { "%02x".format(it) }
