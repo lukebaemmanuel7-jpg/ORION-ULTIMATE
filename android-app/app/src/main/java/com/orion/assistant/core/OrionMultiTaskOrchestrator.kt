@@ -132,7 +132,10 @@ internal data class OrionSubtaskOutcome(
 )
 
 internal data class OrionMultiTaskExecution(
-    val outcomes: List<OrionSubtaskOutcome>
+    val outcomes: List<OrionSubtaskOutcome>,
+    val consistencyReview: String? = null,
+    val consistencyReviewAttempted: Boolean = false,
+    val consistencyReviewModel: String? = null
 ) {
     val completedCount: Int get() = outcomes.count { !it.answer.isNullOrBlank() }
     val failedCount: Int get() = outcomes.size - completedCount
@@ -149,5 +152,8 @@ internal data class OrionMultiTaskExecution(
                 "Non exécutée : aucun modèle n'a fourni de réponse exploitable."
         }
         "$heading\n$body"
-    }
+    } + if (consistencyReviewAttempted) {
+        "\n\nContrôle de cohérence interne (avis du modèle, non vérification factuelle) :\n" +
+            (consistencyReview ?: "Non réalisé : le modèle n'a pas fourni de revue exploitable.")
+    } else ""
 }
