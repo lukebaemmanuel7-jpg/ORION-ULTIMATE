@@ -193,13 +193,15 @@ class OrionSyncInboxProcessor:
                         TermuxSyncIdentity.verify(device.signing_public_key, message, signature),
                     replay_guard=ReplayGuard(), consume_replay=False
                 )
-                batch_id, clear = decrypt_verified_sync_payload(self.identity, peer, verified)
+                batch_id, clear_bytes = decrypt_verified_sync_payload(self.identity, peer, verified)
+                clear = bytearray(clear_bytes)
+                clear_bytes = b""
                 try:
-                    if not self.apply_batch(peer.device_id, batch_id, clear):
+                    if not self.apply_batch(peer.device_id, batch_id, bytes(clear)):
                         failed += 1
                         continue
                 finally:
-                    clear = b""
+                    clear[:] = b"\\x00" * len(clear)
                 if self.inbox.remove(pending.pending_id):
                     applied += 1
                 else:
