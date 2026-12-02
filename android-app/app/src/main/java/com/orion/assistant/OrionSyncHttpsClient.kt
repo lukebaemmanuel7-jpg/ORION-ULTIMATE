@@ -23,7 +23,7 @@ class OrionSyncHttpsClient(
         require(uri.scheme.equals("https", ignoreCase = true) &&
             !uri.host.isNullOrBlank() && uri.userInfo == null &&
             uri.query == null && uri.fragment == null &&
-            (uri.path == "/v1/sync/inbox" || uri.path == "/v1/sync/inbox/")) {
+            uri.path == "/v1/sync/inbox") {
             "Le point de synchronisation doit être une URL HTTPS /v1/sync/inbox valide."
         }
         val connection = (uri.toURL().openConnection() as HttpsURLConnection).apply {
