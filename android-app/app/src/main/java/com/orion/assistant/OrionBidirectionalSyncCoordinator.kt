@@ -48,7 +48,8 @@ class OrionBidirectionalSyncCoordinator(
             val session = newSessionId()
             val salt = ByteArray(32).also(SecureRandom()::nextBytes)
             val sessionKey = identity.deriveSessionKey(peer.agreementPublicKey, salt, session)
-            val clear = outgoing.jsonPayload
+            val clear = outgoing.jsonPayload.copyOf()
+            require(clear.isNotEmpty() && clear.size <= 700_000) { "Lot DATA trop volumineux pour le protocole actuel." }
             try {
                 val encrypted = identity.encryptSessionPayload(sessionKey, clear)
                 val payload = JSONObject()
