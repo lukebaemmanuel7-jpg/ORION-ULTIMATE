@@ -9,7 +9,6 @@ import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
 import java.security.SecureRandom
-import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -160,35 +159,10 @@ class AndroidEncryptedOrionMemoryRepository(
     }
 
     private fun encodeFacts(facts: List<OrionMemoryFact>): String =
-        facts.joinToString("\n") { fact ->
-            listOf(
-                fact.id, fact.subject, fact.predicate, fact.value, fact.content,
-                fact.source, fact.createdAtMillis.toString(), fact.confidence.toString(),
-                fact.tags.sorted().joinToString("\u001f")
-            ).joinToString("\t", transform = ::encode)
-        }
+        OrionMemoryJournalCodec.encode(facts)
 
     private fun decodeFacts(text: String): List<OrionMemoryFact> =
-        text.lineSequence().filter(String::isNotBlank).mapNotNull { line ->
-            runCatching {
-                val f = line.split('\t')
-                require(f.size == 9)
-                OrionMemoryFact(
-                    id = decode(f[0]), subject = decode(f[1]), predicate = decode(f[2]),
-                    value = decode(f[3]), content = decode(f[4]), source = decode(f[5]),
-                    createdAtMillis = decode(f[6]).toLong(),
-                    confidence = decode(f[7]).toDouble(),
-                    tags = decode(f[8]).split('\u001f').filter(String::isNotBlank).toSet()
-                )
-            }.getOrNull()
-        }.toList()
-
-    private fun encode(value: String): String =
-        Base64.getUrlEncoder().withoutPadding()
-            .encodeToString(value.toByteArray(StandardCharsets.UTF_8))
-
-    private fun decode(value: String): String =
-        String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8)
+        OrionMemoryJournalCodec.decode(text)
 
     companion object {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
