@@ -58,3 +58,56 @@ class ReplayGuard:
                 return False
             self._highest[key] = sequence
             return True
+
+
+class SQLitePeerTrustStore(PeerTrustStore):
+    """Durable public-key pin store. Adding a peer is always an explicit action."""
+    def __init__(self, path):
+        import sqlite3
+        from pathlib import Path
+        self._lock = RLock()
+        self._db = sqlite3.connect(str(path), check_same_thread=False)
+        self._db.execute("""CREATE TABLE IF NOT EXISTS trusted_peers(
+            device_id TEXT NOT NULL, key_id TEXT NOT NULL, display_name TEXT NOT NULL,
+            public_key BLOB NOT NULL, PRIMARY KEY(device_id,key_id))""")
+        self._db.commit()
+
+    def trust(self, device: FederatedDevice) -> None:
+        if not isinstance(device, FederatedDevice) or not device.valid():
+            raise ValueError("Identité d'appareil invalide.")
+        with self._lock:
+            self._db.execute(
+                "INSERT OR REPLACE INTO trusted_peers VALUES(?,?,?,?)",
+                (device.device_id, device.signing_key_id, device.display_name, device.signing_public_key)
+            )
+            self._db.commit()
+
+    def get_trusted_device(self, device_id: str, key_id: str):
+        with self._lock:
+            row = self._db.execute(
+                "SELECT display_name,public_key FROM trusted_peers WHERE device_id=? AND key_id=?",
+                (device_id, key_id)
+            ).fetchone()
+        return FederatedDevice(device_id, row[0], bytes(row[1]), key_id) if row else None
+
+    def is_trusted(self, device_id: str, key_id: str) -> bool:
+        return self.get_trusted_device(device_id, key_id) is not None
+
+    def revoke(self, device_id: str, key_id: str) -> bool:
+        with self._lock:
+            cursor = self._db.execute(
+                "DELETE FROM trusted_peers WHERE device_id=? AND key_id=?", (device_id, key_id)
+            )
+            self._db.commit()
+            return cursor.rowcount == 1
+
+    def close(self):
+        with self._lock:
+            self._db.close()
+
+
+def public_key_fingerprint(device: FederatedDevice) -> str:
+    import hashlib
+    if not isinstance(device, FederatedDevice) or not device.valid():
+        raise ValueError("Identité d'appareil invalide.")
+    return hashlib.sha256(device.signing_public_key).hexdigest()
