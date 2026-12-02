@@ -861,7 +861,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         addCard(
             "📁 IMPORTER UN DOCUMENT",
-            "Importer TXT, Markdown, CSV, JSON, XML, DOCX, XLSX ou PPTX dans la base de connaissances locale chiffrée.",
+            "Importer TXT, Markdown, CSV, JSON, XML, DOCX, XLSX, PPTX, PDF et images (OCR + étiquetage visuel local).",
         ) {
             openDocumentPicker()
         }
@@ -885,7 +885,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     "application/json", "application/xml", "text/xml",
                     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                    "application/pdf", "image/jpeg", "image/png", "image/webp"
                 )
             )
         }
@@ -1015,10 +1016,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     output.toByteArray()
                 }
                 val extension = documentName.substringAfterLast('.', "").lowercase()
-                val text = if (extension in setOf("docx", "xlsx", "pptx")) {
-                    com.orion.assistant.core.OrionOfficeDocumentExtractor.extract(documentName, bytes)
-                } else {
-                    com.orion.assistant.core.OrionTextDocumentPolicy.decode(bytes)
+                val text = when (extension) {
+                    "docx", "xlsx", "pptx" ->
+                        com.orion.assistant.core.OrionOfficeDocumentExtractor.extract(documentName, bytes)
+                    "pdf" -> AndroidVisualDocumentExtractor.extractPdf(contentResolver, uri)
+                    "jpg", "jpeg", "png", "webp" ->
+                        AndroidVisualDocumentExtractor.analyzeImage(contentResolver, uri)
+                    else -> com.orion.assistant.core.OrionTextDocumentPolicy.decode(bytes)
                 }
                 val saved = orionDataStore.learn(
                     title = documentName.take(180),
