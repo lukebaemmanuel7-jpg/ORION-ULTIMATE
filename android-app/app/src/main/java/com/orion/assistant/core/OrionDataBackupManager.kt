@@ -22,6 +22,7 @@ class OrionDataBackupManager(private val cipher: OrionDataBackupCipher = OrionDa
         val archive = ByteArrayOutputStream()
         ZipOutputStream(archive).use { zip ->
             val files = root.walkTopDown().filter { it.isFile }.toList()
+            require(files.isNotEmpty()) { "ORION DATA is empty; nothing to back up." }
             require(files.size <= MAX_ENTRIES) { "Too many DATA files." }
             var total = 0L
             for (file in files) {
