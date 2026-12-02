@@ -106,8 +106,8 @@ class HttpsReceiveHandlerTests(unittest.TestCase):
             self.sender.device_id, self.sender.signing_key_id, nonce)).encode()
         signature = signer(canonical)
         self.assertTrue(authorizer(self.sender.device_id, self.sender.signing_key_id, self.local.device_id, nonce, signature))
-        self.assertFalse(authorizer(self.sender.device_id, self.sender.signing_key_id, nonce, signature))
-        self.assertFalse(authorizer(self.sender.device_id, self.sender.signing_key_id, "short", signature))
+        self.assertFalse(authorizer(self.sender.device_id, self.sender.signing_key_id, self.local.device_id, nonce, signature))
+        self.assertFalse(authorizer(self.sender.device_id, self.sender.signing_key_id, self.local.device_id, "short", signature))
         guard.close()
 
     def test_inbox_processor_decrypts_then_applies_and_removes_batch(self):
