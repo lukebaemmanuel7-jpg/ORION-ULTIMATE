@@ -14,6 +14,31 @@ class OrionIntelligencePipelineTest {
     }
 
     @Test
+    fun recognizesNaturalFrenchInformationAndFollowUpPhrasings() {
+        val pipeline = OrionIntelligencePipeline()
+        val information = pipeline.analyze("Que sais-tu de la télécommunication ?", emptyList())
+        assertEquals(OrionIntent.INFORMATION, information.primaryIntent)
+
+        val history = listOf(
+            OrionConversationTurn(OrionTurnRole.USER, "Présente ORION"),
+            OrionConversationTurn(OrionTurnRole.ASSISTANT, "ORION est un assistant numérique.")
+        )
+        val followUp = pipeline.analyze("Explique ça plus simplement", history)
+        assertTrue(followUp.isFollowUp)
+        assertEquals("Présente ORION", followUp.contextualReference)
+    }
+
+    @Test
+    fun decomposesRequestsUsingOrdinalAndClosingConnectors() {
+        val result = OrionIntelligencePipeline().analyze(
+            "D'abord explique Android, puis compare Linux, enfin résume les différences",
+            emptyList()
+        )
+        assertEquals(OrionIntent.MULTIPLE, result.primaryIntent)
+        assertEquals(3, result.subtasks.size)
+    }
+
+    @Test
     fun recognizesComparisonIntent() {
         val result = OrionIntelligencePipeline().analyze("Compare Android et iOS", emptyList())
         assertEquals(OrionIntent.COMPARISON, result.primaryIntent)
