@@ -143,3 +143,14 @@
 - Commit correctif : `d2f8aeb99c1bf3609214af4ac6ff75ffc2b019b3`.
 - Aucun résultat CI ne valide encore ce correctif au moment de la rédaction.
 - La sauvegarde reste actuellement bufferisée en mémoire et ne couvre pas les gros fichiers modèles. Le passage au streaming est différé jusqu'à l'ajout d'un format d'enveloppe versionné et de tests d'authentification en flux ; ne pas présenter la sauvegarde comme compatible GGUF avant cette validation.
+
+
+## CI — correction de trois tests unitaires
+
+- Le workflow `46816943871` a terminé en échec après compilation Kotlin réussie : 63 tests exécutés, 3 échecs.
+- `OrionCoreConversationBoundsTest` : les attentes du test ne correspondaient pas à la politique réelle de conservation des messages les plus récents et de budget global ; attentes corrigées pour vérifier 5 caractères au total.
+- `OrionIntelligenceTest` : le moteur de mémoire ne reconnaissait pas des états opposés usuels (`enabled/disabled`, `active/inactive`, `on/off`, etc.). Détection étendue avec une liste explicite de paires contradictoires.
+- `OrionOfficeDocumentExtractorTest` : les espaces de noms XML de la fixture PPTX utilisaient des URI relatives invalides ; remplacés par les URI OOXML absolues officielles. L'ordre des diapositives est aussi vérifié sans accepter un index absent.
+- Commits des correctifs : `f3db61832aed036fbf9aebc274e4028ac5c7e406`, `d9310f79b836976afb0db6f2bf6cb179a6807aff`, `d9714c18aafaf388cea8140f8bb633046e60ab1d`.
+- Un nouveau workflow doit encore valider ces modifications. Aucun APK récent n'est validé par ce run en échec.
+- Le streaming des sauvegardes reste la prochaine évolution DATA, après stabilisation de cette suite de tests ; le format actuel reste limité et bufferisé.
