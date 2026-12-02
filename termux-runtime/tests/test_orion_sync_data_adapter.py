@@ -1,3 +1,4 @@
+import base64
 import json
 import tempfile
 import unittest
@@ -39,6 +40,21 @@ class PortableDataAdapterTests(unittest.TestCase):
             raw = (self.root / relative).read_bytes()
             self.assertTrue(raw.startswith(b"OPDATA1"))
             self.assertNotIn(b"Private fact", raw)
+
+    def test_valid_nine_field_structured_memory_journal_is_preserved(self):
+        values = ["fact-1", "ORION", "mode", "offline", "ORION works offline",
+                  "user", "1700000000000", "0.9", "important"]
+        line = "\\t".join(
+            base64.urlsafe_b64encode(value.encode()).decode().rstrip("=")
+            for value in values
+        )
+        payload = json.dumps({
+            "schema_version": 1, "memory_facts_tsv": line,
+            "portable_memory": [], "knowledge": [], "conversation_history": []
+        }).encode()
+        self.assertTrue(self.adapter.apply_incoming_batch("peer-a", "fact-batch", payload))
+        snapshot = json.loads(self.adapter.snapshot_payload())
+        self.assertEqual(line, snapshot["memory_facts_tsv"])
 
     def test_invalid_memory_journal_is_rejected_before_write(self):
         payload = json.dumps({
