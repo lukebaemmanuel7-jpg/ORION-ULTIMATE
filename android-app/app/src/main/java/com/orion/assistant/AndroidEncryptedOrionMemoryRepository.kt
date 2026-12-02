@@ -24,7 +24,7 @@ class AndroidEncryptedOrionMemoryRepository(
     private val encryptedJournal: File,
     private val legacyPlainJournal: File? = null,
     private val clockMillis: () -> Long = System::currentTimeMillis
-) : OrionMemoryRepository {
+) : OrionConflictAwareMemoryRepository {
     private val memory = OrionIntelligentMemory(clockMillis = clockMillis)
     private val lock = Any()
     private val random = SecureRandom()
@@ -73,6 +73,25 @@ class AndroidEncryptedOrionMemoryRepository(
 
     fun conflicts(): List<Pair<OrionMemoryFact, OrionMemoryFact>> =
         synchronized(lock) { memory.conflicts() }
+
+    override fun findConflicts(query: String, limit: Int): List<OrionMemoryConflict> = synchronized(lock) {
+        if (limit <= 0 || query.isBlank()) return@synchronized emptyList()
+        val relevantIds = memory.search(query, limit * 2).mapTo(mutableSetOf()) { it.fact.id }
+        memory.conflicts().asSequence()
+            .filter { (first, second) -> first.id in relevantIds || second.id in relevantIds }
+            .take(limit)
+            .map { (first, second) ->
+                OrionMemoryConflict(
+                    subject = first.subject,
+                    predicate = first.predicate,
+                    previousValue = first.value,
+                    currentValue = second.value,
+                    previousSource = first.source,
+                    currentSource = second.source
+                )
+            }
+            .toList()
+    }
 
     fun snapshot(): List<OrionMemoryFact> = synchronized(lock) { memory.snapshot() }
 
