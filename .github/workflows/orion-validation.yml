@@ -1,11 +1,8 @@
-name: ORION — tests JVM et compilation Android
-
+name: ORION — tests JVM et validation Android
 on:
   workflow_dispatch:
   push:
-    branches:
-      - 'audit/**'
-      - 'integration/**'
+    branches: ['audit/**', 'integration/**']
     paths:
       - 'android-app/**'
       - 'orion-core/**'
@@ -16,14 +13,11 @@ on:
       - 'settings.gradle.kts'
       - 'gradle.properties'
       - '.github/workflows/orion-validation.yml'
-
 permissions:
   contents: read
-
 concurrency:
   group: orion-validation-${{ github.ref }}
   cancel-in-progress: true
-
 jobs:
   unit-tests-and-build:
     runs-on: ubuntu-latest
@@ -31,36 +25,50 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Detect Android source changes
+        id: scope
+        shell: bash
+        run: |
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            echo "android=true" >> "$GITHUB_OUTPUT"
+          elif git diff --name-only "${{ github.event.before }}" "${{ github.sha }}" | grep -Eq '^(android-app/|orion-core/|build.gradle.kts$|settings.gradle.kts$|gradle.properties$)'; then
+            echo "android=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "android=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: Java 17
+        if: steps.scope.outputs.android == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
       - name: Android SDK
+        if: steps.scope.outputs.android == 'true'
         uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
           accept-android-sdk-licenses: 'true'
           log-accepted-android-sdk-licenses: 'false'
       - name: Gradle 8.9
+        if: steps.scope.outputs.android == 'true'
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
       - name: Validate Termux launcher shell syntax
-        run: bash -n termux-runtime/bin/orion-android-start.sh termux-runtime/bin/orion-android-stop.sh
-      - name: Run Termux synchronization and trust-registry tests
-        run: PYTHONPATH=termux-runtime python -m unittest discover -s termux-runtime/tests -p 'test_orion_sync*.py' -v
-      - name: Run Termux key-provider security tests
-        run: PYTHONPATH=termux-runtime python -m unittest discover -s termux-runtime/tests -p 'test_orion_*key_provider*.py' -v
-      - name: Run all JVM unit tests
+        run: bash -n termux-runtime/bin/orion-android-start.sh termux-runtime/bin/orion-android-stop.sh termux-runtime/bin/orion
+      - name: Run all Termux runtime and sync tests
+        run: PYTHONPATH=termux-runtime python -m unittest discover -s termux-runtime/tests -p 'test_*.py' -v
+      - name: Run JVM unit tests
+        if: steps.scope.outputs.android == 'true'
         run: gradle --no-daemon --stacktrace :android-app:app:testDebugUnitTest
       - name: Assemble debug APK and Android instrumentation tests
+        if: steps.scope.outputs.android == 'true'
         run: gradle --no-daemon --stacktrace :android-app:app:assembleDebug :android-app:app:assembleDebugAndroidTest
       - name: Run Android Keystore and OCR instrumentation tests on API 35 emulator
+        if: steps.scope.outputs.android == 'true'
         uses: reactivecircus/android-emulator-runner@v2
         timeout-minutes: 30
         env:
-          # The hosted runner has no KVM; the emulator requires explicit TCG opt-in.
           ANDROID_I_WANT_MY_TCG: 'yes'
         with:
           api-level: 35
@@ -72,6 +80,7 @@ jobs:
           disable-animations: true
           script: gradle --no-daemon --stacktrace :android-app:app:connectedDebugAndroidTest
       - name: Verify APK
+        if: steps.scope.outputs.android == 'true'
         run: test -s android-app/app/build/outputs/apk/debug/app-debug.apk
       - name: Upload test reports and APK
         if: always()

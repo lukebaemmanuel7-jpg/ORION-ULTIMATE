@@ -1,0 +1,6 @@
+#!/data/data/com.termux/files/usr/bin/bash
+set -euo pipefail
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+RUNTIME="${SCRIPT_DIR}/../orion_runtime.py"
+[[ -f "$RUNTIME" ]] || { echo "Runtime ORION introuvable: $RUNTIME" >&2; exit 78; }
+exec python "$RUNTIME" "$@"
