@@ -204,7 +204,7 @@ class OrionAuthenticatedTrustRegistry:
             if challenge.registry_version != expected_registry_version:
                 raise RuntimeError("Conflit de version du registre; recommencer l'enrôlement.")
             signed_payload = challenge.signed_payload()
-            if not self._verify_admin_approval(signed_payload, administrator_approval):
+            if not self._verify_approval(signed_payload, administrator_approval):
                 raise PermissionError("Approbation administrateur invalide.")
             if not self._verify_proof(device, signed_payload, proof_of_possession):
                 raise PermissionError("Preuve de possession de la clé invalide.")
