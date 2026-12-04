@@ -167,6 +167,21 @@ class AndroidEncryptedOrionDataRepository(
         }
     }
 
+    /**
+     * Keep a byte-for-byte recovery copy of the legacy source, encrypted with
+     * the same Keystore key and the journal-specific authenticated context.
+     */
+    private fun backupLegacyJournal(source: File, aad: ByteArray) {
+        val backup = File(source.parentFile, source.name + ".pre-encryption.bak.enc")
+        if (!backup.exists()) {
+            writeEncrypted(backup, source.readBytes(), aad)
+        }
+        val recovered = decrypt(backup.readBytes(), aad).toByteArray(StandardCharsets.UTF_8)
+        check(backup.isFile && recovered.contentEquals(source.readBytes())) {
+            "La sauvegarde chiffrée préalable du journal ${source.name} est absente ou incohérente ; migration interrompue."
+        }
+    }
+
     private fun persistKnowledge(values: List<OrionKnowledgeItem> = knowledge) {
         val payload = values.joinToString("\n") { item ->
             listOf(item.title, item.content, item.source.orEmpty()).joinToString("\t") { encode(it) }
@@ -319,12 +334,3 @@ class AndroidEncryptedOrionDataRepository(
         )
     }
 }
-
-    private fun deleteRecoveryCopy(source: File) {
-        val backup = File(source.parentFile, source.name + ".pre-encryption.bak")
-        if (backup.exists()) {
-            check(backup.delete()) {
-                "Une copie temporaire en clair n'a pas pu être supprimée après vérification du journal chiffré."
-            }
-        }
-    }
