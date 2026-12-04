@@ -97,6 +97,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
             prefs.edit().remove("interface").apply()
         }
+        // Migrate the legacy Termux startup flag only after encrypted read-back.
+        if (prefs.contains("termux_auto_start")) {
+            val legacyAutoStart = prefs.getBoolean("termux_auto_start", false)
+            securePrefs.putBoolean("termux_auto_start", legacyAutoStart)
+            check(securePrefs.getBoolean("termux_auto_start") == legacyAutoStart) {
+                "Encrypted Termux preference migration verification failed."
+            }
+            prefs.edit().remove("termux_auto_start").apply()
+        }
         orionDataStore = OrionFileDataStore(filesDir)
         encryptedDataRepository = AndroidEncryptedOrionDataRepository(
             knowledgeJournal = java.io.File(orionDataStore.dataDirectory, "knowledge/knowledge.enc"),
