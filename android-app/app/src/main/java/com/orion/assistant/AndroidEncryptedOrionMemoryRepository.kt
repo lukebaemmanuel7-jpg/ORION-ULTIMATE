@@ -203,18 +203,16 @@ class AndroidEncryptedOrionMemoryRepository(
         }
 
     private fun decodeFacts(text: String): List<OrionMemoryFact> =
-        text.lineSequence().filter(String::isNotBlank).mapNotNull { line ->
-            runCatching {
-                val f = line.split('\t')
-                require(f.size == 9)
-                OrionMemoryFact(
-                    id = decode(f[0]), subject = decode(f[1]), predicate = decode(f[2]),
-                    value = decode(f[3]), content = decode(f[4]), source = decode(f[5]),
-                    createdAtMillis = decode(f[6]).toLong(),
-                    confidence = decode(f[7]).toDouble(),
-                    tags = decode(f[8]).split('\u001f').filter(String::isNotBlank).toSet()
-                )
-            }.getOrNull()
+        text.lineSequence().filter(String::isNotBlank).map { line ->
+            val f = line.split('\t')
+            require(f.size == 9) { "Journal de mémoire chiffré malformé." }
+            OrionMemoryFact(
+                id = decode(f[0]), subject = decode(f[1]), predicate = decode(f[2]),
+                value = decode(f[3]), content = decode(f[4]), source = decode(f[5]),
+                createdAtMillis = decode(f[6]).toLong(),
+                confidence = decode(f[7]).toDouble(),
+                tags = decode(f[8]).split('\u001f').filter(String::isNotBlank).toSet()
+            )
         }.toList()
 
     private fun encode(value: String): String =
