@@ -55,12 +55,12 @@ class TermuxKeyProviderAdapterTests(unittest.TestCase):
         self.assertEqual(old_key, self.provider.create_or_load(first))
 
     def test_rejects_mismatched_algorithm_and_provider(self):
-        wrong_algorithm = KeyReference("termux-software", "unit-test", 1,
-                                       KeyPurpose.INTEGRITY, KeyAlgorithm.AES_256_GCM)
-        wrong_provider = KeyReference("android-keystore", "unit-test", 1,
-                                       KeyPurpose.INTEGRITY, KeyAlgorithm.HMAC_SHA256)
         with self.assertRaises(ValueError):
-            self.provider.create_or_load(wrong_algorithm)
+            KeyReference("termux-software", "unit-test", 1,
+                         KeyPurpose.INTEGRITY, KeyAlgorithm.AES_256_GCM)
+
+        wrong_provider = KeyReference("android-keystore", "unit-test", 1,
+                                      KeyPurpose.INTEGRITY, KeyAlgorithm.HMAC_SHA256)
         with self.assertRaises(PermissionError):
             self.provider.create_or_load(wrong_provider)
 
