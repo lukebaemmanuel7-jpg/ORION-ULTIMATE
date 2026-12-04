@@ -75,4 +75,30 @@ class OrionCapabilityRegistryTest {
             registry.execute(OrionCapabilityRequest("network.lookup")).status
         )
     }
+    @Test
+    fun permissionProviderFailureFailsClosed() {
+        var executed = false
+        val registry = OrionCapabilityRegistry(
+            permissionChecker = OrionCapabilityPermissionChecker {
+                throw IllegalStateException("permission service unavailable")
+            }
+        )
+        assertTrue(registry.register(
+            OrionCapabilityDescriptor(
+                id = "files.read.secure",
+                title = "Lire un fichier sécurisé",
+                requiredPermissions = setOf(OrionCapabilityPermission.READ_FILES)
+            )
+        ) {
+            executed = true
+            emptyMap()
+        })
+
+        assertEquals(
+            OrionCapabilityStatus.PERMISSION_DENIED,
+            registry.execute(OrionCapabilityRequest("files.read.secure")).status
+        )
+        assertFalse(executed)
+    }
+
 }
