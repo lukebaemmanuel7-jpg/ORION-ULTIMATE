@@ -25,6 +25,7 @@ import com.orion.assistant.core.OrionFileDataStore
 import com.orion.assistant.core.OrionDataBackupManager
 import com.orion.assistant.core.OrionUnifiedSearchEngine
 import com.orion.assistant.core.OrionConversationTurn
+import com.orion.assistant.core.OrionKnowledgeItem
 import com.orion.assistant.core.OrionTurnRole
 import com.orion.assistant.core.OrionModelGatewayRouter
 import com.orion.assistant.core.OrionModelCandidate
