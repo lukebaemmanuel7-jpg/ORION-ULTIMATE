@@ -45,8 +45,10 @@ class AndroidEncryptedOrionDataRepositoryTest {
                 listOf("Utilisateur: conversation confidentielle"),
                 repository.loadConversationHistory()
             )
-            assertTrue(File(knowledgeDir, "knowledge.tsv.pre-encryption.bak").isFile)
-            assertTrue(File(historyDir, "history.tsv.pre-encryption.bak").isFile)
+            assertTrue(File(knowledgeDir, "knowledge.tsv.pre-encryption.bak.enc").isFile)
+            assertTrue(File(historyDir, "history.tsv.pre-encryption.bak.enc").isFile)
+            assertFalse(String(File(knowledgeDir, "knowledge.tsv.pre-encryption.bak.enc").readBytes()).contains("Contenu confidentiel"))
+            assertFalse(String(File(historyDir, "history.tsv.pre-encryption.bak.enc").readBytes()).contains("conversation confidentielle"))
             assertFalse(legacyKnowledge.exists())
             assertFalse(legacyHistory.exists())
             assertFalse(String(File(knowledgeDir, "knowledge.enc").readBytes()).contains("Contenu confidentiel"))
