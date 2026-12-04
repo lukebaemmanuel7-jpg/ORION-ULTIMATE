@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
+from orion_federation import ReplayGuard
 from orion_sync_protocol import MAX_WIRE_BYTES
 
 
@@ -50,6 +51,53 @@ class SQLiteSyncInboxStore:
             )
         """)
         self._db.commit()
+        self._db.execute("""
+            CREATE TABLE IF NOT EXISTS replay_sequences (
+                sender_device_id TEXT NOT NULL,
+                session_id TEXT NOT NULL,
+                highest_sequence INTEGER NOT NULL,
+                PRIMARY KEY (sender_device_id, session_id)
+            )
+        """)
+
+        self._db.commit()
+
+    def accept_sequence(self, sender_device_id: str, session_id: str, sequence: int) -> bool:
+        """Persist anti-replay state atomically across process restarts."""
+        if (
+            not isinstance(sender_device_id, str) or not sender_device_id
+            or not isinstance(session_id, str) or not 16 <= len(session_id) <= 128
+            or not isinstance(sequence, int) or isinstance(sequence, bool) or sequence < 0
+        ):
+            return False
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                row = self._db.execute(
+                    "SELECT highest_sequence FROM replay_sequences "
+                    "WHERE sender_device_id = ? AND session_id = ?",
+                    (sender_device_id, session_id),
+                ).fetchone()
+                previous = row[0] if row is not None else -1
+                if sequence <= previous:
+                    self._db.rollback()
+                    return False
+                if row is None:
+                    self._db.execute(
+                        "INSERT INTO replay_sequences VALUES (?, ?, ?)",
+                        (sender_device_id, session_id, sequence),
+                    )
+                else:
+                    self._db.execute(
+                        "UPDATE replay_sequences SET highest_sequence = ? "
+                        "WHERE sender_device_id = ? AND session_id = ?",
+                        (sequence, sender_device_id, session_id),
+                    )
+                self._db.commit()
+                return True
+            except Exception:
+                self._db.rollback()
+                raise
 
     def stage(self, raw: bytes, *, sender_device_id: str,
               sender_key_id: str) -> str:
@@ -96,3 +144,16 @@ class SQLiteSyncInboxStore:
     def close(self) -> None:
         with self._lock:
             self._db.close()
+
+
+class SQLiteReplayGuard(ReplayGuard):
+    """Replay guard backed by the same durable SQLite database as the inbox."""
+
+    def __init__(self, inbox: SQLiteSyncInboxStore):
+        if not isinstance(inbox, SQLiteSyncInboxStore):
+            raise TypeError("Boîte SQLite durable obligatoire.")
+        super().__init__()
+        self.inbox = inbox
+
+    def accept(self, device_id: str, session_id: str, sequence: int) -> bool:
+        return self.inbox.accept_sequence(device_id, session_id, sequence)
