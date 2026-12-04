@@ -59,7 +59,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var structuredMemoryRepository: AndroidEncryptedOrionMemoryRepository
     private lateinit var orionSearchEngine: OrionUnifiedSearchEngine
     private lateinit var runtimeProbe: AndroidOrionRuntimeProbe
+    private lateinit var termuxRuntimeCoordinator: TermuxRuntimeCoordinator
     private val responseExecutor = Executors.newSingleThreadExecutor()
+    private val runtimeExecutor = Executors.newSingleThreadExecutor()
+    private var termuxRuntimeStatus = "Vérification en cours…"
+    private var runtimeStartAttemptedThisSession = false
     private var speakNextAssistantTurn = false
 
     private val documentImportRequestCode = 202
@@ -77,6 +81,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             legacyPlainJournal = java.io.File(orionDataStore.dataDirectory, "memory/facts.tsv")
         )
         runtimeProbe = AndroidOrionRuntimeProbe(applicationContext)
+        termuxRuntimeCoordinator = TermuxRuntimeCoordinator(applicationContext)
         orionSearchEngine = OrionUnifiedSearchEngine(
             listOf(WikipediaSearchProvider(), DuckDuckGoInstantAnswerProvider(), BingRssSearchProvider())
         )
@@ -148,6 +153,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tts = TextToSpeech(this, this)
 
         showHome()
+        refreshTermuxRuntime()
     }
 
     // ------------------------------------------------
@@ -363,6 +369,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addTitle("CENTRE DE COMMANDE")
 
         addCard(
+            "◉ ENVIRONNEMENT D'EXÉCUTION",
+            termuxRuntimeStatus,
+        ) {
+            showRuntimeControls()
+        }
+
+        addCard(
             "💬 MESSAGERIE",
             "Communiquer avec ORION",
         ) {
@@ -403,6 +416,103 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ) {
             showSettings()
         }
+    }
+
+    // ------------------------------------------------
+    // ANDROID–TERMUX RUNTIME LIFECYCLE
+    // ------------------------------------------------
+
+    private fun refreshTermuxRuntime() {
+        runtimeExecutor.execute {
+            var snapshot = termuxRuntimeCoordinator.inspect()
+            if (!snapshot.bridgeReachable &&
+                prefs.getBoolean("termux_auto_start", false) &&
+                !runtimeStartAttemptedThisSession
+            ) {
+                runtimeStartAttemptedThisSession = true
+                val startResult = termuxRuntimeCoordinator.requestStart()
+                if (startResult.isSuccess) {
+                    repeat(15) {
+                        Thread.sleep(1_000)
+                        snapshot = termuxRuntimeCoordinator.inspect()
+                        if (snapshot.bridgeReachable) return@repeat
+                    }
+                } else {
+                    val reason = startResult.exceptionOrNull()?.message
+                        ?: "Autorisation Termux indisponible."
+                    snapshot = snapshot.copy(detail = "$reason CORE Android autonome.")
+                }
+            }
+            termuxRuntimeStatus = snapshot.detail
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed && page == "ACCUEIL") showHome()
+            }
+        }
+    }
+
+    private fun showRuntimeControls() {
+        val options = arrayOf(
+            "Vérifier la disponibilité",
+            "Démarrer Termux maintenant",
+            "Activer le démarrage automatique",
+            "Désactiver le démarrage automatique"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Démarrage unifié ORION")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> refreshTermuxRuntime()
+                    1 -> confirmTermuxStart()
+                    2 -> AlertDialog.Builder(this)
+                        .setMessage("Autoriser ORION à demander le démarrage du moteur Termux lors de l'ouverture de l'application ? Termux doit être installé et configuré pour accepter RUN_COMMAND.")
+                        .setNegativeButton("Annuler", null)
+                        .setPositiveButton("Autoriser") { _, _ ->
+                            prefs.edit().putBoolean("termux_auto_start", true).apply()
+                            runtimeStartAttemptedThisSession = false
+                            refreshTermuxRuntime()
+                        }.show()
+                    3 -> {
+                        prefs.edit().putBoolean("termux_auto_start", false).apply()
+                        termuxRuntimeStatus = "Démarrage automatique désactivé."
+                        showHome()
+                    }
+                }
+            }
+            .setNegativeButton("Fermer", null)
+            .show()
+    }
+
+    private fun confirmTermuxStart() {
+        AlertDialog.Builder(this)
+            .setTitle("Démarrer le moteur local ?")
+            .setMessage("ORION va demander à Termux d'exécuter son script de démarrage configuré. Aucun terminal ne sera ouvert et aucun microphone ne sera activé.")
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Démarrer") { _, _ ->
+                runtimeExecutor.execute {
+                    val result = termuxRuntimeCoordinator.requestStart()
+                    var snapshot = termuxRuntimeCoordinator.inspect()
+                    if (result.isSuccess) {
+                        repeat(15) {
+                            if (snapshot.bridgeReachable) return@repeat
+                            Thread.sleep(1_000)
+                            snapshot = termuxRuntimeCoordinator.inspect()
+                        }
+                    } else {
+                        snapshot = snapshot.copy(
+                            detail = (result.exceptionOrNull()?.message
+                                ?: "Demande de démarrage refusée.") + " CORE Android autonome."
+                        )
+                    }
+                    termuxRuntimeStatus = snapshot.detail
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            showHome()
+                            Toast.makeText(this, termuxRuntimeStatus, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+            .show()
     }
 
     // ------------------------------------------------
