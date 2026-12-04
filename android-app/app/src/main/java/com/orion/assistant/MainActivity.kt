@@ -1451,7 +1451,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
 
+        // Stop both background queues with the Activity lifecycle. In
+        // particular, runtime polling may be sleeping between bounded probes.
         responseExecutor.shutdownNow()
+        runtimeExecutor.shutdownNow()
         if (::orionSearchEngine.isInitialized) orionSearchEngine.close()
         speechRecognizer?.destroy()
         speechRecognizer = null
