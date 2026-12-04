@@ -82,3 +82,23 @@ Commits supplémentaires :
 - `f4081fa738ff3d090ea2cd4ea55dec7dd405be4f` — test de coopération des agents.
 
 Limite restante : le plan doit encore être fourni par un planificateur ; aucun planificateur de tâches fondé sur le modèle ni écran Android de pilotage des plans n'est raccordé. L'orchestration fonctionne pour les plans valides, mais l'application ne transforme pas encore automatiquement toute demande libre en plan multi-agent.
+
+## Extension — planification d'intention et conservation des références
+
+- Ajout de `OrionAgentPlanBuilder`, qui transforme quelques intentions explicites (recherche Web, rappel de mémoire) en un plan dépendant du résultat des agents. Cette planification est déterministe et conservatrice ; elle ne remplace pas un planificateur LLM général.
+- Ajout de `OrionCore.orchestrateRequest`, qui appelle le planificateur et l'instance Master Agent configurée. Sans Master Agent configuré, la méthode renvoie `null`.
+- Les résultats des tâches transportent maintenant des `OrionKnowledgeItem` structurés en plus du texte. Les agents mémoire et recherche conservent les sources et métadonnées, puis l'agent conversation les transmet au modèle. Les artefacts sont validés et bornés avant propagation.
+
+Tests :
+- intentions mémoire + Web et dépendances de synthèse ;
+- conversation ordinaire sans tâche de recherche inventée ;
+- coopération réelle mémoire + recherche + routeur modèle via le CORE ;
+- références sources conservées jusqu'au modèle ;
+- comportement explicite sans Master Agent.
+
+Fichiers supplémentaires :
+- `android-app/app/src/main/java/com/orion/assistant/core/OrionAgentPlanBuilder.kt`
+- `android-app/app/src/test/java/com/orion/assistant/core/OrionAgentPlanBuilderTest.kt`
+- `OrionMasterAgent.kt`, `OrionBuiltInSpecialists.kt`, `OrionCore.kt` (transport des artefacts et point d'entrée).
+
+Limite : le planificateur est basé sur des indices de formulation ; il n'effectue pas encore une décomposition sémantique générale des demandes complexes et n'est pas encore exposé par un écran dédié.
