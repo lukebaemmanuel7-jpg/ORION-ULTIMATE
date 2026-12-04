@@ -159,37 +159,44 @@ class AndroidEncryptedOrionDataRepository(
     }
 
     private fun decodeKnowledge(plain: String): MutableList<OrionKnowledgeItem> =
-        plain.lineSequence().filter { it.isNotBlank() }.mapNotNull { line ->
+        plain.lineSequence().filter { it.isNotBlank() }.map { line ->
             val fields = line.split('\t')
-            if (fields.size != 3) null else runCatching {
-                OrionKnowledgeItem(
-                    title = decode(fields[0]),
-                    content = decode(fields[1]),
-                    source = decode(fields[2]).ifBlank { null }
-                )
-            }.getOrNull()?.takeIf { it.title.isNotBlank() && it.content.isNotBlank() }
+            require(fields.size == 3) { "Journal de connaissances chiffré malformé." }
+            OrionKnowledgeItem(
+                title = decode(fields[0]),
+                content = decode(fields[1]),
+                source = decode(fields[2]).ifBlank { null }
+            ).also {
+                require(it.title.isNotBlank() && it.content.isNotBlank()) {
+                    "Entrée de connaissance chiffrée invalide."
+                }
+            }
         }.toMutableList()
 
     private fun decodeHistory(plain: String): MutableList<String> =
-        plain.lineSequence().filter { it.isNotBlank() }
-            .mapNotNull { runCatching { decode(it) }.getOrNull() }
-            .filter { it.isNotBlank() }.toMutableList()
+        plain.lineSequence().filter { it.isNotBlank() }.map { line ->
+            decode(line).also { require(it.isNotBlank()) { "Entrée d'historique chiffrée vide." } }
+        }.toMutableList()
 
     private fun decodeLegacyKnowledge(lines: List<String>): MutableList<OrionKnowledgeItem> =
-        lines.mapNotNull { line ->
+        lines.filter { it.isNotBlank() }.map { line ->
             val fields = line.split('\t')
-            if (fields.size != 4) null else runCatching {
-                OrionKnowledgeItem(
-                    title = decode(fields[1]),
-                    content = decode(fields[2]),
-                    source = decode(fields[3]).ifBlank { null }
-                )
-            }.getOrNull()?.takeIf { it.title.isNotBlank() && it.content.isNotBlank() }
+            require(fields.size == 4) { "Ancien journal de connaissances malformé." }
+            OrionKnowledgeItem(
+                title = decode(fields[1]),
+                content = decode(fields[2]),
+                source = decode(fields[3]).ifBlank { null }
+            ).also {
+                require(it.title.isNotBlank() && it.content.isNotBlank()) {
+                    "Ancienne entrée de connaissance invalide."
+                }
+            }
         }.toMutableList()
 
     private fun decodeLegacyHistory(lines: List<String>): MutableList<String> =
-        lines.mapNotNull { runCatching { decode(it) }.getOrNull() }
-            .filter { it.isNotBlank() }.toMutableList()
+        lines.filter { it.isNotBlank() }.map { line ->
+            decode(line).also { require(it.isNotBlank()) { "Ancienne entrée d'historique vide." } }
+        }.toMutableList()
 
     private fun writeEncrypted(file: File, plain: ByteArray, aad: ByteArray) {
         val parent = file.parentFile ?: error("Répertoire DATA chiffré absent.")
