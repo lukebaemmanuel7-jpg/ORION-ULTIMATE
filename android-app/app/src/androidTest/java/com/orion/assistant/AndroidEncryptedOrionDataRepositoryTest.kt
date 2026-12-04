@@ -117,6 +117,43 @@ class AndroidEncryptedOrionDataRepositoryTest {
         }
     }
 
+    @Test
+    fun historyAndStructuredMemoryCiphertextTamperingFailClosed() {
+        val root = File(context.cacheDir, "orion-memory-tamper-${System.nanoTime()}")
+        val knowledge = File(root, "knowledge.enc")
+        val history = File(root, "history.enc")
+        val memory = File(root, "memory/facts.enc")
+        try {
+            val data = AndroidEncryptedOrionDataRepository(knowledge, history)
+            assertTrue(data.saveConversationHistory(listOf("Historique privé")))
+            val historyBytes = history.readBytes()
+            historyBytes[historyBytes.lastIndex] = (historyBytes.last().toInt() xor 0x01).toByte()
+            history.writeBytes(historyBytes)
+            assertThrows(Exception::class.java) {
+                AndroidEncryptedOrionDataRepository(knowledge, history)
+            }
+
+            val memoryRepository = AndroidEncryptedOrionMemoryRepository(memory)
+            memoryRepository.remember(
+                subject = "Utilisateur",
+                predicate = "préférence",
+                value = "français",
+                content = "Information privée",
+                source = "instrumented-test",
+                confidence = 0.9,
+                tags = setOf("test")
+            )
+            val memoryBytes = memory.readBytes()
+            memoryBytes[memoryBytes.lastIndex] = (memoryBytes.last().toInt() xor 0x01).toByte()
+            memory.writeBytes(memoryBytes)
+            assertThrows(Exception::class.java) {
+                AndroidEncryptedOrionMemoryRepository(memory)
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     private fun encode(value: String): String =
         Base64.getUrlEncoder().withoutPadding().encodeToString(value.toByteArray(Charsets.UTF_8))
 }
