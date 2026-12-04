@@ -3,43 +3,62 @@ set -euo pipefail
 
 BRIDGE_URL="http://127.0.0.1:8002/api/status"
 MODEL_URL="http://127.0.0.1:8080/v1/models"
-CONFIG="${HOME}/.orion/runtime-start-path"
+START_CONFIG="${HOME}/.orion/runtime-start-path"
+MODEL_START_CONFIG="${HOME}/.orion/runtime-model-start-path"
 
 is_up() {
   curl --silent --show-error --fail --max-time 1 "$1" >/dev/null 2>&1
 }
 
-# Idempotence: do not start a second copy if the bridge is already responding.
-if is_up "$BRIDGE_URL" && is_up "$MODEL_URL"; then
+BRIDGE_UP=false
+MODEL_UP=false
+is_up "$BRIDGE_URL" && BRIDGE_UP=true
+is_up "$MODEL_URL" && MODEL_UP=true
+
+if [[ "$BRIDGE_UP" == true && "$MODEL_UP" == true ]]; then
   echo "ORION bridge and local model are already active."
   exit 0
 fi
 
 START_SCRIPT=""
-if [[ -f "$CONFIG" ]]; then
-  IFS= read -r configured_path < "$CONFIG" || true
-  if [[ -n "${configured_path:-}" && -f "$configured_path" ]]; then
-    START_SCRIPT="$configured_path"
+if [[ "$BRIDGE_UP" == true ]]; then
+  # Do not rerun the full stack when only the model is missing.
+  if [[ -f "$MODEL_START_CONFIG" ]]; then
+    IFS= read -r configured_path < "$MODEL_START_CONFIG" || true
+    if [[ -n "${configured_path:-}" && -f "$configured_path" ]]; then
+      START_SCRIPT="$configured_path"
+    fi
+  fi
+  if [[ -z "$START_SCRIPT" ]]; then
+    echo "Bridge is already active but the local model is unavailable."
+    echo "Configure a model-only launcher in: $MODEL_START_CONFIG"
+    exit 79
+  fi
+else
+  if [[ -f "$START_CONFIG" ]]; then
+    IFS= read -r configured_path < "$START_CONFIG" || true
+    if [[ -n "${configured_path:-}" && -f "$configured_path" ]]; then
+      START_SCRIPT="$configured_path"
+    fi
+  fi
+  if [[ -z "$START_SCRIPT" ]]; then
+    for candidate in \
+      "$HOME/ORION_LINUX_SERVER/start-orion.sh" \
+      "$HOME/ORION_LINUX_SERVER/start.sh" \
+      "$HOME/ORION-ADAPTIVE-TERMUX-VALIDATION/termux-runtime/start-orion.sh" \
+      "$HOME/ORION-ADAPTIVE-TERMUX-VALIDATION/termux-runtime/start.sh" \
+      "$HOME/.orion/start-orion.sh"; do
+      if [[ -f "$candidate" ]]; then
+        START_SCRIPT="$candidate"
+        break
+      fi
+    done
   fi
 fi
 
 if [[ -z "$START_SCRIPT" ]]; then
-  for candidate in \
-    "$HOME/ORION_LINUX_SERVER/start-orion.sh" \
-    "$HOME/ORION_LINUX_SERVER/start.sh" \
-    "$HOME/ORION-ADAPTIVE-TERMUX-VALIDATION/termux-runtime/start-orion.sh" \
-    "$HOME/ORION-ADAPTIVE-TERMUX-VALIDATION/termux-runtime/start.sh" \
-    "$HOME/.orion/start-orion.sh"; do
-    if [[ -f "$candidate" ]]; then
-      START_SCRIPT="$candidate"
-      break
-    fi
-  done
-fi
-
-if [[ -z "$START_SCRIPT" ]]; then
   echo "No ORION runtime startup script configured."
-  echo "Write its absolute path as the only line in: $CONFIG"
+  echo "Write its absolute path as the only line in: $START_CONFIG"
   exit 78
 fi
 
@@ -50,19 +69,14 @@ fi
 
 "$START_SCRIPT"
 
-# Wait briefly for the bridge; never spin indefinitely or spawn another copy.
+# Bounded readiness check; no retry loop can run indefinitely.
 for attempt in $(seq 1 15); do
-  if is_up "$BRIDGE_URL"; then
-    echo "ORION bridge ready."
-    if is_up "$MODEL_URL"; then
-      echo "Local model server ready."
-    else
-      echo "Bridge ready; local model server is not responding yet."
-    fi
+  if is_up "$BRIDGE_URL" && is_up "$MODEL_URL"; then
+    echo "ORION bridge and local model ready."
     exit 0
   fi
   sleep 1
 done
 
-echo "ORION startup requested, but bridge readiness timed out."
+echo "ORION startup requested, but bridge/model readiness timed out."
 exit 124
