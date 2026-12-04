@@ -10,13 +10,13 @@ Le démarrage Termux est déclenché uniquement après une action explicite de l
 
 ## Configuration Termux requise
 
-1. Dans Termux, autoriser les commandes externes dans `$PREFIX/etc/termux.properties` en définissant `allow-external-apps = true`, puis exécuter `termux-reload-settings`.
+1. Créer le dossier de configuration si nécessaire (`mkdir -p $HOME/.termux`) puis autoriser les commandes externes dans `$HOME/.termux/termux.properties` en définissant `allow-external-apps = true`, puis exécuter `termux-reload-settings`.
 2. Installer `curl` si nécessaire : `pkg install curl`.
 3. Copier les deux scripts du dépôt dans `$HOME/.orion/bin/orion-android-start.sh` et `$HOME/.orion/bin/orion-android-stop.sh`.
-4. Rendre les scripts exécutables : `chmod 700 $HOME/.orion/bin/orion-android-{start,stop}.sh`.
+4. Rendre les scripts exécutables : `mkdir -p $HOME/.orion/bin && chmod 700 $HOME/.orion/bin/orion-android-{start,stop}.sh`.
 5. Configurer le chemin absolu du script existant qui démarre réellement le bridge ORION et, si souhaité, llama-server : `printf '%s\\n' '/chemin/absolu/vers/ton-script-de-demarrage' > $HOME/.orion/runtime-start-path`.
 6. Configurer de la même manière un script d'arrêt propre : `printf '%s\\n' '/chemin/absolu/vers/ton-script-arret' > $HOME/.orion/runtime-stop-path`.
-7. Ouvrir ORION, puis autoriser RUN_COMMAND si Android/Termux le demande. Dans ORION, utiliser « Démarrer Termux maintenant » ou activer explicitement le démarrage automatique.
+7. Dans les paramètres Android d'ORION, accorder manuellement la permission supplémentaire « Exécuter des commandes dans l'environnement Termux » (RUN_COMMAND). Dans Termux, garder `allow-external-apps = true` uniquement si tu fais confiance à l'application ORION. Dans ORION, utiliser « Démarrer Termux maintenant » ou activer explicitement le démarrage automatique.
 
 Les scripts intermédiaires sont idempotents : ils ne lancent pas une deuxième instance si le bridge répond déjà. Ils ne tuent aucun processus par nom et ne devinent pas une commande absente. Si aucun script réel n'est configuré, ils retournent une erreur explicite au lieu de simuler une réussite.
 
