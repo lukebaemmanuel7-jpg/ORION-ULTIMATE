@@ -65,7 +65,10 @@ class OrionCapabilityRegistry(
         if (!id.matches(Regex("[a-z][a-z0-9_.-]{1,63}")) ||
             descriptor.title.isBlank() || entries.containsKey(id)
         ) return false
-        entries[id] = Entry(descriptor.copy(id = id), handler)
+        entries[id] = Entry(
+            descriptor.copy(id = id, requiredPermissions = descriptor.requiredPermissions.toSet()),
+            handler
+        )
         return true
     }
 
@@ -90,8 +93,15 @@ class OrionCapabilityRegistry(
                 "Cette capacité n'est pas installée ou n'est pas disponible."
             )
 
-        val missingPermissions = entry.descriptor.requiredPermissions.filterNot(permissionChecker::isGranted)
-        if (missingPermissions.isNotEmpty()) {
+        // Permission providers are platform adapters and may fail (for example,
+        // when an Android permission service is unavailable). A failure must
+        // never be interpreted as consent.
+        val permissionsGranted = try {
+            entry.descriptor.requiredPermissions.all(permissionChecker::isGranted)
+        } catch (_: Exception) {
+            false
+        }
+        if (!permissionsGranted) {
             return OrionCapabilityResult(
                 OrionCapabilityStatus.PERMISSION_DENIED,
                 "Autorisation manquante : ${missingPermissions}."
