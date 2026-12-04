@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 from typing import Callable
 
 from orion_federation import FederatedDevice, PeerTrustStore, ReplayGuard
@@ -37,8 +38,15 @@ class OrionSyncHttpsReceiveHandler:
         self.signer = signer
         self.verifier = verifier
         self.replay_guard = replay_guard
+        self._lock = threading.Lock()
 
     def __call__(self, raw: bytes) -> bytes:
+        # Serialize verify/stage/sequence-commit so a failed durable write does
+        # not consume the sender's sequence and concurrent duplicates are safe.
+        with self._lock:
+            return self._receive(raw)
+
+    def _receive(self, raw: bytes) -> bytes:
         if not isinstance(raw, bytes) or not 1 <= len(raw) <= MAX_WIRE_BYTES:
             raise ValueError("Enveloppe ORION invalide.")
         try:
@@ -60,14 +68,22 @@ class OrionSyncHttpsReceiveHandler:
             raw, expected_sender=peer,
             expected_recipient_device_id=self.local_device.device_id,
             trust_store=self.trust_store, verifier=self.verifier,
-            replay_guard=self.replay_guard,
+            replay_guard=self.replay_guard, consume_replay=False,
         )
-        # Durable AEAD staging must succeed before the sender receives an ACK.
+        # Durable AEAD staging must succeed before the sender sequence is
+        # committed or an ACK is returned. A disk failure remains retryable.
+        previously_staged = any(
+            item.wire_message == raw for item in self.inbox.list_pending()
+        )
         pending_id = self.inbox.stage(
             raw, sender_device_id=peer.device_id, sender_key_id=peer.signing_key_id,
         )
         if not isinstance(pending_id, str) or len(pending_id) != 64:
             raise RuntimeError("La boîte n'a pas confirmé le staging durable.")
+        accepted = self.replay_guard.accept(peer.device_id, verified.session_id, verified.sequence)
+        if not accepted and not previously_staged:
+            self.inbox.remove(pending_id)
+            raise PermissionError("Message répété ou séquence non monotone.")
         try:
             batch = json.loads(verified.payload.decode("utf-8"))
             batch_id = batch["batch_id"]
