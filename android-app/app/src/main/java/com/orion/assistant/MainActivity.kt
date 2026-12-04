@@ -30,6 +30,7 @@ import com.orion.assistant.core.OrionModelGatewayRouter
 import com.orion.assistant.core.OrionModelCandidate
 import com.orion.assistant.core.OrionModelRequirements
 import com.orion.assistant.core.OrionCapabilityRegistry
+import com.orion.assistant.core.OrionRuntimeProfileCapability
 import java.util.concurrent.Executors
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
@@ -105,6 +106,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val capabilityRegistry = OrionCapabilityRegistry(
             permissionChecker = AndroidOrionCapabilityPermissionChecker(applicationContext)
         )
+        // Expose measured Android resources through the CORE permission/capability gate.
+        OrionRuntimeProfileCapability.register(capabilityRegistry) { runtimeProbe.snapshot() }
         orionCore = OrionCore(
             modelGateway = modelRouter,
             capabilityRegistry = capabilityRegistry,
