@@ -29,3 +29,33 @@
 - Commit du raccordement Android : `c4acf6b68448d3ba9c90aac841f3f264ac2f2a3c`
 - Commit des tests instrumentation : `8a4d52227115b8b4f62e87db6fdf41dbb3f7a525`
 - Branche principale `main` préservée ; aucune fusion effectuée.
+
+
+## Extension — paramètres booléens et migration Termux (2026-12-04)
+
+- Commits complémentaires :
+  - `f3019a773bec9c63330632632e9043af6993fdc7` — API booléenne chiffrée.
+  - `f1bca2478cc1f6fc9356920c7db4c6d4b31bc9ac` — raccordement initial.
+  - `3be7321b4c802a37d14166871654f96332fdcfd6` — migration contrôlée du réglage Termux historique.
+  - `8513e4827917aecc601755c2c357bfbffd0cd0cf` — tests instrumentés booléens.
+  - `79180d39d9ac658d795e2fcb287a740e09870192` — persistance du thème exclusivement chiffrée.
+
+- `AndroidEncryptedOrionPreferences` expose maintenant `getBoolean` / `putBoolean`, avec encodage explicite et rejet fermé des valeurs malformées.
+- `termux_auto_start` est migré depuis SharedPreferences : copie chiffrée, relecture/comparaison, suppression de l'ancienne clé uniquement après vérification. La lecture et les changements ultérieurs utilisent le magasin chiffré.
+- Le choix du thème est également persisté exclusivement dans le magasin chiffré.
+- Tests instrumentés étendus aux booléens.
+
+### État de validation de cette extension
+- Relecture statique des modifications et raccordements effectuée.
+- Aucun workflow CI n'est associé au commit de test lors de la vérification ; compilation et tests de ce lot restent donc non confirmés.
+- Aucun test physique sur Infinix X6725 n'a été effectué.
+
+### Limites qui restent explicitement ouvertes
+- Inventaire complet des clés SharedPreferences, caches et fichiers temporaires encore à réaliser.
+- `OrionFileDataStore` conserve un ancien mécanisme TSV/Base64 en clair. Android l'utilise ici pour les chemins DATA et la migration, mais il faut terminer l'audit des références et neutraliser les chemins de dépôt en clair avant de déclarer l'ensemble DATA sécurisé.
+- Registre de confiance persistant/protégé, échange authentifié des clés, TLS/mTLS et synchronisation complète multi-appareils non terminés.
+- L'export chiffré assemble l'archive en mémoire ; l'exposition des buffers temporaires et les limites de ressources restent à durcir.
+- Le backup actuel chiffre les fichiers DATA, mais les journaux internes liés au Keystore d'origine ne sont pas automatiquement portables vers un autre appareil. Une exportation/importation logique avec rechiffrement sur l'appareil cible reste nécessaire.
+
+### Prochaine action
+Lancer et vérifier la CI sur le HEAD courant, puis achever l'inventaire des stockages persistants et raccorder un registre de confiance cryptographiquement protégé.
