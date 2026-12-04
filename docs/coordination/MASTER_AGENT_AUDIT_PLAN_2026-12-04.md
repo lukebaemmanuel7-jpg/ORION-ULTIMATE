@@ -162,3 +162,12 @@ Le workflow GitHub Actions `47274765057` sur le commit `da534069290d8b61abd12539
 6. Déployer l'audit individuel des 64 capacités, puis les audits sécurité/permissions et les validations multiplateformes.
 
 Les changements réalisés après le workflow `47274765057` doivent être couverts par une nouvelle exécution CI avant d'être considérés comme validés.
+
+## Lot de durcissement Android–Termux — 2026-12-04
+
+- Le contrôle de disponibilité ne considère plus une simple réponse HTTP JSON comme un bridge opérationnel : le payload doit déclarer `ready=true`, fournir un état `memory_health` non vide et exposer un booléen `history_enabled`.
+- Cette vérification valide uniquement un contrat de santé auto-déclaré. Elle n'authentifie pas cryptographiquement l'identité du service et ne doit jamais autoriser l'accès aux données sensibles ni remplacer le futur handshake authentifié.
+- Les états UI distinguent désormais bridge joignable et bridge opérationnel ; l'état reste explicitement non authentifié.
+- L'exécuteur de vérification/démarrage Termux est arrêté avec le cycle de vie de l'Activity, en plus de l'exécuteur conversationnel.
+- Tests ajoutés pour le contrat de disponibilité : état complet accepté ; bridge non prêt, santé manquante ou champ d'état absent rejetés.
+- Validation appareil et exécution CI sur le nouveau HEAD restent à effectuer.
