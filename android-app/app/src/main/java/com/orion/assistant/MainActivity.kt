@@ -34,6 +34,7 @@ import com.orion.assistant.core.OrionCapabilityRegistry
 import com.orion.assistant.core.OrionRuntimeProfileCapability
 import com.orion.assistant.core.OrionModelRouterDiagnosticsCapability
 import com.orion.assistant.core.OrionKnowledgeCapabilities
+import com.orion.assistant.core.OrionMemoryCapabilities
 import com.orion.assistant.core.OrionMasterAgent
 import com.orion.assistant.core.OrionBuiltInSpecialists
 import java.util.concurrent.Executors
@@ -123,6 +124,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         OrionRuntimeProfileCapability.register(capabilityRegistry) { runtimeProbe.snapshot() }
         OrionModelRouterDiagnosticsCapability.register(capabilityRegistry) { modelRouter.healthSnapshot() }
         OrionKnowledgeCapabilities.register(capabilityRegistry, encryptedDataRepository)
+        OrionMemoryCapabilities.register(capabilityRegistry, structuredMemoryRepository, structuredMemoryRepository)
         val masterAgent = OrionMasterAgent(
             OrionBuiltInSpecialists.create(
                 modelGateway = modelRouter,
