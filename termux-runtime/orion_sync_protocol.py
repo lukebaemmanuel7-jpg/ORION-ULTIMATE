@@ -183,15 +183,18 @@ def verify_signed_sync_ack(raw: bytes, *, expected_sender: FederatedDevice,
     signature = _decode_b64(envelope.pop("signature_base64"), "signature")
     if not verifier(expected_sender, _canonical(envelope), signature):
         raise PermissionError("Signature de l'accusé invalide.")
-    if not replay_guard.accept(sender_id, session_id, sequence):
-        raise PermissionError("Accusé répété ou séquence non monotone.")
+    # Validate every signed field before mutating durable replay state. A
+    # correctly signed but malformed ACK must not burn its sequence number.
     batch_id, digest = envelope.get("batch_id"), envelope.get("batch_digest")
-    if not isinstance(batch_id, str) or not batch_id or not isinstance(digest, str) or len(digest) != 64:
+    if (not isinstance(batch_id, str) or not batch_id or len(batch_id) > 128
+            or not isinstance(digest, str) or len(digest) != 64):
         raise ValueError("Contenu de l'accusé invalide.")
     try:
         int(digest, 16)
     except ValueError as exc:
         raise ValueError("Empreinte de l'accusé invalide.") from exc
+    if not replay_guard.accept(sender_id, session_id, sequence):
+        raise PermissionError("Accusé répété ou séquence non monotone.")
     return VerifiedSyncAck(expected_sender, expected_recipient_device_id,
                            session_id, sequence, batch_id, digest)
 
