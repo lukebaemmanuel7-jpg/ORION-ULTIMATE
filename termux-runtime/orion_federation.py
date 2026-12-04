@@ -7,7 +7,10 @@ private keys.
 from __future__ import annotations
 
 import hashlib
+import os
+import sqlite3
 import threading
+from pathlib import Path
 from dataclasses import dataclass
 
 
@@ -79,3 +82,75 @@ class ReplayGuard:
                 return False
             self._highest[key] = sequence
             return True
+
+
+class SQLitePeerTrustStore:
+    """Persistent public-key pin store.
+
+    Public keys are not secret, but the trust database is security-sensitive:
+    the file is created with owner-only permissions. Production hosts must
+    place it in a private app directory and back it up only as protected data.
+    """
+
+    def __init__(self, database_path: str | Path):
+        self.path = Path(database_path)
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self._lock = threading.RLock()
+        fd = os.open(self.path, os.O_CREAT | os.O_RDWR, 0o600)
+        os.close(fd)
+        os.chmod(self.path, 0o600)
+        self._db = sqlite3.connect(str(self.path), check_same_thread=False)
+        self._db.execute("PRAGMA journal_mode=WAL")
+        self._db.execute("PRAGMA synchronous=FULL")
+        self._db.execute("""
+            CREATE TABLE IF NOT EXISTS trusted_devices (
+                device_id TEXT NOT NULL,
+                key_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                public_key BLOB NOT NULL,
+                PRIMARY KEY (device_id, key_id)
+            )
+        """)
+        self._db.commit()
+
+    def trust(self, device: FederatedDevice) -> None:
+        if not isinstance(device, FederatedDevice) or not device.valid():
+            raise ValueError("Identité d'appareil invalide.")
+        with self._lock:
+            self._db.execute(
+                "INSERT OR REPLACE INTO trusted_devices VALUES (?, ?, ?, ?)",
+                (device.device_id, device.signing_key_id, device.name, device.public_key),
+            )
+            self._db.commit()
+
+    def revoke(self, device_id: str, key_id: str) -> bool:
+        with self._lock:
+            cursor = self._db.execute(
+                "DELETE FROM trusted_devices WHERE device_id = ? AND key_id = ?",
+                (device_id, key_id),
+            )
+            self._db.commit()
+            return cursor.rowcount == 1
+
+    def is_trusted(self, device_id: str, key_id: str) -> bool:
+        with self._lock:
+            row = self._db.execute(
+                "SELECT 1 FROM trusted_devices WHERE device_id = ? AND key_id = ?",
+                (device_id, key_id),
+            ).fetchone()
+            return row is not None
+
+    def get_trusted_device(self, device_id: str, key_id: str) -> FederatedDevice | None:
+        with self._lock:
+            row = self._db.execute(
+                "SELECT name, public_key FROM trusted_devices WHERE device_id = ? AND key_id = ?",
+                (device_id, key_id),
+            ).fetchone()
+        if row is None:
+            return None
+        device = FederatedDevice(device_id, row[0], bytes(row[1]))
+        return device if device.valid() and device.signing_key_id == key_id else None
+
+    def close(self) -> None:
+        with self._lock:
+            self._db.close()
