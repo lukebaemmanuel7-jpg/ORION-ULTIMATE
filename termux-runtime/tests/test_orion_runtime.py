@@ -36,6 +36,20 @@ class RuntimeTests(unittest.TestCase):
             self.assertTrue(runtime.inference_probe({})["success"])
         with patch.object(runtime,"infer",side_effect=RuntimeError("offline")):
             self.assertFalse(runtime.inference_probe({})["success"])
+    def test_chat_identity_is_injected_as_system_message(self):
+        messages=runtime.build_chat_messages([("user","Bonjour")],[],{})
+        self.assertEqual(messages[0]["role"],"system")
+        self.assertIn("majordome artificiel",messages[0]["content"])
+        self.assertIn("Comprendre. Anticiper. Analyser. Agir.",messages[0]["content"])
+        self.assertEqual(messages[1],{"role":"user","content":"Bonjour"})
+    def test_chat_identity_is_honest_about_unavailable_features(self):
+        system=runtime.build_chat_messages([],[],{})[0]["content"]
+        self.assertIn("Tu ne peux pas exécuter d'actions Android",system)
+        self.assertIn("Ne prétends pas avoir accès au Web",system)
+    def test_chat_context_is_bounded_and_keeps_latest_turn(self):
+        messages=runtime.build_chat_messages([("user","ancien"),("assistant","x"*5000),("user","dernier")],[],{"ORION_CONTEXT_MAX_CHARS":"2200"})
+        self.assertLessEqual(sum(len(m["content"]) for m in messages),2200)
+        self.assertEqual(messages[-1]["content"],"dernier")
     def test_never_claim_pid_one_is_owned(self):
         self.assertFalse(runtime.owned({"pid":1}))
 if __name__=="__main__": unittest.main()

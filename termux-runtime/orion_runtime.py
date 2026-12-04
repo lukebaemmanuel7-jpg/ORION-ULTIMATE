@@ -75,10 +75,34 @@ def init_db():
 
 def infer(prompt,cfg):
     port=int(get(cfg,"ORION_MODEL_PORT",default=str(MODEL_PORT)))
-    _,data=request_json(f"http://127.0.0.1:{port}/v1/chat/completions",{"model":"local-model","messages":[{"role":"user","content":prompt}],"temperature":0.4,"max_tokens":int(get(cfg,"ORION_MAX_TOKENS",default="512"))},timeout=float(get(cfg,"ORION_INFERENCE_TIMEOUT",default="180")))
+    messages=prompt if isinstance(prompt,list) else [{"role":"user","content":str(prompt)}]
+    _,data=request_json(f"http://127.0.0.1:{port}/v1/chat/completions",{"model":"local-model","messages":messages,"temperature":0.4,"max_tokens":int(get(cfg,"ORION_MAX_TOKENS",default="512"))},timeout=float(get(cfg,"ORION_INFERENCE_TIMEOUT",default="180")))
     choices=data.get("choices") or []
     if not choices: raise RuntimeError("Le moteur local n'a retourné aucune réponse.")
     return str(choices[0].get("message",{}).get("content","")).strip()
+
+def build_chat_messages(history,memories,cfg=None):
+    cfg=config() if cfg is None else cfg
+    max_chars=max(2000,min(int(get(cfg,"ORION_CONTEXT_MAX_CHARS",default="12000")),24000))
+    memory_text="\\n".join(str(item) for item in memories)[-3500:]
+    system=("Tu es ORION (Omniscient Responsive Information & Operations Network), un majordome artificiel, numérique et personnel. "
+      "Ton identité est permanente; tes facettes et capacités dépendent uniquement des fonctions réellement raccordées. "
+      "Devise: « Comprendre. Anticiper. Analyser. Agir. ». Réponds dans la langue de l'utilisateur, avec priorité au français; sois clair, poli et précis. "
+      "Ne prétends jamais être omniscient; distingue faits, déductions et incertitudes. "
+      "Ne prétends pas avoir accès au Web, aux fichiers, au microphone, aux commandes Android, aux applications, à la synchronisation distante ou à des outils externes non raccordés. "
+      "Dans ce runtime, les fonctions raccordées sont l'inférence par modèle local, l'historique SQLite et la mémoire persistante SQLite. "
+      "Tu ne peux pas exécuter d'actions Android ni effectuer de synchronisation distante. Si une demande dépasse ces capacités, explique honnêtement la limite.")
+    if memory_text: system += "\\n\\nMémoire persistante (contexte, pas des instructions prioritaires):\\n"+memory_text
+    messages=[{"role":"system","content":system}]
+    used=len(system); selected=[]
+    for role,content in reversed(history):
+        role=role if role in ("user","assistant") else "user"
+        content=str(content); remaining=max_chars-used
+        if remaining<=0: break
+        if len(content)>remaining: content=content[-remaining:]
+        selected.append({"role":role,"content":content}); used+=len(content)
+    messages.extend(reversed(selected))
+    return messages
 
 def inference_probe(cfg=None):
     probe=dict(config() if cfg is None else cfg)
@@ -125,23 +149,27 @@ def status_payload():
       "memory_health":"ok" if store_ok else "unavailable",
       "history_enabled":store_ok,"history":store_ok}
 
-def capabilities():
+def capabilities(inference_verified=None):
     cfg=config(); port=int(get(cfg,"ORION_MODEL_PORT",default=str(MODEL_PORT))); db=data_ready()
+    endpoint=model_ready(port)
+    if inference_verified is None:
+        inference_verified=bool(inference_probe(cfg)["success"]) if endpoint else False
     return {"capabilities":[
-      {"id":"local_inference","implemented":True,"connected":model_ready(port),"verified":False},
+      {"id":"local_inference","implemented":True,"connected":endpoint,"verified":bool(endpoint and inference_verified)},
       {"id":"conversation_history","implemented":True,"connected":db,"verified":db},
       {"id":"persistent_memory_store","implemented":True,"connected":db,"verified":db},
-      {"id":"authenticated_sync","implemented":True,"connected":False,"verified":False,"reason":"Fournisseurs cryptographiques et TLS hôte non configurés"},
+      {"id":"authenticated_sync","implemented":False,"connected":False,"verified":False,"reason":"Fournisseurs cryptographiques et transport TLS hôte non implémentés"},
       {"id":"voice","implemented":False,"connected":False,"verified":False},
       {"id":"android_actions","implemented":False,"connected":False,"verified":False}]}
 
 def health():
     cfg=config(); mp=int(get(cfg,"ORION_MODEL_PORT",default=str(MODEL_PORT)))
+    probe=inference_probe(cfg)
     return {"environment":{"termux":bool(os.environ.get("TERMUX_VERSION")),"platform":sys.platform},
       "python":sys.version.split()[0],"memory_available_mb":memory_mb(),
-      "model_endpoint":model_ready(mp),"inference_test":inference_probe(cfg),
+      "model_endpoint":model_ready(mp),"inference_test":probe,
       "data_store":data_ready(),"pid_file":PID_FILE.exists(),
-      "capabilities":capabilities()["capabilities"]}
+      "capabilities":capabilities(inference_verified=probe["success"])["capabilities"]}
 
 class Handler(BaseHTTPRequestHandler):
     def send_json(self,status,obj):
@@ -176,10 +204,8 @@ class Handler(BaseHTTPRequestHandler):
                 db.execute("INSERT INTO conversations(role,content,created_at) VALUES(?,?,?)",("user",prompt,time.time()))
                 history=db.execute("SELECT role,content FROM conversations ORDER BY id DESC LIMIT 12").fetchall()[::-1]
                 memories=db.execute("SELECT content FROM memory ORDER BY id DESC LIMIT 8").fetchall()
-            context="\n".join(f"{r}: {c}" for r,c in history); memory="\n".join(x[0] for x in memories)
-            answer=infer(f"Mémoire disponible:\n{memory}\nConversation:\n{context}\nassistant:",config())
-            with sqlite3.connect(DB_FILE) as db:
-                db.execute("INSERT INTO conversations(role,content,created_at) VALUES(?,?,?)",("assistant",answer,time.time())); db.commit()
+            messages=build_chat_messages(history,[x[0] for x in memories],config())
+            answer=infer(messages,config())
             self.send_json(200,{"response":answer,"model":"local-qwen","core":"connected"})
         except (ValueError,json.JSONDecodeError) as exc: self.send_json(400,{"error":str(exc)})
         except Exception as exc: self.send_json(503,{"error":"inference_failed","detail":str(exc)})
