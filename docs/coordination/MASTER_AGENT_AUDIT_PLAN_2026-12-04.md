@@ -128,3 +128,37 @@ Chaque piste livre des constats, changements ciblés, tests reproductibles et li
 - Équipe spécialisée : responsabilités définies ; exécutions indépendantes non revendiquées.
 - Modifications fonctionnelles du CORE : AUCUNE dans ce premier commit d'audit.
 - Tests de dépôt exécutés dans cette session : AUCUN à ce stade.
+
+
+## 8. Spécification maîtresse consolidée — 2026-12-04
+
+La spécification maîtresse détaillée fournie le 2026-12-04 devient la référence fonctionnelle de coordination. Elle confirme l'identité unique, le CORE logique central, la mémoire commune, les agents spécialisés subordonnés au CORE, le routage multi-modèles, les modes local/distant/hybride, les plateformes Android–Termux–PC, les modules Web/Documents/Vision/Voix/Automatisation/DATA, la sécurité et les exigences de validation.
+
+Le registre machine-readable `docs/coordination/ORION_CAPABILITY_REGISTER_64.json` reprend les 50 capacités listées dans la spécification et les 14 capacités complémentaires. Les 64 entrées commencent volontairement avec le statut `audit_pending` : ce statut signifie que la vérification individuelle n'est pas encore achevée, et non que la capacité est absente ou présente. Chaque statut devra être élevé avec des preuves de tests et de raccordement au CORE. Les sous-capacités et dépendances seront ajoutées pendant l'audit des modules et de la FOUNDATION.
+
+La liste fournie pour les 50 premières capacités est suivie comme catalogue opérationnel de la spécification. Elle devra encore être comparée, identifiant par identifiant, aux définitions JSON de l'archive FOUNDATION 0.5.0 avant toute modification des contrats historiques.
+
+## 9. Mise à jour du démarrage Android–Termux
+
+- Le flux Android conserve `MainActivity` comme unique activité de lancement et l'icône ORION ouvre l'interface JARVIS.
+- Le coordinateur vérifie séparément le bridge local (8002) et le serveur de modèles (8080).
+- Le démarrage Termux reste facultatif et soumis à une activation/commande explicite.
+- Les scripts de démarrage gèrent les composants manquants séparément et évitent de relancer un composant déjà actif.
+- Les chemins de lancement réels et d'arrêt doivent être configurés dans Termux ; aucune commande propre à l'installation n'est inventée.
+- Le statut HTTP local ne constitue pas une authentification cryptographique du moteur. Ce point reste un risque ouvert avant exposition à des données sensibles.
+- Le guide de configuration a été corrigé pour séparer correctement les étapes 6 et 7.
+
+### Preuve CI disponible
+
+Le workflow GitHub Actions `47274765057` sur le commit `da534069290d8b61abd12539a7bb7aa2f0d5993a` est terminé avec la conclusion `success`. Le job `unit-tests-and-build` a réussi les étapes : configuration Java 17, Android SDK, Gradle 8.9, syntaxe Bash des deux scripts Termux, tests JVM `:android-app:app:testDebugUnitTest`, compilation `:android-app:app:assembleDebug`, vérification de présence de l'APK et dépôt des artefacts. Cette preuve valide le code au SHA indiqué uniquement ; elle ne valide pas encore les modifications documentaires postérieures, l'installation sur téléphone, l'exécution réelle de Termux ni la synchronisation Android–Termux–PC.
+
+## 10. Ordre de réalisation actualisé
+
+1. Achever l'inventaire du dépôt et la comparaison des définitions FOUNDATION avec le registre des 64 capacités.
+2. Sécuriser le protocole local Android–Termux : identité du service, authentification, protection contre rejeu et validation des réponses, sans considérer une simple réponse HTTP comme une preuve d'identité.
+3. Finaliser le cycle de vie Android–Termux et ses tests d'intégration, puis effectuer les essais sur appareil.
+4. Auditer le moteur de synchronisation cryptographique bidirectionnelle et ses mécanismes de conflit/reprise.
+5. Raccorder et tester les fournisseurs réels Web, automatisation, modèles et documents.
+6. Déployer l'audit individuel des 64 capacités, puis les audits sécurité/permissions et les validations multiplateformes.
+
+Les changements réalisés après le workflow `47274765057` doivent être couverts par une nouvelle exécution CI avant d'être considérés comme validés.
