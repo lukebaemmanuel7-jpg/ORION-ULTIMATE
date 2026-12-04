@@ -95,8 +95,8 @@ class OrionCore(
     private val maxContextCharacters: Int = 8_000,
     private val retrievalLimit: Int = 5,
     private val searchProvider: OrionSearchProvider = EmptyOrionSearchProvider,
-    private val capabilityRegistry: OrionCapabilityRegistry = OrionCapabilityRegistry()
-    ,private val masterAgent: OrionMasterAgent? = null
+    private val capabilityRegistry: OrionCapabilityRegistry = OrionCapabilityRegistry(),
+    private val masterAgent: OrionMasterAgent? = null
 ) {
     init {
         require(maxHistoryMessages > 0)
