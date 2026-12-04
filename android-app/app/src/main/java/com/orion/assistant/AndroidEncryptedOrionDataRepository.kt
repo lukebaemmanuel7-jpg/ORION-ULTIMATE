@@ -119,30 +119,37 @@ class AndroidEncryptedOrionDataRepository(
     fun reload() = synchronized(lock) { loadFromDiskAndMigrate() }
 
     private fun loadFromDiskAndMigrate() {
-        knowledge = when {
-            knowledgeJournal.isFile -> decodeKnowledge(decrypt(knowledgeJournal.readBytes(), KNOWLEDGE_AAD))
-            legacyKnowledgeJournal?.isFile == true -> {
-                val migrated = decodeLegacyKnowledge(legacyKnowledgeJournal.readLines(Charsets.UTF_8))
-                persistKnowledge(migrated)
-                check(legacyKnowledgeJournal.delete()) {
-                    "Connaissances chiffrées, mais l'ancien fichier en clair n'a pas pu être supprimé."
-                }
-                migrated
+        val encryptedKnowledge = if (knowledgeJournal.isFile) {
+            decodeKnowledge(decrypt(knowledgeJournal.readBytes(), KNOWLEDGE_AAD))
+        } else emptyList()
+        val legacyKnowledge = legacyKnowledgeJournal?.takeIf { it.isFile }?.let { file ->
+            decodeLegacyKnowledge(file.readLines(Charsets.UTF_8))
+        }.orEmpty()
+        knowledge = (encryptedKnowledge + legacyKnowledge)
+            .distinctBy { "${it.title.trim().lowercase()}|${it.content.trim().lowercase()}|${it.source.orEmpty().trim().lowercase()}" }
+            .toMutableList()
+        if (legacyKnowledgeJournal?.isFile == true) {
+            if (legacyKnowledge.isNotEmpty()) persistKnowledge()
+            check(legacyKnowledgeJournal.delete()) {
+                "Connaissances chiffrées, mais l'ancien fichier en clair n'a pas pu être supprimé."
             }
-            else -> mutableListOf()
         }
 
-        history = when {
-            historyJournal.isFile -> decodeHistory(decrypt(historyJournal.readBytes(), HISTORY_AAD))
-            legacyHistoryJournal?.isFile == true -> {
-                val migrated = decodeLegacyHistory(legacyHistoryJournal.readLines(Charsets.UTF_8))
-                persistHistory(migrated)
-                check(legacyHistoryJournal.delete()) {
-                    "Historique chiffré, mais l'ancien fichier en clair n'a pas pu être supprimé."
-                }
-                migrated
+        val encryptedHistory = if (historyJournal.isFile) {
+            decodeHistory(decrypt(historyJournal.readBytes(), HISTORY_AAD))
+        } else emptyList()
+        val legacyHistory = legacyHistoryJournal?.takeIf { it.isFile }?.let { file ->
+            decodeLegacyHistory(file.readLines(Charsets.UTF_8))
+        }.orEmpty()
+        val alreadyIncluded = legacyHistory.isEmpty() ||
+            encryptedHistory.takeLast(legacyHistory.size) == legacyHistory
+        history = (if (alreadyIncluded) encryptedHistory else encryptedHistory + legacyHistory)
+            .takeLast(200).toMutableList()
+        if (legacyHistoryJournal?.isFile == true) {
+            if (legacyHistory.isNotEmpty()) persistHistory()
+            check(legacyHistoryJournal.delete()) {
+                "Historique chiffré, mais l'ancien fichier en clair n'a pas pu être supprimé."
             }
-            else -> mutableListOf()
         }
     }
 
