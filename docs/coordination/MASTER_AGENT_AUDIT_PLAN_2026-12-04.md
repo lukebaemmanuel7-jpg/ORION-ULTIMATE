@@ -188,3 +188,34 @@ Les changements réalisés après le workflow `47274765057` doivent être couver
 - Complément au lot : le message de refus ne divulgue plus une liste de permissions vide lorsque le vérificateur échoue ; il indique désormais que l'autorisation est absente ou impossible à vérifier.
 - Commit complémentaire : `e59e885da3c757734aa9b6a264efb331016bf2b1`.
 - CI déclenchée pour ce commit : run `47280628044`, état observé `pending` au moment du journal ; résultat non encore connu.
+
+## Progression technique — 2026-12-04, lot de reprise
+
+### Intégration au CORE
+- Les diagnostics de profil runtime et du routeur de modèles restent enregistrés dans le registre partagé.
+- `knowledge.search` et `knowledge.save` sont enregistrés dans le même registre et utilisent le dépôt persistant réel. La recherche est en lecture seule ; l'écriture exige `WRITE_MEMORY` et une confirmation explicite.
+- Le pipeline `OrionCore.respond` utilise le Master Agent pour séquencer la récupération du contexte et la génération de réponse. Il borne l'historique, récupère mémoire et connaissances locales, complète par la recherche Web, déduplique, persiste les références retenues et transmet les éléments au routeur de modèles.
+
+### Master Agent
+- Moteur d'exécution de plans : validation des tâches, dépendances, cycles, reprises bornées, échec/skipping, poursuite des tâches indépendantes.
+- Trois agents connectés aux vrais fournisseurs existants : mémoire structurée, moteur de recherche multi-fournisseurs, routeur de modèles.
+- Planificateur d'intentions déterministe et conservateur pour les demandes explicites de mémoire et de recherche Web.
+- Les références structurées sont désormais conservées comme artefacts entre agents au lieu d'être aplaties en texte.
+- Limite : le planificateur n'est pas un planificateur LLM général et aucun écran de pilotage des plans n'est encore présent.
+
+### Synchronisation — fondations Python
+- Modules auparavant manquants ajoutés : identité/trust, enveloppes signées, staging SQLite chiffré par codec injecté.
+- Registre de confiance persistant SQLite et anti-rejeu séquencé persistant ajoutés.
+- La séquence n'est validée qu'après staging durable ; répétition strictement identique en attente traitée idempotemment.
+- La CI exécute maintenant les tests Python du protocole.
+- Limites non résolues : aucun fournisseur de signature asymétrique de production, aucun codec AEAD de production, aucun serveur HTTPS réel, aucun client Android/PC, aucune résolution/application de conflits. La synchronisation multiplateforme n'est donc pas validée.
+
+### Historique CI et corrections
+- Run `47281088885` : succès sur les tests JVM, la syntaxe shell et l'assemblage APK Debug pour le lot diagnostics.
+- Les premiers runs des tests Python ont mis au jour une clé publique de fixture trop courte, un cas de test d'entrée invalide incorrect et une erreur de syntaxe dans le garde anti-rejeu. Ces défauts ont été corrigés.
+- Les tests Python de synchronisation ont ensuite passé dans le run `47282715875`; les tests JVM de ce run ont détecté la perte des sources structurées entre agents.
+- Le run `47282825717` a reproduit ce défaut avant la correction des artefacts structurés.
+- Le code actuel transporte maintenant `OrionKnowledgeItem` dans les résultats des tâches. Une nouvelle CI doit confirmer cette correction et compiler l'APK.
+
+### État de validation
+Aucun des résultats ci-dessus ne valide les 64 capacités, la synchronisation réseau réelle, la sécurité cryptographique de production ou l'exécution sur appareil. Les statuts restent distincts : implémenté, raccordé, testé, vérifié, validé sur appareil.
