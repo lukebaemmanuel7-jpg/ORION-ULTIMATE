@@ -16,8 +16,8 @@ import java.net.URL
  */
 class TermuxRuntimeCoordinator(
     context: Context,
-    private val bridgeUrl: String = "http://127.0.0.1:8002/api/status",
-    private val modelUrl: String = "http://127.0.0.1:8080/v1/models",
+    private val bridgeUrl: String = "http://localhost:8002/api/status",
+    private val modelUrl: String = "http://localhost:8080/v1/models",
     private val startupScript: String = "${'$'}HOME/.orion/bin/orion-android-start.sh"
 ) {
     private val appContext = context.applicationContext
@@ -56,6 +56,38 @@ class TermuxRuntimeCoordinator(
         }
         appContext.startService(intent)
             ?: throw IllegalStateException("Termux n'a pas accepté la demande de démarrage.")
+    }
+
+    /** Requests a graceful stop through a separately configured user script. */
+    fun requestStop(): Result<Unit> = runCatching {
+        val intent = Intent("com.termux.RUN_COMMAND").apply {
+            component = ComponentName("com.termux", "com.termux.app.RunCommandService")
+            putExtra("com.termux.RUN_COMMAND_PATH", shutdownScript)
+            putExtra("com.termux.RUN_COMMAND_WORKDIR", "${'
+        val connection = runCatching {
+            (URL(address).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = timeoutMs
+                readTimeout = timeoutMs
+                useCaches = false
+                setRequestProperty("Accept", "application/json")
+            }
+        }.getOrNull() ?: return null
+        return try {
+            if (connection.responseCode !in 200..299) null
+            else JSONObject(connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
+        } catch (_: Exception) {
+            null
+        } finally {
+            connection.disconnect()
+        }
+    }
+}
+}HOME")
+            putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
+        }
+        appContext.startService(intent)
+            ?: throw IllegalStateException("Termux n'a pas accepté la demande d'arrêt.")
     }
 
     private fun getJson(address: String, timeoutMs: Int): JSONObject? {
