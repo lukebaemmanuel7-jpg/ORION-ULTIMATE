@@ -62,6 +62,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var orionCore: OrionCore
     private lateinit var orionDataStore: OrionFileDataStore
     private lateinit var structuredMemoryRepository: AndroidEncryptedOrionMemoryRepository
+    private lateinit var encryptedDataRepository: AndroidEncryptedOrionDataRepository
     private lateinit var orionSearchEngine: OrionUnifiedSearchEngine
     private lateinit var runtimeProbe: AndroidOrionRuntimeProbe
     private lateinit var termuxRuntimeCoordinator: TermuxRuntimeCoordinator
@@ -81,6 +82,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         prefs = getSharedPreferences("orion_settings", MODE_PRIVATE)
         orionDataStore = OrionFileDataStore(filesDir)
+        encryptedDataRepository = AndroidEncryptedOrionDataRepository(
+            knowledgeJournal = java.io.File(orionDataStore.dataDirectory, "knowledge/knowledge.enc"),
+            historyJournal = java.io.File(orionDataStore.dataDirectory, "conversations/history.enc"),
+            legacyKnowledgeJournal = java.io.File(orionDataStore.dataDirectory, "knowledge/knowledge.tsv"),
+            legacyHistoryJournal = java.io.File(orionDataStore.dataDirectory, "conversations/history.tsv")
+        )
         structuredMemoryRepository = AndroidEncryptedOrionMemoryRepository(
             encryptedJournal = java.io.File(orionDataStore.dataDirectory, "memory/facts.enc"),
             legacyPlainJournal = java.io.File(orionDataStore.dataDirectory, "memory/facts.tsv")
@@ -113,7 +120,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // Expose measured Android resources through the CORE permission/capability gate.
         OrionRuntimeProfileCapability.register(capabilityRegistry) { runtimeProbe.snapshot() }
         OrionModelRouterDiagnosticsCapability.register(capabilityRegistry) { modelRouter.healthSnapshot() }
-        OrionKnowledgeCapabilities.register(capabilityRegistry, orionDataStore.knowledgeRepository)
+        OrionKnowledgeCapabilities.register(capabilityRegistry, encryptedDataRepository)
         val masterAgent = OrionMasterAgent(
             OrionBuiltInSpecialists.create(
                 modelGateway = modelRouter,
@@ -125,7 +132,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             modelGateway = modelRouter,
             capabilityRegistry = capabilityRegistry,
             memoryRepository = structuredMemoryRepository,
-            knowledgeRepository = orionDataStore.knowledgeRepository,
+            knowledgeRepository = encryptedDataRepository,
             searchProvider = orionSearchEngine,
             masterAgent = masterAgent
         )
@@ -133,7 +140,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         theme = prefs.getString("interface", "JARVIS") ?: "JARVIS"
 
         // DATA commun est désormais la source prioritaire de l'historique.
-        history.addAll(orionDataStore.loadConversationHistory(200))
+        history.addAll(encryptedDataRepository.loadConversationHistory(200))
         if (history.isEmpty()) {
             // Migration unique des anciennes préférences vers le DATA durable.
             val orderedHistory = prefs.getString("history_ordered", null)
@@ -157,7 +164,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // En cas d'échec d'écriture du DATA, elles restent disponibles pour réessayer.
         val hasLegacyHistory = prefs.contains("history") || prefs.contains("history_ordered")
         val migrationPersisted = when {
-            history.isNotEmpty() -> orionDataStore.saveConversationHistory(history, 200)
+            history.isNotEmpty() -> encryptedDataRepository.saveConversationHistory(history, 200)
             hasLegacyHistory -> false
             else -> true
         }
@@ -677,7 +684,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // Persister immédiatement le message utilisateur, même si le modèle
         // devient indisponible ou si l'activité est interrompue pendant le calcul.
         while (history.size > 200) history.removeAt(0)
-        orionDataStore.saveConversationHistory(history, 200)
+        encryptedDataRepository.saveConversationHistory(history, 200)
 
         // Capture uniquement les demandes explicites de mémorisation.
         // Les formulations usuelles en français sont acceptées sans déclencher
@@ -778,7 +785,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         while (history.size > 200) history.removeAt(0)
         // Texte et voix écrivent dans le même historique persistant DATA.
-        orionDataStore.saveConversationHistory(history, 200)
+        encryptedDataRepository.saveConversationHistory(history, 200)
     }
 
     // ------------------------------------------------
@@ -1132,8 +1139,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     runOnUiThread {
                         if (!isFinishing && !isDestroyed) {
                             if (dataRestored) {
+                                encryptedDataRepository.reload()
+                                structuredMemoryRepository.reload()
                                 history.clear()
-                                history.addAll(orionDataStore.loadConversationHistory(200))
+                                history.addAll(encryptedDataRepository.loadConversationHistory(200))
                                 if (page == "MESSAGERIE") showChat()
                             }
                             AlertDialog.Builder(this).setMessage(result).setPositiveButton("OK", null).show()
@@ -1171,10 +1180,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     output.toByteArray()
                 }
                 val text = com.orion.assistant.core.OrionTextDocumentPolicy.decode(bytes)
-                val saved = orionDataStore.learn(
-                    title = documentName.take(180),
-                    content = text,
-                    source = "document-local-import"
+                val saved = encryptedDataRepository.save(
+                    OrionKnowledgeItem(
+                        title = documentName.take(180),
+                        content = text,
+                        source = "document-local-import"
+                    )
                 )
                 if (!saved) throw IllegalStateException("Document déjà présent ou impossible à enregistrer.")
                 "Document enregistré dans la base de connaissances ORION."
@@ -1242,7 +1253,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         createBase("MÉMOIRE")
 
         addTitle("MÉMOIRE UTILISATEUR")
-        val memories = orionDataStore.listMemory()
+        val memories = structuredMemoryRepository.snapshot().map { fact ->
+            OrionKnowledgeItem(
+                title = "${fact.subject} — ${fact.predicate}",
+                content = fact.content,
+                source = fact.source
+            )
+        }
         if (memories.isEmpty()) {
             addCard("AUCUNE MÉMOIRE", "Les informations explicitement mémorisées apparaîtront ici.") {}
         } else {
@@ -1256,7 +1273,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         .setMessage("Cette opération supprimera les informations mémorisées par ORION.")
                         .setNegativeButton("Annuler", null)
                         .setPositiveButton("Effacer") { _, _ ->
-                            orionDataStore.clearMemory()
+                            structuredMemoryRepository.clear()
                             showMemory()
                         }
                         .show()
@@ -1265,7 +1282,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         addTitle("BASE DE CONNAISSANCES")
-        val knowledge = orionDataStore.listKnowledge()
+        val knowledge = encryptedDataRepository.listKnowledge()
         if (knowledge.isEmpty()) {
             addCard("AUCUNE CONNAISSANCE", "Les résultats pertinents acquis par ORION apparaîtront ici.") {}
         } else {
@@ -1279,7 +1296,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         .setMessage("Cette opération supprimera les connaissances acquises localement.")
                         .setNegativeButton("Annuler", null)
                         .setPositiveButton("Effacer") { _, _ ->
-                            orionDataStore.clearKnowledge()
+                            encryptedDataRepository.clearKnowledge()
                             showMemory()
                         }
                         .show()
@@ -1304,7 +1321,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .setNegativeButton("Annuler", null)
                     .setPositiveButton("Effacer") { _, _ ->
                         history.clear()
-                        orionDataStore.clearConversationHistory()
+                        encryptedDataRepository.clearConversationHistory()
                         prefs.edit()
                             .remove("history")
                             .remove("history_ordered")
