@@ -1,218 +1,54 @@
 package com.orion.assistant.core
 
 import java.io.File
-import java.nio.charset.StandardCharsets
-import java.text.Normalizer
-import java.util.Base64
-import java.util.UUID
 
 /**
- * Shared durable DATA root for ORION memory and knowledge.
- * UTF-8 TSV/Base64URL format; Android-framework independent.
+ * Legacy API compatibility shim.
  *
- * App-private persistence only: this is neither encryption nor cross-device sync.
- * Do not persist sensitive data until the Keystore-backed layer is connected.
+ * This class intentionally has no plaintext persistence implementation.
+ * Android production code may use [dataDirectory] only to locate encrypted
+ * journals and legacy migration inputs. All reads/writes through this legacy
+ * API fail closed; use AndroidEncryptedOrionDataRepository and
+ * AndroidEncryptedOrionMemoryRepository instead.
+ *
+ * Historical TSV/Base64 files are read only by those encrypted repositories'
+ * one-time migration routines, which encrypt, read back, verify, and preserve
+ * an encrypted recovery copy before retiring the plaintext source.
  */
+@Deprecated("Plaintext persistence is disabled; use Keystore-backed repositories.")
 class OrionFileDataStore(dataRoot: File) {
     val dataDirectory: File = File(dataRoot, "data")
-    private val root = dataDirectory
-    private val memoryFile = File(File(root, "memory"), "memory.tsv")
-    private val knowledgeFile = File(File(root, "knowledge"), "knowledge.tsv")
-    private val conversationFile = File(File(root, "conversations"), "history.tsv")
 
-    val memoryRepository: OrionMemoryRepository = FileRepository(memoryFile)
-    val knowledgeRepository: OrionKnowledgeRepository = FileRepository(knowledgeFile)
+    /** No plaintext repository is exposed. */
+    val memoryRepository: OrionMemoryRepository = DisabledRepository
+    val knowledgeRepository: OrionKnowledgeRepository = DisabledRepository
 
-    fun remember(title: String, content: String, source: String? = "user"): Boolean =
-        append(memoryFile, title, content, source)
+    /** Legacy write API is deliberately disabled. */
+    fun remember(title: String, content: String, source: String? = "user"): Boolean = false
 
-    fun learn(title: String, content: String, source: String): Boolean =
-        append(knowledgeFile, title, content, source)
+    /** Legacy write API is deliberately disabled. */
+    fun learn(title: String, content: String, source: String): Boolean = false
 
-    fun counts(): Pair<Int, Int> = synchronized(lock) {
-        read(memoryFile).size to read(knowledgeFile).size
+    /** Plaintext legacy files are never read through this compatibility API. */
+    fun counts(): Pair<Int, Int> = 0 to 0
+
+    fun listMemory(limit: Int = 100): List<OrionKnowledgeItem> = emptyList()
+
+    fun listKnowledge(limit: Int = 100): List<OrionKnowledgeItem> = emptyList()
+
+    fun loadConversationHistory(limit: Int = 200): List<String> = emptyList()
+
+    /** Legacy plaintext history writes are disabled. */
+    fun saveConversationHistory(entries: List<String>, limit: Int = 200): Boolean = false
+
+    fun clearConversationHistory(): Boolean = false
+
+    fun clearMemory(): Boolean = false
+
+    fun clearKnowledge(): Boolean = false
+
+    private object DisabledRepository : OrionMemoryRepository, OrionKnowledgeRepository {
+        override fun search(query: String, limit: Int): List<OrionKnowledgeItem> = emptyList()
+        override fun save(item: OrionKnowledgeItem): Boolean = false
     }
-
-    fun listMemory(limit: Int = 100): List<OrionKnowledgeItem> = synchronized(lock) {
-        if (limit <= 0) emptyList() else read(memoryFile).takeLast(limit)
-    }
-
-    fun listKnowledge(limit: Int = 100): List<OrionKnowledgeItem> = synchronized(lock) {
-        if (limit <= 0) emptyList() else read(knowledgeFile).takeLast(limit)
-    }
-
-    /**
-     * Load the single ordered conversation history shared by text and voice UI.
-     * Entries are Base64URL-encoded one per line so arbitrary Unicode/newlines survive.
-     */
-    fun loadConversationHistory(limit: Int = 200): List<String> = synchronized(lock) {
-        if (limit <= 0 || !conversationFile.isFile) return@synchronized emptyList()
-        runCatching {
-            conversationFile.readLines(Charsets.UTF_8)
-                .mapNotNull { line -> runCatching { decode(line) }.getOrNull() }
-                .filter { it.isNotBlank() }
-                .takeLast(limit)
-        }.getOrDefault(emptyList())
-    }
-
-    /** Atomically replace the ordered history; callers own the retention policy. */
-    fun saveConversationHistory(entries: List<String>, limit: Int = 200): Boolean =
-        synchronized(lock) {
-            if (limit <= 0) return@synchronized false
-            val cleanEntries = entries.filter { it.isNotBlank() }.takeLast(limit)
-            val parent = conversationFile.parentFile ?: return@synchronized false
-            if (!parent.mkdirs() && !parent.isDirectory) return@synchronized false
-            val temporary = File(parent, "history.tsv.tmp")
-            val payload = cleanEntries.joinToString("\n") { encode(it) }
-            runCatching {
-                temporary.writeText(if (payload.isEmpty()) "" else "$payload\n", Charsets.UTF_8)
-                try {
-                    java.nio.file.Files.move(
-                        temporary.toPath(),
-                        conversationFile.toPath(),
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                        java.nio.file.StandardCopyOption.ATOMIC_MOVE
-                    )
-                } catch (_: Exception) {
-                    java.nio.file.Files.move(
-                        temporary.toPath(),
-                        conversationFile.toPath(),
-                        java.nio.file.StandardCopyOption.REPLACE_EXISTING
-                    )
-                }
-                true
-            }.getOrElse {
-                temporary.delete()
-                false
-            }
-        }
-
-    fun clearConversationHistory(): Boolean = saveConversationHistory(emptyList())
-
-    fun clearMemory(): Boolean = synchronized(lock) {
-        !memoryFile.exists() || memoryFile.delete()
-    }
-
-    fun clearKnowledge(): Boolean = synchronized(lock) {
-        !knowledgeFile.exists() || knowledgeFile.delete()
-    }
-
-    private fun append(file: File, title: String, content: String, source: String?): Boolean =
-        synchronized(lock) {
-            val cleanTitle = title.trim()
-            val cleanContent = content.trim()
-            if (cleanTitle.isEmpty() || cleanContent.isEmpty()) return@synchronized false
-            val existing = read(file)
-            if (existing.any {
-                it.title.equals(cleanTitle, true) &&
-                    it.content.equals(cleanContent, true)
-            }) return@synchronized false
-
-            val line = listOf(
-                UUID.randomUUID().toString(),
-                cleanTitle,
-                cleanContent,
-                source.orEmpty()
-            ).joinToString("\t") { encode(it) }
-            check(file.parentFile?.mkdirs() != false || file.parentFile?.isDirectory == true)
-            file.appendText(line + "\n", Charsets.UTF_8)
-            true
-        }
-
-    private inner class FileRepository(private val file: File) :
-        OrionMemoryRepository, OrionKnowledgeRepository {
-        override fun search(query: String, limit: Int): List<OrionKnowledgeItem> =
-            searchFile(file, query, limit)
-
-        override fun save(item: OrionKnowledgeItem): Boolean =
-            append(file, item.title, item.content, item.source)
-    }
-
-    private fun searchFile(file: File, query: String, limit: Int): List<OrionKnowledgeItem> {
-        if (limit <= 0) return emptyList()
-        val terms = tokens(query).filterNot { it in SEARCH_STOP_WORDS }.toSet()
-        if (terms.isEmpty()) return emptyList()
-        val normalizedQuery = normalizeSearchText(query)
-        return synchronized(lock) {
-            read(file).mapIndexedNotNull { index, item ->
-                val titleTerms = tokens(item.title)
-                val bodyTerms = tokens(item.content)
-                val matchedTerms = terms.count { it in titleTerms || it in bodyTerms }
-                if (matchedTerms == 0) {
-                    null
-                } else {
-                    // Priorité au titre, puis à la couverture de la demande.
-                    // L'ordre d'origine départage les scores égaux : le plus récent gagne.
-                    val titleScore = terms.count { it in titleTerms } * 4
-                    val bodyScore = terms.count { it in bodyTerms }
-                    val coverageScore = matchedTerms * 3 / terms.size
-                    val normalizedTitle = normalizeSearchText(item.title)
-                    val normalizedBody = normalizeSearchText(item.content)
-                    val phraseScore = when {
-                        normalizedTitle.contains(normalizedQuery) -> 10
-                        normalizedBody.contains(normalizedQuery) -> 5
-                        else -> 0
-                    }
-                    (titleScore + bodyScore + coverageScore + phraseScore) to (index to item)
-                }
-            }.sortedWith(
-                compareByDescending<Pair<Int, Pair<Int, OrionKnowledgeItem>>> { it.first }
-                    .thenByDescending { it.second.first }
-            ).take(limit).map { it.second.second }
-        }
-    }
-
-    private fun read(file: File): List<OrionKnowledgeItem> {
-        if (!file.isFile) return emptyList()
-        return runCatching {
-            file.readLines(Charsets.UTF_8).mapNotNull { line ->
-                val fields = line.split('\t')
-                if (fields.size != 4) null else runCatching {
-                    OrionKnowledgeItem(
-                        title = decode(fields[1]),
-                        content = decode(fields[2]),
-                        source = decode(fields[3]).ifBlank { null }
-                    )
-                }.getOrNull()
-            }
-        }.getOrDefault(emptyList())
-    }
-
-    /**
-     * Normalize accents before tokenization so French queries work whether
-     * the user types accents or not (e.g. "telecommunication" / "télécommunication").
-     * This remains lexical retrieval; it does not claim semantic understanding.
-     */
-    private fun normalizeSearchText(value: String): String =
-        Normalizer.normalize(value.lowercase(), Normalizer.Form.NFD)
-            .replace(Regex("\\p{Mn}+"), "")
-            .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
-            .trim()
-            .replace(Regex("\\s+"), " ")
-
-    private fun tokens(value: String): Set<String> =
-        normalizeSearchText(value)
-            .split(' ')
-            .filter { it.length >= 2 }
-            .toSet()
-
-    private companion object {
-        val SEARCH_STOP_WORDS = setOf(
-            "a", "au", "aux", "avec", "ce", "ces", "dans", "de", "des", "du",
-            "elle", "en", "et", "eux", "il", "ils", "je", "la", "le", "les",
-            "leur", "lui", "ma", "mais", "me", "mes", "moi", "mon", "ne", "nos",
-            "notre", "nous", "on", "ou", "par", "pas", "pour", "que", "qui",
-            "sa", "se", "ses", "son", "sur", "ta", "te", "tes", "toi", "ton",
-            "tu", "un", "une", "vos", "votre", "vous", "y"
-        )
-    }
-
-    private fun encode(value: String): String =
-        Base64.getUrlEncoder().withoutPadding()
-            .encodeToString(value.toByteArray(StandardCharsets.UTF_8))
-
-    private fun decode(value: String): String =
-        String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8)
-
-    private val lock = Any()
 }
