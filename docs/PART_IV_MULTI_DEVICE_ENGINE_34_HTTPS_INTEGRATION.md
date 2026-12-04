@@ -30,3 +30,17 @@ Les tests utilisent un codec non cryptographique uniquement comme double de test
 - ADDED : résolution d'identité publique exacte.
 - NOT TESTED : tests non exécutés ici.
 - BLOCKED : certificat mTLS, CA, clé TLS, clé Ed25519 locale et résolveur protégé doivent être fournis par l'hôte ; test réel entre appareils Android/Termux restant à faire.
+
+
+## Durcissement — anti-rejeu persistant
+
+Le garde anti-rejeu purement mémoire ne survivait pas au redémarrage du processus. Le lot suivant ajoute `SQLiteReplayGuard`, adossé à la même base SQLite durable que la boîte de réception :
+
+- table `replay_sequences`, indexée par appareil émetteur et session ;
+- mise à jour transactionnelle sous `BEGIN IMMEDIATE` ;
+- refus des séquences répétées, régressives, négatives ou de type booléen ;
+- conservation du plus haut numéro accepté après fermeture et réouverture de la base.
+
+Le gestionnaire HTTPS accepte ce garde car il implémente le contrat `ReplayGuard`. Les tests de redémarrage utilisent toujours un codec de test non cryptographique ; ils vérifient la persistance anti-rejeu, pas la configuration cryptographique de production.
+
+Limites restantes : le registre des pairs et la garde persistante doivent être instanciés par l'hôte de production ; la protection cryptographique de la base SQLite elle-même, la conservation/rotation des clés, le TLS/mTLS et le test réel entre appareils restent à valider.
