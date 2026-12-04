@@ -33,6 +33,8 @@ import com.orion.assistant.core.OrionCapabilityRegistry
 import com.orion.assistant.core.OrionRuntimeProfileCapability
 import com.orion.assistant.core.OrionModelRouterDiagnosticsCapability
 import com.orion.assistant.core.OrionKnowledgeCapabilities
+import com.orion.assistant.core.OrionMasterAgent
+import com.orion.assistant.core.OrionBuiltInSpecialists
 import java.util.concurrent.Executors
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
@@ -112,12 +114,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         OrionRuntimeProfileCapability.register(capabilityRegistry) { runtimeProbe.snapshot() }
         OrionModelRouterDiagnosticsCapability.register(capabilityRegistry) { modelRouter.healthSnapshot() }
         OrionKnowledgeCapabilities.register(capabilityRegistry, orionDataStore.knowledgeRepository)
+        val masterAgent = OrionMasterAgent(
+            OrionBuiltInSpecialists.create(
+                modelGateway = modelRouter,
+                memoryRepository = structuredMemoryRepository,
+                searchProvider = orionSearchEngine
+            )
+        )
         orionCore = OrionCore(
             modelGateway = modelRouter,
             capabilityRegistry = capabilityRegistry,
             memoryRepository = structuredMemoryRepository,
             knowledgeRepository = orionDataStore.knowledgeRepository,
-            searchProvider = orionSearchEngine
+            searchProvider = orionSearchEngine,
+            masterAgent = masterAgent
         )
 
         theme = prefs.getString("interface", "JARVIS") ?: "JARVIS"
