@@ -10,8 +10,8 @@ is_up() {
 }
 
 # Idempotence: do not start a second copy if the bridge is already responding.
-if is_up "$BRIDGE_URL"; then
-  echo "ORION bridge already active."
+if is_up "$BRIDGE_URL" && is_up "$MODEL_URL"; then
+  echo "ORION bridge and local model are already active."
   exit 0
 fi
 
