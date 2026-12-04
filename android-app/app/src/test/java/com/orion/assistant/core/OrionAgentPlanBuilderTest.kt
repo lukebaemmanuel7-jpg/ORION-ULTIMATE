@@ -68,8 +68,8 @@ class OrionAgentPlanBuilderTest {
         )
         assertEquals("Synthèse des deux sources.", result.taskResults["synthesize-response"]?.content)
         assertEquals(2, modelRequest?.knowledge?.size)
-        assertTrue(modelRequest?.knowledge?.any { it.source == "memory://note" } == true)
-        assertTrue(modelRequest?.knowledge?.any { it.source == "https://example.org/orion" } == true)
+        assertTrue(modelRequest?.knowledge?.any { it.content.contains("memory://note") } == true)
+        assertTrue(modelRequest?.knowledge?.any { it.content.contains("https://example.org/orion") } == true)
     }
 
     @Test
