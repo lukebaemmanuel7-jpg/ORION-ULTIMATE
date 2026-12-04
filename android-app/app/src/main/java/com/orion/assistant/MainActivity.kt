@@ -91,7 +91,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
         structuredMemoryRepository = AndroidEncryptedOrionMemoryRepository(
             encryptedJournal = java.io.File(orionDataStore.dataDirectory, "memory/facts.enc"),
-            legacyPlainJournal = java.io.File(orionDataStore.dataDirectory, "memory/facts.tsv")
+            legacyPlainJournal = java.io.File(orionDataStore.dataDirectory, "memory/facts.tsv"),
+            legacySimpleMemoryJournal = java.io.File(orionDataStore.dataDirectory, "memory/memory.tsv")
         )
         runtimeProbe = AndroidOrionRuntimeProbe(applicationContext)
         termuxRuntimeCoordinator = TermuxRuntimeCoordinator(applicationContext)
