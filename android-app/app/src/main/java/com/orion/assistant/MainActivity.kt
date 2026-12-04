@@ -1030,6 +1030,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         addCard(
+            "🧭 MASTER AGENT",
+            "Décomposer une demande, mobiliser la mémoire et la recherche, puis coordonner la synthèse.",
+        ) {
+            showOrchestration()
+        }
+
+        addCard(
             "📁 IMPORTER UN DOCUMENT",
             "Importer un fichier texte, Markdown, CSV, JSON ou XML dans la base de connaissances locale.",
         ) {
@@ -1042,6 +1049,82 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ) {
             showModuleInfo("Système", "Les actions Android seront ajoutées progressivement.")
         }
+    }
+
+    private fun showOrchestration() {
+        page = "MASTER AGENT"
+        createBase("MASTER AGENT")
+        addTitle("ORCHESTRATION DES COMPÉTENCES")
+
+        val requestInput = EditText(this).apply {
+            hint = "Décris la recherche ou la tâche à coordonner…"
+            minLines = 3
+            maxLines = 6
+            setTextColor(textColor())
+            setHintTextColor(Color.LTGRAY)
+            setPadding(14, 12, 14, 12)
+            background = rounded(panel, 16)
+        }
+        content.addView(
+            requestInput,
+            LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 8, 0, 12) }
+        )
+
+        val resultView = TextView(this).apply {
+            text = "Le Master Agent peut coordonner les fournisseurs mémoire, recherche Web et modèle actuellement connectés. Les tâches et leurs dépendances seront affichées après exécution."
+            textSize = 14f
+            setTextColor(textColor())
+            setPadding(12, 12, 12, 12)
+        }
+        content.addView(resultView)
+
+        val execute = makeButton("ANALYSER ET EXÉCUTER")
+        execute.setOnClickListener {
+            val request = requestInput.text?.toString()?.trim().orEmpty()
+            if (request.isBlank()) {
+                Toast.makeText(this, "Saisis une demande à coordonner.", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            execute.isEnabled = false
+            resultView.text = "ORION prépare le plan et exécute les tâches indépendantes…"
+            responseExecutor.execute {
+                val result = runCatching { orionCore.orchestrateRequest(request) }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    execute.isEnabled = true
+                    resultView.text = result.fold(
+                        onSuccess = { orchestration ->
+                            if (orchestration == null) {
+                                "Master Agent indisponible : aucun orchestrateur n'est configuré."
+                            } else buildString {
+                                append(if (orchestration.success) "EXÉCUTION TERMINÉE" else "EXÉCUTION INCOMPLÈTE")
+                                orchestration.errorCode?.let { append("\nCode : ").append(it) }
+                                append("\n\nOrdre d'exécution : ")
+                                append(orchestration.executionOrder.joinToString(" → ").ifBlank { "aucune tâche réussie" })
+                                orchestration.taskResults.values.forEach { task ->
+                                    append("\n\n[").append(task.state.name).append("] ")
+                                    append(task.taskId).append(" — agent : ").append(task.agentId)
+                                    append(" — tentatives : ").append(task.attempts)
+                                    task.errorCode?.let { append("\nErreur : ").append(it) }
+                                    if (task.content.isNotBlank()) append("\n").append(task.content)
+                                    task.artifacts.forEach { artifact ->
+                                        append("\n• ").append(artifact.title)
+                                        artifact.source?.let { append(" — ").append(it) }
+                                    }
+                                }
+                            }
+                        },
+                        onFailure = { failure ->
+                            "Échec de l'orchestration : ${failure.message ?: "erreur inconnue"}"
+                        }
+                    )
+                }
+            }
+        }
+        content.addView(
+            execute,
+            LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, 12, 0, 8) }
+        )
     }
 
     private fun openDocumentPicker() {
