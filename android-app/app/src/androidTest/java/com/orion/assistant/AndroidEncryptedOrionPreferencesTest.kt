@@ -20,6 +20,10 @@ class AndroidEncryptedOrionPreferencesTest {
             val store = AndroidEncryptedOrionPreferences(file)
             store.putString("interface", "JARVIS")
             assertEquals("JARVIS", store.getString("interface"))
+            store.putBoolean("termux_auto_start", true)
+            assertEquals(true, store.getBoolean("termux_auto_start"))
+            store.putBoolean("termux_auto_start", false)
+            assertEquals(false, store.getBoolean("termux_auto_start"))
             val bytes = file.readBytes()
             assertEquals(false, String(bytes, Charsets.UTF_8).contains("JARVIS"))
         } finally {
