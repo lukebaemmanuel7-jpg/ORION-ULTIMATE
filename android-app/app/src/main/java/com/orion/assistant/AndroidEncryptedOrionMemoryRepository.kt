@@ -76,6 +76,35 @@ class AndroidEncryptedOrionMemoryRepository(
 
     fun snapshot(): List<OrionMemoryFact> = synchronized(lock) { memory.snapshot() }
 
+    /** Reload after an authenticated DATA archive restore. */
+    fun reload() = synchronized(lock) {
+        when {
+            encryptedJournal.isFile ->
+                memory.restore(decodeFacts(decrypt(encryptedJournal.readBytes())))
+            legacyPlainJournal?.isFile == true -> {
+                val legacy = decodeFacts(legacyPlainJournal.readLines(Charsets.UTF_8).joinToString("\n"))
+                memory.restore(legacy)
+                persist()
+                check(legacyPlainJournal.delete()) {
+                    "Mémoire chiffrée, mais l'ancien journal en clair n'a pas pu être supprimé."
+                }
+            }
+            else -> memory.restore(emptyList())
+        }
+    }
+
+    fun clear(): Boolean = synchronized(lock) {
+        val before = memory.snapshot()
+        memory.restore(emptyList())
+        try {
+            persist()
+            true
+        } catch (_: Exception) {
+            memory.restore(before)
+            false
+        }
+    }
+
     private fun persist() {
         val parent = encryptedJournal.parentFile ?: error("Encrypted DATA journal has no parent.")
         require(parent.mkdirs() || parent.isDirectory) { "Cannot create encrypted DATA directory." }
