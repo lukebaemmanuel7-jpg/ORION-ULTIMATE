@@ -1,0 +1,141 @@
+package com.orion.assistant.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OrionMasterAgentTest {
+    @Test
+    fun executesDependenciesBeforeConsumersAndPassesTheirResults() {
+        val order = mutableListOf<String>()
+        val master = OrionMasterAgent(
+            mapOf(
+                "research" to OrionSpecialistAgent { context ->
+                    order += context.task.id
+                    OrionAgentTaskOutcome(true, "research result")
+                },
+                "writer" to OrionSpecialistAgent { context ->
+                    order += context.task.id
+                    val dependency = context.dependencyResults["research"]?.content
+                    OrionAgentTaskOutcome(dependency == "research result", "final response")
+                }
+            )
+        )
+
+        val result = master.execute(
+            "Prépare une synthèse",
+            OrionAgentPlan(
+                listOf(
+                    OrionAgentTask("compose", "writer", "Rédiger", setOf("research")),
+                    OrionAgentTask("research", "research", "Chercher")
+                )
+            )
+        )
+
+        assertTrue(result.success)
+        assertEquals(listOf("research", "compose"), order)
+        assertEquals(listOf("research", "compose"), result.executionOrder)
+        assertEquals("final response", result.taskResults["compose"]?.content)
+    }
+
+    @Test
+    fun retryableFailureIsRetriedAndThenSucceeds() {
+        var attempts = 0
+        val master = OrionMasterAgent(
+            mapOf("agent" to OrionSpecialistAgent {
+                attempts++
+                if (attempts == 1) OrionAgentTaskOutcome(false, "", retryable = true)
+                else OrionAgentTaskOutcome(true, "done")
+            }),
+            maxAttempts = 2
+        )
+
+        val result = master.execute(
+            "request",
+            OrionAgentPlan(listOf(OrionAgentTask("one", "agent", "execute")))
+        )
+
+        assertTrue(result.success)
+        assertEquals(2, attempts)
+        assertEquals(2, result.taskResults.getValue("one").attempts)
+    }
+
+    @Test
+    fun failedDependencySkipsDependentTaskButIndependentTaskContinues() {
+        val calls = mutableListOf<String>()
+        val master = OrionMasterAgent(
+            mapOf("agent" to OrionSpecialistAgent { context ->
+                calls += context.task.id
+                if (context.task.id == "fail") OrionAgentTaskOutcome(false, "", retryable = false)
+                else OrionAgentTaskOutcome(true, "ok")
+            })
+        )
+
+        val result = master.execute(
+            "request",
+            OrionAgentPlan(
+                listOf(
+                    OrionAgentTask("fail", "agent", "fail"),
+                    OrionAgentTask("dependent", "agent", "depends", setOf("fail")),
+                    OrionAgentTask("independent", "agent", "continue")
+                )
+            )
+        )
+
+        assertFalse(result.success)
+        assertEquals(OrionAgentTaskState.FAILED, result.taskResults["fail"]?.state)
+        assertEquals(OrionAgentTaskState.SKIPPED, result.taskResults["dependent"]?.state)
+        assertEquals(OrionAgentTaskState.SUCCESS, result.taskResults["independent"]?.state)
+        assertEquals(listOf("fail", "independent"), calls)
+    }
+
+    @Test
+    fun cyclicPlanIsRejectedBeforeAnyAgentExecutes() {
+        var calls = 0
+        val master = OrionMasterAgent(
+            mapOf("agent" to OrionSpecialistAgent {
+                calls++
+                OrionAgentTaskOutcome(true, "should not run")
+            })
+        )
+
+        val result = master.execute(
+            "request",
+            OrionAgentPlan(
+                listOf(
+                    OrionAgentTask("a", "agent", "A", setOf("b")),
+                    OrionAgentTask("b", "agent", "B", setOf("a")),
+                    OrionAgentTask("independent", "agent", "independent")
+                )
+            )
+        )
+
+        assertFalse(result.success)
+        assertEquals("cyclic_or_unresolvable_dependencies", result.errorCode)
+        assertEquals(0, calls)
+    }
+
+    @Test
+    fun unknownSpecialistAndDuplicateIdsAreRejected() {
+        val master = OrionMasterAgent(mapOf("known" to OrionSpecialistAgent {
+            OrionAgentTaskOutcome(true, "ok")
+        }))
+        val unknown = master.execute(
+            "request",
+            OrionAgentPlan(listOf(OrionAgentTask("a", "missing", "A")))
+        )
+        val duplicate = master.execute(
+            "request",
+            OrionAgentPlan(
+                listOf(
+                    OrionAgentTask("same", "known", "A"),
+                    OrionAgentTask("same", "known", "B")
+                )
+            )
+        )
+
+        assertEquals("invalid_task_definition", unknown.errorCode)
+        assertEquals("duplicate_task_id", duplicate.errorCode)
+    }
+}
