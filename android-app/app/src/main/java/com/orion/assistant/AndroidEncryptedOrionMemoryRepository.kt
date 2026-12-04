@@ -101,15 +101,21 @@ class AndroidEncryptedOrionMemoryRepository(
             }
         }
 
-        if (migrated) persist()
-        if (legacyPlainJournal?.isFile == true) {
-            check(legacyPlainJournal.delete()) {
-                "Mémoire chiffrée, mais l'ancien journal structuré en clair n'a pas pu être supprimé."
+        val legacyFiles = listOfNotNull(
+            legacyPlainJournal?.takeIf { it.isFile },
+            legacySimpleMemoryJournal?.takeIf { it.isFile }
+        )
+        legacyFiles.forEach(::backupLegacyJournal)
+        if (migrated || legacyFiles.isNotEmpty()) {
+            persist()
+            val verifiedFacts = decodeFacts(decrypt(encryptedJournal.readBytes()))
+            check(verifiedFacts == memory.snapshot()) {
+                "Vérification après migration mémoire échouée ; sources legacy conservées."
             }
         }
-        if (legacySimpleMemoryJournal?.isFile == true) {
-            check(legacySimpleMemoryJournal.delete()) {
-                "Mémoire chiffrée, mais l'ancien journal simple en clair n'a pas pu être supprimé."
+        legacyFiles.forEach { legacy ->
+            check(legacy.delete()) {
+                "Mémoire chiffrée et vérifiée, mais l'ancien journal ${legacy.name} n'a pas pu être supprimé."
             }
         }
     }
@@ -126,6 +132,33 @@ class AndroidEncryptedOrionMemoryRepository(
         } catch (_: Exception) {
             memory.restore(before)
             false
+        }
+    }
+
+    /** Keep a byte-for-byte recovery copy before any legacy plaintext is removed. */
+    private fun backupLegacyJournal(source: File) {
+        val backup = File(source.parentFile, source.name + ".pre-encryption.bak")
+        if (!backup.exists()) {
+            val temporary = File(backup.parentFile, backup.name + ".tmp")
+            try {
+                FileOutputStream(temporary).use { output ->
+                    source.inputStream().use { it.copyTo(output) }
+                    output.fd.sync()
+                }
+                try {
+                    java.nio.file.Files.move(
+                        temporary.toPath(), backup.toPath(),
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE
+                    )
+                } catch (_: Exception) {
+                    if (!backup.exists()) java.nio.file.Files.move(temporary.toPath(), backup.toPath())
+                }
+            } finally {
+                temporary.delete()
+            }
+        }
+        check(backup.isFile && backup.readBytes().contentEquals(source.readBytes())) {
+            "La sauvegarde préalable du journal ${source.name} est absente ou incohérente ; migration interrompue."
         }
     }
 
