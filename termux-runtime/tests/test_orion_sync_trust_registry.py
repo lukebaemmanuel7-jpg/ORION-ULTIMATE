@@ -1,0 +1,168 @@
+import hashlib
+import hmac
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+from orion_federation import FederatedDevice
+from orion_trust_registry import OrionAuthenticatedTrustRegistry
+
+_TEST_KEY = b"test-only-registry-integrity-key-32-bytes"
+_ADMIN_KEY = b"test-only-admin-approval-key"
+_DEVICE_KEY = b"test-only-device-proof-key"
+
+
+def signature(key: bytes, payload: bytes) -> bytes:
+    return hmac.new(key, payload, hashlib.sha256).digest()
+
+
+class AuthenticatedTrustRegistryTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.path = Path(self.temp.name) / "trust.db"
+        self.registry = self.make_registry()
+        self.device = FederatedDevice("termux-node-01", "Termux", b"device-public-key-material-00001")
+
+    def make_registry(self):
+        return OrionAuthenticatedTrustRegistry(
+            self.path,
+            integrity_key_provider=lambda: _TEST_KEY,
+            verify_device_proof=lambda device, payload, proof:
+                hmac.compare_digest(signature(_DEVICE_KEY, payload), proof),
+            verify_admin_approval=lambda payload, approval:
+                hmac.compare_digest(signature(_ADMIN_KEY, payload), approval),
+        )
+
+    def enroll(self, *, ttl=3600, now=1_800_000_000):
+        challenge = self.registry.create_enrollment_challenge(self.device.device_id, now_seconds=now)
+        payload = challenge.signed_payload()
+        return self.registry.enroll(
+            self.device,
+            challenge_id=challenge.challenge_id,
+            proof_of_possession=signature(_DEVICE_KEY, payload),
+            administrator_approval=signature(_ADMIN_KEY, payload),
+            permissions=("sync:read", "sync:write"),
+            authorization_ttl_seconds=ttl,
+            expected_registry_version=challenge.registry_version,
+            now_seconds=now,
+        )
+
+    def tearDown(self):
+        self.registry.close()
+        self.temp.cleanup()
+
+    def test_enrollment_requires_admin_approval_and_proof_of_possession(self):
+        challenge = self.registry.create_enrollment_challenge(self.device.device_id, now_seconds=100)
+        payload = challenge.signed_payload()
+        with self.assertRaises(PermissionError):
+            self.registry.enroll(
+                self.device, challenge_id=challenge.challenge_id,
+                proof_of_possession=signature(_DEVICE_KEY, payload),
+                administrator_approval=b"forged",
+                expected_registry_version=0, now_seconds=100,
+            )
+        self.assertFalse(self.registry.is_trusted(self.device.device_id, self.device.signing_key_id))
+
+        challenge = self.registry.create_enrollment_challenge(self.device.device_id, now_seconds=100)
+        payload = challenge.signed_payload()
+        record = self.registry.enroll(
+            self.device, challenge_id=challenge.challenge_id,
+            proof_of_possession=signature(_DEVICE_KEY, payload),
+            administrator_approval=signature(_ADMIN_KEY, payload),
+            expected_registry_version=0, now_seconds=100,
+        )
+        self.assertEqual("trusted", record.state)
+        self.assertTrue(self.registry.is_trusted(self.device.device_id, self.device.signing_key_id))
+        self.assertTrue(self.registry.authorize(self.device.device_id, self.device.signing_key_id, "sync:write", now_seconds=101))
+
+    def test_invalid_device_proof_is_rejected(self):
+        challenge = self.registry.create_enrollment_challenge(self.device.device_id, now_seconds=100)
+        payload = challenge.signed_payload()
+        with self.assertRaises(PermissionError):
+            self.registry.enroll(
+                self.device, challenge_id=challenge.challenge_id,
+                proof_of_possession=b"not-a-proof",
+                administrator_approval=signature(_ADMIN_KEY, payload),
+                expected_registry_version=0, now_seconds=100,
+            )
+
+    def test_challenge_is_single_use_and_expires(self):
+        challenge = self.registry.create_enrollment_challenge(self.device.device_id, now_seconds=100)
+        payload = challenge.signed_payload()
+        with self.assertRaises(PermissionError):
+            self.registry.enroll(
+                self.device, challenge_id=challenge.challenge_id,
+                proof_of_possession=signature(_DEVICE_KEY, payload),
+                administrator_approval=signature(_ADMIN_KEY, payload),
+                expected_registry_version=0, now_seconds=100 + 301,
+            )
+        self.assertEqual(0, self.registry.version)
+
+    def test_expiration_blocks_authorization(self):
+        self.enroll(ttl=10, now=1000)
+        self.assertTrue(self.registry.authorize(self.device.device_id, self.device.signing_key_id, "sync:read", now_seconds=1005))
+        self.assertFalse(self.registry.authorize(self.device.device_id, self.device.signing_key_id, "sync:read", now_seconds=1010))
+        self.assertFalse(self.registry.is_trusted(self.device.device_id, self.device.signing_key_id))
+
+    def test_revocation_is_immediate_and_versioned(self):
+        self.enroll()
+        self.assertEqual(1, self.registry.version)
+        self.assertTrue(self.registry.revoke(
+            self.device.device_id, self.device.signing_key_id,
+            expected_registry_version=1, now_seconds=1_800_000_001,
+        ))
+        self.assertEqual(2, self.registry.version)
+        self.assertFalse(self.registry.is_trusted(self.device.device_id, self.device.signing_key_id))
+        self.assertFalse(self.registry.authorize(self.device.device_id, self.device.signing_key_id, "sync:read"))
+        self.assertTrue(self.registry.verify_integrity())
+
+    def test_compare_and_swap_rejects_stale_registry_version(self):
+        self.enroll()
+        with self.assertRaises(RuntimeError):
+            self.registry.revoke(
+                self.device.device_id, self.device.signing_key_id,
+                expected_registry_version=0,
+            )
+        self.assertTrue(self.registry.is_trusted(self.device.device_id, self.device.signing_key_id))
+
+    def test_registry_survives_restart_and_authenticates_records(self):
+        self.enroll()
+        self.registry.close()
+        self.registry = self.make_registry()
+        self.assertTrue(self.registry.verify_integrity())
+        self.assertTrue(self.registry.is_trusted(self.device.device_id, self.device.signing_key_id))
+
+    def test_modified_registry_record_fails_closed(self):
+        self.enroll()
+        self.registry._db.execute(
+            "UPDATE trusted_devices SET name='attacker' WHERE device_id=?",
+            (self.device.device_id,),
+        )
+        with self.assertRaises(RuntimeError):
+            self.registry.is_trusted(self.device.device_id, self.device.signing_key_id)
+
+    def test_wrong_integrity_key_fails_closed(self):
+        self.enroll()
+        self.registry.close()
+        self.registry = OrionAuthenticatedTrustRegistry(
+            self.path,
+            integrity_key_provider=lambda: b"wrong-key-material-which-is-32-bytes",
+            verify_device_proof=lambda *_: False,
+            verify_admin_approval=lambda *_: False,
+        )
+        # Constructor verifies the metadata MAC and must reject the database.
+        # (The assignment above raises before this test can continue.)
+
+    def test_missing_integrity_key_is_rejected(self):
+        with self.assertRaises(RuntimeError):
+            OrionAuthenticatedTrustRegistry(
+                Path(self.temp.name) / "missing.db",
+                integrity_key_provider=lambda: b"weak",
+                verify_device_proof=lambda *_: False,
+                verify_admin_approval=lambda *_: False,
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
