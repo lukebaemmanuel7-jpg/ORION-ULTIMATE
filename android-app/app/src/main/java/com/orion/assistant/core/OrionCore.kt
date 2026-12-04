@@ -202,11 +202,18 @@ class OrionCore(
         var remaining = maxContextCharacters
         val bounded = mutableListOf<OrionConversationTurn>()
 
-        for (turn in selected.asReversed()) {
-            if (remaining <= 0) break
-            val content = turn.content.trim().take(maxCharactersPerMessage).take(remaining)
+        // Share the global budget across the retained turns in chronological
+        // order. This prevents a single newest message from consuming the
+        // entire context window and keeps the conversation sequence intact.
+        selected.forEachIndexed { index, turn ->
+            val turnsLeft = selected.size - index
+            if (remaining <= 0) return@forEachIndexed
+            val fairShare = (remaining + turnsLeft - 1) / turnsLeft
+            val content = turn.content.trim()
+                .take(maxCharactersPerMessage)
+                .take(fairShare)
             if (content.isNotEmpty()) {
-                bounded.add(0, turn.copy(content = content))
+                bounded += turn.copy(content = content)
                 remaining -= content.length
             }
         }
