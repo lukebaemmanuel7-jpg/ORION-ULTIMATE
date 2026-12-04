@@ -32,8 +32,8 @@ def memory_mb():
     except (ValueError,OSError,AttributeError): return 0
 
 def candidates(cfg):
-    p=get(cfg,"ORION_QWEN_1_5B_MODEL","ORION_MODEL_1_5B","QWEN_1_5B_MODEL","ORION_PRIMARY_MODEL")
-    f=get(cfg,"ORION_QWEN_0_5B_MODEL","ORION_MODEL_0_5B","QWEN_0_5B_MODEL","ORION_FALLBACK_MODEL")
+    p=get(cfg,"ORION_QWEN_1_5B_MODEL","ORION_MODEL_1_5B","ORION_MODEL_1_5B_PATH","ORION_PRIMARY_MODEL_PATH","QWEN_1_5B_MODEL","ORION_PRIMARY_MODEL")
+    f=get(cfg,"ORION_QWEN_0_5B_MODEL","ORION_MODEL_0_5B","ORION_MODEL_0_5B_PATH","ORION_FALLBACK_MODEL_PATH","QWEN_0_5B_MODEL","ORION_FALLBACK_MODEL")
     threshold=int(get(cfg,"ORION_1_5B_MIN_AVAILABLE_MB",default="1536")); ram=memory_mb(); out=[]
     if p and ram>=threshold: out.append(("1.5B",p,int(get(cfg,"ORION_1_5B_CTX",default="1024")),int(get(cfg,"ORION_1_5B_THREADS",default="2"))))
     if f: out.append(("0.5B",f,int(get(cfg,"ORION_0_5B_CTX",default="2048")),int(get(cfg,"ORION_0_5B_THREADS",default="3"))))
@@ -139,19 +139,24 @@ def daemon():
     if not choices: raise RuntimeError("Aucun modèle Qwen configuré et présent sur le disque.")
     LOGS.mkdir(parents=True,exist_ok=True); model_log=(LOGS/"llama-server.log").open("a",encoding="utf-8")
     started=False; last_error="Échec de démarrage Qwen"
-    for label,model,ctx,threads in choices:
-        cmd=[llama,"-m",model,"--host","127.0.0.1","--port",str(mp),"-c",str(ctx),"-t",str(max(1,threads)),"--parallel","1","--batch-size","128","--ubatch-size","64","--n-gpu-layers","0"]
-        MODEL_PROCESS=subprocess.Popen(cmd,stdin=subprocess.DEVNULL,stdout=model_log,stderr=subprocess.STDOUT,start_new_session=True)
-        deadline=time.monotonic()+int(get(cfg,"ORION_MODEL_START_TIMEOUT",default="90"))
-        while time.monotonic()<deadline and MODEL_PROCESS.poll() is None:
-            if model_ready(mp):
-                atomic_json(PID_FILE,{"pid":os.getpid(),"model_pid":MODEL_PROCESS.pid,"script":str(Path(__file__).resolve()),"model":label,"started_at":time.time()}); started=True; break
-            time.sleep(1)
-        if started: break
-        MODEL_PROCESS.terminate()
-        try: MODEL_PROCESS.wait(timeout=5)
-        except subprocess.TimeoutExpired: MODEL_PROCESS.kill(); MODEL_PROCESS.wait()
-        MODEL_PROCESS=None
+    # Reuse a healthy local llama-server; never start a duplicate on port 8080.
+    if model_ready(mp):
+        atomic_json(PID_FILE,{"pid":os.getpid(),"model_pid":None,"script":str(Path(__file__).resolve()),"model":"external-existing","started_at":time.time()})
+        started=True
+    else:
+        for label,model,ctx,threads in choices:
+            cmd=[llama,"-m",model,"--host","127.0.0.1","--port",str(mp),"-c",str(ctx),"-t",str(max(1,threads)),"--parallel","1","--batch-size","128","--ubatch-size","64","--n-gpu-layers","0"]
+            MODEL_PROCESS=subprocess.Popen(cmd,stdin=subprocess.DEVNULL,stdout=model_log,stderr=subprocess.STDOUT,start_new_session=True)
+            deadline=time.monotonic()+int(get(cfg,"ORION_MODEL_START_TIMEOUT",default="90"))
+            while time.monotonic()<deadline and MODEL_PROCESS.poll() is None:
+                if model_ready(mp):
+                    atomic_json(PID_FILE,{"pid":os.getpid(),"model_pid":MODEL_PROCESS.pid,"script":str(Path(__file__).resolve()),"model":label,"started_at":time.time()}); started=True; break
+                time.sleep(1)
+            if started: break
+            MODEL_PROCESS.terminate()
+            try: MODEL_PROCESS.wait(timeout=5)
+            except subprocess.TimeoutExpired: MODEL_PROCESS.kill(); MODEL_PROCESS.wait()
+            MODEL_PROCESS=None
     if not started: model_log.close(); raise RuntimeError(last_error+" (modèle principal et fallback indisponibles).")
     init_db(); server=ThreadingHTTPServer(("127.0.0.1",bp),Handler); server.timeout=1
     def stop_signal(signum,frame):
@@ -179,6 +184,15 @@ def owned(data):
     return str(Path(__file__).resolve()) in cmd and "serve" in cmd
 
 def start():
+    # If an existing complete bridge is already serving, do not create a
+    # competing listener or claim ownership of that externally managed stack.
+    bp=int(get(config(),"ORION_BRIDGE_PORT",default=str(BRIDGE_PORT)))
+    try:
+        _,existing=request_json(f"http://127.0.0.1:{bp}/api/status",timeout=1)
+        if existing.get("state")=="ready":
+            print("Bridge ORION déjà actif; aucune seconde instance lancée.")
+            return 0
+    except Exception: pass
     if PID_FILE.exists():
         try:
             if owned(json.loads(PID_FILE.read_text())): print("ORION est déjà démarré."); return 0
