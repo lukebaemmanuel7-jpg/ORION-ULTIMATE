@@ -1555,9 +1555,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
                 theme = themes[which]
 
-                prefs.edit()
-                    .putString("interface", theme)
-                    .apply()
+                securePrefs.putString("interface", theme)
 
                 dialog.dismiss()
 
