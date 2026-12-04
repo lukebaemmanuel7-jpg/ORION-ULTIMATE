@@ -1,6 +1,12 @@
 package com.orion.assistant
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.pdf.PdfDocument
+import java.io.ByteArrayOutputStream
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.orion.assistant.core.OrionKnowledgeItem
@@ -152,6 +158,54 @@ class AndroidEncryptedOrionDataRepositoryTest {
         } finally {
             root.deleteRecursively()
         }
+    }
+
+    @Test
+    fun localOcrExtractsTextFromRasterImageAndPdfPage() {
+        val bitmap = Bitmap.createBitmap(1200, 320, Bitmap.Config.ARGB_8888)
+        val imageBytes = ByteArrayOutputStream().use { output ->
+            val canvas = Canvas(bitmap)
+            canvas.drawColor(Color.WHITE)
+            canvas.drawText(
+                "ORION OCR TEST",
+                60f,
+                190f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.BLACK
+                    textSize = 100f
+                    isFakeBoldText = true
+                }
+            )
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
+            output.toByteArray()
+        }
+        bitmap.recycle()
+
+        val pdfBytes = ByteArrayOutputStream().use { output ->
+            val pdf = PdfDocument()
+            val page = pdf.startPage(
+                PdfDocument.PageInfo.Builder(612, 792, 1).create()
+            )
+            page.canvas.drawColor(Color.WHITE)
+            page.canvas.drawText(
+                "ORION PDF OCR",
+                50f,
+                120f,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.BLACK
+                    textSize = 48f
+                    isFakeBoldText = true
+                }
+            )
+            pdf.finishPage(page)
+            pdf.writeTo(output)
+            pdf.close()
+            output.toByteArray()
+        }
+
+        val ocr = AndroidDocumentOcr(context)
+        assertTrue(ocr.extractImageText(imageBytes).contains("ORION", ignoreCase = true))
+        assertTrue(ocr.extractPdf(pdfBytes).contains("ORION", ignoreCase = true))
     }
 
     private fun encode(value: String): String =
