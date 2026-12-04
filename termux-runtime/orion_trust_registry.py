@@ -1,0 +1,380 @@
+"""Authenticated, versioned device trust registry for ORION.
+
+The registry never creates or exports private keys. Its integrity key must be
+provided by a platform key provider (Android Keystore bridge, Termux secret
+store, or PC OS credential store). A missing/weak key fails closed.
+Enrollment requires BOTH an explicit administrator approval signature and a
+proof-of-possession signature from the device being enrolled.
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import secrets
+import sqlite3
+import threading
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable
+
+from orion_federation import FederatedDevice
+
+REGISTRY_SCHEMA_VERSION = 1
+CHALLENGE_TTL_SECONDS = 300
+MAX_AUTHORIZATION_TTL_SECONDS = 60 * 60 * 24 * 365
+
+
+def _canonical(value: dict) -> bytes:
+    return json.dumps(value, ensure_ascii=False, sort_keys=True,
+                      separators=(",", ":"), allow_nan=False).encode("utf-8")
+
+
+def _key(provider: Callable[[], bytes]) -> bytes:
+    if not callable(provider):
+        raise TypeError("Un fournisseur de clé d'intégrité est obligatoire.")
+    value = provider()
+    if not isinstance(value, bytes) or len(value) < 32:
+        raise RuntimeError("Clé d'intégrité indisponible ou trop faible.")
+    return value
+
+
+@dataclass(frozen=True)
+class EnrollmentChallenge:
+    challenge_id: str
+    device_id: str
+    nonce: bytes
+    expires_at: int
+    registry_version: int
+
+    def signed_payload(self) -> bytes:
+        return _canonical({
+            "purpose": "orion-device-enrollment-v1",
+            "challenge_id": self.challenge_id,
+            "device_id": self.device_id,
+            "nonce": self.nonce.hex(),
+            "expires_at": self.expires_at,
+            "registry_version": self.registry_version,
+        })
+
+
+@dataclass(frozen=True)
+class TrustRecord:
+    device: FederatedDevice
+    state: str
+    permissions: tuple[str, ...]
+    created_at: int
+    expires_at: int
+    version: int
+
+
+class OrionAuthenticatedTrustRegistry:
+    """SQLite registry with per-record MACs, chained audit events and CAS.
+
+    verify_device_proof(device, challenge_payload, proof) validates possession
+    of the candidate's private signing key.
+    verify_admin_approval(challenge_payload, approval) validates a signature
+    made by an already-authorized local administrator.
+    """
+
+    def __init__(self, database_path: str | Path, *,
+                 integrity_key_provider: Callable[[], bytes],
+                 verify_device_proof: Callable[[FederatedDevice, bytes, bytes], bool],
+                 verify_admin_approval: Callable[[bytes, bytes], bool]):
+        self.path = Path(database_path)
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self._key_provider = integrity_key_provider
+        self._verify_proof = verify_device_proof
+        self._verify_approval = verify_admin_approval
+        if not callable(verify_device_proof) or not callable(verify_admin_approval):
+            raise TypeError("Vérificateurs de preuve et d'approbation obligatoires.")
+        # Check key availability at startup; never silently downgrade.
+        _key(self._key_provider)
+        self._lock = threading.RLock()
+        self._challenges: dict[str, EnrollmentChallenge] = {}
+        self._db = sqlite3.connect(str(self.path), check_same_thread=False,
+                                   isolation_level=None)
+        self._db.execute("PRAGMA journal_mode=WAL")
+        self._db.execute("PRAGMA synchronous=FULL")
+        self._db.execute("PRAGMA foreign_keys=ON")
+        self._db.execute("""CREATE TABLE IF NOT EXISTS registry_meta (
+            id INTEGER PRIMARY KEY CHECK(id=1),
+            schema_version INTEGER NOT NULL,
+            registry_version INTEGER NOT NULL,
+            last_event_hash TEXT NOT NULL,
+            mac TEXT NOT NULL
+        )""")
+        self._db.execute("""CREATE TABLE IF NOT EXISTS trusted_devices (
+            device_id TEXT NOT NULL,
+            key_id TEXT NOT NULL,
+            name TEXT NOT NULL,
+            public_key BLOB NOT NULL,
+            state TEXT NOT NULL,
+            permissions_json TEXT NOT NULL,
+            created_at INTEGER NOT NULL,
+            expires_at INTEGER NOT NULL,
+            record_version INTEGER NOT NULL,
+            mac TEXT NOT NULL,
+            PRIMARY KEY(device_id, key_id)
+        )""")
+        self._db.execute("""CREATE TABLE IF NOT EXISTS trust_events (
+            event_version INTEGER PRIMARY KEY,
+            event_type TEXT NOT NULL,
+            device_id TEXT NOT NULL,
+            key_id TEXT NOT NULL,
+            occurred_at INTEGER NOT NULL,
+            details_json TEXT NOT NULL,
+            previous_hash TEXT NOT NULL,
+            event_hash TEXT NOT NULL,
+            mac TEXT NOT NULL
+        )""")
+        self._db.execute("CREATE INDEX IF NOT EXISTS trust_state_idx ON trusted_devices(state, expires_at)")
+        self._initialize_meta()
+
+    def _mac(self, payload: bytes) -> str:
+        return hmac.new(_key(self._key_provider), payload, hashlib.sha256).hexdigest()
+
+    def _initialize_meta(self) -> None:
+        with self._lock:
+            row = self._db.execute("SELECT schema_version, registry_version, last_event_hash, mac FROM registry_meta WHERE id=1").fetchone()
+            if row is None:
+                payload = _canonical({"schema_version": REGISTRY_SCHEMA_VERSION,
+                                      "registry_version": 0, "last_event_hash": ""})
+                self._db.execute("INSERT INTO registry_meta VALUES (1, ?, 0, '', ?)",
+                                 (REGISTRY_SCHEMA_VERSION, self._mac(payload)))
+            else:
+                self._verify_meta(row)
+
+    def _verify_meta(self, row) -> None:
+        schema, version, last_hash, mac = row
+        payload = _canonical({"schema_version": schema, "registry_version": version,
+                              "last_event_hash": last_hash})
+        if schema != REGISTRY_SCHEMA_VERSION or not hmac.compare_digest(mac, self._mac(payload)):
+            raise RuntimeError("Registre de confiance corrompu ou version incompatible.")
+
+    def _meta(self):
+        row = self._db.execute("SELECT schema_version, registry_version, last_event_hash, mac FROM registry_meta WHERE id=1").fetchone()
+        if row is None:
+            raise RuntimeError("Métadonnées du registre absentes.")
+        self._verify_meta(row)
+        return row
+
+    @property
+    def version(self) -> int:
+        with self._lock:
+            return int(self._meta()[1])
+
+    def create_enrollment_challenge(self, device_id: str, *,
+                                    now_seconds: int | None = None) -> EnrollmentChallenge:
+        if not isinstance(device_id, str) or not 1 <= len(device_id) <= 128:
+            raise ValueError("Identité candidate invalide.")
+        now = int(time.time()) if now_seconds is None else now_seconds
+        with self._lock:
+            _, version, _, _ = self._meta()
+            challenge = EnrollmentChallenge(
+                secrets.token_hex(16), device_id, secrets.token_bytes(32),
+                now + CHALLENGE_TTL_SECONDS, version)
+            self._challenges[challenge.challenge_id] = challenge
+            return challenge
+
+    def enroll(self, device: FederatedDevice, *, challenge_id: str,
+               proof_of_possession: bytes, administrator_approval: bytes,
+               permissions: tuple[str, ...] = ("sync:read", "sync:write"),
+               authorization_ttl_seconds: int = 60 * 60 * 24 * 90,
+               expected_registry_version: int,
+               now_seconds: int | None = None) -> TrustRecord:
+        if not isinstance(device, FederatedDevice) or not device.valid():
+            raise ValueError("Identité cryptographique invalide.")
+        if not isinstance(proof_of_possession, bytes) or not proof_of_possession:
+            raise PermissionError("Preuve de possession absente.")
+        if not isinstance(administrator_approval, bytes) or not administrator_approval:
+            raise PermissionError("Approbation explicite de l'administrateur absente.")
+        if not isinstance(permissions, tuple) or not permissions or any(
+            not isinstance(p, str) or not p or len(p) > 64 for p in permissions
+        ):
+            raise ValueError("Autorisations invalides.")
+        if not 1 <= authorization_ttl_seconds <= MAX_AUTHORIZATION_TTL_SECONDS:
+            raise ValueError("Durée d'autorisation hors limites.")
+        now = int(time.time()) if now_seconds is None else now_seconds
+        with self._lock:
+            challenge = self._challenges.pop(challenge_id, None)
+            if challenge is None or challenge.device_id != device.device_id or challenge.expires_at < now:
+                raise PermissionError("Défi d'enrôlement absent, expiré ou destiné à un autre appareil.")
+            if challenge.registry_version != expected_registry_version:
+                raise RuntimeError("Conflit de version du registre; recommencer l'enrôlement.")
+            signed_payload = challenge.signed_payload()
+            if not self._verify_admin_approval(signed_payload, administrator_approval):
+                raise PermissionError("Approbation administrateur invalide.")
+            if not self._verify_proof(device, signed_payload, proof_of_possession):
+                raise PermissionError("Preuve de possession de la clé invalide.")
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                schema, current_version, previous_hash, _ = self._meta()
+                if current_version != expected_registry_version:
+                    raise RuntimeError("Conflit de mise à jour concurrente du registre.")
+                key_id = device.signing_key_id
+                expires = now + authorization_ttl_seconds
+                next_version = current_version + 1
+                record = {
+                    "device_id": device.device_id, "key_id": key_id,
+                    "name": device.name, "public_key": device.public_key.hex(),
+                    "state": "trusted", "permissions": sorted(set(permissions)),
+                    "created_at": now, "expires_at": expires,
+                    "record_version": next_version,
+                }
+                record_mac = self._mac(_canonical(record))
+                self._db.execute("""INSERT INTO trusted_devices VALUES
+                    (?, ?, ?, ?, 'trusted', ?, ?, ?, ?, ?)""",
+                    (device.device_id, key_id, device.name, device.public_key,
+                     json.dumps(record["permissions"], separators=(",", ":")),
+                     now, expires, next_version, record_mac))
+                self._append_event(next_version, "enrolled", device.device_id,
+                                   key_id, now, {"permissions": record["permissions"],
+                                                 "expires_at": expires}, previous_hash)
+                self._write_meta(next_version, self._last_event_hash())
+                self._db.commit()
+                return TrustRecord(device, "trusted", tuple(record["permissions"]),
+                                   now, expires, next_version)
+            except Exception:
+                self._db.rollback()
+                raise
+
+    def _record_from_row(self, row) -> TrustRecord:
+        device_id, key_id, name, public_key, state, permissions_json, created, expires, version, mac = row
+        device = FederatedDevice(device_id, name, bytes(public_key))
+        permissions = json.loads(permissions_json)
+        payload = _canonical({
+            "device_id": device_id, "key_id": key_id, "name": name,
+            "public_key": bytes(public_key).hex(), "state": state,
+            "permissions": permissions, "created_at": created,
+            "expires_at": expires, "record_version": version,
+        })
+        if not device.valid() or device.signing_key_id != key_id or not hmac.compare_digest(mac, self._mac(payload)):
+            raise RuntimeError("Enregistrement de confiance altéré.")
+        return TrustRecord(device, state, tuple(permissions), created, expires, version)
+
+    def get_trusted_device(self, device_id: str, key_id: str) -> FederatedDevice | None:
+        with self._lock:
+            self._meta()
+            row = self._db.execute("""SELECT device_id,key_id,name,public_key,state,
+                permissions_json,created_at,expires_at,record_version,mac
+                FROM trusted_devices WHERE device_id=? AND key_id=?""",
+                (device_id, key_id)).fetchone()
+            if row is None:
+                return None
+            record = self._record_from_row(row)
+            if record.state != "trusted" or record.expires_at <= int(time.time()):
+                return None
+            return record.device
+
+    def is_trusted(self, device_id: str, key_id: str) -> bool:
+        return self.get_trusted_device(device_id, key_id) is not None
+
+    def authorize(self, device_id: str, key_id: str, permission: str,
+                  *, now_seconds: int | None = None) -> bool:
+        now = int(time.time()) if now_seconds is None else now_seconds
+        with self._lock:
+            self._meta()
+            row = self._db.execute("""SELECT device_id,key_id,name,public_key,state,
+                permissions_json,created_at,expires_at,record_version,mac
+                FROM trusted_devices WHERE device_id=? AND key_id=?""",
+                (device_id, key_id)).fetchone()
+            if row is None:
+                return False
+            record = self._record_from_row(row)
+            return (record.state == "trusted" and record.expires_at > now
+                    and permission in record.permissions)
+
+    def revoke(self, device_id: str, key_id: str, *,
+               expected_registry_version: int,
+               now_seconds: int | None = None) -> bool:
+        now = int(time.time()) if now_seconds is None else now_seconds
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                _, current, previous_hash, _ = self._meta()
+                if current != expected_registry_version:
+                    raise RuntimeError("Conflit de version du registre.")
+                row = self._db.execute("""SELECT device_id,key_id,name,public_key,state,
+                    permissions_json,created_at,expires_at,record_version,mac
+                    FROM trusted_devices WHERE device_id=? AND key_id=?""",
+                    (device_id, key_id)).fetchone()
+                if row is None:
+                    self._db.rollback()
+                    return False
+                old = self._record_from_row(row)
+                if old.state == "revoked":
+                    self._db.rollback()
+                    return False
+                next_version = current + 1
+                record = {
+                    "device_id": device_id, "key_id": key_id, "name": old.device.name,
+                    "public_key": old.device.public_key.hex(), "state": "revoked",
+                    "permissions": list(old.permissions), "created_at": old.created_at,
+                    "expires_at": old.expires_at, "record_version": next_version,
+                }
+                self._db.execute("""UPDATE trusted_devices SET state='revoked',
+                    record_version=?, mac=? WHERE device_id=? AND key_id=?""",
+                    (next_version, self._mac(_canonical(record)), device_id, key_id))
+                self._append_event(next_version, "revoked", device_id, key_id, now, {}, previous_hash)
+                self._write_meta(next_version, self._last_event_hash())
+                self._db.commit()
+                return True
+            except Exception:
+                self._db.rollback()
+                raise
+
+    def _append_event(self, version: int, kind: str, device_id: str,
+                      key_id: str, now: int, details: dict, previous_hash: str) -> None:
+        event = {"version": version, "kind": kind, "device_id": device_id,
+                 "key_id": key_id, "occurred_at": now, "details": details,
+                 "previous_hash": previous_hash}
+        digest = hashlib.sha256(_canonical(event)).hexdigest()
+        mac = self._mac(_canonical({"event": event, "event_hash": digest}))
+        self._db.execute("INSERT INTO trust_events VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                         (version, kind, device_id, key_id, now,
+                          json.dumps(details, sort_keys=True, separators=(",", ":")),
+                          previous_hash, digest, mac))
+
+    def _last_event_hash(self) -> str:
+        row = self._db.execute("SELECT event_hash FROM trust_events ORDER BY event_version DESC LIMIT 1").fetchone()
+        return row[0] if row else ""
+
+    def _write_meta(self, version: int, last_hash: str) -> None:
+        payload = _canonical({"schema_version": REGISTRY_SCHEMA_VERSION,
+                              "registry_version": version, "last_event_hash": last_hash})
+        self._db.execute("UPDATE registry_meta SET registry_version=?, last_event_hash=?, mac=? WHERE id=1",
+                         (version, last_hash, self._mac(payload)))
+
+    def verify_integrity(self) -> bool:
+        with self._lock:
+            schema, version, last_hash, _ = self._meta()
+            previous = ""
+            events = self._db.execute("""SELECT event_version,event_type,device_id,key_id,
+                occurred_at,details_json,previous_hash,event_hash,mac
+                FROM trust_events ORDER BY event_version""").fetchall()
+            for row in events:
+                ev_version, kind, device_id, key_id, occurred, details_json, prev, digest, mac = row
+                event = {"version": ev_version, "kind": kind, "device_id": device_id,
+                         "key_id": key_id, "occurred_at": occurred,
+                         "details": json.loads(details_json), "previous_hash": prev}
+                expected_hash = hashlib.sha256(_canonical(event)).hexdigest()
+                expected_mac = self._mac(_canonical({"event": event, "event_hash": expected_hash}))
+                if prev != previous or digest != expected_hash or not hmac.compare_digest(mac, expected_mac):
+                    return False
+                previous = digest
+            if len(events) != version or previous != last_hash:
+                return False
+            rows = self._db.execute("""SELECT device_id,key_id,name,public_key,state,
+                permissions_json,created_at,expires_at,record_version,mac FROM trusted_devices""").fetchall()
+            try:
+                for row in rows:
+                    self._record_from_row(row)
+            except Exception:
+                return False
+            return True
+
+    def close(self) -> None:
+        with self._lock:
+            self._db.close()
