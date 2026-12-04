@@ -35,6 +35,7 @@ import com.orion.assistant.core.OrionRuntimeProfileCapability
 import com.orion.assistant.core.OrionModelRouterDiagnosticsCapability
 import com.orion.assistant.core.OrionKnowledgeCapabilities
 import com.orion.assistant.core.OrionMemoryCapabilities
+import com.orion.assistant.core.OrionOfficeDocumentParser
 import com.orion.assistant.core.OrionMasterAgent
 import com.orion.assistant.core.OrionBuiltInSpecialists
 import java.util.concurrent.Executors
