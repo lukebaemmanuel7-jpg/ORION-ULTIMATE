@@ -59,6 +59,45 @@ class AndroidEncryptedOrionDataRepositoryTest {
     }
 
     @Test
+    fun structuredMemoryMigrationBacksUpBothLegacyFormatsBeforeRemoval() {
+        val root = File(context.cacheDir, "orion-memory-migration-${System.nanoTime()}")
+        val memoryDir = File(root, "memory").apply { mkdirs() }
+        val encrypted = File(memoryDir, "facts.enc")
+        val legacyFacts = File(memoryDir, "facts.tsv")
+        val legacySimple = File(memoryDir, "memory.tsv")
+        legacyFacts.writeText(
+            listOf(
+                "fact-legacy", "Utilisateur", "préférence", "français",
+                "Préférence linguistique française", "legacy-test", "1764800000000",
+                "0.9", "legacy"
+            ).joinToString("\t") { encode(it) } + "\n"
+        )
+        legacySimple.writeText(
+            listOf("legacy-id", "Ancienne note", "Note simple migrée", "legacy-simple")
+                .joinToString("\t") { encode(it) } + "\n"
+        )
+
+        try {
+            val repository = AndroidEncryptedOrionMemoryRepository(
+                encryptedJournal = encrypted,
+                legacyPlainJournal = legacyFacts,
+                legacySimpleMemoryJournal = legacySimple
+            )
+            val facts = repository.snapshot()
+            assertTrue(facts.any { it.content == "Préférence linguistique française" })
+            assertTrue(facts.any { it.content == "Note simple migrée" })
+            assertTrue(File(memoryDir, "facts.tsv.pre-encryption.bak.enc").isFile)
+            assertTrue(File(memoryDir, "memory.tsv.pre-encryption.bak.enc").isFile)
+            assertFalse(String(File(memoryDir, "facts.tsv.pre-encryption.bak.enc").readBytes()).contains("Préférence"))
+            assertFalse(String(File(memoryDir, "memory.tsv.pre-encryption.bak.enc").readBytes()).contains("Note simple"))
+            assertFalse(legacyFacts.exists())
+            assertFalse(legacySimple.exists())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun encryptedJournalTamperingFailsClosed() {
         val root = File(context.cacheDir, "orion-data-tamper-${System.nanoTime()}")
         val knowledge = File(root, "knowledge.enc")
