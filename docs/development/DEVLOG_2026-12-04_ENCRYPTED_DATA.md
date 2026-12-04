@@ -39,3 +39,30 @@ Dépôt : `lukebaemmanuel7-jpg/ORION-ULTIMATE`
 ## Validation
 
 Le workflow CI du commit `3fdedc1001ccc120b741d834d0f8e058eba33d0d` est en cours : les tests Python de synchronisation ont réussi ; les tests JVM et la compilation Android restent en cours au moment du journal.
+
+## Résultat CI du lot DATA
+
+Le workflow `47283793280` a terminé avec succès pour le commit `3fdedc1001ccc120b741d834d0f8e058eba33d0d` :
+- 17 tests Python de synchronisation : réussis ;
+- tests unitaires JVM : réussis ;
+- assemblage APK Debug : réussi ;
+- vérification de présence de l'APK : réussie ;
+- téléversement des rapports et de l'APK : réussi.
+
+Ce résultat compile et teste les modifications DATA présentes dans ce commit. Il ne constitue pas un test Android instrumenté ni une validation sur appareil physique.
+
+## Extension — mémoire structurée via le CORE
+
+Le lot suivant ajoute `memory.search` et `memory.remember` au registre de capacités :
+- la recherche interroge le dépôt de mémoire structuré chiffré ;
+- l'écriture utilise le port `OrionStructuredMemoryWriter` raccordé à `AndroidEncryptedOrionMemoryRepository` ;
+- toute écriture persistante requiert `WRITE_MEMORY` et une confirmation explicite ;
+- les relations `NEW`, `DUPLICATE` et `CONTRADICTION`, ainsi que les identifiants de faits conflictuels, sont renvoyés au CORE.
+
+Fichiers supplémentaires :
+- `android-app/app/src/main/java/com/orion/assistant/core/OrionMemoryCapabilities.kt`
+- `android-app/app/src/test/java/com/orion/assistant/core/OrionMemoryCapabilitiesTest.kt`
+- `android-app/app/src/main/java/com/orion/assistant/AndroidEncryptedOrionMemoryRepository.kt`
+- `android-app/app/src/main/java/com/orion/assistant/MainActivity.kt`
+
+La CI de ce lot est déclenchée séparément ; son résultat doit être vérifié avant de considérer ces nouvelles capacités comme testées.
