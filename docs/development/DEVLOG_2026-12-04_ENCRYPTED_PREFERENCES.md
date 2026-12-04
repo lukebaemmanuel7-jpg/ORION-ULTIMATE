@@ -78,3 +78,11 @@ Lancer et vérifier la CI sur le HEAD courant, puis achever l'inventaire des sto
 
 ### Prochaine action
 Lancer la CI sur le HEAD courant, puis compléter le protocole d'enrôlement authentifié et le registre de confiance versionné avec expiration/révocation avant de brancher un véritable serveur TLS.
+
+
+## Correction CI — syntaxe du magasin de préférences
+
+- Le workflow `47287318965` a échoué pendant la compilation Kotlin, avant les tests JVM : trois constantes booléennes avaient été insérées avec des caractères littéraux `\\n` dans une même déclaration.
+- Correction appliquée dans `AndroidEncryptedOrionPreferences.kt`, commit `ec00f0e9e9279748d4f8c454e7be6ddfd2433a94` : chaque constante est maintenant sur sa propre ligne Kotlin.
+- Cette correction explique et traite l'échec de compilation identifié. Elle n'est pas encore déclarée validée : aucun workflow associé au commit correctif n'était visible au moment de la rédaction.
+- Le workflow `47287696953` concerne le commit antérieur `64bddae38634c09753885e9ea78daa85bbcc9f0c`, donc il ne valide pas le correctif de syntaxe.
