@@ -54,6 +54,15 @@ jobs:
         run: gradle --no-daemon --stacktrace :android-app:app:testDebugUnitTest
       - name: Assemble debug APK and Android instrumentation tests
         run: gradle --no-daemon --stacktrace :android-app:app:assembleDebug :android-app:app:assembleDebugAndroidTest
+      - name: Run Android Keystore instrumentation tests on API 35 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: gradle --no-daemon --stacktrace :android-app:app:connectedDebugAndroidTest
       - name: Verify APK
         run: test -s android-app/app/build/outputs/apk/debug/app-debug.apk
       - name: Upload test reports and APK
