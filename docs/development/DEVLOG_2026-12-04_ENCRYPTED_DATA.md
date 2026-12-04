@@ -66,3 +66,43 @@ Fichiers supplémentaires :
 - `android-app/app/src/main/java/com/orion/assistant/MainActivity.kt`
 
 La CI de ce lot est déclenchée séparément ; son résultat doit être vérifié avant de considérer ces nouvelles capacités comme testées.
+
+
+## Extension — migration non destructive et tests Keystore sur appareil
+
+Date : 2026-12-04  
+Branche : `integration/master-agent-orion-20261204`
+
+### Correctifs réalisés
+
+- Les journaux legacy des connaissances, de l'historique et de la mémoire structurée reçoivent désormais une copie de récupération préalable **chiffrée**, protégée par AES-GCM et authentifiée avec le contexte du journal.
+- La copie est relue et comparée octet par octet à la source avant de poursuivre.
+- Après écriture du journal chiffré, le dépôt le déchiffre à nouveau et vérifie l'égalité logique avec les données migrées.
+- L'ancien fichier en clair n'est supprimé qu'après la réussite de ces vérifications.
+- En cas d'échec de copie, de chiffrement ou de vérification, la migration s'arrête et conserve la source legacy.
+- Les copies de récupération portent le suffixe `.pre-encryption.bak.enc` ; elles ne réintroduisent donc pas un second stockage persistant en clair.
+
+### Validation Android ajoutée
+
+- Ajout d'un test instrumenté Android vérifiant la migration des connaissances et de l'historique, les copies de récupération chiffrées, l'absence de texte sensible dans les fichiers chiffrés et l'échec fermé après altération d'un journal.
+- Ajout des dépendances AndroidX Test.
+- La CI compile maintenant aussi `:android-app:app:assembleDebugAndroidTest` afin de détecter les erreurs de compilation des tests instrumentés.
+- Ces tests instrumentés ne sont pas exécutés par le runner Linux standard : leur exécution effective reste à faire sur un appareil Android ou un émulateur.
+
+### Commits de ce lot
+
+- `a36b968b9f11eda91c74678ff0c59099039a097c` — copies préalables et vérification de migration DATA.
+- `e2789395ab38f34fce97f36a09dad8009a9b61ac` — migration mémoire structurée vérifiable.
+- `c705b76aa4177ea578d38aef475c89a7bfd71ba8` — dépendances des tests Android.
+- `c8c39c9bd1609d83e1f56e1a934a2896da3952b0` — tests instrumentés Keystore.
+- `b73543f2c9b43a0275bbc030eac6b10da21ae9e1` — compilation des tests Android dans la CI.
+- `8fb49cba31894e11f4233a0756a1652f676c8219` et `dfca08fb719cf10ee7b452465b7f8390878ac9ab` — chiffrement des copies de récupération.
+- `4f0dd1917e7448e05ef1e9229261a2f1967de756` — assertions sur les copies chiffrées.
+
+### État exact
+
+- Implémentation : réalisée pour les migrations des journaux Android ciblés.
+- Tests instrumentés : ajoutés, compilation CI en attente au moment de ce journal ; exécution Keystore réelle non encore effectuée.
+- Sauvegarde portable inter-appareils : toujours incomplète. L'archive générique peut transporter les fichiers, mais les journaux chiffrés par une clé Android Keystore restent liés à l'installation source. Il faut ajouter l'export/import logique qui déchiffre côté source puis rechiffre côté appareil destinataire.
+- Préférences : les préférences Android restantes (`interface`, `termux_auto_start`) sont des paramètres locaux non sensibles ; leur migration vers un stockage chiffré unifié n'est pas encore implémentée.
+- Les validations sur Infinix X6725 restent à effectuer.
