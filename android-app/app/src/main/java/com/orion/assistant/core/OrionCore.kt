@@ -168,10 +168,14 @@ class OrionCore(
                         }.getOrDefault(emptyList())
                     } else emptyList()
 
+                    // Use a fresh set for the merged list: localKnowledge has
+                    // already been deduplicated above and must not be filtered out
+                    // a second time merely because it was seen during local search.
+                    val mergedSources = mutableSetOf<String>()
                     knowledge = (localKnowledge + onlineKnowledge)
                         .filter { item ->
                             item.title.isNotBlank() && item.content.isNotBlank() &&
-                                seenSources.add(knowledgeIdentity(item))
+                                mergedSources.add(knowledgeIdentity(item))
                         }
                         .take(retrievalLimit)
 
