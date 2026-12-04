@@ -1,6 +1,8 @@
+import base64
 import hashlib
 import hmac
 import json
+import time
 import unittest
 
 from orion_federation import FederatedDevice, PeerTrustStore, ReplayGuard
@@ -100,6 +102,45 @@ class SignedSyncProtocolTests(unittest.TestCase):
         self.assertFalse(guard.accept("peer", session, 1))
         self.assertFalse(guard.accept("peer", session, 2))
         self.assertTrue(guard.accept("peer", session, 3))
+
+    def test_malformed_signed_ack_does_not_consume_replay_sequence(self):
+        receiver = FederatedDevice(self.recipient, "Receiver", b"receiver-public-key-123456")
+        trust = Trust(receiver)
+        guard = ReplayGuard()
+        envelope = {
+            "version": 1,
+            "kind": "ack",
+            "sender_device_id": receiver.device_id,
+            "sender_key_id": receiver.signing_key_id,
+            "recipient_device_id": self.sender.device_id,
+            "session_id": "0123456789abcdef",
+            "sequence": 7,
+            "issued_at": int(time.time()),
+            "batch_id": "batch-001",
+            "batch_digest": "not-a-valid-digest",
+        }
+        canonical = json.dumps(envelope, ensure_ascii=False, sort_keys=True,
+                               separators=(",", ":"), allow_nan=False).encode()
+        envelope["signature_base64"] = base64.b64encode(signer(canonical)).decode("ascii")
+        malformed = json.dumps(envelope, sort_keys=True, separators=(",", ":")).encode()
+        with self.assertRaises(ValueError):
+            verify_signed_sync_ack(
+                malformed, expected_sender=receiver,
+                expected_recipient_device_id=self.sender.device_id,
+                trust_store=trust, verifier=verifier, replay_guard=guard,
+            )
+
+        valid = build_signed_sync_ack(
+            batch_id="batch-001", batch_digest=hashlib.sha256(self.payload).hexdigest(),
+            sender=receiver, recipient_device_id=self.sender.device_id,
+            session_id="0123456789abcdef", sequence=7, signer=signer,
+        )
+        accepted = verify_signed_sync_ack(
+            valid, expected_sender=receiver,
+            expected_recipient_device_id=self.sender.device_id,
+            trust_store=trust, verifier=verifier, replay_guard=guard,
+        )
+        self.assertEqual(7, accepted.sequence)
 
     def test_signed_ack_verifies(self):
         receiver = FederatedDevice(self.recipient, "Receiver", b"receiver-public-key-123456")
