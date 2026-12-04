@@ -425,7 +425,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun refreshTermuxRuntime() {
         runtimeExecutor.execute {
             var snapshot = termuxRuntimeCoordinator.inspect()
-            if (!snapshot.bridgeReachable &&
+            if ((!snapshot.bridgeReachable || !snapshot.modelReachable) &&
                 prefs.getBoolean("termux_auto_start", false) &&
                 !runtimeStartAttemptedThisSession
             ) {
@@ -435,7 +435,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     for (attempt in 0 until 15) {
                         Thread.sleep(1_000)
                         snapshot = termuxRuntimeCoordinator.inspect()
-                        if (snapshot.bridgeReachable) break
+                        if (snapshot.ready) break
                     }
                 } else {
                     val reason = startResult.exceptionOrNull()?.message
@@ -525,7 +525,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     var snapshot = termuxRuntimeCoordinator.inspect()
                     if (result.isSuccess) {
                         for (attempt in 0 until 15) {
-                            if (snapshot.bridgeReachable) break
+                            if (snapshot.ready) break
                             Thread.sleep(1_000)
                             snapshot = termuxRuntimeCoordinator.inspect()
                         }
