@@ -4,6 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class OrionMasterAgentTest {
     @Test
@@ -88,6 +90,33 @@ class OrionMasterAgentTest {
         assertEquals(OrionAgentTaskState.SKIPPED, result.taskResults["dependent"]?.state)
         assertEquals(OrionAgentTaskState.SUCCESS, result.taskResults["independent"]?.state)
         assertEquals(listOf("fail", "independent"), calls)
+    }
+
+    @Test
+    fun independentTasksRunConcurrentlyWithinConfiguredBound() {
+        val started = CountDownLatch(2)
+        val agent = OrionSpecialistAgent {
+            started.countDown()
+            val bothStarted = started.await(2, TimeUnit.SECONDS)
+            OrionAgentTaskOutcome(bothStarted, if (bothStarted) "parallel" else "")
+        }
+        val master = OrionMasterAgent(
+            mapOf("agent" to agent),
+            maxParallelism = 2
+        )
+
+        val result = master.execute(
+            "run independent tasks",
+            OrionAgentPlan(
+                listOf(
+                    OrionAgentTask("one", "agent", "first"),
+                    OrionAgentTask("two", "agent", "second")
+                )
+            )
+        )
+
+        assertTrue(result.success)
+        assertEquals(2, result.executionOrder.size)
     }
 
     @Test
