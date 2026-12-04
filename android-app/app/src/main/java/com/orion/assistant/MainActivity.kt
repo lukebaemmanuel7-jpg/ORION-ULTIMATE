@@ -77,7 +77,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val documentImportRequestCode = 202
     private val dataBackupExportRequestCode = 203
     private val dataBackupImportRequestCode = 204
-    private val maxDocumentImportBytes = 256 * 1024
+    private val maxDocumentImportBytes = OrionOfficeDocumentParser.MAX_COMPRESSED_BYTES
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -1038,7 +1038,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         addCard(
             "📁 IMPORTER UN DOCUMENT",
-            "Importer un fichier texte, Markdown, CSV, JSON ou XML dans la base de connaissances locale.",
+            "Importer du texte, DOCX, XLSX ou PPTX dans la base de connaissances chiffrée.",
         ) {
             openDocumentPicker()
         }
@@ -1135,7 +1135,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 Intent.EXTRA_MIME_TYPES,
                 arrayOf(
                     "text/plain", "text/markdown", "text/csv",
-                    "application/json", "application/xml", "text/xml"
+                    "application/json", "application/xml", "text/xml",
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    "application/vnd.openxmlformats-officedocument.presentationml.presentation"
                 )
             )
         }
@@ -1266,12 +1269,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
                     output.toByteArray()
                 }
-                val text = com.orion.assistant.core.OrionTextDocumentPolicy.decode(bytes)
+                val extension = documentName.substringAfterLast('.', "").lowercase()
+                val text = when (extension) {
+                    "docx", "xlsx", "pptx" ->
+                        OrionOfficeDocumentParser.extract(bytes, extension)
+                    else -> com.orion.assistant.core.OrionTextDocumentPolicy.decode(bytes)
+                }
                 val saved = encryptedDataRepository.save(
                     OrionKnowledgeItem(
                         title = documentName.take(180),
                         content = text,
-                        source = "document-local-import"
+                        source = "document-local-import:$extension"
                     )
                 )
                 if (!saved) throw IllegalStateException("Document déjà présent ou impossible à enregistrer.")
