@@ -59,3 +59,22 @@
 
 ### Prochaine action
 Lancer et vérifier la CI sur le HEAD courant, puis achever l'inventaire des stockages persistants et raccorder un registre de confiance cryptographiquement protégé.
+
+
+## Lot suivant — neutralisation du magasin TSV/Base64 historique
+
+- Commit `e0c7dc9759612ec2195cf12cc833f1d7b06a22fa` : `OrionFileDataStore` devient un adaptateur de compatibilité sans persistance. Il n'expose plus de dépôt fichier en écriture ; toutes les méthodes historiques de lecture/écriture retournent un résultat vide ou un échec fermé. Il ne fournit que le chemin racine DATA aux dépôts chiffrés.
+- Commit `64bddae38634c09753885e9ea78daa85bbcc9f0c` : remplacement des anciens tests fonctionnels TSV par des tests vérifiant le rejet de toutes les écritures héritées, l'absence de création de fichiers sensibles et l'absence de lecture par l'ancienne API.
+- Relecture de `MainActivity` : les références de production à `orionDataStore` utilisent uniquement `dataDirectory` pour raccorder les journaux chiffrés et les chemins de migration historiques, puis pour les archives chiffrées. Aucun appel de production aux méthodes legacy `remember/learn/saveConversationHistory` n'a été trouvé dans ce fichier.
+- Les migrations historiques restent dans les dépôts Android AES-GCM/Keystore : copie de récupération chiffrée, écriture du journal chiffré, relecture/déchiffrement et comparaison avant suppression de l'ancien fichier.
+
+### Limites de vérification
+- Le code de recherche GitHub du dépôt n'a pas fourni de résultat exploitable pour une recherche globale des références ; la revue des usages n'est donc pas présentée comme un inventaire exhaustif de tous les appels du dépôt.
+- Tests mis à jour mais pas encore exécutés ; aucun résultat CI associé aux commits de ce lot n'a été confirmé.
+- Les chemins legacy historiques sont toujours acceptés en lecture uniquement par les constructeurs de migration Android. Leur suppression physique dépend du succès complet de chaque migration.
+- Le chiffrement des journaux Android ne rend pas automatiquement les sauvegardes restaurables sur un autre appareil ; un import/export logique avec déchiffrement source et rechiffrement Keystore cible reste à implémenter.
+- Le registre Termux existant `SQLitePeerTrustStore` conserve des clés publiques en base SQLite à permissions restreintes, mais n'est pas un registre authentifié/versionné/chiffré avec expiration et historique de révocation. Il ne doit pas être considéré comme final.
+- Le handler HTTPS existant n'est pas à lui seul un serveur TLS/mTLS de production ; il attend des fournisseurs de signature/vérification et un transport configurés par l'hôte. Aucun serveur opérationnel n'est revendiqué.
+
+### Prochaine action
+Lancer la CI sur le HEAD courant, puis compléter le protocole d'enrôlement authentifié et le registre de confiance versionné avec expiration/révocation avant de brancher un véritable serveur TLS.
