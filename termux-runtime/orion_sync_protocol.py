@@ -100,8 +100,12 @@ def verify_signed_sync_message(raw: bytes, *, expected_sender: FederatedDevice,
         raise PermissionError("Destinataire incorrect.")
     issued = envelope.get("issued_at")
     now = int(time.time()) if now_seconds is None else now_seconds
-    if not isinstance(issued, int) or abs(now - issued) > max_clock_skew_seconds:
-        raise PermissionError("Horodatage hors fenêtre autorisée.")
+    session_id, sequence = envelope.get("session_id"), envelope.get("sequence")
+    if (not isinstance(issued, int) or isinstance(issued, bool) or
+            not isinstance(session_id, str) or not 16 <= len(session_id) <= 128 or
+            not isinstance(sequence, int) or isinstance(sequence, bool) or sequence < 0 or
+            max_clock_skew_seconds < 0 or abs(now - issued) > max_clock_skew_seconds):
+        raise PermissionError("Horodatage, session ou séquence hors limites.")
 
     signature = _decode_b64(envelope.pop("signature_base64"), "signature")
     payload = _decode_b64(envelope.get("payload_base64"), "payload")
@@ -109,7 +113,6 @@ def verify_signed_sync_message(raw: bytes, *, expected_sender: FederatedDevice,
         raise ValueError("Charge utile hors limites.")
     if not verifier(expected_sender, _canonical(envelope), signature):
         raise PermissionError("Signature de synchronisation invalide.")
-    session_id, sequence = envelope.get("session_id"), envelope.get("sequence")
     if not replay_guard.accept(sender_id, session_id, sequence):
         raise PermissionError("Message répété ou séquence non monotone.")
     return VerifiedSyncMessage(expected_sender, expected_recipient_device_id,
@@ -168,17 +171,24 @@ def verify_signed_sync_ack(raw: bytes, *, expected_sender: FederatedDevice,
         raise PermissionError("Destinataire de l'accusé incorrect.")
     issued = envelope.get("issued_at")
     now = int(time.time()) if now_seconds is None else now_seconds
-    if not isinstance(issued, int) or abs(now - issued) > max_clock_skew_seconds:
-        raise PermissionError("Horodatage d'accusé hors fenêtre.")
+    session_id, sequence = envelope.get("session_id"), envelope.get("sequence")
+    if (not isinstance(issued, int) or isinstance(issued, bool) or
+            not isinstance(session_id, str) or not 16 <= len(session_id) <= 128 or
+            not isinstance(sequence, int) or isinstance(sequence, bool) or sequence < 0 or
+            max_clock_skew_seconds < 0 or abs(now - issued) > max_clock_skew_seconds):
+        raise PermissionError("Horodatage, session ou séquence d'accusé hors limites.")
     signature = _decode_b64(envelope.pop("signature_base64"), "signature")
     if not verifier(expected_sender, _canonical(envelope), signature):
         raise PermissionError("Signature de l'accusé invalide.")
-    session_id, sequence = envelope.get("session_id"), envelope.get("sequence")
     if not replay_guard.accept(sender_id, session_id, sequence):
         raise PermissionError("Accusé répété ou séquence non monotone.")
     batch_id, digest = envelope.get("batch_id"), envelope.get("batch_digest")
     if not isinstance(batch_id, str) or not batch_id or not isinstance(digest, str) or len(digest) != 64:
         raise ValueError("Contenu de l'accusé invalide.")
+    try:
+        int(digest, 16)
+    except ValueError as exc:
+        raise ValueError("Empreinte de l'accusé invalide.") from exc
     return VerifiedSyncAck(expected_sender, expected_recipient_device_id,
                            session_id, sequence, batch_id, digest)
 
