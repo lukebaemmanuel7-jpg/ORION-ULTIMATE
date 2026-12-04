@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from orion_termux_key_provider import TermuxIntegrityKeyProvider
+from orion_termux_key_provider import TermuxIntegrityKeyProvider, TermuxSoftwareKeyProvider
 
 
 class TermuxIntegrityKeyProviderTests(unittest.TestCase):
@@ -50,6 +50,37 @@ class TermuxIntegrityKeyProviderTests(unittest.TestCase):
         os.chmod(self.path.parent, 0o755)
         with self.assertRaises(RuntimeError):
             TermuxIntegrityKeyProvider(self.path)()
+
+    def test_software_keys_are_separated_by_purpose_and_version(self):
+        provider = TermuxSoftwareKeyProvider(self.path.parent)
+        integrity = provider.get_key("integrity")
+        encryption = provider.get_key("encryption")
+        next_version = provider.get_key("encryption", version=2)
+        self.assertEqual(32, len(integrity))
+        self.assertEqual(32, len(encryption))
+        self.assertNotEqual(integrity, encryption)
+        self.assertNotEqual(encryption, next_version)
+        self.assertEqual(encryption, provider.get_key("encryption"))
+
+    def test_software_provider_refuses_signing_keys(self):
+        provider = TermuxSoftwareKeyProvider(self.path.parent)
+        with self.assertRaises(ValueError):
+            provider.get_key("signing")
+
+    def test_software_provider_rejects_symlink_directory(self):
+        real = self.home / "real-private"
+        real.mkdir(mode=0o700)
+        alias = self.home / "alias-private"
+        alias.symlink_to(real, target_is_directory=True)
+        with self.assertRaises(RuntimeError):
+            TermuxSoftwareKeyProvider(alias).get_key("integrity")
+
+    def test_rejects_invalid_key_versions_and_identifiers(self):
+        provider = TermuxSoftwareKeyProvider(self.path.parent)
+        with self.assertRaises(ValueError):
+            provider.get_key("integrity", version=0)
+        with self.assertRaises(ValueError):
+            provider.get_key("integrity", key_id="../escape")
 
 
 if __name__ == "__main__":
