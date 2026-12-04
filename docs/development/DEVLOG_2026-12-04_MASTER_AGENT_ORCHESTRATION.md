@@ -102,3 +102,9 @@ Fichiers supplémentaires :
 - `OrionMasterAgent.kt`, `OrionBuiltInSpecialists.kt`, `OrionCore.kt` (transport des artefacts et point d'entrée).
 
 Limite : le planificateur est basé sur des indices de formulation ; il n'effectue pas encore une décomposition sémantique générale des demandes complexes et n'est pas encore exposé par un écran dédié.
+
+## Extension — exécution parallèle bornée
+
+Le moteur Master Agent exécute maintenant les tâches indépendantes d'une même vague en parallèle avec un pool borné (1 à 8 travailleurs, 3 par défaut). Les dépendances sont toujours exécutées après leurs prérequis ; les résultats restent consolidés dans l'ordre du plan pour conserver un résultat déterministe. Les tâches dépendantes d'un échec restent ignorées, tandis que les tâches indépendantes continuent.
+
+Un test de concurrence utilise une barrière synchronisée pour vérifier que deux agents indépendants démarrent effectivement ensemble. La CI du commit correspondant doit confirmer le comportement.
