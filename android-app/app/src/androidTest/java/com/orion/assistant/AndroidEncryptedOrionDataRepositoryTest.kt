@@ -1,0 +1,81 @@
+package com.orion.assistant
+
+import android.content.Context
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.orion.assistant.core.OrionKnowledgeItem
+import java.io.File
+import java.util.Base64
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class AndroidEncryptedOrionDataRepositoryTest {
+    private val context: Context
+        get() = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @Test
+    fun legacyMigrationCreatesRecoveryCopiesAndRemovesPlaintextOnlyAfterVerification() {
+        val root = File(context.cacheDir, "orion-data-migration-${System.nanoTime()}")
+        val knowledgeDir = File(root, "knowledge").apply { mkdirs() }
+        val historyDir = File(root, "conversations").apply { mkdirs() }
+        val legacyKnowledge = File(knowledgeDir, "knowledge.tsv")
+        val legacyHistory = File(historyDir, "history.tsv")
+        val knowledgeLine = listOf(
+            "legacy-id", "Titre confidentiel", "Contenu confidentiel", "source-test"
+        ).joinToString("\t") { encode(it) }
+        val historyLine = encode("Utilisateur: conversation confidentielle")
+        legacyKnowledge.writeText(knowledgeLine + "\n")
+        legacyHistory.writeText(historyLine + "\n")
+
+        try {
+            val repository = AndroidEncryptedOrionDataRepository(
+                File(knowledgeDir, "knowledge.enc"),
+                File(historyDir, "history.enc"),
+                legacyKnowledge,
+                legacyHistory
+            )
+
+            assertEquals("Contenu confidentiel", repository.search("confidentiel", 5).single().content)
+            assertEquals(
+                listOf("Utilisateur: conversation confidentielle"),
+                repository.loadConversationHistory()
+            )
+            assertTrue(File(knowledgeDir, "knowledge.tsv.pre-encryption.bak").isFile)
+            assertTrue(File(historyDir, "history.tsv.pre-encryption.bak").isFile)
+            assertFalse(legacyKnowledge.exists())
+            assertFalse(legacyHistory.exists())
+            assertFalse(String(File(knowledgeDir, "knowledge.enc").readBytes()).contains("Contenu confidentiel"))
+            assertFalse(String(File(historyDir, "history.enc").readBytes()).contains("conversation confidentielle"))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun encryptedJournalTamperingFailsClosed() {
+        val root = File(context.cacheDir, "orion-data-tamper-${System.nanoTime()}")
+        val knowledge = File(root, "knowledge.enc")
+        val history = File(root, "history.enc")
+        try {
+            val repository = AndroidEncryptedOrionDataRepository(knowledge, history)
+            assertTrue(repository.save(OrionKnowledgeItem("Titre", "Texte privé", "test")))
+            val bytes = knowledge.readBytes()
+            bytes[bytes.lastIndex] = (bytes.last().toInt() xor 0x01).toByte()
+            knowledge.writeBytes(bytes)
+
+            assertThrows(Exception::class.java) {
+                AndroidEncryptedOrionDataRepository(knowledge, history)
+            }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    private fun encode(value: String): String =
+        Base64.getUrlEncoder().withoutPadding().encodeToString(value.toByteArray(Charsets.UTF_8))
+}
