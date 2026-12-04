@@ -36,9 +36,10 @@ class HttpsReceiveHandlerTests(unittest.TestCase):
             session_id="0123456789abcdef", sequence=0, signer=signer,
         )
         self.trust = TrustWithLookup(self.sender)
+        self.replay_guard = ReplayGuard()
         self.handler = OrionSyncHttpsReceiveHandler(
             inbox=self.inbox, trust_store=self.trust, local_device=self.local,
-            signer=signer, verifier=verifier, replay_guard=ReplayGuard(),
+            signer=signer, verifier=verifier, replay_guard=self.replay_guard,
         )
 
     def tearDown(self):
@@ -47,6 +48,10 @@ class HttpsReceiveHandlerTests(unittest.TestCase):
 
     def test_stages_before_returning_verifiable_ack(self):
         ack_raw = self.handler(self.raw)
+        # A retry after a lost ACK is idempotently acknowledged only because
+        # this exact signed envelope is already durably staged.
+        retry_ack = self.handler(self.raw)
+        self.assertTrue(retry_ack)
         pending = self.inbox.list_pending()
         self.assertEqual(1, len(pending))
         self.assertEqual(self.raw, pending[0].wire_message)
@@ -80,10 +85,16 @@ class HttpsReceiveHandlerTests(unittest.TestCase):
                 raise OSError("disk full")
         handler = OrionSyncHttpsReceiveHandler(
             inbox=BrokenInbox(), trust_store=self.trust, local_device=self.local,
-            signer=signer, verifier=verifier, replay_guard=ReplayGuard(),
+            signer=signer, verifier=verifier, replay_guard=self.replay_guard,
         )
         with self.assertRaises(OSError):
             handler(self.raw)
+        # A durable-write failure must not burn the sequence number.
+        retry_handler = OrionSyncHttpsReceiveHandler(
+            inbox=self.inbox, trust_store=self.trust, local_device=self.local,
+            signer=signer, verifier=verifier, replay_guard=self.replay_guard,
+        )
+        self.assertTrue(retry_handler(self.raw))
 
 
 if __name__ == "__main__":
