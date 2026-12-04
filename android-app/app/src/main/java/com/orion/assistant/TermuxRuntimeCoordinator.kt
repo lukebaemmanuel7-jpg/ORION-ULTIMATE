@@ -8,19 +8,20 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Optional same-device lifecycle bridge to the user's Termux installation.
- *
- * Inspection is read-only. Starting Termux is an explicit, user-authorized
- * operation through Termux's RUN_COMMAND service; this class never launches
- * a terminal activity and never starts a microphone/background listener.
+ * Optional same-device lifecycle bridge to Termux.
+ * Inspection is read-only; start/stop are explicit RUN_COMMAND requests.
  */
 class TermuxRuntimeCoordinator(
     context: Context,
     private val bridgeUrl: String = "http://localhost:8002/api/status",
     private val modelUrl: String = "http://localhost:8080/v1/models",
-    private val startupScript: String = "${'$'}HOME/.orion/bin/orion-android-start.sh"
+    private val startupScript: String =
+        "/data/data/com.termux/files/home/.orion/bin/orion-android-start.sh",
+    private val shutdownScript: String =
+        "/data/data/com.termux/files/home/.orion/bin/orion-android-stop.sh"
 ) {
     private val appContext = context.applicationContext
+    private val termuxHome = "/data/data/com.termux/files/home"
 
     data class Snapshot(
         val bridgeReachable: Boolean,
@@ -43,51 +44,21 @@ class TermuxRuntimeCoordinator(
         return Snapshot(bridgeOk, modelOk, detail)
     }
 
-    /**
-     * Requests execution of one fixed script path. Termux must have enabled
-     * external command execution and granted this app RUN_COMMAND permission.
-     */
-    fun requestStart(): Result<Unit> = runCatching {
-        val intent = Intent("com.termux.RUN_COMMAND").apply {
-            component = ComponentName("com.termux", "com.termux.app.RunCommandService")
-            putExtra("com.termux.RUN_COMMAND_PATH", startupScript)
-            putExtra("com.termux.RUN_COMMAND_WORKDIR", "${'$'}HOME")
-            putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
-        }
-        appContext.startService(intent)
-            ?: throw IllegalStateException("Termux n'a pas accepté la demande de démarrage.")
-    }
+    /** Termux must be installed, allow-external-apps enabled, and RUN_COMMAND granted. */
+    fun requestStart(): Result<Unit> = requestScript(startupScript)
 
-    /** Requests a graceful stop through a separately configured user script. */
-    fun requestStop(): Result<Unit> = runCatching {
+    /** Graceful stop is delegated to a separately configured user-owned script. */
+    fun requestStop(): Result<Unit> = requestScript(shutdownScript)
+
+    private fun requestScript(path: String): Result<Unit> = runCatching {
         val intent = Intent("com.termux.RUN_COMMAND").apply {
             component = ComponentName("com.termux", "com.termux.app.RunCommandService")
-            putExtra("com.termux.RUN_COMMAND_PATH", shutdownScript)
-            putExtra("com.termux.RUN_COMMAND_WORKDIR", "${'
-        val connection = runCatching {
-            (URL(address).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = timeoutMs
-                readTimeout = timeoutMs
-                useCaches = false
-                setRequestProperty("Accept", "application/json")
-            }
-        }.getOrNull() ?: return null
-        return try {
-            if (connection.responseCode !in 200..299) null
-            else JSONObject(connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() })
-        } catch (_: Exception) {
-            null
-        } finally {
-            connection.disconnect()
-        }
-    }
-}
-}HOME")
+            putExtra("com.termux.RUN_COMMAND_PATH", path)
+            putExtra("com.termux.RUN_COMMAND_WORKDIR", termuxHome)
             putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
         }
         appContext.startService(intent)
-            ?: throw IllegalStateException("Termux n'a pas accepté la demande d'arrêt.")
+            ?: throw IllegalStateException("Termux n'a pas accepté la demande.")
     }
 
     private fun getJson(address: String, timeoutMs: Int): JSONObject? {
