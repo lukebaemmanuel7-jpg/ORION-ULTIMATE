@@ -69,6 +69,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var orionSearchEngine: OrionUnifiedSearchEngine
     private lateinit var runtimeProbe: AndroidOrionRuntimeProbe
     private lateinit var termuxRuntimeCoordinator: TermuxRuntimeCoordinator
+    private lateinit var documentOcr: AndroidDocumentOcr
     private val responseExecutor = Executors.newSingleThreadExecutor()
     private val runtimeExecutor = Executors.newSingleThreadExecutor()
     private var termuxRuntimeStatus = "Vérification en cours…"
@@ -98,6 +99,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
         runtimeProbe = AndroidOrionRuntimeProbe(applicationContext)
         termuxRuntimeCoordinator = TermuxRuntimeCoordinator(applicationContext)
+        documentOcr = AndroidDocumentOcr(applicationContext)
         orionSearchEngine = OrionUnifiedSearchEngine(
             listOf(WikipediaSearchProvider(), DuckDuckGoInstantAnswerProvider(), BingRssSearchProvider())
         )
@@ -1039,7 +1041,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         addCard(
             "📁 IMPORTER UN DOCUMENT",
-            "Importer du texte, DOCX, XLSX ou PPTX dans la base de connaissances chiffrée.",
+            "Importer texte, DOCX, XLSX, PPTX, PDF et images (OCR local) dans la base chiffrée.",
         ) {
             openDocumentPicker()
         }
@@ -1139,7 +1141,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     "application/json", "application/xml", "text/xml",
                     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+                    "application/pdf", "image/jpeg", "image/png", "image/webp"
                 )
             )
         }
@@ -1274,6 +1277,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val text = when (extension) {
                     "docx", "xlsx", "pptx" ->
                         OrionOfficeDocumentParser.extract(bytes, extension)
+                    "pdf" -> documentOcr.extractPdf(bytes)
+                    "jpg", "jpeg", "png", "webp" -> documentOcr.extractImageText(bytes)
                     else -> com.orion.assistant.core.OrionTextDocumentPolicy.decode(bytes)
                 }
                 val saved = encryptedDataRepository.save(
