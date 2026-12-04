@@ -108,8 +108,25 @@ def read_history(limit=50):
             "SELECT role,content,created_at FROM conversations ORDER BY id DESC LIMIT ?",
             (max(1,min(int(limit),200)),))]
 
+def data_ready():
+    if not DB_FILE.is_file(): return False
+    try:
+        with sqlite3.connect(DB_FILE,timeout=1) as db: db.execute("SELECT 1").fetchone()
+        return True
+    except sqlite3.Error: return False
+
+def status_payload():
+    cfg=config(); port=int(get(cfg,"ORION_MODEL_PORT",default=str(MODEL_PORT)))
+    model_ok=model_ready(port); store_ok=data_ready()
+    ready=model_ok and store_ok
+    return {"service":"orion","state":"ready" if ready else "degraded","ready":ready,
+      "core":"initialized" if store_ok else "not_initialized",
+      "model":"ready" if model_ok else "unavailable",
+      "memory_health":"ok" if store_ok else "unavailable",
+      "history_enabled":store_ok,"history":store_ok}
+
 def capabilities():
-    cfg=config(); port=int(get(cfg,"ORION_MODEL_PORT",default=str(MODEL_PORT))); db=DB_FILE.is_file()
+    cfg=config(); port=int(get(cfg,"ORION_MODEL_PORT",default=str(MODEL_PORT))); db=data_ready()
     return {"capabilities":[
       {"id":"local_inference","implemented":True,"connected":model_ready(port),"verified":False},
       {"id":"conversation_history","implemented":True,"connected":db,"verified":db},
@@ -123,7 +140,7 @@ def health():
     return {"environment":{"termux":bool(os.environ.get("TERMUX_VERSION")),"platform":sys.platform},
       "python":sys.version.split()[0],"memory_available_mb":memory_mb(),
       "model_endpoint":model_ready(mp),"inference_test":inference_probe(cfg),
-      "data_store":DB_FILE.exists(),"pid_file":PID_FILE.exists(),
+      "data_store":data_ready(),"pid_file":PID_FILE.exists(),
       "capabilities":capabilities()["capabilities"]}
 
 class Handler(BaseHTTPRequestHandler):
@@ -132,8 +149,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type","application/json; charset=utf-8"); self.send_header("Content-Length",str(len(body))); self.end_headers(); self.wfile.write(body)
     def do_GET(self):
         if self.path=="/api/status":
-            ready=model_ready(int(get(config(),"ORION_MODEL_PORT",default=str(MODEL_PORT))))
-            self.send_json(200 if ready else 503,{"service":"orion","state":"ready" if ready else "degraded","core":"initialized","model":"ready" if ready else "unavailable","history":DB_FILE.exists()})
+            payload=status_payload()
+            self.send_json(200 if payload["ready"] else 503,payload)
         elif self.path=="/api/health": self.send_json(200,health())
         elif self.path=="/api/capabilities": self.send_json(200,capabilities())
         elif self.path=="/api/memory":
