@@ -129,9 +129,16 @@ class AndroidEncryptedOrionDataRepository(
             .distinctBy { "${it.title.trim().lowercase()}|${it.content.trim().lowercase()}|${it.source.orEmpty().trim().lowercase()}" }
             .toMutableList()
         if (legacyKnowledgeJournal?.isFile == true) {
-            if (legacyKnowledge.isNotEmpty()) persistKnowledge()
+            backupLegacyJournal(legacyKnowledgeJournal)
+            persistKnowledge()
+            val verifiedKnowledge = decodeKnowledge(
+                decrypt(knowledgeJournal.readBytes(), KNOWLEDGE_AAD)
+            )
+            check(verifiedKnowledge == knowledge) {
+                "Vérification après migration des connaissances échouée ; source conservée."
+            }
             check(legacyKnowledgeJournal.delete()) {
-                "Connaissances chiffrées, mais l'ancien fichier en clair n'a pas pu être supprimé."
+                "Connaissances chiffrées et vérifiées, mais l'ancien fichier en clair n'a pas pu être supprimé."
             }
         }
 
@@ -146,10 +153,47 @@ class AndroidEncryptedOrionDataRepository(
         history = (if (alreadyIncluded) encryptedHistory else encryptedHistory + legacyHistory)
             .takeLast(200).toMutableList()
         if (legacyHistoryJournal?.isFile == true) {
-            if (legacyHistory.isNotEmpty()) persistHistory()
-            check(legacyHistoryJournal.delete()) {
-                "Historique chiffré, mais l'ancien fichier en clair n'a pas pu être supprimé."
+            backupLegacyJournal(legacyHistoryJournal)
+            persistHistory()
+            val verifiedHistory = decodeHistory(
+                decrypt(historyJournal.readBytes(), HISTORY_AAD)
+            )
+            check(verifiedHistory == history) {
+                "Vérification après migration de l'historique échouée ; source conservée."
             }
+            check(legacyHistoryJournal.delete()) {
+                "Historique chiffré et vérifié, mais l'ancien fichier en clair n'a pas pu être supprimé."
+            }
+        }
+    }
+
+    /**
+     * Preserve a byte-for-byte recovery copy before changing a legacy plaintext journal.
+     * An existing backup is never overwritten by a later migration attempt.
+     */
+    private fun backupLegacyJournal(source: File) {
+        val backup = File(source.parentFile, source.name + ".pre-encryption.bak")
+        if (!backup.exists()) {
+            val temporary = File(backup.parentFile, backup.name + ".tmp")
+            try {
+                FileOutputStream(temporary).use { output ->
+                    source.inputStream().use { it.copyTo(output) }
+                    output.fd.sync()
+                }
+                try {
+                    Files.move(
+                        temporary.toPath(), backup.toPath(),
+                        StandardCopyOption.ATOMIC_MOVE
+                    )
+                } catch (_: Exception) {
+                    if (!backup.exists()) Files.move(temporary.toPath(), backup.toPath())
+                }
+            } finally {
+                temporary.delete()
+            }
+        }
+        check(backup.isFile && backup.readBytes().contentEquals(source.readBytes())) {
+            "La sauvegarde préalable du journal legacy est absente ou incohérente ; migration interrompue."
         }
     }
 
