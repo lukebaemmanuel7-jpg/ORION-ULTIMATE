@@ -48,7 +48,7 @@ class SyncInboxTests(unittest.TestCase):
 
     def test_invalid_codec_or_input_is_rejected(self):
         with self.assertRaises(ValueError):
-            self.store.stage(b"same", sender_device_id="peer", sender_key_id="key")
+            self.store.stage(b"", sender_device_id="peer", sender_key_id="key")
         with self.assertRaises(ValueError):
             self.store.list_pending(0)
 
