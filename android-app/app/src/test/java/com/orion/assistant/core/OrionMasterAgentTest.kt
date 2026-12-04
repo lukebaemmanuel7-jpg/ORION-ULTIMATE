@@ -117,6 +117,55 @@ class OrionMasterAgentTest {
     }
 
     @Test
+    fun builtInSpecialistsUseConnectedMemorySearchAndModelProviders() {
+        var memoryCalls = 0
+        var searchCalls = 0
+        var modelRequest: OrionModelRequest? = null
+        val specialists = OrionBuiltInSpecialists.create(
+            modelGateway = object : OrionModelGateway {
+                override fun generate(request: OrionModelRequest): OrionModelResult? {
+                    modelRequest = request
+                    return OrionModelResult("Synthèse fondée sur les résultats", "test-model")
+                }
+            },
+            memoryRepository = object : OrionMemoryRepository {
+                override fun search(query: String, limit: Int): List<OrionKnowledgeItem> {
+                    memoryCalls++
+                    return listOf(OrionKnowledgeItem("Mémoire", "Contexte enregistré"))
+                }
+            },
+            searchProvider = object : OrionSearchProvider {
+                override fun search(query: String, limit: Int): List<OrionKnowledgeItem> {
+                    searchCalls++
+                    return listOf(OrionKnowledgeItem("Source", "Résultat Web", "https://example.org"))
+                }
+            }
+        )
+        val master = OrionMasterAgent(specialists)
+        val result = master.execute(
+            "Étudier ORION",
+            OrionAgentPlan(
+                listOf(
+                    OrionAgentTask("memory", OrionBuiltInSpecialists.MEMORY, "ORION"),
+                    OrionAgentTask("research", OrionBuiltInSpecialists.RESEARCH, "ORION"),
+                    OrionAgentTask(
+                        "synthesis",
+                        OrionBuiltInSpecialists.CONVERSATION,
+                        "Synthétiser les résultats",
+                        setOf("memory", "research")
+                    )
+                )
+            )
+        )
+
+        assertTrue(result.success)
+        assertEquals(1, memoryCalls)
+        assertEquals(1, searchCalls)
+        assertEquals(2, modelRequest?.knowledge?.size)
+        assertTrue(result.taskResults.getValue("synthesis").content.contains("Synthèse"))
+    }
+
+    @Test
     fun coreDelegatesPlansToItsConfiguredMasterAgent() {
         val master = OrionMasterAgent(
             mapOf("planner-agent" to OrionSpecialistAgent {
