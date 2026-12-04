@@ -28,7 +28,7 @@ class TermuxRuntimeCoordinator(
         val modelReachable: Boolean,
         val detail: String
     ) {
-        val ready: Boolean get() = bridgeReachable
+        val ready: Boolean get() = bridgeReachable && modelReachable
     }
 
     fun inspect(): Snapshot {
