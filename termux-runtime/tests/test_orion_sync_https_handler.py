@@ -30,7 +30,7 @@ class HttpsReceiveHandlerTests(unittest.TestCase):
             encrypt=self.codec.encrypt, decrypt=self.codec.decrypt,
         )
         self.sender, recipient, payload = sample_payload()
-        self.local = FederatedDevice(recipient, "Receiver", b"receiver-public")
+        self.local = FederatedDevice(recipient, "Receiver", b"receiver-public-key-123456")
         self.raw = build_signed_sync_message(
             payload, sender=self.sender, recipient_device_id=recipient,
             session_id="0123456789abcdef", sequence=0, signer=signer,
