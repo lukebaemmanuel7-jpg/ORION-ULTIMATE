@@ -117,6 +117,27 @@ class OrionMasterAgentTest {
     }
 
     @Test
+    fun coreDelegatesPlansToItsConfiguredMasterAgent() {
+        val master = OrionMasterAgent(
+            mapOf("planner-agent" to OrionSpecialistAgent {
+                OrionAgentTaskOutcome(true, "coordinated result")
+            })
+        )
+        val core = OrionCore(
+            modelGateway = UnavailableOrionModelGateway,
+            masterAgent = master
+        )
+
+        val result = core.orchestrate(
+            "Run task",
+            OrionAgentPlan(listOf(OrionAgentTask("task", "planner-agent", "Execute")))
+        )
+
+        assertTrue(result?.success == true)
+        assertEquals("coordinated result", result?.taskResults?.get("task")?.content)
+    }
+
+    @Test
     fun unknownSpecialistAndDuplicateIdsAreRejected() {
         val master = OrionMasterAgent(mapOf("known" to OrionSpecialistAgent {
             OrionAgentTaskOutcome(true, "ok")
