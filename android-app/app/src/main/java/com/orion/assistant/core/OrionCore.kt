@@ -130,61 +130,130 @@ class OrionCore(
             )
         }
 
-        val context = boundConversation(previousConversation)
-        val memories = runCatching {
-            memoryRepository.search(normalized, retrievalLimit).take(retrievalLimit)
-        }.getOrDefault(emptyList())
-        // Validate and deduplicate local hits first. Counting raw hits here
-        // would let invalid/duplicate records suppress useful online retrieval.
-        val seenSources = mutableSetOf<String>()
-        val localKnowledge = runCatching {
-            knowledgeRepository.search(normalized, retrievalLimit)
-        }.getOrDefault(emptyList())
-            .filter { item ->
-                item.title.isNotBlank() && item.content.isNotBlank() &&
-                    seenSources.add(knowledgeIdentity(item))
-            }
-            .take(retrievalLimit)
+        // Each request gets an isolated two-stage Master Agent plan. The first
+        // specialist retrieves the bounded conversation, encrypted memory and
+        // persistent/online knowledge; the second invokes the configured model
+        // only after retrieval succeeded. Mutable request state is local to this
+        // call, so concurrent conversations cannot exchange context.
+        var conversationContext: List<OrionConversationTurn> = emptyList()
+        var memories: List<OrionKnowledgeItem> = emptyList()
+        var knowledge: List<OrionKnowledgeItem> = emptyList()
+        var modelResult: OrionModelResult? = null
+        var providerFailed = false
 
-        val onlineKnowledge = if (localKnowledge.size < retrievalLimit && shouldSearchOnline(normalized)) {
-            runCatching {
-                searchProvider.search(normalized, retrievalLimit - localKnowledge.size)
-            }.getOrDefault(emptyList())
-        } else emptyList()
+        val conversationMaster = OrionMasterAgent(
+            specialists = mapOf(
+                "context-retrieval" to OrionSpecialistAgent {
+                    conversationContext = boundConversation(previousConversation)
+                    memories = runCatching {
+                        memoryRepository.search(normalized, retrievalLimit).take(retrievalLimit)
+                    }.getOrDefault(emptyList())
 
-        val knowledge = (localKnowledge + onlineKnowledge)
-            .filter { item ->
-                item.title.isNotBlank() && item.content.isNotBlank() &&
-                    seenSources.add(knowledgeIdentity(item))
-            }
-            .take(retrievalLimit)
+                    // Validate and deduplicate local hits before online retrieval.
+                    val seenSources = mutableSetOf<String>()
+                    val localKnowledge = runCatching {
+                        knowledgeRepository.search(normalized, retrievalLimit)
+                    }.getOrDefault(emptyList())
+                        .filter { item ->
+                            item.title.isNotBlank() && item.content.isNotBlank() &&
+                                seenSources.add(knowledgeIdentity(item))
+                        }
+                        .take(retrievalLimit)
 
-        // Persist only online items that survived validation, deduplication and
-        // the shared retrieval limit. Local repository hits are never re-saved.
-        val persistedKeys = localKnowledge.mapTo(mutableSetOf()) { knowledgeIdentity(it) }
-        knowledge.filter { item ->
-            item in onlineKnowledge && persistedKeys.add(knowledgeIdentity(item))
-        }.forEach { item ->
-            runCatching { knowledgeRepository.save(item) }
-        }
+                    val onlineKnowledge = if (
+                        localKnowledge.size < retrievalLimit && shouldSearchOnline(normalized)
+                    ) {
+                        runCatching {
+                            searchProvider.search(normalized, retrievalLimit - localKnowledge.size)
+                        }.getOrDefault(emptyList())
+                    } else emptyList()
 
-        val request = OrionModelRequest(
-            userMessage = normalized,
-            conversation = context,
-            memories = memories,
-            knowledge = knowledge
+                    knowledge = (localKnowledge + onlineKnowledge)
+                        .filter { item ->
+                            item.title.isNotBlank() && item.content.isNotBlank() &&
+                                seenSources.add(knowledgeIdentity(item))
+                        }
+                        .take(retrievalLimit)
+
+                    // Persist only validated online hits that survive deduplication.
+                    val persistedKeys = localKnowledge.mapTo(mutableSetOf()) { knowledgeIdentity(it) }
+                    knowledge.filter { item ->
+                        item in onlineKnowledge && persistedKeys.add(knowledgeIdentity(item))
+                    }.forEach { item ->
+                        runCatching { knowledgeRepository.save(item) }
+                    }
+
+                    OrionAgentTaskOutcome(
+                        success = true,
+                        content = "context_ready;memories=${memories.size};knowledge=${knowledge.size}"
+                    )
+                },
+                "response-generation" to OrionSpecialistAgent { taskContext ->
+                    val retrieval = taskContext.dependencyResults["retrieve-context"]
+                    if (retrieval?.state != OrionAgentTaskState.SUCCESS) {
+                        return@OrionSpecialistAgent OrionAgentTaskOutcome(
+                            success = false,
+                            content = "",
+                            retryable = false
+                        )
+                    }
+                    val request = OrionModelRequest(
+                        userMessage = normalized,
+                        conversation = conversationContext,
+                        memories = memories,
+                        knowledge = knowledge
+                    )
+                    try {
+                        modelResult = modelGateway.generate(request)
+                        OrionAgentTaskOutcome(
+                            success = true,
+                            content = if (modelResult?.answer.isNullOrBlank()) {
+                                "model_unavailable"
+                            } else {
+                                "model_response_ready"
+                            }
+                        )
+                    } catch (_: Exception) {
+                        providerFailed = true
+                        OrionAgentTaskOutcome(success = false, content = "", retryable = false)
+                    }
+                }
+            ),
+            maxAttempts = 1
         )
 
-        val result = try {
-            modelGateway.generate(request)
-        } catch (_: Exception) {
+        val orchestration = conversationMaster.execute(
+            normalized,
+            OrionAgentPlan(
+                tasks = listOf(
+                    OrionAgentTask(
+                        id = "retrieve-context",
+                        agentId = "context-retrieval",
+                        instruction = "Récupérer le contexte conversationnel, la mémoire et les connaissances utiles."
+                    ),
+                    OrionAgentTask(
+                        id = "generate-response",
+                        agentId = "response-generation",
+                        instruction = "Produire la réponse à partir du contexte validé.",
+                        dependsOn = setOf("retrieve-context")
+                    )
+                )
+            )
+        )
+
+        if (!orchestration.success) {
             return OrionAssistantReply(
-                text = "Le moteur d'intelligence ORION a rencontré une erreur. Votre demande n'a pas été traitée par un modèle.",
+                text = if (providerFailed) {
+                    "Le moteur d'intelligence ORION a rencontré une erreur. Votre demande n'a pas été traitée par un modèle."
+                } else {
+                    "L'orchestration conversationnelle ORION n'a pas pu terminer les étapes requises."
+                },
                 state = OrionReplyState.PROVIDER_ERROR,
                 references = knowledge
             )
         }
 
+        val result = modelResult
         if (result == null || result.answer.isBlank()) {
             return OrionAssistantReply(
                 text = fallbackResponse(normalized),
