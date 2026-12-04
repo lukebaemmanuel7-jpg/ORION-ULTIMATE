@@ -73,3 +73,17 @@ Ce lot répare des dépendances manquantes et rend testable une partie du protoc
 ## Prochaine étape
 
 Valider la CI sur la dernière tête de branche. Ensuite, fournir un vrai backend de clés et AEAD, persister le registre de confiance, construire le serveur/client de transport et raccorder Android/PC avant toute validation de synchronisation.
+
+## Extension — persistance du registre de confiance et de l'anti-rejeu
+
+- Ajout de `SQLitePeerTrustStore` : épinglage, lecture et révocation persistants des clés publiques approuvées ; le fichier de base est créé avec permissions propriétaire uniquement (`0600`).
+- Ajout de `SQLiteReplayGuard` adossé à `SQLiteSyncInboxStore` : les séquences acceptées sont écrites transactionnellement et survivent à la fermeture/réouverture de la base.
+- Tests supplémentaires : conservation de l'approbation après redémarrage, révocation, rejet d'identités invalides, séquences anti-rejeu persistantes.
+
+Fichiers supplémentaires :
+- `termux-runtime/orion_federation.py`
+- `termux-runtime/orion_sync_inbox.py`
+- `termux-runtime/tests/test_orion_sync_federation.py`
+- `termux-runtime/tests/test_orion_sync_inbox.py`
+
+Limites : la base de confiance conserve des clés publiques et son intégrité dépend des permissions du système de fichiers et du répertoire privé choisi par l'hôte. Ce n'est pas un coffre matériel ni un mécanisme de signature. Les clés privées, le codec AEAD de production et les clients/serveurs réseau restent à raccorder.
