@@ -136,7 +136,9 @@ class AndroidEncryptedOrionPreferences(private val file: File) {
     }
 
     private companion object {
-        const val KEY_ALIAS = "orion.preferences.aes256.v1"\n        const val BOOLEAN_TRUE = "@orion:boolean:true"\n        const val BOOLEAN_FALSE = "@orion:boolean:false"
+        const val KEY_ALIAS = "orion.preferences.aes256.v1"
+        const val BOOLEAN_TRUE = "@orion:boolean:true"
+        const val BOOLEAN_FALSE = "@orion:boolean:false"
         const val NONCE_BYTES = 12
         const val TAG_BITS = 128
         const val TAG_BYTES = TAG_BITS / 8
