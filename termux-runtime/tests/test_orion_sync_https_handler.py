@@ -78,6 +78,11 @@ class HttpsReceiveHandlerTests(unittest.TestCase):
         )
         first_ack = handler(self.raw)
         self.assertTrue(first_ack)
+        # Once the approved inbox item is removed, the durable sequence
+        # watermark must still reject replay after a process restart.
+        pending = self.inbox.list_pending()
+        self.assertEqual(1, len(pending))
+        self.assertTrue(self.inbox.remove(pending[0].pending_id))
         self.inbox.close()
 
         self.inbox = SQLiteSyncInboxStore(
@@ -91,7 +96,7 @@ class HttpsReceiveHandlerTests(unittest.TestCase):
         )
         with self.assertRaises(PermissionError):
             restarted_handler(self.raw)
-        self.assertEqual(1, len(self.inbox.list_pending()))
+        self.assertEqual(0, len(self.inbox.list_pending()))
 
     def test_unknown_peer_and_wrong_recipient_are_rejected(self):
         untrusted = OrionSyncHttpsReceiveHandler(
