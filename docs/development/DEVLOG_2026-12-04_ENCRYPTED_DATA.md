@@ -106,3 +106,15 @@ Branche : `integration/master-agent-orion-20261204`
 - Sauvegarde portable inter-appareils : toujours incomplète. L'archive générique peut transporter les fichiers, mais les journaux chiffrés par une clé Android Keystore restent liés à l'installation source. Il faut ajouter l'export/import logique qui déchiffre côté source puis rechiffre côté appareil destinataire.
 - Préférences : les préférences Android restantes (`interface`, `termux_auto_start`) sont des paramètres locaux non sensibles ; leur migration vers un stockage chiffré unifié n'est pas encore implémentée.
 - Les validations sur Infinix X6725 restent à effectuer.
+
+## Migration et tests instrumentés
+
+La migration conserve désormais une copie de récupération chiffrée avec la même clé Keystore et le même contexte AAD que le journal concerné (`*.pre-encryption.bak.enc`). La copie est vérifiée avant suppression du fichier legacy ; aucun duplicata de récupération en clair n'est conservé par cette implémentation.
+
+Tests instrumentés Android ajoutés :
+- migration des journaux de connaissances et d'historique ;
+- vérification que les journaux et copies de récupération ne contiennent pas les textes en clair ;
+- migration des deux anciens formats mémoire ;
+- détection d'altération du ciphertext des connaissances, de l'historique et de la mémoire.
+
+Le workflow construit maintenant l'APK de tests instrumentés et exécute ces tests sur un émulateur Android API 35 via Android Emulator Runner. Cela validera le Keystore sur émulateur ; cela ne remplace pas un test sur l'Infinix réel.
