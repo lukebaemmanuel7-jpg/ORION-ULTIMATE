@@ -12,7 +12,9 @@ class OrionModelRouterDiagnosticsCapabilityTest {
             candidates = listOf(
                 OrionModelCandidate(
                     id = "local-test",
-                    gateway = OrionModelGateway { null }
+                    gateway = object : OrionModelGateway {
+                        override fun generate(request: OrionModelRequest): OrionModelResult? = null
+                    }
                 )
             ),
             failuresBeforeCooldown = 1,
