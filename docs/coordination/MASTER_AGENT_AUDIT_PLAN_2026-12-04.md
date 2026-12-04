@@ -184,3 +184,7 @@ Les changements réalisés après le workflow `47274765057` doivent être couver
 - Tests : test ajouté, mais non exécuté dans cet environnement. Aucune nouvelle exécution CI n'a encore été trouvée pour ce HEAD.
 - Limites : le registre reste sans handlers fonctionnels enregistrés dans l'application ; ce lot ne valide donc aucune des 64 capacités de bout en bout. La vérification Android réelle reste à effectuer.
 - Prochaine action : obtenir une exécution CI sur le HEAD de la branche, puis inventorier les adaptateurs réels et raccorder uniquement les capacités disposant d'un handler et de permissions effectives.
+
+- Complément au lot : le message de refus ne divulgue plus une liste de permissions vide lorsque le vérificateur échoue ; il indique désormais que l'autorisation est absente ou impossible à vérifier.
+- Commit complémentaire : `e59e885da3c757734aa9b6a264efb331016bf2b1`.
+- CI déclenchée pour ce commit : run `47280628044`, état observé `pending` au moment du journal ; résultat non encore connu.
