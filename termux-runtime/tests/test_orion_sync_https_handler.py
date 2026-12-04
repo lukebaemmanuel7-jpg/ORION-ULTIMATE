@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from orion_federation import FederatedDevice, ReplayGuard
-from orion_sync_inbox import SQLiteSyncInboxStore
+from orion_sync_inbox import SQLiteReplayGuard, SQLiteSyncInboxStore
 from orion_sync_protocol import (
     build_signed_sync_message, verify_signed_sync_ack,
 )
@@ -25,8 +25,9 @@ class HttpsReceiveHandlerTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.codec = TestOnlyCodec()
+        self.database_path = Path(self.temp.name) / "inbox.db"
         self.inbox = SQLiteSyncInboxStore(
-            Path(self.temp.name) / "inbox.db",
+            self.database_path,
             encrypt=self.codec.encrypt, decrypt=self.codec.decrypt,
         )
         self.sender, recipient, payload = sample_payload()
@@ -68,6 +69,29 @@ class HttpsReceiveHandlerTests(unittest.TestCase):
     def _payload(self):
         import base64
         return base64.b64decode(json.loads(self.raw)["payload_base64"])
+
+    def test_replay_is_rejected_after_durable_inbox_restart(self):
+        handler = OrionSyncHttpsReceiveHandler(
+            inbox=self.inbox, trust_store=self.trust, local_device=self.local,
+            signer=signer, verifier=verifier,
+            replay_guard=SQLiteReplayGuard(self.inbox),
+        )
+        first_ack = handler(self.raw)
+        self.assertTrue(first_ack)
+        self.inbox.close()
+
+        self.inbox = SQLiteSyncInboxStore(
+            self.database_path,
+            encrypt=self.codec.encrypt, decrypt=self.codec.decrypt,
+        )
+        restarted_handler = OrionSyncHttpsReceiveHandler(
+            inbox=self.inbox, trust_store=self.trust, local_device=self.local,
+            signer=signer, verifier=verifier,
+            replay_guard=SQLiteReplayGuard(self.inbox),
+        )
+        with self.assertRaises(PermissionError):
+            restarted_handler(self.raw)
+        self.assertEqual(1, len(self.inbox.list_pending()))
 
     def test_unknown_peer_and_wrong_recipient_are_rejected(self):
         untrusted = OrionSyncHttpsReceiveHandler(
