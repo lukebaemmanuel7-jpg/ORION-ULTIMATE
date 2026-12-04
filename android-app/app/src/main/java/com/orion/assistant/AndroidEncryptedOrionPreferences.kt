@@ -41,6 +41,18 @@ class AndroidEncryptedOrionPreferences(private val file: File) {
         persist(values)
     }
 
+    fun getBoolean(name: String, defaultValue: Boolean = false): Boolean =
+        getString(name)?.let { value ->
+            when (value) {
+                BOOLEAN_TRUE -> true
+                BOOLEAN_FALSE -> false
+                else -> throw IllegalStateException("Encrypted boolean preference is malformed: $name")
+            }
+        } ?: defaultValue
+
+    fun putBoolean(name: String, value: Boolean) =
+        putString(name, if (value) BOOLEAN_TRUE else BOOLEAN_FALSE)
+
     fun remove(name: String) = synchronized(lock) {
         requireValidName(name)
         if (!file.isFile) return@synchronized
@@ -124,7 +136,7 @@ class AndroidEncryptedOrionPreferences(private val file: File) {
     }
 
     private companion object {
-        const val KEY_ALIAS = "orion.preferences.aes256.v1"
+        const val KEY_ALIAS = "orion.preferences.aes256.v1"\n        const val BOOLEAN_TRUE = "@orion:boolean:true"\n        const val BOOLEAN_FALSE = "@orion:boolean:false"
         const val NONCE_BYTES = 12
         const val TAG_BITS = 128
         const val TAG_BYTES = TAG_BITS / 8
