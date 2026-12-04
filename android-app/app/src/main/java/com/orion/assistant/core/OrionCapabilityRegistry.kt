@@ -104,7 +104,7 @@ class OrionCapabilityRegistry(
         if (!permissionsGranted) {
             return OrionCapabilityResult(
                 OrionCapabilityStatus.PERMISSION_DENIED,
-                "Autorisation manquante : ${missingPermissions}."
+                "Autorisation absente ou impossible à vérifier."
             )
         }
 
