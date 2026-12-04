@@ -145,9 +145,24 @@ class OrionIntelligentMemory(
 
     private fun isOpposite(a: String, b: String): Boolean {
         val negations = listOf("not ", "no ", "never ", "false ", "non ", "pas ", "jamais ", "aucun ")
-        return negations.any { a == it + b || b == it + a } ||
+        if (negations.any { a == it + b || b == it + a } ||
             (a.startsWith("not ") && a.removePrefix("not ") == b) ||
             (b.startsWith("not ") && b.removePrefix("not ") == a)
+        ) return true
+
+        // Explicit high-confidence antonym pairs commonly used by device and
+        // service state records. Avoid guessing opposition for arbitrary values.
+        val opposites = setOf(
+            setOf("enabled", "disabled"),
+            setOf("active", "inactive"),
+            setOf("connected", "disconnected"),
+            setOf("online", "offline"),
+            setOf("granted", "denied"),
+            setOf("open", "closed"),
+            setOf("true", "false"),
+            setOf("on", "off")
+        )
+        return opposites.any { pair -> a in pair && b in pair && a != b }
     }
 
     private fun normalize(value: String): String = Normalizer.normalize(value.lowercase(), Normalizer.Form.NFD)
