@@ -70,6 +70,22 @@ class OrionSyncHttpsReceiveHandler:
             trust_store=self.trust_store, verifier=self.verifier,
             replay_guard=self.replay_guard, consume_replay=False,
         )
+        # Validate the authenticated application payload before any durable
+        # write or replay-watermark update. A trusted peer can still send a
+        # correctly signed but structurally invalid batch; it must not consume
+        # a sequence number or leave poison data in the approval inbox.
+        try:
+            batch = json.loads(verified.payload.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError("Lot vérifié illisible.") from exc
+        if not isinstance(batch, dict):
+            raise ValueError("Lot vérifié invalide.")
+        batch_id = batch.get("batch_id")
+        items = batch.get("items")
+        if (not isinstance(batch_id, str) or not batch_id.strip()
+                or len(batch_id) > 128 or not isinstance(items, list)):
+            raise ValueError("Structure du lot invalide.")
+
         # Durable AEAD staging must succeed before the sender sequence is
         # committed or an ACK is returned. A disk failure remains retryable.
         previously_staged = any(
@@ -84,11 +100,6 @@ class OrionSyncHttpsReceiveHandler:
         if not accepted and not previously_staged:
             self.inbox.remove(pending_id)
             raise PermissionError("Message répété ou séquence non monotone.")
-        try:
-            batch = json.loads(verified.payload.decode("utf-8"))
-            batch_id = batch["batch_id"]
-        except (UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError) as exc:
-            raise ValueError("Lot vérifié illisible.") from exc
         return build_signed_sync_ack(
             batch_id=batch_id,
             batch_digest=hashlib.sha256(verified.payload).hexdigest(),
