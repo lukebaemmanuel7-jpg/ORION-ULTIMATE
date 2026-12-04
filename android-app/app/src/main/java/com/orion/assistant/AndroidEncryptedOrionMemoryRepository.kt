@@ -23,6 +23,7 @@ import javax.crypto.spec.GCMParameterSpec
 class AndroidEncryptedOrionMemoryRepository(
     private val encryptedJournal: File,
     private val legacyPlainJournal: File? = null,
+    private val legacySimpleMemoryJournal: File? = null,
     private val clockMillis: () -> Long = System::currentTimeMillis
 ) : OrionMemoryRepository {
     private val memory = OrionIntelligentMemory(clockMillis = clockMillis)
@@ -30,19 +31,7 @@ class AndroidEncryptedOrionMemoryRepository(
     private val random = SecureRandom()
 
     init {
-        synchronized(lock) {
-            when {
-                encryptedJournal.isFile -> memory.restore(decodeFacts(decrypt(encryptedJournal.readBytes())))
-                legacyPlainJournal?.isFile == true -> {
-                    val legacy = decodeFacts(legacyPlainJournal.readLines(Charsets.UTF_8).joinToString("\n"))
-                    memory.restore(legacy)
-                    persist()
-                    check(legacyPlainJournal.delete()) {
-                        "Encrypted memory was written, but legacy plaintext could not be removed."
-                    }
-                }
-            }
-        }
+        synchronized(lock) { reloadFromDiskAndMigrate() }
     }
 
     fun remember(
@@ -77,21 +66,56 @@ class AndroidEncryptedOrionMemoryRepository(
     fun snapshot(): List<OrionMemoryFact> = synchronized(lock) { memory.snapshot() }
 
     /** Reload after an authenticated DATA archive restore. */
-    fun reload() = synchronized(lock) {
-        when {
-            encryptedJournal.isFile ->
-                memory.restore(decodeFacts(decrypt(encryptedJournal.readBytes())))
-            legacyPlainJournal?.isFile == true -> {
-                val legacy = decodeFacts(legacyPlainJournal.readLines(Charsets.UTF_8).joinToString("\n"))
-                memory.restore(legacy)
-                persist()
-                check(legacyPlainJournal.delete()) {
-                    "Mémoire chiffrée, mais l'ancien journal en clair n'a pas pu être supprimé."
+    fun reload() = synchronized(lock) { reloadFromDiskAndMigrate() }
+
+    private fun reloadFromDiskAndMigrate() {
+        val existing = if (encryptedJournal.isFile) {
+            decodeFacts(decrypt(encryptedJournal.readBytes()))
+        } else emptyList()
+        val legacyFacts = legacyPlainJournal?.takeIf { it.isFile }?.let { file ->
+            decodeFacts(file.readLines(Charsets.UTF_8).joinToString("\n"))
+        }.orEmpty()
+        memory.restore((existing + legacyFacts).distinctBy { it.id })
+
+        var migrated = legacyFacts.isNotEmpty()
+        legacySimpleMemoryJournal?.takeIf { it.isFile }?.let { file ->
+            file.readLines(Charsets.UTF_8).forEach { line ->
+                val fields = line.split('\t')
+                if (fields.size == 4) runCatching {
+                    val title = decodeLegacyField(fields[1])
+                    val content = decodeLegacyField(fields[2])
+                    val source = decodeLegacyField(fields[3]).ifBlank { "legacy-migration" }
+                    if (title.isNotBlank() && content.isNotBlank()) {
+                        memory.remember(
+                            subject = "Utilisateur",
+                            predicate = title,
+                            value = content,
+                            content = content,
+                            source = source,
+                            confidence = 0.5,
+                            tags = setOf("legacy", "migration")
+                        )
+                        migrated = true
+                    }
                 }
             }
-            else -> memory.restore(emptyList())
+        }
+
+        if (migrated) persist()
+        if (legacyPlainJournal?.isFile == true) {
+            check(legacyPlainJournal.delete()) {
+                "Mémoire chiffrée, mais l'ancien journal structuré en clair n'a pas pu être supprimé."
+            }
+        }
+        if (legacySimpleMemoryJournal?.isFile == true) {
+            check(legacySimpleMemoryJournal.delete()) {
+                "Mémoire chiffrée, mais l'ancien journal simple en clair n'a pas pu être supprimé."
+            }
         }
     }
+
+    private fun decodeLegacyField(value: String): String =
+        String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8)
 
     fun clear(): Boolean = synchronized(lock) {
         val before = memory.snapshot()
