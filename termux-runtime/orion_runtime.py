@@ -194,11 +194,14 @@ def daemon():
             while time.monotonic()<deadline and MODEL_PROCESS.poll() is None:
                 if model_ready(mp):
                     if inference_probe(cfg)["success"]:
-                    atomic_json(PID_FILE,{"pid":os.getpid(),"model_pid":MODEL_PROCESS.pid,"script":str(Path(__file__).resolve()),"model":label,"started_at":time.time()}); started=True; break
-                last_error=f"Qwen {label} répond mais l'inférence réelle échoue."
+                        atomic_json(PID_FILE,{"pid":os.getpid(),"model_pid":MODEL_PROCESS.pid,"script":str(Path(__file__).resolve()),"model":label,"started_at":time.time()})
+                        started=True
+                        break
+                    last_error=f"Qwen {label} répond mais l'inférence réelle échoue."
+                    break
                 time.sleep(1)
             if started: break
-            MODEL_PROCESS.terminate()
+            if MODEL_PROCESS.poll() is None: MODEL_PROCESS.terminate()
             try: MODEL_PROCESS.wait(timeout=5)
             except subprocess.TimeoutExpired: MODEL_PROCESS.kill(); MODEL_PROCESS.wait()
             MODEL_PROCESS=None
@@ -211,7 +214,7 @@ def daemon():
     try:
         while not STOP:
             server.handle_request()
-            if MODEL_PROCESS.poll() is not None: raise RuntimeError("llama-server s'est arrêté.")
+            if MODEL_PROCESS and MODEL_PROCESS.poll() is not None: raise RuntimeError("llama-server s'est arrêté.")
     finally:
         server.server_close()
         if MODEL_PROCESS and MODEL_PROCESS.poll() is None:
