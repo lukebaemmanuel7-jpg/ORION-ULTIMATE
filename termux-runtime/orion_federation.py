@@ -63,7 +63,14 @@ class ReplayGuard:
         self._lock = threading.Lock()
 
     def accept(self, device_id: str, session_id: str, sequence: int) -> bool:
-        if (not device_id or not isinstance(session_id, str) or not 16 <= len(session_id) <= 128\n                or not isinstance(sequence, int) or isinstance(sequence, bool) or sequence < 0):
+        if (
+            not device_id
+            or not isinstance(session_id, str)
+            or not 16 <= len(session_id) <= 128
+            or not isinstance(sequence, int)
+            or isinstance(sequence, bool)
+            or sequence < 0
+        ):
             return False
         key = (device_id, session_id)
         with self._lock:
