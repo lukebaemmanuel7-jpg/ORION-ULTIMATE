@@ -59,6 +59,7 @@ class TermuxRuntimeCoordinator(
         }
         appContext.startService(intent)
             ?: throw IllegalStateException("Termux n'a pas accepté la demande.")
+        Unit
     }
 
     private fun getJson(address: String, timeoutMs: Int): JSONObject? {
