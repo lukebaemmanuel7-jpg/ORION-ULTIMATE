@@ -118,6 +118,13 @@ class OrionCore(
         plan: OrionAgentPlan
     ): OrionMasterAgentResult? = masterAgent?.execute(originalRequest, plan)
 
+    /** Build a conservative specialist plan from a natural-language request. */
+    fun orchestrateRequest(originalRequest: String): OrionMasterAgentResult? {
+        val configuredAgent = masterAgent ?: return null
+        val plan = OrionAgentPlanBuilder.build(originalRequest)
+        return configuredAgent.execute(originalRequest.trim(), plan)
+    }
+
     fun respond(
         message: String,
         previousConversation: List<OrionConversationTurn>
