@@ -134,11 +134,8 @@ class TermuxIntegrityKeyProvider:
         self._filename = self.path.name
 
     def __call__(self) -> bytes:
-        # Preserve the historical path contract while applying the same
-        # strict checks and race-safe exclusive creation.
-        if self._filename != "trust-integrity.key":
-            return self._load_legacy_path()
-        return self._provider.get_key("integrity")
+        # Preserve the exact historical path contract for registry deployments.
+        return self._load_legacy_path()
 
     def _load_legacy_path(self) -> bytes:
         directory = self.path.parent
