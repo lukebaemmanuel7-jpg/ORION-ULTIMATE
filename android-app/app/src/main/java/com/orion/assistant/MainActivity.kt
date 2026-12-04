@@ -469,7 +469,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         runtimeExecutor.execute {
             var snapshot = termuxRuntimeCoordinator.inspect()
             if ((!snapshot.bridgeReachable || !snapshot.modelReachable) &&
-                prefs.getBoolean("termux_auto_start", false) &&
+                securePrefs.getBoolean("termux_auto_start", false) &&
                 !runtimeStartAttemptedThisSession
             ) {
                 runtimeStartAttemptedThisSession = true
@@ -511,12 +511,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         .setMessage("Autoriser ORION à demander le démarrage du moteur Termux lors de l'ouverture de l'application ? Termux doit être installé et configuré pour accepter RUN_COMMAND.")
                         .setNegativeButton("Annuler", null)
                         .setPositiveButton("Autoriser") { _, _ ->
-                            prefs.edit().putBoolean("termux_auto_start", true).apply()
+                            securePrefs.putBoolean("termux_auto_start", true)
                             runtimeStartAttemptedThisSession = false
                             refreshTermuxRuntime()
                         }.show()
                     3 -> {
-                        prefs.edit().putBoolean("termux_auto_start", false).apply()
+                        securePrefs.putBoolean("termux_auto_start", false)
                         termuxRuntimeStatus = "Démarrage automatique désactivé."
                         showHome()
                     }
