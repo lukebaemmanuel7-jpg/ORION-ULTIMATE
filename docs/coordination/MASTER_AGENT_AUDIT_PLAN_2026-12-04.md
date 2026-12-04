@@ -219,3 +219,22 @@ Les changements réalisés après le workflow `47274765057` doivent être couver
 
 ### État de validation
 Aucun des résultats ci-dessus ne valide les 64 capacités, la synchronisation réseau réelle, la sécurité cryptographique de production ou l'exécution sur appareil. Les statuts restent distincts : implémenté, raccordé, testé, vérifié, validé sur appareil.
+
+### Données Android — chiffrement local
+- Le dépôt de connaissances et l'historique de conversation de l'application utilisent désormais AES-256-GCM avec clé Android Keystore, nonce aléatoire et AAD distinct.
+- Les anciens journaux TSV/Base64 sont migrés après écriture chiffrée durable ; les parseurs échouent explicitement sur des lignes malformées.
+- Les faits mémoire structurés restent chiffrés dans le dépôt Keystore ; les anciens fichiers mémoire simples sont migrés.
+- La page mémoire et les capacités CORE utilisent les dépôts chiffrés.
+- `memory.search` est en lecture ; `memory.remember` exige permission d'écriture et confirmation. Les conflits sont exposés au CORE.
+
+Limite : l'export actuel n'est pas encore portable entre appareils, car les fichiers chiffrés par Keystore restent liés à la clé locale. Le reconditionnement portable dans l'archive chiffrée et la récupération de clé ne sont pas encore implémentés.
+
+### Orchestration multi-agents — extension
+- Le moteur exécute désormais les tâches indépendantes en parallèle avec une limite configurable.
+- Les résultats transportent des références structurées et leurs sources jusqu'à l'agent de synthèse.
+- Le planificateur déterministe peut déclencher mémoire et recherche Web sur intentions explicites.
+- Limite : aucune planification LLM générale, aucun orchestrateur d'actions Android ni interface dédiée de gestion des plans.
+
+### Nouvelle validation CI
+- Le run `47283793280` a réussi : 17 tests Python de synchronisation, tests JVM, APK Debug, vérification et téléversement d'artefacts.
+- Le lot suivant ajoute les capacités mémoire au CORE et le parallélisme borné ; la CI correspondante doit encore être vérifiée sur le dernier SHA.
