@@ -129,7 +129,7 @@ class AndroidEncryptedOrionDataRepository(
             .distinctBy { "${it.title.trim().lowercase()}|${it.content.trim().lowercase()}|${it.source.orEmpty().trim().lowercase()}" }
             .toMutableList()
         if (legacyKnowledgeJournal?.isFile == true) {
-            backupLegacyJournal(legacyKnowledgeJournal)
+            backupLegacyJournal(legacyKnowledgeJournal, KNOWLEDGE_AAD)
             persistKnowledge()
             val verifiedKnowledge = decodeKnowledge(
                 decrypt(knowledgeJournal.readBytes(), KNOWLEDGE_AAD)
@@ -153,7 +153,7 @@ class AndroidEncryptedOrionDataRepository(
         history = (if (alreadyIncluded) encryptedHistory else encryptedHistory + legacyHistory)
             .takeLast(200).toMutableList()
         if (legacyHistoryJournal?.isFile == true) {
-            backupLegacyJournal(legacyHistoryJournal)
+            backupLegacyJournal(legacyHistoryJournal, HISTORY_AAD)
             persistHistory()
             val verifiedHistory = decodeHistory(
                 decrypt(historyJournal.readBytes(), HISTORY_AAD)
@@ -171,29 +171,16 @@ class AndroidEncryptedOrionDataRepository(
      * Preserve a byte-for-byte recovery copy before changing a legacy plaintext journal.
      * An existing backup is never overwritten by a later migration attempt.
      */
-    private fun backupLegacyJournal(source: File) {
-        val backup = File(source.parentFile, source.name + ".pre-encryption.bak")
-        if (!backup.exists()) {
-            val temporary = File(backup.parentFile, backup.name + ".tmp")
-            try {
-                FileOutputStream(temporary).use { output ->
-                    source.inputStream().use { it.copyTo(output) }
-                    output.fd.sync()
-                }
-                try {
-                    Files.move(
-                        temporary.toPath(), backup.toPath(),
-                        StandardCopyOption.ATOMIC_MOVE
-                    )
-                } catch (_: Exception) {
-                    if (!backup.exists()) Files.move(temporary.toPath(), backup.toPath())
-                }
-            } finally {
-                temporary.delete()
-            }
-        }
-        check(backup.isFile && backup.readBytes().contentEquals(source.readBytes())) {
-            "La sauvegarde préalable du journal legacy est absente ou incohérente ; migration interrompue."
+    /**
+     * Keep a byte-for-byte recovery copy before changing a legacy journal.
+     * The recovery copy is itself AES-GCM protected at rest with the journal AAD.
+     */
+    private fun backupLegacyJournal(source: File, aad: ByteArray) {
+        val backup = File(source.parentFile, source.name + ".pre-encryption.bak.enc")
+        if (!backup.exists()) writeEncrypted(backup, source.readBytes(), aad)
+        val recovered = decrypt(backup.readBytes(), aad).toByteArray(StandardCharsets.UTF_8)
+        check(backup.isFile && recovered.contentEquals(source.readBytes())) {
+            "La sauvegarde chiffrée préalable du journal legacy est absente ou incohérente ; migration interrompue."
         }
     }
 
