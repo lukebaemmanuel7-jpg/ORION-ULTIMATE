@@ -61,3 +61,24 @@ Le CORE expose désormais `orchestrate(originalRequest, plan)` et délègue à l
 ## Validation en cours
 
 Workflow associé au dernier commit de code : `47281892993` (run 338), statut en attente lors de la rédaction.
+
+## Extension — agents spécialisés raccordés aux fournisseurs existants
+
+Ajout de `OrionBuiltInSpecialists` avec trois agents concrets :
+- `memory` : interroge le dépôt de mémoire structuré injecté ;
+- `research` : interroge le moteur de recherche multi-fournisseurs injecté ;
+- `conversation` : transmet l'instruction et les résultats des tâches dépendantes au routeur de modèles injecté.
+
+`MainActivity` construit désormais le Master Agent avec ces fournisseurs réels et l'injecte dans `OrionCore`. Le CORE possède donc une instance active et peut exécuter un `OrionAgentPlan` par `orchestrate`.
+
+Fichiers supplémentaires :
+- `android-app/app/src/main/java/com/orion/assistant/core/OrionBuiltInSpecialists.kt`
+- `android-app/app/src/test/java/com/orion/assistant/core/OrionMasterAgentTest.kt` (test supplémentaire de coopération mémoire + recherche + modèle)
+- `android-app/app/src/main/java/com/orion/assistant/MainActivity.kt` (instanciation et injection)
+
+Commits supplémentaires :
+- `2a67f9e601b62c51cd8e46bda9ed3aa06a57dff9` — agents spécialisés fondés sur les fournisseurs réels.
+- `fe7f6aa267a88ff3a52dfd540d81514bd9de87b8` — injection du Master Agent dans l'application.
+- `f4081fa738ff3d090ea2cd4ea55dec7dd405be4f` — test de coopération des agents.
+
+Limite restante : le plan doit encore être fourni par un planificateur ; aucun planificateur de tâches fondé sur le modèle ni écran Android de pilotage des plans n'est raccordé. L'orchestration fonctionne pour les plans valides, mais l'application ne transforme pas encore automatiquement toute demande libre en plan multi-agent.
