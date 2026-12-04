@@ -171,3 +171,16 @@ Les changements réalisés après le workflow `47274765057` doivent être couver
 - L'exécuteur de vérification/démarrage Termux est arrêté avec le cycle de vie de l'Activity, en plus de l'exécuteur conversationnel.
 - Tests ajoutés pour le contrat de disponibilité : état complet accepté ; bridge non prêt, santé manquante ou champ d'état absent rejetés.
 - Validation appareil et exécution CI sur le nouveau HEAD restent à effectuer.
+
+## Journal de développement — durcissement des permissions de capacités — 2026-12-04
+
+- Branche : `integration/master-agent-orion-20261204` (branche principale `main` non modifiée).
+- Modifications :
+  - `android-app/app/src/main/java/com/orion/assistant/core/OrionCapabilityRegistry.kt` : les vérificateurs de permissions qui lèvent une exception échouent désormais en refus (fail closed) ; les permissions du descripteur sont copiées à l'enregistrement pour éviter une mutation externe ultérieure.
+  - `android-app/app/src/test/java/com/orion/assistant/core/OrionCapabilityRegistryTest.kt` : test de non-exécution du handler si le fournisseur de permissions est indisponible.
+- Commits :
+  - `33671478e8c22ef5003f5a9d0112c7b4629bf2c4` — durcissement du registre.
+  - `b8675d53d10b216d74efc630e08a78e848e7af6f` — test de régression.
+- Tests : test ajouté, mais non exécuté dans cet environnement. Aucune nouvelle exécution CI n'a encore été trouvée pour ce HEAD.
+- Limites : le registre reste sans handlers fonctionnels enregistrés dans l'application ; ce lot ne valide donc aucune des 64 capacités de bout en bout. La vérification Android réelle reste à effectuer.
+- Prochaine action : obtenir une exécution CI sur le HEAD de la branche, puis inventorier les adaptateurs réels et raccorder uniquement les capacités disposant d'un handler et de permissions effectives.
