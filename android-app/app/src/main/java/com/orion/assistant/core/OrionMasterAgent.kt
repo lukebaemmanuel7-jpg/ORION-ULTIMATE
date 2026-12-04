@@ -25,7 +25,8 @@ data class OrionAgentTaskContext(
 data class OrionAgentTaskOutcome(
     val success: Boolean,
     val content: String,
-    val retryable: Boolean = false
+    val retryable: Boolean = false,
+    val artifacts: List<OrionKnowledgeItem> = emptyList()
 )
 
 fun interface OrionSpecialistAgent {
@@ -40,7 +41,8 @@ data class OrionAgentTaskResult(
     val state: OrionAgentTaskState,
     val content: String,
     val attempts: Int,
-    val errorCode: String? = null
+    val errorCode: String? = null,
+    val artifacts: List<OrionKnowledgeItem> = emptyList()
 )
 
 data class OrionMasterAgentResult(
@@ -142,7 +144,14 @@ class OrionMasterAgent(
                 val validOutput = outcome?.content?.takeIf {
                     it.isNotBlank() && it.length <= maxResultCharacters
                 }
-                val success = outcome?.success == true && validOutput != null
+                val artifacts = outcome?.artifacts.orEmpty()
+                val validArtifacts = artifacts.size <= 32 && artifacts.all { artifact ->
+                    artifact.title.isNotBlank() && artifact.content.isNotBlank() &&
+                        artifact.title.length <= maxResultCharacters &&
+                        artifact.content.length <= maxResultCharacters &&
+                        (artifact.source == null || artifact.source.length <= maxResultCharacters)
+                }
+                val success = outcome?.success == true && validOutput != null && validArtifacts
                 results[task.id] = OrionAgentTaskResult(
                     taskId = task.id,
                     agentId = task.agentId,
@@ -150,10 +159,12 @@ class OrionMasterAgent(
                     content = if (success) validOutput.orEmpty() else "",
                     attempts = attempts,
                     errorCode = if (success) null else when {
+                        outcome?.success == true && !validArtifacts -> "invalid_agent_artifacts"
                         outcome?.success == true -> "invalid_agent_output"
                         outcome?.retryable == true -> "retry_limit_reached"
                         else -> "agent_execution_failed"
                     }
+                    ,artifacts = if (success) artifacts.toList() else emptyList()
                 )
                 if (success) executionOrder += task.id
             }
