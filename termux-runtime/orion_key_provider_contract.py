@@ -24,6 +24,16 @@ class KeyAlgorithm(str, Enum):
     ECDSA_P256_SHA256 = "ECDSA-P256-SHA256"
 
 
+_ALLOWED_ALGORITHMS_BY_PURPOSE = {
+    KeyPurpose.INTEGRITY: frozenset({KeyAlgorithm.HMAC_SHA256}),
+    KeyPurpose.ENCRYPTION: frozenset({KeyAlgorithm.AES_256_GCM}),
+    KeyPurpose.SIGNING: frozenset({
+        KeyAlgorithm.ED25519,
+        KeyAlgorithm.ECDSA_P256_SHA256,
+    }),
+}
+
+
 @dataclass(frozen=True, order=True)
 class KeyReference:
     """Non-secret key handle; never contains key bytes or export material."""
@@ -43,6 +53,11 @@ class KeyReference:
             raise ValueError("Version de clé invalide.")
         if not isinstance(self.purpose, KeyPurpose) or not isinstance(self.algorithm, KeyAlgorithm):
             raise ValueError("Usage ou algorithme de clé invalide.")
+        if self.algorithm not in _ALLOWED_ALGORITHMS_BY_PURPOSE[self.purpose]:
+            raise ValueError(
+                f"Algorithme {self.algorithm.value} incompatible avec l'usage "
+                f"{self.purpose.value}."
+            )
 
 
 @dataclass(frozen=True)
@@ -55,8 +70,19 @@ class ProviderCapabilities:
     signing_supported: bool
 
     def __post_init__(self) -> None:
-        if not self.provider_id:
+        if not isinstance(self.provider_id, str) or not self.provider_id:
             raise ValueError("Identifiant fournisseur obligatoire.")
+        if not self.supported_purposes or not self.supported_purposes.issubset(_ALLOWED_ALGORITHMS_BY_PURPOSE):
+            raise ValueError("Usages cryptographiques fournisseur invalides.")
+        if not self.supported_algorithms:
+            raise ValueError("Au moins un algorithme pris en charge est obligatoire.")
+        allowed = frozenset(
+            algorithm
+            for purpose in self.supported_purposes
+            for algorithm in _ALLOWED_ALGORITHMS_BY_PURPOSE[purpose]
+        )
+        if not self.supported_algorithms.issubset(allowed):
+            raise ValueError("Algorithme annoncé incompatible avec les usages du fournisseur.")
         if self.signing_supported != (KeyPurpose.SIGNING in self.supported_purposes):
             raise ValueError("Capacités de signature incohérentes.")
         if self.hardware_backed and self.private_material_exportable:
