@@ -96,6 +96,7 @@ class OrionCore(
     private val retrievalLimit: Int = 5,
     private val searchProvider: OrionSearchProvider = EmptyOrionSearchProvider,
     private val capabilityRegistry: OrionCapabilityRegistry = OrionCapabilityRegistry()
+    ,private val masterAgent: OrionMasterAgent? = null
 ) {
     init {
         require(maxHistoryMessages > 0)
@@ -110,6 +111,12 @@ class OrionCore(
 
     fun availableCapabilities(): List<OrionCapabilityDescriptor> =
         capabilityRegistry.available()
+
+    /** Execute a prevalidated task plan through the optional CORE-owned Master Agent. */
+    fun orchestrate(
+        originalRequest: String,
+        plan: OrionAgentPlan
+    ): OrionMasterAgentResult? = masterAgent?.execute(originalRequest, plan)
 
     fun respond(
         message: String,
