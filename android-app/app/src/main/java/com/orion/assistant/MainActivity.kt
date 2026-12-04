@@ -432,10 +432,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 runtimeStartAttemptedThisSession = true
                 val startResult = termuxRuntimeCoordinator.requestStart()
                 if (startResult.isSuccess) {
-                    repeat(15) {
+                    for (attempt in 0 until 15) {
                         Thread.sleep(1_000)
                         snapshot = termuxRuntimeCoordinator.inspect()
-                        if (snapshot.bridgeReachable) return@repeat
+                        if (snapshot.bridgeReachable) break
                     }
                 } else {
                     val reason = startResult.exceptionOrNull()?.message
