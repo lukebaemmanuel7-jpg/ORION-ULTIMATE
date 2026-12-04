@@ -25,7 +25,7 @@ class AndroidEncryptedOrionMemoryRepository(
     private val legacyPlainJournal: File? = null,
     private val legacySimpleMemoryJournal: File? = null,
     private val clockMillis: () -> Long = System::currentTimeMillis
-) : OrionMemoryRepository {
+) : OrionMemoryRepository, OrionStructuredMemoryWriter {
     private val memory = OrionIntelligentMemory(clockMillis = clockMillis)
     private val lock = Any()
     private val random = SecureRandom()
@@ -34,7 +34,7 @@ class AndroidEncryptedOrionMemoryRepository(
         synchronized(lock) { reloadFromDiskAndMigrate() }
     }
 
-    fun remember(
+    override fun remember(
         subject: String, predicate: String, value: String, content: String,
         source: String, confidence: Double = 0.8, tags: Set<String> = emptySet()
     ): OrionMemoryWriteResult = synchronized(lock) {
