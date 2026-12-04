@@ -79,25 +79,25 @@ class AndroidEncryptedOrionMemoryRepository(
 
         var migrated = legacyFacts.isNotEmpty()
         legacySimpleMemoryJournal?.takeIf { it.isFile }?.let { file ->
-            file.readLines(Charsets.UTF_8).forEach { line ->
+            file.readLines(Charsets.UTF_8).filter { it.isNotBlank() }.forEach { line ->
                 val fields = line.split('\t')
-                if (fields.size == 4) runCatching {
-                    val title = decodeLegacyField(fields[1])
-                    val content = decodeLegacyField(fields[2])
-                    val source = decodeLegacyField(fields[3]).ifBlank { "legacy-migration" }
-                    if (title.isNotBlank() && content.isNotBlank()) {
-                        memory.remember(
-                            subject = "Utilisateur",
-                            predicate = title,
-                            value = content,
-                            content = content,
-                            source = source,
-                            confidence = 0.5,
-                            tags = setOf("legacy", "migration")
-                        )
-                        migrated = true
-                    }
+                require(fields.size == 4) { "Ancien journal mémoire malformé ; migration interrompue." }
+                val title = decodeLegacyField(fields[1])
+                val content = decodeLegacyField(fields[2])
+                val source = decodeLegacyField(fields[3]).ifBlank { "legacy-migration" }
+                require(title.isNotBlank() && content.isNotBlank()) {
+                    "Ancien élément mémoire invalide ; migration interrompue."
                 }
+                memory.remember(
+                    subject = "Utilisateur",
+                    predicate = title,
+                    value = content,
+                    content = content,
+                    source = source,
+                    confidence = 0.5,
+                    tags = setOf("legacy", "migration")
+                )
+                migrated = true
             }
         }
 
