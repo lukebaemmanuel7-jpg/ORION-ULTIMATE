@@ -108,6 +108,44 @@ class HttpsReceiveHandlerTests(unittest.TestCase):
             untrusted(self.raw)
         self.assertEqual((), self.inbox.list_pending())
 
+    def test_malformed_signed_batch_does_not_stage_or_consume_sequence(self):
+        malformed_payload = json.dumps({"items": []}).encode()
+        malformed_raw = build_signed_sync_message(
+            malformed_payload, sender=self.sender,
+            recipient_device_id=self.local.device_id,
+            session_id="0123456789abcdef", sequence=0, signer=signer,
+        )
+        with self.assertRaises(ValueError):
+            self.handler(malformed_raw)
+        self.assertEqual(0, len(self.inbox.list_pending()))
+
+        # The same sequence remains available for a corrected, valid batch.
+        valid_raw = build_signed_sync_message(
+            self._payload(), sender=self.sender,
+            recipient_device_id=self.local.device_id,
+            session_id="0123456789abcdef", sequence=0, signer=signer,
+        )
+        self.assertTrue(self.handler(valid_raw))
+        pending = self.inbox.list_pending()
+        self.assertEqual(1, len(pending))
+        self.assertEqual(valid_raw, pending[0].wire_message)
+
+    def test_invalid_batch_identity_and_items_are_rejected_before_staging(self):
+        invalid_batches = (
+            {"batch_id": "   ", "items": []},
+            {"batch_id": "batch-002", "items": {}},
+            {"batch_id": "x" * 129, "items": []},
+        )
+        for sequence, batch in enumerate(invalid_batches):
+            raw = build_signed_sync_message(
+                json.dumps(batch).encode(), sender=self.sender,
+                recipient_device_id=self.local.device_id,
+                session_id="fedcba9876543210", sequence=sequence, signer=signer,
+            )
+            with self.assertRaises(ValueError):
+                self.handler(raw)
+        self.assertEqual(0, len(self.inbox.list_pending()))
+
     def test_no_ack_when_durable_stage_fails(self):
         class BrokenInbox:
             def list_pending(self):
