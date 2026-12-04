@@ -145,14 +145,13 @@ class AuthenticatedTrustRegistryTests(unittest.TestCase):
     def test_wrong_integrity_key_fails_closed(self):
         self.enroll()
         self.registry.close()
-        self.registry = OrionAuthenticatedTrustRegistry(
-            self.path,
-            integrity_key_provider=lambda: b"wrong-key-material-which-is-32-bytes",
-            verify_device_proof=lambda *_: False,
-            verify_admin_approval=lambda *_: False,
-        )
-        # Constructor verifies the metadata MAC and must reject the database.
-        # (The assignment above raises before this test can continue.)
+        with self.assertRaises(RuntimeError):
+            OrionAuthenticatedTrustRegistry(
+                self.path,
+                integrity_key_provider=lambda: b"wrong-key-material-which-is-32-bytes",
+                verify_device_proof=lambda *_: False,
+                verify_admin_approval=lambda *_: False,
+            )
 
     def test_missing_integrity_key_is_rejected(self):
         with self.assertRaises(RuntimeError):
