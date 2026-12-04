@@ -36,7 +36,7 @@ class AndroidEncryptedOrionMemoryRepository(
 
     override fun remember(
         subject: String, predicate: String, value: String, content: String,
-        source: String, confidence: Double = 0.8, tags: Set<String> = emptySet()
+        source: String, confidence: Double, tags: Set<String>
     ): OrionMemoryWriteResult = synchronized(lock) {
         val before = memory.snapshot()
         val result = memory.remember(subject, predicate, value, content, source, confidence, tags)
