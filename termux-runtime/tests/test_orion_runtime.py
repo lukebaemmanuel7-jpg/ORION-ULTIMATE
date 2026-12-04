@@ -23,6 +23,14 @@ class RuntimeTests(unittest.TestCase):
                 with sqlite3.connect(dbfile) as db: db.execute("INSERT INTO memory(content,created_at) VALUES(?,?)",("kept",1.0))
                 runtime.init_db()
                 with sqlite3.connect(dbfile) as db: self.assertEqual(db.execute("SELECT content FROM memory").fetchone()[0],"kept")
+    def test_memory_api_storage_is_deduplicated_and_readable(self):
+        with tempfile.TemporaryDirectory() as root:
+            data=Path(root)/"data"; dbfile=data/"runtime.sqlite3"
+            with patch.object(runtime,"DATA",data),patch.object(runtime,"DB_FILE",dbfile):
+                runtime.init_db()
+                runtime.add_memory("Préférence de test")
+                runtime.add_memory("Préférence de test")
+                self.assertEqual(runtime.read_memory(),["Préférence de test"])
     def test_never_claim_pid_one_is_owned(self):
         self.assertFalse(runtime.owned({"pid":1}))
 if __name__=="__main__": unittest.main()

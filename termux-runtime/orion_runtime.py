@@ -80,6 +80,24 @@ def infer(prompt,cfg):
     if not choices: raise RuntimeError("Le moteur local n'a retourné aucune réponse.")
     return str(choices[0].get("message",{}).get("content","")).strip()
 
+def add_memory(content):
+    content=str(content).strip()
+    if not content or len(content)>12000: raise ValueError("Contenu mémoire vide ou trop long.")
+    with sqlite3.connect(DB_FILE) as db:
+        db.execute("INSERT OR IGNORE INTO memory(content,created_at) VALUES(?,?)",(content,time.time()))
+        db.commit()
+    return content
+
+def read_memory(limit=50):
+    with sqlite3.connect(DB_FILE) as db:
+        return [row[0] for row in db.execute("SELECT content FROM memory ORDER BY id DESC LIMIT ?",(max(1,min(int(limit),200)),))]
+
+def read_history(limit=50):
+    with sqlite3.connect(DB_FILE) as db:
+        return [{"role":r,"content":c,"created_at":t} for r,c,t in db.execute(
+            "SELECT role,content,created_at FROM conversations ORDER BY id DESC LIMIT ?",
+            (max(1,min(int(limit),200)),))]
+
 def capabilities():
     cfg=config(); port=int(get(cfg,"ORION_MODEL_PORT",default=str(MODEL_PORT))); db=DB_FILE.is_file()
     return {"capabilities":[
@@ -107,13 +125,24 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(200 if ready else 503,{"service":"orion","state":"ready" if ready else "degraded","core":"initialized","model":"ready" if ready else "unavailable","history":DB_FILE.exists()})
         elif self.path=="/api/health": self.send_json(200,health())
         elif self.path=="/api/capabilities": self.send_json(200,capabilities())
+        elif self.path=="/api/memory":
+            try: self.send_json(200,{"items":read_memory()})
+            except Exception as exc: self.send_json(500,{"error":str(exc)})
+        elif self.path=="/api/history":
+            try: self.send_json(200,{"items":read_history()})
+            except Exception as exc: self.send_json(500,{"error":str(exc)})
         else: self.send_json(404,{"error":"not_found"})
     def do_POST(self):
-        if self.path!="/api/chat": self.send_json(404,{"error":"not_found"}); return
+        if self.path not in ("/api/chat","/api/memory"):
+            self.send_json(404,{"error":"not_found"}); return
         try:
             length=int(self.headers.get("Content-Length","0"))
             if length<2 or length>65536: raise ValueError("Taille de requête invalide.")
-            prompt=str(json.loads(self.rfile.read(length)).get("message","")).strip()
+            body=json.loads(self.rfile.read(length))
+            if self.path=="/api/memory":
+                item=add_memory(body.get("content",""))
+                self.send_json(201,{"stored":True,"content":item}); return
+            prompt=str(body.get("message","")).strip()
             if not prompt: raise ValueError("Message vide.")
             with sqlite3.connect(DB_FILE) as db:
                 db.execute("INSERT INTO conversations(role,content,created_at) VALUES(?,?,?)",("user",prompt,time.time()))
@@ -190,8 +219,12 @@ def start():
     try:
         _,existing=request_json(f"http://127.0.0.1:{bp}/api/status",timeout=1)
         if existing.get("state")=="ready":
-            print("Bridge ORION déjà actif; aucune seconde instance lancée.")
-            return 0
+            mp=int(get(config(),"ORION_MODEL_PORT",default=str(MODEL_PORT)))
+            if model_ready(mp):
+                print("Bridge et modèle ORION déjà actifs; aucune seconde instance lancée.")
+                return 0
+            print("Bridge externe actif mais modèle local indisponible; aucun doublon lancé.",file=sys.stderr)
+            return 79
     except Exception: pass
     if PID_FILE.exists():
         try:
@@ -212,7 +245,15 @@ def start():
     print("Délai de démarrage dépassé; consulter orion logs.",file=sys.stderr); return 124
 
 def stop():
-    if not PID_FILE.exists(): print("ORION est arrêté."); return 0
+    if not PID_FILE.exists():
+        bp=int(get(config(),"ORION_BRIDGE_PORT",default=str(BRIDGE_PORT)))
+        try:
+            _,state=request_json(f"http://127.0.0.1:{bp}/api/status",timeout=1)
+            if state.get("state")=="ready":
+                print("Bridge externe actif mais non géré par ce runtime; aucun processus arrêté.")
+                return 0
+        except Exception: pass
+        print("ORION est arrêté."); return 0
     try:
         data=json.loads(PID_FILE.read_text())
         if not owned(data): print("PID non attribuable à ORION; aucun processus arrêté.",file=sys.stderr); return 1
