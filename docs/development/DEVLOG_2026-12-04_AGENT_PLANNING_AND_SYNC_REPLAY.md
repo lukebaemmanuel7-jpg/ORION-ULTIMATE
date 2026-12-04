@@ -52,3 +52,13 @@ Commits :
 ## Limites et prochaine étape
 
 Le planificateur est volontairement déterministe : il ne remplace pas encore un planificateur LLM général. Le garde SQLite est persistant mais son stockage local et son intégrité doivent être protégés par l'hôte de production. Les certificats TLS/mTLS, clés privées, registre de confiance persistant, intégration de l'ACK et synchronisation bidirectionnelle Android/PC restent à intégrer et tester.
+
+
+## Validation finale du lot — run 374
+
+- Workflow : `47283176870` — conclusion `success`.
+- Étapes réussies : syntaxe shell, 17 tests Python de synchronisation, `:android-app:app:testDebugUnitTest`, `:android-app:app:assembleDebug`, vérification du fichier APK et téléversement.
+- APK Debug produit : `android-app/app/build/outputs/apk/debug/app-debug.apk`.
+- Artefact GitHub Actions : `ORION-validation-374`, ID `15815709243`.
+- Lien artefact : https://github.com/lukebaemmanuel7-jpg/ORION-ULTIMATE/actions/runs/47283176870/artifacts/15815709243
+- Cette preuve concerne une compilation Debug CI et des tests automatisés ; elle ne vaut pas validation Android instrumentée ni validation sur l'Infinix physique.
