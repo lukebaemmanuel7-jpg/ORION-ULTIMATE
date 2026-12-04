@@ -206,7 +206,18 @@ def daemon():
             except subprocess.TimeoutExpired: MODEL_PROCESS.kill(); MODEL_PROCESS.wait()
             MODEL_PROCESS=None
     if not started: model_log.close(); raise RuntimeError(last_error+" (modèle principal et fallback indisponibles).")
-    init_db(); server=ThreadingHTTPServer(("127.0.0.1",bp),Handler); server.timeout=1
+    init_db()
+    try:
+        server=ThreadingHTTPServer(("127.0.0.1",bp),Handler)
+    except Exception:
+        if MODEL_PROCESS and MODEL_PROCESS.poll() is None:
+            MODEL_PROCESS.terminate()
+            try: MODEL_PROCESS.wait(timeout=8)
+            except subprocess.TimeoutExpired: MODEL_PROCESS.kill(); MODEL_PROCESS.wait()
+        model_log.close()
+        PID_FILE.unlink(missing_ok=True)
+        raise
+    server.timeout=1
     def stop_signal(signum,frame):
         global STOP
         STOP=True
