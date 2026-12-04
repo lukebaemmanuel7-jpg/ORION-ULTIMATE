@@ -238,3 +238,20 @@ Limite : l'export actuel n'est pas encore portable entre appareils, car les fich
 ### Nouvelle validation CI
 - Le run `47283793280` a réussi : 17 tests Python de synchronisation, tests JVM, APK Debug, vérification et téléversement d'artefacts.
 - Le lot suivant ajoute les capacités mémoire au CORE et le parallélisme borné ; la CI correspondante doit encore être vérifiée sur le dernier SHA.
+
+### Interface Master Agent
+- Un écran Android est maintenant accessible depuis Modules : saisie d'une demande, exécution hors thread UI, ordre des tâches, états, tentatives, erreurs et références.
+- Le bouton appelle `OrionCore.orchestrateRequest`, donc le planificateur et les spécialistes injectés.
+- Limite : le planificateur reste déterministe et fondé sur les intentions mémoire/recherche ; il n'est pas encore un planificateur général LLM.
+
+### Mémoire chiffrée via capacités CORE
+- `memory.search` et `memory.remember` sont enregistrés dans le registre partagé.
+- La recherche utilise le dépôt Keystore réel.
+- L'écriture persistante exige `WRITE_MEMORY` et une confirmation explicite ; les contradictions sont renvoyées avec les identifiants des faits concernés.
+- Les migrations créent une copie de récupération chiffrée avant de supprimer le journal legacy en clair.
+
+### Validation Android instrumentée
+- Tests instrumentés ajoutés pour migration, chiffrement, récupération et détection d'altération des journaux DATA.
+- Le workflow construit l'APK AndroidTest et exécute les tests sur un émulateur API 35.
+- Cette validation émulateur ne remplace pas la validation sur le téléphone Infinix réel.
+- CI pour le workflow étendu : `47285137556`, en attente au moment de cette mise à jour.
