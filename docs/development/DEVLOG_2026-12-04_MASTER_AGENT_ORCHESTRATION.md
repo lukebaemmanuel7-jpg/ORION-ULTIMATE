@@ -108,3 +108,14 @@ Limite : le planificateur est basé sur des indices de formulation ; il n'effect
 Le moteur Master Agent exécute maintenant les tâches indépendantes d'une même vague en parallèle avec un pool borné (1 à 8 travailleurs, 3 par défaut). Les dépendances sont toujours exécutées après leurs prérequis ; les résultats restent consolidés dans l'ordre du plan pour conserver un résultat déterministe. Les tâches dépendantes d'un échec restent ignorées, tandis que les tâches indépendantes continuent.
 
 Un test de concurrence utilise une barrière synchronisée pour vérifier que deux agents indépendants démarrent effectivement ensemble. La CI du commit correspondant doit confirmer le comportement.
+
+## Extension — interface Android du Master Agent
+
+Ajout d'un écran accessible depuis Modules :
+- saisie d'une demande ;
+- exécution hors du thread UI via l'exécuteur existant ;
+- affichage de l'état global, de l'ordre d'exécution, des agents, des tentatives, des erreurs et des références produites ;
+- état explicite lorsque l'orchestrateur est absent ou échoue.
+
+L'écran appelle `OrionCore.orchestrateRequest` et utilise donc le planificateur et les fournisseurs réellement injectés. Il n'affirme pas qu'un plan LLM général est disponible : le planificateur actuel reste fondé sur les intentions explicites mémoire/recherche.
+Fichier : `android-app/app/src/main/java/com/orion/assistant/MainActivity.kt`.
