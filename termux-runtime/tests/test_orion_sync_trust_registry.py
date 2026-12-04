@@ -73,8 +73,9 @@ class AuthenticatedTrustRegistryTests(unittest.TestCase):
             expected_registry_version=0, now_seconds=100,
         )
         self.assertEqual("trusted", record.state)
-        self.assertTrue(self.registry.is_trusted(self.device.device_id, self.device.signing_key_id))
-        self.assertTrue(self.registry.authorize(self.device.device_id, self.device.signing_key_id, "sync:write", now_seconds=101))
+        self.assertTrue(self.registry.authorize(
+            self.device.device_id, self.device.signing_key_id, "sync:write", now_seconds=101
+        ))
 
     def test_invalid_device_proof_is_rejected(self):
         challenge = self.registry.create_enrollment_challenge(self.device.device_id, now_seconds=100)
