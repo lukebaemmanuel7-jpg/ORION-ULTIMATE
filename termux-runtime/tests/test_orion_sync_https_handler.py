@@ -81,6 +81,8 @@ class HttpsReceiveHandlerTests(unittest.TestCase):
 
     def test_no_ack_when_durable_stage_fails(self):
         class BrokenInbox:
+            def list_pending(self):
+                return ()
             def stage(self, *_args, **_kwargs):
                 raise OSError("disk full")
         handler = OrionSyncHttpsReceiveHandler(
