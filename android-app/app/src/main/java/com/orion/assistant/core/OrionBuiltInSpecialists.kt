@@ -33,7 +33,7 @@ object OrionBuiltInSpecialists {
                     }
                 }
             }
-            OrionAgentTaskOutcome(true, output)
+            OrionAgentTaskOutcome(true, output, artifacts = hits)
         }
 
         val researchAgent = OrionSpecialistAgent { context ->
@@ -51,15 +51,21 @@ object OrionBuiltInSpecialists {
                     }
                 }
             }
-            OrionAgentTaskOutcome(true, output)
+            OrionAgentTaskOutcome(true, output, artifacts = hits)
         }
 
         val conversationAgent = OrionSpecialistAgent { context ->
-            val dependencyKnowledge = context.dependencyResults.values.mapIndexed { index, result ->
-                OrionKnowledgeItem(
-                    title = "Résultat de tâche dépendante ${index + 1}",
-                    content = result.content
-                )
+            val dependencyKnowledge = context.dependencyResults.values.flatMapIndexed { index, result ->
+                if (result.artifacts.isNotEmpty()) {
+                    result.artifacts
+                } else {
+                    listOf(
+                        OrionKnowledgeItem(
+                            title = "Résultat de tâche dépendante ${index + 1}",
+                            content = result.content
+                        )
+                    )
+                }
             }
             val result = modelGateway.generate(
                 OrionModelRequest(
