@@ -1267,13 +1267,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         val count = stream.read(buffer)
                         if (count < 0) break
                         if (output.size() + count > maxDocumentImportBytes) {
-                            throw IllegalArgumentException("Document trop volumineux : limite de 256 Kio.")
+                            throw IllegalArgumentException("Document trop volumineux : limite de 10 Mio.")
                         }
                         output.write(buffer, 0, count)
                     }
                     output.toByteArray()
                 }
-                val extension = documentName.substringAfterLast('.', "").lowercase()
+                val mimeType = contentResolver.getType(uri).orEmpty().lowercase()
+                val fileExtension = documentName.substringAfterLast('.', "").lowercase()
+                val extension = fileExtension.ifBlank {
+                    when (mimeType) {
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> "docx"
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" -> "xlsx"
+                        "application/vnd.openxmlformats-officedocument.presentationml.presentation" -> "pptx"
+                        "application/pdf" -> "pdf"
+                        "image/jpeg" -> "jpg"
+                        "image/png" -> "png"
+                        "image/webp" -> "webp"
+                        else -> ""
+                    }
+                }
                 val text = when (extension) {
                     "docx", "xlsx", "pptx" ->
                         OrionOfficeDocumentParser.extract(bytes, extension)
