@@ -45,6 +45,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var root: LinearLayout
     private lateinit var content: LinearLayout
     private lateinit var prefs: android.content.SharedPreferences
+    private lateinit var securePrefs: AndroidEncryptedOrionPreferences
 
     private var theme = "JARVIS"
     private var page = "ACCUEIL"
@@ -85,6 +86,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
 
         prefs = getSharedPreferences("orion_settings", MODE_PRIVATE)
+        securePrefs = AndroidEncryptedOrionPreferences(java.io.File(filesDir, "data/preferences/settings.enc"))
+        // One-time migration of the appearance setting. Keep the legacy value
+        // until the encrypted write can be read back successfully.
+        if (securePrefs.getString("interface") == null && prefs.contains("interface")) {
+            val legacyTheme = prefs.getString("interface", "JARVIS") ?: "JARVIS"
+            securePrefs.putString("interface", legacyTheme)
+            check(securePrefs.getString("interface") == legacyTheme) {
+                "Encrypted preferences migration verification failed."
+            }
+            prefs.edit().remove("interface").apply()
+        }
         orionDataStore = OrionFileDataStore(filesDir)
         encryptedDataRepository = AndroidEncryptedOrionDataRepository(
             knowledgeJournal = java.io.File(orionDataStore.dataDirectory, "knowledge/knowledge.enc"),
@@ -144,7 +156,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             masterAgent = masterAgent
         )
 
-        theme = prefs.getString("interface", "JARVIS") ?: "JARVIS"
+        theme = securePrefs.getString("interface", "JARVIS") ?: "JARVIS"
 
         // DATA commun est désormais la source prioritaire de l'historique.
         history.addAll(encryptedDataRepository.loadConversationHistory(200))
@@ -230,7 +242,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun saveTheme() {
-        prefs.edit().putString("interface", theme).apply()
+        securePrefs.putString("interface", theme)
         applyTheme()
         showHome()
     }
