@@ -25,23 +25,50 @@ class TermuxRuntimeCoordinator(
 
     data class Snapshot(
         val bridgeReachable: Boolean,
+        val bridgeOperational: Boolean,
         val modelReachable: Boolean,
         val detail: String
     ) {
-        val ready: Boolean get() = bridgeReachable && modelReachable
+        // A syntactically valid HTTP response is not sufficient to mark the
+        // runtime ready. The bridge must expose the expected status contract.
+        // This is still a self-reported health check, NOT cryptographic identity.
+        val ready: Boolean get() = bridgeOperational && modelReachable
+    }
+
+    companion object {
+        internal fun isOperationalBridgePayload(
+            ready: Boolean,
+            memoryHealth: String?,
+            historyStatePresent: Boolean
+        ): Boolean = ready && !memoryHealth.isNullOrBlank() && historyStatePresent
     }
 
     fun inspect(): Snapshot {
         val bridge = getJson(bridgeUrl, 1_200)
         val model = getJson(modelUrl, 1_200)
         val bridgeOk = bridge != null
+        val bridgeOperational = bridge?.let { payload ->
+            isOperationalBridgePayload(
+                ready = payload.optBoolean("ready", false),
+                memoryHealth = payload.optString("memory_health", ""),
+                historyStatePresent = payload.has("history_enabled") &&
+                    !payload.isNull("history_enabled") &&
+                    payload.opt("history_enabled") is Boolean
+            )
+        } ?: false
         val modelOk = model?.optJSONArray("data") != null
         val detail = when {
-            bridgeOk && modelOk -> "Bridge Termux et serveur de modèle disponibles."
-            bridgeOk -> "Bridge Termux disponible ; serveur de modèle non détecté."
+            bridgeOperational && modelOk ->
+                "Bridge Termux et modèle opérationnels selon leur état déclaré (identité du bridge non authentifiée)."
+            bridgeOk && modelOk ->
+                "Bridge joignable mais contrat d'état non validé ; modèle détecté. CORE Android autonome."
+            bridgeOperational ->
+                "Bridge Termux opérationnel selon son état déclaré ; modèle non détecté. Identité non authentifiée."
+            bridgeOk ->
+                "Bridge joignable mais état opérationnel non confirmé ; CORE Android autonome."
             else -> "Bridge Termux indisponible ; CORE Android autonome."
         }
-        return Snapshot(bridgeOk, modelOk, detail)
+        return Snapshot(bridgeOk, bridgeOperational, modelOk, detail)
     }
 
     /** Termux must be installed, allow-external-apps enabled, and RUN_COMMAND granted. */
