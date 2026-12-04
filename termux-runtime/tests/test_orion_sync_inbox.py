@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from orion_sync_inbox import SQLiteSyncInboxStore
+from orion_sync_inbox import SQLiteReplayGuard, SQLiteSyncInboxStore
 
 
 class TestOnlyCodec:
@@ -45,6 +45,32 @@ class SyncInboxTests(unittest.TestCase):
         pending_id = self.store.stage(b"wire", sender_device_id="peer", sender_key_id="key")
         self.assertTrue(self.store.remove(pending_id))
         self.assertEqual((), self.store.list_pending())
+
+    def test_sqlite_replay_guard_survives_store_reopen(self):
+        guard = SQLiteReplayGuard(self.store)
+        session = "0123456789abcdef"
+        self.assertTrue(guard.accept("peer", session, 4))
+        self.assertFalse(guard.accept("peer", session, 4))
+        self.assertFalse(guard.accept("peer", session, 3))
+
+        database_path = Path(self.temp.name) / "inbox.db"
+        self.store.close()
+        self.store = SQLiteSyncInboxStore(
+            database_path,
+            encrypt=TestOnlyCodec.encrypt,
+            decrypt=TestOnlyCodec.decrypt,
+        )
+        restarted_guard = SQLiteReplayGuard(self.store)
+        self.assertFalse(restarted_guard.accept("peer", session, 4))
+        self.assertFalse(restarted_guard.accept("peer", session, 2))
+        self.assertTrue(restarted_guard.accept("peer", session, 5))
+
+    def test_sqlite_replay_guard_rejects_invalid_sequence_values(self):
+        guard = SQLiteReplayGuard(self.store)
+        self.assertFalse(guard.accept("", "0123456789abcdef", 0))
+        self.assertFalse(guard.accept("peer", "short", 0))
+        self.assertFalse(guard.accept("peer", "0123456789abcdef", True))
+        self.assertFalse(guard.accept("peer", "0123456789abcdef", -1))
 
     def test_invalid_codec_or_input_is_rejected(self):
         with self.assertRaises(ValueError):
