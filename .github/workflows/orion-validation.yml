@@ -52,8 +52,8 @@ jobs:
         run: PYTHONPATH=termux-runtime python -m unittest discover -s termux-runtime/tests -p 'test_orion_sync*.py' -v
       - name: Run all JVM unit tests
         run: gradle --no-daemon --stacktrace :android-app:app:testDebugUnitTest
-      - name: Assemble debug APK
-        run: gradle --no-daemon --stacktrace :android-app:app:assembleDebug
+      - name: Assemble debug APK and Android instrumentation tests
+        run: gradle --no-daemon --stacktrace :android-app:app:assembleDebug :android-app:app:assembleDebugAndroidTest
       - name: Verify APK
         run: test -s android-app/app/build/outputs/apk/debug/app-debug.apk
       - name: Upload test reports and APK
@@ -65,5 +65,6 @@ jobs:
             android-app/app/build/reports/tests/testDebugUnitTest/
             android-app/app/build/test-results/testDebugUnitTest/
             android-app/app/build/outputs/apk/debug/*.apk
+            android-app/app/build/outputs/apk/androidTest/debug/*.apk
           if-no-files-found: warn
           retention-days: 14
