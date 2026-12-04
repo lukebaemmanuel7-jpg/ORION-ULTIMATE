@@ -5,6 +5,7 @@ BRIDGE_URL="http://127.0.0.1:8002/api/status"
 MODEL_URL="http://127.0.0.1:8080/v1/models"
 START_CONFIG="${HOME}/.orion/runtime-start-path"
 MODEL_START_CONFIG="${HOME}/.orion/runtime-model-start-path"
+BRIDGE_START_CONFIG="${HOME}/.orion/runtime-bridge-start-path"
 
 is_up() {
   curl --silent --show-error --fail --max-time 1 "$1" >/dev/null 2>&1
@@ -21,8 +22,8 @@ if [[ "$BRIDGE_UP" == true && "$MODEL_UP" == true ]]; then
 fi
 
 START_SCRIPT=""
-if [[ "$BRIDGE_UP" == true ]]; then
-  # Do not rerun the full stack when only the model is missing.
+if [[ "$BRIDGE_UP" == true && "$MODEL_UP" == false ]]; then
+  # Start only the missing model; never duplicate a healthy bridge.
   if [[ -f "$MODEL_START_CONFIG" ]]; then
     IFS= read -r configured_path < "$MODEL_START_CONFIG" || true
     if [[ -n "${configured_path:-}" && -f "$configured_path" ]]; then
@@ -33,6 +34,19 @@ if [[ "$BRIDGE_UP" == true ]]; then
     echo "Bridge is already active but the local model is unavailable."
     echo "Configure a model-only launcher in: $MODEL_START_CONFIG"
     exit 79
+  fi
+elif [[ "$BRIDGE_UP" == false && "$MODEL_UP" == true ]]; then
+  # Start only the missing bridge; never duplicate an active model server.
+  if [[ -f "$BRIDGE_START_CONFIG" ]]; then
+    IFS= read -r configured_path < "$BRIDGE_START_CONFIG" || true
+    if [[ -n "${configured_path:-}" && -f "$configured_path" ]]; then
+      START_SCRIPT="$configured_path"
+    fi
+  fi
+  if [[ -z "$START_SCRIPT" ]]; then
+    echo "Local model is already active but the bridge is unavailable."
+    echo "Configure a bridge-only launcher in: $BRIDGE_START_CONFIG"
+    exit 80
   fi
 else
   if [[ -f "$START_CONFIG" ]]; then
