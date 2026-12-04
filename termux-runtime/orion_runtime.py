@@ -80,6 +80,16 @@ def infer(prompt,cfg):
     if not choices: raise RuntimeError("Le moteur local n'a retourné aucune réponse.")
     return str(choices[0].get("message",{}).get("content","")).strip()
 
+def inference_probe(cfg=None):
+    probe=dict(config() if cfg is None else cfg)
+    probe["ORION_MAX_TOKENS"]="8"
+    probe["ORION_INFERENCE_TIMEOUT"]="30"
+    try:
+        answer=infer("Réponds uniquement par OK.",probe)
+        return {"success":bool(answer),"response_received":bool(answer)}
+    except Exception as exc:
+        return {"success":False,"error":str(exc)}
+
 def add_memory(content):
     content=str(content).strip()
     if not content or len(content)>12000: raise ValueError("Contenu mémoire vide ou trop long.")
@@ -112,7 +122,8 @@ def health():
     cfg=config(); mp=int(get(cfg,"ORION_MODEL_PORT",default=str(MODEL_PORT)))
     return {"environment":{"termux":bool(os.environ.get("TERMUX_VERSION")),"platform":sys.platform},
       "python":sys.version.split()[0],"memory_available_mb":memory_mb(),
-      "model_endpoint":model_ready(mp),"data_store":DB_FILE.exists(),"pid_file":PID_FILE.exists(),
+      "model_endpoint":model_ready(mp),"inference_test":inference_probe(cfg),
+      "data_store":DB_FILE.exists(),"pid_file":PID_FILE.exists(),
       "capabilities":capabilities()["capabilities"]}
 
 class Handler(BaseHTTPRequestHandler):
@@ -170,6 +181,9 @@ def daemon():
     started=False; last_error="Échec de démarrage Qwen"
     # Reuse a healthy local llama-server; never start a duplicate on port 8080.
     if model_ready(mp):
+        if not inference_probe(cfg)["success"]:
+            model_log.close()
+            raise RuntimeError("Le serveur modèle externe répond mais l'inférence réelle échoue.")
         atomic_json(PID_FILE,{"pid":os.getpid(),"model_pid":None,"script":str(Path(__file__).resolve()),"model":"external-existing","started_at":time.time()})
         started=True
     else:
@@ -179,7 +193,9 @@ def daemon():
             deadline=time.monotonic()+int(get(cfg,"ORION_MODEL_START_TIMEOUT",default="90"))
             while time.monotonic()<deadline and MODEL_PROCESS.poll() is None:
                 if model_ready(mp):
+                    if inference_probe(cfg)["success"]:
                     atomic_json(PID_FILE,{"pid":os.getpid(),"model_pid":MODEL_PROCESS.pid,"script":str(Path(__file__).resolve()),"model":label,"started_at":time.time()}); started=True; break
+                last_error=f"Qwen {label} répond mais l'inférence réelle échoue."
                 time.sleep(1)
             if started: break
             MODEL_PROCESS.terminate()
@@ -220,8 +236,8 @@ def start():
         _,existing=request_json(f"http://127.0.0.1:{bp}/api/status",timeout=1)
         if existing.get("state")=="ready":
             mp=int(get(config(),"ORION_MODEL_PORT",default=str(MODEL_PORT)))
-            if model_ready(mp):
-                print("Bridge et modèle ORION déjà actifs; aucune seconde instance lancée.")
+            if model_ready(mp) and inference_probe()["success"]:
+                print("Bridge et modèle ORION déjà actifs; inférence réelle vérifiée.")
                 return 0
             print("Bridge externe actif mais modèle local indisponible; aucun doublon lancé.",file=sys.stderr)
             return 79
@@ -274,7 +290,7 @@ def main():
         path=LOGS/"runtime.log"; print(path.read_text(encoding="utf-8",errors="replace")[-12000:] if path.exists() else "Aucun journal ORION."); return 0
     if cmd=="capabilities": print(json.dumps(capabilities(),ensure_ascii=False,indent=2)); return 0
     if cmd=="health":
-        result=health(); print(json.dumps(result,ensure_ascii=False,indent=2)); return 0 if result["model_endpoint"] and result["data_store"] else 1
+        result=health(); print(json.dumps(result,ensure_ascii=False,indent=2)); return 0 if result["model_endpoint"] and result["inference_test"]["success"] and result["data_store"] else 1
     try:
         _,state=request_json(f"http://127.0.0.1:{int(get(config(),'ORION_BRIDGE_PORT',default=str(BRIDGE_PORT)))}/api/status")
         print(json.dumps(state,ensure_ascii=False,indent=2)); return 0 if state.get("state")=="ready" else 1

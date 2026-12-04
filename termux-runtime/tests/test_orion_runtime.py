@@ -31,6 +31,11 @@ class RuntimeTests(unittest.TestCase):
                 runtime.add_memory("Préférence de test")
                 runtime.add_memory("Préférence de test")
                 self.assertEqual(runtime.read_memory(),["Préférence de test"])
+    def test_inference_probe_requires_a_real_nonempty_response(self):
+        with patch.object(runtime,"infer",return_value="OK"):
+            self.assertTrue(runtime.inference_probe({})["success"])
+        with patch.object(runtime,"infer",side_effect=RuntimeError("offline")):
+            self.assertFalse(runtime.inference_probe({})["success"])
     def test_never_claim_pid_one_is_owned(self):
         self.assertFalse(runtime.owned({"pid":1}))
 if __name__=="__main__": unittest.main()
