@@ -1,5 +1,9 @@
 package com.orion.assistant.core
 
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+
 /**
  * Dependency-aware task execution engine for the ORION Master Agent.
  * Planning and specialist implementations are injected real providers; this
@@ -56,6 +60,7 @@ class OrionMasterAgent(
     specialists: Map<String, OrionSpecialistAgent>,
     private val maxTasks: Int = 32,
     private val maxAttempts: Int = 2,
+    private val maxParallelism: Int = 3,
     private val maxInstructionCharacters: Int = 8_192,
     private val maxResultCharacters: Int = 16_384
 ) {
@@ -64,6 +69,7 @@ class OrionMasterAgent(
     init {
         require(maxTasks > 0)
         require(maxAttempts in 1..5)
+        require(maxParallelism in 1..8)
         require(maxInstructionCharacters > 0)
         require(maxResultCharacters > 0)
     }
@@ -107,13 +113,12 @@ class OrionMasterAgent(
         while (pending.isNotEmpty()) {
             val ready = pending.filter { task -> task.dependsOn.all { it in results } }
             if (ready.isEmpty()) return rejected("cyclic_or_unresolvable_dependencies")
+            pending.removeAll(ready.toSet())
 
+            val executable = mutableListOf<Pair<OrionAgentTask, Map<String, OrionAgentTaskResult>>>()
             for (task in ready) {
-                pending.remove(task)
-                val failedDependency = task.dependsOn
-                    .mapNotNull(results::get)
-                    .firstOrNull { it.state != OrionAgentTaskState.SUCCESS }
-                if (failedDependency != null) {
+                val dependencyResults = task.dependsOn.associateWith { results.getValue(it) }
+                if (dependencyResults.values.any { it.state != OrionAgentTaskState.SUCCESS }) {
                     results[task.id] = OrionAgentTaskResult(
                         taskId = task.id,
                         agentId = task.agentId,
@@ -122,51 +127,50 @@ class OrionMasterAgent(
                         attempts = 0,
                         errorCode = "dependency_failed"
                     )
-                    continue
+                } else {
+                    executable += task to dependencyResults
                 }
+            }
 
-                val agent = specialists.getValue(task.agentId)
-                val dependencyResults = task.dependsOn.associateWith { results.getValue(it) }
-                var attempts = 0
-                var outcome: OrionAgentTaskOutcome? = null
-                while (attempts < maxAttempts) {
-                    attempts++
-                    outcome = try {
-                        agent.execute(
-                            OrionAgentTaskContext(originalRequest, task, dependencyResults)
+            if (executable.isEmpty()) continue
+            val pool = Executors.newFixedThreadPool(minOf(maxParallelism, executable.size))
+            try {
+                val futures = executable.map { (task, dependencies) ->
+                    pool.submit(Callable {
+                        executeTask(originalRequest, task, dependencies)
+                    })
+                }
+                futures.forEachIndexed { index, future ->
+                    val task = executable[index].first
+                    val taskResult = try {
+                        future.get()
+                    } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        OrionAgentTaskResult(
+                            taskId = task.id,
+                            agentId = task.agentId,
+                            state = OrionAgentTaskState.FAILED,
+                            content = "",
+                            attempts = 0,
+                            errorCode = "execution_interrupted"
                         )
-                    } catch (_: Exception) {
-                        OrionAgentTaskOutcome(false, "", retryable = true)
+                    } catch (_: ExecutionException) {
+                        OrionAgentTaskResult(
+                            taskId = task.id,
+                            agentId = task.agentId,
+                            state = OrionAgentTaskState.FAILED,
+                            content = "",
+                            attempts = 0,
+                            errorCode = "agent_execution_failed"
+                        )
                     }
-                    if (outcome.success || !outcome.retryable) break
+                    results[task.id] = taskResult
+                    if (taskResult.state == OrionAgentTaskState.SUCCESS) {
+                        executionOrder += task.id
+                    }
                 }
-
-                val validOutput = outcome?.content?.takeIf {
-                    it.isNotBlank() && it.length <= maxResultCharacters
-                }
-                val artifacts = outcome?.artifacts.orEmpty()
-                val validArtifacts = artifacts.size <= 32 && artifacts.all { artifact ->
-                    artifact.title.isNotBlank() && artifact.content.isNotBlank() &&
-                        artifact.title.length <= maxResultCharacters &&
-                        artifact.content.length <= maxResultCharacters &&
-                        (artifact.source == null || artifact.source.length <= maxResultCharacters)
-                }
-                val success = outcome?.success == true && validOutput != null && validArtifacts
-                results[task.id] = OrionAgentTaskResult(
-                    taskId = task.id,
-                    agentId = task.agentId,
-                    state = if (success) OrionAgentTaskState.SUCCESS else OrionAgentTaskState.FAILED,
-                    content = if (success) validOutput.orEmpty() else "",
-                    attempts = attempts,
-                    errorCode = if (success) null else when {
-                        outcome?.success == true && !validArtifacts -> "invalid_agent_artifacts"
-                        outcome?.success == true -> "invalid_agent_output"
-                        outcome?.retryable == true -> "retry_limit_reached"
-                        else -> "agent_execution_failed"
-                    },
-                    artifacts = if (success) artifacts.toList() else emptyList()
-                )
-                if (success) executionOrder += task.id
+            } finally {
+                pool.shutdownNow()
             }
         }
 
@@ -177,6 +181,51 @@ class OrionMasterAgent(
             taskResults = results.toMap(),
             executionOrder = executionOrder.toList(),
             errorCode = if (allSucceeded) null else "one_or_more_tasks_failed"
+        )
+    }
+
+    private fun executeTask(
+        originalRequest: String,
+        task: OrionAgentTask,
+        dependencyResults: Map<String, OrionAgentTaskResult>
+    ): OrionAgentTaskResult {
+        val agent = specialists.getValue(task.agentId)
+        var attempts = 0
+        var outcome: OrionAgentTaskOutcome? = null
+        while (attempts < maxAttempts) {
+            attempts++
+            outcome = try {
+                agent.execute(OrionAgentTaskContext(originalRequest, task, dependencyResults))
+            } catch (_: Exception) {
+                OrionAgentTaskOutcome(false, "", retryable = true)
+            }
+            if (outcome.success || !outcome.retryable) break
+        }
+
+        val validOutput = outcome?.content?.takeIf {
+            it.isNotBlank() && it.length <= maxResultCharacters
+        }
+        val artifacts = outcome?.artifacts.orEmpty()
+        val validArtifacts = artifacts.size <= 32 && artifacts.all { artifact ->
+            artifact.title.isNotBlank() && artifact.content.isNotBlank() &&
+                artifact.title.length <= maxResultCharacters &&
+                artifact.content.length <= maxResultCharacters &&
+                (artifact.source == null || artifact.source.length <= maxResultCharacters)
+        }
+        val success = outcome?.success == true && validOutput != null && validArtifacts
+        return OrionAgentTaskResult(
+            taskId = task.id,
+            agentId = task.agentId,
+            state = if (success) OrionAgentTaskState.SUCCESS else OrionAgentTaskState.FAILED,
+            content = if (success) validOutput.orEmpty() else "",
+            attempts = attempts,
+            errorCode = if (success) null else when {
+                outcome?.success == true && !validArtifacts -> "invalid_agent_artifacts"
+                outcome?.success == true -> "invalid_agent_output"
+                outcome?.retryable == true -> "retry_limit_reached"
+                else -> "agent_execution_failed"
+            },
+            artifacts = if (success) artifacts.toList() else emptyList()
         )
     }
 
