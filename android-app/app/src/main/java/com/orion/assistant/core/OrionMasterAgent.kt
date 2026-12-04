@@ -163,8 +163,8 @@ class OrionMasterAgent(
                         outcome?.success == true -> "invalid_agent_output"
                         outcome?.retryable == true -> "retry_limit_reached"
                         else -> "agent_execution_failed"
-                    }
-                    ,artifacts = if (success) artifacts.toList() else emptyList()
+                    },
+                    artifacts = if (success) artifacts.toList() else emptyList()
                 )
                 if (success) executionOrder += task.id
             }
