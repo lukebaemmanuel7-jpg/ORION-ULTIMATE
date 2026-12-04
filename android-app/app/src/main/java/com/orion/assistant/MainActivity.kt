@@ -455,7 +455,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "Vérifier la disponibilité",
             "Démarrer Termux maintenant",
             "Activer le démarrage automatique",
-            "Désactiver le démarrage automatique"
+            "Désactiver le démarrage automatique",
+            "Arrêter proprement les services Termux"
         )
         AlertDialog.Builder(this)
             .setTitle("Démarrage unifié ORION")
@@ -476,9 +477,40 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         termuxRuntimeStatus = "Démarrage automatique désactivé."
                         showHome()
                     }
+                    4 -> confirmTermuxStop()
                 }
             }
             .setNegativeButton("Fermer", null)
+            .show()
+    }
+
+    private fun confirmTermuxStop() {
+        AlertDialog.Builder(this)
+            .setTitle("Arrêter les services locaux ?")
+            .setMessage("ORION demandera l'exécution du script d'arrêt configuré. L'application Android et son CORE autonome resteront disponibles.")
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Arrêter") { _, _ ->
+                runtimeExecutor.execute {
+                    val result = termuxRuntimeCoordinator.requestStop()
+                    termuxRuntimeStatus = if (result.isSuccess) {
+                        "Demande d'arrêt envoyée à Termux ; vérification de l'état en cours."
+                    } else {
+                        (result.exceptionOrNull()?.message ?: "Arrêt non disponible.") +
+                            " Le CORE Android reste actif."
+                    }
+                    Thread.sleep(1_500)
+                    val snapshot = termuxRuntimeCoordinator.inspect()
+                    if (!snapshot.bridgeReachable && result.isSuccess) {
+                        termuxRuntimeStatus = "Services Termux arrêtés ou bridge indisponible. CORE Android autonome."
+                    }
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            showHome()
+                            Toast.makeText(this, termuxRuntimeStatus, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
             .show()
     }
 
@@ -492,8 +524,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     val result = termuxRuntimeCoordinator.requestStart()
                     var snapshot = termuxRuntimeCoordinator.inspect()
                     if (result.isSuccess) {
-                        repeat(15) {
-                            if (snapshot.bridgeReachable) return@repeat
+                        for (attempt in 0 until 15) {
+                            if (snapshot.bridgeReachable) break
                             Thread.sleep(1_000)
                             snapshot = termuxRuntimeCoordinator.inspect()
                         }
