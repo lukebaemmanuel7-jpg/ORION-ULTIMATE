@@ -116,7 +116,7 @@ class OrionKnowledgeCapabilitiesTest {
                 confirmed = true
             )
         )
-        assertEquals(OrionCapabilityStatus.EXECUTION_ERROR, badSave.status)
+        assertEquals(OrionCapabilityStatus.INVALID_REQUEST, badSave.status)
         assertFalse(repository.items.isNotEmpty())
     }
 }
