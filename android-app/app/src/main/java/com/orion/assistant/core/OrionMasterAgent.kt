@@ -85,6 +85,19 @@ class OrionMasterAgent(
             ) return rejected("invalid_task_definition")
         }
 
+        // Validate the entire dependency graph before invoking any specialist.
+        // A cyclic plan must not partially execute unrelated side-effecting tasks.
+        val unresolved = tasks.toMutableList()
+        val resolvedIds = mutableSetOf<String>()
+        while (unresolved.isNotEmpty()) {
+            val ready = unresolved.filter { task -> task.dependsOn.all { it in resolvedIds } }
+            if (ready.isEmpty()) return rejected("cyclic_or_unresolvable_dependencies")
+            ready.forEach { task ->
+                resolvedIds += task.id
+                unresolved.remove(task)
+            }
+        }
+
         val results = linkedMapOf<String, OrionAgentTaskResult>()
         val executionOrder = mutableListOf<String>()
         val pending = tasks.toMutableList()
