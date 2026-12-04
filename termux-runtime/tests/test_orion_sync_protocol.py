@@ -90,6 +90,17 @@ class SignedSyncProtocolTests(unittest.TestCase):
                 verifier=verifier, replay_guard=ReplayGuard(),
             )
 
+    def test_replay_guard_rejects_invalid_duplicate_and_out_of_order_sequences(self):
+        guard = ReplayGuard()
+        session = "0123456789abcdef"
+        self.assertFalse(guard.accept("", session, 0))
+        self.assertFalse(guard.accept("peer", "short", 0))
+        self.assertFalse(guard.accept("peer", session, True))
+        self.assertTrue(guard.accept("peer", session, 2))
+        self.assertFalse(guard.accept("peer", session, 1))
+        self.assertFalse(guard.accept("peer", session, 2))
+        self.assertTrue(guard.accept("peer", session, 3))
+
     def test_signed_ack_verifies(self):
         receiver = FederatedDevice(self.recipient, "Receiver", b"receiver-public-key-123456")
         ack = build_signed_sync_ack(
