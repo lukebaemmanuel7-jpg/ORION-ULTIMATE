@@ -8,6 +8,8 @@ on:
       - 'integration/**'
     paths:
       - 'android-app/**'
+      - 'orion-core/**'
+      - 'termux-runtime/**'
       - 'build.gradle.kts'
       - 'settings.gradle.kts'
       - 'gradle.properties'
