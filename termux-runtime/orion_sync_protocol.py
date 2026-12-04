@@ -49,7 +49,7 @@ def _validate_identity(sender: FederatedDevice, recipient_device_id: str,
         raise ValueError("Identité de synchronisation invalide.")
     if not isinstance(session_id, str) or not 16 <= len(session_id) <= 128:
         raise ValueError("Identifiant de session invalide.")
-    if not isinstance(sequence, int) or sequence < 0:
+    if not isinstance(sequence, int) or isinstance(sequence, bool) or sequence < 0:
         raise ValueError("Séquence invalide.")
 
 
@@ -88,7 +88,8 @@ def verify_signed_sync_message(raw: bytes, *, expected_sender: FederatedDevice,
                                verifier: Callable[[FederatedDevice, bytes, bytes], bool],
                                replay_guard: ReplayGuard,
                                now_seconds: int | None = None,
-                               max_clock_skew_seconds: int = 300) -> VerifiedSyncMessage:
+                               max_clock_skew_seconds: int = 300,
+                               consume_replay: bool = True) -> VerifiedSyncMessage:
     envelope = _parse_envelope(raw, "sync")
     sender_id = envelope.get("sender_device_id")
     key_id = envelope.get("sender_key_id")
@@ -113,7 +114,7 @@ def verify_signed_sync_message(raw: bytes, *, expected_sender: FederatedDevice,
         raise ValueError("Charge utile hors limites.")
     if not verifier(expected_sender, _canonical(envelope), signature):
         raise PermissionError("Signature de synchronisation invalide.")
-    if not replay_guard.accept(sender_id, session_id, sequence):
+    if consume_replay and not replay_guard.accept(sender_id, session_id, sequence):
         raise PermissionError("Message répété ou séquence non monotone.")
     return VerifiedSyncMessage(expected_sender, expected_recipient_device_id,
                                session_id, sequence, payload)
@@ -124,6 +125,8 @@ def build_signed_sync_ack(*, batch_id: str, batch_digest: str,
                           session_id: str, sequence: int,
                           signer: Callable[[bytes], bytes]) -> bytes:
     _validate_identity(sender, recipient_device_id, session_id, sequence)
+    if not callable(signer):
+        raise TypeError("Fournisseur de signature absent.")
     if not isinstance(batch_id, str) or not batch_id or len(batch_id) > 128:
         raise ValueError("Identifiant de lot invalide.")
     if not isinstance(batch_digest, str) or len(batch_digest) != 64:
