@@ -1,0 +1,108 @@
+package com.orion.assistant.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OrionCoreConversationOrchestrationTest {
+    @Test
+    fun retrievesConversationMemoryAndKnowledgeBeforeCallingModel() {
+        var captured: OrionModelRequest? = null
+        val saved = mutableListOf<OrionKnowledgeItem>()
+        val memory = OrionKnowledgeItem("Préférence", "Répondre en français", "memory://preference")
+        val local = OrionKnowledgeItem("Note locale", "Contenu local", "data://note")
+        val online = OrionKnowledgeItem("Source web", "Information vérifiée à examiner", "https://example.org/source")
+
+        val core = OrionCore(
+            modelGateway = object : OrionModelGateway {
+                override fun generate(request: OrionModelRequest): OrionModelResult? {
+                    captured = request
+                    return OrionModelResult("Réponse consolidée", "test-provider", "test-model")
+                }
+            },
+            memoryRepository = object : OrionMemoryRepository {
+                override fun search(query: String, limit: Int) = listOf(memory)
+            },
+            knowledgeRepository = object : OrionKnowledgeRepository {
+                override fun search(query: String, limit: Int) = listOf(local)
+                override fun save(item: OrionKnowledgeItem): Boolean {
+                    saved += item
+                    return true
+                }
+            },
+            searchProvider = object : OrionSearchProvider {
+                override fun search(query: String, limit: Int) = listOf(online).take(limit)
+            }
+        )
+
+        val previous = listOf(OrionConversationTurn(OrionTurnRole.USER, "Contexte antérieur"))
+        val reply = core.respond("Explique ce sujet en détail", previous)
+
+        assertEquals(OrionReplyState.MODEL_ANSWER, reply.state)
+        assertEquals("Réponse consolidée", reply.text)
+        assertEquals(listOf(memory), captured?.memories)
+        assertEquals(previous, captured?.conversation)
+        assertEquals(listOf(local, online), captured?.knowledge)
+        assertEquals(listOf(online), saved)
+        assertEquals(listOf(local, online), reply.references)
+    }
+
+    @Test
+    fun unavailableModelReturnsHonestFallbackAfterRetrieval() {
+        val core = OrionCore(
+            modelGateway = UnavailableOrionModelGateway,
+            searchProvider = object : OrionSearchProvider {
+                override fun search(query: String, limit: Int) =
+                    listOf(OrionKnowledgeItem("Source", "Donnée", "https://example.org"))
+            }
+        )
+
+        val reply = core.respond("Recherche une information récente", emptyList())
+
+        assertEquals(OrionReplyState.MODEL_UNAVAILABLE, reply.state)
+        assertTrue(reply.text.contains("aucun modèle"))
+        assertEquals(1, reply.references.size)
+    }
+
+    @Test
+    fun modelFailureIsReportedAndDoesNotPretendToHaveAnswered() {
+        val core = OrionCore(
+            modelGateway = object : OrionModelGateway {
+                override fun generate(request: OrionModelRequest): OrionModelResult? {
+                    throw IllegalStateException("provider unavailable")
+                }
+            }
+        )
+
+        val reply = core.respond("Aide-moi à comprendre", emptyList())
+
+        assertEquals(OrionReplyState.PROVIDER_ERROR, reply.state)
+        assertFalse(reply.text.isBlank())
+        assertTrue(reply.text.contains("erreur"))
+    }
+
+    @Test
+    fun emptyMessageDoesNotInvokeRetrievalOrModel() {
+        var calls = 0
+        val core = OrionCore(
+            modelGateway = object : OrionModelGateway {
+                override fun generate(request: OrionModelRequest): OrionModelResult? {
+                    calls++
+                    return null
+                }
+            },
+            memoryRepository = object : OrionMemoryRepository {
+                override fun search(query: String, limit: Int): List<OrionKnowledgeItem> {
+                    calls++
+                    return emptyList()
+                }
+            }
+        )
+
+        val reply = core.respond("   ", emptyList())
+
+        assertEquals(OrionReplyState.EMPTY_INPUT, reply.state)
+        assertEquals(0, calls)
+    }
+}
