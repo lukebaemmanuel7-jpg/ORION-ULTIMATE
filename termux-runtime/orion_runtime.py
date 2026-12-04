@@ -206,6 +206,8 @@ class Handler(BaseHTTPRequestHandler):
                 memories=db.execute("SELECT content FROM memory ORDER BY id DESC LIMIT 8").fetchall()
             messages=build_chat_messages(history,[x[0] for x in memories],config())
             answer=infer(messages,config())
+            with sqlite3.connect(DB_FILE) as db:
+                db.execute("INSERT INTO conversations(role,content,created_at) VALUES(?,?,?)",("assistant",answer,time.time())); db.commit()
             self.send_json(200,{"response":answer,"model":"local-qwen","core":"connected"})
         except (ValueError,json.JSONDecodeError) as exc: self.send_json(400,{"error":str(exc)})
         except Exception as exc: self.send_json(503,{"error":"inference_failed","detail":str(exc)})
