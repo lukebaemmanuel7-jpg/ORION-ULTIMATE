@@ -135,14 +135,18 @@ class AndroidEncryptedOrionMemoryRepository(
         }
     }
 
-    /** Keep a byte-for-byte recovery copy before any legacy plaintext is removed. */
+    /**
+     * Keep a byte-for-byte recovery copy before changing legacy memory.
+     * The recovery copy is encrypted with the same Keystore key and authenticated format.
+     */
     private fun backupLegacyJournal(source: File) {
-        val backup = File(source.parentFile, source.name + ".pre-encryption.bak")
+        val backup = File(source.parentFile, source.name + ".pre-encryption.bak.enc")
         if (!backup.exists()) {
+            val sealed = encrypt(source.readBytes())
             val temporary = File(backup.parentFile, backup.name + ".tmp")
             try {
                 FileOutputStream(temporary).use { output ->
-                    source.inputStream().use { it.copyTo(output) }
+                    output.write(sealed)
                     output.fd.sync()
                 }
                 try {
@@ -157,10 +161,12 @@ class AndroidEncryptedOrionMemoryRepository(
                 temporary.delete()
             }
         }
-        check(backup.isFile && backup.readBytes().contentEquals(source.readBytes())) {
-            "La sauvegarde préalable du journal ${source.name} est absente ou incohérente ; migration interrompue."
+        val recovered = decrypt(backup.readBytes()).toByteArray(StandardCharsets.UTF_8)
+        check(backup.isFile && recovered.contentEquals(source.readBytes())) {
+            "La sauvegarde chiffrée préalable du journal ${source.name} est absente ou incohérente ; migration interrompue."
         }
     }
+
 
     private fun persist() {
         val parent = encryptedJournal.parentFile ?: error("Encrypted DATA journal has no parent.")
