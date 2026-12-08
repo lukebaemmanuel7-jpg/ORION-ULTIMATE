@@ -127,7 +127,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             personalMemoryEnabled = { securePrefs.getBoolean("personal_memory_enabled", false) }
         )
         runtimeProbe = AndroidOrionRuntimeProbe(applicationContext)
-        termuxRuntimeCoordinator = TermuxRuntimeCoordinator(applicationContext)
+        termuxRuntimeCoordinator = TermuxRuntimeCoordinator(
+            applicationContext,
+            bridgeTokenProvider = { securePrefs.getString("termux_bridge_token", null) },
+            pinnedRuntimeIdProvider = { securePrefs.getString("termux_runtime_id", null) },
+            pinRuntimeId = { runtimeId ->
+                securePrefs.putString("termux_runtime_id", runtimeId)
+            }
+        )
         documentOcr = AndroidDocumentOcr(applicationContext)
         orionSearchEngine = OrionUnifiedSearchEngine(
             listOf(WikipediaSearchProvider(), DuckDuckGoInstantAnswerProvider(), BingRssSearchProvider())
