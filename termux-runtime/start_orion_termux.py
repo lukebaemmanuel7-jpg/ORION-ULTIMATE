@@ -234,7 +234,7 @@ def main() -> int:
                 break
             if line in {"/help", "/aide"}:
                 print("Utilisez /status, /skills, /skill enable|disable|grant|revoke ID,")
-                print("/skill history, /memory check|recover, /automation list|create|enable|disable|delete|run|history, /voice on|off, /listen,")
+                print("/skill history, /memory check|recover|backup|restore CHEMIN|rotate, /automation list|create|enable|disable|delete|run|history, /voice on|off, /listen,")
                 print("/speak TEXTE, /search QUESTION, /document CHEMIN, /translate TEXTE, /sync init|unlock|lock|rotate, /quit")
                 continue
 
