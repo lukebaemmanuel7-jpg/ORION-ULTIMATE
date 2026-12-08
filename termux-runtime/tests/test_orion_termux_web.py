@@ -8,9 +8,23 @@ import time
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from urllib.error import HTTPError
-from urllib.request import Request, urlopen
+from urllib.request import Request, urlopen as _urlopen
 
 from orion_termux_web import OrionWebConsole
+
+
+_AUTH_CONTEXT = threading.local()
+
+def urlopen(request, *args, **kwargs):
+    """Inject the paired test token; tests of missing credentials use _urlopen."""
+    console = getattr(_AUTH_CONTEXT, "console", None)
+    if console is not None:
+        authorization = "Bearer " + console.authenticator.pairing_token
+        if isinstance(request, Request):
+            request.add_header("Authorization", authorization)
+        else:
+            request = Request(request, headers={"Authorization": authorization})
+    return _urlopen(request, *args, **kwargs)
 
 
 class FakeRuntime:
@@ -129,10 +143,12 @@ class OrionWebConsoleTests(unittest.TestCase):
     def setUp(self):
         self.console = OrionWebConsole(FakeRuntime(), port=0)
         self.url = self.console.start(open_browser=False)
+        _AUTH_CONTEXT.console = self.console
 
     def tearDown(self):
         self.console.stop()
         self.console.runtime._temp.cleanup()
+        _AUTH_CONTEXT.console = None
 
     def open(self, request, *args, **kwargs):
         headers = {"Authorization": "Bearer " + self.console.authenticator.pairing_token}
@@ -485,16 +501,16 @@ class OrionWebConsoleTests(unittest.TestCase):
 
     def test_api_rejects_missing_or_invalid_bearer_token(self):
         with self.assertRaises(HTTPError) as missing:
-            urlopen(self.url + "api/status", timeout=3)
+            _urlopen(self.url + "api/status", timeout=3)
         self.assertEqual(401, missing.exception.code)
         request = Request(self.url + "api/status", headers={"Authorization": "Bearer invalid"})
         with self.assertRaises(HTTPError) as invalid:
-            urlopen(request, timeout=3)
+            _urlopen(request, timeout=3)
         self.assertEqual(401, invalid.exception.code)
 
     def test_identity_challenge_is_nonce_bound_and_does_not_require_bearer(self):
         nonce = "abcdefghijklmnopqrstuvwx"
-        with urlopen(self.url + "api/auth/challenge?nonce=" + nonce, timeout=3) as response:
+        with _urlopen(self.url + "api/auth/challenge?nonce=" + nonce, timeout=3) as response:
             payload = json.loads(response.read())
         self.assertEqual(nonce, payload["nonce"])
         self.assertEqual("ORION-BRIDGE-IDENTITY-V1", payload["protocol"])
