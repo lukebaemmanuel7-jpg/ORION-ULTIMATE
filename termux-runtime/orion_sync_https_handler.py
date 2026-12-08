@@ -22,7 +22,8 @@ class OrionSyncHttpsReceiveHandler:
     def __init__(self, *, inbox, trust_store, local_device: FederatedDevice,
                  signer, verifier, replay_guard):
         if (inbox is None or trust_store is None or not isinstance(local_device, FederatedDevice)
-            or not local_device.valid() or not callable(signer) or not callable(verifier)):
+            or not local_device.valid() or local_device.protocol_version != 1
+            or not callable(signer) or not callable(verifier)):
             raise ValueError("Configuration du gestionnaire HTTPS ORION invalide.")
         from orion_federation import ReplayGuard
         if not isinstance(replay_guard, ReplayGuard):
