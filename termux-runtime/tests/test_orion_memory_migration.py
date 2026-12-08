@@ -57,6 +57,44 @@ class LegacyMemoryMigrationTests(unittest.TestCase):
         self.assertTrue(blocked.blocked)
         self.assertEqual(0, self.repository.count())
 
+    def test_oversized_legacy_content_is_rejected_without_truncation(self):
+        long_text = "x" * 10_001
+        (self.data / "memory.json").write_text(
+            json.dumps([{"texte": long_text, "date": "2026-01-01T00:00:00Z"}]),
+            encoding="utf-8"
+        )
+        report = preview_legacy_migration(
+            self.root, include_personal=True, include_conversations=False,
+            include_knowledge=False, now_epoch_ms=100
+        )
+        self.assertEqual(0, report.planned)
+        self.assertTrue(any("sans troncature" in error for error in report.errors))
+        self.assertIn(long_text, (self.data / "memory.json").read_text(encoding="utf-8"))
+
+    def test_non_object_json_entries_block_the_source(self):
+        (self.data / "history.json").write_text(
+            json.dumps([{"utilisateur": "Question", "orion": "Réponse"}, "unexpected"]),
+            encoding="utf-8"
+        )
+        report = preview_legacy_migration(
+            self.root, include_personal=False, include_conversations=True,
+            include_knowledge=False, now_epoch_ms=100
+        )
+        self.assertEqual(0, report.planned)
+        self.assertTrue(any("ne sont pas des objets" in error for error in report.errors))
+
+    def test_oversized_knowledge_subject_is_rejected_without_truncation(self):
+        connection = sqlite3.connect(self.data / "knowledge" / "orion_knowledge.db")
+        connection.execute("UPDATE connaissances SET sujet=?", ("S" * 301,))
+        connection.commit()
+        connection.close()
+        report = preview_legacy_migration(
+            self.root, include_personal=False, include_conversations=False,
+            include_knowledge=True, now_epoch_ms=100
+        )
+        self.assertEqual(0, report.planned)
+        self.assertTrue(any("sans troncature" in error for error in report.errors))
+
     def test_confirmed_migration_imports_without_removing_sources(self):
         report = preview_legacy_migration(self.root, include_personal=True, now_epoch_ms=100)
         applied = apply_legacy_migration(report, self.repository, confirm_import=True)
