@@ -125,6 +125,45 @@ class FederationProtocolTest {
         assertTrue(OrionSyncPolicy.validate(request, "device-A-0001", approved, trust, nowEpochSeconds = 150))
     }
 
+    @Test fun syncWireCipherAuthenticatesPeerSessionSequenceAndPayload() {
+        val key = ByteArray(32) { 7 }
+        val cipher = OrionSyncWireCipher(
+            activeKeyVersion = { 1 },
+            keyResolver = { _, version -> require(version == 1); key }
+        )
+        val encrypted = cipher.encrypt(
+            "signed-wire-message".toByteArray(),
+            "device-A-0001", "device-B-0001", "0123456789abcdef", 4L
+        )
+        val clear = cipher.decrypt(
+            encrypted, "device-A-0001", "device-B-0001", "0123456789abcdef", 4L
+        )
+        assertEquals("signed-wire-message", clear.toString(Charsets.UTF_8))
+        val changed = encrypted.copyOf().also { it[it.lastIndex] = (it.last().toInt() xor 1).toByte() }
+        assertFalse(runCatching {
+            cipher.decrypt(changed, "device-A-0001", "device-B-0001", "0123456789abcdef", 4L)
+        }.isSuccess)
+        assertFalse(runCatching {
+            cipher.decrypt(encrypted, "device-A-0001", "device-B-0001", "0123456789abcdef", 5L)
+        }.isSuccess)
+        assertFalse(runCatching {
+            cipher.decrypt(encrypted, "device-A-0001", "device-C-0001", "0123456789abcdef", 4L)
+        }.isSuccess)
+    }
+
+    @Test fun syncWireCipherRequiresPeerScopedVersionedAes256Key() {
+        val cipher = OrionSyncWireCipher(
+            activeKeyVersion = { 1 },
+            keyResolver = { _, _ -> ByteArray(16) }
+        )
+        assertFalse(runCatching {
+            cipher.encrypt(
+                byteArrayOf(1), "device-A-0001", "device-B-0001",
+                "0123456789abcdef", 0L
+            )
+        }.isSuccess)
+    }
+
     @Test fun transportMustBeAuthenticatedEncryptedAndCorrectPeer() {
         val channel = object : OrionSecurePeerChannel {
             override val peerDeviceId = "device-B-0001"
