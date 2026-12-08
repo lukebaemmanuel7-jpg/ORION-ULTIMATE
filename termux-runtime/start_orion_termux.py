@@ -175,7 +175,7 @@ def main() -> int:
         print("O.R.I.O.N. — Comprendre. Anticiper. Analyser. Agir.")
         print("Contrôle externe : python start_orion_termux.py --control status|stop|restart --data CHEMIN")
         print("Commandes : /status, /skills, /skill enable|disable|grant|revoke ID,")
-        print("            /skill history, /memory check|recover, /automation list|create|enable|disable|delete|run|history, /voice on|off, /listen, /speak TEXTE,")
+        print("            /skill history, /memory check|recover|backup|restore, /automation list|create|enable|disable|delete|run|history, /voice on|off, /listen, /speak TEXTE,")
         print("            /search QUESTION, /document [--ocr] CHEMIN, /translate TEXTE, /sync init|unlock|lock|rotate, /quit")
         print("La voix reste désactivée tant que /voice on n'a pas été demandé.")
         if args.web:
@@ -242,17 +242,39 @@ def main() -> int:
                 continue
             if line.startswith("/memory"):
                 parts = line.split()
-                if len(parts) != 2 or parts[1] not in {"check", "recover"}:
-                    print("Syntaxe : /memory check|recover")
-                    continue
-                if parts[1] == "check":
+                if len(parts) == 2 and parts[1] == "check":
                     print(json_status(runtime.memory_integrity_report()))
+                    if memory_cipher is not None:
+                        print(json_status(memory_cipher.encryption_report(runtime.memory.repository)))
                     continue
-                confirmation = input("Mettre les enregistrements endommagés en quarantaine sans supprimer leurs octets ? Tapez OUI : ").strip()
-                if confirmation != "OUI":
-                    print("Récupération annulée; aucune donnée modifiée.")
+                if len(parts) == 2 and parts[1] == "backup":
+                    try:
+                        print(json_status(runtime.memory.backup_memory()))
+                    except Exception as exc:
+                        print("Sauvegarde mémoire refusée :", type(exc).__name__)
                     continue
-                print(json_status(runtime.recover_memory()))
+                if len(parts) == 3 and parts[1] == "restore":
+                    confirmation = input(
+                        "Restaurer uniquement les mémoires absentes depuis cette sauvegarde chiffrée ? Tapez OUI : "
+                    ).strip()
+                    if confirmation != "OUI":
+                        print("Restauration annulée; aucune donnée modifiée.")
+                        continue
+                    try:
+                        print(json_status(runtime.memory.restore_memory_backup(parts[2])))
+                    except Exception as exc:
+                        print("Restauration refusée :", type(exc).__name__)
+                    continue
+                if len(parts) == 2 and parts[1] == "recover":
+                    confirmation = input(
+                        "Mettre les enregistrements endommagés en quarantaine sans supprimer leurs octets ? Tapez OUI : "
+                    ).strip()
+                    if confirmation != "OUI":
+                        print("Récupération annulée; aucune donnée modifiée.")
+                        continue
+                    print(json_status(runtime.recover_memory()))
+                    continue
+                print("Syntaxe : /memory check|recover|backup|restore CHEMIN_SAUVEGARDE")
                 continue
             if line == "/skills":
                 print(json_status(runtime.skill_catalog()))
