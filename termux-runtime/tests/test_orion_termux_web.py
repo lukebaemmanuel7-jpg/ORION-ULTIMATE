@@ -470,7 +470,11 @@ class OrionWebConsoleTests(unittest.TestCase):
         console.stop()
         second_url = console.start(open_browser=False)
         try:
-            with urlopen(second_url + "health", timeout=3) as response:
+            request = Request(
+                second_url + "health",
+                headers={"Authorization": "Bearer " + console.authenticator.pairing_token}
+            )
+            with _urlopen(request, timeout=3) as response:
                 self.assertEqual(200, response.status)
         finally:
             console.stop()
@@ -488,8 +492,11 @@ class OrionWebConsoleTests(unittest.TestCase):
         result = []
         def send():
             request = Request(url + "api/chat", data=json.dumps({"message": "attendre"}).encode(),
-                headers={"Content-Type": "application/json"}, method="POST")
-            with urlopen(request, timeout=3) as response:
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": "Bearer " + console.authenticator.pairing_token,
+                }, method="POST")
+            with _urlopen(request, timeout=3) as response:
                 result.append(json.loads(response.read())["reply"])
         worker = threading.Thread(target=send)
         worker.start()
