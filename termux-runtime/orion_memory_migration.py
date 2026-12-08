@@ -49,8 +49,8 @@ def _timestamp(value: Any, fallback: int) -> int:
         if parsed.tzinfo is None:
             parsed = parsed.replace(tzinfo=timezone.utc)
         return max(0, int(parsed.timestamp() * 1000))
-    except (TypeError, ValueError, OverflowError):
-        return fallback
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("Horodatage legacy invalide; import bloqué sans substitution silencieuse.") from exc
 
 
 def _safe_legacy_path(root: Path, path: Path) -> Path:
