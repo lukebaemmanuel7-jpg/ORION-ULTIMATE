@@ -6,6 +6,7 @@ import com.orion.assistant.core.AndroidKeystoreFederationKeyStore
 import com.orion.assistant.core.AndroidKeystorePeerTrustStore
 import com.orion.assistant.core.OrionFederatedDevice
 import java.io.File
+import java.util.UUID
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,7 +18,8 @@ class AndroidKeystorePeerTrustStoreTest {
     fun trustAndDomainConsentPersistEncryptedAndRequireExplicitApproval() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val keys = AndroidKeystoreFederationKeyStore(context)
-        val peer = keys.createOrLoadIdentity("peer-trust-test-001", "Trusted peer")
+        val suffix = UUID.randomUUID().toString()
+        val peer = keys.createOrLoadIdentity("peer-trust-test-$suffix", "Trusted peer")
         val trust = AndroidKeystorePeerTrustStore(context)
 
         assertTrue(trust.pin(peer))
@@ -53,8 +55,9 @@ class AndroidKeystorePeerTrustStoreTest {
     fun pinnedDeviceIdCannotBeReboundToAnotherSigningKey() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val keys = AndroidKeystoreFederationKeyStore(context)
-        val first = keys.createOrLoadIdentity("peer-trust-rebind-001", "Peer")
-        val second = keys.createOrLoadIdentity("peer-trust-rebind-002", "Other")
+        val suffix = UUID.randomUUID().toString()
+        val first = keys.createOrLoadIdentity("peer-trust-a-$suffix", "Peer")
+        val second = keys.createOrLoadIdentity("peer-trust-b-$suffix", "Other")
         val substituted = OrionFederatedDevice(
             first.deviceId, first.displayName, second.signingKeyId,
             second.signingPublicKey, second.protocolVersion, second.keyAgreementPublicKey
