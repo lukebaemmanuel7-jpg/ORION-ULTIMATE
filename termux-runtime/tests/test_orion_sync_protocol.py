@@ -215,6 +215,26 @@ class SyncProtocolTests(unittest.TestCase):
                 verifier=verifier, replay_guard=ReplayGuard(),
             )
 
+    def test_ack_version_must_be_json_integer_not_boolean(self):
+        sender, recipient, _payload = sample_payload()
+        receiver = FederatedDevice(recipient, "Receiver", b"receiver-public")
+        raw = build_signed_sync_ack(
+            batch_id="batch-" + "a" * 32, batch_digest="b" * 64,
+            sender=receiver, recipient_device_id=sender.device_id,
+            session_id="fedcba9876543210", sequence=0, signer=signer,
+        )
+        data = json.loads(raw)
+        data["version"] = True
+        malformed = json.dumps(data, ensure_ascii=False, sort_keys=True,
+                               separators=(",", ":")).encode("utf-8")
+        with self.assertRaises(ValueError):
+            verify_signed_sync_ack(
+                malformed, expected_sender=receiver,
+                expected_recipient_device_id=sender.device_id,
+                trust_store=Trust(receiver), verifier=verifier,
+                replay_guard=ReplayGuard(),
+            )
+
     def test_personal_domain_is_rejected_in_wire_payload(self):
         sender, recipient, payload = sample_payload()
         data = json.loads(payload)
