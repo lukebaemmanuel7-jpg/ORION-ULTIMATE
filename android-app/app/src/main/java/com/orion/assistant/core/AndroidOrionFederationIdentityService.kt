@@ -83,6 +83,16 @@ class AndroidOrionFederationIdentityService(context: Context) {
     ): ByteArray {
         require(localIdentity.isValid() && peerIdentity.isValid())
         require(localIdentity.deviceId != peerIdentity.deviceId)
+        val localPinnedIdentity = keyStore.loadIdentity(
+            localIdentity.deviceId, localIdentity.displayName
+        )
+        require(
+            localPinnedIdentity.signingKeyId == localIdentity.signingKeyId &&
+                localPinnedIdentity.signingPublicKey.contentEquals(localIdentity.signingPublicKey) &&
+                localPinnedIdentity.keyAgreementPublicKey.contentEquals(localIdentity.keyAgreementPublicKey)
+        ) {
+            "L'identité locale ne correspond pas aux clés Android Keystore."
+        }
         val now = System.currentTimeMillis() / 1000L
         val pinned = peerTrustStore.listTrustedPeers().singleOrNull {
             it.device.deviceId == peerIdentity.deviceId
