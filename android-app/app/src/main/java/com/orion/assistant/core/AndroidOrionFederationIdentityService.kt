@@ -74,6 +74,33 @@ class AndroidOrionFederationIdentityService(context: Context) {
         authorizationTtlSeconds
     )
 
+    /** Re-checks the pinned key material and scoped consent immediately before a sync operation. */
+    fun isPeerAuthorizedForSync(
+        peerIdentity: OrionFederatedDevice,
+        permission: String,
+        domain: String
+    ): Boolean {
+        if (!peerIdentity.isValid() ||
+            permission !in setOf("sync:read", "sync:write") ||
+            domain !in setOf("KNOWLEDGE", "DOCUMENT", "TASK")) return false
+        val pinned = runCatching {
+            peerTrustStore.listTrustedPeers().singleOrNull {
+                it.device.deviceId == peerIdentity.deviceId
+            }
+        }.getOrNull() ?: return false
+        val trusted = pinned.device
+        if (pinned.expiresAtEpochSeconds <= System.currentTimeMillis() / 1000L ||
+            trusted.signingKeyId != peerIdentity.signingKeyId ||
+            !trusted.signingPublicKey.contentEquals(peerIdentity.signingPublicKey) ||
+            trusted.protocolVersion != peerIdentity.protocolVersion ||
+            !trusted.keyAgreementPublicKey.contentEquals(peerIdentity.keyAgreementPublicKey)) {
+            return false
+        }
+        return peerTrustStore.isAuthorized(
+            peerIdentity.deviceId, peerIdentity.signingKeyId, permission, domain
+        )
+    }
+
     fun deriveSyncKey(
         localIdentity: OrionFederatedDevice,
         peerIdentity: OrionFederatedDevice,
