@@ -214,3 +214,58 @@ class TermuxFederationKeyStore:
         if (not isinstance(display_name, str) or not 1 <= len(display_name) <= 80
             or any(ord(ch) < 32 or ord(ch) == 127 for ch in display_name)):
             raise ValueError("Nom d'appareil invalide.")
+
+
+
+class TermuxFederationIdentityService:
+    """Persist a stable non-secret device ID beside the encrypted software keys."""
+
+    def __init__(self, private_directory: str | Path):
+        self.store = TermuxFederationKeyStore(private_directory)
+        self.directory = self.store.directory
+        self.identity_path = self.directory / "federation-device-id"
+
+    def load_or_create_identity(self, display_name: str) -> FederatedDevice:
+        path = self.identity_path
+        try:
+            fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+                         | getattr(os, "O_CLOEXEC", 0))
+        except FileNotFoundError:
+            device_id = "termux-" + __import__("uuid").uuid4().hex
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+            flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+            try:
+                fd = os.open(path, flags, 0o600)
+            except FileExistsError:
+                return self.load_or_create_identity(display_name)
+            try:
+                raw = device_id.encode("ascii")
+                if os.write(fd, raw) != len(raw):
+                    raise OSError("Écriture incomplète de l'identité Termux.")
+                os.fsync(fd)
+            except Exception:
+                os.close(fd)
+                try:
+                    path.unlink()
+                except OSError:
+                    pass
+                raise
+            else:
+                os.close(fd)
+            return self.store.create_or_load_identity(device_id, display_name)
+        try:
+            info = os.fstat(fd)
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+                or stat.S_IMODE(info.st_mode) != 0o600):
+                raise PermissionError("Fichier d'identité Termux non sûr.")
+            raw = os.read(fd, 128)
+            if os.read(fd, 1):
+                raise ValueError("Identifiant Termux trop volumineux.")
+        finally:
+            os.close(fd)
+        try:
+            device_id = raw.decode("ascii")
+        except UnicodeDecodeError as exc:
+            raise ValueError("Identifiant Termux non ASCII.") from exc
+        self.store._validate_device_id(device_id)
+        return self.store.create_or_load_identity(device_id, display_name)
