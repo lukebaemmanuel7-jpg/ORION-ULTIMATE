@@ -32,6 +32,7 @@ def verifier(peer, data, signature):
 class ScopedJsonTrustStore:
     def __init__(self, store):
         self.store = store
+        self.allowed_domains = {"KNOWLEDGE"}
 
     def pin(self, device):
         return self.store.pin(device)
@@ -46,7 +47,7 @@ class ScopedJsonTrustStore:
         return self.store.is_trusted(device_id, key_id)
 
     def is_authorized(self, device_id, key_id, permission, domain=None):
-        return self.is_trusted(device_id, key_id) and permission == "sync:write" and domain == "KNOWLEDGE"
+        return self.is_trusted(device_id, key_id) and permission == "sync:write" and domain in self.allowed_domains
 
 
 class HttpsReceiveHandlerTests(unittest.TestCase):
@@ -112,6 +113,15 @@ class HttpsReceiveHandlerTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             self.handler(self.wire)
         self.assertEqual((), self.inbox.list_pending())
+
+    def test_domain_consent_is_checked_before_replay_or_staging(self):
+        self.trust.allowed_domains.clear()
+        with self.assertRaises(PermissionError):
+            self.handler(self.wire)
+        self.assertEqual((), self.inbox.list_pending())
+        self.trust.allowed_domains.add("KNOWLEDGE")
+        self.assertTrue(self.handler(self.wire))
+        self.assertEqual(1, len(self.inbox.list_pending()))
 
     def test_duplicate_replay_is_rejected(self):
         self.handler(self.wire)
