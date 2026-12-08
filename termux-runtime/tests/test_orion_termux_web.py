@@ -381,8 +381,11 @@ class OrionWebConsoleTests(unittest.TestCase):
         url = console.start(open_browser=False)
         def send(message):
             request = Request(url + "api/chat", data=json.dumps({"message": message}).encode(),
-                              headers={"Content-Type": "application/json"}, method="POST")
-            with urlopen(request, timeout=3) as response:
+                              headers={
+                                  "Content-Type": "application/json",
+                                  "Authorization": "Bearer " + console.authenticator.pairing_token,
+                              }, method="POST")
+            with _urlopen(request, timeout=3) as response:
                 return json.loads(response.read())["reply"]
         try:
             with ThreadPoolExecutor(max_workers=2) as pool:
