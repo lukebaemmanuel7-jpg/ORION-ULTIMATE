@@ -1,6 +1,6 @@
 import ssl
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.error import URLError
 
 from orion_sync_transport import (
@@ -56,7 +56,7 @@ class SyncTransportPolicyTests(unittest.TestCase):
 
     def test_client_builds_https_handler_before_network_attempt(self):
         context = ssl.create_default_context(ssl.Purpose.SERVER_AUTH)
-        opener = unittest.mock.Mock()
+        opener = Mock()
         opener.open.side_effect = URLError("offline")
         with patch("orion_sync_transport.build_opener", return_value=opener):
             with self.assertRaisesRegex(RuntimeError, "Connexion HTTPS ORION impossible"):
