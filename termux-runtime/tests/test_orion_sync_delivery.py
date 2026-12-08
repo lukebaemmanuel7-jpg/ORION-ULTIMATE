@@ -1,7 +1,10 @@
+import tempfile
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 
 from orion_sync_wire_aead import AesGcmSyncWireCipher
+from orion_sync_replay import SQLiteReplayGuard
 from orion_sync_delivery import OrionSyncDeliveryCoordinator
 
 
@@ -89,16 +92,21 @@ class DeliveryCoordinatorTests(unittest.TestCase):
         runtime = EncryptedRuntime()
         coordinator = OrionSyncDeliveryCoordinator(runtime)
         args = dict(self.kwargs)
-        args.update(
-            sender_device=SimpleNamespace(device_id=local_id, protocol_version=2),
-            expected_peer=SimpleNamespace(device_id=peer_id, protocol_version=2),
-            wire_cipher=cipher,
-        )
-        result = coordinator.deliver_one("batch-" + "a" * 32, **args)
-        self.assertEqual("ACKNOWLEDGED", result.status)
-        sent = next(call[2] for call in runtime.calls if call[0] == "send")
-        self.assertTrue(sent.startswith(b"ORION-SYNC-AEAD"))
-        self.assertTrue(any(call[0] == "ack" for call in runtime.calls))
+        with tempfile.TemporaryDirectory() as root:
+            guard = SQLiteReplayGuard(Path(root) / "ack-replay.db")
+            try:
+                args.update(
+                    sender_device=SimpleNamespace(device_id=local_id, protocol_version=2),
+                    expected_peer=SimpleNamespace(device_id=peer_id, protocol_version=2),
+                    wire_cipher=cipher, ack_replay_guard=guard,
+                )
+                result = coordinator.deliver_one("batch-" + "a" * 32, **args)
+                self.assertEqual("ACKNOWLEDGED", result.status)
+                sent = next(call[2] for call in runtime.calls if call[0] == "send")
+                self.assertTrue(sent.startswith(b"ORION-SYNC-AEAD"))
+                self.assertTrue(any(call[0] == "ack" for call in runtime.calls))
+            finally:
+                guard.close()
 
     def test_invalid_endpoint_is_rejected_before_state_transition(self):
         args = dict(self.kwargs)
