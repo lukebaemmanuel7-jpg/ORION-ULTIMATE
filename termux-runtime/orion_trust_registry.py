@@ -433,7 +433,7 @@ class OrionAuthenticatedTrustRegistry:
         return self.get_trusted_device(device_id, key_id) is not None
 
     def authorize(self, device_id: str, key_id: str, permission: str,
-                  *, now_seconds: int | None = None) -> bool:
+                  *, domain: str | None = None, now_seconds: int | None = None) -> bool:
         now = int(time.time()) if now_seconds is None else now_seconds
         with self._lock:
             self._meta()
@@ -445,7 +445,8 @@ class OrionAuthenticatedTrustRegistry:
                 return False
             record = self._record_from_row(row)
             return (record.state == "trusted" and record.expires_at > now
-                    and permission in record.permissions)
+                    and permission in record.permissions
+                    and (domain is None or domain in record.allowed_domains))
 
     def revoke(self, device_id: str, key_id: str, *,
                expected_registry_version: int,
