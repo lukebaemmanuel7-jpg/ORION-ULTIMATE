@@ -1515,7 +1515,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addTitle("LIAISON ANDROID–TERMUX")
 
         addCard(
-            "APPAIRER LE RUNTIME TERМUX",
+            "APPAIRER LE RUNTIME TERMUX",
             if (securePrefs.getString("termux_bridge_token", null).isNullOrBlank())
                 "Aucun jeton enregistré. Générer le jeton depuis Termux puis le saisir ici."
             else "Jeton enregistré dans les préférences chiffrées. L'identité du runtime est épinglée après vérification."
