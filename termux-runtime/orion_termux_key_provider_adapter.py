@@ -1,7 +1,8 @@
-"""Adapter from the common ORION key contract to the Termux software store.
+"""Adapters from the common ORION key contract to Termux software stores.
 
-Security classification: software-backed, process-exportable symmetric keys.
-This adapter intentionally does not implement asymmetric device signing.
+The original TermuxKeyProviderAdapter handles symmetric integrity/encryption
+keys. TermuxFederationKeyProviderAdapter separately handles P-256 signing;
+both are software-backed and process-exportable, never hardware-backed.
 """
 from __future__ import annotations
 
