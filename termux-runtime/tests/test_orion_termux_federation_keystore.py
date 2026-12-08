@@ -57,6 +57,15 @@ class TermuxFederationKeyStoreTests(unittest.TestCase):
         path = self.directory / "federation-device-id"
         self.assertEqual(0o600, stat.S_IMODE(path.stat().st_mode))
 
+    def test_persisted_identity_does_not_regenerate_a_missing_private_key(self):
+        service = TermuxFederationIdentityService(self.directory)
+        identity = service.load_or_create_identity("Termux")
+        signing_file = next(self.directory.glob("federation-signing-*.enc"))
+        signing_file.unlink()
+        with self.assertRaises(FileNotFoundError):
+            TermuxFederationIdentityService(self.directory).load_or_create_identity("Termux")
+        self.assertEqual(identity.device_id, (self.directory / "federation-device-id").read_text())
+
     def test_two_termux_identities_derive_same_directional_key(self):
         a = self.store.create_or_load_identity("termux-node-001", "A")
         b = self.store.create_or_load_identity("termux-node-002", "B")
