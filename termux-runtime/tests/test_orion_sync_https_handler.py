@@ -29,14 +29,35 @@ def verifier(peer, data, signature):
     return signature == signer(data)
 
 
+class ScopedJsonTrustStore:
+    def __init__(self, store):
+        self.store = store
+
+    def pin(self, device):
+        return self.store.pin(device)
+
+    def revoke(self, device_id, explicitly_approved=False):
+        return self.store.revoke(device_id, explicitly_approved=explicitly_approved)
+
+    def get_trusted_device(self, device_id, key_id):
+        return self.store.get_trusted_device(device_id, key_id)
+
+    def is_trusted(self, device_id, key_id):
+        return self.store.is_trusted(device_id, key_id)
+
+    def is_authorized(self, device_id, key_id, permission, domain=None):
+        return self.is_trusted(device_id, key_id) and permission == "sync:write" and domain == "KNOWLEDGE"
+
+
 class HttpsReceiveHandlerTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         root = Path(self.temp.name)
         self.sender = FederatedDevice("device-sender-001", "Sender", b"sender-public")
         self.local = FederatedDevice("device-local-001", "Local", b"local-public")
-        self.trust = JsonPeerTrustStore(root / "data")
-        self.assertTrue(self.trust.pin(self.sender))
+        self.trust_store = JsonPeerTrustStore(root / "data")
+        self.assertTrue(self.trust_store.pin(self.sender))
+        self.trust = ScopedJsonTrustStore(self.trust_store)
         cipher = AesGcmSyncCipher(
             active_key_version=lambda: 1,
             key_resolver=lambda version: b"k" * 32 if version == 1 else None,
