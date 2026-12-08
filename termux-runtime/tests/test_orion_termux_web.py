@@ -5,6 +5,7 @@ import unittest
 import threading
 import socket
 import time
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
