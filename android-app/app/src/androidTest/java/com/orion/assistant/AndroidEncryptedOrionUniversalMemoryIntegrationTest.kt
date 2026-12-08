@@ -149,6 +149,28 @@ class AndroidEncryptedOrionUniversalMemoryIntegrationTest {
             assertEquals("APPLIED", repeated.status)
             assertEquals(listOf(stored.record.id), repeated.identicalIds)
             assertTrue(runCatching { source.exportPortableRecords(setOf(MemoryDomain.PERSONAL)) }.isFailure)
+
+            val passphrase = "ORION-transfer-test-2026".toCharArray()
+            val encryptedBundle = source.exportEncryptedPortableBundle(
+                setOf(MemoryDomain.KNOWLEDGE), passphrase
+            )
+            val offlineDestination = AndroidEncryptedOrionMemoryRepository(
+                File(directory, "offline-destination.enc"), null, null
+            )
+            val offlineResult = offlineDestination.importEncryptedPortableBundle(
+                encryptedBundle, passphrase, setOf(MemoryDomain.KNOWLEDGE), true
+            )
+            assertEquals("APPLIED", offlineResult.status)
+            assertEquals(stored.record, offlineDestination.get(stored.record.id))
+            val damagedBundle = encryptedBundle.copyOf().also {
+                it[it.lastIndex] = (it.last().toInt() xor 1).toByte()
+            }
+            assertTrue(runCatching {
+                offlineDestination.importEncryptedPortableBundle(
+                    damagedBundle, passphrase, setOf(MemoryDomain.KNOWLEDGE), true
+                )
+            }.isFailure)
+            passphrase.fill('\u0000')
         } finally {
             directory.deleteRecursively()
         }
