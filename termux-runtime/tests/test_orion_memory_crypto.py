@@ -1,3 +1,4 @@
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -26,6 +27,12 @@ class OrionMemoryEncryptionTests(unittest.TestCase):
         damaged = encrypted[:-1] + bytes([encrypted[-1] ^ 1])
         with self.assertRaisesRegex(ValueError, "Authentification"):
             self.crypto.decrypt_blob(damaged)
+
+    def test_keyring_rejects_broadened_file_permissions(self):
+        keyring_path = self.crypto.keyring.path
+        os.chmod(keyring_path, 0o644)
+        with self.assertRaises(PermissionError):
+            OrionMemoryEncryption(keyring_path)
 
     def test_wrong_passphrase_cannot_unlock(self):
         self.crypto.lock()
