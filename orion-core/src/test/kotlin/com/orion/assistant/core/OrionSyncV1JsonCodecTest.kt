@@ -1,5 +1,6 @@
 package com.orion.assistant.core
 
+import java.security.MessageDigest
 import java.util.Base64
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -81,4 +82,28 @@ class OrionSyncV1JsonCodecTest {
             OrionSyncV1JsonCodec.decodeBatch(badBase64, recipient)
         }
     }
+    @Test
+    fun decodesWireOnlyWhenPayloadDigestAndSignatureShapeAreValid() {
+        val payload = batch()
+        val digest = MessageDigest.getInstance("SHA-256").digest(payload)
+            .joinToString("") { "%02x".format(it) }
+        val encodedPayload = Base64.getEncoder().encodeToString(payload)
+        val signature = Base64.getEncoder().encodeToString(ByteArray(64))
+        val raw = """{"format":"ORION-SYNC-WIRE","payload_base64":"${encodedPayload}","payload_sha256":"${digest}","recipient_device_id":"${recipient}","sender_device_id":"${sender}","sender_key_id":"${keyId}","sequence":4,"session_id":"${session}","signature_base64":"${signature}","version":1}"""
+            .toByteArray(Charsets.UTF_8)
+        val decoded = OrionSyncV1JsonCodec.decodeWire(raw, sender, recipient)
+        assertEquals(4L, decoded.sequence)
+        assertContentEquals(payload, decoded.payload)
+    }
+
+    @Test
+    fun decodesAckWithExpectedPeerAndBatchBinding() {
+        val signature = Base64.getEncoder().encodeToString(ByteArray(64))
+        val raw = """{"batch_digest":"${"d".repeat(64)}","batch_id":"batch-0123456789abcdef0123456789abcdef","format":"ORION-SYNC-ACK","recipient_device_id":"${recipient}","sender_device_id":"${sender}","sender_key_id":"${keyId}","sequence":4,"session_id":"${session}","signature_base64":"${signature}","version":1}"""
+            .toByteArray(Charsets.UTF_8)
+        val decoded = OrionSyncV1JsonCodec.decodeAck(raw, sender, recipient)
+        assertEquals(4L, decoded.sequence)
+        assertEquals("batch-0123456789abcdef0123456789abcdef", decoded.batchId)
+    }
+
 }
