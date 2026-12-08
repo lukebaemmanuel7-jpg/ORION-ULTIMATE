@@ -166,3 +166,20 @@ Cette convergence d'algorithme et de représentation est une condition nécessai
 ### Validation
 
 Les modifications sont statiques à ce stade. Aucun test Python n'a été exécuté, aucune compilation Kotlin/Android n'a été lancée, et aucun échange Android–Termux n'a été effectué.
+## Compatibilité des identifiants de session — divergence corrigée
+
+Une comparaison directe des validateurs a révélé une divergence réelle entre le protocole wire Python et le garde anti-rejeu Kotlin en mémoire :
+
+- Le protocole Python accepte les identifiants de session `[A-Za-z0-9-]{16,64}`.
+- Le garde SQLite Termux et le garde durable Android acceptaient déjà ce même alphabet.
+- Le garde Kotlin en mémoire `OrionReplayGuard` n'acceptait que les minuscules hexadécimales et le tiret (`[a-f0-9-]{16,64}`).
+
+Conséquence : un message wire valide avec une session comportant des majuscules pouvait être refusé par le garde Kotlin non durable, même si les deux extrémités respectaient le contrat wire.
+
+Correction : le validateur de `OrionReplayGuard` utilise maintenant `[A-Za-z0-9-]{16,64}`, aligné sur Python et le garde durable. Un test de régression couvre un identifiant mixte `Session-ABCDEF0123` et le rejet de son doublon.
+
+Fichiers modifiés :
+- `orion-core/src/main/kotlin/com/orion/assistant/core/OrionFederationProtocol.kt`
+- `orion-core/src/test/kotlin/com/orion/assistant/core/FederationProtocolTest.kt`
+
+Le test est ajouté mais non exécuté. Cette correction améliore la cohérence du contrat de session ; elle ne constitue pas encore le codec JSON wire Android.
