@@ -268,6 +268,25 @@ class OrionAuthenticatedTrustRegistry:
                 return None
             return record.device
 
+    def get_trusted_device_by_id(self, device_id: str) -> FederatedDevice | None:
+        """Resolve only an unambiguous, currently trusted identity by device ID."""
+        if not isinstance(device_id, str) or not re.fullmatch(r"[A-Za-z0-9._-]{8,80}", device_id):
+            return None
+        with self._lock:
+            self._meta()
+            rows = self._db.execute("""SELECT device_id,key_id,name,public_key,state,
+                permissions_json,created_at,expires_at,record_version,mac
+                FROM trusted_devices WHERE device_id=?""", (device_id,)).fetchall()
+            records = []
+            now = int(time.time())
+            for row in rows:
+                record = self._record_from_row(row)
+                if record.state == "trusted" and record.expires_at > now:
+                    records.append(record)
+            if len(records) != 1:
+                return None
+            return records[0].device
+
     def is_trusted(self, device_id: str, key_id: str) -> bool:
         return self.get_trusted_device(device_id, key_id) is not None
 
