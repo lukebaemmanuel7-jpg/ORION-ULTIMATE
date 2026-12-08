@@ -47,13 +47,22 @@ class OrionQwenSupervisorTests(unittest.TestCase):
             model = Path(tmp) / "model.gguf"
             model.write_bytes(b"x" * (1024 * 1024))
             digest = hashlib.sha256(model.read_bytes()).hexdigest()
-            supervisor = OrionQwenSupervisor(str(executable), str(model), expected_model_sha256=digest)
+            api_key_file = Path(tmp) / "qwen-api-key"
+            api_key_file.write_text("A" * 43 + "\\n", encoding="ascii")
+            api_key_file.chmod(0o600)
+            supervisor = OrionQwenSupervisor(
+                str(executable), str(model), expected_model_sha256=digest,
+                api_key_file=api_key_file
+            )
             checks = iter([False, True])
             supervisor.health = lambda: next(checks)
             process = FakeProcess()
             with patch("orion_qwen_supervisor.subprocess.Popen", return_value=process) as popen:
                 self.assertTrue(supervisor.start())
                 command = popen.call_args.args[0]
+                self.assertIn("--api-key-file", command)
+                self.assertEqual(str(api_key_file), command[command.index("--api-key-file") + 1])
+                self.assertEqual("A" * 43, supervisor._read_api_key())
                 self.assertIn("--parallel", command)
                 self.assertEqual("1", command[command.index("--parallel") + 1])
                 self.assertEqual("128", command[command.index("--batch-size") + 1])
@@ -100,6 +109,17 @@ class OrionQwenSupervisorTests(unittest.TestCase):
                 supervisor.start()
             self.assertIsNone(supervisor.process)
 
+
+    def test_rejects_group_or_world_readable_qwen_api_key_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            key_file = Path(tmp) / "api-key"
+            key_file.write_text("A" * 43, encoding="ascii")
+            key_file.chmod(0o644)
+            supervisor = OrionQwenSupervisor(
+                "/bin/true", "/tmp/model.gguf", api_key_file=key_file
+            )
+            with self.assertRaises(PermissionError):
+                supervisor._read_api_key()
 
 if __name__ == "__main__":
     unittest.main()
