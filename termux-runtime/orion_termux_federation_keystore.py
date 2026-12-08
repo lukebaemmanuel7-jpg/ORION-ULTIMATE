@@ -239,9 +239,12 @@ class TermuxFederationIdentityService:
             except FileExistsError:
                 return self.load_or_create_identity(display_name)
             try:
-                raw = device_id.encode("ascii")
-                if os.write(fd, raw) != len(raw):
-                    raise OSError("Écriture incomplète de l'identité Termux.")
+                view = memoryview(device_id.encode("ascii"))
+                while view:
+                    written = os.write(fd, view)
+                    if written <= 0:
+                        raise OSError("Écriture incomplète de l'identité Termux.")
+                    view = view[written:]
                 os.fsync(fd)
             except Exception:
                 os.close(fd)
