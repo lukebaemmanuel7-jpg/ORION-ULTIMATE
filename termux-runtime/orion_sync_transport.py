@@ -14,7 +14,7 @@ import ssl
 import threading
 from typing import Callable
 from urllib.error import HTTPError, URLError
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, HTTPSHandler, Request, build_opener
 from urllib.parse import urlsplit
 
 from orion_sync_protocol import MAX_WIRE_BYTES
