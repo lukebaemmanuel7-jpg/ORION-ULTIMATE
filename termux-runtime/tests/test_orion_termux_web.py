@@ -166,8 +166,12 @@ class OrionWebConsoleTests(unittest.TestCase):
             console.stop()
             console.runtime._temp.cleanup()
 
-    def test_health_endpoint_is_available_on_unified_api(self):
-        with urlopen(self.url + "health", timeout=3) as response:
+    def test_health_endpoint_requires_bridge_authentication(self):
+        # /health is part of the protected runtime API, not a public liveness leak.
+        with self.assertRaises(HTTPError) as denied:
+            urlopen(self.url + "health", timeout=3)
+        self.assertEqual(401, denied.exception.code)
+        with self.open(self.url + "health", timeout=3) as response:
             payload = json.loads(response.read())
         self.assertEqual("ok", payload["status"])
         self.assertEqual("orion-termux-runtime", payload["service"])
