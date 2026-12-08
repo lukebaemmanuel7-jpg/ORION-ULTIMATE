@@ -46,8 +46,14 @@ class TermuxPassphraseKeyring:
             if cursor.is_symlink():
                 raise ValueError("Le chemin du trousseau contient un lien symbolique.")
             cursor = cursor.parent
-        if self.path.exists() and not self.path.is_file():
-            raise ValueError("Le trousseau doit être un fichier régulier.")
+        if self.path.exists():
+            if self.path.is_symlink() or not self.path.is_file():
+                raise ValueError("Le trousseau doit être un fichier régulier.")
+            metadata = self.path.stat()
+            if metadata.st_mode & 0o077:
+                raise PermissionError("Le trousseau mémoire doit rester privé (mode 0600).")
+            if hasattr(os, "getuid") and metadata.st_uid != os.getuid():
+                raise PermissionError("Le trousseau mémoire appartient à un autre utilisateur.")
 
     @staticmethod
     def _validate_passphrase(passphrase):
