@@ -93,3 +93,59 @@ class TermuxKeyProviderAdapter:
         # and retirement of the previous version remain caller transactions.
         self.create_or_load(rotated)
         return rotated
+
+
+
+class TermuxFederationKeyProviderAdapter:
+    """Common-contract adapter for software-backed P-256 device signing.
+
+    KeyReference.key_id is the stable device ID. Public key bytes may be
+    returned by create_or_load; private material is never returned. The
+    provider is explicitly software-backed and process-exportable.
+    """
+    PROVIDER_ID = "termux-federation-software"
+
+    def __init__(self, private_directory: str | Path):
+        from orion_termux_federation_keystore import TermuxFederationKeyStore
+        self._store = TermuxFederationKeyStore(private_directory)
+        self._capabilities = ProviderCapabilities(
+            provider_id=self.PROVIDER_ID,
+            supported_purposes=frozenset({KeyPurpose.SIGNING}),
+            supported_algorithms=frozenset({KeyAlgorithm.ECDSA_P256_SHA256}),
+            hardware_backed=False,
+            private_material_exportable=True,
+            signing_supported=True,
+        )
+
+    @property
+    def capabilities(self) -> ProviderCapabilities:
+        return self._capabilities
+
+    def _identity(self, reference: KeyReference):
+        require_capability(self, reference)
+        if (reference.purpose is not KeyPurpose.SIGNING
+            or reference.algorithm is not KeyAlgorithm.ECDSA_P256_SHA256
+            or reference.version != 1):
+            raise ValueError("Référence de signature Termux non prise en charge.")
+        return self._store.create_or_load_identity(reference.key_id, reference.key_id)
+
+    def create_or_load(self, reference: KeyReference) -> bytes:
+        return self._identity(reference).signing_public_key
+
+    def sign(self, reference: KeyReference, message: bytes) -> bytes:
+        self._identity(reference)
+        return self._store.sign(reference.key_id, message)
+
+    def verify(self, reference: KeyReference, message: bytes, signature: bytes) -> bool:
+        try:
+            from orion_sync_ecdsa import EcdsaP256SyncVerifier
+            identity = self._identity(reference)
+            return EcdsaP256SyncVerifier()(identity, message, signature)
+        except (ValueError, TypeError, PermissionError, RuntimeError, NotImplementedError):
+            return False
+
+    def rotate(self, reference: KeyReference) -> KeyReference:
+        self._identity(reference)
+        raise NotImplementedError(
+            "La rotation d'identité fédérée exige un nouvel enrôlement approuvé et une migration de confiance."
+        )
