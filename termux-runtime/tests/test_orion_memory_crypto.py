@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 from orion_memory import PortableMemoryRepository, make_record
-from orion_memory_crypto import MAGIC, OrionMemoryEncryption
+from orion_memory_crypto import ARCHIVE_MAGIC, MAGIC, OrionMemoryEncryption
 
 
 class OrionMemoryEncryptionTests(unittest.TestCase):
@@ -78,13 +78,21 @@ class OrionMemoryEncryptionTests(unittest.TestCase):
         repository = self.crypto.repository(self.root)
         record = make_record("TASK", "todo", "Backup item", "restore me", now_epoch_ms=9)
         self.assertTrue(repository.upsert(record))
+        legacy = self.root / "data" / "history.json"
+        legacy.write_text('[{"utilisateur":"old question"}]', encoding="utf-8")
         backup = self.crypto.create_backup(repository)
         backup_path = self.root / backup["backup_directory"] / "data" / "tasks" / "task" / (record.id + ".ormem.backup.enc")
+        legacy_backup = self.root / backup["backup_directory"] / "data" / "history.json.legacy.enc"
+        self.assertTrue(legacy_backup.read_bytes().startswith(ARCHIVE_MAGIC))
+        self.assertNotIn(b"old question", legacy_backup.read_bytes())
         self.assertTrue(backup_path.read_bytes().startswith(MAGIC))
         self.assertNotIn(b"restore me", backup_path.read_bytes())
         self.assertTrue(repository.delete(record.id))
+        legacy.unlink()
         restored = self.crypto.restore_backup(repository, backup["backup_directory"])
         self.assertEqual(1, restored["restored"])
+        self.assertEqual(1, restored["legacy_restored"])
+        self.assertIn("old question", legacy.read_text(encoding="utf-8"))
         self.assertEqual(record, repository.get(record.id))
         repeated = self.crypto.restore_backup(repository, backup["backup_directory"])
         self.assertEqual(1, repeated["already_present"])
