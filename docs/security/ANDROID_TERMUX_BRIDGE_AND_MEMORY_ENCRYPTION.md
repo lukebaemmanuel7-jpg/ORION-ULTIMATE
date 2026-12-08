@@ -26,7 +26,7 @@ La commande affiche explicitement le jeton privé. Ne le publie pas et ne le tra
 
 Android vérifie le challenge HMAC et épingle ensuite l'identifiant du runtime dans ses préférences chiffrées. Un jeton absent, invalide ou associé à un autre runtime laisse le bridge non opérationnel.
 
-Pour révoquer l'accès Android, utiliser **Révoquer l'appairage** dans les paramètres. Pour renouveler le secret côté Termux, arrêter ORION, puis exécuter :
+La dissociation depuis Android efface uniquement le jeton et l'identité épinglée sur cet appareil ; elle ne peut pas invalider à distance le secret conservé dans Termux. Pour révoquer réellement l'ancien secret partagé, arrêter ORION Termux, puis exécuter la rotation ci-dessous. Ensuite, saisir le nouveau jeton dans Android. L'ancien jeton sera alors refusé par le bridge et par Qwen au prochain démarrage :
 
 ~~~bash
 python start_orion_termux.py --rotate-bridge-pairing --data "$HOME/ORION_DATA_ADAPTIVE_VALIDATION"
