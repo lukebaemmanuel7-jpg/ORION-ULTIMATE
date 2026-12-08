@@ -32,7 +32,7 @@ object OrionSyncV1JsonCodec {
     private val idPattern = Regex("[a-f0-9]{32}")
     private val batchPattern = Regex("batch-[a-f0-9]{32}")
     private val devicePattern = Regex("[A-Za-z0-9._-]{8,80}")
-    private val keyPattern = Regex("[A-Za-z0-9._:-]{1,128}")
+    private val keyPattern = Regex("[a-f0-9]{64}")
     private val sessionPattern = Regex("[A-Za-z0-9-]{16,64}")
     private val allowedDomains = setOf("KNOWLEDGE", "DOCUMENT", "TASK")
 
