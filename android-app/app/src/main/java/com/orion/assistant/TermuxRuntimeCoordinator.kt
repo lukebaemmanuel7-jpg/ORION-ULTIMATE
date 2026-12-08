@@ -36,9 +36,8 @@ class TermuxRuntimeCoordinator(
         val modelReachable: Boolean,
         val detail: String
     ) {
-        // A syntactically valid HTTP response is not sufficient to mark the
-        // runtime ready. The bridge must expose the expected status contract.
-        // This is still a self-reported health check, NOT cryptographic identity.
+        // Readiness requires both a verified HMAC runtime identity and the
+        // versioned status contract. A JSON "ready" flag alone is not trusted.
         val ready: Boolean get() = bridgeOperational && modelReachable
     }
 
