@@ -56,6 +56,25 @@ class SQLiteReplayGuardTests(unittest.TestCase):
             finally:
                 store.close()
 
+    def test_authenticated_retransmission_is_idempotent_but_sequence_reuse_is_rejected(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "replay.db"
+            guard = SQLiteReplayGuard(path)
+            fingerprint = "a" * 64
+            self.assertTrue(guard.accept_authenticated("0123456789abcdef", 0, fingerprint))
+            self.assertTrue(guard.accept_authenticated("0123456789abcdef", 0, fingerprint))
+            self.assertFalse(guard.accept_authenticated("0123456789abcdef", 0, "b" * 64))
+            self.assertTrue(guard.accept_authenticated("0123456789abcdef", 1, "c" * 64))
+            guard.close()
+
+            restored = SQLiteReplayGuard(path)
+            try:
+                self.assertTrue(restored.accept_authenticated("0123456789abcdef", 0, fingerprint))
+                self.assertFalse(restored.accept_authenticated("0123456789abcdef", 0, "b" * 64))
+                self.assertTrue(restored.accept_authenticated("0123456789abcdef", 1, "c" * 64))
+            finally:
+                restored.close()
+
     def test_forgetting_session_requires_explicit_approval(self):
         with tempfile.TemporaryDirectory() as root:
             guard = SQLiteReplayGuard(Path(root) / "replay.db")
