@@ -185,8 +185,13 @@ class OrionMemoryEncryption:
         if not self.unlocked:
             raise RuntimeError("Déverrouillez le trousseau mémoire avant la migration.")
         root = repository.root.resolve(strict=True)
-        backup_root = root / "backups" / ("memory-pre-encryption-" + secrets.token_hex(8))
-        backup_root.mkdir(parents=True, exist_ok=False, mode=0o700)
+        backups_directory = root / "backups"
+        if backups_directory.exists() and (backups_directory.is_symlink() or not backups_directory.is_dir()):
+            raise ValueError("Répertoire de sauvegardes non sûr.")
+        backups_directory.mkdir(mode=0o700, exist_ok=True)
+        os.chmod(backups_directory, 0o700)
+        backup_root = backups_directory / ("memory-pre-encryption-" + secrets.token_hex(8))
+        backup_root.mkdir(exist_ok=False, mode=0o700)
         os.chmod(backup_root, 0o700)
         migrated = 0
         already_encrypted = 0
@@ -209,9 +214,9 @@ class OrionMemoryEncryption:
             for path in sorted(directory.glob("*.ormem")):
                 if path.is_symlink() or not path.is_file():
                     raise ValueError("Fichier mémoire non régulier refusé.")
-                raw = path.read_bytes()
-                if len(raw) > MAX_ENVELOPE_BYTES:
+                if path.stat().st_size > MAX_ENVELOPE_BYTES:
                     raise ValueError("Fichier mémoire hors limites.")
+                raw = path.read_bytes()
                 if raw.startswith(MAGIC):
                     decode_record(self.decrypt_blob(raw))
                     already_encrypted += 1
@@ -246,8 +251,13 @@ class OrionMemoryEncryption:
     def create_backup(self, repository: PortableMemoryRepository) -> dict:
         """Create a private, ciphertext-only snapshot of all portable memory records."""
         root = repository.root.resolve(strict=True)
-        backup_root = root / "backups" / ("memory-backup-" + str(int(time.time() * 1000)) + "-" + secrets.token_hex(4))
-        backup_root.mkdir(parents=True, exist_ok=False, mode=0o700)
+        backups_directory = root / "backups"
+        if backups_directory.exists() and (backups_directory.is_symlink() or not backups_directory.is_dir()):
+            raise ValueError("Répertoire de sauvegardes non sûr.")
+        backups_directory.mkdir(mode=0o700, exist_ok=True)
+        os.chmod(backups_directory, 0o700)
+        backup_root = backups_directory / ("memory-backup-" + str(int(time.time() * 1000)) + "-" + secrets.token_hex(4))
+        backup_root.mkdir(exist_ok=False, mode=0o700)
         os.chmod(backup_root, 0o700)
         count = 0
         legacy_files = []
@@ -267,6 +277,8 @@ class OrionMemoryEncryption:
             for path in sorted(directory.glob("*.ormem")):
                 if path.is_symlink() or not path.is_file():
                     raise ValueError("Fichier mémoire non régulier refusé.")
+                if path.stat().st_size > MAX_ENVELOPE_BYTES:
+                    raise ValueError("Enregistrement mémoire hors limites.")
                 stored = path.read_bytes()
                 raw = self.decrypt_record(stored)
                 record = decode_record(raw)
@@ -351,8 +363,8 @@ class OrionMemoryEncryption:
             raise ValueError("Format de sauvegarde ou chiffrement non reconnu.")
         restored = skipped = conflicts = 0
         for backup in sorted(backup_root.rglob("*.backup.enc")):
-            if backup.is_symlink() or not backup.is_file():
-                raise ValueError("Fichier de sauvegarde non régulier.")
+            if backup.is_symlink() or not backup.is_file() or backup.stat().st_size > MAX_ENVELOPE_BYTES:
+                raise ValueError("Fichier de sauvegarde non régulier ou hors limites.")
             relative_text = str(backup.relative_to(backup_root))
             relative = Path(relative_text[:-len(".backup.enc")])
             if len(relative.parts) != 4 or relative.parts[0] != "data" or not relative.parts[3].endswith(".ormem"):
@@ -383,16 +395,18 @@ class OrionMemoryEncryption:
             Path("data/knowledge/orion_knowledge.db"),
         }
         for backup in sorted(backup_root.rglob("*.legacy.enc")):
-            if backup.is_symlink() or not backup.is_file():
-                raise ValueError("Archive legacy non régulière.")
+            if backup.is_symlink() or not backup.is_file() or backup.stat().st_size > MAX_ARCHIVE_ENVELOPE_BYTES:
+                raise ValueError("Archive legacy non régulière ou hors limites.")
             relative_text = str(backup.relative_to(backup_root))
             relative = Path(relative_text[:-len(".legacy.enc")])
             if relative not in allowed_legacy:
                 raise ValueError("Chemin d'archive legacy non autorisé.")
             raw_legacy = self.decrypt_archive_blob(backup.read_bytes())
             target = root / relative
+            if target.is_symlink():
+                raise ValueError("Destination legacy symbolique refusée.")
             if target.exists():
-                if target.is_symlink() or not target.is_file():
+                if not target.is_file():
                     raise ValueError("Destination legacy non sûre.")
                 if target.read_bytes() == raw_legacy:
                     legacy_skipped += 1
