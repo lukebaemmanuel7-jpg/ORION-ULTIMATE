@@ -74,17 +74,21 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore {
         keyId: String,
         permissions: Set<String>,
         domains: Set<String>,
-        explicitlyApproved: Boolean
+        explicitlyApproved: Boolean,
+        authorizationTtlSeconds: Long = DEFAULT_AUTHORIZATION_TTL_SECONDS
     ): Boolean {
         if (explicitlyApproved != true || !DEVICE_ID.matches(deviceId)) return false
+        if (authorizationTtlSeconds !in MIN_AUTHORIZATION_TTL_SECONDS..MAX_AUTHORIZATION_TTL_SECONDS) return false
         if (!permissions.all { it in ALLOWED_PERMISSIONS } || !domains.all { it in ALLOWED_DOMAINS }) {
             return false
         }
         synchronized(PROCESS_LOCK) {
             val state = readState()
             val record = state[deviceId] ?: return false
-            if (record.device.signingKeyId != keyId || record.expiresAtEpochSeconds <= nowSeconds()) return false
+            val now = nowSeconds()
+            if (record.device.signingKeyId != keyId || record.expiresAtEpochSeconds <= now) return false
             state[deviceId] = record.copy(
+                expiresAtEpochSeconds = minOf(record.expiresAtEpochSeconds, now + authorizationTtlSeconds),
                 permissions = permissions.toSet(),
                 allowedDomains = domains.toSet()
             )
@@ -284,6 +288,9 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore {
         private const val TAG_BITS = 128
         private const val TAG_BYTES = 16
         private const val MAX_PEERS = 256
+        private const val MIN_AUTHORIZATION_TTL_SECONDS = 60L
+        private const val DEFAULT_AUTHORIZATION_TTL_SECONDS = 90L * 24L * 60L * 60L
+        private const val MAX_AUTHORIZATION_TTL_SECONDS = 365L * 24L * 60L * 60L
         private const val MAX_FILE_BYTES = 512 * 1024
     }
 }
