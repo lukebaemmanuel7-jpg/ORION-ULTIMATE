@@ -26,6 +26,10 @@ class PairwiseSyncKeyScheduleTests(unittest.TestCase):
             sender_device_id=self.a, recipient_device_id=self.b, key_version=1,
         )
         self.assertEqual(from_a, from_b)
+        self.assertEqual(
+            "e5a6e89003f98741a9e36857224ac7019abca2322dbd97d9f4b9e77aebdb2d46",
+            from_a.hex(),
+        )
 
     def test_reverse_direction_and_rotation_are_key_separated(self):
         forward = self.derive_a_to_b()
