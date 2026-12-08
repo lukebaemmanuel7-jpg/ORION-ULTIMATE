@@ -189,6 +189,97 @@ class OrionMemoryEncryption:
         )
         return manifest
 
+    def create_backup(self, repository: PortableMemoryRepository) -> dict:
+        """Create a private, ciphertext-only snapshot of all portable memory records."""
+        root = repository.root.resolve(strict=True)
+        backup_root = root / "backups" / ("memory-backup-" + str(int(time.time() * 1000)) + "-" + secrets.token_hex(4))
+        backup_root.mkdir(parents=True, exist_ok=False, mode=0o700)
+        os.chmod(backup_root, 0o700)
+        count = 0
+        for domain in DOMAINS:
+            area, subdir = DOMAINS[domain]
+            directory = root / "data" / area / subdir
+            if not directory.exists():
+                continue
+            for path in sorted(directory.glob("*.ormem")):
+                if path.is_symlink() or not path.is_file():
+                    raise ValueError("Fichier mémoire non régulier refusé.")
+                stored = path.read_bytes()
+                raw = self.decrypt_record(stored)
+                record = decode_record(raw)
+                if record.domain != domain or path.name != record.id + ".ormem":
+                    raise ValueError("Identité du fichier mémoire incohérente.")
+                relative = path.relative_to(root)
+                backup = backup_root / (str(relative) + ".backup.enc")
+                self._atomic_private_write(backup, self.encrypt_blob(raw))
+                count += 1
+        manifest = {
+            "format": "ORION-MEMORY-BACKUP",
+            "version": 1,
+            "created_at_ms": int(time.time() * 1000),
+            "records": count,
+            "encrypted": True,
+        }
+        self._atomic_private_write(
+            backup_root / "manifest.json",
+            json.dumps(manifest, ensure_ascii=False, sort_keys=True).encode("utf-8")
+        )
+        return {
+            "backup_directory": str(backup_root.relative_to(root)),
+            "records": count,
+            "encrypted": True,
+        }
+
+    def restore_backup(self, repository: PortableMemoryRepository, backup_directory: str | Path) -> dict:
+        """Restore missing records only; conflicting existing records are never overwritten."""
+        if not self.unlocked:
+            raise RuntimeError("Déverrouillez le trousseau mémoire avant restauration.")
+        root = repository.root.resolve(strict=True)
+        supplied = Path(backup_directory)
+        if supplied.is_absolute() or any(part in {"", ".", ".."} for part in supplied.parts):
+            raise ValueError("Chemin de sauvegarde invalide.")
+        backup_root = (root / supplied).resolve(strict=True)
+        backups_root = (root / "backups").resolve(strict=True)
+        if not backup_root.is_relative_to(backups_root) or backup_root.is_symlink() or not backup_root.is_dir():
+            raise ValueError("Sauvegarde hors de la zone autorisée.")
+        manifest_path = backup_root / "manifest.json"
+        if manifest_path.is_symlink() or not manifest_path.is_file() or manifest_path.stat().st_size > 4096:
+            raise ValueError("Manifeste de sauvegarde absent ou non sûr.")
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if (not isinstance(manifest, dict) or manifest.get("format") not in {
+            "ORION-MEMORY-BACKUP", "ORION-MEMORY-ENCRYPTION-MIGRATION"
+        } or manifest.get("version") != 1 or manifest.get("backup_encrypted", True) is not True
+            and manifest.get("encrypted") is not True):
+            raise ValueError("Format de sauvegarde ou chiffrement non reconnu.")
+        restored = skipped = conflicts = 0
+        for backup in sorted(backup_root.rglob("*.backup.enc")):
+            if backup.is_symlink() or not backup.is_file():
+                raise ValueError("Fichier de sauvegarde non régulier.")
+            relative_text = str(backup.relative_to(backup_root))
+            relative = Path(relative_text[:-len(".backup.enc")])
+            if len(relative.parts) != 4 or relative.parts[0] != "data" or not relative.parts[3].endswith(".ormem"):
+                raise ValueError("Chemin d'enregistrement de sauvegarde invalide.")
+            area, subdir = relative.parts[1], relative.parts[2]
+            matching_domains = [name for name, location in DOMAINS.items() if location == (area, subdir)]
+            if len(matching_domains) != 1:
+                raise ValueError("Domaine de sauvegarde inconnu.")
+            domain = matching_domains[0]
+            raw = self.decrypt_blob(backup.read_bytes())
+            record = decode_record(raw)
+            if record.domain != domain or relative.parts[3] != record.id + ".ormem":
+                raise ValueError("Identité du contenu sauvegardé incohérente.")
+            target = root / relative
+            if target.exists():
+                existing = repository._read(target, domain, record.id)
+                if existing == record:
+                    skipped += 1
+                else:
+                    conflicts += 1
+                continue
+            self._atomic_private_write(target, self.encrypt_blob(raw))
+            restored += 1
+        return {"restored": restored, "already_present": skipped, "conflicts": conflicts}
+
     def encryption_report(self, repository: PortableMemoryRepository) -> dict:
         plaintext = 0
         encrypted = 0
