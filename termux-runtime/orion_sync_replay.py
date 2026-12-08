@@ -1,6 +1,7 @@
 """Durable SQLite replay guard for authenticated ORION sync sessions."""
 from __future__ import annotations
 
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -11,7 +12,7 @@ from threading import RLock
 class SQLiteReplayGuard:
     """Persist highest accepted sequence per session across process restarts.
 
-    Call accept only after AEAD authentication and Ed25519 signature verification.
+    Call accept only after AEAD authentication and the pinned device-signature verification.
     Sessions are not silently evicted: a full registry fails closed.
     """
     MAX_SESSIONS = 4096
@@ -105,3 +106,24 @@ class SQLiteReplayGuard:
     def close(self):
         with self._lock:
             self._db.close()
+
+
+
+class PeerScopedReplayGuard:
+    """Namespace durable sequence state by authenticated peer and session."""
+
+    def __init__(self, store, peer_device_id: str):
+        if (not callable(getattr(store, "accept", None))
+            or not isinstance(peer_device_id, str)
+            or not re.fullmatch(r"[A-Za-z0-9._-]{8,80}", peer_device_id)):
+            raise ValueError("Garde anti-rejeu ou identité de pair invalide.")
+        self._store = store
+        self._peer = peer_device_id
+
+    def accept(self, session_id: str, sequence: int) -> bool:
+        if not isinstance(session_id, str) or not re.fullmatch(r"[A-Za-z0-9-]{16,64}", session_id):
+            return False
+        scoped = hashlib.sha256(
+            ("ORION-REPLAY-PEER-V1\n" + self._peer + "\n" + session_id).encode("ascii")
+        ).hexdigest()
+        return self._store.accept(scoped, sequence)
