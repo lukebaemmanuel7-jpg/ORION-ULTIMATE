@@ -361,6 +361,7 @@ class OrionAuthenticatedTrustRegistry:
                      now, expires, next_version, record_mac))
                 self._append_event(next_version, "enrolled", device.device_id,
                                    key_id, now, {"permissions": record["permissions"],
+                                                 "allowed_domains": record["allowed_domains"],
                                                  "expires_at": expires}, previous_hash)
                 self._write_meta(next_version, self._last_event_hash())
                 self._db.commit()
@@ -482,7 +483,10 @@ class OrionAuthenticatedTrustRegistry:
                 self._db.execute("""UPDATE trusted_devices SET state='revoked',
                     record_version=?, mac=? WHERE device_id=? AND key_id=?""",
                     (next_version, self._mac(_canonical(record)), device_id, key_id))
-                self._append_event(next_version, "revoked", device_id, key_id, now, {}, previous_hash)
+                self._append_event(next_version, "revoked", device_id, key_id, now, {
+                    "permissions": list(old.permissions),
+                    "allowed_domains": list(old.allowed_domains),
+                }, previous_hash)
                 self._write_meta(next_version, self._last_event_hash())
                 self._db.commit()
                 return True
