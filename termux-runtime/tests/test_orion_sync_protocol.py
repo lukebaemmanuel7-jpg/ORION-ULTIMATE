@@ -9,6 +9,7 @@ from orion_sync_protocol import (
     build_signed_sync_message, verify_signed_sync_message,
     build_signed_sync_ack, verify_signed_sync_ack,
 )
+from orion_sync_replay import SQLiteReplayGuard
 
 
 class Trust:
@@ -72,6 +73,47 @@ class SyncProtocolTests(unittest.TestCase):
                 raw, expected_sender=sender, expected_recipient_device_id=recipient,
                 trust_store=Trust(sender), verifier=verifier, replay_guard=guard,
             )
+
+    def test_exact_wire_retransmission_can_be_verified_again_after_lost_ack(self):
+        import tempfile
+        from pathlib import Path
+
+        sender, recipient, payload = sample_payload()
+        raw = build_signed_sync_message(
+            payload, sender=sender, recipient_device_id=recipient,
+            session_id="0123456789abcdef", sequence=0, signer=signer,
+        )
+        changed = json.loads(payload)
+        changed["batch_index"] = 1
+        changed_payload = json.dumps(
+            changed, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        ).encode("utf-8")
+        different_wire = build_signed_sync_message(
+            changed_payload, sender=sender, recipient_device_id=recipient,
+            session_id="0123456789abcdef", sequence=0, signer=signer,
+        )
+        with tempfile.TemporaryDirectory() as root:
+            guard = SQLiteReplayGuard(Path(root) / "replay.db")
+            try:
+                kwargs = dict(
+                    expected_sender=sender,
+                    expected_recipient_device_id=recipient,
+                    trust_store=Trust(sender), verifier=verifier,
+                    replay_guard=guard,
+                )
+                self.assertEqual(
+                    payload, verify_signed_sync_message(raw, **kwargs).payload
+                )
+                # A retry of the exact signed wire is safe and lets the receiver
+                # reproduce its durable ACK when the previous ACK was lost.
+                self.assertEqual(
+                    payload, verify_signed_sync_message(raw, **kwargs).payload
+                )
+                # A different valid signed message cannot reuse that sequence.
+                with self.assertRaises(PermissionError):
+                    verify_signed_sync_message(different_wire, **kwargs)
+            finally:
+                guard.close()
 
     def test_untrusted_peer_and_invalid_signature_fail_closed(self):
         sender, recipient, payload = sample_payload()
