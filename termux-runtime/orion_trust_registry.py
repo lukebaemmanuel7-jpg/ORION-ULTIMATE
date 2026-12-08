@@ -125,6 +125,7 @@ class OrionAuthenticatedTrustRegistry:
             key_agreement_public_key BLOB NOT NULL DEFAULT X'',
             state TEXT NOT NULL,
             permissions_json TEXT NOT NULL,
+            allowed_domains_json TEXT NOT NULL DEFAULT '[]',
             created_at INTEGER NOT NULL,
             expires_at INTEGER NOT NULL,
             record_version INTEGER NOT NULL,
@@ -150,43 +151,76 @@ class OrionAuthenticatedTrustRegistry:
         self._db.execute("BEGIN IMMEDIATE")
         try:
             columns = {row[1] for row in self._db.execute("PRAGMA table_info(trusted_devices)")}
+            has_protocol = "protocol_version" in columns
+            has_agreement = "key_agreement_public_key" in columns
+            has_domains = "allowed_domains_json" in columns
+            if has_protocol != has_agreement:
+                raise RuntimeError("Schéma partiel du registre de confiance; migration refusée.")
             added = False
-            if "protocol_version" not in columns:
+            if not has_protocol:
                 self._db.execute(
                     "ALTER TABLE trusted_devices ADD COLUMN protocol_version INTEGER NOT NULL DEFAULT 1"
                 )
-                added = True
-            if "key_agreement_public_key" not in columns:
                 self._db.execute(
                     "ALTER TABLE trusted_devices ADD COLUMN key_agreement_public_key BLOB NOT NULL DEFAULT X''"
                 )
                 added = True
+            if not has_domains:
+                self._db.execute(
+                    "ALTER TABLE trusted_devices ADD COLUMN allowed_domains_json TEXT NOT NULL DEFAULT '[]'"
+                )
+                added = True
             if added:
-                # Verify each legacy MAC before migrating it. Legacy rows are
-                # pinned as v1 and cannot gain an unauthenticated ECDH key.
-                rows = self._db.execute("""SELECT device_id,key_id,name,public_key,state,
-                    permissions_json,created_at,expires_at,record_version,mac
-                    FROM trusted_devices""").fetchall()
+                if not has_protocol:
+                    rows = self._db.execute("""SELECT device_id,key_id,name,public_key,state,
+                        permissions_json,created_at,expires_at,record_version,mac
+                        FROM trusted_devices""").fetchall()
+                else:
+                    rows = self._db.execute("""SELECT device_id,key_id,name,public_key,
+                        protocol_version,key_agreement_public_key,state,permissions_json,
+                        created_at,expires_at,record_version,mac FROM trusted_devices""").fetchall()
                 for row in rows:
-                    device_id, key_id, name, public_key, state, permissions_json, created, expires, version, old_mac = row
-                    legacy = {
-                        "device_id": device_id, "key_id": key_id, "name": name,
-                        "public_key": bytes(public_key).hex(), "state": state,
-                        "permissions": json.loads(permissions_json), "created_at": created,
-                        "expires_at": expires, "record_version": version,
-                    }
-                    if not hmac.compare_digest(old_mac, self._mac(_canonical(legacy))):
-                        raise RuntimeError("Enregistrement legacy du registre altéré; migration refusée.")
-                    device = FederatedDevice(device_id, name, bytes(public_key))
+                    if not has_protocol:
+                        (device_id, key_id, name, public_key, state, permissions_json,
+                         created, expires, version, old_mac) = row
+                        legacy = {
+                            "device_id": device_id, "key_id": key_id, "name": name,
+                            "public_key": bytes(public_key).hex(), "state": state,
+                            "permissions": json.loads(permissions_json), "created_at": created,
+                            "expires_at": expires, "record_version": version,
+                        }
+                        if not hmac.compare_digest(old_mac, self._mac(_canonical(legacy))):
+                            raise RuntimeError("Enregistrement legacy v1 altéré; migration refusée.")
+                        migrated = dict(legacy)
+                        migrated["protocol_version"] = 1
+                        migrated["key_agreement_public_key"] = ""
+                        migrated["allowed_domains"] = []
+                        device = FederatedDevice(device_id, name, bytes(public_key))
+                    else:
+                        (device_id, key_id, name, public_key, protocol_version,
+                         agreement_key, state, permissions_json, created, expires,
+                         version, old_mac) = row
+                        intermediate = {
+                            "device_id": device_id, "key_id": key_id, "name": name,
+                            "public_key": bytes(public_key).hex(),
+                            "protocol_version": protocol_version,
+                            "key_agreement_public_key": bytes(agreement_key).hex(),
+                            "state": state, "permissions": json.loads(permissions_json),
+                            "created_at": created, "expires_at": expires,
+                            "record_version": version,
+                        }
+                        if not hmac.compare_digest(old_mac, self._mac(_canonical(intermediate))):
+                            raise RuntimeError("Enregistrement v2 intermédiaire altéré; migration refusée.")
+                        migrated = dict(intermediate)
+                        migrated["allowed_domains"] = []
+                        device = FederatedDevice(
+                            device_id, name, bytes(public_key), protocol_version, bytes(agreement_key)
+                        )
                     if not device.valid() or device.signing_key_id != key_id:
                         raise RuntimeError("Identité legacy invalide; migration refusée.")
-                    migrated = dict(legacy)
-                    migrated["protocol_version"] = 1
-                    migrated["key_agreement_public_key"] = ""
-                    new_mac = self._mac(_canonical(migrated))
                     self._db.execute(
                         "UPDATE trusted_devices SET mac=? WHERE device_id=? AND key_id=?",
-                        (new_mac, device_id, key_id),
+                        (self._mac(_canonical(migrated)), device_id, key_id),
                     )
             self._db.execute("COMMIT")
         except Exception:
