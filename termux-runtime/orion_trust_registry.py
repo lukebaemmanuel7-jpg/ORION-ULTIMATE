@@ -25,6 +25,9 @@ from orion_federation import FederatedDevice
 REGISTRY_SCHEMA_VERSION = 1
 CHALLENGE_TTL_SECONDS = 300
 MAX_AUTHORIZATION_TTL_SECONDS = 60 * 60 * 24 * 365
+DEFAULT_AUTHORIZATION_TTL_SECONDS = 60 * 60 * 24 * 90
+ALLOWED_SYNC_PERMISSIONS = frozenset({"sync:read", "sync:write"})
+ALLOWED_SYNC_DOMAINS = frozenset({"KNOWLEDGE", "DOCUMENT", "TASK"})
 
 
 def _canonical(value: dict) -> bytes:
@@ -48,6 +51,9 @@ class EnrollmentChallenge:
     nonce: bytes
     expires_at: int
     registry_version: int
+    permissions: tuple[str, ...] = ("sync:read", "sync:write")
+    allowed_domains: tuple[str, ...] = ()
+    authorization_ttl_seconds: int = DEFAULT_AUTHORIZATION_TTL_SECONDS
 
     def signed_payload(self) -> bytes:
         return _canonical({
@@ -57,6 +63,9 @@ class EnrollmentChallenge:
             "nonce": self.nonce.hex(),
             "expires_at": self.expires_at,
             "registry_version": self.registry_version,
+            "permissions": list(self.permissions),
+            "allowed_domains": list(self.allowed_domains),
+            "authorization_ttl_seconds": self.authorization_ttl_seconds,
         })
 
 
@@ -65,6 +74,7 @@ class TrustRecord:
     device: FederatedDevice
     state: str
     permissions: tuple[str, ...]
+    allowed_domains: tuple[str, ...]
     created_at: int
     expires_at: int
     version: int
@@ -216,23 +226,42 @@ class OrionAuthenticatedTrustRegistry:
         with self._lock:
             return int(self._meta()[1])
 
-    def create_enrollment_challenge(self, device_id: str, *,
-                                    now_seconds: int | None = None) -> EnrollmentChallenge:
-        if not isinstance(device_id, str) or not 1 <= len(device_id) <= 128:
+    def create_enrollment_challenge(
+        self, device_id: str, *,
+        permissions: tuple[str, ...] = ("sync:read", "sync:write"),
+        allowed_domains: tuple[str, ...] = (),
+        authorization_ttl_seconds: int = DEFAULT_AUTHORIZATION_TTL_SECONDS,
+        now_seconds: int | None = None,
+    ) -> EnrollmentChallenge:
+        if not isinstance(device_id, str) or not re.fullmatch(r"[A-Za-z0-9._-]{8,80}", device_id):
             raise ValueError("Identité candidate invalide.")
+        if (not isinstance(permissions, tuple) or not permissions
+            or len(set(permissions)) != len(permissions)
+            or not set(permissions).issubset(ALLOWED_SYNC_PERMISSIONS)):
+            raise ValueError("Permissions de synchronisation invalides.")
+        if (not isinstance(allowed_domains, tuple)
+            or len(set(allowed_domains)) != len(allowed_domains)
+            or not set(allowed_domains).issubset(ALLOWED_SYNC_DOMAINS)
+            or (allowed_domains and "sync:write" not in permissions)):
+            raise ValueError("Domaines de synchronisation invalides.")
+        if type(authorization_ttl_seconds) is not int or not 1 <= authorization_ttl_seconds <= MAX_AUTHORIZATION_TTL_SECONDS:
+            raise ValueError("Durée d'autorisation hors limites.")
         now = int(time.time()) if now_seconds is None else now_seconds
         with self._lock:
             _, version, _, _ = self._meta()
             challenge = EnrollmentChallenge(
                 secrets.token_hex(16), device_id, secrets.token_bytes(32),
-                now + CHALLENGE_TTL_SECONDS, version)
+                now + CHALLENGE_TTL_SECONDS, version,
+                tuple(sorted(permissions)), tuple(sorted(allowed_domains)),
+                authorization_ttl_seconds)
             self._challenges[challenge.challenge_id] = challenge
             return challenge
 
     def enroll(self, device: FederatedDevice, *, challenge_id: str,
                proof_of_possession: bytes, administrator_approval: bytes,
                permissions: tuple[str, ...] = ("sync:read", "sync:write"),
-               authorization_ttl_seconds: int = 60 * 60 * 24 * 90,
+               allowed_domains: tuple[str, ...] = (),
+               authorization_ttl_seconds: int = DEFAULT_AUTHORIZATION_TTL_SECONDS,
                expected_registry_version: int,
                now_seconds: int | None = None) -> TrustRecord:
         if not isinstance(device, FederatedDevice) or not device.valid():
@@ -241,11 +270,16 @@ class OrionAuthenticatedTrustRegistry:
             raise PermissionError("Preuve de possession absente.")
         if not isinstance(administrator_approval, bytes) or not administrator_approval:
             raise PermissionError("Approbation explicite de l'administrateur absente.")
-        if not isinstance(permissions, tuple) or not permissions or any(
-            not isinstance(p, str) or not p or len(p) > 64 for p in permissions
-        ):
+        if (not isinstance(permissions, tuple) or not permissions
+            or len(set(permissions)) != len(permissions)
+            or not set(permissions).issubset(ALLOWED_SYNC_PERMISSIONS)):
             raise ValueError("Autorisations invalides.")
-        if not 1 <= authorization_ttl_seconds <= MAX_AUTHORIZATION_TTL_SECONDS:
+        if (not isinstance(allowed_domains, tuple)
+            or len(set(allowed_domains)) != len(allowed_domains)
+            or not set(allowed_domains).issubset(ALLOWED_SYNC_DOMAINS)
+            or (allowed_domains and "sync:write" not in permissions)):
+            raise ValueError("Domaines autorisés invalides.")
+        if type(authorization_ttl_seconds) is not int or not 1 <= authorization_ttl_seconds <= MAX_AUTHORIZATION_TTL_SECONDS:
             raise ValueError("Durée d'autorisation hors limites.")
         now = int(time.time()) if now_seconds is None else now_seconds
         with self._lock:
@@ -254,6 +288,10 @@ class OrionAuthenticatedTrustRegistry:
                 raise PermissionError("Défi d'enrôlement absent, expiré ou destiné à un autre appareil.")
             if challenge.registry_version != expected_registry_version:
                 raise RuntimeError("Conflit de version du registre; recommencer l'enrôlement.")
+            if (tuple(sorted(permissions)) != challenge.permissions
+                or tuple(sorted(allowed_domains)) != challenge.allowed_domains
+                or authorization_ttl_seconds != challenge.authorization_ttl_seconds):
+                raise PermissionError("Les permissions, domaines ou la durée ne correspondent pas à l'approbation signée.")
             signed_payload = challenge.signed_payload()
             if not self._verify_approval(signed_payload, administrator_approval):
                 raise PermissionError("Approbation administrateur invalide.")
@@ -273,6 +311,7 @@ class OrionAuthenticatedTrustRegistry:
                     "protocol_version": device.protocol_version,
                     "key_agreement_public_key": device.key_agreement_public_key.hex(),
                     "state": "trusted", "permissions": sorted(set(permissions)),
+                    "allowed_domains": sorted(set(allowed_domains)),
                     "created_at": now, "expires_at": expires,
                     "record_version": next_version,
                 }
@@ -291,7 +330,7 @@ class OrionAuthenticatedTrustRegistry:
                 self._write_meta(next_version, self._last_event_hash())
                 self._db.commit()
                 return TrustRecord(device, "trusted", tuple(record["permissions"]),
-                                   now, expires, next_version)
+                                   tuple(record["allowed_domains"]), now, expires, next_version)
             except Exception:
                 self._db.rollback()
                 raise
