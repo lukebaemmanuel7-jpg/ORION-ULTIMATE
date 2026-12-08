@@ -39,9 +39,14 @@ class OrionMemoryCapabilitiesTest {
         }
     }
 
-    private fun registry(store: MemoryStore, allow: Boolean = true): OrionCapabilityRegistry {
+    private fun registry(
+        store: MemoryStore,
+        allow: Boolean = true,
+        authority: OrionActionConfirmationAuthority = OrionActionConfirmationAuthority()
+    ): OrionCapabilityRegistry {
         val registry = OrionCapabilityRegistry(
-            permissionChecker = OrionCapabilityPermissionChecker { allow }
+            permissionChecker = OrionCapabilityPermissionChecker { allow },
+            confirmationVerifier = authority
         )
         val result = OrionMemoryCapabilities.register(registry, store, store)
         assertTrue(result.first)
@@ -70,7 +75,8 @@ class OrionMemoryCapabilitiesTest {
     @Test
     fun memoryWriteRequiresConfirmationAndReportsNewFact() {
         val store = MemoryStore()
-        val registry = registry(store)
+        val authority = OrionActionConfirmationAuthority()
+        val registry = registry(store, authority = authority)
         val request = OrionCapabilityRequest(
             OrionMemoryCapabilities.REMEMBER_ID,
             mapOf(
@@ -87,7 +93,8 @@ class OrionMemoryCapabilitiesTest {
         assertEquals(OrionCapabilityStatus.CONFIRMATION_REQUIRED, registry.execute(request).status)
         assertTrue(store.writes.isEmpty())
 
-        val confirmed = registry.execute(request.copy(confirmed = true))
+        val token = authority.issueAfterUserApproval(request.capabilityId, request.arguments)
+        val confirmed = registry.execute(request.copy(confirmationToken = token))
         assertEquals(OrionCapabilityStatus.SUCCESS, confirmed.status)
         assertEquals("new", confirmed.data["relation"])
         assertEquals(1, store.writes.size)
@@ -100,8 +107,9 @@ class OrionMemoryCapabilitiesTest {
             nextRelation = OrionMemoryRelation.CONTRADICTION
             conflicts = listOf("existing-fact-1")
         }
-        val result = registry(store).execute(
-            OrionCapabilityRequest(
+        val authority = OrionActionConfirmationAuthority()
+        val registry = registry(store, authority = authority)
+        val request = OrionCapabilityRequest(
                 OrionMemoryCapabilities.REMEMBER_ID,
                 mapOf(
                     "subject" to "Utilisateur",
@@ -109,10 +117,10 @@ class OrionMemoryCapabilitiesTest {
                     "value" to "anglais",
                     "content" to "Préférence mise à jour",
                     "source" to "conversation:user-explicit"
-                ),
-                confirmed = true
+                )
             )
-        )
+        val token = authority.issueAfterUserApproval(request.capabilityId, request.arguments)
+        val result = registry.execute(request.copy(confirmationToken = token))
 
         assertEquals(OrionCapabilityStatus.SUCCESS, result.status)
         assertEquals("contradiction", result.data["relation"])
@@ -130,8 +138,9 @@ class OrionMemoryCapabilitiesTest {
         )
         assertEquals(OrionCapabilityStatus.PERMISSION_DENIED, denied.status)
 
-        val invalid = registry(store).execute(
-            OrionCapabilityRequest(
+        val authority = OrionActionConfirmationAuthority()
+        val invalidRegistry = registry(store, authority = authority)
+        val invalidRequest = OrionCapabilityRequest(
                 OrionMemoryCapabilities.REMEMBER_ID,
                 mapOf(
                     "subject" to "User",
@@ -140,10 +149,12 @@ class OrionMemoryCapabilitiesTest {
                     "content" to "content",
                     "source" to "test",
                     "confidence" to "2.0"
-                ),
-                confirmed = true
+                )
             )
+        val invalidToken = authority.issueAfterUserApproval(
+            invalidRequest.capabilityId, invalidRequest.arguments
         )
+        val invalid = invalidRegistry.execute(invalidRequest.copy(confirmationToken = invalidToken))
         assertEquals(OrionCapabilityStatus.EXECUTION_ERROR, invalid.status)
         assertFalse(store.writes.isNotEmpty())
     }
