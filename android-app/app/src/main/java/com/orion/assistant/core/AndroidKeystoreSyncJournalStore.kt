@@ -39,7 +39,7 @@ class AndroidKeystoreSyncJournalStore(
     }
 
     @Synchronized
-    override fun loadAll(): List<OrionSyncJournalEntry> {
+    override fun loadAll(): List<OrionSyncJournalEntry> = synchronized(PROCESS_LOCK) {
         val base = file.baseFile
         val backup = java.io.File(base.absolutePath + ".bak")
         if (!base.exists() && !backup.exists()) {
@@ -57,7 +57,7 @@ class AndroidKeystoreSyncJournalStore(
         cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
         cipher.updateAAD(MAGIC)
         val clear = cipher.doFinal(ciphertext)
-        return try {
+        try {
             decode(clear)
         } finally {
             clear.fill(0)
@@ -65,7 +65,7 @@ class AndroidKeystoreSyncJournalStore(
     }
 
     @Synchronized
-    override fun put(entry: OrionSyncJournalEntry): Boolean = runCatching {
+    override fun put(entry: OrionSyncJournalEntry): Boolean = synchronized(PROCESS_LOCK) { runCatching {
         require(validEntry(entry))
         val current = loadAll().associateBy { it.id }.toMutableMap()
         require(entry.id in current || current.size < maxEntries)
@@ -73,16 +73,16 @@ class AndroidKeystoreSyncJournalStore(
         writeSnapshot(current.values.sortedWith(
             compareBy<OrionSyncJournalEntry> { it.createdAtEpochSeconds }.thenBy { it.id }
         ))
-    }.isSuccess
+    }.isSuccess }
 
     @Synchronized
-    override fun remove(id: String): Boolean = runCatching {
+    override fun remove(id: String): Boolean = synchronized(PROCESS_LOCK) { runCatching {
         val current = loadAll().associateBy { it.id }.toMutableMap()
         if (current.remove(id) == null) return false
         writeSnapshot(current.values.sortedWith(
             compareBy<OrionSyncJournalEntry> { it.createdAtEpochSeconds }.thenBy { it.id }
         ))
-    }.isSuccess
+    }.isSuccess }
 
     private fun writeSnapshot(entries: List<OrionSyncJournalEntry>) {
         require(entries.size <= maxEntries && entries.all(::validEntry))
@@ -215,6 +215,7 @@ class AndroidKeystoreSyncJournalStore(
     }
 
     companion object {
+        private val PROCESS_LOCK = Any()
         private val random = SecureRandom()
         private val MAGIC = "ORION-SYNC-JOURNAL-AEAD-V1".toByteArray(StandardCharsets.US_ASCII)
         private const val VERSION = 1
