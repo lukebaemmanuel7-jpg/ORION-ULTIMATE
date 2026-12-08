@@ -201,3 +201,14 @@ class PeerScopedReplayGuard:
             ("ORION-REPLAY-PEER-V1\n" + self._peer + "\n" + session_id).encode("ascii")
         ).hexdigest()
         return self._store.accept(scoped, sequence)
+
+    def accept_authenticated(self, session_id: str, sequence: int, fingerprint: str) -> bool:
+        if not isinstance(session_id, str) or not re.fullmatch(r"[A-Za-z0-9-]{16,64}", session_id):
+            return False
+        accept_authenticated = getattr(self._store, "accept_authenticated", None)
+        if not callable(accept_authenticated):
+            return False
+        scoped = hashlib.sha256(
+            ("ORION-REPLAY-PEER-V1\\n" + self._peer + "\\n" + session_id).encode("ascii")
+        ).hexdigest()
+        return accept_authenticated(scoped, sequence, fingerprint)
