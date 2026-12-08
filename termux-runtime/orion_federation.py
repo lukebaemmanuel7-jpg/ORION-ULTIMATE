@@ -157,6 +157,31 @@ def pairing_payload(invitation: PairingInvitation, responder: FederatedDevice,
     return "\\n".join(fields).encode("utf-8")
 
 
+def pairing_initiator_proof_payload(invitation: PairingInvitation, responder: FederatedDevice,
+                                       challenge_nonce: bytes) -> bytes:
+    if (not invitation.initiator.valid() or not responder.valid()
+        or invitation.initiator.protocol_version != responder.protocol_version
+        or not isinstance(challenge_nonce, bytes) or len(challenge_nonce) != NONCE_BYTES):
+        raise ValueError("Invalid pairing proof material")
+    if responder.protocol_version == 1:
+        fields = (
+            "ORION-PAIR-INIT-V1", invitation.invitation_id,
+            invitation.initiator.device_id, invitation.initiator.signing_key_id,
+            responder.device_id, responder.signing_key_id,
+            invitation.nonce.hex(), challenge_nonce.hex(),
+        )
+    else:
+        fields = (
+            "ORION-PAIR-INIT-V2", invitation.invitation_id,
+            invitation.initiator.device_id, invitation.initiator.signing_key_id,
+            sha256(invitation.initiator.key_agreement_public_key).hexdigest(),
+            responder.device_id, responder.signing_key_id,
+            sha256(responder.key_agreement_public_key).hexdigest(),
+            invitation.nonce.hex(), challenge_nonce.hex(),
+        )
+    return "\\n".join(fields).encode("utf-8")
+
+
 def verify_pairing(invitation: PairingInvitation, challenge: PairingChallenge, *,
                    verifier: Callable[[FederatedDevice, bytes, bytes], bool],
                    trust_store: PeerTrustStore, explicit_approval: bool,
@@ -172,23 +197,9 @@ def verify_pairing(invitation: PairingInvitation, challenge: PairingChallenge, *
     payload = pairing_payload(invitation, challenge.responder, challenge.challenge_nonce)
     if challenge.responder.protocol_version != invitation.initiator.protocol_version:
         return PairingResult(PairingStatus.REJECTED, "Versions de protocole incompatibles.")
-    if challenge.responder.protocol_version == 1:
-        initiator_fields = (
-            "ORION-PAIR-INIT-V1", invitation.invitation_id,
-            invitation.initiator.device_id, invitation.initiator.signing_key_id,
-            challenge.responder.device_id, challenge.responder.signing_key_id,
-            invitation.nonce.hex(), challenge.challenge_nonce.hex(),
-        )
-    else:
-        initiator_fields = (
-            "ORION-PAIR-INIT-V2", invitation.invitation_id,
-            invitation.initiator.device_id, invitation.initiator.signing_key_id,
-            sha256(invitation.initiator.key_agreement_public_key).hexdigest(),
-            challenge.responder.device_id, challenge.responder.signing_key_id,
-            sha256(challenge.responder.key_agreement_public_key).hexdigest(),
-            invitation.nonce.hex(), challenge.challenge_nonce.hex(),
-        )
-    initiator_payload = "\\n".join(initiator_fields).encode("utf-8")
+    initiator_payload = pairing_initiator_proof_payload(
+        invitation, challenge.responder, challenge.challenge_nonce
+    )
     try:
         if (verifier(invitation.initiator, initiator_payload, challenge.initiator_signature) is not True
             or verifier(challenge.responder, payload, challenge.signature) is not True):
