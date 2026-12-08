@@ -42,6 +42,14 @@ class SQLiteReplayGuard:
                 "CREATE TABLE IF NOT EXISTS replay_sessions ("
                 "session_id TEXT PRIMARY KEY NOT NULL, highest_sequence INTEGER NOT NULL)"
             )
+            # Retain a bounded fingerprint window so an exact retransmission
+            # after a lost ACK can be acknowledged again without accepting a
+            # different message at the same sequence number.
+            self._db.execute(
+                "CREATE TABLE IF NOT EXISTS replay_messages ("
+                "session_id TEXT NOT NULL, sequence INTEGER NOT NULL, "
+                "fingerprint TEXT NOT NULL, PRIMARY KEY(session_id, sequence))"
+            )
             count = self._db.execute("SELECT COUNT(*) FROM replay_sessions").fetchone()[0]
             if count > self.MAX_SESSIONS:
                 raise ValueError("Registre anti-rejeu supérieur à la capacité.")
@@ -78,6 +86,72 @@ class SQLiteReplayGuard:
                     self._db.execute(
                         "UPDATE replay_sessions SET highest_sequence=? WHERE session_id=?",
                         (sequence, session_id),
+                    )
+                self._db.execute("COMMIT")
+                return True
+            except Exception:
+                if self._db.in_transaction:
+                    self._db.execute("ROLLBACK")
+                return False
+
+    def accept_authenticated(self, session_id: str, sequence: int, fingerprint: str) -> bool:
+        """Accept a fresh authenticated message or its exact retransmission.
+
+        The fingerprint must be SHA-256 of the complete authenticated wire
+        message. A different message reusing a sequence is always rejected.
+        Only the latest max_future_gap-sized history is retained per session.
+        """
+        if (not isinstance(session_id, str) or not self.SESSION.fullmatch(session_id)
+            or type(sequence) is not int or sequence < 0
+            or not isinstance(fingerprint, str)
+            or not re.fullmatch(r"[a-f0-9]{64}", fingerprint)):
+            return False
+        with self._lock:
+            try:
+                self._db.execute("BEGIN IMMEDIATE")
+                row = self._db.execute(
+                    "SELECT highest_sequence FROM replay_sessions WHERE session_id=?",
+                    (session_id,),
+                ).fetchone()
+                if row is None:
+                    count = self._db.execute("SELECT COUNT(*) FROM replay_sessions").fetchone()[0]
+                    if count >= self.MAX_SESSIONS or sequence >= self.max_future_gap:
+                        self._db.execute("ROLLBACK")
+                        return False
+                    self._db.execute(
+                        "INSERT INTO replay_sessions(session_id,highest_sequence) VALUES(?,?)",
+                        (session_id, sequence),
+                    )
+                    self._db.execute(
+                        "INSERT INTO replay_messages(session_id,sequence,fingerprint) VALUES(?,?,?)",
+                        (session_id, sequence, fingerprint),
+                    )
+                else:
+                    previous = row[0]
+                    if type(previous) is not int:
+                        self._db.execute("ROLLBACK")
+                        return False
+                    if sequence <= previous:
+                        known = self._db.execute(
+                            "SELECT fingerprint FROM replay_messages WHERE session_id=? AND sequence=?",
+                            (session_id, sequence),
+                        ).fetchone()
+                        self._db.execute("ROLLBACK")
+                        return known is not None and known[0] == fingerprint
+                    if sequence - previous > self.max_future_gap:
+                        self._db.execute("ROLLBACK")
+                        return False
+                    self._db.execute(
+                        "INSERT INTO replay_messages(session_id,sequence,fingerprint) VALUES(?,?,?)",
+                        (session_id, sequence, fingerprint),
+                    )
+                    self._db.execute(
+                        "UPDATE replay_sessions SET highest_sequence=? WHERE session_id=?",
+                        (sequence, session_id),
+                    )
+                    self._db.execute(
+                        "DELETE FROM replay_messages WHERE session_id=? AND sequence<?",
+                        (session_id, max(0, sequence - self.max_future_gap)),
                     )
                 self._db.execute("COMMIT")
                 return True
