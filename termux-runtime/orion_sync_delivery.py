@@ -48,6 +48,15 @@ class OrionSyncDeliveryCoordinator:
             or not 1 <= timeout <= 30):
             raise ValueError("Paramètres de livraison ORION invalides.")
 
+        if (getattr(sender_device, "protocol_version", 1) == 2
+            and (wire_cipher is None or getattr(expected_peer, "protocol_version", 1) != 2)):
+            raise ValueError("Les identités v2 exigent le chiffrement AEAD du transport.")
+        if wire_cipher is not None and (
+            not callable(getattr(wire_cipher, "encrypt", None))
+            or not callable(getattr(wire_cipher, "decrypt", None))
+        ):
+            raise TypeError("Un chiffreur AEAD bidirectionnel est obligatoire.")
+
         if not self.runtime.mark_sync_batch_in_flight(entry_id, now=timestamp):
             return SyncDeliveryResult(entry_id, "NOT_READY", False, False, "STATE_OR_RETRY_WINDOW")
 
@@ -57,9 +66,27 @@ class OrionSyncDeliveryCoordinator:
                 recipient_device_id=expected_peer.device_id,
                 session_id=session_id, sequence=sequence, signer=signer,
             )
+            if wire_cipher is not None:
+                wire = wire_cipher.encrypt(
+                    wire, sender_device_id=sender_device.device_id,
+                    recipient_device_id=expected_peer.device_id,
+                    session_id=session_id, sequence=sequence,
+                )
             ack = self.runtime.send_sync_wire_https(
                 endpoint, wire, ssl_context=ssl_context, timeout=timeout,
             )
+            if wire_cipher is not None:
+                from orion_sync_wire_aead import parse_sync_envelope_context
+                context = parse_sync_envelope_context(ack)
+                if (context.sender_device_id != expected_peer.device_id
+                    or context.recipient_device_id != local_device_id
+                    or context.session_id != session_id or context.sequence != sequence):
+                    raise PermissionError("Contexte de l'accusé AEAD inattendu.")
+                ack = wire_cipher.decrypt(
+                    ack, sender_device_id=expected_peer.device_id,
+                    recipient_device_id=local_device_id,
+                    session_id=session_id, sequence=sequence,
+                )
             accepted = self.runtime.accept_sync_ack(
                 entry_id, ack, expected_peer=expected_peer,
                 local_device_id=local_device_id, verifier=verifier,
