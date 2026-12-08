@@ -220,3 +220,11 @@ Cette section remplace les limites provisoires précédentes sur l'absence de fo
 - `AndroidOrionFederationIdentityService` expose maintenant le magasin, la vérification de pairing et la délégation de consentement par domaine.
 - Tests instrumentés ajoutés pour persistance chiffrée, non-divulgation du device ID dans le fichier, refus d'un fingerprint substitué, approbation explicite et séparation des domaines. Tests non exécutés.
 - Limite : aucune interface utilisateur Android ne présente encore les fingerprints ni les contrôles d'approbation ; les méthodes sont prêtes dans le service, mais le parcours utilisateur doit être relié à l'interface avant activation.
+
+## Complément — consentement par domaine Termux et liaison à l'approbation
+
+- `EnrollmentChallenge.signed_payload()` inclut maintenant les permissions demandées, les domaines autorisés et la durée d'autorisation. L'approbation administrateur et la preuve de possession signent donc exactement le même ensemble de scopes ; une modification après signature fait échouer l'enrôlement.
+- Le registre persiste `allowed_domains_json` dans le MAC des identités. Les domaines autorisés sont limités à KNOWLEDGE, DOCUMENT et TASK ; les anciens enregistrements migrent avec un ensemble vide, donc aucun droit de domaine n'est ajouté implicitement.
+- `OrionAuthenticatedTrustRegistry.authorize(..., domain=...)` et `RegistryBackedSyncTrust.is_authorized()` contrôlent permission et domaine.
+- Le récepteur AEAD vérifie chaque domaine du lot avant de persister le compteur anti-rejeu et avant de placer le lot dans l'inbox. Un lot refusé pour domaine non autorisé ne consomme pas la séquence.
+- Tests ajoutés pour lier l'approbation aux scopes/TTL, vérifier l'autorisation par domaine et confirmer qu'un refus de domaine ne consomme pas la séquence. Tests non exécutés.
