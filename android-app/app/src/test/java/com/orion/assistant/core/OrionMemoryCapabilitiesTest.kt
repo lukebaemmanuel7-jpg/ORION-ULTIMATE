@@ -42,13 +42,16 @@ class OrionMemoryCapabilitiesTest {
     private fun registry(
         store: MemoryStore,
         allow: Boolean = true,
-        authority: OrionActionConfirmationAuthority = OrionActionConfirmationAuthority()
+        authority: OrionActionConfirmationAuthority = OrionActionConfirmationAuthority(),
+        personalMemoryEnabled: () -> Boolean = { true }
     ): OrionCapabilityRegistry {
         val registry = OrionCapabilityRegistry(
             permissionChecker = OrionCapabilityPermissionChecker { allow },
             confirmationVerifier = authority
         )
-        val result = OrionMemoryCapabilities.register(registry, store, store)
+        val result = OrionMemoryCapabilities.register(
+            registry, store, store, personalMemoryEnabled = personalMemoryEnabled
+        )
         assertTrue(result.first)
         assertTrue(result.second)
         return registry
@@ -158,4 +161,30 @@ class OrionMemoryCapabilitiesTest {
         assertEquals(OrionCapabilityStatus.EXECUTION_ERROR, invalid.status)
         assertFalse(store.writes.isNotEmpty())
     }
+    @Test
+    fun personalMemorySettingBlocksWritesEvenAfterActionApproval() {
+        val store = MemoryStore()
+        val authority = OrionActionConfirmationAuthority()
+        val registry = registry(
+            store,
+            authority = authority,
+            personalMemoryEnabled = { false }
+        )
+        val request = OrionCapabilityRequest(
+            OrionMemoryCapabilities.REMEMBER_ID,
+            mapOf(
+                "subject" to "Utilisateur",
+                "predicate" to "préférence",
+                "value" to "français",
+                "content" to "Répondre en français",
+                "source" to "conversation:user-explicit"
+            )
+        )
+        val token = authority.issueAfterUserApproval(request.capabilityId, request.arguments)
+        val result = registry.execute(request.copy(confirmationToken = token))
+
+        assertEquals(OrionCapabilityStatus.EXECUTION_ERROR, result.status)
+        assertTrue(store.writes.isEmpty())
+    }
+
 }
