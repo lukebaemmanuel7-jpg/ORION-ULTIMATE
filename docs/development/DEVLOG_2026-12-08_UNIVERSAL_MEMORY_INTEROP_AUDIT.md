@@ -60,3 +60,15 @@ Conserver le journal Android chiffré par Android Keystore et le dépôt Termux 
 - Journal Android Keystore directement compatible avec les fichiers `.ormem` : **non**.
 - Synchronisation Android–Termux bout-en-bout : **non vérifiée**.
 - Tests ou compilation de cette branche pendant cet audit : **non exécutés**.
+
+## Suite de convergence — correction de normalisation
+
+La comparaison détaillée du normaliseur a révélé une divergence réelle dans termux-runtime/orion_memory.py : l'expression régulière Python utilisait des antislashs doublés dans une chaîne raw. Elle ne traitait donc pas les tabulations et retours à la ligne comme les espaces, contrairement au normaliseur Kotlin (motif whitespace). Cela pouvait produire des empreintes et identifiants différents pour des contenus sémantiquement équivalents.
+
+Correction intégrée : le motif Python reconnaît maintenant explicitement espace, tabulation, LF, VT, FF et CR.
+
+Tests ajoutés :
+- Python : deux enregistrements dont les champs ne diffèrent que par tabulations/retours à la ligne doivent avoir la même empreinte et le même ID.
+- Kotlin CORE : même propriété via le coordinateur universel, avec tabulation et LF réels.
+
+Cette correction réduit une divergence identifiée par lecture du code ; les tests restent ajoutés mais non exécutés. La compatibilité complète des octets du format portable reste à prouver par des vecteurs croisés, et le contrat de normalisation Unicode (notamment différences de casse Unicode entre runtimes) reste à examiner.
