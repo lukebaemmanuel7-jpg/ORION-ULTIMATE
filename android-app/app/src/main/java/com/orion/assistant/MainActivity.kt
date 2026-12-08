@@ -139,7 +139,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         orionSearchEngine = OrionUnifiedSearchEngine(
             listOf(WikipediaSearchProvider(), DuckDuckGoInstantAnswerProvider(), BingRssSearchProvider())
         )
-        val localModelGateway = TermuxQwenModelGateway()
+        val localModelGateway = TermuxQwenModelGateway(
+            bridgeTokenProvider = { securePrefs.getString("termux_bridge_token", null) }
+        )
         val modelRouter = OrionModelGatewayRouter(
             candidates = listOf(
                 OrionModelCandidate(
