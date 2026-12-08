@@ -26,21 +26,10 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
-
-    // The repository's shared ORION CORE was previously outside every Gradle
-    // source set. Compile it as part of the Android app until it is promoted
-    // to a separately versioned Gradle module.
-    sourceSets {
-        getByName("main") {
-            java.srcDir("../../orion-core/src/main/kotlin")
-        }
-        getByName("test") {
-            java.srcDir("../../orion-core/src/test/kotlin")
-        }
-    }
 }
 
 dependencies {
+    implementation(project(":orion-core"))
     implementation("com.google.mlkit:text-recognition:16.0.1")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test:runner:1.6.2")
