@@ -254,6 +254,10 @@ class OrionMemoryEncryption:
         if relative != Path("data/knowledge/orion_knowledge.db"):
             return source.read_bytes()
         import sqlite3
+        for suffix in ("-wal", "-shm"):
+            sidecar = Path(str(source) + suffix)
+            if sidecar.exists() and (sidecar.is_symlink() or not sidecar.is_file()):
+                raise ValueError("Fichier auxiliaire SQLite non sûr.")
         fd, temporary_name = tempfile.mkstemp(
             prefix=".orion-sqlite-snapshot-", suffix=".db", dir=backup_root
         )
