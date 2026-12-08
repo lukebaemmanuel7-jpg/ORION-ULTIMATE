@@ -78,6 +78,13 @@ class FederationProtocolTest {
         assertFalse(guard.accept("0123456789abcdef", 1))
     }
 
+    @Test fun replayGuardAcceptsEverySessionIdCharacterAllowedByWireProtocol() {
+        val guard = OrionReplayGuard()
+        val session = "Session-ABCDEF0123"
+        assertTrue(guard.accept(session, 0L))
+        assertFalse(guard.accept(session, 0L))
+    }
+
     @Test fun vectorClockDistinguishesCausalityAndConcurrency() {
         val a = OrionVectorClock(mapOf("device-A-0001" to 2))
         val b = OrionVectorClock(mapOf("device-A-0001" to 3))
