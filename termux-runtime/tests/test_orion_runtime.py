@@ -50,6 +50,24 @@ class RuntimeTests(unittest.TestCase):
         messages=runtime.build_chat_messages([("user","ancien"),("assistant","x"*5000),("user","dernier")],[],{"ORION_CONTEXT_MAX_CHARS":"2200"})
         self.assertLessEqual(sum(len(m["content"]) for m in messages),2200)
         self.assertEqual(messages[-1]["content"],"dernier")
+    def test_status_payload_exposes_versioned_contract_and_truthful_encryption_state(self):
+        with patch.object(runtime,"model_ready",return_value=True), patch.object(runtime,"data_ready",return_value=True):
+            payload=runtime.status_payload()
+        self.assertEqual(payload["api_version"],"1")
+        self.assertEqual(payload["service"],"ORION")
+        self.assertEqual(payload["runtime_state"],"ready")
+        self.assertTrue(payload["model_status"]["available"])
+        self.assertTrue(payload["memory"]["available"])
+        self.assertFalse(payload["memory"]["encrypted"])
+        self.assertTrue(payload["conversation"]["history_enabled"])
+
+    def test_status_payload_reports_degraded_when_model_or_store_is_unavailable(self):
+        with patch.object(runtime,"model_ready",return_value=False), patch.object(runtime,"data_ready",return_value=True):
+            payload=runtime.status_payload()
+        self.assertEqual(payload["runtime_state"],"degraded")
+        self.assertFalse(payload["ready"])
+        self.assertFalse(payload["model_status"]["available"])
+
     def test_never_claim_pid_one_is_owned(self):
         self.assertFalse(runtime.owned({"pid":1}))
 if __name__=="__main__": unittest.main()

@@ -37,10 +37,23 @@ class TermuxRuntimeCoordinator(
 
     companion object {
         internal fun isOperationalBridgePayload(
+            apiVersion: String?,
+            service: String?,
+            runtimeState: String?,
             ready: Boolean,
             memoryHealth: String?,
-            historyStatePresent: Boolean
-        ): Boolean = ready && !memoryHealth.isNullOrBlank() && historyStatePresent
+            modelAvailable: Boolean,
+            memoryAvailable: Boolean,
+            historyEnabled: Boolean
+        ): Boolean =
+            apiVersion == "1" &&
+                service == "ORION" &&
+                runtimeState == "ready" &&
+                ready &&
+                memoryHealth == "ok" &&
+                modelAvailable &&
+                memoryAvailable &&
+                historyEnabled
     }
 
     fun inspect(): Snapshot {
@@ -48,12 +61,18 @@ class TermuxRuntimeCoordinator(
         val model = getJson(modelUrl, 1_200)
         val bridgeOk = bridge != null
         val bridgeOperational = bridge?.let { payload ->
+            val modelStatus = payload.optJSONObject("model_status")
+            val memory = payload.optJSONObject("memory")
+            val conversation = payload.optJSONObject("conversation")
             isOperationalBridgePayload(
+                apiVersion = payload.optString("api_version", null),
+                service = payload.optString("service", null),
+                runtimeState = payload.optString("runtime_state", null),
                 ready = payload.optBoolean("ready", false),
-                memoryHealth = payload.optString("memory_health", ""),
-                historyStatePresent = payload.has("history_enabled") &&
-                    !payload.isNull("history_enabled") &&
-                    payload.opt("history_enabled") is Boolean
+                memoryHealth = memory?.optString("health", null),
+                modelAvailable = modelStatus?.optBoolean("available", false) == true,
+                memoryAvailable = memory?.optBoolean("available", false) == true,
+                historyEnabled = conversation?.optBoolean("history_enabled", false) == true
             )
         } ?: false
         val modelOk = model?.optJSONArray("data") != null

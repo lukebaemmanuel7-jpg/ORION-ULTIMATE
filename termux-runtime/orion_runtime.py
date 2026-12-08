@@ -143,11 +143,21 @@ def status_payload():
     cfg=config(); port=int(get(cfg,"ORION_MODEL_PORT",default=str(MODEL_PORT)))
     model_ok=model_ready(port); store_ok=data_ready()
     ready=model_ok and store_ok
-    return {"service":"orion","state":"ready" if ready else "degraded","ready":ready,
+    # Versioned cross-platform contract. Legacy fields remain during migration.
+    return {
+      "api_version":"1",
+      "service":"ORION",
+      "runtime_state":"ready" if ready else "degraded",
+      "ready":ready,
       "core":"initialized" if store_ok else "not_initialized",
       "model":"ready" if model_ok else "unavailable",
+      "model_status":{"available":model_ok,"provider":"local-qwen"},
+      "memory":{"available":store_ok,"health":"ok" if store_ok else "unavailable","encrypted":False},
+      "conversation":{"history_enabled":store_ok},
       "memory_health":"ok" if store_ok else "unavailable",
-      "history_enabled":store_ok,"history":store_ok}
+      "history_enabled":store_ok,
+      "history":store_ok
+    }
 
 def capabilities(inference_verified=None):
     cfg=config(); port=int(get(cfg,"ORION_MODEL_PORT",default=str(MODEL_PORT))); db=data_ready()
