@@ -318,8 +318,11 @@ def main() -> int:
                         print("Activez d'abord le chiffrement mémoire.")
                     else:
                         try:
-                            print("Nouvelle version de clé mémoire :", memory_cipher.rotate())
-                            print("Les anciennes versions restent disponibles pour lire les enregistrements existants.")
+                            rotation = memory_cipher.rotate_and_reencrypt(runtime.memory.repository)
+                            print("Nouvelle version de clé mémoire :", rotation["key_version"])
+                            print("Enregistrements rechiffrés :", rotation["records_reencrypted"])
+                            print("Sauvegarde de récupération chiffrée :", rotation["backup_directory"])
+                            print("Les anciennes versions restent disponibles pour restaurer les sauvegardes antérieures.")
                         except Exception as exc:
                             print("Rotation refusée :", type(exc).__name__)
                     continue
