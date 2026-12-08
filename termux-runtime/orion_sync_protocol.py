@@ -133,7 +133,7 @@ def verify_signed_sync_message(
         or not expected_sender.valid()
         or not isinstance(expected_recipient_device_id, str)
         or not DEVICE_RE.fullmatch(expected_recipient_device_id)
-        or not callable(verifier) or not isinstance(replay_guard, ReplayGuard)):
+        or not callable(verifier) or not callable(getattr(replay_guard, "accept", None))):
         raise ValueError("Message ou contexte de vérification invalide.")
     try:
         data = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object)
