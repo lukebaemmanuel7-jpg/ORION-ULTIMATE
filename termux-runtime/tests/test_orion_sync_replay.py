@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from orion_sync_replay import SQLiteReplayGuard
+from orion_sync_replay import PeerScopedReplayGuard, SQLiteReplayGuard
 
 
 class SQLiteReplayGuardTests(unittest.TestCase):
@@ -41,6 +41,20 @@ class SQLiteReplayGuardTests(unittest.TestCase):
                 self.assertFalse(guard.accept("0123456789abcdef", -1))
             finally:
                 guard.close()
+
+    def test_peer_scoped_guard_separates_same_session_id_across_peers(self):
+        with tempfile.TemporaryDirectory() as root:
+            store = SQLiteReplayGuard(Path(root) / "replay.db")
+            try:
+                peer_a = PeerScopedReplayGuard(store, "device-peer-A")
+                peer_b = PeerScopedReplayGuard(store, "device-peer-B")
+                session = "0123456789abcdef"
+                self.assertTrue(peer_a.accept(session, 0))
+                self.assertTrue(peer_b.accept(session, 0))
+                self.assertFalse(peer_a.accept(session, 0))
+                self.assertTrue(peer_a.accept(session, 1))
+            finally:
+                store.close()
 
     def test_forgetting_session_requires_explicit_approval(self):
         with tempfile.TemporaryDirectory() as root:
