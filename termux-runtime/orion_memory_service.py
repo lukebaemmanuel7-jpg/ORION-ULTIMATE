@@ -21,8 +21,12 @@ from orion_memory import MemoryRecord, PortableMemoryRepository, make_record
 
 class OrionMemoryService:
     def __init__(self, root: str | Path, *, personal_memory_enabled: bool = False,
-                 knowledge_auto_save_enabled: bool = False):
-        self.repository = PortableMemoryRepository(root)
+                 knowledge_auto_save_enabled: bool = False, memory_cipher=None):
+        self.memory_cipher = memory_cipher
+        self.repository = (
+            memory_cipher.repository(root) if memory_cipher is not None
+            else PortableMemoryRepository(root)
+        )
         self.personal_memory_enabled = personal_memory_enabled
         # Désactivé par défaut; l'appelant doit exposer un réglage explicite à l'utilisateur.
         self.knowledge_auto_save_enabled = bool(knowledge_auto_save_enabled)
