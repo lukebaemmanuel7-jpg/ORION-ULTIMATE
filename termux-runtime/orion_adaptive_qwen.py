@@ -95,6 +95,7 @@ class AdaptiveQwenManager:
             config.executable, config.model_path, port=self.port,
             context=config.context, threads=config.threads,
             expected_model_sha256=config.sha256,
+            api_key_file=os.environ.get("ORION_QWEN_API_KEY_FILE") or None,
         )
         self._supervisor, self._client, self._active_name = supervisor, None, None
         try:
