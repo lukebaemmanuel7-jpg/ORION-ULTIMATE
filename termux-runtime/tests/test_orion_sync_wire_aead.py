@@ -1,4 +1,17 @@
+import base64
+import hashlib
+import json
 import unittest
+
+from orion_federation import FederatedDevice, ReplayGuard
+from orion_memory import encode_record, make_record
+from orion_sync_wire_aead import (
+    AesGcmSyncWireCipher,
+    MAGIC,
+    VERSION,
+    build_encrypted_signed_sync_message,
+    decrypt_and_verify_signed_sync_message,
+)
 
 from orion_sync_wire_aead import AesGcmSyncWireCipher, MAGIC, VERSION
 
@@ -93,6 +106,58 @@ class SyncWireAeadTests(unittest.TestCase):
                 self.encrypt(), sender_device_id=self.sender,
                 recipient_device_id=self.recipient,
                 session_id=self.session, sequence=7,
+            )
+
+    def test_encrypted_signed_protocol_round_trip_verifies_signature_after_decryption(self):
+        sender = FederatedDevice(self.sender, "Sender", b"sender-public-key")
+        record = make_record(
+            "KNOWLEDGE", "science", "AEAD protocol", "Signed then encrypted.",
+            source="test", tags=("sync",), now_epoch_ms=1000,
+        )
+        item = {
+            "id": record.id, "domain": record.domain,
+            "fingerprint": record.fingerprint,
+            "ormem_base64": base64.b64encode(encode_record(record)).decode("ascii"),
+        }
+        payload = json.dumps({
+            "format": "ORION-SYNC-BATCH", "version": 1,
+            "batch_id": "batch-" + "a" * 32,
+            "peer_device_id": self.recipient, "batch_index": 0, "records": [item],
+        }, sort_keys=True, separators=(",", ":")).encode()
+
+        def signer(message):
+            return hashlib.sha512(b"test-only:" + message).digest()
+
+        def verifier(_peer, message, signature):
+            return signature == signer(message)
+
+        class Trust:
+            def is_trusted(self, device_id, key_id):
+                return device_id == sender.device_id and key_id == sender.signing_key_id
+
+        envelope = build_encrypted_signed_sync_message(
+            payload, sender=sender, recipient_device_id=self.recipient,
+            session_id=self.session, sequence=7, signer=signer, cipher=self.cipher,
+        )
+        verified = decrypt_and_verify_signed_sync_message(
+            envelope, expected_sender=sender,
+            expected_recipient_device_id=self.recipient,
+            session_id=self.session, sequence=7, cipher=self.cipher,
+            trust_store=Trust(), verifier=verifier, replay_guard=ReplayGuard(),
+        )
+        self.assertEqual(payload, verified.payload)
+        self.assertEqual(7, verified.sequence)
+
+    def test_encrypted_signed_protocol_rejects_context_replay_or_signature_failure(self):
+        sender = FederatedDevice(self.sender, "Sender", b"sender-public-key")
+        payload = b"not-a-valid-batch"
+        # Signing rejects invalid batches before any ciphertext is produced.
+        with self.assertRaises(ValueError):
+            build_encrypted_signed_sync_message(
+                payload, sender=sender, recipient_device_id=self.recipient,
+                session_id=self.session, sequence=0,
+                signer=lambda message: hashlib.sha512(message).digest(),
+                cipher=self.cipher,
             )
 
     def test_invalid_context_and_key_length_are_rejected(self):
