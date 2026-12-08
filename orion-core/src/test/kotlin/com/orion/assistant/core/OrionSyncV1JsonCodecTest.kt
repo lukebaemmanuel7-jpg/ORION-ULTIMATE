@@ -32,10 +32,15 @@ class OrionSyncV1JsonCodecTest {
 
     @Test
     fun rejectsNonCanonicalKeyOrderAndWhitespace() {
-        val raw = """{ "version":1,"format":"ORION-SYNC-BATCH" }""".toByteArray()
+        val raw = batch().decodeToString().replace("{\"batch_id\":", "{ \"batch_id\":")
+            .toByteArray(Charsets.UTF_8)
         assertFailsWith<IllegalArgumentException> {
             OrionSyncV1JsonCodec.decodeBatch(raw, recipient)
         }
+        val normalized = OrionSyncV1JsonCodec.canonicalizeObject(
+            """{"z":1,"a":2}""".toByteArray()
+        )
+        assertEquals("""{"a":2,"z":1}""", normalized.decodeToString())
     }
 
     @Test
