@@ -52,18 +52,25 @@ class TermuxFederationKeyStore:
         self._validate_identity_fields(device_id, display_name)
         signing = self._load_or_create_private_key(device_id, "signing")
         agreement = self._load_or_create_private_key(device_id, "agreement")
-        signing_public = self._public_bytes(signing)
-        agreement_public = self._public_bytes(agreement)
+        return self._build_identity(device_id, display_name, signing, agreement)
+
+    def load_identity(self, device_id: str, display_name: str) -> FederatedDevice:
+        self._validate_identity_fields(device_id, display_name)
+        signing = self._load_existing_private_key(device_id, "signing")
+        agreement = self._load_existing_private_key(device_id, "agreement")
+        return self._build_identity(device_id, display_name, signing, agreement)
+
+    def _build_identity(self, device_id, display_name, signing, agreement):
         return FederatedDevice(
-            device_id, display_name, signing_public, protocol_version=2,
-            key_agreement_public_key=agreement_public,
+            device_id, display_name, self._public_bytes(signing), protocol_version=2,
+            key_agreement_public_key=self._public_bytes(agreement),
         )
 
     def sign(self, device_id: str, message: bytes) -> bytes:
         self._validate_device_id(device_id)
         if not isinstance(message, bytes) or not 1 <= len(message) <= 6 * 1024 * 1024:
             raise ValueError("Message de signature vide ou trop volumineux.")
-        key = self._load_or_create_private_key(device_id, "signing")
+        key = self._load_existing_private_key(device_id, "signing")
         der = key.sign(message, ec.ECDSA(hashes.SHA256()))
         return der_signature_to_raw(der)
 
@@ -72,7 +79,7 @@ class TermuxFederationKeyStore:
         peer = serialization.load_der_public_key(peer_public_key_x509)
         if not isinstance(peer, ec.EllipticCurvePublicKey) or not isinstance(peer.curve, ec.SECP256R1):
             raise ValueError("Clé ECDH distante secp256r1 obligatoire.")
-        private = self._load_or_create_private_key(device_id, "agreement")
+        private = self._load_existing_private_key(device_id, "agreement")
         secret = private.exchange(ec.ECDH(), peer)
         if len(secret) != 32:
             raise ValueError("Secret ECDH P-256 inattendu.")
@@ -84,7 +91,7 @@ class TermuxFederationKeyStore:
     ) -> bytes:
         if (not local_device.valid() or not peer_device.valid()
             or local_device.protocol_version != 2 or peer_device.protocol_version != 2
-            or self._public_bytes(self._load_or_create_private_key(local_device.device_id, "agreement"))
+            or self._public_bytes(self._load_existing_private_key(local_device.device_id, "agreement"))
                 != local_device.key_agreement_public_key):
             raise PermissionError("Identité ECDH locale non liée à la clé privée Termux.")
         if {sender_device_id, recipient_device_id} != {local_device.device_id, peer_device.device_id}:
@@ -108,11 +115,17 @@ class TermuxFederationKeyStore:
             wipe = bytearray(secret)
             wipe[:] = b"\x00" * len(wipe)
 
-    def _load_or_create_private_key(self, device_id: str, purpose: str):
+    def _private_key_path(self, device_id: str, purpose: str) -> Path:
         self._validate_device_id(device_id)
         if purpose not in _PURPOSES:
             raise ValueError("Usage de clé fédérée invalide.")
-        path = self.directory / f"federation-{purpose}-{hashlib.sha256(device_id.encode()).hexdigest()[:24]}.enc"
+        return self.directory / f"federation-{purpose}-{hashlib.sha256(device_id.encode()).hexdigest()[:24]}.enc"
+
+    def _load_existing_private_key(self, device_id: str, purpose: str):
+        return self._read_private_key(self._private_key_path(device_id, purpose), device_id, purpose)
+
+    def _load_or_create_private_key(self, device_id: str, purpose: str):
+        path = self._private_key_path(device_id, purpose)
         try:
             return self._read_private_key(path, device_id, purpose)
         except FileNotFoundError:
