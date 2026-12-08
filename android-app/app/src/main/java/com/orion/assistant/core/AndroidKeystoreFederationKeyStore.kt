@@ -25,7 +25,7 @@ import javax.crypto.KeyAgreement
  * protocol boundary as fixed-width 64-byte r||s values with low-S normalization.
  */
 class AndroidKeystoreFederationKeyStore(context: Context) {
-    init { require(context.applicationContext != null) }
+    private val aliasNamespace = context.applicationContext.packageName
 
     @Synchronized
     fun createOrLoadIdentity(deviceId: String, displayName: String): OrionFederatedDevice {
@@ -176,7 +176,7 @@ class AndroidKeystoreFederationKeyStore(context: Context) {
     private fun keyStore(): KeyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
 
     private fun alias(deviceId: String, purpose: String): String =
-        "orion.federation.$purpose.v2.${sha256(deviceId.toByteArray()).take(32)}"
+        "$aliasNamespace.orion.federation.$purpose.v2.${sha256(deviceId.toByteArray()).take(32)}"
 
     private fun requireEcdhSupported() {
         check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
