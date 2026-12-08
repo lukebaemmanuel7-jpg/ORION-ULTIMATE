@@ -174,6 +174,34 @@ class FederationProtocolTest {
         assertFalse(fromA.contentEquals(rotated))
     }
 
+    @Test fun sharedKotlinPythonAeadEnvelopeVectorMatchesExactly() {
+        val sender = "device-A-0001"
+        val recipient = "device-B-0001"
+        val secret = "authenticated-ecdh-shared-secret-material-32".toByteArray()
+        val key = OrionSyncKeySchedule.derivePairwiseKey(
+            secret, sender, recipient, "a".repeat(64), "b".repeat(64),
+            sender, recipient, 1
+        )
+        val deterministicRandom = object : java.security.SecureRandom() {
+            override fun nextBytes(bytes: ByteArray) {
+                bytes.indices.forEach { bytes[it] = it.toByte() }
+            }
+        }
+        val cipher = OrionSyncWireCipher(
+            activeKeyVersion = { 1 },
+            keyResolver = { _, _, _, _ -> key },
+            random = deterministicRandom
+        )
+        val envelope = cipher.encrypt(
+            "signed-wire-message".toByteArray(),
+            sender, recipient, "0123456789abcdef", 4L
+        )
+        assertEquals(
+            "4f52494f4e2d53594e432d414541440100000001000d6465766963652d412d30303031000d6465766963652d422d303030310010303132333435363738396162636465660000000000000004000102030405060708090a0b17909337d6942c53642d486e1657f5c7530610dc509268ccf49e3fe5924d7e7cb98134",
+            envelope.joinToString("") { "%02x".format(it) }
+        )
+    }
+
     @Test fun syncWireCipherAuthenticatesPeerSessionSequenceAndPayload() {
         val key = ByteArray(32) { 7 }
         val cipher = OrionSyncWireCipher(
