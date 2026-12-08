@@ -74,7 +74,8 @@ class OrionSyncV1JsonCodecTest {
         assertFailsWith<IllegalArgumentException> {
             OrionSyncV1JsonCodec.decodeBatch(badDomain, recipient)
         }
-        val badBase64 = batch().decodeToString().replace("AA==", "AB==")
+        val badBase64 = batch().decodeToString()
+            .replace(Base64.getEncoder().encodeToString(recordBytes), "AB==")
             .toByteArray(Charsets.UTF_8)
         assertFailsWith<IllegalArgumentException> {
             OrionSyncV1JsonCodec.decodeBatch(badBase64, recipient)
