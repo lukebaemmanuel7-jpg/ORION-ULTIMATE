@@ -1,0 +1,217 @@
+package com.orion.assistant.core
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.AtomicFile
+import java.io.File
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/**
+ * Android Keystore-backed storage for the exact immutable sync envelope.
+ *
+ * Ordering contract: persist this payload first, then enqueue its journal
+ * metadata. On ACK, persist ACKNOWLEDGED in the journal before deleting payload.
+ * A crash between those operations can leave an orphan, which is intentionally
+ * retained for explicit reconciliation rather than silently discarded.
+ */
+class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxPayloadStore {
+    private val appContext = context.applicationContext
+    private val directory = File(appContext.noBackupFilesDir, DIRECTORY_NAME)
+
+    init {
+        ensureDirectory()
+    }
+
+    @Synchronized
+    override fun put(payload: OrionSyncOutboxPayload): Boolean = synchronized(LOCK) {
+        runCatching {
+            requireValid(payload)
+            ensureDirectory()
+            val target = fileFor(payload.entryId)
+            if (target.exists() || File(target.absolutePath + ".bak").exists()) {
+                val existing = getLocked(payload.entryId)
+                    ?: error("Existing outbox payload cannot be read")
+                require(existing.sha256 == payload.sha256 &&
+                    MessageDigest.isEqual(existing.envelope, payload.envelope)) {
+                    "Outbox entry already contains different immutable bytes"
+                }
+                return@synchronized true
+            }
+            val nonce = ByteArray(NONCE_BYTES).also(random::nextBytes)
+            val clear = payload.envelope.copyOf()
+            try {
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
+                cipher.updateAAD(aad(payload.entryId, payload.sha256))
+                val encrypted = MAGIC + nonce + cipher.doFinal(clear)
+                require(encrypted.size <= MAX_FILE_BYTES)
+                val atomic = AtomicFile(target)
+                val stream = atomic.startWrite()
+                try {
+                    stream.write(encrypted)
+                    stream.fd.sync()
+                    atomic.finishWrite(stream)
+                } catch (failure: Exception) {
+                    atomic.failWrite(stream)
+                    throw failure
+                }
+                true
+            } finally {
+                clear.fill(0)
+            }
+        }.getOrDefault(false)
+    }
+
+    @Synchronized
+    override fun get(entryId: String): OrionSyncOutboxPayload? = synchronized(LOCK) {
+        runCatching { getLocked(entryId) }.getOrNull()?.detachedCopy()
+    }
+
+    private fun getLocked(entryId: String): OrionSyncOutboxPayload? {
+        requireValidId(entryId)
+        ensureDirectory()
+        val target = fileFor(entryId)
+        val backup = File(target.absolutePath + ".bak")
+        if (!target.exists() && !backup.exists()) return null
+        require(!Files.isSymbolicLink(target.toPath()) &&
+            (!backup.exists() || !Files.isSymbolicLink(backup.toPath()))) {
+            "Symlink in ORION sync outbox is forbidden"
+        }
+        val encrypted = AtomicFile(target).openRead().use { it.readBytes() }
+        require(encrypted.size in (MAGIC.size + NONCE_BYTES + TAG_BYTES)..MAX_FILE_BYTES)
+        require(encrypted.copyOfRange(0, MAGIC.size).contentEquals(MAGIC))
+        val nonce = encrypted.copyOfRange(MAGIC.size, MAGIC.size + NONCE_BYTES)
+        val cipherText = encrypted.copyOfRange(MAGIC.size + NONCE_BYTES, encrypted.size)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
+        // Digest is inside the authenticated cleartext header, but also bound as AAD.
+        require(cipherText.size >= HEADER_BYTES + TAG_BYTES)
+        val clear = cipher.doFinal(cipherText)
+        try {
+            val header = String(clear, 0, HEADER_BYTES, StandardCharsets.US_ASCII)
+            require(header.matches(Regex("[a-f0-9]{64}")))
+            cipher.updateAAD(aad(entryId, header))
+            // AAD must be supplied before doFinal; decrypt again with the authenticated header.
+            val verifiedCipher = Cipher.getInstance("AES/GCM/NoPadding")
+            verifiedCipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
+            verifiedCipher.updateAAD(aad(entryId, header))
+            val verified = verifiedCipher.doFinal(cipherText)
+            try {
+                val envelope = verified.copyOfRange(HEADER_BYTES, verified.size)
+                val result = OrionSyncOutboxPayload(entryId, header, envelope)
+                requireValid(result)
+                return result
+            } finally {
+                verified.fill(0)
+            }
+        } finally {
+            clear.fill(0)
+        }
+    }
+
+    @Synchronized
+    override fun remove(entryId: String): Boolean = synchronized(LOCK) {
+        runCatching {
+            requireValidId(entryId)
+            ensureDirectory()
+            val target = fileFor(entryId)
+            if (!target.exists() && !File(target.absolutePath + ".bak").exists()) return@synchronized true
+            require(!Files.isSymbolicLink(target.toPath()))
+            AtomicFile(target).delete()
+            !target.exists() && !File(target.absolutePath + ".bak").exists()
+        }.getOrDefault(false)
+    }
+
+    @Synchronized
+    override fun listIds(): Set<String> = synchronized(LOCK) {
+        runCatching {
+            ensureDirectory()
+            directory.listFiles().orEmpty().mapNotNull { file ->
+                if (file.name.endsWith(SUFFIX)) {
+                    val id = file.name.removeSuffix(SUFFIX)
+                    requireValidId(id)
+                    require(!Files.isSymbolicLink(file.toPath()) &&
+                        Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS))
+                    id
+                } else null
+            }.toSet()
+        }.getOrElse { throw IllegalStateException("Impossible d'inventorier l'outbox ORION.", it) }
+    }
+
+    private fun ensureDirectory() {
+        if (!directory.exists()) check(directory.mkdirs())
+        require(!Files.isSymbolicLink(directory.toPath()) &&
+            Files.isDirectory(directory.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            "ORION sync outbox path is not a safe directory"
+        }
+        check(directory.setReadable(false, false) && directory.setWritable(false, false) &&
+            directory.setExecutable(false, false) && directory.setReadable(true, true) &&
+            directory.setWritable(true, true) && directory.setExecutable(true, true)) {
+            "Unable to protect ORION sync outbox directory"
+        }
+    }
+
+    private fun fileFor(id: String): File {
+        requireValidId(id)
+        return File(directory, id + SUFFIX)
+    }
+
+    private fun requireValid(payload: OrionSyncOutboxPayload) {
+        requireValidId(payload.entryId)
+        require(payload.envelope.isNotEmpty() && payload.envelope.size <= MAX_ENVELOPE_BYTES)
+        require(payload.hasValidDigest()) { "Outbox payload digest mismatch" }
+    }
+
+    private fun requireValidId(id: String) {
+        require(id.matches(ID_PATTERN)) { "Invalid ORION outbox entry ID" }
+    }
+
+    private fun aad(id: String, digest: String): ByteArray =
+        MAGIC + byteArrayOf(0) + id.toByteArray(StandardCharsets.US_ASCII) +
+            byteArrayOf(0) + digest.toByteArray(StandardCharsets.US_ASCII)
+
+    private fun existingKey(): SecretKey? {
+        val store = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        return store.getKey(KEY_ALIAS, null) as? SecretKey
+    }
+
+    private fun getOrCreateKey(): SecretKey {
+        existingKey()?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+        generator.init(KeyGenParameterSpec.Builder(
+            KEY_ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+        ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .setRandomizedEncryptionRequired(true)
+            .build())
+        return generator.generateKey()
+    }
+
+    companion object {
+        private val LOCK = Any()
+        private val random = SecureRandom()
+        private val MAGIC = "ORION-SYNC-OUTBOX-AEAD-V1".toByteArray(StandardCharsets.US_ASCII)
+        private const val DIRECTORY_NAME = "orion-sync-outbox"
+        private const val SUFFIX = ".payload"
+        private const val KEY_ALIAS = "orion.sync-outbox.aes256.v1"
+        private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        private const val NONCE_BYTES = 12
+        private const val TAG_BITS = 128
+        private const val TAG_BYTES = 16
+        private const val HEADER_BYTES = 64
+        private const val MAX_ENVELOPE_BYTES = 6 * 1024 * 1024
+        private const val MAX_FILE_BYTES = MAX_ENVELOPE_BYTES + HEADER_BYTES + MAGIC.size + NONCE_BYTES + TAG_BYTES
+        private val ID_PATTERN = Regex("[A-Za-z0-9_.:-]{8,120}")
+    }
+}
