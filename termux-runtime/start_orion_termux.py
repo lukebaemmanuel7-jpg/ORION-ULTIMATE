@@ -38,6 +38,10 @@ def main() -> int:
         "--memory-encryption", choices=("auto", "initialize", "off"), default="auto",
         help="Déverrouiller le chiffrement mémoire existant, l'initialiser avec migration, ou le désactiver"
     )
+    parser.add_argument(
+        "--import-legacy-memory", action="store_true",
+        help="Prévisualiser puis importer les anciennes sources JSON/SQLite dans le dépôt chiffré"
+    )
     parser.add_argument("--show-bridge-pairing", action="store_true",
                         help="Afficher explicitement le jeton privé pour appairer l'application Android")
     parser.add_argument("--rotate-bridge-pairing", action="store_true",
@@ -170,6 +174,17 @@ def main() -> int:
                 raise RuntimeError("Trousseau mémoire présent : désactivation refusée pour éviter d'exposer les données.")
             passphrase = getpass.getpass("Phrase secrète de la mémoire ORION : ")
             memory_cipher.unlock(passphrase)
+            from orion_memory import PortableMemoryRepository
+            current_report = memory_cipher.encryption_report(memory_cipher.repository(args.data))
+            if current_report["plaintext_records"] > 0:
+                resume = input(
+                    "Des enregistrements .ormem en clair subsistent après une migration interrompue. Reprendre la migration ? Tapez OUI : "
+                ).strip()
+                if resume == "OUI":
+                    resumed = memory_cipher.migrate_plaintext_records(
+                        PortableMemoryRepository(args.data)
+                    )
+                    print("Reprise de migration :", json_status(resumed))
             print("Trousseau mémoire déverrouillé (clé v" + str(memory_cipher.active_key_version) + ").")
         elif args.memory_encryption == "off":
             memory_cipher = None
@@ -177,6 +192,29 @@ def main() -> int:
         else:
             memory_cipher = None
             print("AVERTISSEMENT : aucun trousseau mémoire configuré; données existantes conservées sans modification.")
+
+        if args.import_legacy_memory:
+            if memory_cipher is None:
+                raise RuntimeError("Le trousseau mémoire doit être initialisé et déverrouillé avant l'import legacy.")
+            from orion_memory_migration import preview_legacy_migration, apply_legacy_migration
+            legacy_report = preview_legacy_migration(
+                args.data, include_personal=True, include_conversations=True,
+                include_knowledge=True, now_epoch_ms=int(__import__("time").time() * 1000)
+            )
+            print("Aperçu des anciennes sources :", json_status(legacy_report.summary()))
+            if legacy_report.planned and not legacy_report.errors:
+                approval = input(
+                    "Importer ces anciennes mémoires dans le dépôt chiffré sans supprimer les sources originales ? Tapez OUI : "
+                ).strip()
+                if approval == "OUI":
+                    applied = apply_legacy_migration(
+                        legacy_report, memory_cipher.repository(args.data), confirm_import=True
+                    )
+                    print("Résultat de migration legacy :", json_status(applied.summary()))
+                else:
+                    print("Import legacy différé; sources conservées sans modification.")
+            elif legacy_report.errors:
+                print("Migration legacy bloquée; sources conservées.")
 
         if args.adaptive_model:
             from orion_adaptive_qwen import AdaptiveQwenManager
