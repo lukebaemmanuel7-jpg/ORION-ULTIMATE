@@ -4,6 +4,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertContentEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -21,6 +22,26 @@ class PortableFileUniversalMemoryRepositoryTest {
             explicitlyRequested = domain == MemoryDomain.PERSONAL,
             nowEpochMillis = now
         )) as MemoryWriteResult.Stored).record
+    }
+
+    @Test fun sharedKotlinPythonV1BinaryVectorMatchesExactly() {
+        val fixture = javaClass.getResourceAsStream("/portable-memory-v1-basic.hex")!!
+            .bufferedReader(Charsets.US_ASCII).use { it.readText().trim() }
+        val expected = fixture.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val record = MemoryRecord(
+            id = "0123456789abcdef0123456789abcdef",
+            domain = MemoryDomain.KNOWLEDGE,
+            category = "science", subject = "Solar system", content = "Two words",
+            source = "test", tags = setOf("alpha", "énergie"),
+            createdAtEpochMillis = 1, updatedAtEpochMillis = 2,
+            importance = 70, fingerprint = "a".repeat(64)
+        )
+        val root = Files.createTempDirectory("orion-shared-memory-vector")
+        val repository = PortableFileUniversalMemoryRepository(root)
+        assertTrue(repository.upsert(record))
+        val file = root.resolve("data/knowledge/knowledge").resolve(record.id + ".ormem")
+        assertContentEquals(expected, Files.readAllBytes(file))
+        assertEquals(record, repository.get(record.id))
     }
 
     @Test fun domainDeletionQuarantinesOnlySelectedPortablePartition() {
