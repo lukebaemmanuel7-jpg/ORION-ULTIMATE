@@ -42,7 +42,7 @@ Au premier démarrage chiffré :
 python start_orion_termux.py --adaptive-model --web --data "$HOME/ORION_DATA_ADAPTIVE_VALIDATION" --memory-encryption initialize
 ~~~
 
-Une phrase secrète d'au moins 12 octets est demandée deux fois sans être affichée. Le trousseau utilise Scrypt et conserve les clés versionnées dans le répertoire privé Termux. La clé active chiffre les enregistrements avec AES-256-GCM.
+Une phrase secrète d'au moins 12 octets est demandée deux fois sans être affichée. Le trousseau utilise Scrypt et conserve les clés versionnées dans le répertoire privé Termux. Son fichier est refusé si ses permissions sont plus larges que 0600 ou s'il appartient à un autre utilisateur. La clé active chiffre les enregistrements avec AES-256-GCM.
 
 La migration :
 1. chiffre les enregistrements .ormem existants ;
@@ -61,8 +61,8 @@ Aux démarrages suivants, le mode auto demande la phrase secrète si le troussea
 Dans la session ORION Termux :
 
 - /memory check : intégrité et état de chiffrement, y compris les sources legacy restantes ;
-- /memory backup : crée une sauvegarde chiffrée des .ormem et des sources legacy connues dans backups/ ;
-- /memory restore backups/NOM : après confirmation, restaure seulement les enregistrements absents ; les conflits sont signalés et jamais écrasés ;
+- /memory backup : crée une sauvegarde chiffrée des .ormem et des sources legacy connues dans backups/ ; les bases SQLite sont copiées via l'API de sauvegarde SQLite afin d'inclure les transactions validées encore présentes dans le WAL ;
+- /memory restore backups/NOM : refuse les manifestes incomplets, restaure seulement les enregistrements absents ; les conflits sont signalés et jamais écrasés ; chaque contenu chiffré est authentifié avant écriture ;
 - /memory rotate : crée une nouvelle version de clé. Les anciennes versions restent disponibles pour lire les données déjà chiffrées.
 
 Conserver une copie du répertoire de données et du trousseau dans un emplacement sûr. Une sauvegarde chiffrée sans la phrase secrète correspondante n'est pas récupérable.
