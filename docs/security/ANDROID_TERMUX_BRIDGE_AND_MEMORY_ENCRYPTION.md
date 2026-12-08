@@ -52,6 +52,8 @@ La migration :
 
 Les fichiers legacy qui restent en clair sont signalés dans memory.encryption.legacy_plaintext_sources. Tant qu'ils existent, fully_encrypted reste false : l'état ne prétend donc pas que toutes les anciennes sources sont protégées.
 
+Si une migration .ormem est interrompue, le démarrage suivant détecte les fichiers restants en clair et propose de reprendre. Pour relancer plus tard l'import des sources JSON/SQLite, utiliser --import-legacy-memory avec le trousseau déverrouillé.
+
 Aux démarrages suivants, le mode auto demande la phrase secrète si le trousseau existe. Le verrouillage des clés en mémoire intervient à la fermeture du runtime. Si la phrase secrète est perdue, les enregistrements chiffrés ne sont pas récupérables sans une copie de la clé ; les copies de récupération chiffrées utilisent le même trousseau.
 
 ## 4. Sauvegarde, restauration et rotation
