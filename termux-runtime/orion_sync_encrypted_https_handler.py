@@ -18,6 +18,17 @@ from orion_sync_replay import PeerScopedReplayGuard
 MAX_ACK_BYTES = 16 * 1024
 
 
+class _DeferredReplayGuard:
+    def __init__(self):
+        self.pending = None
+
+    def accept(self, session_id: str, sequence: int) -> bool:
+        if self.pending is not None:
+            return False
+        self.pending = (session_id, sequence)
+        return True
+
+
 class OrionEncryptedSyncHttpsReceiveHandler:
     """Accept only AEAD envelopes; never import or auto-approve received records."""
 
@@ -61,13 +72,14 @@ class OrionEncryptedSyncHttpsReceiveHandler:
             session_id=context.session_id,
             sequence=context.sequence,
         )
+        deferred_replay = _DeferredReplayGuard()
         verified = verify_signed_sync_message(
             signed_wire,
             expected_sender=peer,
             expected_recipient_device_id=self.local_device.device_id,
             trust_store=self.trust_store,
             verifier=self.verifier,
-            replay_guard=PeerScopedReplayGuard(self.replay_guard, peer.device_id),
+            replay_guard=deferred_replay,
         )
         if verified.session_id != context.session_id or verified.sequence != context.sequence:
             raise PermissionError("Le transcript signé ne correspond pas à l'enveloppe AEAD.")
@@ -89,6 +101,11 @@ class OrionEncryptedSyncHttpsReceiveHandler:
                 peer.device_id, peer.signing_key_id, "sync:write", domain
             ):
                 raise PermissionError("Le pair n'est pas autorisé pour un domaine du lot.")
+        if deferred_replay.pending != (context.session_id, context.sequence):
+            raise PermissionError("Séquence signée absente ou incohérente.")
+        if not PeerScopedReplayGuard(self.replay_guard, peer.device_id).accept(*deferred_replay.pending):
+            raise PermissionError("Message déjà reçu ou séquence hors fenêtre.")
+
         batch_digest = hashlib.sha256(verified.payload).hexdigest()
 
         # Inbox encrypts the verified inner signed message at rest. The outer
