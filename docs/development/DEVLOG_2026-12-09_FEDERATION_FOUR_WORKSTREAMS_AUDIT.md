@@ -137,3 +137,19 @@ L'audit initial a été suivi d'implémentations ciblées sur la même branche d
 - Les fichiers Android ont été relus sur la branche. Aucun test instrumenté, build Gradle ni échange réel n'a été exécuté.
 
 Commits B1 : 88f8594 (contrat CORE), 6f19fca (adaptateur HTTPS Android). Avertissement de custody Termux renforcé dans a884794.
+
+
+### B2 — Durcissement du transport et liaison aux identités approuvées
+
+- Android HTTPS demande désormais explicitement une réponse sans compression, refuse tout Content-Encoding autre que identity et rejette les réponses vides, y compris lorsqu'un serveur annonce une longueur nulle.
+- Le transport reste compatible avec le receiver Termux : Content-Type application/orion-sync-aead pour l'enveloppe AEAD et application/orion-sync+json pour le message JSON signé ; le receiver répond en application/octet-stream.
+- AndroidOrionFederationIdentityService.deriveSyncKey vérifie maintenant que l'identité locale correspond aux clés Android Keystore présentes et que le pair distant existe dans le registre approuvé, que son approbation n'a pas expiré et que ses clés de signature et ECDH correspondent exactement aux clés épinglées.
+- Cela ferme une lacune importante : le seul identifiant de signature ne suffisait pas à lier explicitement la clé ECDH utilisée à l'identité approuvée.
+- Cette vérification ne remplace pas l'autorisation par domaine/permission : l'orchestrateur doit encore vérifier sync:read ou sync:write et le domaine exact avant chaque transfert.
+
+Commits supplémentaires :
+- 4cfc417 : rejet des réponses HTTP vides ou compressées.
+- 773267f : dérivation ECDH conditionnée par l'identité distante épinglée et non expirée.
+- 8c7b2d6 : liaison de l'identité locale aux clés Android Keystore.
+
+Aucun build ni test n'a été exécuté après ces changements. Le transport HTTPS n'est toujours pas raccordé à un orchestrateur outbox complet, et le mTLS client n'est pas encore configuré de bout en bout.
