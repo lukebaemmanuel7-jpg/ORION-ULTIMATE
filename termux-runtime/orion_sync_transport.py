@@ -4,7 +4,7 @@ The transport only carries bounded signed envelopes and opaque responses. It
 never pairs peers, verifies ORION signatures, acknowledges batches, or imports
 memory by itself: the injected receiver must verify the signed protocol and
 place accepted data in an approval queue. TLS client certificates add a
-transport-level gate; ORION's pinned Ed25519 identity remains authoritative.
+transport-level gate; ORION's pinned P-256 ECDSA identity remains authoritative.
 """
 from __future__ import annotations
 
