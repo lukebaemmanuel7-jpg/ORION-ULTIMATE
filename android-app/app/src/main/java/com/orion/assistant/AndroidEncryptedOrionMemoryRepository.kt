@@ -79,12 +79,17 @@ class AndroidEncryptedOrionMemoryRepository(
      * Existing legacy facts without metadata are exposed as PERSONAL records.
      */
     override fun upsert(record: MemoryRecord): Boolean = synchronized(lock) {
-        require(record.id.isNotBlank() && record.subject.isNotBlank() && record.content.isNotBlank())
-        require(record.category.isNotBlank() && record.fingerprint.isNotBlank())
+        require(Regex("[a-f0-9]{32}").matches(record.id))
+        require(record.subject.isNotBlank() && record.subject.length <= 300)
+        require(record.content.isNotBlank() && record.content.length <= 10_000)
+        require(record.category.isNotBlank() && record.category.length <= 50)
+        require(Regex("[a-f0-9]{64}").matches(record.fingerprint))
+        require(record.fingerprint == universalFingerprint(record.category, record.subject, record.content))
+        require(record.id == universalId(record.domain, record.fingerprint))
         require(record.importance in 0..100)
         require(record.createdAtEpochMillis >= 0L && record.updatedAtEpochMillis >= record.createdAtEpochMillis)
         require(record.source.length <= 1_000 && record.tags.size <= 32)
-        require(record.tags.none { it.length > 256 })
+        require(record.tags.all { it.isNotBlank() && it.length <= 48 && !it.startsWith(UNIVERSAL_TAG_PREFIX) })
         val before = memory.snapshot()
         val metadata = setOf(
             universalTag("domain", record.domain.name),
@@ -100,7 +105,7 @@ class AndroidEncryptedOrionMemoryRepository(
             predicate = record.category,
             value = record.content,
             content = record.content,
-            source = record.source.ifBlank { "universal-memory" },
+            source = record.source,
             createdAtMillis = record.createdAtEpochMillis,
             confidence = 0.8,
             tags = userTags + metadata
@@ -236,8 +241,7 @@ class AndroidEncryptedOrionMemoryRepository(
         return MemoryRecord(
             id = id, domain = domain, category = category, subject = subject,
             content = content, source = source,
-            tags = tags.filterNot { it.startsWith(UNIVERSAL_TAG_PREFIX) }.toSet() +
-                metadata["value"]?.let { setOf("legacy-value:$it") }.orEmpty(),
+            tags = tags.filterNot { it.startsWith(UNIVERSAL_TAG_PREFIX) }.toSet(),
             createdAtEpochMillis = createdAtMillis, updatedAtEpochMillis = updated,
             importance = importance, fingerprint = fingerprint
         )
@@ -247,6 +251,22 @@ class AndroidEncryptedOrionMemoryRepository(
         UNIVERSAL_TAG_PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString(
             "$key=$value".toByteArray(StandardCharsets.UTF_8)
         )
+
+    private fun universalFingerprint(category: String, subject: String, content: String): String {
+        val normalized = java.text.Normalizer.normalize(
+            "${category.trim()}|${subject.trim()}|${content.trim()}".lowercase(java.util.Locale.ROOT),
+            java.text.Normalizer.Form.NFD
+        ).replace(Regex("\\p{Mn}+"), "")
+            .replace(Regex("\\s+"), " ").trim()
+        return java.security.MessageDigest.getInstance("SHA-256")
+            .digest(normalized.toByteArray(StandardCharsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    }
+
+    private fun universalId(domain: MemoryDomain, fingerprint: String): String =
+        java.security.MessageDigest.getInstance("SHA-256")
+            .digest("${domain.name}|${fingerprint}".toByteArray(StandardCharsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }.take(32)
 
     private fun legacyFingerprint(
         domain: MemoryDomain, category: String, subject: String, content: String
