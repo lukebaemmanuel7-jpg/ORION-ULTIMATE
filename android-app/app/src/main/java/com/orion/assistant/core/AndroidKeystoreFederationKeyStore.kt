@@ -1,6 +1,7 @@
 package com.orion.assistant.core
 
 import android.content.Context
+import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyInfo
 import android.security.keystore.KeyProperties
@@ -24,10 +25,11 @@ import javax.crypto.KeyAgreement
  * protocol boundary as fixed-width 64-byte r||s values with low-S normalization.
  */
 class AndroidKeystoreFederationKeyStore(context: Context) {
-    private val appContext = context.applicationContext
+    init { require(context.applicationContext != null) }
 
     @Synchronized
     fun createOrLoadIdentity(deviceId: String, displayName: String): OrionFederatedDevice {
+        requireEcdhSupported()
         validateDeviceId(deviceId)
         require(displayName.length in 1..80 && displayName.none { it.code < 0x20 || it.code == 0x7f })
         val signing = loadOrCreateKeyPair(alias(deviceId, "sign"), KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY)
@@ -77,12 +79,14 @@ class AndroidKeystoreFederationKeyStore(context: Context) {
 
     @Synchronized
     fun keyAgreementPublicKey(deviceId: String): ByteArray {
+        requireEcdhSupported()
         validateDeviceId(deviceId)
         return loadOrCreateKeyPair(alias(deviceId, "ecdh"), KeyProperties.PURPOSE_AGREE_KEY)
             .public.encoded.copyOf()
     }
 
     fun deriveSharedSecret(deviceId: String, peerPublicKeyX509: ByteArray): ByteArray {
+        requireEcdhSupported()
         validateDeviceId(deviceId)
         require(peerPublicKeyX509.size in 80..256)
         val peer = KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(peerPublicKeyX509))
@@ -173,6 +177,12 @@ class AndroidKeystoreFederationKeyStore(context: Context) {
 
     private fun alias(deviceId: String, purpose: String): String =
         "orion.federation.$purpose.v2.${sha256(deviceId.toByteArray()).take(32)}"
+
+    private fun requireEcdhSupported() {
+        check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            "ECDH Android Keystore exige Android 12 ou ultérieur."
+        }
+    }
 
     private fun validateDeviceId(deviceId: String) {
         require(DEVICE_ID.matches(deviceId)) { "Identifiant d'appareil invalide." }
