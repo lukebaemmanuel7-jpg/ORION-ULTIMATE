@@ -71,4 +71,40 @@ class AndroidEncryptedOrionUniversalMemoryIntegrationTest {
         }
     }
 
+    @Test
+    fun domainDeletionDoesNotEraseUnclassifiedLegacyFacts() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(context.cacheDir, "orion-legacy-memory-delete-test").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val journal = File(directory, "facts.enc")
+        val legacy = File(directory, "legacy-memory.tsv")
+        val encoder = java.util.Base64.getUrlEncoder().withoutPadding()
+        fun field(value: String) = encoder.encodeToString(value.toByteArray(Charsets.UTF_8))
+        legacy.writeText(
+            listOf("legacy", field("ancienne_preference"), field("à conserver"), field("legacy-test"))
+                .joinToString("\\t"),
+            Charsets.UTF_8
+        )
+
+        try {
+            val repository = AndroidEncryptedOrionMemoryRepository(
+                encryptedJournal = journal,
+                legacyPlainJournal = null,
+                legacySimpleMemoryJournal = legacy
+            )
+            val migratedFact = repository.snapshot().single()
+            assertEquals(1L, repository.count(MemoryDomain.PERSONAL))
+
+            // Legacy facts without an explicit universal-domain marker remain
+            // readable as PERSONAL, but a domain-wide wipe must not guess consent.
+            assertEquals(0, repository.deleteDomain(MemoryDomain.PERSONAL))
+            assertNotNull(repository.snapshot().singleOrNull { it.id == migratedFact.id })
+            assertEquals(1L, repository.count(MemoryDomain.PERSONAL))
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
 }
