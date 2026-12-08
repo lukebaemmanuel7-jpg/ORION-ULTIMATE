@@ -147,6 +147,29 @@ class FederationProtocolTest {
         assertTrue(restartedProcess.accept("0123456789abcdef", 3L))
     }
 
+    @Test fun pairwiseSyncKeyScheduleIsReciprocalDirectionalAndVersioned() {
+        val secret = "authenticated-ecdh-shared-secret-material-32".toByteArray()
+        val a = "device-A-0001"
+        val b = "device-B-0001"
+        val aKey = "a".repeat(64)
+        val bKey = "b".repeat(64)
+        val fromA = OrionSyncKeySchedule.derivePairwiseKey(
+            secret, a, b, aKey, bKey, a, b, 1
+        )
+        val fromB = OrionSyncKeySchedule.derivePairwiseKey(
+            secret, b, a, bKey, aKey, a, b, 1
+        )
+        val reverse = OrionSyncKeySchedule.derivePairwiseKey(
+            secret, a, b, aKey, bKey, b, a, 1
+        )
+        val rotated = OrionSyncKeySchedule.derivePairwiseKey(
+            secret, a, b, aKey, bKey, a, b, 2
+        )
+        assertTrue(fromA.contentEquals(fromB))
+        assertFalse(fromA.contentEquals(reverse))
+        assertFalse(fromA.contentEquals(rotated))
+    }
+
     @Test fun syncWireCipherAuthenticatesPeerSessionSequenceAndPayload() {
         val key = ByteArray(32) { 7 }
         val cipher = OrionSyncWireCipher(
