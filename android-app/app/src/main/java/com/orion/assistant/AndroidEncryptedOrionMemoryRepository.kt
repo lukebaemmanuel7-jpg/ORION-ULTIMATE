@@ -20,6 +20,14 @@ import javax.crypto.spec.GCMParameterSpec
  * The encryption key is non-exportable and bound to this Android installation.
  * Portable transfers must use OrionDataBackupManager's passphrase-encrypted archive.
  */
+data class AndroidPortableMemoryImportResult(
+    val status: String,
+    val importedIds: List<String> = emptyList(),
+    val identicalIds: List<String> = emptyList(),
+    val conflictIds: List<String> = emptyList(),
+    val failedIds: List<String> = emptyList()
+)
+
 class AndroidEncryptedOrionMemoryRepository(
     private val encryptedJournal: File,
     private val legacyPlainJournal: File? = null,
@@ -69,6 +77,84 @@ class AndroidEncryptedOrionMemoryRepository(
         synchronized(lock) { memory.conflicts() }
 
     fun snapshot(): List<OrionMemoryFact> = synchronized(lock) { memory.snapshot() }
+
+    /**
+     * Export only explicitly universal records in sync-approved domains.
+     * Legacy/unclassified facts and PERSONAL/CONVERSATION/SYSTEM are never exported.
+     * Returned byte arrays are transient plaintext; callers must immediately seal
+     * them in the authenticated sync envelope and must not persist them as files.
+     */
+    fun exportPortableRecords(domains: Set<MemoryDomain>): List<ByteArray> = synchronized(lock) {
+        val permitted = setOf(MemoryDomain.KNOWLEDGE, MemoryDomain.DOCUMENT, MemoryDomain.TASK)
+        require(domains.isNotEmpty() && domains.all { it in permitted }) {
+            "Domaines mémoire non autorisés pour l'export."
+        }
+        memory.snapshot().mapNotNull { fact ->
+            val explicitDomain = fact.explicitUniversalDomain()
+            if (explicitDomain !in domains) return@mapNotNull null
+            val record = fact.toUniversalRecord() ?: return@mapNotNull null
+            require(record.fingerprint == universalFingerprint(record.category, record.subject, record.content))
+            require(record.id == universalId(record.domain, record.fingerprint))
+            PortableMemoryRecordCodec.encode(record)
+        }.sortedBy { PortableMemoryRecordCodec.decode(it).id }
+    }
+
+    /**
+     * Import a fully prevalidated portable batch into the Keystore-backed journal.
+     * Conflicts block the complete batch before its first write. Per-record journal
+     * writes remain atomic; an unexpected storage failure is reported, never hidden.
+     */
+    fun importPortableRecords(
+        payloads: List<ByteArray>,
+        approvedDomains: Set<MemoryDomain>,
+        explicitlyApproved: Boolean
+    ): AndroidPortableMemoryImportResult = synchronized(lock) {
+        if (!explicitlyApproved) return@synchronized AndroidPortableMemoryImportResult("APPROVAL_REQUIRED")
+        val permitted = setOf(MemoryDomain.KNOWLEDGE, MemoryDomain.DOCUMENT, MemoryDomain.TASK)
+        require(approvedDomains.isNotEmpty() && approvedDomains.all { it in permitted })
+        require(payloads.isNotEmpty() && payloads.size <= 64)
+        require(payloads.sumOf { it.size.toLong() } <= 4L * 1024 * 1024)
+        val incoming = payloads.map(PortableMemoryRecordCodec::decode)
+        require(incoming.all { it.domain in approvedDomains })
+        require(incoming.map { it.id }.toSet().size == incoming.size)
+        incoming.forEach { record ->
+            require(record.fingerprint == universalFingerprint(record.category, record.subject, record.content))
+            require(record.id == universalId(record.domain, record.fingerprint))
+            require(record.tags.none { it.startsWith(UNIVERSAL_TAG_PREFIX) })
+        }
+        val identical = mutableListOf<String>()
+        val conflicts = mutableListOf<String>()
+        val newRecords = mutableListOf<MemoryRecord>()
+        incoming.forEach { record ->
+            val existing = get(record.id)
+            when {
+                existing == null -> {
+                    val sameFingerprint = findByFingerprint(record.domain, record.fingerprint)
+                    if (sameFingerprint != null) conflicts += record.id else newRecords += record
+                }
+                existing == record -> identical += record.id
+                else -> conflicts += record.id
+            }
+        }
+        if (conflicts.isNotEmpty()) return@synchronized AndroidPortableMemoryImportResult(
+            "CONFLICT_REVIEW_REQUIRED", identicalIds = identical, conflictIds = conflicts
+        )
+        val before = memory.snapshot()
+        val imported = mutableListOf<String>()
+        for (record in newRecords) {
+            if (upsert(record)) imported += record.id
+            else {
+                memory.restore(before)
+                val rollbackOk = runCatching { persist(); true }.getOrDefault(false)
+                return@synchronized AndroidPortableMemoryImportResult(
+                    if (rollbackOk) "FAILED" else "PARTIAL_FAILURE",
+                    identicalIds = identical,
+                    failedIds = newRecords.map { it.id }.filterNot { it in imported }
+                )
+            }
+        }
+        AndroidPortableMemoryImportResult("APPLIED", imported, identical)
+    }
 
     /** Reload after an authenticated DATA archive restore. */
     fun reload() = synchronized(lock) { reloadFromDiskAndMigrate() }
