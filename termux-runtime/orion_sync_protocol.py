@@ -243,7 +243,7 @@ def verify_signed_sync_ack(
     if (not isinstance(raw, bytes) or not 1 <= len(raw) <= 16 * 1024
         or not expected_sender.valid() or not isinstance(expected_recipient_device_id, str)
         or not DEVICE_RE.fullmatch(expected_recipient_device_id)
-        or not callable(verifier) or not isinstance(replay_guard, ReplayGuard)):
+        or not callable(verifier) or not callable(getattr(replay_guard, "accept", None))):
         raise ValueError("Contexte d'accusé de réception invalide.")
     try:
         data = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object)
