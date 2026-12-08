@@ -38,6 +38,13 @@ class Trust:
         peer = self.peers.get(device_id)
         return peer is not None and peer.signing_key_id == key_id
 
+    def is_authorized(self, device_id, key_id, permission, domain=None):
+        return (
+            self.is_trusted(device_id, key_id)
+            and permission == "sync:write"
+            and domain in getattr(self, "allowed_domains", {"KNOWLEDGE"})
+        )
+
 
 class Inbox:
     def __init__(self):
@@ -135,6 +142,17 @@ class EncryptedHttpsReceiveTests(unittest.TestCase):
             replay_guard=ReplayGuard(),
         )
         self.assertEqual("batch-" + "a" * 32, verified_ack.batch_id)
+
+    def test_domain_without_explicit_consent_is_not_staged(self):
+        self.trust.allowed_domains = set()
+        envelope = build_encrypted_signed_sync_message(
+            self._batch_payload(), sender=self.a, recipient_device_id=self.b.device_id,
+            session_id=self.session, sequence=self.sequence,
+            signer=self.signer_a, cipher=self.cipher,
+        )
+        with self.assertRaises(PermissionError):
+            self.handler(envelope)
+        self.assertEqual([], self.inbox.items)
 
     def test_tampered_envelope_is_not_staged(self):
         envelope = build_encrypted_signed_sync_message(
