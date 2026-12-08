@@ -25,7 +25,7 @@ class AndroidEncryptedOrionMemoryRepository(
     private val legacyPlainJournal: File? = null,
     private val legacySimpleMemoryJournal: File? = null,
     private val clockMillis: () -> Long = System::currentTimeMillis
-) : OrionMemoryRepository, OrionStructuredMemoryWriter {
+) : OrionMemoryRepository, OrionStructuredMemoryWriter, UniversalMemoryRepository {
     private val memory = OrionIntelligentMemory(clockMillis = clockMillis)
     private val lock = Any()
     private val random = SecureRandom()
@@ -67,6 +67,143 @@ class AndroidEncryptedOrionMemoryRepository(
 
     /** Reload after an authenticated DATA archive restore. */
     fun reload() = synchronized(lock) { reloadFromDiskAndMigrate() }
+
+    /*
+     * Universal CORE adapter. The encrypted journal remains the single durable
+     * authority; universal metadata is encoded in reserved tags on the same facts.
+     * Existing legacy facts without metadata are exposed as PERSONAL records.
+     */
+    override fun upsert(record: MemoryRecord): Boolean = synchronized(lock) {
+        require(record.id.isNotBlank() && record.subject.isNotBlank() && record.content.isNotBlank())
+        require(record.category.isNotBlank() && record.fingerprint.isNotBlank())
+        require(record.importance in 0..100)
+        val before = memory.snapshot()
+        val metadata = setOf(
+            universalTag("domain", record.domain.name),
+            universalTag("category", record.category),
+            universalTag("updated", record.updatedAtEpochMillis.toString()),
+            universalTag("importance", record.importance.toString()),
+            universalTag("fingerprint", record.fingerprint)
+        )
+        val userTags = record.tags.filterNot { it.startsWith(UNIVERSAL_TAG_PREFIX) }.toSet()
+        val fact = OrionMemoryFact(
+            id = record.id,
+            subject = record.subject,
+            predicate = record.category,
+            value = record.content,
+            content = record.content,
+            source = record.source.ifBlank { "universal-memory" },
+            createdAtMillis = record.createdAtEpochMillis,
+            confidence = 0.8,
+            tags = userTags + metadata
+        )
+        memory.restore(before.filterNot { it.id == record.id } + fact)
+        return@synchronized try {
+            persist()
+            true
+        } catch (_: Exception) {
+            memory.restore(before)
+            false
+        }
+    }
+
+    override fun get(id: String): MemoryRecord? = synchronized(lock) {
+        memory.snapshot().firstOrNull { it.id == id }?.toUniversalRecord()
+    }
+
+    override fun findByFingerprint(domain: MemoryDomain, fingerprint: String): MemoryRecord? =
+        synchronized(lock) {
+            memory.snapshot().asSequence()
+                .mapNotNull { it.toUniversalRecord() }
+                .firstOrNull { it.domain == domain && it.fingerprint == fingerprint }
+        }
+
+    override fun search(request: MemorySearchRequest): List<MemoryRecord> = synchronized(lock) {
+        if (request.query.isBlank() || request.limit <= 0) return@synchronized emptyList()
+        val terms = request.query.lowercase().split(Regex("[^\\p{L}\\p{N}]+"))
+            .filter { it.length > 1 }.toSet()
+        memory.snapshot().mapNotNull { it.toUniversalRecord() }
+            .filter { it.domain in request.domains }
+            .map { record ->
+                val haystack = (record.subject + " " + record.category + " " +
+                    record.content + " " + record.tags.joinToString(" ")).lowercase()
+                val score = terms.count { it in haystack }
+                record to score
+            }
+            .filter { it.second > 0 }
+            .sortedWith(compareByDescending<Pair<MemoryRecord, Int>> { it.second }
+                .thenByDescending { it.first.importance }
+                .thenByDescending { it.first.updatedAtEpochMillis }
+                .thenBy { it.first.id })
+            .take(request.limit)
+            .map { it.first }
+    }
+
+    override fun count(domain: MemoryDomain?): Long = synchronized(lock) {
+        memory.snapshot().count { fact ->
+            domain == null || fact.toUniversalRecord()?.domain == domain
+        }.toLong()
+    }
+
+    override fun delete(id: String): Boolean = synchronized(lock) {
+        val before = memory.snapshot()
+        if (before.none { it.id == id }) return@synchronized false
+        memory.restore(before.filterNot { it.id == id })
+        try { persist(); true } catch (_: Exception) {
+            memory.restore(before)
+            false
+        }
+    }
+
+    override fun deleteDomain(domain: MemoryDomain): Int = synchronized(lock) {
+        val before = memory.snapshot()
+        val kept = before.filter { it.toUniversalRecord()?.domain != domain }
+        val removed = before.size - kept.size
+        if (removed == 0) return@synchronized 0
+        memory.restore(kept)
+        try { persist(); removed } catch (_: Exception) {
+            memory.restore(before)
+            0
+        }
+    }
+
+    private fun OrionMemoryFact.toUniversalRecord(): MemoryRecord? {
+        val metadata = tags.filter { it.startsWith(UNIVERSAL_TAG_PREFIX) }
+            .mapNotNull { tag ->
+                val payload = runCatching {
+                    String(Base64.getUrlDecoder().decode(tag.removePrefix(UNIVERSAL_TAG_PREFIX)),
+                        StandardCharsets.UTF_8)
+                }.getOrNull() ?: return@mapNotNull null
+                val split = payload.indexOf('=')
+                if (split <= 0) null else payload.substring(0, split) to payload.substring(split + 1)
+            }.toMap()
+        val domain = metadata["domain"]?.let { runCatching { MemoryDomain.valueOf(it) }.getOrNull() }
+            ?: MemoryDomain.PERSONAL
+        val updated = metadata["updated"]?.toLongOrNull() ?: createdAtMillis
+        val importance = metadata["importance"]?.toIntOrNull()?.coerceIn(0, 100) ?: 50
+        val category = metadata["category"] ?: predicate
+        val fingerprint = metadata["fingerprint"] ?: legacyFingerprint(domain, category, subject, content)
+        return MemoryRecord(
+            id = id, domain = domain, category = category, subject = subject,
+            content = content, source = source,
+            tags = tags.filterNot { it.startsWith(UNIVERSAL_TAG_PREFIX) }.toSet(),
+            createdAtEpochMillis = createdAtMillis, updatedAtEpochMillis = updated,
+            importance = importance, fingerprint = fingerprint
+        )
+    }
+
+    private fun universalTag(key: String, value: String): String =
+        UNIVERSAL_TAG_PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString(
+            "$key=$value".toByteArray(StandardCharsets.UTF_8)
+        )
+
+    private fun legacyFingerprint(
+        domain: MemoryDomain, category: String, subject: String, content: String
+    ): String {
+        val bytes = "$domain|$category|$subject|$content".toByteArray(StandardCharsets.UTF_8)
+        return java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it) }
+    }
 
     private fun reloadFromDiskAndMigrate() {
         val existing = if (encryptedJournal.isFile) {
@@ -267,6 +404,7 @@ class AndroidEncryptedOrionMemoryRepository(
         private const val NONCE_BYTES = 12
         private const val TAG_BITS = 128
         private const val TAG_BYTES = TAG_BITS / 8
+        private const val UNIVERSAL_TAG_PREFIX = "orion-universal-v1:"
         private val MAGIC = "ORIONMEM1".toByteArray(StandardCharsets.US_ASCII)
     }
 }
