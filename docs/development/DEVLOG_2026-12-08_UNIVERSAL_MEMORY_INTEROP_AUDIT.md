@@ -72,3 +72,12 @@ Tests ajoutés :
 - Kotlin CORE : même propriété via le coordinateur universel, avec tabulation et LF réels.
 
 Cette correction réduit une divergence identifiée par lecture du code ; les tests restent ajoutés mais non exécutés. La compatibilité complète des octets du format portable reste à prouver par des vecteurs croisés, et le contrat de normalisation Unicode (notamment différences de casse Unicode entre runtimes) reste à examiner.
+## Vecteur binaire partagé Kotlin/Python
+
+Un vecteur déterministe version 1 a été ajouté dans orion-core/src/test/resources/portable-memory-v1-basic.hex. Il couvre les champs principaux, les horodatages, l'importance, deux tags dont un accentué, et une empreinte fixe.
+
+Deux tests consomment le même fichier de référence :
+- le test Python encode un MemoryRecord et vérifie l'égalité exacte des octets, puis décode le vecteur ;
+- le test Kotlin écrit le MemoryRecord dans le dépôt portable, compare le fichier .ormem octet par octet au vecteur, puis relit l'enregistrement.
+
+Le vecteur est partagé par les deux suites, mais les tests n'ont pas encore été exécutés. Il s'agit donc d'un garde-fou ajouté, pas encore d'une validation de compatibilité.
