@@ -101,6 +101,26 @@ def main() -> int:
             print("Les anciennes données restent intactes dans data/data/.")
             return 0
 
+        # One private token authenticates both the JARVIS bridge and llama-server.
+        # It is generated once, stored with owner-only permissions and never logged.
+        from orion_bridge_auth import OrionBridgeAuthenticator
+        bridge_authenticator = OrionBridgeAuthenticator(args.data)
+        qwen_key_path = Path(args.data).expanduser() / "data" / "security" / "qwen-api-key"
+        if qwen_key_path.exists() and (qwen_key_path.is_symlink() or not qwen_key_path.is_file()):
+            raise RuntimeError("Fichier de clé Qwen non sûr.")
+        key_fd = os.open(
+            qwen_key_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600
+        )
+        try:
+            os.fchmod(key_fd, 0o600)
+            with os.fdopen(key_fd, "w", encoding="ascii") as key_stream:
+                key_stream.write(bridge_authenticator.pairing_token + "\\n")
+                key_stream.flush()
+                os.fsync(key_stream.fileno())
+        except BaseException:
+            raise
+        os.environ["ORION_QWEN_API_KEY_FILE"] = str(qwen_key_path)
+
         from orion_memory_crypto import OrionMemoryEncryption
         memory_keyring_path = Path(args.data).expanduser() / "data" / "security" / "memory-keyring.json"
         memory_cipher = OrionMemoryEncryption(memory_keyring_path)
