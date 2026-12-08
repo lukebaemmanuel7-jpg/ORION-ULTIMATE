@@ -71,9 +71,14 @@ class OrionSyncHttpsClient:
         if not 1 <= timeout <= 30:
             raise ValueError("Délai réseau hors limites.")
         target = url if parsed.path == SYNC_PATH else url.rstrip("/") + SYNC_PATH
+        content_type = (
+            "application/orion-sync-aead"
+            if wire_message.startswith(b"ORION-SYNC-AEAD")
+            else "application/orion-sync+json"
+        )
         request = Request(
             target, data=wire_message,
-            headers={"Content-Type": "application/orion-sync+json",
+            headers={"Content-Type": content_type,
                      "Accept": "application/octet-stream",
                      "Content-Length": str(len(wire_message))},
             method="POST",
@@ -169,7 +174,9 @@ class OrionSyncHttpsServer:
                 if self.headers.get("Transfer-Encoding") is not None:
                     self._reply(400)
                     return
-                if self.headers.get_content_type() != "application/orion-sync+json":
+                if self.headers.get_content_type() not in {
+                    "application/orion-sync+json", "application/orion-sync-aead"
+                }:
                     self._reply(415)
                     return
                 lengths = self.headers.get_all("Content-Length", [])
