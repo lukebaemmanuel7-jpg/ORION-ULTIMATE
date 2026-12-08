@@ -9,6 +9,7 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.nio.charset.StandardCharsets
+import java.nio.file.Files
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -45,9 +46,15 @@ class AndroidKeystoreReplaySequenceStore(context: Context) : OrionReplaySequence
     }
 
     private fun readState(): MutableMap<String, Long> {
-        if (!file.baseFile.exists()) {
+        val base = file.baseFile
+        val backup = java.io.File(base.absolutePath + ".bak")
+        if (!base.exists() && !backup.exists()) {
             require(existingKey() == null) { "État anti-rejeu absent alors que sa clé Keystore existe." }
             return mutableMapOf()
+        }
+        require((!base.exists() || base.isFile) && !Files.isSymbolicLink(base.toPath()) &&
+            (!backup.exists() || backup.isFile) && !Files.isSymbolicLink(backup.toPath())) {
+            "Fichier anti-rejeu non sûr."
         }
         val encrypted = file.readFully()
         require(encrypted.size in (MAGIC.size + NONCE_BYTES + TAG_BYTES + 4)..MAX_FILE_BYTES)
