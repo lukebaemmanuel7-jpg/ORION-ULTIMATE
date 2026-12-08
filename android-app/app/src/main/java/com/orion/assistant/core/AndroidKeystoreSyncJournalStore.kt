@@ -46,21 +46,22 @@ class AndroidKeystoreSyncJournalStore(
             check(existingKey() == null) {
                 "Journal de synchronisation absent alors que sa clé existe; récupération requise."
             }
-            return emptyList()
-        }
-        val encrypted = file.openRead().use { it.readBytes() }
-        require(encrypted.size in (MAGIC.size + NONCE_BYTES + TAG_BYTES)..MAX_FILE_BYTES)
-        val nonce = encrypted.copyOfRange(MAGIC.size, MAGIC.size + NONCE_BYTES)
-        require(encrypted.copyOfRange(0, MAGIC.size).contentEquals(MAGIC))
-        val ciphertext = encrypted.copyOfRange(MAGIC.size + NONCE_BYTES, encrypted.size)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
-        cipher.updateAAD(MAGIC)
-        val clear = cipher.doFinal(ciphertext)
-        try {
-            decode(clear)
-        } finally {
-            clear.fill(0)
+            emptyList()
+        } else {
+            val encrypted = file.openRead().use { it.readBytes() }
+            require(encrypted.size in (MAGIC.size + NONCE_BYTES + TAG_BYTES)..MAX_FILE_BYTES)
+            val nonce = encrypted.copyOfRange(MAGIC.size, MAGIC.size + NONCE_BYTES)
+            require(encrypted.copyOfRange(0, MAGIC.size).contentEquals(MAGIC))
+            val ciphertext = encrypted.copyOfRange(MAGIC.size + NONCE_BYTES, encrypted.size)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
+            cipher.updateAAD(MAGIC)
+            val clear = cipher.doFinal(ciphertext)
+            try {
+                decode(clear)
+            } finally {
+                clear.fill(0)
+            }
         }
     }
 
@@ -76,13 +77,19 @@ class AndroidKeystoreSyncJournalStore(
     }.isSuccess }
 
     @Synchronized
-    override fun remove(id: String): Boolean = synchronized(PROCESS_LOCK) { runCatching {
-        val current = loadAll().associateBy { it.id }.toMutableMap()
-        if (current.remove(id) == null) return false
-        writeSnapshot(current.values.sortedWith(
-            compareBy<OrionSyncJournalEntry> { it.createdAtEpochSeconds }.thenBy { it.id }
-        ))
-    }.isSuccess }
+    override fun remove(id: String): Boolean = synchronized(PROCESS_LOCK) {
+        runCatching {
+            val current = loadAll().associateBy { it.id }.toMutableMap()
+            if (current.remove(id) == null) {
+                false
+            } else {
+                writeSnapshot(current.values.sortedWith(
+                    compareBy<OrionSyncJournalEntry> { it.createdAtEpochSeconds }.thenBy { it.id }
+                ))
+                true
+            }
+        }.getOrDefault(false)
+    }
 
     private fun writeSnapshot(entries: List<OrionSyncJournalEntry>) {
         require(entries.size <= maxEntries && entries.all(::validEntry))
