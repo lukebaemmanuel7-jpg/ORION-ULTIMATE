@@ -74,3 +74,32 @@ Il vérifie la persistance entre instances, l'absence d'identifiants et d'emprei
 - Le store est chiffré au repos ; il ne stocke pas les charges utiles. Celles-ci doivent rester dans le stockage mémoire chiffré existant et être reconstruites/vérifiées à partir du digest au moment de l'envoi.
 - La synchronisation entre processus distincts n'est pas garantie par le verrou JVM ; l'application doit avoir un seul propriétaire du journal ou ajouter un verrou interprocessus.
 - Le test instrumenté est ajouté mais non exécuté. Aucun build Android n'a été lancé.
+
+
+## Reprise après perte d'un ACK — anti-rejeu idempotent
+
+Un défaut de continuité a été identifié dans le protocole de réception : le récepteur validait puis enregistrait le numéro de séquence avant l'archivage durable. Si l'ACK était perdu après l'archivage, une retransmission strictement identique était rejetée comme rejeu ; l'émetteur ne pouvait donc pas distinguer un ACK perdu d'un lot non reçu.
+
+Correction intégrée dans le runtime Termux :
+
+- orion_sync_replay.py ajoute une table replay_messages qui conserve l'empreinte SHA-256 du message authentifié pour chaque séquence récente.
+- accept_authenticated(session, sequence, fingerprint) autorise une nouvelle séquence dans la fenêtre bornée, puis autorise uniquement la retransmission exacte d'un message déjà accepté.
+- Une charge différente réutilisant le même numéro de séquence est toujours rejetée.
+- L'historique de fingerprints est borné par la fenêtre anti-rejeu ; les anciennes séquences hors fenêtre restent refusées.
+- PeerScopedReplayGuard conserve ce comportement tout en séparant les espaces de séquences par pair.
+- Le protocole signé applique cette voie après validation de l'identité épinglée, de la signature et de l'empreinte de charge. Les garde-fous plus simples restent compatibles, avec leur comportement strict précédent.
+- OrionSyncReceiveGate accepte maintenant les adaptateurs anti-rejeu compatibles par contrat, y compris le garde SQLite persistant.
+- La boîte d'approbation SQLite existante déduplique déjà les retransmissions par identité de pair, identifiant de lot et digest ; elle ne réimporte pas automatiquement les données.
+
+Tests ajoutés, non exécutés :
+- retransmission exacte acceptée après réouverture du registre ;
+- même séquence avec une autre empreinte rejetée ;
+- séparation par pair ;
+- parcours du récepteur avec garde persistant et reproduction de l'ACK après retransmission ;
+- message signé différent réutilisant la même séquence rejeté.
+
+### Limites précises
+
+- La callback de staging du récepteur doit rester idempotente et reproduire un ACK signé lié au même lot ; le protocole ne fabrique pas lui-même l'ACK.
+- Les fingerprints ne sont conservés que dans une fenêtre bornée ; une retransmission très ancienne est rejetée, ce qui est volontaire.
+- Les changements ne prouvent pas encore l'échange Android ↔ Termux : aucun worker Android, endpoint client Android, test réseau réel, build ni test bout-en-bout n'a été exécuté.
