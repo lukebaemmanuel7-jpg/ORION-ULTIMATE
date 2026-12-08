@@ -48,7 +48,7 @@ class OrionQwenSupervisorTests(unittest.TestCase):
             model.write_bytes(b"x" * (1024 * 1024))
             digest = hashlib.sha256(model.read_bytes()).hexdigest()
             api_key_file = Path(tmp) / "qwen-api-key"
-            api_key_file.write_text("A" * 43 + "\\n", encoding="ascii")
+            api_key_file.write_text("A" * 43 + "\n", encoding="ascii")
             api_key_file.chmod(0o600)
             supervisor = OrionQwenSupervisor(
                 str(executable), str(model), expected_model_sha256=digest,
