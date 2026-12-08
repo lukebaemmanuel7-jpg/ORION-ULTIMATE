@@ -177,7 +177,7 @@ class AndroidEncryptedOrionMemoryRepository(
 
     private fun annotateForUniversal(fact: OrionMemoryFact): OrionMemoryFact {
         val normalized = java.text.Normalizer.normalize(
-            "${fact.predicate.trim().lowercase(java.util.Locale.ROOT)}|${fact.subject.trim()}|${fact.content.trim()}",
+            "${fact.predicate.trim()}|${fact.subject.trim()}|${fact.content.trim()}".lowercase(java.util.Locale.ROOT),
             java.text.Normalizer.Form.NFD
         ).replace(Regex("\\p{Mn}+"), "")
             .replace(Regex("\\s+"), " ").trim()
