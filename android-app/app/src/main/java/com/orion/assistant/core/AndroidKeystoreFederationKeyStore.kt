@@ -13,8 +13,6 @@ import java.security.MessageDigest
 import java.security.PrivateKey
 import java.security.Signature
 import java.security.spec.ECGenParameterSpec
-import java.security.spec.ECParameterSpec
-import java.security.spec.ECPublicKeySpec
 import java.security.spec.X509EncodedKeySpec
 import javax.crypto.KeyAgreement
 
@@ -124,9 +122,8 @@ class AndroidKeystoreFederationKeyStore(context: Context) {
         val generator = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, ANDROID_KEYSTORE)
         val builder = KeyGenParameterSpec.Builder(alias, purposes)
             .setAlgorithmParameterSpec(ECGenParameterSpec(CURVE))
-            .setDigests(KeyProperties.DIGEST_SHA256)
         if ((purposes and KeyProperties.PURPOSE_SIGN) != 0) {
-            builder.setSignaturePaddings(KeyProperties.SIGNATURE_PADDING_RSA_PKCS1)
+            builder.setDigests(KeyProperties.DIGEST_SHA256)
         }
         generator.initialize(builder.build())
         return generator.generateKeyPair()
