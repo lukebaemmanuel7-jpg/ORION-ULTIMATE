@@ -103,3 +103,44 @@ Tests ajoutés, non exécutés :
 - La callback de staging du récepteur doit rester idempotente et reproduire un ACK signé lié au même lot ; le protocole ne fabrique pas lui-même l'ACK.
 - Les fingerprints ne sont conservés que dans une fenêtre bornée ; une retransmission très ancienne est rejetée, ce qui est volontaire.
 - Les changements ne prouvent pas encore l'échange Android ↔ Termux : aucun worker Android, endpoint client Android, test réseau réel, build ni test bout-en-bout n'a été exécuté.
+
+
+## Audit complémentaire — transport HTTPS sortant et frontière Android
+
+### Défaut corrigé
+
+L'audit du client sortant termux-runtime/orion_sync_transport.py a révélé que OrionSyncHttpsClient.post_wire() instancie HTTPSHandler(context=ssl_context) sans importer HTTPSHandler. Toute tentative d'envoi ayant passé les validations URL/TLS aurait donc échoué avec NameError avant même l'ouverture réseau.
+
+Correction :
+- import explicite de HTTPSHandler depuis urllib.request ;
+- test de régression qui injecte un opener simulé, vérifie que le handler HTTPS est construit et distingue une panne réseau attendue de cette erreur d'import.
+
+Le test est ajouté, mais n'a pas été exécuté.
+
+### Lacune Android confirmée
+
+L'inspection du dépôt confirme que le côté Android possède :
+- le journal durable chiffré ;
+- le service d'identité et de signature ;
+- le dérivateur ECDH et la planification des clés ;
+- le chiffreur AES-GCM ;
+- le magasin anti-rejeu Android Keystore.
+
+En revanche, les éléments suivants ne sont pas présents dans les sources Android inspectées :
+- codec Kotlin canonique ORION-SYNC-WIRE / ORION-SYNC-ACK compatible octet pour octet avec termux-runtime/orion_sync_protocol.py ;
+- adaptateur Android de transport HTTPS/mTLS vers /v1/sync ;
+- worker durable qui relit les payloads depuis la mémoire chiffrée, valide les digests, signe/chiffre, transmet, vérifie l'ACK et met à jour le journal ;
+- planification WorkManager (aucune dépendance WorkManager n'est déclarée dans android-app/app/build.gradle.kts).
+
+Il serait dangereux de raccorder le journal à un simple POST : l'ACK doit être vérifié cryptographiquement, être lié au pair, à la session, à la séquence, à l'identifiant du lot et à son digest, avant de retirer l'entrée de l'outbox.
+
+### Ordre d'implémentation retenu
+
+1. Formaliser le codec commun des messages et ACK, avec vecteurs canoniques partagés Kotlin-Python.
+2. Tester signature, identité épinglée, digest, destinataire, séquence et retransmission.
+3. Ajouter un port CORE de transport et un adaptateur Android HTTPS avec validation TLS stricte et refus des redirections.
+4. Ajouter un orchestrateur idempotent autour du journal, avec reprise des états PENDING/IN_FLIGHT et ACK authentifié.
+5. Ajouter WorkManager seulement après définition du contrat de travail et des règles de contraintes réseau.
+6. Tester d'abord en JVM/Python et sur un environnement Android de développement ; l'Infinix reste réservé à la phase de validation finale.
+
+Aucune synchronisation Android-Termux de bout en bout n'est revendiquée à ce stade.
