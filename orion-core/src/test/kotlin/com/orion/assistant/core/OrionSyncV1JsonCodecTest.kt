@@ -106,4 +106,36 @@ class OrionSyncV1JsonCodecTest {
         assertEquals("batch-0123456789abcdef0123456789abcdef", decoded.batchId)
     }
 
+    @Test
+    fun encodersProducePythonCompatibleCanonicalPayloads() {
+        val record = OrionSyncV1JsonCodec.BatchRecord(
+            recordId, "KNOWLEDGE", recordFingerprint, recordBytes
+        )
+        val encodedBatch = OrionSyncV1JsonCodec.encodeBatch(
+            "batch-0123456789abcdef0123456789abcdef",
+            recipient, 0L, listOf(record)
+        )
+        assertContentEquals(batch(), encodedBatch)
+
+        val signature = ByteArray(64)
+        val encodedWire = OrionSyncV1JsonCodec.encodeWire(
+            sender, keyId, recipient, session, 4L, encodedBatch, signature
+        )
+        assertContentEquals(
+            encodedBatch,
+            OrionSyncV1JsonCodec.decodeWire(encodedWire, sender, recipient).payload
+        )
+
+        val digest = MessageDigest.getInstance("SHA-256").digest(encodedBatch)
+            .joinToString("") { "%02x".format(it) }
+        val encodedAck = OrionSyncV1JsonCodec.encodeAck(
+            recipient, keyId, sender, session, 4L,
+            "batch-0123456789abcdef0123456789abcdef", digest, signature
+        )
+        assertEquals(
+            digest,
+            OrionSyncV1JsonCodec.decodeAck(encodedAck, recipient, sender).batchDigest
+        )
+    }
+
 }
