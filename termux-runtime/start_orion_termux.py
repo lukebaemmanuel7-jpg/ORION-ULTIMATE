@@ -114,7 +114,7 @@ def main() -> int:
         # It is generated once, stored with owner-only permissions and never logged.
         from orion_bridge_auth import OrionBridgeAuthenticator
         bridge_authenticator = OrionBridgeAuthenticator(args.data)
-        qwen_key_path = Path(args.data).expanduser() / "data" / "security" / "qwen-api-key"
+        qwen_key_path = (Path(args.data).expanduser() / "data" / "security" / "qwen-api-key").absolute()
         if qwen_key_path.exists() and (qwen_key_path.is_symlink() or not qwen_key_path.is_file()):
             raise RuntimeError("Fichier de clé Qwen non sûr.")
         key_fd = os.open(
