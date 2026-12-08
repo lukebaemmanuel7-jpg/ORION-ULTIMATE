@@ -151,6 +151,17 @@ class OrionMemoryEncryption:
         os.chmod(backup_root, 0o700)
         migrated = 0
         already_encrypted = 0
+        self._atomic_private_write(
+            backup_root / "manifest.json",
+            json.dumps({
+                "format": "ORION-MEMORY-ENCRYPTION-MIGRATION",
+                "version": 1, "state": "in_progress",
+                "created_at_ms": int(time.time() * 1000),
+                "migrated": 0, "already_encrypted": 0,
+                "backup_directory": str(backup_root.relative_to(root)),
+                "backup_encrypted": True,
+            }, sort_keys=True).encode("utf-8")
+        )
         for domain in DOMAINS:
             area, subdir = DOMAINS[domain]
             directory = root / "data" / area / subdir
@@ -185,6 +196,7 @@ class OrionMemoryEncryption:
             "already_encrypted": already_encrypted,
             "backup_directory": str(backup_root.relative_to(root)),
             "backup_encrypted": True,
+            "state": "complete",
         }
         self._atomic_private_write(
             backup_root / "manifest.json",
@@ -199,6 +211,14 @@ class OrionMemoryEncryption:
         backup_root.mkdir(parents=True, exist_ok=False, mode=0o700)
         os.chmod(backup_root, 0o700)
         count = 0
+        self._atomic_private_write(
+            backup_root / "manifest.json",
+            json.dumps({
+                "format": "ORION-MEMORY-BACKUP", "version": 1,
+                "state": "in_progress", "created_at_ms": int(time.time() * 1000),
+                "records": 0, "encrypted": True,
+            }, sort_keys=True).encode("utf-8")
+        )
         for domain in DOMAINS:
             area, subdir = DOMAINS[domain]
             directory = root / "data" / area / subdir
@@ -222,6 +242,7 @@ class OrionMemoryEncryption:
             "created_at_ms": int(time.time() * 1000),
             "records": count,
             "encrypted": True,
+            "state": "complete",
         }
         self._atomic_private_write(
             backup_root / "manifest.json",
