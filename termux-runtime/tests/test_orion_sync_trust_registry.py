@@ -265,10 +265,10 @@ class AuthenticatedTrustRegistryTests(unittest.TestCase):
         self.assertIsNotNone(migrated)
         self.assertEqual(1, migrated.protocol_version)
         self.assertEqual(b"", migrated.key_agreement_public_key)
-        self.assertEqual((), self.registry.get_trusted_device_by_id(self.device.device_id) and
-                         self.registry._record_from_row(self.registry._db.execute(
-                             "SELECT device_id,key_id,name,public_key,protocol_version,key_agreement_public_key,state,permissions_json,allowed_domains_json,created_at,expires_at,record_version,mac FROM trusted_devices"
-                         ).fetchone()).allowed_domains)
+        self.assertFalse(self.registry.authorize(
+            self.device.device_id, self.device.signing_key_id,
+            "sync:write", domain="KNOWLEDGE"
+        ))
         self.assertTrue(self.registry.verify_integrity())
 
     def test_wrong_integrity_key_fails_closed(self):
