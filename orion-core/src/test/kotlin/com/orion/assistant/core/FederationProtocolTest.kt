@@ -108,24 +108,36 @@ class FederationProtocolTest {
         val peer = device("device-B-0001")
         val trust = Trust()
         assertTrue(trust.pin(peer))
-        val consent = OrionSyncConsent(setOf(OrionSyncDomain.MEMORY), 100, 200)
-        val request = OrionSyncRequest(peer.deviceId, peer.signingKeyId, setOf(OrionSyncDomain.MEMORY))
+        val consent = OrionSyncConsent(setOf(OrionSyncDomain.KNOWLEDGE), 100, 200)
+        val request = OrionSyncRequest(peer.deviceId, peer.signingKeyId, setOf(OrionSyncDomain.KNOWLEDGE))
         assertTrue(OrionSyncPolicy.validate(request, "device-A-0001", consent, trust, nowEpochSeconds = 150))
         assertFalse(OrionSyncPolicy.validate(request, "device-A-0001", consent, trust, nowEpochSeconds = 201))
         assertFalse(OrionSyncPolicy.validate(request.copy(peerKeyId = "0".repeat(64)),
             "device-A-0001", consent, trust, nowEpochSeconds = 150))
-        assertFalse(OrionSyncPolicy.validate(request.copy(domains = setOf(OrionSyncDomain.DOCUMENTS)),
+        assertFalse(OrionSyncPolicy.validate(request.copy(domains = setOf(OrionSyncDomain.CONVERSATIONS)),
             "device-A-0001", consent, trust, nowEpochSeconds = 150))
     }
 
+
+    @Test fun syncV1AllowlistMatchesTermuxAndExcludesPrivateDomains() {
+        assertEquals("KNOWLEDGE", OrionSyncDomain.KNOWLEDGE.wireDomain)
+        assertEquals("DOCUMENT", OrionSyncDomain.DOCUMENTS.wireDomain)
+        assertEquals("TASK", OrionSyncDomain.TASKS.wireDomain)
+        assertTrue(OrionSyncDomain.KNOWLEDGE.isWireSyncable)
+        assertTrue(OrionSyncDomain.DOCUMENTS.isWireSyncable)
+        assertTrue(OrionSyncDomain.TASKS.isWireSyncable)
+        assertFalse(OrionSyncDomain.MEMORY.isWireSyncable)
+        assertFalse(OrionSyncDomain.CONVERSATIONS.isWireSyncable)
+        assertFalse(OrionSyncDomain.SETTINGS.isWireSyncable)
+    }
 
     @Test fun deleteSynchronizationRequiresSeparateConsent() {
         val peer = device("device-B-0001")
         val trust = Trust()
         assertTrue(trust.pin(peer))
-        val consent = OrionSyncConsent(setOf(OrionSyncDomain.MEMORY), 100, 200)
+        val consent = OrionSyncConsent(setOf(OrionSyncDomain.KNOWLEDGE), 100, 200)
         val request = OrionSyncRequest(
-            peer.deviceId, peer.signingKeyId, setOf(OrionSyncDomain.MEMORY), includeDeletes = true
+            peer.deviceId, peer.signingKeyId, setOf(OrionSyncDomain.KNOWLEDGE), includeDeletes = true
         )
         assertFalse(OrionSyncPolicy.validate(request, "device-A-0001", consent, trust, nowEpochSeconds = 150))
         val approved = consent.copy(allowDeletes = true)
