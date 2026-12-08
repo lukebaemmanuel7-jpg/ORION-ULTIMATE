@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from orion_memory import (
-    PortableMemoryRepository, decode_record, encode_record, make_record
+    MemoryRecord, PortableMemoryRepository, decode_record, encode_record, make_record
 )
 
 
@@ -20,6 +20,19 @@ class PortableMemoryCodecTests(unittest.TestCase):
             tags={"biologie", "énergie"}, now_epoch_ms=123
         )
         self.assertEqual(record, decode_record(encode_record(record)))
+
+    def test_shared_kotlin_python_v1_binary_vector(self):
+        fixture = (Path(__file__).resolve().parents[2] /
+                   "orion-core/src/test/resources/portable-memory-v1-basic.hex")
+        expected = bytes.fromhex(fixture.read_text(encoding="ascii").strip())
+        record = MemoryRecord(
+            id="0123456789abcdef0123456789abcdef", domain="KNOWLEDGE",
+            category="science", subject="Solar system", content="Two words",
+            source="test", tags=("alpha", "énergie"), created_at_ms=1,
+            updated_at_ms=2, importance=70, fingerprint="a" * 64,
+        )
+        self.assertEqual(expected, encode_record(record))
+        self.assertEqual(record, decode_record(expected))
 
     def test_checksum_tampering_is_rejected(self):
         record = make_record("TASK", "todo", "Task", "Content", now_epoch_ms=1)
