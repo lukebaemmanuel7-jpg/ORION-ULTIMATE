@@ -154,7 +154,7 @@ class OrionAuthenticatedTrustRegistry:
             has_protocol = "protocol_version" in columns
             has_agreement = "key_agreement_public_key" in columns
             has_domains = "allowed_domains_json" in columns
-            if has_protocol != has_agreement:
+            if has_protocol != has_agreement or (has_domains and not has_protocol):
                 raise RuntimeError("Schéma partiel du registre de confiance; migration refusée.")
             added = False
             if not has_protocol:
