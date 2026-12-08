@@ -140,8 +140,31 @@ def main() -> int:
             from orion_memory import PortableMemoryRepository
             plaintext_repository = PortableMemoryRepository(args.data)
             migration = memory_cipher.migrate_plaintext_records(plaintext_repository)
-            print("Chiffrement mémoire activé : " + str(migration["migrated"]) + " enregistrement(s) chiffré(s).")
+            print("Chiffrement mémoire portable : " + str(migration["migrated"]) + " enregistrement(s) converti(s).")
             print("Copies de récupération conservées sous forme chiffrée dans " + migration["backup_directory"] + ".")
+
+            # Legacy JSON/SQLite inputs are read-only. Import is separately confirmed;
+            # original files remain untouched for recovery and are reported as plaintext.
+            from orion_memory_migration import preview_legacy_migration, apply_legacy_migration
+            legacy_report = preview_legacy_migration(
+                args.data, include_personal=True, include_conversations=True,
+                include_knowledge=True, now_epoch_ms=int(__import__("time").time() * 1000)
+            )
+            print("Aperçu des anciennes sources :", json_status(legacy_report.summary()))
+            if legacy_report.planned and not legacy_report.errors:
+                legacy_confirmation = input(
+                    "Importer ces anciennes mémoires dans le dépôt chiffré sans supprimer les sources originales ? Tapez OUI : "
+                ).strip()
+                if legacy_confirmation == "OUI":
+                    encrypted_repository = memory_cipher.repository(args.data)
+                    applied = apply_legacy_migration(
+                        legacy_report, encrypted_repository, confirm_import=True
+                    )
+                    print("Résultat de migration legacy :", json_status(applied.summary()))
+                else:
+                    print("Import legacy différé. Les fichiers sources restent intacts et non chiffrés.")
+            elif legacy_report.errors:
+                print("Migration legacy bloquée; les sources originales restent intactes.")
         elif memory_cipher.initialized:
             if args.memory_encryption == "off":
                 raise RuntimeError("Trousseau mémoire présent : désactivation refusée pour éviter d'exposer les données.")
