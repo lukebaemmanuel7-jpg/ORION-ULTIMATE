@@ -466,6 +466,40 @@ class OrionMemoryEncryption:
             "legacy_conflicts": legacy_conflicts,
         }
 
+    def rotate_and_reencrypt(self, repository: PortableMemoryRepository) -> dict:
+        """Rotate the active key, then re-encrypt every record with recoverable rollback."""
+        if not self.unlocked:
+            raise RuntimeError("Déverrouillez le trousseau mémoire avant rotation.")
+        recovery = self.create_backup(repository)
+        new_version = self.rotate()
+        rewritten = 0
+        root = repository.root.resolve(strict=True)
+        with repository._locked():
+            for domain in DOMAINS:
+                area, subdir = DOMAINS[domain]
+                directory = root / "data" / area / subdir
+                if not directory.exists():
+                    continue
+                if directory.is_symlink() or not directory.is_dir():
+                    raise ValueError("Répertoire mémoire non sûr pendant la rotation.")
+                for path in sorted(directory.glob("*.ormem")):
+                    if path.is_symlink() or not path.is_file():
+                        raise ValueError("Fichier mémoire non régulier pendant la rotation.")
+                    if path.stat().st_size > MAX_ENVELOPE_BYTES:
+                        raise ValueError("Enregistrement mémoire hors limites.")
+                    raw = self.decrypt_record(path.read_bytes())
+                    record = decode_record(raw)
+                    if record.domain != domain or path.name != record.id + ".ormem":
+                        raise ValueError("Identité mémoire incohérente pendant la rotation.")
+                    self._atomic_private_write(path, self.encrypt_blob(raw))
+                    rewritten += 1
+        return {
+            "key_version": new_version,
+            "records_reencrypted": rewritten,
+            "backup_directory": recovery["backup_directory"],
+            "backup_encrypted": True,
+        }
+
     def encryption_report(self, repository: PortableMemoryRepository) -> dict:
         plaintext = 0
         encrypted = 0
