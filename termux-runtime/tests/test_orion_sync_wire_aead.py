@@ -32,7 +32,7 @@ class SyncWireAeadTests(unittest.TestCase):
         self.session = "0123456789abcdef"
         self.cipher = AesGcmSyncWireCipher(
             active_key_version=lambda peer: self.active,
-            key_resolver=lambda peer, version: self.keys[(peer, version)],
+            key_resolver=lambda peer, version, _sender, _recipient: self.keys[(peer, version)],
         )
 
     def encrypt(self):
@@ -101,7 +101,7 @@ class SyncWireAeadTests(unittest.TestCase):
     def test_wrong_key_resolver_fails_closed(self):
         bad = AesGcmSyncWireCipher(
             active_key_version=lambda _peer: 1,
-            key_resolver=lambda _peer, _version: b"X" * 32,
+            key_resolver=lambda _peer, _version, _sender, _recipient: b"X" * 32,
         )
         with self.assertRaises(PermissionError):
             bad.decrypt(
@@ -183,7 +183,7 @@ class SyncWireAeadTests(unittest.TestCase):
             )
         bad = AesGcmSyncWireCipher(
             active_key_version=lambda _peer: 1,
-            key_resolver=lambda _peer, _version: b"short",
+            key_resolver=lambda _peer, _version, _sender, _recipient: b"short",
         )
         with self.assertRaises(ValueError):
             bad.encrypt(
