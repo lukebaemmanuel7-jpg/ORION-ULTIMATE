@@ -23,8 +23,8 @@ data class OrionFederatedDevice(
             signingPublicKey.size in 1..512 &&
             protocolVersion in 1..2 &&
             sha256(signingPublicKey) == signingKeyId &&
-            if (protocolVersion == 1) keyAgreementPublicKey.isEmpty()
-            else isValidP256PublicKey(keyAgreementPublicKey)
+            (if (protocolVersion == 1) keyAgreementPublicKey.isEmpty()
+            else isValidP256PublicKey(keyAgreementPublicKey))
 
     companion object {
         private fun sha256(bytes: ByteArray) =
