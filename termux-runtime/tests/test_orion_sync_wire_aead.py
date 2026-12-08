@@ -195,7 +195,7 @@ class SyncWireAeadTests(unittest.TestCase):
             finally:
                 guard.close()
 
-    def test_encrypted_signed_protocol_rejects_context_replay_or_signature_failure(self):
+    def test_encrypted_signed_protocol_rejects_invalid_payload_before_encryption(self):
         sender = FederatedDevice(self.sender, "Sender", b"sender-public-key")
         payload = b"not-a-valid-batch"
         # Signing rejects invalid batches before any ciphertext is produced.
