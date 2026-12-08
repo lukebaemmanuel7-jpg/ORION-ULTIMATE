@@ -241,18 +241,33 @@ class OrionMemoryEncryption:
         supplied = Path(backup_directory)
         if supplied.is_absolute() or any(part in {"", ".", ".."} for part in supplied.parts):
             raise ValueError("Chemin de sauvegarde invalide.")
-        backup_root = (root / supplied).resolve(strict=True)
-        backups_root = (root / "backups").resolve(strict=True)
-        if not backup_root.is_relative_to(backups_root) or backup_root.is_symlink() or not backup_root.is_dir():
+        candidate = root / supplied
+        cursor = root
+        for component in supplied.parts:
+            cursor = cursor / component
+            if cursor.is_symlink():
+                raise ValueError("Lien symbolique dans le chemin de sauvegarde refusé.")
+            if not cursor.exists():
+                raise FileNotFoundError("Sauvegarde introuvable.")
+        backups_candidate = root / "backups"
+        if backups_candidate.is_symlink() or not backups_candidate.is_dir():
+            raise ValueError("Répertoire de sauvegardes non sûr.")
+        backup_root = candidate.resolve(strict=True)
+        backups_root = backups_candidate.resolve(strict=True)
+        if not backup_root.is_relative_to(backups_root) or not backup_root.is_dir():
             raise ValueError("Sauvegarde hors de la zone autorisée.")
         manifest_path = backup_root / "manifest.json"
         if manifest_path.is_symlink() or not manifest_path.is_file() or manifest_path.stat().st_size > 4096:
             raise ValueError("Manifeste de sauvegarde absent ou non sûr.")
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        if (not isinstance(manifest, dict) or manifest.get("format") not in {
-            "ORION-MEMORY-BACKUP", "ORION-MEMORY-ENCRYPTION-MIGRATION"
-        } or manifest.get("version") != 1 or manifest.get("backup_encrypted", True) is not True
-            and manifest.get("encrypted") is not True):
+        if not isinstance(manifest, dict):
+            raise ValueError("Manifeste de sauvegarde invalide.")
+        encrypted_manifest = (
+            manifest.get("backup_encrypted") is True or manifest.get("encrypted") is True
+        )
+        if (manifest.get("format") not in {
+                "ORION-MEMORY-BACKUP", "ORION-MEMORY-ENCRYPTION-MIGRATION"
+            } or manifest.get("version") != 1 or not encrypted_manifest):
             raise ValueError("Format de sauvegarde ou chiffrement non reconnu.")
         restored = skipped = conflicts = 0
         for backup in sorted(backup_root.rglob("*.backup.enc")):
