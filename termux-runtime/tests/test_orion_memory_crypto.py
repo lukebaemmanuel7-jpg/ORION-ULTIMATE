@@ -117,6 +117,21 @@ class OrionMemoryEncryptionTests(unittest.TestCase):
         self.assertEqual(1, restored["restored"])
         self.assertEqual(record, repository.get(record.id))
 
+    def test_incomplete_backup_manifest_is_not_restorable(self):
+        repository = self.crypto.repository(self.root)
+        record = make_record("TASK", "todo", "Partial backup", "do not restore", now_epoch_ms=12)
+        repository.upsert(record)
+        backup = self.crypto.create_backup(repository)
+        repository.delete(record.id)
+        manifest_path = self.root / backup["backup_directory"] / "manifest.json"
+        import json
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["state"] = "in_progress"
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "incomplète"):
+            self.crypto.restore_backup(repository, backup["backup_directory"])
+        self.assertIsNone(repository.get(record.id))
+
     def test_tampered_backup_is_rejected_without_creating_record(self):
         repository = self.crypto.repository(self.root)
         record = make_record("TASK", "todo", "Tamper check", "must not restore", now_epoch_ms=11)
