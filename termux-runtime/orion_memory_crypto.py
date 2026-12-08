@@ -1,0 +1,220 @@
+"""Authenticated encryption at rest for portable ORION Termux memory.
+
+The passphrase keyring is independent from the sync keyring. AES-256-GCM
+protects each .ormem payload; a mixed plaintext/encrypted migration is
+restartable. Plaintext backups are never created: pre-migration bytes are
+backed up as authenticated ciphertext.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import secrets
+import struct
+import tempfile
+import time
+
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+from orion_memory import DOMAINS, MAX_RECORD_BYTES, PortableMemoryRepository, decode_record
+from orion_termux_keyring import TermuxPassphraseKeyring
+
+MAGIC = b"ORION-MEM-ENC1"
+NONCE_BYTES = 12
+TAG_BYTES = 16
+HEADER_BYTES = len(MAGIC) + 4 + NONCE_BYTES
+MAX_ENVELOPE_BYTES = MAX_RECORD_BYTES + 64
+_AAD = b"ORION-TERMUX-MEMORY-RECORD-V1"
+
+
+class OrionMemoryEncryption:
+    """Passphrase-derived, versioned AES-256-GCM record encryption."""
+
+    def __init__(self, keyring_path: str | Path):
+        self.keyring = TermuxPassphraseKeyring(keyring_path)
+
+    @property
+    def initialized(self) -> bool:
+        return self.keyring.path.exists()
+
+    @property
+    def unlocked(self) -> bool:
+        try:
+            self.keyring.active_key_version
+            return True
+        except RuntimeError:
+            return False
+
+    @property
+    def active_key_version(self) -> int:
+        return self.keyring.active_key_version
+
+    def initialize(self, passphrase: str) -> int:
+        return self.keyring.initialize(passphrase)
+
+    def unlock(self, passphrase: str) -> int:
+        return self.keyring.unlock(passphrase)
+
+    def lock(self) -> None:
+        self.keyring.lock()
+
+    def rotate(self) -> int:
+        return self.keyring.rotate()
+
+    def encrypt_blob(self, plaintext: bytes) -> bytes:
+        if not self.unlocked:
+            raise RuntimeError("Le trousseau mémoire est verrouillé.")
+        if not isinstance(plaintext, bytes) or len(plaintext) > MAX_RECORD_BYTES:
+            raise ValueError("Charge utile mémoire invalide ou trop volumineuse.")
+        version = self.active_key_version
+        nonce = secrets.token_bytes(NONCE_BYTES)
+        header = MAGIC + struct.pack(">I", version) + nonce
+        ciphertext = AESGCM(self.keyring.resolve_key(version)).encrypt(
+            nonce, plaintext, _AAD + header[:len(MAGIC) + 4]
+        )
+        envelope = header + ciphertext
+        if len(envelope) > MAX_ENVELOPE_BYTES:
+            raise ValueError("Enveloppe mémoire trop volumineuse.")
+        return envelope
+
+    def decrypt_blob(self, envelope: bytes) -> bytes:
+        if not self.unlocked:
+            raise RuntimeError("Le trousseau mémoire est verrouillé.")
+        if not isinstance(envelope, bytes) or not (
+            HEADER_BYTES + TAG_BYTES <= len(envelope) <= MAX_ENVELOPE_BYTES
+        ):
+            raise ValueError("Enveloppe mémoire chiffrée invalide.")
+        if not envelope.startswith(MAGIC):
+            raise ValueError("Format de mémoire chiffrée inconnu.")
+        version = struct.unpack_from(">I", envelope, len(MAGIC))[0]
+        if version <= 0:
+            raise ValueError("Version de clé mémoire invalide.")
+        nonce = envelope[len(MAGIC) + 4:HEADER_BYTES]
+        header = envelope[:len(MAGIC) + 4]
+        try:
+            return AESGCM(self.keyring.resolve_key(version)).decrypt(
+                nonce, envelope[HEADER_BYTES:], _AAD + header
+            )
+        except Exception as exc:
+            raise ValueError("Authentification mémoire refusée (clé incorrecte ou données altérées).") from exc
+
+    def decrypt_record(self, stored: bytes) -> bytes:
+        # During a restartable migration, already-encrypted and legacy records
+        # may coexist. Callers can inspect the count before declaring migration complete.
+        if stored.startswith(MAGIC):
+            return self.decrypt_blob(stored)
+        return stored
+
+    def encrypt_record(self, raw: bytes) -> bytes:
+        return self.encrypt_blob(raw)
+
+    def repository(self, root: str | Path) -> PortableMemoryRepository:
+        if not self.unlocked:
+            raise RuntimeError("Déverrouillez le trousseau mémoire avant d'ouvrir le dépôt.")
+        return PortableMemoryRepository(
+            root, encrypt_record=self.encrypt_record, decrypt_record=self.decrypt_record
+        )
+
+    @staticmethod
+    def _atomic_private_write(path: Path, payload: bytes) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(path.parent, 0o700)
+        fd, temporary = tempfile.mkstemp(prefix=".orion-migrate-", suffix=".tmp", dir=path.parent)
+        try:
+            os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(payload)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary, path)
+            directory_fd = os.open(path.parent, os.O_RDONLY)
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+
+    def migrate_plaintext_records(self, repository: PortableMemoryRepository) -> dict:
+        """Restartably encrypt all existing records; preserve encrypted recovery copies."""
+        if not self.unlocked:
+            raise RuntimeError("Déverrouillez le trousseau mémoire avant la migration.")
+        root = repository.root.resolve(strict=True)
+        backup_root = root / "backups" / ("memory-pre-encryption-" + secrets.token_hex(8))
+        backup_root.mkdir(parents=True, exist_ok=False, mode=0o700)
+        os.chmod(backup_root, 0o700)
+        migrated = 0
+        already_encrypted = 0
+        for domain in DOMAINS:
+            area, subdir = DOMAINS[domain]
+            directory = root / "data" / area / subdir
+            if not directory.exists():
+                continue
+            for path in sorted(directory.glob("*.ormem")):
+                if path.is_symlink() or not path.is_file():
+                    raise ValueError("Fichier mémoire non régulier refusé.")
+                raw = path.read_bytes()
+                if len(raw) > MAX_ENVELOPE_BYTES:
+                    raise ValueError("Fichier mémoire hors limites.")
+                if raw.startswith(MAGIC):
+                    decode_record(self.decrypt_blob(raw))
+                    already_encrypted += 1
+                    continue
+                record = decode_record(raw)
+                if record.domain != domain or path.name != record.id + ".ormem":
+                    raise ValueError("Identité du fichier mémoire incohérente.")
+                relative = path.relative_to(root)
+                backup = backup_root / (str(relative) + ".backup.enc")
+                backup.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                # The recovery copy is encrypted too; no plaintext backup is left behind.
+                self._atomic_private_write(backup, self.encrypt_blob(raw))
+                encrypted = self.encrypt_blob(raw)
+                self._atomic_private_write(path, encrypted)
+                migrated += 1
+        manifest = {
+            "format": "ORION-MEMORY-ENCRYPTION-MIGRATION",
+            "version": 1,
+            "created_at_ms": int(time.time() * 1000),
+            "migrated": migrated,
+            "already_encrypted": already_encrypted,
+            "backup_directory": str(backup_root.relative_to(root)),
+            "backup_encrypted": True,
+        }
+        self._atomic_private_write(
+            backup_root / "manifest.json",
+            json.dumps(manifest, ensure_ascii=False, sort_keys=True).encode("utf-8")
+        )
+        return manifest
+
+    def encryption_report(self, repository: PortableMemoryRepository) -> dict:
+        plaintext = 0
+        encrypted = 0
+        invalid = 0
+        for domain in DOMAINS:
+            area, subdir = DOMAINS[domain]
+            directory = repository.root / "data" / area / subdir
+            if not directory.exists():
+                continue
+            for path in directory.glob("*.ormem"):
+                try:
+                    if path.is_symlink() or not path.is_file():
+                        raise ValueError("unsafe")
+                    raw = path.read_bytes()
+                    if raw.startswith(MAGIC):
+                        decode_record(self.decrypt_blob(raw))
+                        encrypted += 1
+                    else:
+                        decode_record(raw)
+                        plaintext += 1
+                except Exception:
+                    invalid += 1
+        return {
+            "encrypted_records": encrypted,
+            "plaintext_records": plaintext,
+            "invalid_records": invalid,
+            "fully_encrypted": plaintext == 0 and invalid == 0,
+            "active_key_version": self.active_key_version,
+        }
