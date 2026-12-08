@@ -153,6 +153,10 @@ class EncryptedHttpsReceiveTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             self.handler(envelope)
         self.assertEqual([], self.inbox.items)
+        # A denied domain must not consume the replay sequence.
+        self.trust.allowed_domains = {"KNOWLEDGE"}
+        self.assertTrue(self.handler(envelope).startswith(b"ORION-SYNC-AEAD"))
+        self.assertEqual(1, len(self.inbox.items))
 
     def test_tampered_envelope_is_not_staged(self):
         envelope = build_encrypted_signed_sync_message(
