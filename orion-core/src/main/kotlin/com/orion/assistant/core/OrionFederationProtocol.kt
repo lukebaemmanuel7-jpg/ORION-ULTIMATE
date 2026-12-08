@@ -11,7 +11,9 @@ data class OrionFederatedDevice(
     val displayName: String,
     val signingKeyId: String,
     val signingPublicKey: ByteArray,
-    val protocolVersion: Int = 1
+    val protocolVersion: Int = 1,
+    /** X.509 secp256r1 public key used only for ECDH in protocol v2. */
+    val keyAgreementPublicKey: ByteArray = byteArrayOf()
 ) {
     fun isValid(): Boolean =
         deviceId.matches(Regex("[a-zA-Z0-9._-]{8,80}")) &&
@@ -19,13 +21,25 @@ data class OrionFederatedDevice(
             displayName.none { it.code < 0x20 || it.code == 0x7f } &&
             signingKeyId.matches(Regex("[a-f0-9]{64}")) &&
             signingPublicKey.size in 1..512 &&
-            protocolVersion == 1 &&
-            sha256(signingPublicKey) == signingKeyId
+            protocolVersion in 1..2 &&
+            sha256(signingPublicKey) == signingKeyId &&
+            if (protocolVersion == 1) keyAgreementPublicKey.isEmpty()
+            else isValidP256PublicKey(keyAgreementPublicKey)
 
     companion object {
         private fun sha256(bytes: ByteArray) =
             MessageDigest.getInstance("SHA-256").digest(bytes)
                 .joinToString("") { "%02x".format(it) }
+
+        private fun isValidP256PublicKey(encoded: ByteArray): Boolean = runCatching {
+            if (encoded.size !in 80..256) return false
+            val key = java.security.KeyFactory.getInstance("EC")
+                .generatePublic(java.security.spec.X509EncodedKeySpec(encoded))
+                as? java.security.interfaces.ECPublicKey ?: return false
+            key.params.order == java.math.BigInteger(
+                "FFFFFFFF00000000FFFFFFFFFFFFFFFFBCE6FAADA7179E84F3B9CAC2FC632551", 16
+            ) && key.params.curve.field.fieldSize == 256
+        }.getOrDefault(false)
     }
 }
 
@@ -90,20 +104,45 @@ object OrionPairingProtocol {
                          challengeNonce: ByteArray): ByteArray {
         require(invitation.initiator.isValid() && responder.isValid())
         require(challengeNonce.size == OrionPairingInvitation.NONCE_BYTES)
-        val text = listOf("ORION-PAIR-V1", invitation.invitationId, invitation.initiator.deviceId,
-            invitation.initiator.signingKeyId, responder.deviceId, responder.signingKeyId,
-            hex(invitation.nonce), hex(challengeNonce)).joinToString("\n")
-        return text.toByteArray(StandardCharsets.UTF_8)
+        require(invitation.initiator.protocolVersion == responder.protocolVersion) {
+            "Les deux appareils doivent partager la même version de protocole."
+        }
+        val fields = if (responder.protocolVersion == 1) {
+            listOf("ORION-PAIR-V1", invitation.invitationId, invitation.initiator.deviceId,
+                invitation.initiator.signingKeyId, responder.deviceId, responder.signingKeyId,
+                hex(invitation.nonce), hex(challengeNonce))
+        } else {
+            listOf("ORION-PAIR-V2", invitation.invitationId,
+                invitation.initiator.deviceId, invitation.initiator.signingKeyId,
+                sha256Hex(invitation.initiator.keyAgreementPublicKey),
+                responder.deviceId, responder.signingKeyId,
+                sha256Hex(responder.keyAgreementPublicKey),
+                hex(invitation.nonce), hex(challengeNonce))
+        }
+        return fields.joinToString("\n").toByteArray(StandardCharsets.UTF_8)
     }
 
     fun initiatorProofPayload(invitation: OrionPairingInvitation, responder: OrionFederatedDevice,
                               challengeNonce: ByteArray): ByteArray {
         require(invitation.initiator.isValid() && responder.isValid())
         require(challengeNonce.size == OrionPairingInvitation.NONCE_BYTES)
-        return listOf("ORION-PAIR-INIT-V1", invitation.invitationId,
-            invitation.initiator.deviceId, invitation.initiator.signingKeyId,
-            responder.deviceId, responder.signingKeyId, hex(invitation.nonce),
-            hex(challengeNonce)).joinToString("\n").toByteArray(StandardCharsets.UTF_8)
+        require(invitation.initiator.protocolVersion == responder.protocolVersion) {
+            "Les deux appareils doivent partager la même version de protocole."
+        }
+        val fields = if (responder.protocolVersion == 1) {
+            listOf("ORION-PAIR-INIT-V1", invitation.invitationId,
+                invitation.initiator.deviceId, invitation.initiator.signingKeyId,
+                responder.deviceId, responder.signingKeyId, hex(invitation.nonce),
+                hex(challengeNonce))
+        } else {
+            listOf("ORION-PAIR-INIT-V2", invitation.invitationId,
+                invitation.initiator.deviceId, invitation.initiator.signingKeyId,
+                sha256Hex(invitation.initiator.keyAgreementPublicKey),
+                responder.deviceId, responder.signingKeyId,
+                sha256Hex(responder.keyAgreementPublicKey),
+                hex(invitation.nonce), hex(challengeNonce))
+        }
+        return fields.joinToString("\n").toByteArray(StandardCharsets.UTF_8)
     }
 
     fun verify(invitation: OrionPairingInvitation, challenge: OrionPairingChallenge,
@@ -112,6 +151,7 @@ object OrionPairingProtocol {
         if (!invitation.isValid(now.epochSecond)) return OrionPairingResult(OrionPairingStatus.EXPIRED, "Invitation expirée ou invalide.")
         if (challenge.invitationId != invitation.invitationId ||
             !challenge.responder.isValid() ||
+            challenge.responder.protocolVersion != invitation.initiator.protocolVersion ||
             challenge.challengeNonce.size != OrionPairingInvitation.NONCE_BYTES ||
             challenge.signature.size != 64 || challenge.initiatorSignature.size != 64) {
             return OrionPairingResult(OrionPairingStatus.REJECTED, "Challenge malformé ou lié à une autre invitation.")
@@ -140,6 +180,8 @@ object OrionPairingProtocol {
     }
 
     private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it) }
+    private fun sha256Hex(bytes: ByteArray) =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 }
 
 /** Strict per-session sequence guard. Call only after authenticated decryption succeeds. */
