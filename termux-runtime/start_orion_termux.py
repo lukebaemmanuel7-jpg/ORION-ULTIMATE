@@ -34,6 +34,10 @@ def main() -> int:
     parser.set_defaults(save_conversations=True)
     parser.add_argument("--enable-personal-memory", action="store_true", default=os.environ.get("ORION_ENABLE_PERSONAL_MEMORY") == "1", help="Autoriser la mémoire personnelle après demande explicite")
     parser.add_argument("--migrate-legacy-data", action="store_true", help="Prévisualiser puis copier l’ancien data/data/ sans supprimer la source")
+    parser.add_argument(
+        "--memory-encryption", choices=("auto", "initialize", "off"), default="auto",
+        help="Déverrouiller le chiffrement mémoire existant, l'initialiser avec migration, ou le désactiver"
+    )
     parser.add_argument("--control", choices=("status", "stop", "restart"),
                         help="Contrôler une session ORION déjà lancée depuis une autre session Termux")
     args = parser.parse_args()
@@ -61,6 +65,7 @@ def main() -> int:
     model_manager = None
     runtime = None
     instance_lock = None
+    memory_cipher = None
     try:
         from orion_termux_instance_lock import OrionTermuxInstanceLock
         try:
@@ -86,6 +91,35 @@ def main() -> int:
             print("Les anciennes données restent intactes dans data/data/.")
             return 0
 
+        from orion_memory_crypto import OrionMemoryEncryption
+        memory_keyring_path = Path(args.data).expanduser() / "data" / "security" / "memory-keyring.json"
+        memory_cipher = OrionMemoryEncryption(memory_keyring_path)
+        if args.memory_encryption == "initialize":
+            if memory_cipher.initialized:
+                raise RuntimeError("Un trousseau mémoire existe déjà; aucune réinitialisation ne sera effectuée.")
+            first = getpass.getpass("Nouvelle phrase secrète pour la mémoire ORION (12 caractères minimum) : ")
+            second = getpass.getpass("Confirmer la phrase secrète : ")
+            if first != second:
+                raise ValueError("Les phrases secrètes ne correspondent pas.")
+            memory_cipher.initialize(first)
+            from orion_memory import PortableMemoryRepository
+            plaintext_repository = PortableMemoryRepository(args.data)
+            migration = memory_cipher.migrate_plaintext_records(plaintext_repository)
+            print("Chiffrement mémoire activé : " + str(migration["migrated"]) + " enregistrement(s) chiffré(s).")
+            print("Copies de récupération conservées sous forme chiffrée dans " + migration["backup_directory"] + ".")
+        elif memory_cipher.initialized:
+            if args.memory_encryption == "off":
+                raise RuntimeError("Trousseau mémoire présent : désactivation refusée pour éviter d'exposer les données.")
+            passphrase = getpass.getpass("Phrase secrète de la mémoire ORION : ")
+            memory_cipher.unlock(passphrase)
+            print("Trousseau mémoire déverrouillé (clé v" + str(memory_cipher.active_key_version) + ").")
+        elif args.memory_encryption == "off":
+            memory_cipher = None
+            print("AVERTISSEMENT : la mémoire reste non chiffrée au repos.")
+        else:
+            memory_cipher = None
+            print("AVERTISSEMENT : aucun trousseau mémoire configuré; données existantes conservées sans modification.")
+
         if args.adaptive_model:
             from orion_adaptive_qwen import AdaptiveQwenManager
             model_manager = AdaptiveQwenManager.from_environment()
@@ -105,6 +139,7 @@ def main() -> int:
             search_provider=OfflineProvider() if args.no_web else None,
             conversation_history_enabled=args.save_conversations,
             personal_memory_enabled=args.enable_personal_memory,
+            memory_cipher=memory_cipher,
         )
 
         print("O.R.I.O.N. — Comprendre. Anticiper. Analyser. Agir.")
@@ -312,7 +347,7 @@ def main() -> int:
             print("\nORION :", runtime.respond(line))
         return 0
     finally:
-        cleanup_resources(runtime, supervisor, instance_lock, model_manager)
+        cleanup_resources(runtime, supervisor, instance_lock, model_manager, memory_cipher)
 
 
 def validate_model_endpoint(model_url: str, supervisor_port: int) -> None:
@@ -338,7 +373,7 @@ def validate_model_endpoint(model_url: str, supervisor_port: int) -> None:
         raise ValueError("Le port du client Qwen ne correspond pas au port du superviseur ORION.")
 
 
-def cleanup_resources(runtime, supervisor, instance_lock, model_manager=None):
+def cleanup_resources(runtime, supervisor, instance_lock, model_manager=None, memory_cipher=None):
     try:
         if runtime is not None:
             runtime.close()
@@ -351,8 +386,12 @@ def cleanup_resources(runtime, supervisor, instance_lock, model_manager=None):
                 if supervisor is not None:
                     supervisor.stop()
             finally:
-                if instance_lock is not None:
-                    instance_lock.release()
+                try:
+                    if memory_cipher is not None:
+                        memory_cipher.lock()
+                finally:
+                    if instance_lock is not None:
+                        instance_lock.release()
 
 
 def json_status(status):
