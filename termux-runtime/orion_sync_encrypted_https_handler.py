@@ -79,6 +79,16 @@ class OrionEncryptedSyncHttpsReceiveHandler:
             raise ValueError("Lot signé vérifié malformé.") from exc
         if not isinstance(batch_id, str) or not re.fullmatch(r"batch-[a-f0-9]{32}", batch_id):
             raise ValueError("Identifiant de lot invalide.")
+        records = batch.get("records")
+        authorize = getattr(self.trust_store, "is_authorized", None)
+        if not isinstance(records, list) or not records or not callable(authorize):
+            raise PermissionError("Le registre ne fournit pas de consentement par domaine.")
+        for item in records:
+            domain = item.get("domain") if isinstance(item, dict) else None
+            if not isinstance(domain, str) or not authorize(
+                peer.device_id, peer.signing_key_id, "sync:write", domain
+            ):
+                raise PermissionError("Le pair n'est pas autorisé pour un domaine du lot.")
         batch_digest = hashlib.sha256(verified.payload).hexdigest()
 
         # Inbox encrypts the verified inner signed message at rest. The outer
