@@ -22,6 +22,7 @@ from typing import Iterable, Optional
 MAGIC = b"ORION-MEMORY"
 VERSION = 1
 MAX_RECORD_BYTES = 64 * 1024
+MAX_STORAGE_RECORD_BYTES = MAX_RECORD_BYTES + 64
 ID_RE = re.compile(r"^[a-f0-9]{32}$")
 HASH_RE = re.compile(r"^[a-f0-9]{64}$")
 DOMAINS = {
@@ -274,7 +275,7 @@ class PortableMemoryRepository:
         try:
             metadata = os.fstat(fd)
             import stat
-            if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > MAX_RECORD_BYTES:
+            if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > MAX_STORAGE_RECORD_BYTES:
                 raise ValueError("invalid memory record file")
             resolved = Path(os.readlink(f"/proc/self/fd/{fd}")) if Path("/proc/self/fd").exists() else path.resolve(strict=True)
             if not resolved.is_relative_to(self.data.resolve(strict=True)):
@@ -282,12 +283,12 @@ class PortableMemoryRepository:
             chunks = []
             total = 0
             while True:
-                block = os.read(fd, min(8192, MAX_RECORD_BYTES + 1 - total))
+                block = os.read(fd, min(8192, MAX_STORAGE_RECORD_BYTES + 1 - total))
                 if not block:
                     break
                 chunks.append(block)
                 total += len(block)
-                if total > MAX_RECORD_BYTES:
+                if total > MAX_STORAGE_RECORD_BYTES:
                     raise ValueError("memory record exceeds quota")
             raw = b"".join(chunks)
             if len(raw) != metadata.st_size:
@@ -327,7 +328,7 @@ class PortableMemoryRepository:
                 encoded = encode_record(record)
                 if self._encrypt_record is not None:
                     encoded = self._encrypt_record(encoded)
-                if not isinstance(encoded, bytes) or len(encoded) > MAX_RECORD_BYTES:
+                if not isinstance(encoded, bytes) or len(encoded) > MAX_STORAGE_RECORD_BYTES:
                     raise ValueError("encrypted memory record exceeds quota")
                 fd, temporary = tempfile.mkstemp(prefix=".orion-memory-", suffix=".tmp", dir=target.parent)
                 try:
