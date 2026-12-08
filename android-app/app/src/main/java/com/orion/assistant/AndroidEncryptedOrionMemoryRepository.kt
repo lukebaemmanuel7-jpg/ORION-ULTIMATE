@@ -91,7 +91,7 @@ class AndroidEncryptedOrionMemoryRepository(
         }
         memory.snapshot().mapNotNull { fact ->
             val explicitDomain = fact.explicitUniversalDomain()
-            if (explicitDomain !in domains) return@mapNotNull null
+            if (explicitDomain == null || explicitDomain !in domains) return@mapNotNull null
             val record = fact.toUniversalRecord() ?: return@mapNotNull null
             require(record.fingerprint == universalFingerprint(record.category, record.subject, record.content))
             require(record.id == universalId(record.domain, record.fingerprint))
