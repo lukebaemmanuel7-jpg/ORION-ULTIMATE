@@ -9,6 +9,7 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.nio.charset.StandardCharsets
+import java.nio.file.Files
 import java.security.KeyStore
 import java.security.SecureRandom
 import javax.crypto.Cipher
@@ -35,16 +36,17 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore {
         require(device.isValid()) { "Identité fédérée invalide." }
         val state = readState()
         val existing = state[device.deviceId]
+        val now = nowSeconds()
         if (existing != null) {
             require(existing.device.signingKeyId == device.signingKeyId) {
                 "Un autre fingerprint est déjà épinglé pour cet appareil; révocation requise."
             }
-            return@synchronized false
+            if (existing.expiresAtEpochSeconds > now) return@synchronized false
+            state.remove(device.deviceId)
         }
         require(state.values.none { it.device.signingKeyId == device.signingKeyId }) {
             "Cette clé est déjà liée à un autre identifiant d'appareil."
         }
-        val now = nowSeconds()
         state[device.deviceId] = TrustedPeerRecord(
             device = device,
             pinnedAtEpochSeconds = now,
@@ -105,9 +107,14 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore {
     }
 
     private fun readState(): MutableMap<String, TrustedPeerRecord> {
-        if (!file.baseFile.exists()) {
+        val base = file.baseFile
+        val backup = java.io.File(base.absolutePath + ".bak")
+        if (!base.exists() && !backup.exists()) {
             require(existingKey() == null) { "Registre de confiance absent alors que sa clé Keystore existe." }
             return linkedMapOf()
+        }
+        require((!base.exists() || base.isFile) && !Files.isSymbolicLink(base.toPath())) {
+            "Fichier de confiance non sûr."
         }
         val encrypted = file.readFully()
         require(encrypted.size in (MAGIC.size + NONCE_BYTES + TAG_BYTES + 4)..MAX_FILE_BYTES)
@@ -116,7 +123,7 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore {
         require(header.contentEquals(MAGIC))
         val nonce = ByteArray(NONCE_BYTES).also { require(input.read(it) == it.size) }
         val clear = Cipher.getInstance("AES/GCM/NoPadding").run {
-            init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
+            init(Cipher.DECRYPT_MODE, existingKey() ?: throw IllegalStateException("Clé du registre de confiance absente."), GCMParameterSpec(TAG_BITS, nonce))
             updateAAD(MAGIC)
             doFinal(input.readBytes())
         }
@@ -132,19 +139,19 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore {
                 val keyId = readString(data, 64)
                 val signingKey = readBytes(data, 512)
                 val protocolVersion = data.readInt()
-                val agreementKey = readBytes(data, 256)
+                val agreementKey = readBytes(data, 256, allowEmpty = true)
                 val pinnedAt = data.readLong()
                 val expiresAt = data.readLong()
                 val permissionCount = data.readInt()
                 require(permissionCount in 0..ALLOWED_PERMISSIONS.size)
-                val permissions = buildSet {
-                    repeat(permissionCount) { add(readString(data, 32)) }
-                }
+                val permissionList = List(permissionCount) { readString(data, 32) }
+                val permissions = permissionList.toSet()
+                require(permissions.size == permissionCount)
                 val domainCount = data.readInt()
                 require(domainCount in 0..ALLOWED_DOMAINS.size)
-                val domains = buildSet {
-                    repeat(domainCount) { add(readString(data, 32)) }
-                }
+                val domainList = List(domainCount) { readString(data, 32) }
+                val domains = domainList.toSet()
+                require(domains.size == domainCount)
                 require(permissions.all { it in ALLOWED_PERMISSIONS })
                 require(domains.all { it in ALLOWED_DOMAINS })
                 val device = OrionFederatedDevice(
@@ -174,7 +181,7 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore {
                 writeString(data, device.signingKeyId, 64)
                 writeBytes(data, device.signingPublicKey, 512)
                 data.writeInt(device.protocolVersion)
-                writeBytes(data, device.keyAgreementPublicKey, 256)
+                writeBytes(data, device.keyAgreementPublicKey, 256, allowEmpty = true)
                 data.writeLong(record.pinnedAtEpochSeconds)
                 data.writeLong(record.expiresAtEpochSeconds)
                 val permissions = record.permissions.sorted()
@@ -248,14 +255,14 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore {
         output.write(bytes)
     }
 
-    private fun readBytes(input: DataInputStream, maxBytes: Int): ByteArray {
+    private fun readBytes(input: DataInputStream, maxBytes: Int, allowEmpty: Boolean = false): ByteArray {
         val size = input.readUnsignedShort()
-        require(size in 1..maxBytes)
+        require(if (allowEmpty) size in 0..maxBytes else size in 1..maxBytes)
         return ByteArray(size).also(input::readFully)
     }
 
-    private fun writeBytes(output: DataOutputStream, value: ByteArray, maxBytes: Int) {
-        require(value.isNotEmpty() && value.size <= maxBytes)
+    private fun writeBytes(output: DataOutputStream, value: ByteArray, maxBytes: Int, allowEmpty: Boolean = false) {
+        require((allowEmpty || value.isNotEmpty()) && value.size <= maxBytes)
         output.writeShort(value.size)
         output.write(value)
     }
