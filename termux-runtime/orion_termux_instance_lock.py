@@ -44,8 +44,14 @@ class OrionTermuxInstanceLock:
                 self._fd = -1
                 raise RuntimeError("Une session ORION est déjà active.") from exc
             restart_env_keys = (
-                "ORION_LLAMA_SERVER", "ORION_GGUF_MODEL", "ORION_GGUF_SHA256",
-                "ORION_QWEN_PORT", "ORION_DATA_ROOT", "ORION_ENABLE_PERSONAL_MEMORY",
+                "ORION_LLAMA_SERVER",
+                "ORION_GGUF_MODEL_1_5B", "ORION_GGUF_SHA256_1_5B",
+                "ORION_GGUF_MODEL_0_5B", "ORION_GGUF_SHA256_0_5B",
+                "ORION_QWEN_CONTEXT_1_5B", "ORION_QWEN_THREADS_1_5B",
+                "ORION_QWEN_CONTEXT_0_5B", "ORION_QWEN_THREADS_0_5B",
+                "ORION_1_5B_MIN_AVAILABLE_MB", "ORION_1_5B_DOWNGRADE_MB",
+                "ORION_1_5B_UPGRADE_MB", "ORION_QWEN_PORT",
+                "ORION_DATA_ROOT", "ORION_ENABLE_PERSONAL_MEMORY",
             )
             launch_argv = [str(value) for value in sys.argv[1:]]
             payload = json.dumps({
