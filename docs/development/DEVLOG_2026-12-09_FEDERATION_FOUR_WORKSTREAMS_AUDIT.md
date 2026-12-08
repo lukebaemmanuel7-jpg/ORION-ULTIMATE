@@ -126,3 +126,14 @@ L'audit initial a été suivi d'implémentations ciblées sur la même branche d
 - Commits de tests : b9447df, 5ccdbf0, 832a22a, bd6430a, e6e2c64, 9b0d3f3.
 - Les fichiers ont été relus sur la branche après écriture. Aucun build Gradle ni test Python/Kotlin n'a été lancé ; aucun résultat vert n'est revendiqué.
 - Le codec est maintenant dans CORE, mais il n'est pas encore consommé par un client HTTPS Android concret. Le transport, la négociation TLS/mTLS, l'orchestrateur outbox Android et le test E2E restent bloquants.
+
+
+### B1 — Contrat CORE et premier transport Android
+
+- OrionSyncPeerTransport.kt ajoute une interface CORE indépendante de la plateforme.
+- AndroidOrionSyncHttpsTransport.kt ajoute un adaptateur HttpsURLConnection avec endpoint HTTPS strict (/v1/sync), vérification hostname par le verifier système, redirections désactivées, timeouts bornés, limites de corps et type de réponse contrôlé.
+- L'adaptateur exige un SSLSocketFactory fourni par la couche supérieure. Il ne fabrique pas lui-même la chaîne de confiance, le certificat client ou la clé mTLS ; cette configuration reste à intégrer.
+- Il retourne des octets opaques : HTTP 200 n'est jamais considéré comme un ACK authentifié. Le futur orchestrateur devra appeler le codec, vérifier signature/pair/session/séquence/batch/digest, puis seulement mettre à jour le journal.
+- Les fichiers Android ont été relus sur la branche. Aucun test instrumenté, build Gradle ni échange réel n'a été exécuté.
+
+Commits B1 : 88f8594 (contrat CORE), 6f19fca (adaptateur HTTPS Android). Avertissement de custody Termux renforcé dans a884794.
