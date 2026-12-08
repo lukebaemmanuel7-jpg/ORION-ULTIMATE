@@ -38,7 +38,9 @@ class AuthenticatedTrustRegistryTests(unittest.TestCase):
         )
 
     def enroll(self, *, ttl=3600, now=1_800_000_000):
-        challenge = self.registry.create_enrollment_challenge(self.device.device_id, now_seconds=now)
+        challenge = self.registry.create_enrollment_challenge(
+            self.device.device_id, authorization_ttl_seconds=ttl, now_seconds=now
+        )
         payload = challenge.signed_payload()
         return self.registry.enroll(
             self.device,
