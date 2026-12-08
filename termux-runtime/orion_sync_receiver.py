@@ -38,8 +38,8 @@ class OrionSyncReceiveGate:
             raise ValueError("Identité locale obligatoire.")
         if not callable(resolve_peer) or not callable(verifier):
             raise TypeError("Résolveur d'identité et vérificateur obligatoires.")
-        if not isinstance(replay_guard, ReplayGuard):
-            raise TypeError("ReplayGuard obligatoire.")
+        if not callable(getattr(replay_guard, "accept", None)):
+            raise TypeError("Un garde anti-rejeu compatible est obligatoire.")
         if not callable(stage_for_approval):
             raise TypeError("Une boîte de réception durable est obligatoire.")
         self.local_device_id = local_device_id
