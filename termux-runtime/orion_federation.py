@@ -154,7 +154,7 @@ def pairing_payload(invitation: PairingInvitation, responder: FederatedDevice,
             sha256(responder.key_agreement_public_key).hexdigest(),
             invitation.nonce.hex(), challenge_nonce.hex(),
         )
-    return "\\n".join(fields).encode("utf-8")
+    return "\n".join(fields).encode("utf-8")
 
 
 def pairing_initiator_proof_payload(invitation: PairingInvitation, responder: FederatedDevice,
@@ -179,7 +179,7 @@ def pairing_initiator_proof_payload(invitation: PairingInvitation, responder: Fe
             sha256(responder.key_agreement_public_key).hexdigest(),
             invitation.nonce.hex(), challenge_nonce.hex(),
         )
-    return "\\n".join(fields).encode("utf-8")
+    return "\n".join(fields).encode("utf-8")
 
 
 def verify_pairing(invitation: PairingInvitation, challenge: PairingChallenge, *,
