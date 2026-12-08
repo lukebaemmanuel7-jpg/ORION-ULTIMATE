@@ -84,7 +84,7 @@ class AndroidEncryptedOrionUniversalMemoryIntegrationTest {
         fun field(value: String) = encoder.encodeToString(value.toByteArray(Charsets.UTF_8))
         legacy.writeText(
             listOf("legacy", field("ancienne_preference"), field("à conserver"), field("legacy-test"))
-                .joinToString("\\t"),
+                .joinToString("\t"),
             Charsets.UTF_8
         )
 
