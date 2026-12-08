@@ -47,7 +47,7 @@ find "$STAGE" -type d -name __pycache__ -prune -exec rm -rf -- {} +
 find "$STAGE" -type f -name '*.pyc' -delete
 chmod -R u=rwX,go= "$STAGE"
 
-for required in start_orion_termux.py orion_adaptive_qwen.py orion_termux_control.py bin/orion bin/orion-android-start.sh bin/orion-android-stop.sh; do
+for required in start_orion_termux.py orion_adaptive_qwen.py orion_termux_control.py orion_bridge_auth.py orion_memory_crypto.py orion_memory.py orion_memory_service.py orion_qwen_supervisor.py orion_termux_runtime.py bin/orion bin/orion-android-start.sh bin/orion-android-stop.sh; do
   if [[ ! -f "$STAGE/$required" ]]; then
     echo "Fichier runtime requis absent : $required" >&2
     exit 14
