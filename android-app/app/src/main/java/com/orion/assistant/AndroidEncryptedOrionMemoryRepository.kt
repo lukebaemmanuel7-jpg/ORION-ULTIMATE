@@ -165,7 +165,11 @@ class AndroidEncryptedOrionMemoryRepository(
 
     override fun deleteDomain(domain: MemoryDomain): Int = synchronized(lock) {
         val before = memory.snapshot()
-        val kept = before.filter { it.toUniversalRecord()?.domain != domain }
+        // Only delete records whose domain was explicitly written by the universal
+        // CORE adapter. Untagged legacy facts are surfaced as PERSONAL for reading,
+        // but must not be bulk-deleted by a domain wipe until the user has reviewed
+        // and migrated/classified them.
+        val kept = before.filter { it.explicitUniversalDomain() != domain }
         val removed = before.size - kept.size
         if (removed == 0) return@synchronized 0
         memory.restore(kept)
@@ -174,6 +178,24 @@ class AndroidEncryptedOrionMemoryRepository(
             0
         }
     }
+
+    private fun OrionMemoryFact.explicitUniversalDomain(): MemoryDomain? =
+        tags.asSequence()
+            .filter { it.startsWith(UNIVERSAL_TAG_PREFIX) }
+            .mapNotNull { tag ->
+                runCatching {
+                    String(
+                        Base64.getUrlDecoder().decode(tag.removePrefix(UNIVERSAL_TAG_PREFIX)),
+                        StandardCharsets.UTF_8
+                    )
+                }.getOrNull()
+            }
+            .mapNotNull { payload ->
+                val split = payload.indexOf('=')
+                if (split <= 0 || payload.substring(0, split) != "domain") null
+                else runCatching { MemoryDomain.valueOf(payload.substring(split + 1)) }.getOrNull()
+            }
+            .firstOrNull()
 
     private fun annotateForUniversal(fact: OrionMemoryFact): OrionMemoryFact {
         val normalized = java.text.Normalizer.normalize(
