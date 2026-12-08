@@ -22,10 +22,17 @@ class OrionBridgeAuthenticator:
 
     def __init__(self, data_root: str | Path):
         self.root = Path(data_root).expanduser().absolute()
-        if self.root.exists() and self.root.is_symlink():
-            raise ValueError("Racine bridge symbolique refusée.")
-        self.security = self.root / "data" / "security"
-        self.security.mkdir(parents=True, exist_ok=True, mode=0o700)
+        self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if self.root.is_symlink() or not self.root.is_dir():
+            raise ValueError("Racine bridge non sûre.")
+        data_directory = self.root / "data"
+        if data_directory.exists() and data_directory.is_symlink():
+            raise ValueError("Répertoire data bridge symbolique refusé.")
+        data_directory.mkdir(mode=0o700, exist_ok=True)
+        self.security = data_directory / "security"
+        if self.security.exists() and self.security.is_symlink():
+            raise ValueError("Répertoire de sécurité bridge symbolique refusé.")
+        self.security.mkdir(mode=0o700, exist_ok=True)
         os.chmod(self.security, 0o700)
         self.path = self.security / "bridge-auth.json"
         self._metadata = self._load_or_create()
@@ -53,8 +60,11 @@ class OrionBridgeAuthenticator:
         if self.path.exists():
             if self.path.is_symlink() or not self.path.is_file():
                 raise ValueError("Fichier d'identité bridge non sûr.")
-            if os.stat(self.path).st_mode & 0o077:
+            metadata = self.path.stat()
+            if metadata.st_mode & 0o077:
                 raise PermissionError("Le fichier d'identité bridge doit être en mode 0600.")
+            if hasattr(os, "getuid") and metadata.st_uid != os.getuid():
+                raise PermissionError("Le fichier d'identité bridge appartient à un autre utilisateur.")
             if self.path.stat().st_size > 4096:
                 raise ValueError("Fichier d'identité bridge hors limites.")
             data = json.loads(self.path.read_text(encoding="utf-8"))
@@ -62,7 +72,8 @@ class OrionBridgeAuthenticator:
                 or data["format"] != self.FORMAT or data["version"] != self.VERSION
                 or not isinstance(data["runtime_id"], str)
                 or not re.fullmatch(r"[a-f0-9]{32}", data["runtime_id"])
-                or not isinstance(data["token"], str)):
+                or not isinstance(data["token"], str)
+                or not re.fullmatch(r"[A-Za-z0-9_-]{43}", data["token"])):
                 raise ValueError("Métadonnées d'identité bridge invalides.")
             token = base64.urlsafe_b64decode(data["token"] + "=" * (-len(data["token"]) % 4))
             if len(token) != self.TOKEN_BYTES:
@@ -91,7 +102,7 @@ class OrionBridgeAuthenticator:
         return self._metadata["token"]
 
     def authenticate_token(self, supplied: str | None) -> bool:
-        if not isinstance(supplied, str) or len(supplied) > 128:
+        if not isinstance(supplied, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", supplied):
             return False
         try:
             expected = self._token_bytes()
