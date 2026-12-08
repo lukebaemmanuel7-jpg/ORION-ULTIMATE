@@ -100,6 +100,58 @@ class AndroidEncryptedOrionMemoryRepository(
     }
 
     /**
+     * Create a passphrase-encrypted offline transfer bundle. The portable records
+     * exist only in memory before AES-GCM sealing; callers must clear passphrase.
+     */
+    fun exportEncryptedPortableBundle(
+        domains: Set<MemoryDomain>,
+        passphrase: CharArray
+    ): ByteArray = synchronized(lock) {
+        val records = exportPortableRecords(domains)
+        require(records.isNotEmpty() && records.size <= MAX_PORTABLE_TRANSFER_RECORDS)
+        val plain = java.io.ByteArrayOutputStream().also { bytes ->
+            java.io.DataOutputStream(bytes).use { out ->
+                out.write(PORTABLE_TRANSFER_MAGIC)
+                out.writeInt(PORTABLE_TRANSFER_VERSION)
+                out.writeInt(records.size)
+                records.forEach { record ->
+                    out.writeInt(record.size)
+                    out.write(record)
+                }
+            }
+        }.toByteArray()
+        require(plain.size <= MAX_PORTABLE_TRANSFER_BYTES)
+        OrionDataBackupCipher().encrypt(plain, passphrase)
+    }
+
+    /** Decrypt and structurally validate the complete bundle before importing. */
+    fun importEncryptedPortableBundle(
+        envelope: ByteArray,
+        passphrase: CharArray,
+        approvedDomains: Set<MemoryDomain>,
+        explicitlyApproved: Boolean
+    ): AndroidPortableMemoryImportResult {
+        if (!explicitlyApproved) return AndroidPortableMemoryImportResult("APPROVAL_REQUIRED")
+        require(envelope.size <= MAX_PORTABLE_TRANSFER_BYTES + 128)
+        val plain = OrionDataBackupCipher().decrypt(envelope, passphrase)
+        require(plain.size <= MAX_PORTABLE_TRANSFER_BYTES)
+        val input = java.io.DataInputStream(java.io.ByteArrayInputStream(plain))
+        val magic = ByteArray(PORTABLE_TRANSFER_MAGIC.size).also(input::readFully)
+        require(magic.contentEquals(PORTABLE_TRANSFER_MAGIC))
+        require(input.readInt() == PORTABLE_TRANSFER_VERSION)
+        val count = input.readInt()
+        require(count in 1..MAX_PORTABLE_TRANSFER_RECORDS)
+        val records = ArrayList<ByteArray>(count)
+        repeat(count) {
+            val size = input.readInt()
+            require(size in 1..PortableMemoryRecordCodec.MAX_RECORD_BYTES && size <= input.available())
+            records += ByteArray(size).also(input::readFully)
+        }
+        require(input.available() == 0)
+        return importPortableRecords(records, approvedDomains, explicitlyApproved = true)
+    }
+
+    /**
      * Import a fully prevalidated portable batch into the Keystore-backed journal.
      * Conflicts block the complete batch before its first write. Per-record journal
      * writes remain atomic; an unexpected storage failure is reported, never hidden.
@@ -561,7 +613,11 @@ class AndroidEncryptedOrionMemoryRepository(
         private const val NONCE_BYTES = 12
         private const val TAG_BITS = 128
         private const val TAG_BYTES = TAG_BITS / 8
-        private const val UNIVERSAL_TAG_PREFIX = "orion-universal-v1:"
+        private const val UNIVERSAL_TAG_PREFIX = "orion-universal-v1:";
+        private val PORTABLE_TRANSFER_MAGIC = "ORION-XFER1".toByteArray(StandardCharsets.US_ASCII)
+        private const val PORTABLE_TRANSFER_VERSION = 1
+        private const val MAX_PORTABLE_TRANSFER_RECORDS = 64
+        private const val MAX_PORTABLE_TRANSFER_BYTES = 4 * 1024 * 1024
         private val MAGIC = "ORIONMEM1".toByteArray(StandardCharsets.US_ASCII)
     }
 }
