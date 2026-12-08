@@ -33,6 +33,18 @@ class UniversalMemoryRepositoryTest {
         assertIs<MemoryWriteResult.Stored>(enabled.remember(request))
     }
 
+    @Test fun tabsAndNewlinesNormalizeLikeOrdinaryWhitespace() {
+        val (memory, _) = coordinator()
+        val spaced = assertIs<MemoryWriteResult.Stored>(memory.remember(
+            MemoryWriteRequest(MemoryDomain.KNOWLEDGE, "science", "Solar system", "Two words", nowEpochMillis = 1)
+        ))
+        val tabbed = assertIs<MemoryWriteResult.Stored>(memory.remember(
+            MemoryWriteRequest(MemoryDomain.KNOWLEDGE, "science", "Solar\\tsystem", "Two\\nwords", nowEpochMillis = 2)
+        ))
+        assertEquals(spaced.record.id, tabbed.record.id)
+        assertEquals(spaced.record.fingerprint, tabbed.record.fingerprint)
+    }
+
     @Test fun duplicateFingerprintIsIdempotentAndKeepsCreationTime() {
         val (memory, repo) = coordinator()
         val first = assertIs<MemoryWriteResult.Stored>(memory.remember(
