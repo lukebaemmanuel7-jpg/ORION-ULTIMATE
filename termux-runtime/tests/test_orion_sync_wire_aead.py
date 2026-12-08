@@ -8,6 +8,7 @@ from pathlib import Path
 from orion_federation import FederatedDevice, ReplayGuard
 from orion_memory import encode_record, make_record
 from orion_sync_replay import SQLiteReplayGuard
+from orion_sync_key_schedule import derive_pairwise_sync_key
 from orion_sync_wire_aead import (
     AesGcmSyncWireCipher,
     MAGIC,
@@ -42,6 +43,31 @@ class SyncWireAeadTests(unittest.TestCase):
             recipient_device_id=self.recipient,
             session_id=self.session,
             sequence=7,
+        )
+
+    def test_shared_kotlin_python_aead_interoperability_vector(self):
+        sender = "device-A-0001"
+        recipient = "device-B-0001"
+        sender_key_id = "a" * 64
+        recipient_key_id = "b" * 64
+        secret = b"authenticated-ecdh-shared-secret-material-32"
+        key = derive_pairwise_sync_key(
+            secret, local_device_id=sender, peer_device_id=recipient,
+            local_signing_key_id=sender_key_id, peer_signing_key_id=recipient_key_id,
+            sender_device_id=sender, recipient_device_id=recipient, key_version=1,
+        )
+        cipher = AesGcmSyncWireCipher(
+            active_key_version=lambda _peer: 1,
+            key_resolver=lambda _peer, _version, _sender, _recipient: key,
+            nonce_source=lambda size: bytes(range(size)),
+        )
+        envelope = cipher.encrypt(
+            b"signed-wire-message", sender_device_id=sender,
+            recipient_device_id=recipient, session_id="0123456789abcdef", sequence=4,
+        )
+        self.assertEqual(
+            "4f52494f4e2d53594e432d414541440100000001000d6465766963652d412d30303031000d6465766963652d422d303030310010303132333435363738396162636465660000000000000004000102030405060708090a0b17909337d6942c53642d486e1657f5c7530610dc509268ccf49e3fe5924d7e7cb98134",
+            envelope.hex(),
         )
 
     def test_round_trip_and_versioned_header(self):
