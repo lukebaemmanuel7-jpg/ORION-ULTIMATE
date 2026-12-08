@@ -58,6 +58,18 @@ class OrionBridgeAuthenticatorTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.auth.challenge("short")
 
+    def test_pairing_token_rotation_invalidates_previous_token_but_pins_same_runtime(self):
+        previous = self.auth.pairing_token
+        runtime_id = self.auth.runtime_id
+        rotated = self.auth.rotate_pairing_token()
+        self.assertNotEqual(previous, rotated)
+        self.assertFalse(self.auth.authenticate_token(previous))
+        self.assertTrue(self.auth.authenticate_token(rotated))
+        self.assertEqual(runtime_id, OrionBridgeAuthenticator(self.root).runtime_id)
+
+    def test_noncanonical_token_is_rejected(self):
+        self.assertFalse(self.auth.authenticate_token(self.auth.pairing_token + "!"))
+
 
 if __name__ == "__main__":
     unittest.main()
