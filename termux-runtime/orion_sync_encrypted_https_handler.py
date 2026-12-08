@@ -12,6 +12,7 @@ from orion_sync_protocol import (
     verify_signed_sync_message,
 )
 from orion_sync_wire_aead import parse_sync_envelope_context
+from orion_sync_replay import PeerScopedReplayGuard
 
 
 MAX_ACK_BYTES = 16 * 1024
@@ -66,7 +67,7 @@ class OrionEncryptedSyncHttpsReceiveHandler:
             expected_recipient_device_id=self.local_device.device_id,
             trust_store=self.trust_store,
             verifier=self.verifier,
-            replay_guard=self.replay_guard,
+            replay_guard=PeerScopedReplayGuard(self.replay_guard, peer.device_id),
         )
         if verified.session_id != context.session_id or verified.sequence != context.sequence:
             raise PermissionError("Le transcript signé ne correspond pas à l'enveloppe AEAD.")
