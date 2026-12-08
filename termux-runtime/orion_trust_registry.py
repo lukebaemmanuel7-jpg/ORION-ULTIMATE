@@ -269,7 +269,7 @@ class OrionAuthenticatedTrustRegistry:
     ) -> EnrollmentChallenge:
         if not isinstance(device_id, str) or not re.fullmatch(r"[A-Za-z0-9._-]{8,80}", device_id):
             raise ValueError("Identité candidate invalide.")
-        if (not isinstance(permissions, tuple) or not permissions
+        if (not isinstance(permissions, tuple)
             or len(set(permissions)) != len(permissions)
             or not set(permissions).issubset(ALLOWED_SYNC_PERMISSIONS)):
             raise ValueError("Permissions de synchronisation invalides.")
