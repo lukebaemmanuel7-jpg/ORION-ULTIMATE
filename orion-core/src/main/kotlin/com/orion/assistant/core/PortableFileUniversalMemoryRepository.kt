@@ -146,53 +146,11 @@ class PortableFileUniversalMemoryRepository(rootDirectory: Path) : UniversalMemo
             decode(bytes)?.also { require(it.domain == domain && it.id == id) }
         }.getOrNull()
 
-    private fun encode(record: MemoryRecord): ByteArray? = runCatching {
-        val payload = ByteArrayOutputStream()
-        DataOutputStream(payload).use { out ->
-            out.write(MAGIC); out.writeInt(VERSION)
-            out.writeString(record.id, 64)
-            out.writeString(record.domain.name, 16)
-            out.writeString(record.category, 50)
-            out.writeString(record.subject, 300)
-            out.writeString(record.content, 10_000)
-            out.writeString(record.source, 1_000)
-            out.writeInt(record.tags.size)
-            record.tags.sorted().forEach { out.writeString(it, 48) }
-            out.writeLong(record.createdAtEpochMillis); out.writeLong(record.updatedAtEpochMillis)
-            out.writeInt(record.importance); out.writeString(record.fingerprint, 64)
-        }
-        val body = payload.toByteArray()
-        ByteArrayOutputStream().also { result ->
-            result.write(body)
-            result.write(MessageDigest.getInstance("SHA-256").digest(body))
-        }.toByteArray().takeIf { it.size <= MAX_RECORD_BYTES }
-    }.getOrNull()
+    private fun encode(record: MemoryRecord): ByteArray? =
+        runCatching { PortableMemoryRecordCodec.encode(record) }.getOrNull()
 
-    private fun decode(bytes: ByteArray): MemoryRecord? = runCatching {
-        require(bytes.size in (MAGIC.size + 4 + 32)..MAX_RECORD_BYTES)
-        val body = bytes.copyOfRange(0, bytes.size - 32)
-        require(MessageDigest.isEqual(bytes.copyOfRange(bytes.size - 32, bytes.size),
-            MessageDigest.getInstance("SHA-256").digest(body)))
-        val input = DataInputStream(ByteArrayInputStream(body))
-        val magic = ByteArray(MAGIC.size).also(input::readFully)
-        require(magic.contentEquals(MAGIC) && input.readInt() == VERSION)
-        val id = input.readString(64)
-        val domain = MemoryDomain.valueOf(input.readString(16))
-        val category = input.readString(50)
-        val subject = input.readString(300)
-        val content = input.readString(10_000)
-        val source = input.readString(1_000)
-        val tagCount = input.readInt()
-        require(tagCount in 0..32)
-        val encodedTags = (0 until tagCount).map { input.readString(48) }
-        require(encodedTags == encodedTags.sorted() && encodedTags.toSet().size == tagCount)
-        val tags = encodedTags.toSortedSet()
-        val created = input.readLong(); val updated = input.readLong()
-        val importance = input.readInt(); val fingerprint = input.readString(64)
-        require(input.available() == 0)
-        MemoryRecord(id, domain, category, subject, content, source, tags, created, updated, importance, fingerprint)
-            .takeIf(::validRecord)
-    }.getOrNull()
+    private fun decode(bytes: ByteArray): MemoryRecord? =
+        runCatching { PortableMemoryRecordCodec.decode(bytes) }.getOrNull()
 
     private fun validRecord(r: MemoryRecord): Boolean =
         ID_PATTERN.matches(r.id) && HASH_PATTERN.matches(r.fingerprint) &&
