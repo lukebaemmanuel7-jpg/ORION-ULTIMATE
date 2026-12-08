@@ -1,6 +1,8 @@
 import base64
 import json
+import tempfile
 import unittest
+from pathlib import Path
 
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -10,6 +12,7 @@ from orion_memory import encode_record, make_record
 from orion_sync_ecdsa import EcdsaP256SyncSigner, EcdsaP256SyncVerifier, der_signature_to_raw
 from orion_sync_encrypted_https_handler import OrionEncryptedSyncHttpsReceiveHandler
 from orion_sync_protocol import verify_signed_sync_ack
+from orion_sync_replay import SQLiteReplayGuard
 from orion_sync_wire_aead import (
     AesGcmSyncWireCipher,
     build_encrypted_signed_sync_message,
@@ -73,11 +76,17 @@ class EncryptedHttpsReceiveTests(unittest.TestCase):
         self.sequence = 3
         self.trust = Trust(self.a, self.b)
         self.inbox = Inbox()
+        self.temp = tempfile.TemporaryDirectory()
+        self.replay_guard = SQLiteReplayGuard(Path(self.temp.name) / "receive-replay.db")
         self.handler = OrionEncryptedSyncHttpsReceiveHandler(
             inbox=self.inbox, trust_store=self.trust, local_device=self.b,
             signer=self.signer_b, verifier=EcdsaP256SyncVerifier(),
-            replay_guard=ReplayGuard(), wire_cipher=self.cipher,
+            replay_guard=self.replay_guard, wire_cipher=self.cipher,
         )
+
+    def tearDown(self):
+        self.replay_guard.close()
+        self.temp.cleanup()
 
     def _batch_payload(self):
         record = make_record(
