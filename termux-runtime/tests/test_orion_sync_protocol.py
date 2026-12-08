@@ -7,7 +7,8 @@ from orion_federation import FederatedDevice, ReplayGuard
 from orion_memory import encode_record, make_record
 from orion_sync_protocol import (
     build_signed_sync_message, verify_signed_sync_message,
-    build_signed_sync_ack, verify_signed_sync_ack,
+    build_signed_sync_ack, verify_signed_sync_ack, validate_batch_payload,
+    _decode_canonical_base64,
 )
 from orion_sync_replay import SQLiteReplayGuard
 
@@ -178,6 +179,40 @@ class SyncProtocolTests(unittest.TestCase):
                 raw, expected_sender=receiver,
                 expected_recipient_device_id=sender.device_id,
                 trust_store=Trust(receiver), verifier=verifier, replay_guard=guard,
+            )
+
+    def test_batch_json_requires_canonical_encoding_and_integer_version(self):
+        sender, recipient, payload = sample_payload()
+        self.assertTrue(validate_batch_payload(payload, recipient))
+        self.assertFalse(validate_batch_payload(payload + b" ", recipient))
+        data = json.loads(payload)
+        data["version"] = True  # bool is an int subclass in Python; wire schema forbids it.
+        boolean_version = json.dumps(
+            data, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        ).encode("utf-8")
+        self.assertFalse(validate_batch_payload(boolean_version, recipient))
+
+    def test_base64_decoder_rejects_noncanonical_pad_bits(self):
+        # "AA==" and "AB==" can decode to the same byte with permissive decoders.
+        self.assertEqual(b"\\x00", _decode_canonical_base64("AA=="))
+        with self.assertRaises(ValueError):
+            _decode_canonical_base64("AB==")
+
+    def test_wire_version_must_be_json_integer_not_boolean(self):
+        sender, recipient, payload = sample_payload()
+        raw = build_signed_sync_message(
+            payload, sender=sender, recipient_device_id=recipient,
+            session_id="0123456789abcdef", sequence=0, signer=signer,
+        )
+        data = json.loads(raw)
+        data["version"] = True
+        malformed = json.dumps(data, ensure_ascii=False, sort_keys=True,
+                               separators=(",", ":")).encode("utf-8")
+        with self.assertRaises(ValueError):
+            verify_signed_sync_message(
+                malformed, expected_sender=sender,
+                expected_recipient_device_id=recipient, trust_store=Trust(sender),
+                verifier=verifier, replay_guard=ReplayGuard(),
             )
 
     def test_personal_domain_is_rejected_in_wire_payload(self):
