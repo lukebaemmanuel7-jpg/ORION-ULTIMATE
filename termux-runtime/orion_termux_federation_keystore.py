@@ -96,12 +96,12 @@ class TermuxFederationKeyStore:
             raise PermissionError("Identité ECDH locale non liée à la clé privée Termux.")
         if {sender_device_id, recipient_device_id} != {local_device.device_id, peer_device.device_id}:
             raise PermissionError("Direction étrangère à la paire approuvée.")
-        secret = self.derive_shared_secret(
+        secret = bytearray(self.derive_shared_secret(
             local_device.device_id, peer_device.key_agreement_public_key
-        )
+        ))
         try:
             return derive_pairwise_sync_key(
-                secret,
+                bytes(secret),
                 local_device_id=local_device.device_id,
                 peer_device_id=peer_device.device_id,
                 local_signing_key_id=local_device.signing_key_id,
@@ -111,9 +111,7 @@ class TermuxFederationKeyStore:
                 key_version=key_version,
             )
         finally:
-            # Best-effort overwrite of a mutable copy; Python bytes are immutable.
-            wipe = bytearray(secret)
-            wipe[:] = b"\x00" * len(wipe)
+            secret[:] = b"\x00" * len(secret)
 
     def _private_key_path(self, device_id: str, purpose: str) -> Path:
         self._validate_device_id(device_id)
