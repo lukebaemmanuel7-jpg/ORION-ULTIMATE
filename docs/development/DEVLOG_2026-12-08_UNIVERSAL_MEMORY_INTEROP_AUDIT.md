@@ -211,3 +211,12 @@ Cette section remplace les limites provisoires précédentes sur l'absence de fo
 - Les données reçues restent en attente d'approbation ; aucun import automatique n'est effectué.
 
 **État de preuve :** code ajouté et relu statiquement ; aucune preuve d'exécution n'est revendiquée.
+
+## Complément — magasin de confiance Android et consentement par domaine
+
+- Nouveau `AndroidKeystorePeerTrustStore.kt` : registre persistant chiffré AES-256-GCM avec clé non exportable Android Keystore et écriture `AtomicFile`. Les identités v1/v2, clés publiques, permissions et domaines sont authentifiés dans un seul état chiffré.
+- Le registre échoue fermé si le fichier ou la clé Keystore manque de façon incohérente, rejette les liens symboliques sur le fichier et sa sauvegarde, refuse la réassociation d'un même device ID à un autre fingerprint et exige une révocation explicite avant remplacement.
+- `pin()` ne donne aucun accès de synchronisation. Il est appelé par le protocole de pairing après le contrôle `explicitApproval`. Les permissions `sync:read` / `sync:write` et domaines KNOWLEDGE / DOCUMENT / TASK exigent une seconde approbation explicite via `grantSyncAccess()`. PERSONAL, CONVERSATION et SYSTEM restent exclus.
+- `AndroidOrionFederationIdentityService` expose maintenant le magasin, la vérification de pairing et la délégation de consentement par domaine.
+- Tests instrumentés ajoutés pour persistance chiffrée, non-divulgation du device ID dans le fichier, refus d'un fingerprint substitué, approbation explicite et séparation des domaines. Tests non exécutés.
+- Limite : aucune interface utilisateur Android ne présente encore les fingerprints ni les contrôles d'approbation ; les méthodes sont prêtes dans le service, mais le parcours utilisateur doit être relié à l'interface avant activation.
