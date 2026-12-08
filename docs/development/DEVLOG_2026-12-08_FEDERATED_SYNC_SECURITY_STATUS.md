@@ -201,3 +201,21 @@ Fichiers modifiés :
 - `orion-core/src/test/kotlin/com/orion/assistant/core/FederationProtocolTest.kt`
 
 Validation : changements intégrés sur la branche de convergence, mais tests Kotlin non exécutés et aucune compilation Gradle lancée.
+## Canonicalisation stricte des lots et enveloppes wire v1
+
+Un audit du décodeur Termux a identifié trois tolérances qui pouvaient produire des représentations différentes d'un même message :
+- `bool` est un sous-type de `int` en Python : la comparaison `version == 1` acceptait donc aussi `true` en JSON.
+- le décodeur Base64 validait l'alphabet mais ne vérifiait pas que le réencodage produisait exactement la chaîne reçue (bits de padding non canoniques) ;
+- les lots JSON étaient analysés sans exiger leur représentation canonique, contrairement aux enveloppes wire et ACK.
+
+Corrections dans `termux-runtime/orion_sync_protocol.py` :
+- les versions BATCH, WIRE et ACK exigent maintenant un entier JSON exact (`type(value) is int`) égal à 1 ;
+- le JSON du lot doit être strictement égal à sa sérialisation canonique UTF-8 (clés triées, séparateurs compacts, Unicode non échappé) ;
+- un décodeur Base64 commun vérifie l'aller-retour exact encode(decode(value)) ; il est appliqué aux enregistrements `.ormem`, payloads, signatures wire et signatures ACK ;
+- les contrôles de schéma et d'intégrité existants restent en place.
+
+Tests de régression ajoutés dans `termux-runtime/tests/test_orion_sync_protocol.py` : JSON de lot non canonique, version booléenne, bits Base64 de padding non canoniques et version wire booléenne.
+
+Limite : cela durcit le décodeur Python, mais ne constitue pas encore le codec Kotlin partagé. Le contrat doit être reproduit en Kotlin avec des tests de vecteurs communs avant d'activer un transport Android.
+
+Validation : modifications et tests ajoutés sur la branche de convergence ; tests Python non exécutés.
