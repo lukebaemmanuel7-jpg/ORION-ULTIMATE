@@ -24,7 +24,8 @@ object OrionMemoryCapabilities {
         writer: OrionStructuredMemoryWriter,
         maxResults: Int = 10,
         maxFieldCharacters: Int = 8_192,
-        universalCoordinator: UniversalMemoryCoordinator? = null
+        universalCoordinator: UniversalMemoryCoordinator? = null,
+        personalMemoryEnabled: () -> Boolean = { false }
     ): Pair<Boolean, Boolean> {
         require(maxResults > 0)
         require(maxFieldCharacters > 0)
@@ -87,6 +88,9 @@ object OrionMemoryCapabilities {
             require(listOf(subject, predicate, value, content, source, *tags.toTypedArray())
                 .all { it.length <= maxFieldCharacters }) {
                 "Un champ mémoire dépasse la taille autorisée."
+            }
+            require(personalMemoryEnabled()) {
+                "La mémoire personnelle est désactivée dans les réglages de confidentialité."
             }
             val result = writer.remember(
                 subject, predicate, value, content, source, confidence, tags
