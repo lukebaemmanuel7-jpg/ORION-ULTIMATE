@@ -74,6 +74,22 @@ class OrionMemoryEncryptionTests(unittest.TestCase):
         self.assertNotIn(b"hidden text", raw)
         self.assertEqual(record, self.crypto.repository(self.root).get(record.id))
 
+    def test_encrypted_backup_restores_missing_records_without_overwriting(self):
+        repository = self.crypto.repository(self.root)
+        record = make_record("TASK", "todo", "Backup item", "restore me", now_epoch_ms=9)
+        self.assertTrue(repository.upsert(record))
+        backup = self.crypto.create_backup(repository)
+        backup_path = self.root / backup["backup_directory"] / "data" / "tasks" / "task" / (record.id + ".ormem.backup.enc")
+        self.assertTrue(backup_path.read_bytes().startswith(MAGIC))
+        self.assertNotIn(b"restore me", backup_path.read_bytes())
+        self.assertTrue(repository.delete(record.id))
+        restored = self.crypto.restore_backup(repository, backup["backup_directory"])
+        self.assertEqual(1, restored["restored"])
+        self.assertEqual(record, repository.get(record.id))
+        repeated = self.crypto.restore_backup(repository, backup["backup_directory"])
+        self.assertEqual(1, repeated["already_present"])
+        self.assertEqual(0, repeated["conflicts"])
+
 
 if __name__ == "__main__":
     unittest.main()
