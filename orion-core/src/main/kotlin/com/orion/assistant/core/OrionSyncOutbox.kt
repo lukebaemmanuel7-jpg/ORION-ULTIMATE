@@ -1,0 +1,74 @@
+package com.orion.assistant.core
+
+/**
+ * Coordinates the two durable outbox stores without pretending they share a
+ * transaction. Payload-first enqueue and ACK-first cleanup make crashes recoverable:
+ * a failed journal write leaves a discoverable orphan payload; a failed cleanup
+ * leaves an ACKNOWLEDGED journal row and can be retried safely.
+ *
+ * Callers MUST authenticate and verify a peer ACK before invoking
+ * acknowledgeVerified(). This class does not perform network or cryptographic work.
+ */
+class OrionSyncOutbox(
+    private val journal: OrionSyncJournal,
+    private val payloads: OrionSyncOutboxPayloadStore
+) {
+    @Synchronized
+    fun enqueue(entry: OrionSyncJournalEntry, envelope: ByteArray): OrionSyncJournalResult {
+        if (entry.state != OrionSyncJournalState.PENDING || entry.attempts != 0 ||
+            entry.batchDigest != sha256(envelope)) return OrionSyncJournalResult.INVALID
+        val payload = OrionSyncOutboxPayload(entry.id, entry.batchDigest, envelope.copyOf())
+        if (!payload.hasValidDigest() || !payloads.put(payload)) return OrionSyncJournalResult.STORE_ERROR
+        // Payload is durable before metadata becomes visible to the delivery worker.
+        return journal.enqueue(entry)
+    }
+
+    /** Returns the exact persisted bytes; never regenerates or re-signs a retry. */
+    @Synchronized
+    fun loadForDelivery(entryId: String): OrionSyncOutboxPayload? {
+        val entry = journal.snapshot().singleOrNull { it.id == entryId } ?: return null
+        if (entry.state != OrionSyncJournalState.PENDING &&
+            entry.state != OrionSyncJournalState.IN_FLIGHT) return null
+        val payload = payloads.get(entryId) ?: return null
+        require(payload.sha256 == entry.batchDigest && payload.hasValidDigest()) {
+            "Persisted sync envelope differs from its journal digest"
+        }
+        return payload
+    }
+
+    @Synchronized
+    fun markInFlight(entryId: String, nowEpochSeconds: Long): OrionSyncJournalResult {
+        // Never transition metadata to IN_FLIGHT if the exact envelope is missing.
+        if (loadForDelivery(entryId) == null) return OrionSyncJournalResult.STORE_ERROR
+        return journal.markInFlight(entryId, nowEpochSeconds)
+    }
+
+    /**
+     * Must be called only after signature, peer/session/sequence/batch/digest
+     * binding, authorization, and replay checks have all succeeded.
+     */
+    @Synchronized
+    fun acknowledgeVerified(
+        entryId: String,
+        peerDeviceId: String,
+        batchDigest: String,
+        nowEpochSeconds: Long
+    ): OrionSyncJournalResult {
+        val result = journal.acknowledge(entryId, peerDeviceId, batchDigest, nowEpochSeconds)
+        if (result != OrionSyncJournalResult.OK) return result
+        // ACK state is durable before payload deletion. Journal row is removed last.
+        if (!payloads.remove(entryId)) return OrionSyncJournalResult.STORE_ERROR
+        return journal.removeAcknowledged(entryId)
+    }
+
+    /** Orphans are reported, never auto-deleted: they may represent a crash before journal commit. */
+    @Synchronized
+    fun orphanPayloadIds(): Set<String> {
+        val journalIds = journal.snapshot().map { it.id }.toSet()
+        return payloads.listIds() - journalIds
+    }
+
+    private fun sha256(bytes: ByteArray): String =
+        java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it) }
+}
