@@ -38,6 +38,15 @@ class AndroidKeystorePeerTrustStoreTest {
             setOf("KNOWLEDGE", "DOCUMENT"),
             explicitlyApproved = true
         ))
+        val grantTime = System.currentTimeMillis() / 1000L
+        assertTrue(trust.grantSyncAccess(
+            peer.deviceId, peer.signingKeyId,
+            setOf("sync:read", "sync:write"), setOf("KNOWLEDGE", "DOCUMENT"),
+            explicitlyApproved = true, authorizationTtlSeconds = 120L
+        ))
+        val grant = trust.listTrustedPeers().single { it.device.deviceId == peer.deviceId }
+        assertTrue(grant.expiresAtEpochSeconds > grantTime)
+        assertTrue(grant.expiresAtEpochSeconds <= grantTime + 120L)
         assertTrue(trust.isAuthorized(peer.deviceId, peer.signingKeyId, "sync:write", "KNOWLEDGE"))
         assertFalse(trust.isAuthorized(peer.deviceId, peer.signingKeyId, "sync:write", "PERSONAL"))
 
