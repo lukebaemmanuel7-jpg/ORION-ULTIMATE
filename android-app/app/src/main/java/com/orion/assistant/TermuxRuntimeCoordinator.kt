@@ -61,6 +61,29 @@ class TermuxRuntimeCoordinator(
                 modelAvailable &&
                 memoryAvailable &&
                 historyStatePresent
+
+        internal fun verifyIdentityProof(
+            protocol: String, runtimeId: String, responseNonce: String,
+            timestamp: Long, proof: String, token: String,
+            expectedNonce: String, pinnedRuntimeId: String?
+        ): Boolean = runCatching {
+            if (protocol != "ORION-BRIDGE-IDENTITY-V1" ||
+                !runtimeId.matches(Regex("[a-f0-9]{32}")) ||
+                responseNonce != expectedNonce ||
+                (!pinnedRuntimeId.isNullOrBlank() && pinnedRuntimeId != runtimeId) ||
+                proof.length != 64 || !proof.matches(Regex("[a-f0-9]{64}"))) return false
+            val now = System.currentTimeMillis() / 1000L
+            if (kotlin.math.abs(now - timestamp) > 60L) return false
+            val key = Base64.getUrlDecoder().decode(token)
+            if (key.size != 32) return false
+            val message = "ORION-BRIDGE-IDENTITY-V1\\n$expectedNonce\\n$runtimeId\\n$timestamp"
+                .toByteArray(Charsets.UTF_8)
+            val mac = Mac.getInstance("HmacSHA256")
+            mac.init(SecretKeySpec(key, "HmacSHA256"))
+            val expected = mac.doFinal(message)
+            val supplied = proof.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+            java.security.MessageDigest.isEqual(expected, supplied)
+        }.getOrDefault(false)
     }
 
     fun inspect(): Snapshot {
@@ -130,7 +153,7 @@ class TermuxRuntimeCoordinator(
         val challenge = getJson(challengeUrl.toString(), 1_200) ?: return null
         val runtimeId = challenge.optString("runtime_id", "")
         val pinned = pinnedRuntimeIdProvider()
-        if (!verifyIdentityProof(
+        if (!Companion.verifyIdentityProof(
                 challenge.optString("protocol", ""),
                 runtimeId,
                 challenge.optString("nonce", ""),
@@ -141,29 +164,6 @@ class TermuxRuntimeCoordinator(
         if (pinned.isNullOrBlank()) pinRuntimeId(runtimeId)
         runtimeId
     }.getOrNull()
-
-    internal fun verifyIdentityProof(
-        protocol: String, runtimeId: String, responseNonce: String,
-        timestamp: Long, proof: String, token: String,
-        expectedNonce: String, pinnedRuntimeId: String?
-    ): Boolean = runCatching {
-        if (protocol != "ORION-BRIDGE-IDENTITY-V1" ||
-            !runtimeId.matches(Regex("[a-f0-9]{32}")) ||
-            responseNonce != expectedNonce ||
-            (!pinnedRuntimeId.isNullOrBlank() && pinnedRuntimeId != runtimeId) ||
-            proof.length != 64 || !proof.matches(Regex("[a-f0-9]{64}"))) return false
-        val now = System.currentTimeMillis() / 1000L
-        if (kotlin.math.abs(now - timestamp) > 60L) return false
-        val key = Base64.getUrlDecoder().decode(token)
-        if (key.size != 32) return false
-        val message = "ORION-BRIDGE-IDENTITY-V1\\n$expectedNonce\\n$runtimeId\\n$timestamp"
-            .toByteArray(Charsets.UTF_8)
-        val mac = Mac.getInstance("HmacSHA256")
-        mac.init(SecretKeySpec(key, "HmacSHA256"))
-        val expected = mac.doFinal(message)
-        val supplied = proof.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
-        java.security.MessageDigest.isEqual(expected, supplied)
-    }.getOrDefault(false)
 
     private fun getJson(address: String, timeoutMs: Int, bearerToken: String? = null): JSONObject? {
         val connection = runCatching {
