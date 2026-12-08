@@ -77,6 +77,9 @@ class AndroidEncryptedOrionMemoryRepository(
         require(record.id.isNotBlank() && record.subject.isNotBlank() && record.content.isNotBlank())
         require(record.category.isNotBlank() && record.fingerprint.isNotBlank())
         require(record.importance in 0..100)
+        require(record.createdAtEpochMillis >= 0L && record.updatedAtEpochMillis >= record.createdAtEpochMillis)
+        require(record.source.length <= 1_000 && record.tags.size <= 32)
+        require(record.tags.none { it.length > 256 })
         val before = memory.snapshot()
         val metadata = setOf(
             universalTag("domain", record.domain.name),
