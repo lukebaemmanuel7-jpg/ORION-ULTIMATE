@@ -136,3 +136,40 @@ Limite toujours ouverte : aucun codec public Android d'import/export en octets n
 - Test instrumenté ajouté pour transfert chiffré, lecture depuis le journal destinataire et rejet d'une enveloppe altérée. Test non exécuté.
 - Ce mécanisme est un échange portable chiffré par phrase secrète, pas encore la confidentialité réseau automatique : la phrase secrète doit être transmise hors bande par un canal sûr et effacée de la mémoire de l'appelant après usage.
 - Les buffers plaintext du bundle et les tableaux d'octets `.ormem` sont remis à zéro (`fill(0)`) après chiffrement/déchiffrement/import, dans un bloc `finally` pour couvrir aussi les échecs. Les objets `String`/`MemoryRecord` nécessaires au traitement restent soumis au cycle de vie mémoire JVM.
+
+## Synchronisation fédérée — chiffrement de transport et anti-rejeu durable
+
+### Enveloppe AEAD commune Kotlin/Python
+- Nouveau `termux-runtime/orion_sync_wire_aead.py` et `orion-core/.../OrionSyncWireCipher.kt` : enveloppe `ORION-SYNC-AEAD` version 1 en AES-256-GCM.
+- Le contenu signé `ORION-SYNC-WIRE` est chiffré après signature. À réception, le code déchiffre d'abord puis vérifie la signature, le pair épinglé, le destinataire et la séquence via le protocole signé existant.
+- Le header binaire contient version de format, version de clé, IDs émetteur/destinataire, session, séquence et nonce. Les métadonnées de routage sont visibles mais authentifiées comme AAD GCM : leur modification fait échouer l'authentification.
+- Limite : les métadonnées de routage sont donc exposées au transport ; seuls le contenu signé et les enregistrements sont confidentiels.
+- Les résolveurs de clés sont maintenant directionnels `(peer, key_version, sender, recipient)` afin que A→B et B→A utilisent des clés distinctes.
+- `build_encrypted_signed_sync_message()` et `decrypt_and_verify_signed_sync_message()` raccordent l'AEAD au protocole de signature Python ; le garde anti-rejeu n'est appelé qu'après authentification AEAD et vérification de la signature.
+
+### Dérivation de clés
+- Nouveau `orion_sync_key_schedule.py` et `OrionSyncKeySchedule.kt` : HKDF-SHA256 dérive une clé AES-256 directionnelle depuis un secret ECDH authentifié fourni par l'adaptateur hôte.
+- La dérivation lie les deux identités d'appareils, leurs IDs de clés de signature, la direction et la version de clé.
+- Les clés de signature Ed25519, clés AEAD et Bearer du bridge sont des usages séparés ; aucune réutilisation n'est prévue.
+- Un vecteur fixe HKDF est partagé par les tests Kotlin et Python. Un vecteur binaire AEAD fixe vérifie le format et le chiffrement AES-GCM identiques des deux côtés.
+- Limite importante : la génération/stockage des clés ECDH et l'échange authentifié de leurs clés publiques ne sont pas encore implémentés. Le secret ECDH reste une dépendance injectée ; aucune clé de production n'est créée par ces modules.
+
+### Anti-rejeu durable
+- Nouveau `termux-runtime/orion_sync_replay.py` : `SQLiteReplayGuard` stocke atomiquement les plus hautes séquences par session, avec SQLite `WAL`, `synchronous=FULL`, fichier privé et capacité bornée à 4096 sessions. Les sessions ne sont pas évincées silencieusement ; un registre plein refuse les nouvelles sessions.
+- `orion_sync_protocol.py` accepte désormais tout garde qui expose `accept`, ce qui permet d'utiliser le garde SQLite pour messages et accusés signés, au lieu du seul ReplayGuard mémoire.
+- Nouveau contrat CORE `OrionReplaySequenceStore` et `OrionDurableReplayGuard` : l'adaptateur doit persister atomiquement la progression avant de confirmer l'acceptation.
+- `AndroidKeystoreReplaySequenceStore.kt` implémente ce contrat avec AES-256-GCM, clé Android Keystore non exportable et écriture `AtomicFile`. Si le fichier chiffré disparaît alors que la clé Keystore existe, l'état ne repart pas de zéro : échec fermé.
+- Test instrumenté Android ajouté pour persistance entre instances et absence de l'ID de session en clair dans le fichier.
+
+### Tests ajoutés
+- Python : `test_orion_sync_wire_aead.py`, `test_orion_sync_key_schedule.py`, `test_orion_sync_replay.py`.
+- Kotlin : tests de vecteur HKDF, vecteur AEAD, séparation directionnelle et garde durable dans `FederationProtocolTest.kt`.
+- Android : `AndroidKeystoreReplaySequenceStoreTest.kt`.
+- Tests écrits mais non exécutés. Aucune compilation, aucun test JVM/instrumenté, aucun échange réseau réel et aucun test sur l'Infinix n'ont été lancés.
+
+### État de la chaîne et limites restantes
+- Les briques de chiffrement, dérivation directionnelle et anti-rejeu sont intégrées et raccordées dans le pipeline Python de construction/réception des messages signés.
+- Le journal outbox Termux reste chiffré par son propre AEAD et keyring versionné ; il est distinct du chiffrement du transport.
+- Android dispose du chiffrement wire et du stockage anti-rejeu Keystore, mais il manque encore un fournisseur de signature Ed25519 Android relié au Keystore, un fournisseur ECDH Android/Termux, un stockage durable des secrets de session par pair, ainsi que l'implémentation concrète de `OrionSecurePeerChannel` et du codec de signature Android.
+- Le consentement durable par domaine, l'accusé de réception relié à la transition outbox ACKNOWLEDGED, la rotation/révocation des clés AEAD de pair et la reprise réseau bout en bout restent à raccorder.
+- Ne pas activer le transport réseau tant que les adaptateurs de clés ECDH/AEAD et de signature ne sont pas présents et que les tests d'interopérabilité ne sont pas exécutés.
