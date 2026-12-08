@@ -197,7 +197,12 @@ def decode_record(raw: bytes) -> MemoryRecord:
 class PortableMemoryRepository:
     """Termux repository interoperable with the JVM .ormem adapter."""
 
-    def __init__(self, root: os.PathLike[str] | str):
+    def __init__(self, root: os.PathLike[str] | str, *,
+                 encrypt_record=None, decrypt_record=None):
+        if (encrypt_record is None) != (decrypt_record is None):
+            raise ValueError("Encryption and decryption callbacks must be configured together")
+        self._encrypt_record = encrypt_record
+        self._decrypt_record = decrypt_record
         supplied = Path(root)
         if supplied.exists() and supplied.is_symlink():
             raise ValueError("ORION root cannot be a symbolic link")
@@ -289,6 +294,8 @@ class PortableMemoryRepository:
                 raise ValueError("memory record changed during read")
         finally:
             os.close(fd)
+        if self._decrypt_record is not None:
+            raw = self._decrypt_record(raw)
         record = decode_record(raw)
         if record.domain != domain or record.id != record_id:
             raise ValueError("memory path and record identity differ")
@@ -318,6 +325,10 @@ class PortableMemoryRepository:
                         return False
                 target = self._path(record.domain, record.id)
                 encoded = encode_record(record)
+                if self._encrypt_record is not None:
+                    encoded = self._encrypt_record(encoded)
+                if not isinstance(encoded, bytes) or len(encoded) > MAX_RECORD_BYTES:
+                    raise ValueError("encrypted memory record exceeds quota")
                 fd, temporary = tempfile.mkstemp(prefix=".orion-memory-", suffix=".tmp", dir=target.parent)
                 try:
                     with os.fdopen(fd, "wb") as stream:
