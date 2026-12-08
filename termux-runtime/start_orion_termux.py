@@ -46,9 +46,48 @@ def main() -> int:
                         help="Afficher explicitement le jeton privé pour appairer l'application Android")
     parser.add_argument("--rotate-bridge-pairing", action="store_true",
                         help="Remplacer le jeton privé du bridge et du moteur Qwen")
+    parser.add_argument(
+        "--federation-identity", choices=("initialize", "show"),
+        help="Initialiser explicitement ou afficher l'identité publique fédérée Termux"
+    )
     parser.add_argument("--control", choices=("status", "stop", "restart"),
                         help="Contrôler une session ORION déjà lancée depuis une autre session Termux")
     args = parser.parse_args()
+
+    if args.federation_identity:
+        import base64
+        from orion_termux_federation_keystore import TermuxFederationIdentityService
+        private_directory = (
+            Path(args.data).expanduser() / "data" / "security" / "federation"
+        ).absolute()
+        try:
+            private_directory.relative_to(Path.home().resolve())
+        except ValueError:
+            print("Le stockage fédéré doit rester dans le HOME privé de Termux.", file=sys.stderr)
+            return 2
+        service = TermuxFederationIdentityService(private_directory)
+        identity_file = service.identity_path
+        if args.federation_identity == "show" and not identity_file.exists():
+            print("Aucune identité fédérée Termux n'est initialisée.", file=sys.stderr)
+            return 2
+        try:
+            identity = service.load_or_create_identity("ORION Termux")
+        except Exception as exc:
+            print(f"Identité fédérée indisponible : {type(exc).__name__}: {exc}", file=sys.stderr)
+            return 3
+        print("Identité fédérée ORION — Termux")
+        print("Appareil :", identity.device_id)
+        print("Protocole :", identity.protocol_version)
+        print("Empreinte de signature SHA-256 :", identity.signing_key_id)
+        print("Clé publique de signature (DER/Base64) :",
+              base64.b64encode(identity.signing_public_key).decode("ascii"))
+        print("Empreinte ECDH SHA-256 :",
+              __import__("hashlib").sha256(identity.key_agreement_public_key).hexdigest())
+        print("Clé publique ECDH (DER/Base64) :",
+              base64.b64encode(identity.key_agreement_public_key).decode("ascii"))
+        print("Garde : logiciel Termux, non matériel et exportable en mémoire.")
+        print("Cette opération ne paire aucun appareil et n'active aucun serveur réseau.")
+        return 0
 
     if args.show_bridge_pairing or args.rotate_bridge_pairing:
         from orion_bridge_auth import OrionBridgeAuthenticator
