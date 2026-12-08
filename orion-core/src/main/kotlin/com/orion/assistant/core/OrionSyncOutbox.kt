@@ -15,9 +15,10 @@ class OrionSyncOutbox(
 ) {
     @Synchronized
     fun enqueue(entry: OrionSyncJournalEntry, envelope: ByteArray): OrionSyncJournalResult {
+        val immutableEnvelope = envelope.copyOf()
         if (entry.state != OrionSyncJournalState.PENDING || entry.attempts != 0 ||
-            entry.batchDigest != sha256(envelope)) return OrionSyncJournalResult.INVALID
-        val payload = OrionSyncOutboxPayload(entry.id, entry.batchDigest, envelope.copyOf())
+            entry.batchDigest != sha256(immutableEnvelope)) return OrionSyncJournalResult.INVALID
+        val payload = OrionSyncOutboxPayload(entry.id, entry.batchDigest, immutableEnvelope)
         if (!payload.hasValidDigest() || !payloads.put(payload)) return OrionSyncJournalResult.STORE_ERROR
         // Payload is durable before metadata becomes visible to the delivery worker.
         return journal.enqueue(entry)
