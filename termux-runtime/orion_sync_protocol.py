@@ -46,6 +46,16 @@ def _unique_object(pairs):
     return result
 
 
+def _decode_canonical_base64(value: str) -> bytes:
+    """Decode standard Base64 and reject alternate/non-canonical spellings."""
+    if not isinstance(value, str):
+        raise ValueError("Base64 doit être une chaîne.")
+    decoded = base64.b64decode(value, validate=True)
+    if base64.b64encode(decoded).decode("ascii") != value:
+        raise ValueError("Encodage Base64 non canonique.")
+    return decoded
+
+
 def validate_batch_payload(payload: bytes, expected_recipient: str) -> bool:
     if not isinstance(payload, bytes) or not 1 <= len(payload) <= MAX_BATCH_BYTES:
         return False
@@ -53,8 +63,9 @@ def validate_batch_payload(payload: bytes, expected_recipient: str) -> bool:
         data = json.loads(payload.decode("utf-8"), object_pairs_hook=_unique_object)
         if (not isinstance(data, dict)
             or set(data) != {"format", "version", "batch_id", "peer_device_id", "batch_index", "records"}
-            or data["format"] != "ORION-SYNC-BATCH" or data["version"] != 1
+            or data["format"] != "ORION-SYNC-BATCH" or type(data["version"]) is not int or type(data["version"]) is not int or data["version"] != 1
             or data["peer_device_id"] != expected_recipient
+            or _canonical(data) != payload
             or not isinstance(data["batch_id"], str)
             or not re.fullmatch(r"batch-[a-f0-9]{32}", data["batch_id"])
             or type(data["batch_index"]) is not int or not 0 <= data["batch_index"] <= 1_000_000
@@ -70,7 +81,7 @@ def validate_batch_payload(payload: bytes, expected_recipient: str) -> bool:
                 or not isinstance(item["ormem_base64"], str)):
                 return False
             seen.add(item["id"])
-            raw = base64.b64decode(item["ormem_base64"], validate=True)
+            raw = _decode_canonical_base64(item["ormem_base64"])
             record = decode_record(raw)
             if (record.id != item["id"] or record.domain != item["domain"]
                 or record.fingerprint != item["fingerprint"]
@@ -155,8 +166,8 @@ def verify_signed_sync_message(
             or not isinstance(data["payload_base64"], str)
             or not isinstance(data["signature_base64"], str)):
             raise ValueError("Identité, destinataire ou champs de message invalides.")
-        payload = base64.b64decode(data["payload_base64"], validate=True)
-        signature = base64.b64decode(data["signature_base64"], validate=True)
+        payload = _decode_canonical_base64(data["payload_base64"])
+        signature = _decode_canonical_base64(data["signature_base64"])
         if len(signature) != 64 or hashlib.sha256(payload).hexdigest() != data["payload_sha256"]:
             raise ValueError("Signature ou empreinte de charge invalide.")
         if not validate_batch_payload(payload, expected_recipient_device_id):
@@ -271,7 +282,7 @@ def verify_signed_sync_ack(
             or not isinstance(data["batch_digest"], str) or not HASH_RE.fullmatch(data["batch_digest"])
             or not isinstance(data["signature_base64"], str)):
             raise ValueError("Identité ou champs d'accusé invalides.")
-        signature = base64.b64decode(data["signature_base64"], validate=True)
+        signature = _decode_canonical_base64(data["signature_base64"])
         if len(signature) != 64:
             raise ValueError("Signature d'accusé invalide.")
         unsigned = {key: value for key, value in data.items() if key != "signature_base64"}
