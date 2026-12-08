@@ -376,7 +376,7 @@ class OrionAuthenticatedTrustRegistry:
                 _, current, previous_hash, _ = self._meta()
                 if current != expected_registry_version:
                     raise RuntimeError("Conflit de version du registre.")
-                row = self._db.execute("""SELECT device_id,key_id,name,public_key,state,
+                row = self._db.execute("""SELECT device_id,key_id,name,public_key,protocol_version,key_agreement_public_key,state,
                     permissions_json,created_at,expires_at,record_version,mac
                     FROM trusted_devices WHERE device_id=? AND key_id=?""",
                     (device_id, key_id)).fetchone()
