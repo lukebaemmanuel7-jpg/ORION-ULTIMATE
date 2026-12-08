@@ -248,6 +248,39 @@ class OrionMemoryEncryption:
         )
         return manifest
 
+    @staticmethod
+    def _legacy_snapshot(source: Path, relative: Path, backup_root: Path) -> bytes:
+        """Take a transactionally consistent SQLite snapshot, including committed WAL pages."""
+        if relative != Path("data/knowledge/orion_knowledge.db"):
+            return source.read_bytes()
+        import sqlite3
+        fd, temporary_name = tempfile.mkstemp(
+            prefix=".orion-sqlite-snapshot-", suffix=".db", dir=backup_root
+        )
+        os.close(fd)
+        temporary = Path(temporary_name)
+        source_connection = destination_connection = None
+        try:
+            source_connection = sqlite3.connect(source.as_uri() + "?mode=ro", uri=True, timeout=10)
+            destination_connection = sqlite3.connect(str(temporary), timeout=10)
+            source_connection.backup(destination_connection)
+            destination_connection.close()
+            destination_connection = None
+            os.chmod(temporary, 0o600)
+            snapshot = temporary.read_bytes()
+            if len(snapshot) > MAX_ARCHIVE_BYTES:
+                raise ValueError("Instantané SQLite legacy trop volumineux.")
+            return snapshot
+        finally:
+            if destination_connection is not None:
+                destination_connection.close()
+            if source_connection is not None:
+                source_connection.close()
+            try:
+                temporary.unlink()
+            except FileNotFoundError:
+                pass
+
     def create_backup(self, repository: PortableMemoryRepository) -> dict:
         """Create a private, ciphertext-only snapshot of all portable memory records."""
         root = repository.root.resolve(strict=True)
@@ -301,7 +334,7 @@ class OrionMemoryEncryption:
                     continue
                 if source.is_symlink() or not source.is_file() or source.stat().st_size > MAX_ARCHIVE_BYTES:
                     raise ValueError("Source legacy non sûre ou trop volumineuse.")
-                raw_legacy = source.read_bytes()
+                raw_legacy = self._legacy_snapshot(source, relative, backup_root)
                 backup = backup_root / (str(relative) + ".legacy.enc")
                 self._atomic_private_write(backup, self.encrypt_archive_blob(raw_legacy))
                 legacy_files.append(str(relative))
