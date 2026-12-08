@@ -393,8 +393,9 @@ class OrionMemoryEncryption:
         )
         if (manifest.get("format") not in {
                 "ORION-MEMORY-BACKUP", "ORION-MEMORY-ENCRYPTION-MIGRATION"
-            } or manifest.get("version") != 1 or not encrypted_manifest):
-            raise ValueError("Format de sauvegarde ou chiffrement non reconnu.")
+            } or manifest.get("version") != 1 or not encrypted_manifest
+                or manifest.get("state") != "complete"):
+            raise ValueError("Sauvegarde incomplète, format inconnu ou chiffrement non reconnu.")
         restored = skipped = conflicts = 0
         with repository._locked():
             for backup in sorted(backup_root.rglob("*.backup.enc")):
