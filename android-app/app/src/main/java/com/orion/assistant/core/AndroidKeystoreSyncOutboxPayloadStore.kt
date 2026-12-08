@@ -53,7 +53,8 @@ class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxP
                 val cipher = Cipher.getInstance("AES/GCM/NoPadding")
                 cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
                 cipher.updateAAD(aad(payload.entryId, payload.sha256))
-                val encrypted = MAGIC + nonce + cipher.doFinal(clear)
+                val digestHeader = payload.sha256.toByteArray(StandardCharsets.US_ASCII)
+                val encrypted = MAGIC + digestHeader + nonce + cipher.doFinal(clear)
                 require(encrypted.size <= MAX_FILE_BYTES)
                 val atomic = AtomicFile(target)
                 val stream = atomic.startWrite()
@@ -88,32 +89,21 @@ class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxP
             "Symlink in ORION sync outbox is forbidden"
         }
         val encrypted = AtomicFile(target).openRead().use { it.readBytes() }
-        require(encrypted.size in (MAGIC.size + NONCE_BYTES + TAG_BYTES)..MAX_FILE_BYTES)
+        require(encrypted.size in (MAGIC.size + HEADER_BYTES + NONCE_BYTES + TAG_BYTES)..MAX_FILE_BYTES)
         require(encrypted.copyOfRange(0, MAGIC.size).contentEquals(MAGIC))
-        val nonce = encrypted.copyOfRange(MAGIC.size, MAGIC.size + NONCE_BYTES)
-        val cipherText = encrypted.copyOfRange(MAGIC.size + NONCE_BYTES, encrypted.size)
+        val digest = String(encrypted, MAGIC.size, HEADER_BYTES, StandardCharsets.US_ASCII)
+        require(digest.matches(Regex("[a-f0-9]{64}")))
+        val nonceOffset = MAGIC.size + HEADER_BYTES
+        val nonce = encrypted.copyOfRange(nonceOffset, nonceOffset + NONCE_BYTES)
+        val cipherText = encrypted.copyOfRange(nonceOffset + NONCE_BYTES, encrypted.size)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
-        // Digest is inside the authenticated cleartext header, but also bound as AAD.
-        require(cipherText.size >= HEADER_BYTES + TAG_BYTES)
+        cipher.updateAAD(aad(entryId, digest))
         val clear = cipher.doFinal(cipherText)
         try {
-            val header = String(clear, 0, HEADER_BYTES, StandardCharsets.US_ASCII)
-            require(header.matches(Regex("[a-f0-9]{64}")))
-            cipher.updateAAD(aad(entryId, header))
-            // AAD must be supplied before doFinal; decrypt again with the authenticated header.
-            val verifiedCipher = Cipher.getInstance("AES/GCM/NoPadding")
-            verifiedCipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
-            verifiedCipher.updateAAD(aad(entryId, header))
-            val verified = verifiedCipher.doFinal(cipherText)
-            try {
-                val envelope = verified.copyOfRange(HEADER_BYTES, verified.size)
-                val result = OrionSyncOutboxPayload(entryId, header, envelope)
-                requireValid(result)
-                return result
-            } finally {
-                verified.fill(0)
-            }
+            val result = OrionSyncOutboxPayload(entryId, digest, clear.copyOf())
+            requireValid(result)
+            return result
         } finally {
             clear.fill(0)
         }
