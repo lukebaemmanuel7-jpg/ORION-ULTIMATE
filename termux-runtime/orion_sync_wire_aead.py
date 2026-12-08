@@ -31,8 +31,8 @@ def _validate_context(sender: str, recipient: str, session: str, sequence: int) 
 
 
 def _aad(sender: str, recipient: str, session: str, sequence: int, key_version: int) -> bytes:
-    return ("ORION-SYNC-AEAD-V1\\n" + sender + "\\n" + recipient + "\\n"
-            + session + "\\n" + str(sequence) + "\\n" + str(key_version)).encode("ascii")
+    return ("ORION-SYNC-AEAD-V1\n" + sender + "\n" + recipient + "\n"
+            + session + "\n" + str(sequence) + "\n" + str(key_version)).encode("ascii")
 
 
 class AesGcmSyncWireCipher:
