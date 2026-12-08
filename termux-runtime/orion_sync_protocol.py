@@ -63,7 +63,7 @@ def validate_batch_payload(payload: bytes, expected_recipient: str) -> bool:
         data = json.loads(payload.decode("utf-8"), object_pairs_hook=_unique_object)
         if (not isinstance(data, dict)
             or set(data) != {"format", "version", "batch_id", "peer_device_id", "batch_index", "records"}
-            or data["format"] != "ORION-SYNC-BATCH" or type(data["version"]) is not int or type(data["version"]) is not int or data["version"] != 1
+            or data["format"] != "ORION-SYNC-BATCH" or type(data["version"]) is not int or data["version"] != 1
             or data["peer_device_id"] != expected_recipient
             or _canonical(data) != payload
             or not isinstance(data["batch_id"], str)
