@@ -109,6 +109,51 @@ class AndroidEncryptedOrionUniversalMemoryIntegrationTest {
         }
     }
     @Test
+    fun portableCodecTransfersOnlyApprovedExplicitRecordsIntoKeystoreJournal() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(context.cacheDir, "orion-portable-memory-transfer-test").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val source = AndroidEncryptedOrionMemoryRepository(
+            File(directory, "source.enc"), null, null
+        )
+        val destination = AndroidEncryptedOrionMemoryRepository(
+            File(directory, "destination.enc"), null, null
+        )
+        try {
+            val coordinator = UniversalMemoryCoordinator(source) { true }
+            val stored = coordinator.remember(
+                com.orion.assistant.core.MemoryWriteRequest(
+                    domain = MemoryDomain.KNOWLEDGE, category = "science",
+                    subject = "Solar system", content = "Two words",
+                    source = "interop-test", tags = setOf("alpha", "énergie"),
+                    nowEpochMillis = 10
+                )
+            ) as com.orion.assistant.core.MemoryWriteResult.Stored
+            val payloads = source.exportPortableRecords(setOf(MemoryDomain.KNOWLEDGE))
+            assertEquals(1, payloads.size)
+            assertEquals("APPROVAL_REQUIRED", destination.importPortableRecords(
+                payloads, setOf(MemoryDomain.KNOWLEDGE), false
+            ).status)
+            assertEquals(0L, destination.count())
+            val imported = destination.importPortableRecords(
+                payloads, setOf(MemoryDomain.KNOWLEDGE), true
+            )
+            assertEquals("APPLIED", imported.status)
+            assertEquals(listOf(stored.record.id), imported.importedIds)
+            assertEquals(stored.record, destination.get(stored.record.id))
+            val repeated = destination.importPortableRecords(
+                payloads, setOf(MemoryDomain.KNOWLEDGE), true
+            )
+            assertEquals("APPLIED", repeated.status)
+            assertEquals(listOf(stored.record.id), repeated.identicalIds)
+            assertTrue(runCatching { source.exportPortableRecords(setOf(MemoryDomain.PERSONAL)) }.isFailure)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+    @Test
     fun domainDeletionDoesNotEraseUnclassifiedLegacyFacts() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val directory = File(context.cacheDir, "orion-legacy-memory-delete-test").apply {
