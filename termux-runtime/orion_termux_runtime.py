@@ -58,9 +58,27 @@ class LocalQwenClient:
         self.max_prompt_chars = max_prompt_chars
         self.max_response_chars = max_response_chars
         self._opener = urllib.request.build_opener(_RejectRedirects())
+        self.api_key_file = Path(os.environ["ORION_QWEN_API_KEY_FILE"]).expanduser() if os.environ.get("ORION_QWEN_API_KEY_FILE") else None
+
+    def _auth_headers(self) -> dict[str, str]:
+        if self.api_key_file is None:
+            return {}
+        if self.api_key_file.is_symlink() or not self.api_key_file.is_file():
+            raise PermissionError("Fichier de clé API Qwen absent ou non sûr.")
+        if self.api_key_file.stat().st_mode & 0o077:
+            raise PermissionError("Le fichier de clé API Qwen doit être privé (0600).")
+        key = self.api_key_file.read_text(encoding="ascii").strip()
+        if not re.fullmatch(r"[A-Za-z0-9_-]{40,128}", key):
+            raise ValueError("Clé API Qwen invalide.")
+        return {"Authorization": "Bearer " + key}
 
     def health(self) -> bool:
-        request = urllib.request.Request(self.base_url + "/health", method="GET")
+        try:
+            request = urllib.request.Request(
+                self.base_url + "/health", headers=self._auth_headers(), method="GET"
+            )
+        except (OSError, ValueError, PermissionError):
+            return False
         try:
             with self._opener.open(request, timeout=min(self.timeout, 3)) as response:
                 return 200 <= response.status < 300
@@ -94,7 +112,10 @@ class LocalQwenClient:
         }).encode("utf-8")
         request = urllib.request.Request(
             self.base_url + "/v1/chat/completions", data=payload,
-            headers={"Content-Type": "application/json", "Accept": "application/json"},
+            headers={
+                "Content-Type": "application/json", "Accept": "application/json",
+                **self._auth_headers(),
+            },
             method="POST",
         )
         with self._opener.open(request, timeout=self.timeout) as response:
