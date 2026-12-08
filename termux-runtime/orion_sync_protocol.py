@@ -156,7 +156,7 @@ def verify_signed_sync_message(
         if not isinstance(data, dict) or set(data) != expected:
             raise ValueError("Schéma du message invalide.")
         if (_canonical(data) != raw or data["format"] != "ORION-SYNC-WIRE"
-            or data["version"] != 1
+            or type(data["version"]) is not int or data["version"] != 1
             or data["sender_device_id"] != expected_sender.device_id
             or data["sender_key_id"] != expected_sender.signing_key_id
             or data["recipient_device_id"] != expected_recipient_device_id
@@ -272,7 +272,7 @@ def verify_signed_sync_ack(
         if not isinstance(data, dict) or set(data) != expected:
             raise ValueError("Schéma d'accusé invalide.")
         if (_canonical(data) != raw or data["format"] != "ORION-SYNC-ACK"
-            or data["version"] != 1
+            or type(data["version"]) is not int or data["version"] != 1
             or data["sender_device_id"] != expected_sender.device_id
             or data["sender_key_id"] != expected_sender.signing_key_id
             or data["recipient_device_id"] != expected_recipient_device_id
