@@ -113,7 +113,8 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore {
             require(existingKey() == null) { "Registre de confiance absent alors que sa clé Keystore existe." }
             return linkedMapOf()
         }
-        require((!base.exists() || base.isFile) && !Files.isSymbolicLink(base.toPath())) {
+        require((!base.exists() || base.isFile) && !Files.isSymbolicLink(base.toPath()) &&
+            (!backup.exists() || backup.isFile) && !Files.isSymbolicLink(backup.toPath())) {
             "Fichier de confiance non sûr."
         }
         val encrypted = file.readFully()
