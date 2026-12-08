@@ -54,6 +54,8 @@ Les fichiers legacy qui restent en clair sont signalés dans memory.encryption.l
 
 Si une migration .ormem est interrompue, le démarrage suivant détecte les fichiers restants en clair et propose de reprendre. Pour relancer plus tard l'import des sources JSON/SQLite, utiliser --import-legacy-memory avec le trousseau déverrouillé.
 
+L'import legacy refuse toute troncature silencieuse : si un champ dépasse les limites du format mémoire, le lot concerné est bloqué et la source reste intacte. Les entrées JSON qui ne sont pas des objets sont signalées au lieu d'être ignorées. La prévalidation des conflits vérifie que l'inventaire existant est complet ; au-delà de 10 000 enregistrements, l'import est bloqué plutôt que de faire une comparaison partielle. La migration des enregistrements .ormem est sérialisée avec le verrou du dépôt afin d'éviter une écriture concurrente pendant le chiffrement.
+
 Aux démarrages suivants, le mode auto demande la phrase secrète si le trousseau existe. Le verrouillage des clés en mémoire intervient à la fermeture du runtime. Si la phrase secrète est perdue, les enregistrements chiffrés ne sont pas récupérables sans une copie de la clé ; les copies de récupération chiffrées utilisent le même trousseau.
 
 ## 4. Sauvegarde, restauration et rotation
