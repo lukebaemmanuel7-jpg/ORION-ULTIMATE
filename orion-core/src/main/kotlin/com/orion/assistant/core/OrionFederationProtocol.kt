@@ -223,13 +223,20 @@ class OrionDurableReplayGuard(
 }
 
 /** Only these user-data domains may be synchronized; credentials and executable code are excluded. */
-enum class OrionSyncDomain(val pathArea: PortableDataArea) {
-    MEMORY(PortableDataArea.MEMORY),
-    KNOWLEDGE(PortableDataArea.KNOWLEDGE),
-    DOCUMENTS(PortableDataArea.DOCUMENTS),
-    CONVERSATIONS(PortableDataArea.CONVERSATIONS),
-    TASKS(PortableDataArea.TASKS),
-    SETTINGS(PortableDataArea.SETTINGS)
+enum class OrionSyncDomain(
+    val pathArea: PortableDataArea,
+    /** Exact domain label used by the Termux ORION-SYNC-BATCH v1 codec. */
+    val wireDomain: String?,
+) {
+    MEMORY(PortableDataArea.MEMORY, null),
+    KNOWLEDGE(PortableDataArea.KNOWLEDGE, "KNOWLEDGE"),
+    DOCUMENTS(PortableDataArea.DOCUMENTS, "DOCUMENT"),
+    CONVERSATIONS(PortableDataArea.CONVERSATIONS, null),
+    TASKS(PortableDataArea.TASKS, "TASK"),
+    SETTINGS(PortableDataArea.SETTINGS, null);
+
+    /** V1 intentionally synchronizes only the three domains enabled by Termux. */
+    val isWireSyncable: Boolean get() = wireDomain != null
 }
 
 data class OrionSyncConsent(
@@ -266,7 +273,7 @@ object OrionSyncPolicy {
             !request.peerKeyId.matches(Regex("[a-f0-9]{64}")) ||
             request.domains.isEmpty() || request.domains.size > OrionSyncDomain.entries.size) return false
         if (!runCatching { trustStore.isTrusted(request.peerDeviceId, request.peerKeyId) }.getOrDefault(false)) return false
-        return request.domains.all { consent.permits(it, nowEpochSeconds) }
+        return request.domains.all { it.isWireSyncable && consent.permits(it, nowEpochSeconds) }
     }
 }
 
