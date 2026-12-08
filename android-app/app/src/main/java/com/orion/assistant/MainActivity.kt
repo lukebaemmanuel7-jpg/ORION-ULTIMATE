@@ -35,6 +35,7 @@ import com.orion.assistant.core.OrionRuntimeProfileCapability
 import com.orion.assistant.core.OrionModelRouterDiagnosticsCapability
 import com.orion.assistant.core.OrionKnowledgeCapabilities
 import com.orion.assistant.core.OrionMemoryCapabilities
+import com.orion.assistant.core.UniversalMemoryCoordinator
 import com.orion.assistant.core.OrionOfficeDocumentParser
 import com.orion.assistant.core.OrionMasterAgent
 import com.orion.assistant.core.OrionBuiltInSpecialists
@@ -66,6 +67,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var orionCore: OrionCore
     private lateinit var orionDataStore: OrionFileDataStore
     private lateinit var structuredMemoryRepository: AndroidEncryptedOrionMemoryRepository
+    private lateinit var universalMemoryCoordinator: UniversalMemoryCoordinator
     private lateinit var encryptedDataRepository: AndroidEncryptedOrionDataRepository
     private lateinit var orionSearchEngine: OrionUnifiedSearchEngine
     private lateinit var runtimeProbe: AndroidOrionRuntimeProbe
@@ -118,6 +120,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             legacyPlainJournal = java.io.File(orionDataStore.dataDirectory, "memory/facts.tsv"),
             legacySimpleMemoryJournal = java.io.File(orionDataStore.dataDirectory, "memory/memory.tsv")
         )
+        // Universal CORE memory uses the same Keystore-encrypted journal; no
+        // second durable store is created. Personal writes stay opt-in by default.
+        universalMemoryCoordinator = UniversalMemoryCoordinator(
+            repository = structuredMemoryRepository,
+            personalMemoryEnabled = { securePrefs.getBoolean("personal_memory_enabled", false) }
+        )
         runtimeProbe = AndroidOrionRuntimeProbe(applicationContext)
         termuxRuntimeCoordinator = TermuxRuntimeCoordinator(applicationContext)
         documentOcr = AndroidDocumentOcr(applicationContext)
@@ -148,7 +156,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         OrionRuntimeProfileCapability.register(capabilityRegistry) { runtimeProbe.snapshot() }
         OrionModelRouterDiagnosticsCapability.register(capabilityRegistry) { modelRouter.healthSnapshot() }
         OrionKnowledgeCapabilities.register(capabilityRegistry, encryptedDataRepository)
-        OrionMemoryCapabilities.register(capabilityRegistry, structuredMemoryRepository, structuredMemoryRepository)
+        OrionMemoryCapabilities.register(
+            capabilityRegistry, structuredMemoryRepository, structuredMemoryRepository,
+            universalCoordinator = universalMemoryCoordinator
+        )
         val masterAgent = OrionMasterAgent(
             OrionBuiltInSpecialists.create(
                 modelGateway = modelRouter,
