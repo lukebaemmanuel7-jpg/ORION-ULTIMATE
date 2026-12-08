@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import os
 import struct
+from dataclasses import dataclass
 from typing import Callable
 
 from cryptography.exceptions import InvalidTag
@@ -42,6 +43,55 @@ def _header(sender: str, recipient: str, session: str, sequence: int,
             + struct.pack(">H", len(recipient_raw)) + recipient_raw
             + struct.pack(">H", len(session_raw)) + session_raw
             + struct.pack(">Q", sequence) + nonce)
+
+
+@dataclass(frozen=True)
+class SyncEnvelopeContext:
+    sender_device_id: str
+    recipient_device_id: str
+    session_id: str
+    sequence: int
+    key_version: int
+
+
+def parse_sync_envelope_context(envelope: bytes) -> SyncEnvelopeContext:
+    """Parse unauthenticated routing metadata; callers must still authenticate AEAD."""
+    if not isinstance(envelope, bytes) or not 64 <= len(envelope) <= MAX_ENVELOPE_BYTES:
+        raise ValueError("Enveloppe chiffrée invalide.")
+    if envelope[:len(MAGIC)] != MAGIC or len(envelope) <= len(MAGIC) or envelope[len(MAGIC)] != VERSION:
+        raise ValueError("Format de chiffrement ORION inconnu.")
+    offset = len(MAGIC) + 1
+    if offset + 4 > len(envelope):
+        raise ValueError("En-tête AEAD tronqué.")
+    key_version = struct.unpack(">I", envelope[offset:offset + 4])[0]
+    offset += 4
+
+    def read_field(pattern, label):
+        nonlocal offset
+        if offset + 2 > len(envelope):
+            raise ValueError("En-tête tronqué.")
+        size = struct.unpack(">H", envelope[offset:offset + 2])[0]
+        offset += 2
+        if size == 0 or size > 80 or offset + size > len(envelope):
+            raise ValueError("Champ d'en-tête invalide.")
+        try:
+            value = envelope[offset:offset + size].decode("ascii")
+        except UnicodeDecodeError as exc:
+            raise ValueError("Champ d'en-tête non ASCII.") from exc
+        offset += size
+        if not pattern.fullmatch(value):
+            raise ValueError(f"{label} invalide.")
+        return value
+
+    sender = read_field(_DEVICE, "Émetteur")
+    recipient = read_field(_DEVICE, "Destinataire")
+    session = read_field(_SESSION, "Session")
+    if offset + 8 + NONCE_BYTES + TAG_BYTES > len(envelope):
+        raise ValueError("Enveloppe tronquée.")
+    sequence = struct.unpack(">Q", envelope[offset:offset + 8])[0]
+    if sender == recipient or key_version <= 0 or sequence > 2**63 - 1:
+        raise ValueError("Contexte AEAD invalide.")
+    return SyncEnvelopeContext(sender, recipient, session, sequence, key_version)
 
 
 class AesGcmSyncWireCipher:
