@@ -42,11 +42,11 @@ if [[ -f "\$ENV_FILE" ]]; then
   source "\$ENV_FILE"
 fi
 cd "$SOURCE_DIR"
-if [[ -z "\${ORION_LLAMA_SERVER:-}" || -z "\${ORION_GGUF_MODEL:-}" || -z "\${ORION_GGUF_SHA256:-}" ]]; then
-  echo "Configurez ORION_LLAMA_SERVER, ORION_GGUF_MODEL et ORION_GGUF_SHA256 dans ~/.orion-env, puis relancez ORION."
+if [[ -z "\${ORION_LLAMA_SERVER:-}" || -z "\${ORION_GGUF_MODEL_1_5B:-}" || -z "\${ORION_GGUF_SHA256_1_5B:-}" || -z "\${ORION_GGUF_MODEL_0_5B:-}" || -z "\${ORION_GGUF_SHA256_0_5B:-}" ]]; then
+  echo "Configurez les deux modèles Qwen et leurs SHA-256 dans ~/.orion-env, puis relancez ORION."
   exit 2
 fi
-exec python "$SOURCE_DIR/start_orion_termux.py" --model-url "http://127.0.0.1:\${ORION_QWEN_PORT:-8080}" --manage-model --web --save-conversations --data "\${ORION_DATA_ROOT:-$HOME/ORION_DATA}"
+exec python "$SOURCE_DIR/start_orion_termux.py" --model-url "http://127.0.0.1:\${ORION_QWEN_PORT:-8080}" --adaptive-model --web --save-conversations --data "\${ORION_DATA_ROOT:-$HOME/ORION_DATA}"
 EOF
 chmod 700 "$TEMP"
 mv -f "$TEMP" "$TARGET"
