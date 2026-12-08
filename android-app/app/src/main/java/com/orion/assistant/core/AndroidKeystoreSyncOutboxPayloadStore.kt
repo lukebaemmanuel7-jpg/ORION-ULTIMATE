@@ -75,7 +75,7 @@ class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxP
 
     @Synchronized
     override fun get(entryId: String): OrionSyncOutboxPayload? = synchronized(LOCK) {
-        runCatching { getLocked(entryId) }.getOrNull()?.detachedCopy()
+        getLocked(entryId)?.detachedCopy()
     }
 
     private fun getLocked(entryId: String): OrionSyncOutboxPayload? {
@@ -96,8 +96,9 @@ class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxP
         val nonceOffset = MAGIC.size + HEADER_BYTES
         val nonce = encrypted.copyOfRange(nonceOffset, nonceOffset + NONCE_BYTES)
         val cipherText = encrypted.copyOfRange(nonceOffset + NONCE_BYTES, encrypted.size)
+        val key = existingKey() ?: error("ORION sync outbox key is missing; recovery required")
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, nonce))
         cipher.updateAAD(aad(entryId, digest))
         val clear = cipher.doFinal(cipherText)
         try {
