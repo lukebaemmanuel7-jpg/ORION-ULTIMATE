@@ -46,3 +46,31 @@ Cette correction utilise le champ d'expiration déjà sérialisé dans le regist
 - `58b536a` — test instrumenté de l'expiration finie.
 
 Aucun test n'est déclaré exécuté dans cette note.
+
+
+## Journal Android durable — intégration complémentaire
+
+Un adaptateur Android du journal CORE a été ajouté :
+
+- `android-app/app/src/main/java/com/orion/assistant/core/AndroidKeystoreSyncJournalStore.kt`
+- implémente `OrionSyncJournalStore` ;
+- stocke uniquement les métadonnées de lots (identifiants, empreintes, éléments, état et tentatives), jamais les charges utiles mémoire ;
+- chiffre le snapshot par AES-256-GCM avec une clé Android Keystore ;
+- utilise `AtomicFile` et synchronise le flux avant validation ;
+- authentifie l'enveloppe avec un identifiant de format comme AAD ;
+- refuse un journal absent si la clé existe déjà, afin de ne pas repartir silencieusement d'une file vide ;
+- valide strictement les champs et les tailles au chargement ;
+- sérialise les accès entre instances du store dans le même processus.
+
+Le service `AndroidOrionFederationIdentityService` expose maintenant `syncJournal()`, qui construit le journal CORE avec cet adaptateur chiffré.
+
+Un test instrumenté a été ajouté dans
+`android-app/app/src/androidTest/java/com/orion/assistant/AndroidKeystoreSyncJournalStoreTest.kt`.
+Il vérifie la persistance entre instances, l'absence d'identifiants et d'empreintes en clair dans le fichier, la restauration d'un état IN_FLIGHT, l'accusé exact et le retrait après ACK.
+
+### Limites
+
+- Le journal CORE et son stockage Android sont raccordés au service d'identité, mais l'interface utilisateur et le worker Android de livraison ne consomment pas encore cette file.
+- Le store est chiffré au repos ; il ne stocke pas les charges utiles. Celles-ci doivent rester dans le stockage mémoire chiffré existant et être reconstruites/vérifiées à partir du digest au moment de l'envoi.
+- La synchronisation entre processus distincts n'est pas garantie par le verrou JVM ; l'application doit avoir un seul propriétaire du journal ou ajouter un verrou interprocessus.
+- Le test instrumenté est ajouté mais non exécuté. Aucun build Android n'a été lancé.
