@@ -1,0 +1,289 @@
+package com.orion.assistant.core
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.AtomicFile
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.nio.charset.StandardCharsets
+import java.security.KeyStore
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/**
+ * Persistent Android peer trust registry. The complete identity and consent
+ * map is AES-256-GCM encrypted with a non-exportable Android Keystore key.
+ *
+ * pin() is intended to be called only by OrionPairingProtocol after its
+ * explicitApproval gate. pin() grants no sync permission or memory domain.
+ */
+class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore {
+    private val file = AtomicFile(context.applicationContext.noBackupFilesDir.resolve(FILE_NAME))
+
+    override fun isTrusted(deviceId: String, keyId: String): Boolean = synchronized(PROCESS_LOCK) {
+        val record = readState()[deviceId] ?: return@synchronized false
+        record.device.signingKeyId == keyId && record.expiresAtEpochSeconds > nowSeconds()
+    }
+
+    override fun pin(device: OrionFederatedDevice): Boolean = synchronized(PROCESS_LOCK) {
+        require(device.isValid()) { "Identité fédérée invalide." }
+        val state = readState()
+        val existing = state[device.deviceId]
+        if (existing != null) {
+            require(existing.device.signingKeyId == device.signingKeyId) {
+                "Un autre fingerprint est déjà épinglé pour cet appareil; révocation requise."
+            }
+            return@synchronized false
+        }
+        require(state.values.none { it.device.signingKeyId == device.signingKeyId }) {
+            "Cette clé est déjà liée à un autre identifiant d'appareil."
+        }
+        val now = nowSeconds()
+        state[device.deviceId] = TrustedPeerRecord(
+            device = device,
+            pinnedAtEpochSeconds = now,
+            expiresAtEpochSeconds = Long.MAX_VALUE,
+            permissions = emptySet(),
+            allowedDomains = emptySet()
+        )
+        writeState(state)
+        true
+    }
+
+    override fun revoke(deviceId: String, explicitlyApproved: Boolean): Boolean {
+        if (explicitlyApproved != true || !DEVICE_ID.matches(deviceId)) return false
+        synchronized(PROCESS_LOCK) {
+            val state = readState()
+            if (state.remove(deviceId) == null) return false
+            writeState(state)
+            return true
+        }
+    }
+
+    /** Grant a narrow permission and domain set only after a separate UI approval. */
+    fun grantSyncAccess(
+        deviceId: String,
+        keyId: String,
+        permissions: Set<String>,
+        domains: Set<String>,
+        explicitlyApproved: Boolean
+    ): Boolean {
+        if (explicitlyApproved != true || !DEVICE_ID.matches(deviceId)) return false
+        if (!permissions.all { it in ALLOWED_PERMISSIONS } || !domains.all { it in ALLOWED_DOMAINS }) {
+            return false
+        }
+        synchronized(PROCESS_LOCK) {
+            val state = readState()
+            val record = state[deviceId] ?: return false
+            if (record.device.signingKeyId != keyId || record.expiresAtEpochSeconds <= nowSeconds()) return false
+            state[deviceId] = record.copy(
+                permissions = permissions.toSet(),
+                allowedDomains = domains.toSet()
+            )
+            writeState(state)
+            return true
+        }
+    }
+
+    fun isAuthorized(deviceId: String, keyId: String, permission: String, domain: String? = null): Boolean =
+        synchronized(PROCESS_LOCK) {
+            val record = readState()[deviceId] ?: return@synchronized false
+            record.device.signingKeyId == keyId &&
+                record.expiresAtEpochSeconds > nowSeconds() &&
+                permission in record.permissions &&
+                (domain == null || domain in record.allowedDomains)
+        }
+
+    fun listTrustedPeers(): List<TrustedPeerRecord> = synchronized(PROCESS_LOCK) {
+        readState().values.sortedBy { it.device.deviceId }
+    }
+
+    private fun readState(): MutableMap<String, TrustedPeerRecord> {
+        if (!file.baseFile.exists()) {
+            require(existingKey() == null) { "Registre de confiance absent alors que sa clé Keystore existe." }
+            return linkedMapOf()
+        }
+        val encrypted = file.readFully()
+        require(encrypted.size in (MAGIC.size + NONCE_BYTES + TAG_BYTES + 4)..MAX_FILE_BYTES)
+        val input = ByteArrayInputStream(encrypted)
+        val header = ByteArray(MAGIC.size).also { require(input.read(it) == it.size) }
+        require(header.contentEquals(MAGIC))
+        val nonce = ByteArray(NONCE_BYTES).also { require(input.read(it) == it.size) }
+        val clear = Cipher.getInstance("AES/GCM/NoPadding").run {
+            init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
+            updateAAD(MAGIC)
+            doFinal(input.readBytes())
+        }
+        try {
+            val data = DataInputStream(ByteArrayInputStream(clear))
+            val count = data.readInt()
+            require(count in 0..MAX_PEERS)
+            val result = linkedMapOf<String, TrustedPeerRecord>()
+            val keyIds = mutableSetOf<String>()
+            repeat(count) {
+                val deviceId = readString(data, 80)
+                val displayName = readString(data, 80)
+                val keyId = readString(data, 64)
+                val signingKey = readBytes(data, 512)
+                val protocolVersion = data.readInt()
+                val agreementKey = readBytes(data, 256)
+                val pinnedAt = data.readLong()
+                val expiresAt = data.readLong()
+                val permissionCount = data.readInt()
+                require(permissionCount in 0..ALLOWED_PERMISSIONS.size)
+                val permissions = buildSet {
+                    repeat(permissionCount) { add(readString(data, 32)) }
+                }
+                val domainCount = data.readInt()
+                require(domainCount in 0..ALLOWED_DOMAINS.size)
+                val domains = buildSet {
+                    repeat(domainCount) { add(readString(data, 32)) }
+                }
+                require(permissions.all { it in ALLOWED_PERMISSIONS })
+                require(domains.all { it in ALLOWED_DOMAINS })
+                val device = OrionFederatedDevice(
+                    deviceId, displayName, keyId, signingKey, protocolVersion, agreementKey
+                )
+                require(device.isValid() && pinnedAt > 0L && expiresAt > pinnedAt)
+                require(deviceId !in result && keyIds.add(keyId))
+                result[deviceId] = TrustedPeerRecord(device, pinnedAt, expiresAt, permissions, domains)
+            }
+            require(data.available() == 0)
+            return result
+        } finally {
+            clear.fill(0)
+        }
+    }
+
+    private fun writeState(state: Map<String, TrustedPeerRecord>) {
+        require(state.size <= MAX_PEERS)
+        val clearOutput = ByteArrayOutputStream()
+        DataOutputStream(clearOutput).use { data ->
+            data.writeInt(state.size)
+            state.toSortedMap().values.forEach { record ->
+                val device = record.device
+                require(device.isValid())
+                writeString(data, device.deviceId, 80)
+                writeString(data, device.displayName, 80)
+                writeString(data, device.signingKeyId, 64)
+                writeBytes(data, device.signingPublicKey, 512)
+                data.writeInt(device.protocolVersion)
+                writeBytes(data, device.keyAgreementPublicKey, 256)
+                data.writeLong(record.pinnedAtEpochSeconds)
+                data.writeLong(record.expiresAtEpochSeconds)
+                val permissions = record.permissions.sorted()
+                require(permissions.all { it in ALLOWED_PERMISSIONS })
+                data.writeInt(permissions.size)
+                permissions.forEach { writeString(data, it, 32) }
+                val domains = record.allowedDomains.sorted()
+                require(domains.all { it in ALLOWED_DOMAINS })
+                data.writeInt(domains.size)
+                domains.forEach { writeString(data, it, 32) }
+            }
+        }
+        val clear = clearOutput.toByteArray()
+        require(clear.size <= MAX_FILE_BYTES)
+        try {
+            val nonce = ByteArray(NONCE_BYTES).also(random::nextBytes)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
+            cipher.updateAAD(MAGIC)
+            val ciphertext = cipher.doFinal(clear)
+            val stream = file.startWrite()
+            try {
+                stream.write(MAGIC)
+                stream.write(nonce)
+                stream.write(ciphertext)
+                file.finishWrite(stream)
+            } catch (failure: Exception) {
+                file.failWrite(stream)
+                throw failure
+            }
+        } finally {
+            clear.fill(0)
+        }
+    }
+
+    private fun existingKey(): SecretKey? {
+        val store = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        return store.getKey(KEY_ALIAS, null) as? SecretKey
+    }
+
+    private fun getOrCreateKey(): SecretKey {
+        existingKey()?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
+    private fun readString(input: DataInputStream, maxBytes: Int): String {
+        val size = input.readUnsignedShort()
+        require(size in 1..maxBytes)
+        val bytes = ByteArray(size).also(input::readFully)
+        val value = String(bytes, StandardCharsets.UTF_8)
+        require(value.toByteArray(StandardCharsets.UTF_8).contentEquals(bytes))
+        return value
+    }
+
+    private fun writeString(output: DataOutputStream, value: String, maxBytes: Int) {
+        val bytes = value.toByteArray(StandardCharsets.UTF_8)
+        require(bytes.isNotEmpty() && bytes.size <= maxBytes)
+        output.writeShort(bytes.size)
+        output.write(bytes)
+    }
+
+    private fun readBytes(input: DataInputStream, maxBytes: Int): ByteArray {
+        val size = input.readUnsignedShort()
+        require(size in 1..maxBytes)
+        return ByteArray(size).also(input::readFully)
+    }
+
+    private fun writeBytes(output: DataOutputStream, value: ByteArray, maxBytes: Int) {
+        require(value.isNotEmpty() && value.size <= maxBytes)
+        output.writeShort(value.size)
+        output.write(value)
+    }
+
+    private fun nowSeconds(): Long = System.currentTimeMillis() / 1000L
+
+    companion object {
+        private val PROCESS_LOCK = Any()
+        private val random = SecureRandom()
+        private val MAGIC = "ORION-PEER-TRUST-V1".toByteArray(StandardCharsets.US_ASCII)
+        private val DEVICE_ID = Regex("[A-Za-z0-9._-]{8,80}")
+        private val ALLOWED_PERMISSIONS = setOf("sync:read", "sync:write")
+        private val ALLOWED_DOMAINS = setOf("KNOWLEDGE", "DOCUMENT", "TASK")
+        private const val FILE_NAME = "orion-peer-trust.enc"
+        private const val KEY_ALIAS = "orion.peer-trust.aes256.v1"
+        private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        private const val NONCE_BYTES = 12
+        private const val TAG_BITS = 128
+        private const val TAG_BYTES = 16
+        private const val MAX_PEERS = 256
+        private const val MAX_FILE_BYTES = 512 * 1024
+    }
+}
+
+data class TrustedPeerRecord(
+    val device: OrionFederatedDevice,
+    val pinnedAtEpochSeconds: Long,
+    val expiresAtEpochSeconds: Long,
+    val permissions: Set<String>,
+    val allowedDomains: Set<String>
+)
