@@ -79,10 +79,12 @@ class AndroidOrionFederationIdentityService(context: Context) {
             deviceIdFile.failWrite(stream)
             throw failure
         }
-        file.setReadable(false, false)
-        file.setWritable(false, false)
-        file.setReadable(true, true)
-        file.setWritable(true, true)
+        check(
+            file.setReadable(false, false) &&
+                file.setWritable(false, false) &&
+                file.setReadable(true, true) &&
+                file.setWritable(true, true)
+        ) { "Impossible de protéger le fichier d'identité ORION." }
         return generated
     }
 
