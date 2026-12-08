@@ -1512,6 +1512,33 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             chooseTheme()
         }
 
+        addTitle("LIAISON ANDROID–TERMUX")
+
+        addCard(
+            "APPAIRER LE RUNTIME TERМUX",
+            if (securePrefs.getString("termux_bridge_token", null).isNullOrBlank())
+                "Aucun jeton enregistré. Générer le jeton depuis Termux puis le saisir ici."
+            else "Jeton enregistré dans les préférences chiffrées. L'identité du runtime est épinglée après vérification."
+        ) {
+            showTermuxBridgePairing()
+        }
+
+        addCard(
+            "RÉVOQUER L'APPAIRAGE",
+            "Effacer le jeton et l'identité du runtime mémorisée."
+        ) {
+            AlertDialog.Builder(this)
+                .setTitle("Révoquer la liaison")
+                .setMessage("Android ne pourra plus communiquer avec le bridge Termux jusqu'au prochain appairage.")
+                .setNegativeButton("Annuler", null)
+                .setPositiveButton("Révoquer") { _, _ ->
+                    securePrefs.putString("termux_bridge_token", "")
+                    securePrefs.putString("termux_runtime_id", "")
+                    refreshTermuxRuntime()
+                }
+                .show()
+        }
+
         addTitle("DONNÉES ORION")
 
         addCard(
@@ -1555,6 +1582,41 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "INFORMATIONS",
             "ORION ULTIMATE — Version 0.4"
         ) {}
+    }
+
+
+    private fun showTermuxBridgePairing() {
+        val field = EditText(this).apply {
+            hint = "Jeton de 32 octets (Base64 URL-safe)"
+            singleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setText(securePrefs.getString("termux_bridge_token", "") ?: "")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Appairage cryptographique Termux")
+            .setMessage(
+                "Dans Termux, exécute d'abord : python start_orion_termux.py --show-bridge-pairing --data CHEMIN_DATA\n" +
+                    "Copie uniquement le jeton affiché ici. Il sera conservé dans les préférences chiffrées Android. " +
+                    "Le runtime sera ensuite authentifié par challenge HMAC et son identifiant sera épinglé."
+            )
+            .setView(field)
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Enregistrer") { _, _ ->
+                val token = field.text.toString().trim()
+                val valid = runCatching {
+                    java.util.Base64.getUrlDecoder().decode(token).size == 32
+                }.getOrDefault(false)
+                if (!valid) {
+                    Toast.makeText(this, "Jeton invalide : 32 octets Base64 URL-safe requis.", Toast.LENGTH_LONG).show()
+                } else {
+                    securePrefs.putString("termux_bridge_token", token)
+                    securePrefs.putString("termux_runtime_id", "")
+                    Toast.makeText(this, "Jeton enregistré. Vérification de l'identité Termux…", Toast.LENGTH_LONG).show()
+                    refreshTermuxRuntime()
+                }
+            }
+            .show()
     }
 
     private fun chooseTheme() {
