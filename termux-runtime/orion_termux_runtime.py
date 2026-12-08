@@ -129,6 +129,7 @@ class OrionTermuxRuntime:
         conversation_history_enabled: bool = False,
         pdf_extractor: Callable | None = None,
         ocr_extractor: Callable | None = None,
+        memory_cipher=None,
     ):
         self.data_root = Path(data_root).expanduser()
         self.data_root.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -140,6 +141,7 @@ class OrionTermuxRuntime:
             self.data_root,
             personal_memory_enabled=personal_memory_enabled,
             knowledge_auto_save_enabled=knowledge_auto_save_enabled,
+            memory_cipher=memory_cipher,
         )
         self.dialogue = OfflineConversationOrchestrator()
         from orion_termux_reminders import TermuxReminderStore
@@ -192,8 +194,15 @@ class OrionTermuxRuntime:
         except Exception:
             sync_count = None
         memory_ok = True
+        memory_encryption = {
+            "encrypted_records": 0, "plaintext_records": 0,
+            "invalid_records": 0, "fully_encrypted": False,
+            "active_key_version": None,
+        }
         try:
             memory_records = self.memory.count()
+            if self.memory.memory_cipher is not None:
+                memory_encryption = self.memory.memory_cipher.encryption_report(self.memory.repository)
         except Exception:
             memory_records = None
             memory_ok = False
@@ -210,7 +219,11 @@ class OrionTermuxRuntime:
             "runtime_state": runtime_state,
             "ready": runtime_state == "ready",
             "model_status": {"available": model_ok is True, "provider": "local-qwen"},
-            "memory": {"available": memory_ok, "health": memory_health, "encrypted": False},
+            "memory": {
+                "available": memory_ok, "health": memory_health,
+                "encrypted": bool(memory_encryption["fully_encrypted"]),
+                "encryption": memory_encryption,
+            },
             "conversation": {"history_enabled": self.conversation_history_enabled},
             "runtime": runtime_state,
             "model_local": model_ok,
