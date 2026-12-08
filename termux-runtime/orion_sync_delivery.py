@@ -87,10 +87,14 @@ class OrionSyncDeliveryCoordinator:
                     recipient_device_id=local_device_id,
                     session_id=session_id, sequence=sequence,
                 )
+            replay_guard = ack_replay_guard
+            if wire_cipher is not None:
+                from orion_sync_replay import PeerScopedReplayGuard
+                replay_guard = PeerScopedReplayGuard(ack_replay_guard, expected_peer.device_id)
             accepted = self.runtime.accept_sync_ack(
                 entry_id, ack, expected_peer=expected_peer,
                 local_device_id=local_device_id, verifier=verifier,
-                replay_guard=ack_replay_guard, now=timestamp + 1,
+                replay_guard=replay_guard, now=timestamp + 1,
                 expected_session_id=session_id, expected_sequence=sequence,
             )
             if not accepted:
