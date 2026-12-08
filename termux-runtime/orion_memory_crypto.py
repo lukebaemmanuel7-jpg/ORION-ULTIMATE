@@ -26,7 +26,11 @@ NONCE_BYTES = 12
 TAG_BYTES = 16
 HEADER_BYTES = len(MAGIC) + 4 + NONCE_BYTES
 MAX_ENVELOPE_BYTES = MAX_RECORD_BYTES + 64
+ARCHIVE_MAGIC = b"ORION-MEM-ARC1"
+MAX_ARCHIVE_BYTES = 32 * 1024 * 1024
+MAX_ARCHIVE_ENVELOPE_BYTES = MAX_ARCHIVE_BYTES + 64
 _AAD = b"ORION-TERMUX-MEMORY-RECORD-V1"
+_ARCHIVE_AAD = b"ORION-TERMUX-MEMORY-ARCHIVE-V1"
 
 
 class OrionMemoryEncryption:
@@ -102,6 +106,41 @@ class OrionMemoryEncryption:
             )
         except Exception as exc:
             raise ValueError("Authentification mémoire refusée (clé incorrecte ou données altérées).") from exc
+
+    def encrypt_archive_blob(self, plaintext: bytes) -> bytes:
+        """Encrypt a bounded legacy JSON/SQLite backup with a distinct AEAD domain."""
+        if not self.unlocked:
+            raise RuntimeError("Le trousseau mémoire est verrouillé.")
+        if not isinstance(plaintext, bytes) or len(plaintext) > MAX_ARCHIVE_BYTES:
+            raise ValueError("Archive legacy invalide ou trop volumineuse.")
+        version = self.active_key_version
+        nonce = secrets.token_bytes(NONCE_BYTES)
+        header = ARCHIVE_MAGIC + struct.pack(">I", version) + nonce
+        ciphertext = AESGCM(self.keyring.resolve_key(version)).encrypt(
+            nonce, plaintext, _ARCHIVE_AAD + header[:len(ARCHIVE_MAGIC) + 4]
+        )
+        envelope = header + ciphertext
+        if len(envelope) > MAX_ARCHIVE_ENVELOPE_BYTES:
+            raise ValueError("Archive chiffrée hors limites.")
+        return envelope
+
+    def decrypt_archive_blob(self, envelope: bytes) -> bytes:
+        if not self.unlocked:
+            raise RuntimeError("Le trousseau mémoire est verrouillé.")
+        archive_header = len(ARCHIVE_MAGIC) + 4 + NONCE_BYTES
+        if not isinstance(envelope, bytes) or not (
+            archive_header + TAG_BYTES <= len(envelope) <= MAX_ARCHIVE_ENVELOPE_BYTES
+        ) or not envelope.startswith(ARCHIVE_MAGIC):
+            raise ValueError("Archive chiffrée invalide.")
+        version = struct.unpack_from(">I", envelope, len(ARCHIVE_MAGIC))[0]
+        nonce = envelope[len(ARCHIVE_MAGIC) + 4:archive_header]
+        header = envelope[:len(ARCHIVE_MAGIC) + 4]
+        try:
+            return AESGCM(self.keyring.resolve_key(version)).decrypt(
+                nonce, envelope[archive_header:], _ARCHIVE_AAD + header
+            )
+        except Exception as exc:
+            raise ValueError("Authentification de l'archive refusée.") from exc
 
     def decrypt_record(self, stored: bytes) -> bytes:
         # During a restartable migration, already-encrypted and legacy records
@@ -211,6 +250,7 @@ class OrionMemoryEncryption:
         backup_root.mkdir(parents=True, exist_ok=False, mode=0o700)
         os.chmod(backup_root, 0o700)
         count = 0
+        legacy_files = []
         self._atomic_private_write(
             backup_root / "manifest.json",
             json.dumps({
@@ -236,11 +276,29 @@ class OrionMemoryEncryption:
                 backup = backup_root / (str(relative) + ".backup.enc")
                 self._atomic_private_write(backup, self.encrypt_blob(raw))
                 count += 1
+        # Include read-only legacy sources in encrypted form as well. Their originals
+        # remain untouched and are separately reported as plaintext until migrated.
+        for relative in (
+            Path("data/memory.json"),
+            Path("data/history.json"),
+            Path("data/knowledge/orion_knowledge.db"),
+        ):
+            source = root / relative
+            if not source.exists():
+                continue
+            if source.is_symlink() or not source.is_file() or source.stat().st_size > MAX_ARCHIVE_BYTES:
+                raise ValueError("Source legacy non sûre ou trop volumineuse.")
+            raw_legacy = source.read_bytes()
+            backup = backup_root / (str(relative) + ".legacy.enc")
+            self._atomic_private_write(backup, self.encrypt_archive_blob(raw_legacy))
+            legacy_files.append(str(relative))
+
         manifest = {
             "format": "ORION-MEMORY-BACKUP",
             "version": 1,
             "created_at_ms": int(time.time() * 1000),
             "records": count,
+            "legacy_sources": legacy_files,
             "encrypted": True,
             "state": "complete",
         }
@@ -251,6 +309,7 @@ class OrionMemoryEncryption:
         return {
             "backup_directory": str(backup_root.relative_to(root)),
             "records": count,
+            "legacy_sources": legacy_files,
             "encrypted": True,
         }
 
@@ -317,7 +376,39 @@ class OrionMemoryEncryption:
                 continue
             self._atomic_private_write(target, self.encrypt_blob(raw))
             restored += 1
-        return {"restored": restored, "already_present": skipped, "conflicts": conflicts}
+        legacy_restored = legacy_skipped = legacy_conflicts = 0
+        allowed_legacy = {
+            Path("data/memory.json"),
+            Path("data/history.json"),
+            Path("data/knowledge/orion_knowledge.db"),
+        }
+        for backup in sorted(backup_root.rglob("*.legacy.enc")):
+            if backup.is_symlink() or not backup.is_file():
+                raise ValueError("Archive legacy non régulière.")
+            relative_text = str(backup.relative_to(backup_root))
+            relative = Path(relative_text[:-len(".legacy.enc")])
+            if relative not in allowed_legacy:
+                raise ValueError("Chemin d'archive legacy non autorisé.")
+            raw_legacy = self.decrypt_archive_blob(backup.read_bytes())
+            target = root / relative
+            if target.exists():
+                if target.is_symlink() or not target.is_file():
+                    raise ValueError("Destination legacy non sûre.")
+                if target.read_bytes() == raw_legacy:
+                    legacy_skipped += 1
+                else:
+                    legacy_conflicts += 1
+                continue
+            self._atomic_private_write(target, raw_legacy)
+            legacy_restored += 1
+        return {
+            "restored": restored,
+            "already_present": skipped,
+            "conflicts": conflicts,
+            "legacy_restored": legacy_restored,
+            "legacy_already_present": legacy_skipped,
+            "legacy_conflicts": legacy_conflicts,
+        }
 
     def encryption_report(self, repository: PortableMemoryRepository) -> dict:
         plaintext = 0
