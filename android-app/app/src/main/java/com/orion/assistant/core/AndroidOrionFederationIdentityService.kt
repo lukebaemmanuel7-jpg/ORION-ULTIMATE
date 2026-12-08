@@ -63,9 +63,11 @@ class AndroidOrionFederationIdentityService(context: Context) {
         signingKeyId: String,
         permissions: Set<String>,
         allowedDomains: Set<String>,
-        explicitlyApproved: Boolean
+        explicitlyApproved: Boolean,
+        authorizationTtlSeconds: Long = 90L * 24L * 60L * 60L
     ): Boolean = peerTrustStore.grantSyncAccess(
-        deviceId, signingKeyId, permissions, allowedDomains, explicitlyApproved
+        deviceId, signingKeyId, permissions, allowedDomains, explicitlyApproved,
+        authorizationTtlSeconds
     )
 
     fun deriveSyncKey(
