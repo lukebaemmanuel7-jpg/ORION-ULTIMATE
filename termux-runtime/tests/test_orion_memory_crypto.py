@@ -98,6 +98,34 @@ class OrionMemoryEncryptionTests(unittest.TestCase):
         self.assertEqual(1, repeated["already_present"])
         self.assertEqual(0, repeated["conflicts"])
 
+    def test_backup_remains_restorable_after_key_rotation(self):
+        repository = self.crypto.repository(self.root)
+        record = make_record("TASK", "todo", "Rotated backup", "preserve across key versions", now_epoch_ms=10)
+        repository.upsert(record)
+        backup = self.crypto.create_backup(repository)
+        self.assertEqual(2, self.crypto.rotate())
+        repository.delete(record.id)
+        restored = self.crypto.restore_backup(repository, backup["backup_directory"])
+        self.assertEqual(1, restored["restored"])
+        self.assertEqual(record, repository.get(record.id))
+
+    def test_tampered_backup_is_rejected_without_creating_record(self):
+        repository = self.crypto.repository(self.root)
+        record = make_record("TASK", "todo", "Tamper check", "must not restore", now_epoch_ms=11)
+        repository.upsert(record)
+        backup = self.crypto.create_backup(repository)
+        repository.delete(record.id)
+        backup_path = (
+            self.root / backup["backup_directory"] / "data" / "tasks" / "task" /
+            (record.id + ".ormem.backup.enc")
+        )
+        damaged = bytearray(backup_path.read_bytes())
+        damaged[-1] ^= 0x01
+        backup_path.write_bytes(damaged)
+        with self.assertRaisesRegex(ValueError, "Authentification"):
+            self.crypto.restore_backup(repository, backup["backup_directory"])
+        self.assertIsNone(repository.get(record.id))
+
     def test_legacy_plaintext_sources_keep_full_encryption_flag_false(self):
         repository = self.crypto.repository(self.root)
         legacy = self.root / "data" / "history.json"
