@@ -59,7 +59,7 @@ Aux démarrages suivants, le mode auto demande la phrase secrète si le troussea
 Dans la session ORION Termux :
 
 - /memory check : intégrité et état de chiffrement, y compris les sources legacy restantes ;
-- /memory backup : crée une sauvegarde chiffrée dans backups/ ;
+- /memory backup : crée une sauvegarde chiffrée des .ormem et des sources legacy connues dans backups/ ;
 - /memory restore backups/NOM : après confirmation, restaure seulement les enregistrements absents ; les conflits sont signalés et jamais écrasés ;
 - /memory rotate : crée une nouvelle version de clé. Les anciennes versions restent disponibles pour lire les données déjà chiffrées.
 
