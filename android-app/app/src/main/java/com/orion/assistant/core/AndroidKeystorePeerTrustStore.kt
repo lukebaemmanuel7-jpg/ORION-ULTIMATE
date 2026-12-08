@@ -136,7 +136,7 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore {
             val keyIds = mutableSetOf<String>()
             repeat(count) {
                 val deviceId = readString(data, 80)
-                val displayName = readString(data, 80)
+                val displayName = readString(data, 320)
                 val keyId = readString(data, 64)
                 val signingKey = readBytes(data, 512)
                 val protocolVersion = data.readInt()
@@ -178,7 +178,7 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore {
                 val device = record.device
                 require(device.isValid())
                 writeString(data, device.deviceId, 80)
-                writeString(data, device.displayName, 80)
+                writeString(data, device.displayName, 320)
                 writeString(data, device.signingKeyId, 64)
                 writeBytes(data, device.signingPublicKey, 512)
                 data.writeInt(device.protocolVersion)
