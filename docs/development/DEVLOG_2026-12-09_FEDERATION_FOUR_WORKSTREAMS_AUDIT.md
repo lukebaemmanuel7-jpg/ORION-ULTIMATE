@@ -164,3 +164,24 @@ Aucun build ni test n'a été exécuté après ces changements. Le transport HTT
 - L'orchestrateur doit appeler cette méthode immédiatement avant chaque lecture/écriture distante ; l'approbation de pair seule n'accorde aucun droit de synchronisation.
 
 Commits : fb6371a (contrôle d'autorisation par domaine), 1533010 (fail-closed sur erreur du registre).
+
+
+### C1 — Persistance de l'enveloppe exacte et coordination de l'outbox
+
+- Le journal Android existant ne stockait que les métadonnées et le digest du lot ; il ne pouvait donc pas, à lui seul, garantir une retransmission byte-for-byte après arrêt du processus.
+- `OrionSyncOutboxPayloadStore` définit maintenant le contrat CORE pour conserver l'enveloppe déjà signée/chiffrée. Une répétition avec les mêmes octets est idempotente ; le remplacement par des octets différents sous le même identifiant est refusé.
+- `AndroidKeystoreSyncOutboxPayloadStore` ajoute le stockage Android par entrée : AES-256-GCM avec clé Android Keystore, nonce aléatoire, digest exposé mais authentifié comme AAD avec l'identifiant, écriture AtomicFile et fsync, taille maximale de 6 MiB, contrôle des identifiants et refus des chemins symboliques.
+- La lecture vérifie l'authenticité GCM puis recalcule SHA-256. Une clé manquante ou un payload altéré provoque un échec fermé ; la lecture ne crée pas silencieusement une nouvelle clé.
+- `OrionSyncOutbox` coordonne les deux stockages sans prétendre à une transaction commune : payload d'abord, ligne PENDING ensuite ; état ACKNOWLEDGED durable avant suppression du payload ; suppression de la ligne journal en dernier. Les payloads orphelins sont signalés, jamais supprimés automatiquement.
+- Les retries rechargent les octets persistés et ne reconstruisent ni ne re-signent l'enveloppe. Le digest du payload doit correspondre au digest du journal.
+- `acknowledgeVerified` n'est qu'un point d'entrée de coordination : son appelant doit déjà avoir vérifié cryptographiquement la signature ACK, le pair, le destinataire, la session, la séquence, le lot, le digest, le replay et l'autorisation. Cette méthode ne valide pas elle-même ces éléments.
+
+Fichiers ajoutés :
+- `orion-core/src/main/kotlin/com/orion/assistant/core/OrionSyncOutboxPayloadStore.kt`
+- `orion-core/src/main/kotlin/com/orion/assistant/core/OrionSyncOutbox.kt`
+- `android-app/app/src/main/java/com/orion/assistant/core/AndroidKeystoreSyncOutboxPayloadStore.kt`
+- Tests ajoutés : `OrionSyncOutboxTest.kt` et `AndroidKeystoreSyncOutboxPayloadStoreTest.kt`.
+
+Commits C1 : 44332c1 (contrat payload CORE), 70d82ce (stockage Android initial), 69f2cb6 (digest authentifié en AAD), 7c9ebc6 (échec fermé sur clé/payload corrompu), be9a0ee (test instrumenté), e42fe8a (coordination outbox), 99f7fae (test CORE).
+
+Limites restantes : aucun orchestrateur réseau Android complet n'est encore raccordé ; la conversion/validation de signature P-256 ACK, le replay ACK côté Android, l'application de lots avec autorisation revalidée juste avant chaque écriture et la configuration mTLS restent à intégrer. Les tests ajoutés ne sont pas exécutés ; aucun build Gradle, test instrumenté ou E2E n'est revendiqué.
