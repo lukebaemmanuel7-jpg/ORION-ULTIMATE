@@ -1,11 +1,15 @@
 import hashlib
 import unittest
 import tempfile
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 from pathlib import Path
+
+from orion_sync_ecdsa import EcdsaP256SyncSigner, EcdsaP256SyncVerifier, der_signature_to_raw
 
 from orion_federation import (
     FederatedDevice, PairingInvitation, PairingChallenge, PairingStatus,
-    PeerTrustStore, verify_pairing, ReplayGuard, VectorClock, CausalOrder,
+    PeerTrustStore, verify_pairing, pairing_payload, pairing_initiator_proof_payload, ReplayGuard, VectorClock, CausalOrder,
     SyncRecordVersion, ConflictDecision, resolve_conflict, sync_permitted, JsonPeerTrustStore,
 )
 
@@ -30,6 +34,59 @@ class Trust(PeerTrustStore):
 
 
 class FederationTests(unittest.TestCase):
+    def test_v2_pairing_signatures_bind_both_ecdh_public_keys(self):
+        signing_a = ec.generate_private_key(ec.SECP256R1())
+        signing_b = ec.generate_private_key(ec.SECP256R1())
+        agreement_a = ec.generate_private_key(ec.SECP256R1())
+        agreement_b = ec.generate_private_key(ec.SECP256R1())
+        def public(key):
+            return key.public_key().public_bytes(
+                serialization.Encoding.DER,
+                serialization.PublicFormat.SubjectPublicKeyInfo,
+            )
+        a = FederatedDevice(
+            "device-A-001", "A", public(signing_a), 2, public(agreement_a)
+        )
+        b = FederatedDevice(
+            "device-B-001", "B", public(signing_b), 2, public(agreement_b)
+        )
+        sign_a = EcdsaP256SyncSigner(
+            a, lambda message: der_signature_to_raw(
+                signing_a.sign(message, ec.ECDSA(hashes.SHA256()))
+            )
+        )
+        sign_b = EcdsaP256SyncSigner(
+            b, lambda message: der_signature_to_raw(
+                signing_b.sign(message, ec.ECDSA(hashes.SHA256()))
+            )
+        )
+        invitation = PairingInvitation.create(a, 1000)
+        nonce = b"n" * 32
+        challenge = PairingChallenge(
+            invitation.invitation_id, b, nonce,
+            sign_b(pairing_payload(invitation, b, nonce)),
+            sign_a(pairing_initiator_proof_payload(invitation, b, nonce)),
+        )
+        trust = Trust()
+        result = verify_pairing(
+            invitation, challenge, verifier=EcdsaP256SyncVerifier(),
+            trust_store=trust, explicit_approval=True, now=1001,
+        )
+        self.assertEqual(PairingStatus.PAIRED, result.status)
+
+        substituted = FederatedDevice(
+            b.device_id, b.display_name, b.signing_public_key, 2,
+            public(ec.generate_private_key(ec.SECP256R1())),
+        )
+        tampered = PairingChallenge(
+            invitation.invitation_id, substituted, nonce,
+            challenge.signature, challenge.initiator_signature,
+        )
+        self.assertEqual(PairingStatus.REJECTED, verify_pairing(
+            invitation, tampered, verifier=EcdsaP256SyncVerifier(),
+            trust_store=Trust(), explicit_approval=True, now=1001,
+        ).status)
+
     def test_pairing_requires_explicit_approval(self):
         a, b, trust = device("device-A-001"), device("device-B-001"), Trust()
         invite = PairingInvitation.create(a, 1000)
