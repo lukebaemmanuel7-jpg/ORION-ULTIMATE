@@ -153,3 +153,14 @@ Commits supplémentaires :
 - 8c7b2d6 : liaison de l'identité locale aux clés Android Keystore.
 
 Aucun build ni test n'a été exécuté après ces changements. Le transport HTTPS n'est toujours pas raccordé à un orchestrateur outbox complet, et le mTLS client n'est pas encore configuré de bout en bout.
+
+
+### C0 — Point d'entrée d'autorisation de synchronisation Android
+
+- AndroidOrionFederationIdentityService expose maintenant isPeerAuthorizedForSync(peer, permission, domain).
+- La méthode accepte uniquement sync:read ou sync:write et les domaines v1 KNOWLEDGE, DOCUMENT et TASK.
+- Elle revalide l'identité complète (clé de signature, clé ECDH, version de protocole), l'expiration du pair approuvé et l'autorisation persistée pour le domaine demandé.
+- Toute erreur du registre de confiance/autorisation est traitée comme un refus.
+- L'orchestrateur doit appeler cette méthode immédiatement avant chaque lecture/écriture distante ; l'approbation de pair seule n'accorde aucun droit de synchronisation.
+
+Commits : fb6371a (contrôle d'autorisation par domaine), 1533010 (fail-closed sur erreur du registre).
