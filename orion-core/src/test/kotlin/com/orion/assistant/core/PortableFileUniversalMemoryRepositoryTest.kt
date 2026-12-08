@@ -44,6 +44,19 @@ class PortableFileUniversalMemoryRepositoryTest {
         assertEquals(record, repository.get(record.id))
     }
 
+    @Test fun publicCodecRoundTripsPortableRecordsAndRejectsTampering() {
+        val record = MemoryRecord(
+            id = "0123456789abcdef0123456789abcdef",
+            domain = MemoryDomain.KNOWLEDGE, category = "science",
+            subject = "Solar system", content = "Two words", source = "test",
+            tags = setOf("alpha", "énergie"), createdAtEpochMillis = 1,
+            updatedAtEpochMillis = 2, importance = 70, fingerprint = "a".repeat(64)
+        )
+        val encoded = PortableMemoryRecordCodec.encode(record)
+        assertEquals(record, PortableMemoryRecordCodec.decode(encoded))
+        val tampered = encoded.copyOf().also { it[it.lastIndex - 1] = (it[it.lastIndex - 1].toInt() xor 1).toByte() }
+        assertFails { PortableMemoryRecordCodec.decode(tampered) }
+    }
     @Test fun domainDeletionQuarantinesOnlySelectedPortablePartition() {
         val root = Files.createTempDirectory("orion-memory-domain-delete")
         val repository = PortableFileUniversalMemoryRepository(root)
