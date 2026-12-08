@@ -45,7 +45,10 @@ class AndroidKeystoreReplaySequenceStore(context: Context) : OrionReplaySequence
     }
 
     private fun readState(): MutableMap<String, Long> {
-        if (!file.baseFile.exists()) return mutableMapOf()
+        if (!file.baseFile.exists()) {
+            require(existingKey() == null) { "État anti-rejeu absent alors que sa clé Keystore existe." }
+            return mutableMapOf()
+        }
         val encrypted = file.readFully()
         require(encrypted.size in (MAGIC.size + NONCE_BYTES + TAG_BYTES + 4)..MAX_FILE_BYTES)
         val input = ByteArrayInputStream(encrypted)
@@ -115,9 +118,13 @@ class AndroidKeystoreReplaySequenceStore(context: Context) : OrionReplaySequence
         }
     }
 
-    private fun getOrCreateKey(): SecretKey {
+    private fun existingKey(): SecretKey? {
         val store = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        return store.getKey(KEY_ALIAS, null) as? SecretKey
+    }
+
+    private fun getOrCreateKey(): SecretKey {
+        existingKey()?.let { return it }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
         generator.init(
             KeyGenParameterSpec.Builder(
@@ -145,6 +152,6 @@ class AndroidKeystoreReplaySequenceStore(context: Context) : OrionReplaySequence
         private const val TAG_BITS = 128
         private const val TAG_BYTES = 16
         private const val MAX_SESSIONS = 4096
-        private const val MAX_FILE_BYTES = 256 * 1024
+        private const val MAX_FILE_BYTES = 512 * 1024
     }
 }
