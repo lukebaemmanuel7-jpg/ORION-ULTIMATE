@@ -21,16 +21,16 @@ class AndroidOrionFederationIdentityService(context: Context) {
     private val keyStore = AndroidKeystoreFederationKeyStore(appContext)
     private val peerTrustStore = AndroidKeystorePeerTrustStore(appContext)
 
-    @Synchronized
-    fun loadOrCreateIdentity(displayName: String): OrionFederatedDevice {
-        val identityAlreadyExisted = hasExistingIdentityFile()
-        val deviceId = loadOrCreateDeviceId()
-        return if (identityAlreadyExisted) {
-            keyStore.loadIdentity(deviceId, displayName)
-        } else {
-            keyStore.createOrLoadIdentity(deviceId, displayName)
+    fun loadOrCreateIdentity(displayName: String): OrionFederatedDevice =
+        synchronized(PROCESS_LOCK) {
+            val identityAlreadyExisted = hasExistingIdentityFile()
+            val deviceId = loadOrCreateDeviceId()
+            if (identityAlreadyExisted) {
+                keyStore.loadIdentity(deviceId, displayName)
+            } else {
+                keyStore.createOrLoadIdentity(deviceId, displayName)
+            }
         }
-    }
 
     fun signer(identity: OrionFederatedDevice): (ByteArray) -> ByteArray {
         require(identity.isValid() && identity.protocolVersion == 2)
@@ -119,6 +119,7 @@ class AndroidOrionFederationIdentityService(context: Context) {
     }
 
     companion object {
+        private val PROCESS_LOCK = Any()
         private const val DEVICE_ID_FILE = "orion-federation-device-id"
         private val DEVICE_ID = Regex("[A-Za-z0-9._-]{8,80}")
     }
