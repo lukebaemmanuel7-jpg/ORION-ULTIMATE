@@ -86,3 +86,19 @@ Le vecteur est partagé par les deux suites, mais les tests n'ont pas encore ét
 L'audit des décodeurs a aussi mis en évidence une asymétrie : Python rejetait un fichier dont les tags n'étaient pas dans l'ordre canonique, tandis que Kotlin les triait silencieusement à la lecture. Le décodeur Kotlin exige maintenant que la séquence reçue soit déjà triée et sans doublons, comme Python. L'encodeur Kotlin et l'encodeur Python produisent déjà cet ordre canonique.
 
 Cette correction et les tests du vecteur partagé restent à exécuter dans les environnements de test correspondants.
+## Adaptateur Android Keystore — durcissement du contrat d'import
+
+L'audit de AndroidEncryptedOrionMemoryRepository.kt a révélé trois pertes/incohérences à la frontière UniversalMemoryRepository :
+- upsert remplaçait une provenance vide par la chaîne artificielle universal-memory ;
+- les tags legacy réservés value étaient réexposés comme faux tags utilisateur legacy-value:..., ce qui modifiait l'ensemble de tags lors d'un aller-retour ;
+- upsert validait surtout la présence et les tailles, sans vérifier l'empreinte SHA-256 et l'identifiant déterministe attendus du contrat CORE.
+
+Corrections intégrées :
+- préserver exactement source, y compris la chaîne vide ;
+- ne plus injecter de pseudo-tag legacy-value dans les tags universels ; la valeur historique reste dans le fait Android chiffré, hors schéma MemoryRecord ;
+- vérifier le format ID/empreinte, recalculer l'empreinte selon la normalisation CORE, vérifier l'ID lié au domaine, et appliquer les limites de longueur/tag du contrat portable ;
+- refuser les tags utilisateur qui tenteraient d'usurper le préfixe réservé aux métadonnées internes.
+
+Un test instrumenté Android couvre le round-trip source vide/tags et le rejet d'une empreinte falsifiée. Le test legacy existant a été ajusté pour vérifier que les tags utilisateur restent propres. Ces tests sont ajoutés mais non exécutés.
+
+Limite toujours ouverte : aucun codec public Android d'import/export en octets n'est encore exposé. Le journal Android Keystore demeure le stockage durable et aucun fichier .ormem temporaire en clair ne doit être créé pour contourner cette frontière. La prochaine intégration doit extraire un codec portable commun dans ORION CORE ou créer un adaptateur mémoire-à-octets qui chiffre immédiatement toute donnée temporaire et vérifie les permissions avant import.
