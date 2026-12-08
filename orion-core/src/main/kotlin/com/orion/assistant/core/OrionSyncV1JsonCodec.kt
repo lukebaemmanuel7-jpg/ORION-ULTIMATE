@@ -168,6 +168,91 @@ object OrionSyncV1JsonCodec {
         return Ack(sender, key, recipient, session, sequence, batchId, digest, signature, raw.copyOf())
     }
 
+    /** Build a canonical batch and validate every embedded ORION-MEMORY record. */
+    @JvmStatic
+    fun encodeBatch(
+        batchId: String,
+        peerDeviceId: String,
+        batchIndex: Long,
+        records: List<BatchRecord>
+    ): ByteArray {
+        require(records.size in 1..64)
+        val root = mapper.createObjectNode()
+        root.put("format", "ORION-SYNC-BATCH")
+        root.put("version", 1)
+        root.put("batch_id", batchId)
+        root.put("peer_device_id", peerDeviceId)
+        root.put("batch_index", batchIndex)
+        val rows = root.putArray("records")
+        records.sortedBy { it.id }.forEach { record ->
+            val row = rows.addObject()
+            row.put("id", record.id)
+            row.put("domain", record.domain)
+            row.put("fingerprint", record.fingerprint)
+            row.put("ormem_base64", Base64.getEncoder().encodeToString(record.encodedMemoryRecord))
+        }
+        val raw = canonicalBytes(root)
+        decodeBatch(raw, peerDeviceId)
+        return raw
+    }
+
+    /** Build canonical signed-wire JSON; the caller supplies the 64-byte P-256 signature. */
+    @JvmStatic
+    fun encodeWire(
+        senderDeviceId: String,
+        senderKeyId: String,
+        recipientDeviceId: String,
+        sessionId: String,
+        sequence: Long,
+        payload: ByteArray,
+        signature: ByteArray
+    ): ByteArray {
+        require(signature.size == 64)
+        val root = mapper.createObjectNode()
+        root.put("format", "ORION-SYNC-WIRE")
+        root.put("version", 1)
+        root.put("sender_device_id", senderDeviceId)
+        root.put("sender_key_id", senderKeyId)
+        root.put("recipient_device_id", recipientDeviceId)
+        root.put("session_id", sessionId)
+        root.put("sequence", sequence)
+        root.put("payload_sha256", sha256(payload))
+        root.put("payload_base64", Base64.getEncoder().encodeToString(payload))
+        root.put("signature_base64", Base64.getEncoder().encodeToString(signature))
+        val raw = canonicalBytes(root)
+        decodeWire(raw, senderDeviceId, recipientDeviceId)
+        return raw
+    }
+
+    /** Build canonical signed ACK JSON; the caller supplies the 64-byte P-256 signature. */
+    @JvmStatic
+    fun encodeAck(
+        senderDeviceId: String,
+        senderKeyId: String,
+        recipientDeviceId: String,
+        sessionId: String,
+        sequence: Long,
+        batchId: String,
+        batchDigest: String,
+        signature: ByteArray
+    ): ByteArray {
+        require(signature.size == 64)
+        val root = mapper.createObjectNode()
+        root.put("format", "ORION-SYNC-ACK")
+        root.put("version", 1)
+        root.put("sender_device_id", senderDeviceId)
+        root.put("sender_key_id", senderKeyId)
+        root.put("recipient_device_id", recipientDeviceId)
+        root.put("session_id", sessionId)
+        root.put("sequence", sequence)
+        root.put("batch_id", batchId)
+        root.put("batch_digest", batchDigest)
+        root.put("signature_base64", Base64.getEncoder().encodeToString(signature))
+        val raw = canonicalBytes(root)
+        decodeAck(raw, senderDeviceId, recipientDeviceId)
+        return raw
+    }
+
     /** Canonical UTF-8 JSON for a caller-supplied JSON object. */
     @JvmStatic
     fun canonicalizeObject(raw: ByteArray): ByteArray {
