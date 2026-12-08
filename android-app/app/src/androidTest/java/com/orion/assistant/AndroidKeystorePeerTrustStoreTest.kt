@@ -4,9 +4,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.orion.assistant.core.AndroidKeystoreFederationKeyStore
 import com.orion.assistant.core.AndroidKeystorePeerTrustStore
+import com.orion.assistant.core.AndroidOrionFederationIdentityService
+import com.orion.assistant.core.OrionPairingChallenge
+import com.orion.assistant.core.OrionPairingProtocol
 import com.orion.assistant.core.OrionFederatedDevice
 import java.io.File
 import java.util.UUID
+import java.time.Instant
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -49,6 +53,44 @@ class AndroidKeystorePeerTrustStoreTest {
         assertTrue(restored.isTrusted(peer.deviceId, peer.signingKeyId))
         assertTrue(restored.revoke(peer.deviceId, explicitlyApproved = true))
         assertFalse(restored.isTrusted(peer.deviceId, peer.signingKeyId))
+    }
+
+    @Test
+    fun pairingServiceRequiresExplicitApprovalBeforePinningAndGrantingScopes() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val localService = AndroidOrionFederationIdentityService(context)
+        val local = localService.loadOrCreateIdentity("ORION local")
+        val peerKeys = AndroidKeystoreFederationKeyStore(context)
+        val peerId = "peer-pairing-" + UUID.randomUUID().toString()
+        val peer = peerKeys.createOrLoadIdentity(peerId, "ORION peer")
+        val invitation = localService.createPairingInvitation("ORION local")
+        val nonce = ByteArray(32) { (it + 11).toByte() }
+        val responderPayload = OrionPairingProtocol.challengePayload(invitation, peer, nonce)
+        val initiatorPayload = OrionPairingProtocol.initiatorProofPayload(invitation, peer, nonce)
+        val challenge = OrionPairingChallenge(
+            invitation.invitationId, peer, nonce,
+            peerKeys.sign(peer.deviceId, responderPayload),
+            localService.signer(local)(initiatorPayload)
+        )
+
+        val pending = localService.verifyAndPair(invitation, challenge, explicitlyApproved = false)
+        assertEquals(com.orion.assistant.core.OrionPairingStatus.APPROVAL_REQUIRED, pending.status)
+        assertFalse(localService.peerTrustStore().isTrusted(peer.deviceId, peer.signingKeyId))
+
+        val paired = localService.verifyAndPair(invitation, challenge, explicitlyApproved = true)
+        assertEquals(com.orion.assistant.core.OrionPairingStatus.PAIRED, paired.status)
+        assertTrue(localService.peerTrustStore().isTrusted(peer.deviceId, peer.signingKeyId))
+        assertFalse(localService.grantPeerSyncAccess(
+            peer.deviceId, peer.signingKeyId, setOf("sync:write"),
+            setOf("KNOWLEDGE"), explicitlyApproved = false
+        ))
+        assertTrue(localService.grantPeerSyncAccess(
+            peer.deviceId, peer.signingKeyId, setOf("sync:read", "sync:write"),
+            setOf("KNOWLEDGE", "DOCUMENT"), explicitlyApproved = true
+        ))
+        assertTrue(localService.peerTrustStore().isAuthorized(
+            peer.deviceId, peer.signingKeyId, "sync:write", "KNOWLEDGE"
+        ))
     }
 
     @Test
