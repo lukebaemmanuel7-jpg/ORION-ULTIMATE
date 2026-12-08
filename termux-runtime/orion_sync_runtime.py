@@ -109,5 +109,21 @@ class OrionSyncTrustRuntime:
             replay_guard=replay_guard, wire_cipher=wire_cipher,
         )
 
+    def create_encrypted_https_server(
+        self, *, host: str, port: int, ssl_context,
+        inbox, local_device: FederatedDevice, signer, verifier,
+        replay_guard, wire_cipher, allow_lan: bool = False,
+    ):
+        """Build, but do not start, the AEAD-only mTLS HTTPS server."""
+        from orion_sync_transport import OrionSyncHttpsServer
+        handler = self.create_encrypted_receive_handler(
+            inbox=inbox, local_device=local_device, signer=signer,
+            verifier=verifier, replay_guard=replay_guard, wire_cipher=wire_cipher,
+        )
+        return OrionSyncHttpsServer(
+            host, port, ssl_context=ssl_context,
+            receive_handler=handler, allow_lan=allow_lan,
+        )
+
     def close(self) -> None:
         self.registry.close()
