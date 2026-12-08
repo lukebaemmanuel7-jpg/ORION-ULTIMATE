@@ -23,7 +23,8 @@ object OrionMemoryCapabilities {
         repository: OrionMemoryRepository,
         writer: OrionStructuredMemoryWriter,
         maxResults: Int = 10,
-        maxFieldCharacters: Int = 8_192
+        maxFieldCharacters: Int = 8_192,
+        universalCoordinator: UniversalMemoryCoordinator? = null
     ): Pair<Boolean, Boolean> {
         require(maxResults > 0)
         require(maxFieldCharacters > 0)
@@ -41,9 +42,18 @@ object OrionMemoryCapabilities {
             }
             val limit = arguments["limit"]?.toIntOrNull() ?: 5
             require(limit in 1..maxResults) { "Limite de résultats mémoire invalide." }
-            val hits = repository.search(query, limit).filter {
-                it.title.isNotBlank() && it.content.isNotBlank()
-            }.take(limit)
+            val universalHits = universalCoordinator?.search(
+                MemorySearchRequest(query = query, limit = limit)
+            )
+            val hits = if (universalHits != null) {
+                universalHits.map { OrionKnowledgeItem(
+                    title = "${it.subject} — ${it.category}",
+                    content = it.content,
+                    source = it.source
+                ) }
+            } else {
+                repository.search(query, limit)
+            }.filter { it.title.isNotBlank() && it.content.isNotBlank() }.take(limit)
             buildMap {
                 put("count", hits.size.toString())
                 hits.forEachIndexed { index, item ->
