@@ -29,7 +29,7 @@ class TermuxRuntimeCoordinatorContractTest {
         val nonce = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(24) { 7 })
         val runtimeId = "a".repeat(32)
         val timestamp = System.currentTimeMillis() / 1000L
-        val message = "ORION-BRIDGE-IDENTITY-V1\\n$nonce\\n$runtimeId\\n$timestamp"
+        val message = "ORION-BRIDGE-IDENTITY-V1\n$nonce\n$runtimeId\n$timestamp"
             .toByteArray(Charsets.UTF_8)
         val mac = javax.crypto.Mac.getInstance("HmacSHA256")
         mac.init(javax.crypto.spec.SecretKeySpec(tokenBytes, "HmacSHA256"))
