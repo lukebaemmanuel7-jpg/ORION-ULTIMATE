@@ -20,7 +20,7 @@ import javax.crypto.spec.SecretKeySpec
  */
 class OrionSyncWireCipher(
     private val activeKeyVersion: (peerDeviceId: String) -> Int,
-    private val keyResolver: (peerDeviceId: String, version: Int) -> ByteArray,
+    private val keyResolver: (peerDeviceId: String, version: Int, senderDeviceId: String, recipientDeviceId: String) -> ByteArray,
     private val random: SecureRandom = SecureRandom()
 ) {
     fun encrypt(
@@ -33,7 +33,7 @@ class OrionSyncWireCipher(
         validateContext(senderDeviceId, recipientDeviceId, sessionId, sequence)
         require(plaintext.size in 1..(MAX_ENVELOPE_BYTES - 256))
         val version = activeKeyVersion(recipientDeviceId)
-        val key = resolveKey(recipientDeviceId, version)
+        val key = resolveKey(recipientDeviceId, version, senderDeviceId, recipientDeviceId)
         val nonce = ByteArray(NONCE_BYTES).also(random::nextBytes)
         val header = buildHeader(senderDeviceId, recipientDeviceId, sessionId, sequence, version, nonce)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -71,7 +71,7 @@ class OrionSyncWireCipher(
         val headerSize = input.position()
         val header = envelope.copyOfRange(0, headerSize)
         val ciphertext = ByteArray(input.remaining()).also(input::get)
-        val key = resolveKey(expectedSenderDeviceId, version)
+        val key = resolveKey(expectedSenderDeviceId, version, expectedSenderDeviceId, expectedRecipientDeviceId)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(TAG_BITS, nonce))
         cipher.updateAAD(header)
@@ -82,9 +82,9 @@ class OrionSyncWireCipher(
         }
     }
 
-    private fun resolveKey(peer: String, version: Int): ByteArray {
+    private fun resolveKey(peer: String, version: Int, sender: String, recipient: String): ByteArray {
         require(DEVICE.matches(peer) && version > 0)
-        val key = keyResolver(peer, version)
+        val key = keyResolver(peer, version, sender, recipient)
         require(key.size == KEY_BYTES) { "Un résolveur protégé doit fournir une clé AES-256." }
         return key.copyOf()
     }
