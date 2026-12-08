@@ -34,6 +34,12 @@ class PortableMemoryCodecTests(unittest.TestCase):
         self.assertNotEqual(personal.id, knowledge.id)
         self.assertEqual(personal.fingerprint, knowledge.fingerprint)
 
+    def test_whitespace_normalization_matches_kotlin_contract(self):
+        spaced = make_record("KNOWLEDGE", "science", "Solar system", "Two words", now_epoch_ms=1)
+        tabbed = make_record("KNOWLEDGE", "science", "Solar\tsystem", "Two\nwords", now_epoch_ms=1)
+        self.assertEqual(spaced.fingerprint, tabbed.fingerprint)
+        self.assertEqual(spaced.id, tabbed.id)
+
 
 class PortableMemoryRepositoryTests(unittest.TestCase):
     def setUp(self):
