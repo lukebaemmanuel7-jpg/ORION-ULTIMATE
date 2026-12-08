@@ -80,9 +80,29 @@ class AndroidOrionFederationIdentityService(context: Context) {
         senderDeviceId: String,
         recipientDeviceId: String,
         keyVersion: Int
-    ): ByteArray = keyStore.deriveSyncKey(
-        localIdentity, peerIdentity, senderDeviceId, recipientDeviceId, keyVersion
-    )
+    ): ByteArray {
+        require(localIdentity.isValid() && peerIdentity.isValid())
+        require(localIdentity.deviceId != peerIdentity.deviceId)
+        val now = System.currentTimeMillis() / 1000L
+        val pinned = peerTrustStore.listTrustedPeers().singleOrNull {
+            it.device.deviceId == peerIdentity.deviceId
+        } ?: throw SecurityException("Le pair ORION n'est pas épinglé dans le registre de confiance.")
+        require(pinned.expiresAtEpochSeconds > now) {
+            "L'approbation du pair ORION a expiré."
+        }
+        val trustedIdentity = pinned.device
+        require(
+            trustedIdentity.signingKeyId == peerIdentity.signingKeyId &&
+                trustedIdentity.signingPublicKey.contentEquals(peerIdentity.signingPublicKey) &&
+                trustedIdentity.protocolVersion == peerIdentity.protocolVersion &&
+                trustedIdentity.keyAgreementPublicKey.contentEquals(peerIdentity.keyAgreementPublicKey)
+        ) {
+            "L'identité cryptographique du pair diffère de celle qui a été approuvée."
+        }
+        return keyStore.deriveSyncKey(
+            localIdentity, trustedIdentity, senderDeviceId, recipientDeviceId, keyVersion
+        )
+    }
 
     fun signingKeyHardwareBacked(identity: OrionFederatedDevice): Boolean =
         keyStore.signingKeyHardwareBacked(identity.deviceId)
