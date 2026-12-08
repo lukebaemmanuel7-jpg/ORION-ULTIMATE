@@ -18,6 +18,7 @@ class AndroidOrionFederationIdentityService(context: Context) {
     private val appContext = context.applicationContext
     private val deviceIdFile = AtomicFile(File(appContext.noBackupFilesDir, DEVICE_ID_FILE))
     private val keyStore = AndroidKeystoreFederationKeyStore(appContext)
+    private val peerTrustStore = AndroidKeystorePeerTrustStore(appContext)
 
     @Synchronized
     fun loadOrCreateIdentity(displayName: String): OrionFederatedDevice {
@@ -37,6 +38,8 @@ class AndroidOrionFederationIdentityService(context: Context) {
     }
 
     fun signatureVerifier(): OrionSignatureVerifier = keyStore.signatureVerifier()
+
+    fun peerTrustStore(): AndroidKeystorePeerTrustStore = peerTrustStore
 
     fun deriveSyncKey(
         localIdentity: OrionFederatedDevice,
