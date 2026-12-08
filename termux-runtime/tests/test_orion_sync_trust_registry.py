@@ -1,5 +1,6 @@
 import hashlib
 import hmac
+import json
 import sqlite3
 import tempfile
 import unittest
@@ -182,6 +183,41 @@ class AuthenticatedTrustRegistryTests(unittest.TestCase):
         )
         with self.assertRaises(RuntimeError):
             self.registry.get_trusted_device_by_id(peer.device_id)
+
+    def test_legacy_v1_registry_migrates_mac_protected_key_fields(self):
+        self.enroll(now=1_800_000_000)
+        self.registry.close()
+        db = sqlite3.connect(self.path)
+        db.execute("ALTER TABLE trusted_devices RENAME TO trusted_devices_v2")
+        db.execute("""CREATE TABLE trusted_devices (
+            device_id TEXT NOT NULL, key_id TEXT NOT NULL, name TEXT NOT NULL,
+            public_key BLOB NOT NULL, state TEXT NOT NULL, permissions_json TEXT NOT NULL,
+            created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
+            record_version INTEGER NOT NULL, mac TEXT NOT NULL,
+            PRIMARY KEY(device_id,key_id))""")
+        row = db.execute("""SELECT device_id,key_id,name,public_key,state,permissions_json,
+            created_at,expires_at,record_version FROM trusted_devices_v2""").fetchone()
+        legacy = {
+            "device_id": row[0], "key_id": row[1], "name": row[2],
+            "public_key": bytes(row[3]).hex(), "state": row[4],
+            "permissions": json.loads(row[5]), "created_at": row[6],
+            "expires_at": row[7], "record_version": row[8],
+        }
+        mac = hmac.new(_TEST_KEY, json.dumps(
+            legacy, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        ).encode("utf-8"), hashlib.sha256).hexdigest()
+        db.execute("INSERT INTO trusted_devices VALUES (?,?,?,?,?,?,?,?,?,?)",
+                   (*row, mac))
+        db.execute("DROP TABLE trusted_devices_v2")
+        db.commit()
+        db.close()
+
+        self.registry = self.make_registry()
+        migrated = self.registry.get_trusted_device_by_id(self.device.device_id)
+        self.assertIsNotNone(migrated)
+        self.assertEqual(1, migrated.protocol_version)
+        self.assertEqual(b"", migrated.key_agreement_public_key)
+        self.assertTrue(self.registry.verify_integrity())
 
     def test_wrong_integrity_key_fails_closed(self):
         self.enroll()
