@@ -352,11 +352,12 @@ class OrionAuthenticatedTrustRegistry:
                 record_mac = self._mac(_canonical(record))
                 self._db.execute("""INSERT INTO trusted_devices
                     (device_id,key_id,name,public_key,protocol_version,key_agreement_public_key,
-                     state,permissions_json,created_at,expires_at,record_version,mac)
-                    VALUES (?, ?, ?, ?, ?, ?, 'trusted', ?, ?, ?, ?, ?)""",
+                     state,permissions_json,allowed_domains_json,created_at,expires_at,record_version,mac)
+                    VALUES (?, ?, ?, ?, ?, ?, 'trusted', ?, ?, ?, ?, ?, ?)""",
                     (device.device_id, key_id, device.name, device.public_key,
                      device.protocol_version, device.key_agreement_public_key,
                      json.dumps(record["permissions"], separators=(",", ":")),
+                     json.dumps(record["allowed_domains"], separators=(",", ":")),
                      now, expires, next_version, record_mac))
                 self._append_event(next_version, "enrolled", device.device_id,
                                    key_id, now, {"permissions": record["permissions"],
@@ -371,28 +372,35 @@ class OrionAuthenticatedTrustRegistry:
 
     def _record_from_row(self, row) -> TrustRecord:
         (device_id, key_id, name, public_key, protocol_version, key_agreement_public_key,
-         state, permissions_json, created, expires, version, mac) = row
+         state, permissions_json, allowed_domains_json, created, expires, version, mac) = row
         device = FederatedDevice(
             device_id, name, bytes(public_key), protocol_version, bytes(key_agreement_public_key)
         )
         permissions = json.loads(permissions_json)
+        allowed_domains = json.loads(allowed_domains_json)
+        if (not isinstance(permissions, list) or len(set(permissions)) != len(permissions)
+            or not set(permissions).issubset(ALLOWED_SYNC_PERMISSIONS)
+            or not isinstance(allowed_domains, list) or len(set(allowed_domains)) != len(allowed_domains)
+            or not set(allowed_domains).issubset(ALLOWED_SYNC_DOMAINS)
+            or (allowed_domains and "sync:write" not in permissions)):
+            raise RuntimeError("Scopes de confiance invalides.")
         payload = _canonical({
             "device_id": device_id, "key_id": key_id, "name": name,
             "public_key": bytes(public_key).hex(),
             "protocol_version": protocol_version,
             "key_agreement_public_key": bytes(key_agreement_public_key).hex(),
-            "state": state, "permissions": permissions, "created_at": created,
-            "expires_at": expires, "record_version": version,
+            "state": state, "permissions": permissions, "allowed_domains": allowed_domains,
+            "created_at": created, "expires_at": expires, "record_version": version,
         })
         if not device.valid() or device.signing_key_id != key_id or not hmac.compare_digest(mac, self._mac(payload)):
             raise RuntimeError("Enregistrement de confiance altéré.")
-        return TrustRecord(device, state, tuple(permissions), created, expires, version)
+        return TrustRecord(device, state, tuple(permissions), tuple(allowed_domains), created, expires, version)
 
     def get_trusted_device(self, device_id: str, key_id: str) -> FederatedDevice | None:
         with self._lock:
             self._meta()
             row = self._db.execute("""SELECT device_id,key_id,name,public_key,protocol_version,key_agreement_public_key,state,
-                permissions_json,created_at,expires_at,record_version,mac
+                permissions_json,allowed_domains_json,created_at,expires_at,record_version,mac
                 FROM trusted_devices WHERE device_id=? AND key_id=?""",
                 (device_id, key_id)).fetchone()
             if row is None:
@@ -409,7 +417,7 @@ class OrionAuthenticatedTrustRegistry:
         with self._lock:
             self._meta()
             rows = self._db.execute("""SELECT device_id,key_id,name,public_key,protocol_version,key_agreement_public_key,state,
-                permissions_json,created_at,expires_at,record_version,mac
+                permissions_json,allowed_domains_json,created_at,expires_at,record_version,mac
                 FROM trusted_devices WHERE device_id=?""", (device_id,)).fetchall()
             records = []
             now = int(time.time())
@@ -430,7 +438,7 @@ class OrionAuthenticatedTrustRegistry:
         with self._lock:
             self._meta()
             row = self._db.execute("""SELECT device_id,key_id,name,public_key,protocol_version,key_agreement_public_key,state,
-                permissions_json,created_at,expires_at,record_version,mac
+                permissions_json,allowed_domains_json,created_at,expires_at,record_version,mac
                 FROM trusted_devices WHERE device_id=? AND key_id=?""",
                 (device_id, key_id)).fetchone()
             if row is None:
@@ -450,7 +458,7 @@ class OrionAuthenticatedTrustRegistry:
                 if current != expected_registry_version:
                     raise RuntimeError("Conflit de version du registre.")
                 row = self._db.execute("""SELECT device_id,key_id,name,public_key,protocol_version,key_agreement_public_key,state,
-                    permissions_json,created_at,expires_at,record_version,mac
+                    permissions_json,allowed_domains_json,created_at,expires_at,record_version,mac
                     FROM trusted_devices WHERE device_id=? AND key_id=?""",
                     (device_id, key_id)).fetchone()
                 if row is None:
@@ -466,7 +474,8 @@ class OrionAuthenticatedTrustRegistry:
                     "public_key": old.device.public_key.hex(),
                     "protocol_version": old.device.protocol_version,
                     "key_agreement_public_key": old.device.key_agreement_public_key.hex(),
-                    "state": "revoked", "permissions": list(old.permissions), "created_at": old.created_at,
+                    "state": "revoked", "permissions": list(old.permissions),
+                    "allowed_domains": list(old.allowed_domains), "created_at": old.created_at,
                     "expires_at": old.expires_at, "record_version": next_version,
                 }
                 self._db.execute("""UPDATE trusted_devices SET state='revoked',
@@ -522,7 +531,7 @@ class OrionAuthenticatedTrustRegistry:
             if len(events) != version or previous != last_hash:
                 return False
             rows = self._db.execute("""SELECT device_id,key_id,name,public_key,protocol_version,key_agreement_public_key,state,
-                permissions_json,created_at,expires_at,record_version,mac FROM trusted_devices""").fetchall()
+                permissions_json,allowed_domains_json,created_at,expires_at,record_version,mac FROM trusted_devices""").fetchall()
             try:
                 for row in rows:
                     self._record_from_row(row)
