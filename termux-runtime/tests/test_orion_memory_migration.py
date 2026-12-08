@@ -72,6 +72,18 @@ class LegacyMemoryMigrationTests(unittest.TestCase):
         self.assertTrue(any("sans troncature" in error for error in report.errors))
         self.assertIn(long_text, (self.data / "memory.json").read_text(encoding="utf-8"))
 
+    def test_invalid_legacy_timestamp_blocks_import_instead_of_substituting(self):
+        (self.data / "history.json").write_text(
+            json.dumps([{"utilisateur": "Question", "orion": "Réponse", "date": "not-a-date"}]),
+            encoding="utf-8"
+        )
+        report = preview_legacy_migration(
+            self.root, include_personal=False, include_conversations=True,
+            include_knowledge=False, now_epoch_ms=100
+        )
+        self.assertEqual(0, report.planned)
+        self.assertTrue(any("Horodatage legacy invalide" in error for error in report.errors))
+
     def test_non_object_json_entries_block_the_source(self):
         (self.data / "history.json").write_text(
             json.dumps([{"utilisateur": "Question", "orion": "Réponse"}, "unexpected"]),
