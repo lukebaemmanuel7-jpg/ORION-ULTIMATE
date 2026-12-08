@@ -13,7 +13,7 @@ import re
 import stat
 import hashlib
 
-from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
@@ -39,6 +39,12 @@ class TermuxFederationKeyStore:
             self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         except FileExistsError:
             pass
+        cursor = self.directory.absolute()
+        while cursor != cursor.parent:
+            info = cursor.lstat()
+            if stat.S_ISLNK(info.st_mode):
+                raise RuntimeError("Chemin de clés fédérées contenant un lien symbolique.")
+            cursor = cursor.parent
         self._software_keys = TermuxSoftwareKeyProvider(self.directory)
         self._software_keys._validate_directory()
 
@@ -58,7 +64,7 @@ class TermuxFederationKeyStore:
         if not isinstance(message, bytes) or not 1 <= len(message) <= 6 * 1024 * 1024:
             raise ValueError("Message de signature vide ou trop volumineux.")
         key = self._load_or_create_private_key(device_id, "signing")
-        der = key.sign(message, ec.ECDSA(__import__("cryptography").hazmat.primitives.hashes.SHA256()))
+        der = key.sign(message, ec.ECDSA(hashes.SHA256()))
         return der_signature_to_raw(der)
 
     def derive_shared_secret(self, device_id: str, peer_public_key_x509: bytes) -> bytes:
