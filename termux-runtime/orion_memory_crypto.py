@@ -42,14 +42,17 @@ class OrionMemoryEncryption:
     @property
     def unlocked(self) -> bool:
         try:
-            self.keyring.active_key_version
+            version = self.keyring.active_key_version
+            self.keyring.resolve_key(version)
             return True
-        except RuntimeError:
+        except (RuntimeError, KeyError, ValueError):
             return False
 
     @property
     def active_key_version(self) -> int:
-        return self.keyring.active_key_version
+        version = self.keyring.active_key_version
+        self.keyring.resolve_key(version)
+        return version
 
     def initialize(self, passphrase: str) -> int:
         return self.keyring.initialize(passphrase)
