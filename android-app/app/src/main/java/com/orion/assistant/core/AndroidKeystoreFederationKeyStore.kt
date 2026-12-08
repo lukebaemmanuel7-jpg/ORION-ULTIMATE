@@ -96,6 +96,39 @@ class AndroidKeystoreFederationKeyStore(context: Context) {
         }
     }
 
+    fun deriveSyncKey(
+        localDevice: OrionFederatedDevice,
+        peerDevice: OrionFederatedDevice,
+        senderDeviceId: String,
+        recipientDeviceId: String,
+        keyVersion: Int
+    ): ByteArray {
+        require(localDevice.isValid() && peerDevice.isValid())
+        require(localDevice.protocolVersion == 2 && peerDevice.protocolVersion == 2)
+        require(localDevice.keyAgreementPublicKey.contentEquals(keyAgreementPublicKey(localDevice.deviceId))) {
+            "La clé ECDH locale ne correspond pas à l'identité annoncée."
+        }
+        require(
+            (senderDeviceId == localDevice.deviceId && recipientDeviceId == peerDevice.deviceId) ||
+                (senderDeviceId == peerDevice.deviceId && recipientDeviceId == localDevice.deviceId)
+        )
+        val sharedSecret = deriveSharedSecret(localDevice.deviceId, peerDevice.keyAgreementPublicKey)
+        return try {
+            OrionSyncKeySchedule.derivePairwiseKey(
+                sharedSecret = sharedSecret,
+                localDeviceId = localDevice.deviceId,
+                peerDeviceId = peerDevice.deviceId,
+                localSigningKeyId = localDevice.signingKeyId,
+                peerSigningKeyId = peerDevice.signingKeyId,
+                senderDeviceId = senderDeviceId,
+                recipientDeviceId = recipientDeviceId,
+                keyVersion = keyVersion
+            )
+        } finally {
+            sharedSecret.fill(0)
+        }
+    }
+
     fun signingKeyHardwareBacked(deviceId: String): Boolean =
         isHardwareBacked(loadExistingPrivateKey(alias(deviceId, "sign")))
 
