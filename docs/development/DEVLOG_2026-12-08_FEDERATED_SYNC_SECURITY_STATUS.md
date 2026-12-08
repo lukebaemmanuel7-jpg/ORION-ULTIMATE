@@ -219,3 +219,18 @@ Tests de régression ajoutés dans `termux-runtime/tests/test_orion_sync_protoco
 Limite : cela durcit le décodeur Python, mais ne constitue pas encore le codec Kotlin partagé. Le contrat doit être reproduit en Kotlin avec des tests de vecteurs communs avant d'activer un transport Android.
 
 Validation : modifications et tests ajoutés sur la branche de convergence ; tests Python non exécutés.
+
+## Correction complémentaire — typage strict des versions WIRE et ACK
+
+L'audit du 9 décembre a révélé une incohérence : le validateur BATCH rejetait déjà
+les booléens pour `version`, mais les validateurs WIRE et ACK comparaient
+seulement la valeur à `1`. En Python, `True == 1`, ce qui laissait passer
+un booléen malgré le contrat JSON entier strict.
+
+Les deux validateurs exigent maintenant `type(version) is int` avant la
+comparaison. Un test de régression ACK a été ajouté et le test Base64 du vecteur
+zéro-octet a été corrigé pour comparer le véritable octet `0x00`.
+
+**État :** modifications intégrées sur la branche de convergence. Les tests
+sont ajoutés mais non exécutés ; aucune validation runtime, Kotlin, Android,
+transport ou appareil n'est revendiquée.
