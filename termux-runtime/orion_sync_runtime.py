@@ -27,6 +27,14 @@ class RegistryBackedSyncTrust:
             return None
         return self.registry.get_trusted_device(device_id, key_id)
 
+    def get_trusted_device_by_id(self, device_id: str) -> FederatedDevice | None:
+        device = self.registry.get_trusted_device_by_id(device_id)
+        if device is None or not self.registry.authorize(
+            device.device_id, device.signing_key_id, "sync:write"
+        ):
+            return None
+        return device
+
     def is_trusted(self, device_id: str, key_id: str) -> bool:
         return self.registry.is_trusted(device_id, key_id)
 
@@ -76,6 +84,24 @@ class OrionSyncTrustRuntime:
             signer=signer,
             verifier=verifier,
             replay_guard=replay_guard,
+        )
+
+ 
+    def create_encrypted_receive_handler(
+        self, *, inbox, local_device: FederatedDevice, signer,
+        verifier, replay_guard, wire_cipher,
+    ):
+        """Create the AEAD-only receive path after revalidating the trust registry."""
+        from orion_sync_encrypted_https_handler import OrionEncryptedSyncHttpsReceiveHandler
+        if not self.registry.verify_integrity():
+            raise RuntimeError("Registre de confiance altéré; synchronisation arrêtée.")
+        if (not isinstance(local_device, FederatedDevice) or not local_device.valid()
+            or local_device.protocol_version != 2):
+            raise ValueError("Une identité locale de protocole v2 est obligatoire.")
+        return OrionEncryptedSyncHttpsReceiveHandler(
+            inbox=inbox, trust_store=self.trust_store,
+            local_device=local_device, signer=signer, verifier=verifier,
+            replay_guard=replay_guard, wire_cipher=wire_cipher,
         )
 
     def close(self) -> None:
