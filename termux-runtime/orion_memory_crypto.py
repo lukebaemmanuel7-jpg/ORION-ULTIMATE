@@ -320,10 +320,24 @@ class OrionMemoryEncryption:
                         plaintext += 1
                 except Exception:
                     invalid += 1
+        legacy_plaintext_sources = []
+        for relative in (
+            Path("data/memory.json"),
+            Path("data/history.json"),
+            Path("data/knowledge/orion_knowledge.db"),
+        ):
+            candidate = repository.root / relative
+            if candidate.exists():
+                if candidate.is_symlink() or not candidate.is_file():
+                    invalid += 1
+                    legacy_plaintext_sources.append(str(relative) + " (non sûr)")
+                elif candidate.stat().st_size > 0:
+                    legacy_plaintext_sources.append(str(relative))
         return {
             "encrypted_records": encrypted,
             "plaintext_records": plaintext,
             "invalid_records": invalid,
-            "fully_encrypted": plaintext == 0 and invalid == 0,
+            "legacy_plaintext_sources": legacy_plaintext_sources,
+            "fully_encrypted": plaintext == 0 and invalid == 0 and not legacy_plaintext_sources,
             "active_key_version": self.active_key_version,
         }
