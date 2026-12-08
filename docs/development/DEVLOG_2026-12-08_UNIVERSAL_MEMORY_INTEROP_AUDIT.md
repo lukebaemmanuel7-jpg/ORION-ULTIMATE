@@ -228,3 +228,5 @@ Cette section remplace les limites provisoires précédentes sur l'absence de fo
 - `OrionAuthenticatedTrustRegistry.authorize(..., domain=...)` et `RegistryBackedSyncTrust.is_authorized()` contrôlent permission et domaine.
 - Le récepteur AEAD vérifie chaque domaine du lot avant de persister le compteur anti-rejeu et avant de placer le lot dans l'inbox. Un lot refusé pour domaine non autorisé ne consomme pas la séquence.
 - Tests ajoutés pour lier l'approbation aux scopes/TTL, vérifier l'autorisation par domaine et confirmer qu'un refus de domaine ne consomme pas la séquence. Tests non exécutés.
+
+- Le récepteur historique v1 applique maintenant lui aussi le consentement par domaine avant de consommer la séquence anti-rejeu et avant le staging. Le runtime Termux exige un garde SQLite durable pour les serveurs v1 comme v2 ; les tests unitaires directs peuvent toujours injecter un garde mémoire.
