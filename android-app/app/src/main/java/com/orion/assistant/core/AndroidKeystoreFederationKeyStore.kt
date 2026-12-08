@@ -46,6 +46,23 @@ class AndroidKeystoreFederationKeyStore(context: Context) {
         ).also { require(it.isValid()) { "Identité Android Keystore invalide." } }
     }
 
+    fun loadIdentity(deviceId: String, displayName: String): OrionFederatedDevice {
+        requireEcdhSupported()
+        validateDeviceId(deviceId)
+        require(displayName.length in 1..80 && displayName.none { it.code < 0x20 || it.code == 0x7f })
+        val signing = loadExistingKeyPair(alias(deviceId, "sign"))
+        val agreement = loadExistingKeyPair(alias(deviceId, "ecdh"))
+        val signingBytes = signing.public.encoded
+        return OrionFederatedDevice(
+            deviceId = deviceId,
+            displayName = displayName,
+            signingKeyId = sha256(signingBytes),
+            signingPublicKey = signingBytes,
+            protocolVersion = 2,
+            keyAgreementPublicKey = agreement.public.encoded
+        ).also { require(it.isValid()) { "Identité Android Keystore invalide." } }
+    }
+
     fun sign(deviceId: String, message: ByteArray): ByteArray {
         validateDeviceId(deviceId)
         require(message.isNotEmpty() && message.size <= MAX_SIGNED_BYTES)
@@ -147,15 +164,7 @@ class AndroidKeystoreFederationKeyStore(context: Context) {
 
     private fun loadOrCreateKeyPair(alias: String, purposes: Int): KeyPair {
         val store = keyStore()
-        if (store.containsAlias(alias)) {
-            val privateKey = store.getKey(alias, null) as? PrivateKey
-                ?: throw IllegalStateException("Clé privée Keystore absente pour un alias existant.")
-            val certificate = store.getCertificate(alias)
-                ?: throw IllegalStateException("Certificat Keystore absent pour un alias existant.")
-            val publicKey = certificate.publicKey
-            requireP256(publicKey)
-            return KeyPair(publicKey, privateKey)
-        }
+        if (store.containsAlias(alias)) return loadExistingKeyPair(alias)
         val generator = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, ANDROID_KEYSTORE)
         val builder = KeyGenParameterSpec.Builder(alias, purposes)
             .setAlgorithmParameterSpec(ECGenParameterSpec(CURVE))
@@ -164,6 +173,18 @@ class AndroidKeystoreFederationKeyStore(context: Context) {
         }
         generator.initialize(builder.build())
         return generator.generateKeyPair()
+    }
+
+    private fun loadExistingKeyPair(alias: String): KeyPair {
+        val store = keyStore()
+        require(store.containsAlias(alias)) { "Paire de clés Keystore absente : $alias" }
+        val privateKey = store.getKey(alias, null) as? PrivateKey
+            ?: throw IllegalStateException("Clé privée Keystore absente pour un alias existant.")
+        val certificate = store.getCertificate(alias)
+            ?: throw IllegalStateException("Certificat Keystore absent pour un alias existant.")
+        val publicKey = certificate.publicKey
+        requireP256(publicKey)
+        return KeyPair(publicKey, privateKey)
     }
 
     private fun loadExistingPrivateKey(alias: String): PrivateKey {
