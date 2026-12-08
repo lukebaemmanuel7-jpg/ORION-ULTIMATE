@@ -25,7 +25,8 @@ class _NoRedirect(HTTPRedirectHandler):
 class OrionQwenSupervisor:
     def __init__(self, executable: str, model_path: str, *, host: str = "127.0.0.1",
                  port: int = 8080, context: int = 2048, threads: int = 3,
-                 startup_timeout: float = 90.0, expected_model_sha256: str | None = None):
+                 startup_timeout: float = 90.0, expected_model_sha256: str | None = None,
+                 api_key_file: str | os.PathLike[str] | None = None):
         if host not in ("127.0.0.1", "localhost"):
             raise ValueError("Qwen doit écouter uniquement sur localhost.")
         if not 1 <= int(port) <= 65535 or not 512 <= int(context) <= 8192:
@@ -40,6 +41,7 @@ class OrionQwenSupervisor:
         if expected_model_sha256 is not None and not re.fullmatch(r"[a-fA-F0-9]{64}", expected_model_sha256):
             raise ValueError("Empreinte SHA-256 du modèle invalide.")
         self.expected_model_sha256 = expected_model_sha256.lower() if expected_model_sha256 else None
+        self.api_key_file = Path(api_key_file).expanduser() if api_key_file else None
         self.process = None
         self._opener = urllib.request.build_opener(_NoRedirect())
 
@@ -58,17 +60,33 @@ class OrionQwenSupervisor:
             context=int(os.environ.get("ORION_QWEN_CONTEXT", "2048")),
             threads=int(os.environ.get("ORION_QWEN_THREADS", "3")),
             expected_model_sha256=expected_hash,
+            api_key_file=os.environ.get("ORION_QWEN_API_KEY_FILE") or None,
         )
 
     def health(self) -> bool:
         request = urllib.request.Request(
             f"http://127.0.0.1:{self.port}/health", method="GET"
         )
+        if self.api_key_file is not None:
+            try:
+                request.add_header("Authorization", "Bearer " + self._read_api_key())
+            except (OSError, ValueError, PermissionError):
+                return False
         try:
             with self._opener.open(request, timeout=2) as response:
                 return 200 <= response.status < 300
         except (OSError, urllib.error.URLError, TimeoutError):
             return False
+
+    def _read_api_key(self) -> str:
+        if self.api_key_file is None or self.api_key_file.is_symlink() or not self.api_key_file.is_file():
+            raise ValueError("Fichier de clé API Qwen absent ou non sûr.")
+        if self.api_key_file.stat().st_mode & 0o077:
+            raise PermissionError("Le fichier de clé API Qwen doit être privé (0600).")
+        value = self.api_key_file.read_text(encoding="ascii").strip()
+        if not re.fullmatch(r"[A-Za-z0-9_-]{40,128}", value):
+            raise ValueError("Clé API Qwen invalide.")
+        return value
 
     def start(self):
         if self.process is not None and self.process.poll() is None:
@@ -93,6 +111,8 @@ class OrionQwenSupervisor:
         # receive private prompts while impersonating the configured local model.
         if self.health():
             raise RuntimeError("Le port Qwen est déjà occupé par un service non géré. Arrêtez-le avant de lancer ORION.")
+        if self.api_key_file is not None:
+            self._read_api_key()
         command = [
             str(self.executable), "--model", str(self.model_path),
             "--host", "127.0.0.1", "--port", str(self.port),
@@ -100,6 +120,8 @@ class OrionQwenSupervisor:
             "--parallel", "1", "--batch-size", "128", "--ubatch-size", "64",
             "--n-gpu-layers", "0",
         ]
+        if self.api_key_file is not None:
+            command.extend(["--api-key-file", str(self.api_key_file)])
         self.process = subprocess.Popen(
             command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL, close_fds=True,
