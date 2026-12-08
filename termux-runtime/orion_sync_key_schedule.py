@@ -45,13 +45,13 @@ def derive_pairwise_sync_key(
         (peer_device_id, peer_signing_key_id),
     ))
     salt_material = (
-        "ORION-SYNC-PAIR-SALT-V1\\n"
-        + identities[0][0] + "\\n" + identities[0][1] + "\\n"
-        + identities[1][0] + "\\n" + identities[1][1]
+        "ORION-SYNC-PAIR-SALT-V1\n"
+        + identities[0][0] + "\n" + identities[0][1] + "\n"
+        + identities[1][0] + "\n" + identities[1][1]
     ).encode("ascii")
     salt = hashlib.sha256(salt_material).digest()
     info = (
-        "ORION-SYNC-AEAD-KEY-V1\\n" + sender_device_id + "\\n"
-        + recipient_device_id + "\\n" + str(key_version)
+        "ORION-SYNC-AEAD-KEY-V1\n" + sender_device_id + "\n"
+        + recipient_device_id + "\n" + str(key_version)
     ).encode("ascii")
     return HKDF(algorithm=hashes.SHA256(), length=32, salt=salt, info=info).derive(shared_secret)
