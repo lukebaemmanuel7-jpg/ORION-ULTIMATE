@@ -56,6 +56,10 @@ class OrionSyncDeliveryCoordinator:
             or not callable(getattr(wire_cipher, "decrypt", None))
         ):
             raise TypeError("Un chiffreur AEAD bidirectionnel est obligatoire.")
+        if wire_cipher is not None:
+            from orion_sync_replay import SQLiteReplayGuard
+            if not isinstance(ack_replay_guard, SQLiteReplayGuard):
+                raise TypeError("La réception des accusés v2 exige un garde anti-rejeu SQLite durable.")
 
         if not self.runtime.mark_sync_batch_in_flight(entry_id, now=timestamp):
             return SyncDeliveryResult(entry_id, "NOT_READY", False, False, "STATE_OR_RETRY_WINDOW")
