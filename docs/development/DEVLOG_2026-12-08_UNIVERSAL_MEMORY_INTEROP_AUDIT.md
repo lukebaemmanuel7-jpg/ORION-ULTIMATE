@@ -173,3 +173,41 @@ Limite toujours ouverte : aucun codec public Android d'import/export en octets n
 - Android dispose du chiffrement wire et du stockage anti-rejeu Keystore, mais il manque encore un fournisseur de signature Ed25519 Android relié au Keystore, un fournisseur ECDH Android/Termux, un stockage durable des secrets de session par pair, ainsi que l'implémentation concrète de `OrionSecurePeerChannel` et du codec de signature Android.
 - Le consentement durable par domaine, l'accusé de réception relié à la transition outbox ACKNOWLEDGED, la rotation/révocation des clés AEAD de pair et la reprise réseau bout en bout restent à raccorder.
 - Ne pas activer le transport réseau tant que les adaptateurs de clés ECDH/AEAD et de signature ne sont pas présents et que les tests d'interopérabilité ne sont pas exécutés.
+## Mise à jour — identité fédérée v2 et transport AEAD raccordé
+
+Cette section remplace les limites provisoires précédentes sur l'absence de fournisseur ECDH et de signature Android. Les composants sont ajoutés, mais restent à compiler et tester.
+
+### Identité Android
+- `OrionFederatedDevice` prend en charge v1 et v2. V2 inclut la clé publique ECDH secp256r1 X.509.
+- Les transcripts `ORION-PAIR-V2` et `ORION-PAIR-INIT-V2` signent les empreintes SHA-256 des deux clés ECDH ; une substitution de clé d'accord après pairing invalide les preuves.
+- `AndroidKeystoreFederationKeyStore.kt` fournit deux paires distinctes P-256 : ECDSA pour signature et ECDH pour accord. Les signatures wire sont des `r||s` de 64 octets avec normalisation low-S.
+- `AndroidOrionFederationIdentityService.kt` fournit un identifiant d'installation stable dans `noBackupFilesDir` et une façade différée pour identité, signature, vérification et dérivation.
+- ECDH Android exige Android 12+ (API 31). Le fournisseur expose l'indicateur hardware-backed sans garantir qu'un appareil donné possède un élément matériel.
+
+### Identité Termux
+- `orion_sync_ecdsa.py` et `orion_sync_ecdh.py` fournissent la signature et l'accord P-256 interopérables avec Android.
+- `orion_termux_federation_keystore.py` stocke des clés privées de signature et ECDH distinctes, chiffrées AES-256-GCM au repos. Le répertoire doit être 0700 et les fichiers 0600 ; propriétaire, liens symboliques, format et authenticité sont vérifiés.
+- `TermuxFederationIdentityService` conserve l'identifiant d'appareil ; `TermuxFederationKeyProviderAdapter` expose la signature au contrat commun.
+- Classification : stockage logiciel Termux, exportable en mémoire de processus. La clé AES et les clés chiffrées restent dans le même répertoire privé ; ce n'est pas équivalent à Android Keystore/StrongBox. La rotation exige un nouvel enrôlement approuvé et n'est pas automatisée.
+
+### Persistance, transport et anti-rejeu
+- `orion_trust_registry.py` authentifie maintenant la version de protocole et la clé ECDH publique dans le MAC de chaque identité. La migration v1 vérifie les anciens MAC, conserve les anciennes identités en v1 et s'exécute transactionnellement.
+- `orion_sync_encrypted_https_handler.py` réalise le chemin v2 : résolution d'un pair exact autorisé `sync:write`, déchiffrement AES-GCM, vérification de la signature et du destinataire, staging dans l'inbox chiffrée, puis ACK signé et chiffré.
+- `orion_sync_delivery.py` chiffre les messages sortants v2 et déchiffre les ACK avant leur validation. Les chemins JSON signés en clair restent réservés aux identités v1.
+- `orion_sync_transport.py` accepte le type binaire `application/orion-sync-aead`. Le serveur mTLS exige TLS 1.2 minimum et une activation explicite.
+- `OrionSyncTrustRuntime.create_encrypted_https_server()` compose le registre, le récepteur AEAD et le serveur HTTPS ; il construit le serveur sans le démarrer.
+- `PeerScopedReplayGuard` sépare les compteurs par pair et session. Le runtime réseau Termux exige un `SQLiteReplayGuard` durable, y compris pour les ACK v2.
+
+### Tests ajoutés
+- Python : `test_orion_sync_ecdsa.py`, `test_orion_sync_ecdh.py`, `test_orion_termux_federation_keystore.py`, `test_orion_sync_encrypted_https_handler.py`, tests de livraison, runtime, registre et anti-rejeu enrichis.
+- Android instrumenté : `AndroidKeystoreFederationKeyStoreTest.kt` et `AndroidKeystoreReplaySequenceStoreTest.kt`.
+- Tous ces tests sont écrits mais non exécutés. Aucune compilation Kotlin/Android, aucun test Python sur checkout, aucune connexion mTLS réelle et aucun test Infinix.
+
+### Limites restantes
+- L'interface Android ne possède pas encore de magasin persistant `OrionPeerTrustStore` ni d'écran de vérification d'empreinte et d'approbation utilisateur.
+- Le pont Android–Termux qui déléguerait signature et ECDH à un détenteur d'identité unique n'est pas réalisé ; les deux runtimes peuvent créer des identités v2 séparées.
+- Le provisioning des certificats mTLS, la rotation/révocation coordonnée des clés et la persistance des sessions/versions de clé par pair restent à raccorder.
+- Le coordinateur de livraison attend une façade runtime (`build_sync_wire_message`, `send_sync_wire_https`, `accept_sync_ack`). Son adaptateur de production vers le journal outbox et la configuration TLS n'est pas encore prouvé.
+- Les données reçues restent en attente d'approbation ; aucun import automatique n'est effectué.
+
+**État de preuve :** code ajouté et relu statiquement ; aucune preuve d'exécution n'est revendiquée.
