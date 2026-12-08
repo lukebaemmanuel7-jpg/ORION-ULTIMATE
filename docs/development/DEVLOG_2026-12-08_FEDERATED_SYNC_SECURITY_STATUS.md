@@ -144,3 +144,25 @@ Il serait dangereux de raccorder le journal à un simple POST : l'ACK doit être
 6. Tester d'abord en JVM/Python et sur un environnement Android de développement ; l'Infinix reste réservé à la phase de validation finale.
 
 Aucune synchronisation Android-Termux de bout en bout n'est revendiquée à ce stade.
+
+## Contrat de signature v2 — clarification interopérabilité
+
+Une vérification croisée des adaptateurs de clés a permis de lever une ambiguïté documentaire importante avant d'écrire le codec Android :
+
+- Android Keystore crée des clés de signature ECDSA P-256 distinctes des clés ECDH.
+- Termux crée également des clés ECDSA P-256 distinctes, avec stockage logiciel chiffré.
+- Les deux côtés exposent la clé publique au format X.509 SubjectPublicKeyInfo ; l'identifiant de clé est le SHA-256 de ces octets.
+- Les deux fournisseurs signent avec SHA256withECDSA / ECDSA(SHA-256), puis convertissent la signature ASN.1 DER en représentation fixe de 64 octets r||s.
+- La représentation canonique impose s dans la moitié basse de l'ordre de la courbe P-256. Le vérificateur Android reconvertit cette représentation en DER avant vérification.
+- Les identités v2 annoncent P-256 ; l'ancien commentaire Termux qui parlait d'un vérificateur Ed25519 était périmé. Les descriptions ont été corrigées dans orion_federation.py et orion_sync_transport.py.
+
+Cette convergence d'algorithme et de représentation est une condition nécessaire, mais pas encore une preuve de codec wire commun. Il reste à écrire les encodeurs/décodeurs Kotlin des objets JSON canoniques ORION-SYNC-WIRE et ORION-SYNC-ACK, à garantir le même ordre/échappement JSON et à produire des vecteurs signés communs. Le protocole Python utilise JSON UTF-8, clés triées, séparateurs compacts, base64 standard, empreinte SHA-256 hexadécimale, version 1 et signatures de 64 octets.
+
+### Petites corrections de cohérence
+
+- Le test HTTPS importe maintenant explicitement Mock depuis unittest.mock, au lieu de dépendre de l'exposition implicite de unittest.mock.
+- Les corrections sont intégrées sur la branche de convergence uniquement ; elles ne changent pas le protocole wire ni les formats persistés.
+
+### Validation
+
+Les modifications sont statiques à ce stade. Aucun test Python n'a été exécuté, aucune compilation Kotlin/Android n'a été lancée, et aucun échange Android–Termux n'a été effectué.
