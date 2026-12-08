@@ -121,7 +121,12 @@ class AndroidEncryptedOrionMemoryRepository(
             }
         }.toByteArray()
         require(plain.size <= MAX_PORTABLE_TRANSFER_BYTES)
-        OrionDataBackupCipher().encrypt(plain, passphrase)
+        try {
+            OrionDataBackupCipher().encrypt(plain, passphrase)
+        } finally {
+            plain.fill(0)
+            records.forEach { it.fill(0) }
+        }
     }
 
     /** Decrypt and structurally validate the complete bundle before importing. */
@@ -135,20 +140,25 @@ class AndroidEncryptedOrionMemoryRepository(
         require(envelope.size <= MAX_PORTABLE_TRANSFER_BYTES + 128)
         val plain = OrionDataBackupCipher().decrypt(envelope, passphrase)
         require(plain.size <= MAX_PORTABLE_TRANSFER_BYTES)
-        val input = java.io.DataInputStream(java.io.ByteArrayInputStream(plain))
-        val magic = ByteArray(PORTABLE_TRANSFER_MAGIC.size).also(input::readFully)
-        require(magic.contentEquals(PORTABLE_TRANSFER_MAGIC))
-        require(input.readInt() == PORTABLE_TRANSFER_VERSION)
-        val count = input.readInt()
-        require(count in 1..MAX_PORTABLE_TRANSFER_RECORDS)
-        val records = ArrayList<ByteArray>(count)
-        repeat(count) {
-            val size = input.readInt()
-            require(size in 1..PortableMemoryRecordCodec.MAX_RECORD_BYTES && size <= input.available())
-            records += ByteArray(size).also(input::readFully)
+        val records = ArrayList<ByteArray>()
+        try {
+            val input = java.io.DataInputStream(java.io.ByteArrayInputStream(plain))
+            val magic = ByteArray(PORTABLE_TRANSFER_MAGIC.size).also(input::readFully)
+            require(magic.contentEquals(PORTABLE_TRANSFER_MAGIC))
+            require(input.readInt() == PORTABLE_TRANSFER_VERSION)
+            val count = input.readInt()
+            require(count in 1..MAX_PORTABLE_TRANSFER_RECORDS)
+            repeat(count) {
+                val size = input.readInt()
+                require(size in 1..PortableMemoryRecordCodec.MAX_RECORD_BYTES && size <= input.available())
+                records += ByteArray(size).also(input::readFully)
+            }
+            require(input.available() == 0)
+            return importPortableRecords(records, approvedDomains, explicitlyApproved = true)
+        } finally {
+            plain.fill(0)
+            records.forEach { it.fill(0) }
         }
-        require(input.available() == 0)
-        return importPortableRecords(records, approvedDomains, explicitlyApproved = true)
     }
 
     /**
