@@ -101,7 +101,10 @@ object OrionSyncV1JsonCodec {
             val encoded = decodeCanonicalBase64(text(node, "ormem_base64"))
             require(idPattern.matches(id) && seen.add(id))
             require(domain in allowedDomains && hashPattern.matches(fingerprint))
-            require(encoded.isNotEmpty())
+            val portableRecord = PortableMemoryRecordCodec.decode(encoded)
+            require(portableRecord.id == id)
+            require(portableRecord.domain.name == domain)
+            require(portableRecord.fingerprint == fingerprint)
             BatchRecord(id, domain, fingerprint, encoded)
         }
         require(records.map { it.id } == records.map { it.id }.sorted()) {
