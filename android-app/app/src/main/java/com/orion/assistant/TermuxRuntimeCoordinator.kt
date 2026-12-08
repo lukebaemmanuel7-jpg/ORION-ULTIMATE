@@ -92,7 +92,7 @@ class TermuxRuntimeCoordinator(
         val authenticatedRuntimeId = authenticateBridge(token)
             ?: return Snapshot(false, false, false, "Identité cryptographique du runtime Termux non vérifiée.")
         val bridge = getJson(bridgeUrl, 1_200, token)
-        val model = getJson(modelUrl, 1_200)
+        val model = getJson(modelUrl, 1_200, token)
         val bridgeOk = bridge != null
         val bridgeOperational = bridge?.let { payload ->
             val modelStatus = payload.optJSONObject("model_status")
