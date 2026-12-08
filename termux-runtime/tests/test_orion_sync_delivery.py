@@ -1,5 +1,7 @@
 import unittest
+from types import SimpleNamespace
 
+from orion_sync_wire_aead import AesGcmSyncWireCipher
 from orion_sync_delivery import OrionSyncDeliveryCoordinator
 
 
@@ -62,6 +64,41 @@ class DeliveryCoordinatorTests(unittest.TestCase):
         self.assertEqual("FAILED", result.status)
         self.assertEqual("DELIVERY_ERROR", result.detail_code)
         self.assertFalse(any(call[0] == "ack" for call in self.runtime.calls))
+
+    def test_v2_delivery_encrypts_request_and_decrypts_encrypted_ack(self):
+        local_id = "device-local-001"
+        peer_id = "device-peer-001"
+        keys = {
+            (local_id, peer_id): b"A" * 32,
+            (peer_id, local_id): b"B" * 32,
+        }
+        cipher = AesGcmSyncWireCipher(
+            active_key_version=lambda _peer: 1,
+            key_resolver=lambda _peer, _version, sender, recipient: keys[(sender, recipient)],
+        )
+
+        class EncryptedRuntime(FakeRuntime):
+            def send_sync_wire_https(self, endpoint, wire, **kwargs):
+                self.calls.append(("send", endpoint, wire))
+                return cipher.encrypt(
+                    b"signed-ack", sender_device_id=peer_id,
+                    recipient_device_id=local_id,
+                    session_id="0123456789abcdef", sequence=7,
+                )
+
+        runtime = EncryptedRuntime()
+        coordinator = OrionSyncDeliveryCoordinator(runtime)
+        args = dict(self.kwargs)
+        args.update(
+            sender_device=SimpleNamespace(device_id=local_id, protocol_version=2),
+            expected_peer=SimpleNamespace(device_id=peer_id, protocol_version=2),
+            wire_cipher=cipher,
+        )
+        result = coordinator.deliver_one("batch-" + "a" * 32, **args)
+        self.assertEqual("ACKNOWLEDGED", result.status)
+        sent = next(call[2] for call in runtime.calls if call[0] == "send")
+        self.assertTrue(sent.startswith(b"ORION-SYNC-AEAD"))
+        self.assertTrue(any(call[0] == "ack" for call in runtime.calls))
 
     def test_invalid_endpoint_is_rejected_before_state_transition(self):
         args = dict(self.kwargs)
