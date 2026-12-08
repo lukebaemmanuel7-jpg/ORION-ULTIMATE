@@ -47,11 +47,15 @@ def _header(sender: str, recipient: str, session: str, sequence: int,
 class AesGcmSyncWireCipher:
     """Versioned peer-scoped AEAD; key resolvers must be protected and durable."""
     def __init__(self, *, active_key_version: Callable[[str], int],
-                 key_resolver: Callable[[str, int, str, str], bytes]):
+                 key_resolver: Callable[[str, int, str, str], bytes],
+                 nonce_source: Callable[[int], bytes] = os.urandom):
         if not callable(active_key_version) or not callable(key_resolver):
             raise ValueError("Un résolveur de clés pair-à-pair protégé est obligatoire.")
         self._active = active_key_version
         self._resolve = key_resolver
+        if not callable(nonce_source):
+            raise ValueError("Source de nonce invalide.")
+        self._nonce_source = nonce_source
 
     def _key(self, peer_id: str, version: int, sender: str, recipient: str) -> bytes:
         if not _DEVICE.fullmatch(peer_id) or type(version) is not int or version <= 0:
@@ -67,7 +71,9 @@ class AesGcmSyncWireCipher:
             raise ValueError("Message signé vide ou trop volumineux.")
         version = self._active(recipient_device_id)
         key = self._key(recipient_device_id, version, sender_device_id, recipient_device_id)
-        nonce = os.urandom(NONCE_BYTES)
+        nonce = self._nonce_source(NONCE_BYTES)
+        if not isinstance(nonce, bytes) or len(nonce) != NONCE_BYTES:
+            raise ValueError("Le générateur doit fournir un nonce de 12 octets.")
         header = _header(sender_device_id, recipient_device_id, session_id, sequence, version, nonce)
         ciphertext = AESGCM(key).encrypt(nonce, plaintext, header)
         envelope = header + ciphertext
