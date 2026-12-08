@@ -78,7 +78,18 @@ def _read_json_list(path: Path) -> list[dict[str, Any]]:
     value = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(value, list):
         raise ValueError(f"Format JSON inattendu: {path.name}")
-    return [row for row in value if isinstance(row, dict)]
+    if any(not isinstance(row, dict) for row in value):
+        raise ValueError(f"Une ou plusieurs entrées JSON ne sont pas des objets: {path.name}")
+    return value
+
+
+def _bounded_text(value: Any, maximum: int, field: str, *, required: bool = False) -> str:
+    text = str(value if value is not None else "").strip()
+    if required and not text:
+        raise ValueError(f"Champ obligatoire absent: {field}")
+    if len(text.encode("utf-16-be", errors="strict")) // 2 > maximum:
+        raise ValueError(f"Champ trop long, import bloqué sans troncature: {field}")
+    return text
 
 
 def _read_knowledge_database(path: Path) -> list[dict[str, Any]]:
@@ -126,12 +137,12 @@ def preview_legacy_migration(
     if include_personal:
         try:
             for row in _read_json_list(_safe_legacy_path(root, data / "memory.json")):
-                content = str(row.get("texte", "")).strip()
+                content = _bounded_text(row.get("texte", ""), 10_000, "memory.json.texte", required=False)
                 if not content:
                     continue
                 created = _timestamp(row.get("date"), now)
                 report.records.append(make_record(
-                    "PERSONAL", "user_memory", "Souvenir personnel", content[:10_000],
+                    "PERSONAL", "user_memory", "Souvenir personnel", content,
                     source="legacy://data/memory.json", tags=("legacy", "personal"),
                     importance=70, now_epoch_ms=created
                 ))
@@ -142,14 +153,14 @@ def preview_legacy_migration(
     if include_conversations:
         try:
             for row in _read_json_list(_safe_legacy_path(root, data / "history.json")):
-                question = str(row.get("utilisateur", "")).strip()
-                answer = str(row.get("orion", "")).strip()
+                question = _bounded_text(row.get("utilisateur", ""), 300, "history.json.utilisateur")
+                answer = _bounded_text(row.get("orion", ""), 9_600, "history.json.orion")
                 if not question or not answer:
                     continue
                 created = _timestamp(row.get("date"), now)
                 report.records.append(make_record(
-                    "CONVERSATION", "legacy_exchange", question[:300],
-                    ("QUESTION: " + question + "\nRÉPONSE: " + answer)[:10_000],
+                    "CONVERSATION", "legacy_exchange", question or "Échange historique",
+                    ("QUESTION: " + question + "\nRÉPONSE: " + answer),
                     source="legacy://data/history.json", tags=("legacy", "conversation"),
                     importance=45, now_epoch_ms=created
                 ))
@@ -161,14 +172,14 @@ def preview_legacy_migration(
         try:
             knowledge_path = data / "knowledge" / "orion_knowledge.db"
             for row in _read_knowledge_database(_safe_legacy_path(root, knowledge_path)):
-                subject = str(row.get("sujet") or "").strip()
-                content = str(row.get("contenu") or "").strip()
+                subject = _bounded_text(row.get("sujet"), 300, "knowledge.sujet", required=True)
+                content = _bounded_text(row.get("contenu"), 10_000, "knowledge.contenu", required=True)
                 if not subject or not content:
                     continue
                 report.records.append(make_record(
-                    "KNOWLEDGE", "technical", subject[:300], content[:10_000],
-                    source=str(row.get("source") or "legacy://orion_knowledge.db")[:1_000],
-                    tags=("legacy", (str(row.get("domaine") or "").strip() or "general")[:48]),
+                    "KNOWLEDGE", "technical", subject, content,
+                    source=_bounded_text(row.get("source") or "legacy://orion_knowledge.db", 1_000, "knowledge.source"),
+                    tags=("legacy", _bounded_text(row.get("domaine") or "general", 48, "knowledge.domaine").lower() or "general"),
                     importance=65, now_epoch_ms=now
                 ))
                 report.sources["orion_knowledge.db"] = report.sources.get("orion_knowledge.db", 0) + 1
@@ -199,7 +210,18 @@ def apply_legacy_migration(
         report.blocked = True
         return report
 
+    existing_count = repository.count()
+    if existing_count > 10_000:
+        report.errors.append(
+            "Prévalidation bloquée : plus de 10 000 enregistrements existants; inventaire complet requis."
+        )
+        report.blocked = True
+        return report
     existing = {record.id: record for record in repository.search(limit=10_000)}
+    if len(existing) != existing_count:
+        report.errors.append("Prévalidation bloquée : inventaire mémoire incomplet.")
+        report.blocked = True
+        return report
     # Complete conflict preflight before the first write: a known conflict must
     # never leave a partially imported batch.
     for record in report.records:
