@@ -194,7 +194,7 @@ class SyncProtocolTests(unittest.TestCase):
 
     def test_base64_decoder_rejects_noncanonical_pad_bits(self):
         # "AA==" and "AB==" can decode to the same byte with permissive decoders.
-        self.assertEqual(b"\\x00", _decode_canonical_base64("AA=="))
+        self.assertEqual(b"\x00", _decode_canonical_base64("AA=="))
         with self.assertRaises(ValueError):
             _decode_canonical_base64("AB==")
 
