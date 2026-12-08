@@ -158,7 +158,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         OrionKnowledgeCapabilities.register(capabilityRegistry, encryptedDataRepository)
         OrionMemoryCapabilities.register(
             capabilityRegistry, structuredMemoryRepository, structuredMemoryRepository,
-            universalCoordinator = universalMemoryCoordinator
+            universalCoordinator = universalMemoryCoordinator,
+            personalMemoryEnabled = { securePrefs.getBoolean("personal_memory_enabled", false) }
         )
         val masterAgent = OrionMasterAgent(
             OrionBuiltInSpecialists.create(
