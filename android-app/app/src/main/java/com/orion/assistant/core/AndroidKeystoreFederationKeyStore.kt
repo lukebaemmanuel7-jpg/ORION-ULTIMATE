@@ -98,8 +98,7 @@ class AndroidKeystoreFederationKeyStore(context: Context) {
     fun keyAgreementPublicKey(deviceId: String): ByteArray {
         requireEcdhSupported()
         validateDeviceId(deviceId)
-        return loadOrCreateKeyPair(alias(deviceId, "ecdh"), KeyProperties.PURPOSE_AGREE_KEY)
-            .public.encoded.copyOf()
+        return loadExistingKeyPair(alias(deviceId, "ecdh")).public.encoded.copyOf()
     }
 
     fun deriveSharedSecret(deviceId: String, peerPublicKeyX509: ByteArray): ByteArray {
@@ -126,7 +125,9 @@ class AndroidKeystoreFederationKeyStore(context: Context) {
     ): ByteArray {
         require(localDevice.isValid() && peerDevice.isValid())
         require(localDevice.protocolVersion == 2 && peerDevice.protocolVersion == 2)
-        require(localDevice.keyAgreementPublicKey.contentEquals(keyAgreementPublicKey(localDevice.deviceId))) {
+        require(localDevice.keyAgreementPublicKey.contentEquals(
+            loadExistingKeyPair(alias(localDevice.deviceId, "ecdh")).public.encoded
+        )) {
             "La clé ECDH locale ne correspond pas à l'identité annoncée."
         }
         require(
