@@ -1,0 +1,83 @@
+package com.orion.assistant.core
+
+import android.content.Context
+import android.util.AtomicFile
+import java.io.File
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.util.UUID
+
+/**
+ * Application-scoped identity facade for ORION CORE.
+ *
+ * Device ID is non-secret metadata persisted in noBackupFilesDir. Private
+ * signing/ECDH keys remain exclusively inside Android Keystore. Nothing is
+ * generated until a pairing/identity operation explicitly calls this service.
+ */
+class AndroidOrionFederationIdentityService(context: Context) {
+    private val appContext = context.applicationContext
+    private val deviceIdFile = AtomicFile(File(appContext.noBackupFilesDir, DEVICE_ID_FILE))
+    private val keyStore = AndroidKeystoreFederationKeyStore(appContext)
+
+    @Synchronized
+    fun loadOrCreateIdentity(displayName: String): OrionFederatedDevice {
+        val deviceId = loadOrCreateDeviceId()
+        return keyStore.createOrLoadIdentity(deviceId, displayName)
+    }
+
+    fun signer(identity: OrionFederatedDevice): (ByteArray) -> ByteArray {
+        require(identity.isValid() && identity.protocolVersion == 2)
+        require(identity.keyAgreementPublicKey.contentEquals(keyStore.keyAgreementPublicKey(identity.deviceId)))
+        return { message -> keyStore.sign(identity.deviceId, message) }
+    }
+
+    fun signatureVerifier(): OrionSignatureVerifier = keyStore.signatureVerifier()
+
+    fun deriveSyncKey(
+        localIdentity: OrionFederatedDevice,
+        peerIdentity: OrionFederatedDevice,
+        senderDeviceId: String,
+        recipientDeviceId: String,
+        keyVersion: Int
+    ): ByteArray = keyStore.deriveSyncKey(
+        localIdentity, peerIdentity, senderDeviceId, recipientDeviceId, keyVersion
+    )
+
+    fun signingKeyHardwareBacked(identity: OrionFederatedDevice): Boolean =
+        keyStore.signingKeyHardwareBacked(identity.deviceId)
+
+    fun agreementKeyHardwareBacked(identity: OrionFederatedDevice): Boolean =
+        keyStore.agreementKeyHardwareBacked(identity.deviceId)
+
+    private fun loadOrCreateDeviceId(): String {
+        val file = deviceIdFile.baseFile
+        if (file.exists()) {
+            require(file.isFile && !Files.isSymbolicLink(file.toPath())) {
+                "Fichier d'identité ORION non sûr."
+            }
+            val value = deviceIdFile.openRead().bufferedReader(StandardCharsets.US_ASCII).use { it.readText() }
+            require(DEVICE_ID.matches(value)) { "Identifiant d'appareil persistant invalide; aucun remplacement automatique." }
+            return value
+        }
+        val generated = "android-" + UUID.randomUUID().toString()
+        val stream = deviceIdFile.startWrite()
+        try {
+            stream.write(generated.toByteArray(StandardCharsets.US_ASCII))
+            stream.fd.sync()
+            deviceIdFile.finishWrite(stream)
+        } catch (failure: Exception) {
+            deviceIdFile.failWrite(stream)
+            throw failure
+        }
+        file.setReadable(false, false)
+        file.setWritable(false, false)
+        file.setReadable(true, true)
+        file.setWritable(true, true)
+        return generated
+    }
+
+    companion object {
+        private const val DEVICE_ID_FILE = "orion-federation-device-id"
+        private val DEVICE_ID = Regex("[A-Za-z0-9._-]{8,80}")
+    }
+}
