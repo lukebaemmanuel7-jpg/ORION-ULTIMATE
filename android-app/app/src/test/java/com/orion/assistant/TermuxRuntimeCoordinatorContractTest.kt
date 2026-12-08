@@ -23,4 +23,30 @@ class TermuxRuntimeCoordinatorContractTest {
     @Test fun rejectsUnavailableModel() { assertFalse(valid(modelAvailable = false)) }
     @Test fun rejectsUnavailableMemory() { assertFalse(valid(memoryAvailable = false)) }
     @Test fun rejectsMissingConversationState() { assertFalse(valid(historyStatePresent = false)) }
+    @Test fun verifiesActionableHmacRuntimeIdentityAndPin() {
+        val tokenBytes = ByteArray(32) { (it + 1).toByte() }
+        val token = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(tokenBytes)
+        val nonce = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(24) { 7 })
+        val runtimeId = "a".repeat(32)
+        val timestamp = System.currentTimeMillis() / 1000L
+        val message = "ORION-BRIDGE-IDENTITY-V1\\n$nonce\\n$runtimeId\\n$timestamp"
+            .toByteArray(Charsets.UTF_8)
+        val mac = javax.crypto.Mac.getInstance("HmacSHA256")
+        mac.init(javax.crypto.spec.SecretKeySpec(tokenBytes, "HmacSHA256"))
+        val proof = mac.doFinal(message).joinToString("") { "%02x".format(it) }
+
+        assertTrue(TermuxRuntimeCoordinator.verifyIdentityProof(
+            "ORION-BRIDGE-IDENTITY-V1", runtimeId, nonce, timestamp, proof,
+            token, nonce, runtimeId
+        ))
+        assertFalse(TermuxRuntimeCoordinator.verifyIdentityProof(
+            "ORION-BRIDGE-IDENTITY-V1", runtimeId, nonce, timestamp, proof,
+            token, nonce, "b".repeat(32)
+        ))
+        assertFalse(TermuxRuntimeCoordinator.verifyIdentityProof(
+            "ORION-BRIDGE-IDENTITY-V1", runtimeId, nonce, timestamp, proof,
+            token, "differentnonceabcdefghijkl", runtimeId
+        ))
+    }
+
 }
