@@ -1598,7 +1598,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         AlertDialog.Builder(this)
             .setTitle("Appairage cryptographique Termux")
             .setMessage(
-                "Dans Termux, exécute d'abord : python start_orion_termux.py --show-bridge-pairing --data \\\"$HOME/ORION_DATA_ADAPTIVE_VALIDATION\\\"\n" +
+                "Dans Termux, exécute d'abord : python start_orion_termux.py --show-bridge-pairing --data $HOME/ORION_DATA_ADAPTIVE_VALIDATION\n" +
                     "Copie uniquement le jeton affiché ici. Il sera conservé dans les préférences chiffrées Android. " +
                     "Le runtime sera ensuite authentifié par challenge HMAC et son identifiant sera épinglé."
             )
