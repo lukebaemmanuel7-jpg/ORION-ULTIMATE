@@ -77,6 +77,8 @@ class OrionSyncTrustRuntime:
     ) -> OrionSyncHttpsReceiveHandler:
         if not self.registry.verify_integrity():
             raise RuntimeError("Registre de confiance altéré; synchronisation arrêtée.")
+        if not isinstance(local_device, FederatedDevice) or local_device.protocol_version != 1:
+            raise ValueError("Le récepteur JSON historique est réservé aux identités v1.")
         return OrionSyncHttpsReceiveHandler(
             inbox=inbox,
             trust_store=self.trust_store,
