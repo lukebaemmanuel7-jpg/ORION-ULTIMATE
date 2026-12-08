@@ -201,15 +201,6 @@ def verify_pairing(invitation: PairingInvitation, challenge: PairingChallenge, *
         initiator_payload = pairing_initiator_proof_payload(
             invitation, challenge.responder, challenge.challenge_nonce
         )
-    except (TypeError, ValueError):
-        return PairingResult(PairingStatus.REJECTED, "Transcript de pairing invalide.")
-    try:
-        # Both signatures bind the exact v1/v2 transcript.
-        pass
-    except Exception:
-        return PairingResult(PairingStatus.REJECTED, "Transcript de pairing invalide.")
-    # The verification block below consumes only the canonical payloads.
-    
         if (verifier(invitation.initiator, initiator_payload, challenge.initiator_signature) is not True
             or verifier(challenge.responder, payload, challenge.signature) is not True):
             return PairingResult(PairingStatus.REJECTED, "Preuve de possession d'une des deux clés invalide.")
