@@ -49,7 +49,8 @@ class AndroidEncryptedOrionUniversalMemoryIntegrationTest {
             assertEquals(MemoryDomain.PERSONAL, hits.single().domain)
             assertEquals("langue_preferee", hits.single().category)
             assertEquals("ORION doit répondre en français.", hits.single().content)
-            assertTrue(hits.single().tags.contains("legacy-value:français"))
+            assertTrue(hits.single().tags.contains("préférence"))
+            assertFalse(hits.single().tags.any { it.startsWith("legacy-value:") })
             assertNotNull(firstRepository.get(written.storedFact.id))
 
             val encryptedBytes = journal.readBytes()
@@ -71,6 +72,42 @@ class AndroidEncryptedOrionUniversalMemoryIntegrationTest {
         }
     }
 
+    @Test
+    fun universalUpsertPreservesBlankSourceAndUserTagsAndRejectsForgedIdentity() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(context.cacheDir, "orion-universal-roundtrip-test").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val journal = File(directory, "facts.enc")
+        try {
+            val repository = AndroidEncryptedOrionMemoryRepository(
+                encryptedJournal = journal,
+                legacyPlainJournal = null,
+                legacySimpleMemoryJournal = null
+            )
+            val coordinator = UniversalMemoryCoordinator(repository) { true }
+            val stored = coordinator.remember(
+                com.orion.assistant.core.MemoryWriteRequest(
+                    domain = MemoryDomain.KNOWLEDGE, category = "science",
+                    subject = "Solar system", content = "Two words",
+                    source = "source-to-be-cleared", tags = setOf("alpha", "énergie"),
+                    nowEpochMillis = 10
+                )
+            ) as com.orion.assistant.core.MemoryWriteResult.Stored
+            val imported = stored.record.copy(source = "")
+            assertTrue(repository.upsert(imported))
+            val roundTrip = repository.get(imported.id)
+            assertNotNull(roundTrip)
+            assertEquals("", roundTrip!!.source)
+            assertEquals(imported.tags, roundTrip.tags)
+            assertEquals(imported.fingerprint, roundTrip.fingerprint)
+            val forged = imported.copy(fingerprint = "a".repeat(64))
+            assertTrue(runCatching { repository.upsert(forged) }.isFailure)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
     @Test
     fun domainDeletionDoesNotEraseUnclassifiedLegacyFacts() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
