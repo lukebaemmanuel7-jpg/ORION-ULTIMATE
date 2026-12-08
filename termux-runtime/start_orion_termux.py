@@ -38,9 +38,19 @@ def main() -> int:
         "--memory-encryption", choices=("auto", "initialize", "off"), default="auto",
         help="Déverrouiller le chiffrement mémoire existant, l'initialiser avec migration, ou le désactiver"
     )
+    parser.add_argument("--show-bridge-pairing", action="store_true",
+                        help="Afficher explicitement le jeton privé pour appairer l'application Android")
     parser.add_argument("--control", choices=("status", "stop", "restart"),
                         help="Contrôler une session ORION déjà lancée depuis une autre session Termux")
     args = parser.parse_args()
+
+    if args.show_bridge_pairing:
+        from orion_bridge_auth import OrionBridgeAuthenticator
+        authenticator = OrionBridgeAuthenticator(args.data)
+        print("Identifiant runtime :", authenticator.runtime_id)
+        print("JETON PRIVÉ (ne pas partager) :", authenticator.pairing_token)
+        print("Saisissez ce jeton dans Paramètres > Liaison Android–Termux sur ORION Android.")
+        return 0
 
     if args.control:
         from orion_termux_control import status as control_status, stop as control_stop, restart as control_restart
