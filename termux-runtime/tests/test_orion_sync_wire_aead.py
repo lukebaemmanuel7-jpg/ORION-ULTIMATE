@@ -13,7 +13,6 @@ from orion_sync_wire_aead import (
     decrypt_and_verify_signed_sync_message,
 )
 
-from orion_sync_wire_aead import AesGcmSyncWireCipher, MAGIC, VERSION
 
 
 class SyncWireAeadTests(unittest.TestCase):
