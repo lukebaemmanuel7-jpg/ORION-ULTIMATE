@@ -38,6 +38,12 @@ class RegistryBackedSyncTrust:
     def is_trusted(self, device_id: str, key_id: str) -> bool:
         return self.registry.is_trusted(device_id, key_id)
 
+    def is_authorized(self, device_id: str, key_id: str,
+                      permission: str, domain: str | None = None) -> bool:
+        return self.registry.authorize(
+            device_id, key_id, permission, domain=domain
+        )
+
 
 class OrionSyncTrustRuntime:
     """Owns registry startup and produces the only supported receive handler.
