@@ -35,7 +35,7 @@ class OrionSyncDeliveryCoordinator:
         self, entry_id: str, *, endpoint: str, ssl_context,
         sender_device, expected_peer, local_device_id: str,
         session_id: str, sequence: int, signer, verifier, ack_replay_guard,
-        now: int | None = None, timeout: float = 10.0,
+        now: int | None = None, timeout: float = 10.0, wire_cipher=None,
     ) -> SyncDeliveryResult:
         timestamp = int(time.time()) if now is None else now
         if (not isinstance(entry_id, str) or not re.fullmatch(r"batch-[a-f0-9]{32}", entry_id)
