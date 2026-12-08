@@ -88,7 +88,7 @@ def main() -> int:
               __import__("hashlib").sha256(identity.key_agreement_public_key).hexdigest())
         print("Clé publique ECDH (DER/Base64) :",
               base64.b64encode(identity.key_agreement_public_key).decode("ascii"))
-        print("Garde : logiciel Termux, non matériel et exportable en mémoire.")
+        print("Garde : logiciel Termux, non matériel ; une extraction complète du HOME peut compromettre les clés.")
         print("Cette opération ne paire aucun appareil et n'active aucun serveur réseau.")
         return 0
 
