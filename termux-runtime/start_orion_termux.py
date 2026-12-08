@@ -114,7 +114,7 @@ def main() -> int:
         try:
             os.fchmod(key_fd, 0o600)
             with os.fdopen(key_fd, "w", encoding="ascii") as key_stream:
-                key_stream.write(bridge_authenticator.pairing_token + "\\n")
+                key_stream.write(bridge_authenticator.pairing_token + "\n")
                 key_stream.flush()
                 os.fsync(key_stream.fileno())
         except BaseException:
