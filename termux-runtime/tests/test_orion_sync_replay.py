@@ -75,6 +75,18 @@ class SQLiteReplayGuardTests(unittest.TestCase):
             finally:
                 restored.close()
 
+    def test_peer_scoped_guard_preserves_authenticated_duplicate_semantics(self):
+        with tempfile.TemporaryDirectory() as root:
+            store = SQLiteReplayGuard(Path(root) / "replay.db")
+            try:
+                guard = PeerScopedReplayGuard(store, "device-peer-A")
+                fingerprint = "d" * 64
+                self.assertTrue(guard.accept_authenticated("0123456789abcdef", 0, fingerprint))
+                self.assertTrue(guard.accept_authenticated("0123456789abcdef", 0, fingerprint))
+                self.assertFalse(guard.accept_authenticated("0123456789abcdef", 0, "e" * 64))
+            finally:
+                store.close()
+
     def test_forgetting_session_requires_explicit_approval(self):
         with tempfile.TemporaryDirectory() as root:
             guard = SQLiteReplayGuard(Path(root) / "replay.db")
