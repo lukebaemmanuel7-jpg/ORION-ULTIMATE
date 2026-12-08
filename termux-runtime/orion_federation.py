@@ -1,8 +1,9 @@
 """Termux-side federation primitives matching the shared ORION policy.
 
 No networking, key generation, private-key storage, or automatic trust-on-first-use
-is performed here. Platform adapters inject a real Ed25519 verifier and durable
-peer trust store.
+is performed here. Protocol-v2 platform adapters inject a P-256 ECDSA/SHA-256
+verifier using the canonical 64-byte low-S r||s signature representation and
+a durable peer trust store.
 """
 from __future__ import annotations
 
