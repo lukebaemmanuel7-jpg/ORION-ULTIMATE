@@ -59,7 +59,7 @@ def main() -> int:
         from orion_termux_federation_keystore import TermuxFederationIdentityService
         private_directory = (
             Path(args.data).expanduser() / "data" / "security" / "federation"
-        ).absolute()
+        ).resolve()
         try:
             private_directory.relative_to(Path.home().resolve())
         except ValueError:
@@ -67,6 +67,9 @@ def main() -> int:
             return 2
         service = TermuxFederationIdentityService(private_directory)
         identity_file = service.identity_path
+        if identity_file.is_symlink():
+            print("Le fichier d'identité fédérée ne peut pas être un lien symbolique.", file=sys.stderr)
+            return 3
         if args.federation_identity == "show" and not identity_file.exists():
             print("Aucune identité fédérée Termux n'est initialisée.", file=sys.stderr)
             return 2
