@@ -1,10 +1,13 @@
 import base64
 import hashlib
 import json
+import tempfile
 import unittest
+from pathlib import Path
 
 from orion_federation import FederatedDevice, ReplayGuard
 from orion_memory import encode_record, make_record
+from orion_sync_replay import SQLiteReplayGuard
 from orion_sync_wire_aead import (
     AesGcmSyncWireCipher,
     MAGIC,
@@ -138,14 +141,26 @@ class SyncWireAeadTests(unittest.TestCase):
             payload, sender=sender, recipient_device_id=self.recipient,
             session_id=self.session, sequence=7, signer=signer, cipher=self.cipher,
         )
-        verified = decrypt_and_verify_signed_sync_message(
-            envelope, expected_sender=sender,
-            expected_recipient_device_id=self.recipient,
-            session_id=self.session, sequence=7, cipher=self.cipher,
-            trust_store=Trust(), verifier=verifier, replay_guard=ReplayGuard(),
-        )
-        self.assertEqual(payload, verified.payload)
-        self.assertEqual(7, verified.sequence)
+        with tempfile.TemporaryDirectory() as root:
+            guard = SQLiteReplayGuard(Path(root) / "replay.db")
+            try:
+                verified = decrypt_and_verify_signed_sync_message(
+                    envelope, expected_sender=sender,
+                    expected_recipient_device_id=self.recipient,
+                    session_id=self.session, sequence=7, cipher=self.cipher,
+                    trust_store=Trust(), verifier=verifier, replay_guard=guard,
+                )
+                self.assertEqual(payload, verified.payload)
+                self.assertEqual(7, verified.sequence)
+                with self.assertRaises(PermissionError):
+                    decrypt_and_verify_signed_sync_message(
+                        envelope, expected_sender=sender,
+                        expected_recipient_device_id=self.recipient,
+                        session_id=self.session, sequence=7, cipher=self.cipher,
+                        trust_store=Trust(), verifier=verifier, replay_guard=guard,
+                    )
+            finally:
+                guard.close()
 
     def test_encrypted_signed_protocol_rejects_context_replay_or_signature_failure(self):
         sender = FederatedDevice(self.sender, "Sender", b"sender-public-key")
