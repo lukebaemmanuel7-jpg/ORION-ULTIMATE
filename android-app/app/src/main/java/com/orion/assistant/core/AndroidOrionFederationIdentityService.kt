@@ -6,6 +6,7 @@ import java.io.File
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.util.UUID
+import java.time.Instant
 
 /**
  * Application-scoped identity facade for ORION CORE.
@@ -40,6 +41,32 @@ class AndroidOrionFederationIdentityService(context: Context) {
     fun signatureVerifier(): OrionSignatureVerifier = keyStore.signatureVerifier()
 
     fun peerTrustStore(): AndroidKeystorePeerTrustStore = peerTrustStore
+
+    fun createPairingInvitation(displayName: String): OrionPairingInvitation =
+        OrionPairingInvitation.create(loadOrCreateIdentity(displayName), Instant.now())
+
+    fun verifyAndPair(
+        invitation: OrionPairingInvitation,
+        challenge: OrionPairingChallenge,
+        explicitlyApproved: Boolean
+    ): OrionPairingResult = OrionPairingProtocol.verify(
+        invitation = invitation,
+        challenge = challenge,
+        now = Instant.now(),
+        verifier = signatureVerifier(),
+        trustStore = peerTrustStore,
+        explicitApproval = explicitlyApproved
+    )
+
+    fun grantPeerSyncAccess(
+        deviceId: String,
+        signingKeyId: String,
+        permissions: Set<String>,
+        allowedDomains: Set<String>,
+        explicitlyApproved: Boolean
+    ): Boolean = peerTrustStore.grantSyncAccess(
+        deviceId, signingKeyId, permissions, allowedDomains, explicitlyApproved
+    )
 
     fun deriveSyncKey(
         localIdentity: OrionFederatedDevice,
