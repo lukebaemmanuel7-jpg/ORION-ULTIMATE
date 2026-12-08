@@ -157,7 +157,7 @@ class AuthenticatedTrustRegistryTests(unittest.TestCase):
             "android-node-01", "Android", public(signing),
             protocol_version=2, key_agreement_public_key=public(agreement),
         )
-        challenge = self.registry.create_enrollment_challenge(peer.device_id, now_seconds=2000)
+        challenge = self.registry.create_enrollment_challenge(peer.device_id, now_seconds=1_800_000_000)
         payload = challenge.signed_payload()
         self.registry.enroll(
             peer, challenge_id=challenge.challenge_id,
@@ -165,7 +165,7 @@ class AuthenticatedTrustRegistryTests(unittest.TestCase):
             administrator_approval=signature(_ADMIN_KEY, payload),
             permissions=("sync:read", "sync:write"),
             expected_registry_version=challenge.registry_version,
-            now_seconds=2000,
+            now_seconds=1_800_000_000,
         )
         self.assertEqual(peer, self.registry.get_trusted_device_by_id(peer.device_id))
         self.registry.close()
