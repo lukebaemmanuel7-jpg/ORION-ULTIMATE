@@ -166,6 +166,10 @@ class FederationProtocolTest {
             secret, a, b, aKey, bKey, a, b, 2
         )
         assertTrue(fromA.contentEquals(fromB))
+        assertEquals(
+            "e5a6e89003f98741a9e36857224ac7019abca2322dbd97d9f4b9e77aebdb2d46",
+            fromA.joinToString("") { "%02x".format(it) }
+        )
         assertFalse(fromA.contentEquals(reverse))
         assertFalse(fromA.contentEquals(rotated))
     }
