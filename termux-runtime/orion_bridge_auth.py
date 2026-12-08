@@ -104,6 +104,18 @@ class OrionBridgeAuthenticator:
         value = self._metadata["token"]
         return base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
 
+    def rotate_pairing_token(self) -> str:
+        """Rotate the shared bridge/Qwen bearer secret without changing runtime identity."""
+        token = secrets.token_bytes(self.TOKEN_BYTES)
+        updated = dict(self._metadata)
+        updated["token"] = base64.urlsafe_b64encode(token).decode("ascii").rstrip("=")
+        self._atomic_write(
+            self.path,
+            json.dumps(updated, sort_keys=True, separators=(",", ":")).encode("utf-8"),
+        )
+        self._metadata = updated
+        return self.pairing_token
+
     def challenge(self, nonce: str, *, now: int | None = None) -> dict:
         if not isinstance(nonce, str) or not re.fullmatch(r"[A-Za-z0-9_-]{22,128}", nonce):
             raise ValueError("Nonce de challenge invalide.")
