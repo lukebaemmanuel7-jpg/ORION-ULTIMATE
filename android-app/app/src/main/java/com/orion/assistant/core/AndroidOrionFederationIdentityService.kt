@@ -34,7 +34,7 @@ class AndroidOrionFederationIdentityService(context: Context) {
 
     fun signer(identity: OrionFederatedDevice): (ByteArray) -> ByteArray {
         require(identity.isValid() && identity.protocolVersion == 2)
-        require(identity.keyAgreementPublicKey.contentEquals(keyStore.keyAgreementPublicKey(identity.deviceId)))
+        require(identity.keyAgreementPublicKey.contentEquals(keyStore.loadIdentity(identity.deviceId, identity.displayName).keyAgreementPublicKey))
         return { message -> keyStore.sign(identity.deviceId, message) }
     }
 
