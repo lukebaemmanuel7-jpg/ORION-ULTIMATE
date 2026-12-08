@@ -54,14 +54,17 @@ class EcdhP256KeyAgreement:
             raise PermissionError("Identité ECDH locale ou distante non liée à la clé privée.")
         if {sender_device_id, recipient_device_id} != {local_device.device_id, peer_device.device_id}:
             raise PermissionError("Direction étrangère à la paire approuvée.")
-        secret = self.derive_shared_secret(peer_device.key_agreement_public_key)
-        return derive_pairwise_sync_key(
-            secret,
-            local_device_id=local_device.device_id,
-            peer_device_id=peer_device.device_id,
-            local_signing_key_id=local_device.signing_key_id,
-            peer_signing_key_id=peer_device.signing_key_id,
-            sender_device_id=sender_device_id,
-            recipient_device_id=recipient_device_id,
-            key_version=key_version,
-        )
+        secret = bytearray(self.derive_shared_secret(peer_device.key_agreement_public_key))
+        try:
+            return derive_pairwise_sync_key(
+                bytes(secret),
+                local_device_id=local_device.device_id,
+                peer_device_id=peer_device.device_id,
+                local_signing_key_id=local_device.signing_key_id,
+                peer_signing_key_id=peer_device.signing_key_id,
+                sender_device_id=sender_device_id,
+                recipient_device_id=recipient_device_id,
+                key_version=key_version,
+            )
+        finally:
+            secret[:] = b"\x00" * len(secret)
