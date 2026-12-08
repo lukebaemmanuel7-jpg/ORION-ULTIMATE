@@ -304,7 +304,7 @@ class OrionAuthenticatedTrustRegistry:
             raise PermissionError("Preuve de possession absente.")
         if not isinstance(administrator_approval, bytes) or not administrator_approval:
             raise PermissionError("Approbation explicite de l'administrateur absente.")
-        if (not isinstance(permissions, tuple) or not permissions
+        if (not isinstance(permissions, tuple)
             or len(set(permissions)) != len(permissions)
             or not set(permissions).issubset(ALLOWED_SYNC_PERMISSIONS)):
             raise ValueError("Autorisations invalides.")
