@@ -40,16 +40,21 @@ def main() -> int:
     )
     parser.add_argument("--show-bridge-pairing", action="store_true",
                         help="Afficher explicitement le jeton privé pour appairer l'application Android")
+    parser.add_argument("--rotate-bridge-pairing", action="store_true",
+                        help="Remplacer le jeton privé du bridge et du moteur Qwen")
     parser.add_argument("--control", choices=("status", "stop", "restart"),
                         help="Contrôler une session ORION déjà lancée depuis une autre session Termux")
     args = parser.parse_args()
 
-    if args.show_bridge_pairing:
+    if args.show_bridge_pairing or args.rotate_bridge_pairing:
         from orion_bridge_auth import OrionBridgeAuthenticator
         authenticator = OrionBridgeAuthenticator(args.data)
+        token = authenticator.rotate_pairing_token() if args.rotate_bridge_pairing else authenticator.pairing_token
         print("Identifiant runtime :", authenticator.runtime_id)
-        print("JETON PRIVÉ (ne pas partager) :", authenticator.pairing_token)
+        print("JETON PRIVÉ (ne pas partager) :", token)
         print("Saisissez ce jeton dans Paramètres > Liaison Android–Termux sur ORION Android.")
+        if args.rotate_bridge_pairing:
+            print("Redémarrez ORION Termux pour appliquer le nouveau jeton au serveur Qwen.")
         return 0
 
     if args.control:
@@ -175,7 +180,7 @@ def main() -> int:
         print("O.R.I.O.N. — Comprendre. Anticiper. Analyser. Agir.")
         print("Contrôle externe : python start_orion_termux.py --control status|stop|restart --data CHEMIN")
         print("Commandes : /status, /skills, /skill enable|disable|grant|revoke ID,")
-        print("            /skill history, /memory check|recover|backup|restore, /automation list|create|enable|disable|delete|run|history, /voice on|off, /listen, /speak TEXTE,")
+        print("            /skill history, /memory check|recover|backup|restore|rotate, /automation list|create|enable|disable|delete|run|history, /voice on|off, /listen, /speak TEXTE,")
         print("            /search QUESTION, /document [--ocr] CHEMIN, /translate TEXTE, /sync init|unlock|lock|rotate, /quit")
         print("La voix reste désactivée tant que /voice on n'a pas été demandé.")
         if args.web:
@@ -247,6 +252,16 @@ def main() -> int:
                     if memory_cipher is not None:
                         print(json_status(memory_cipher.encryption_report(runtime.memory.repository)))
                     continue
+                if len(parts) == 2 and parts[1] == "rotate":
+                    if memory_cipher is None:
+                        print("Activez d'abord le chiffrement mémoire.")
+                    else:
+                        try:
+                            print("Nouvelle version de clé mémoire :", memory_cipher.rotate())
+                            print("Les anciennes versions restent disponibles pour lire les enregistrements existants.")
+                        except Exception as exc:
+                            print("Rotation refusée :", type(exc).__name__)
+                    continue
                 if len(parts) == 2 and parts[1] == "backup":
                     try:
                         print(json_status(runtime.memory.backup_memory()))
@@ -274,7 +289,7 @@ def main() -> int:
                         continue
                     print(json_status(runtime.recover_memory()))
                     continue
-                print("Syntaxe : /memory check|recover|backup|restore CHEMIN_SAUVEGARDE")
+                print("Syntaxe : /memory check|recover|backup|restore CHEMIN_SAUVEGARDE|rotate")
                 continue
             if line == "/skills":
                 print(json_status(runtime.skill_catalog()))
