@@ -171,6 +171,16 @@ class OrionMemoryService:
         ranked.sort(key=lambda row: (-row[0], -row[1], -row[2], row[3].id))
         return [row[3] for row in ranked[:limit]]
 
+    def backup_memory(self) -> dict:
+        if self.memory_cipher is None:
+            raise RuntimeError("Activez d'abord le chiffrement mémoire.")
+        return self.memory_cipher.create_backup(self.repository)
+
+    def restore_memory_backup(self, backup_directory: str | Path) -> dict:
+        if self.memory_cipher is None:
+            raise RuntimeError("Déverrouillez d'abord le chiffrement mémoire.")
+        return self.memory_cipher.restore_backup(self.repository, backup_directory)
+
     def integrity_report(self) -> dict:
         return self.repository.inspect_integrity()
 
