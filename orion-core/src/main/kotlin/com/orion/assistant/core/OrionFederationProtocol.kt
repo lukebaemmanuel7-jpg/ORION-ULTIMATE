@@ -189,7 +189,7 @@ class OrionReplayGuard(private val maxFutureGap: Long = 64L) {
     init { require(maxFutureGap in 1L..1024L) }
     private val highestBySession = mutableMapOf<String, Long>()
     @Synchronized fun accept(sessionId: String, sequence: Long): Boolean {
-        if (!sessionId.matches(Regex("[a-f0-9-]{16,64}")) || sequence < 0) return false
+        if (!sessionId.matches(Regex("[A-Za-z0-9-]{16,64}")) || sequence < 0) return false
         val previous = highestBySession[sessionId] ?: -1L
         if (sequence <= previous) return false
         val gapTooLarge = if (previous < 0L) sequence >= maxFutureGap
