@@ -21,8 +21,13 @@ class AndroidOrionFederationIdentityService(context: Context) {
 
     @Synchronized
     fun loadOrCreateIdentity(displayName: String): OrionFederatedDevice {
+        val identityAlreadyExisted = deviceIdFile.baseFile.exists()
         val deviceId = loadOrCreateDeviceId()
-        return keyStore.createOrLoadIdentity(deviceId, displayName)
+        return if (identityAlreadyExisted) {
+            keyStore.loadIdentity(deviceId, displayName)
+        } else {
+            keyStore.createOrLoadIdentity(deviceId, displayName)
+        }
     }
 
     fun signer(identity: OrionFederatedDevice): (ByteArray) -> ByteArray {
