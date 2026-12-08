@@ -39,7 +39,7 @@ class UniversalMemoryRepositoryTest {
             MemoryWriteRequest(MemoryDomain.KNOWLEDGE, "science", "Solar system", "Two words", nowEpochMillis = 1)
         ))
         val tabbed = assertIs<MemoryWriteResult.Stored>(memory.remember(
-            MemoryWriteRequest(MemoryDomain.KNOWLEDGE, "science", "Solar\\tsystem", "Two\\nwords", nowEpochMillis = 2)
+            MemoryWriteRequest(MemoryDomain.KNOWLEDGE, "science", "Solar${'\t'}system", "Two${'\n'}words", nowEpochMillis = 2)
         ))
         assertEquals(spaced.record.id, tabbed.record.id)
         assertEquals(spaced.record.fingerprint, tabbed.record.fingerprint)
