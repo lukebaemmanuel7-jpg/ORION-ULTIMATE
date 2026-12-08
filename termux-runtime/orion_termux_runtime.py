@@ -66,8 +66,11 @@ class LocalQwenClient:
             return {}
         if self.api_key_file.is_symlink() or not self.api_key_file.is_file():
             raise PermissionError("Fichier de clé API Qwen absent ou non sûr.")
-        if self.api_key_file.stat().st_mode & 0o077:
+        key_metadata = self.api_key_file.stat()
+        if key_metadata.st_mode & 0o077:
             raise PermissionError("Le fichier de clé API Qwen doit être privé (0600).")
+        if hasattr(os, "getuid") and key_metadata.st_uid != os.getuid():
+            raise PermissionError("Le fichier de clé API Qwen appartient à un autre utilisateur.")
         key = self.api_key_file.read_text(encoding="ascii").strip()
         if not re.fullmatch(r"[A-Za-z0-9_-]{40,128}", key):
             raise ValueError("Clé API Qwen invalide.")
