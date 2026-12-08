@@ -159,6 +159,27 @@ class OrionReplayGuard(private val maxFutureGap: Long = 64L) {
     @Synchronized fun forget(sessionId: String) { highestBySession.remove(sessionId) }
 }
 
+/**
+ * Atomic persistence contract for replay protection. Implementations must commit
+ * the new highest sequence durably before returning true and must never roll back.
+ */
+fun interface OrionReplaySequenceStore {
+    fun acceptIfFresh(sessionId: String, sequence: Long, maxFutureGap: Long): Boolean
+}
+
+/** Replay guard that delegates to a durable, atomic host store rather than RAM state. */
+class OrionDurableReplayGuard(
+    private val store: OrionReplaySequenceStore,
+    private val maxFutureGap: Long = 64L
+) {
+    init { require(maxFutureGap in 1L..1024L) }
+
+    fun accept(sessionId: String, sequence: Long): Boolean {
+        if (!sessionId.matches(Regex("[A-Za-z0-9-]{16,64}")) || sequence < 0L) return false
+        return runCatching { store.acceptIfFresh(sessionId, sequence, maxFutureGap) }.getOrDefault(false)
+    }
+}
+
 /** Only these user-data domains may be synchronized; credentials and executable code are excluded. */
 enum class OrionSyncDomain(val pathArea: PortableDataArea) {
     MEMORY(PortableDataArea.MEMORY),
