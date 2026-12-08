@@ -6,6 +6,10 @@ import android.content.Intent
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.SecureRandom
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
+import java.util.Base64
 
 /**
  * Optional same-device lifecycle bridge to Termux.
@@ -18,7 +22,10 @@ class TermuxRuntimeCoordinator(
     private val startupScript: String =
         "/data/data/com.termux/files/home/.orion/bin/orion-android-start.sh",
     private val shutdownScript: String =
-        "/data/data/com.termux/files/home/.orion/bin/orion-android-stop.sh"
+        "/data/data/com.termux/files/home/.orion/bin/orion-android-stop.sh",
+    private val bridgeTokenProvider: () -> String? = { null },
+    private val pinnedRuntimeIdProvider: () -> String? = { null },
+    private val pinRuntimeId: (String) -> Unit = {}
 ) {
     private val appContext = context.applicationContext
     private val termuxHome = "/data/data/com.termux/files/home"
@@ -57,7 +64,11 @@ class TermuxRuntimeCoordinator(
     }
 
     fun inspect(): Snapshot {
-        val bridge = getJson(bridgeUrl, 1_200)
+        val token = bridgeTokenProvider()?.takeIf { it.isNotBlank() }
+            ?: return Snapshot(false, false, false, "Bridge non appairé : jeton privé absent.")
+        val authenticatedRuntimeId = authenticateBridge(token)
+            ?: return Snapshot(false, false, false, "Identité cryptographique du runtime Termux non vérifiée.")
+        val bridge = getJson(bridgeUrl, 1_200, token)
         val model = getJson(modelUrl, 1_200)
         val bridgeOk = bridge != null
         val bridgeOperational = bridge?.let { payload ->
@@ -81,13 +92,13 @@ class TermuxRuntimeCoordinator(
         val modelOk = model?.optJSONArray("data") != null
         val detail = when {
             bridgeOperational && modelOk ->
-                "Bridge Termux et modèle opérationnels selon leur état déclaré (identité du bridge non authentifiée)."
+                "Bridge Termux authentifié (runtime " + authenticatedRuntimeId.take(8) + ") et modèle détecté."
             bridgeOk && modelOk ->
-                "Bridge joignable mais contrat d'état non validé ; modèle détecté. CORE Android autonome."
+                "Bridge authentifié mais contrat d'état non validé ; modèle détecté. CORE Android autonome."
             bridgeOperational ->
-                "Bridge Termux opérationnel selon son état déclaré ; modèle non détecté. Identité non authentifiée."
+                "Bridge authentifié et opérationnel ; modèle non détecté."
             bridgeOk ->
-                "Bridge joignable mais état opérationnel non confirmé ; CORE Android autonome."
+                "Bridge authentifié mais état opérationnel non confirmé ; CORE Android autonome."
             else -> "Bridge Termux indisponible ; CORE Android autonome."
         }
         return Snapshot(bridgeOk, bridgeOperational, modelOk, detail)
@@ -111,7 +122,50 @@ class TermuxRuntimeCoordinator(
         Unit
     }
 
-    private fun getJson(address: String, timeoutMs: Int): JSONObject? {
+    private fun authenticateBridge(token: String): String? = runCatching {
+        val nonceBytes = ByteArray(24).also(SecureRandom()::nextBytes)
+        val nonce = Base64.getUrlEncoder().withoutPadding().encodeToString(nonceBytes)
+        val base = URL(bridgeUrl)
+        val challengeUrl = URL(base.protocol, base.host, base.port, "/api/auth/challenge?nonce=" + nonce)
+        val challenge = getJson(challengeUrl.toString(), 1_200) ?: return null
+        val runtimeId = challenge.optString("runtime_id", "")
+        val pinned = pinnedRuntimeIdProvider()
+        if (!verifyIdentityProof(
+                challenge.optString("protocol", ""),
+                runtimeId,
+                challenge.optString("nonce", ""),
+                challenge.optLong("timestamp", Long.MIN_VALUE),
+                challenge.optString("proof", ""),
+                token, nonce, pinned
+            )) return null
+        if (pinned.isNullOrBlank()) pinRuntimeId(runtimeId)
+        runtimeId
+    }.getOrNull()
+
+    internal fun verifyIdentityProof(
+        protocol: String, runtimeId: String, responseNonce: String,
+        timestamp: Long, proof: String, token: String,
+        expectedNonce: String, pinnedRuntimeId: String?
+    ): Boolean = runCatching {
+        if (protocol != "ORION-BRIDGE-IDENTITY-V1" ||
+            !runtimeId.matches(Regex("[a-f0-9]{32}")) ||
+            responseNonce != expectedNonce ||
+            (!pinnedRuntimeId.isNullOrBlank() && pinnedRuntimeId != runtimeId) ||
+            proof.length != 64 || !proof.matches(Regex("[a-f0-9]{64}"))) return false
+        val now = System.currentTimeMillis() / 1000L
+        if (kotlin.math.abs(now - timestamp) > 60L) return false
+        val key = Base64.getUrlDecoder().decode(token)
+        if (key.size != 32) return false
+        val message = "ORION-BRIDGE-IDENTITY-V1\\n$expectedNonce\\n$runtimeId\\n$timestamp"
+            .toByteArray(Charsets.UTF_8)
+        val mac = Mac.getInstance("HmacSHA256")
+        mac.init(SecretKeySpec(key, "HmacSHA256"))
+        val expected = mac.doFinal(message)
+        val supplied = proof.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        java.security.MessageDigest.isEqual(expected, supplied)
+    }.getOrDefault(false)
+
+    private fun getJson(address: String, timeoutMs: Int, bearerToken: String? = null): JSONObject? {
         val connection = runCatching {
             (URL(address).openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
@@ -119,6 +173,7 @@ class TermuxRuntimeCoordinator(
                 readTimeout = timeoutMs
                 useCaches = false
                 setRequestProperty("Accept", "application/json")
+                bearerToken?.let { setRequestProperty("Authorization", "Bearer " + it) }
             }
         }.getOrNull() ?: return null
         return try {
