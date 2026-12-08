@@ -212,6 +212,8 @@ class OrionMemoryEncryption:
                 directory = root / "data" / area / subdir
                 if not directory.exists():
                     continue
+                if directory.is_symlink() or not directory.is_dir():
+                    raise ValueError("Répertoire mémoire non sûr.")
                 for path in sorted(directory.glob("*.ormem")):
                     if path.is_symlink() or not path.is_file():
                         raise ValueError("Fichier mémoire non régulier refusé.")
@@ -313,6 +315,8 @@ class OrionMemoryEncryption:
                 directory = root / "data" / area / subdir
                 if not directory.exists():
                     continue
+                if directory.is_symlink() or not directory.is_dir():
+                    raise ValueError("Répertoire mémoire non sûr.")
                 for path in sorted(directory.glob("*.ormem")):
                     if path.is_symlink() or not path.is_file():
                         raise ValueError("Fichier mémoire non régulier refusé.")
@@ -482,6 +486,8 @@ class OrionMemoryEncryption:
                 if not directory.exists():
                     continue
                 if directory.is_symlink() or not directory.is_dir():
+                    raise ValueError("Répertoire mémoire non sûr.")
+                if directory.is_symlink() or not directory.is_dir():
                     raise ValueError("Répertoire mémoire non sûr pendant la rotation.")
                 for path in sorted(directory.glob("*.ormem")):
                     if path.is_symlink() or not path.is_file():
@@ -509,6 +515,9 @@ class OrionMemoryEncryption:
             area, subdir = DOMAINS[domain]
             directory = repository.root / "data" / area / subdir
             if not directory.exists():
+                continue
+            if directory.is_symlink() or not directory.is_dir():
+                invalid += 1
                 continue
             for path in directory.glob("*.ormem"):
                 try:
