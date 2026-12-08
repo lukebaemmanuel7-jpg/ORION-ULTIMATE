@@ -121,13 +121,13 @@ class OrionMemoryService:
         if role not in {"user", "assistant"}:
             return False
         clean = content.strip()
-        if not clean:
+        if not clean or len(clean.encode("utf-16-be", errors="strict")) // 2 > 10_000:
             return False
         # A unique subject prevents identical repeated turns from overwriting
         # earlier history (the portable record ID is content-derived).
         turn_id = uuid.uuid4().hex
         record = make_record(
-            "CONVERSATION", "conversation_turn", f"{role}:{turn_id}", clean[:10_000],
+            "CONVERSATION", "conversation_turn", f"{role}:{turn_id}", clean,
             source="orion://conversation", tags=("conversation", role),
             importance=55 if role == "user" else 45,
             now_epoch_ms=max(0, now_epoch_ms if now_epoch_ms is not None else int(time.time() * 1000))
@@ -138,7 +138,13 @@ class OrionMemoryService:
         if not 1 <= limit <= 200:
             return []
         records = self.repository.search(domains={"CONVERSATION"}, limit=10_000)
-        records.sort(key=lambda item: (item.created_at_ms, item.id))
+        # If both halves of a turn share the same millisecond timestamp,
+        # keep the user's message before the assistant's response.
+        records.sort(key=lambda item: (
+            item.created_at_ms,
+            1 if "assistant" in item.tags else 0,
+            item.id,
+        ))
         return records[-limit:]
 
     def search_context(
