@@ -15,7 +15,10 @@ data class OrionCapabilityDescriptor(
 data class OrionCapabilityRequest(
     val capabilityId: String,
     val arguments: Map<String, String> = emptyMap(),
-    val confirmed: Boolean = false
+    /** Legacy compatibility only. A boolean is never accepted as proof of consent. */
+    @Deprecated("Use a one-time action-bound confirmationToken.")
+    val confirmed: Boolean = false,
+    val confirmationToken: String? = null
 )
 
 enum class OrionCapabilityStatus {
@@ -39,13 +42,15 @@ fun interface OrionCapabilityHandler {
 }
 
 /**
- * Single CORE-facing registry for optional capabilities.
- * Registration never grants authority; permissions are checked on every call.
+ * Single platform-independent capability registry.
+ * Permission is checked for every call; destructive actions require a
+ * one-time token bound to the exact capability and argument set.
  */
 class OrionCapabilityRegistry(
     private val maxArguments: Int = 32,
     private val maxValueCharacters: Int = 8_192,
-    private val permissionChecker: OrionCapabilityPermissionChecker = OrionCapabilityPermissionChecker { false }
+    private val permissionChecker: OrionCapabilityPermissionChecker = OrionCapabilityPermissionChecker { false },
+    private val confirmationVerifier: OrionActionConfirmationVerifier = OrionActionConfirmationVerifier { _, _, _ -> false }
 ) {
     private data class Entry(
         val descriptor: OrionCapabilityDescriptor,
@@ -93,9 +98,6 @@ class OrionCapabilityRegistry(
                 "Cette capacité n'est pas installée ou n'est pas disponible."
             )
 
-        // Permission providers are platform adapters and may fail (for example,
-        // when an Android permission service is unavailable). A failure must
-        // never be interpreted as consent.
         val permissionsGranted = try {
             entry.descriptor.requiredPermissions.all(permissionChecker::isGranted)
         } catch (_: Exception) {
@@ -108,11 +110,19 @@ class OrionCapabilityRegistry(
             )
         }
 
-        if (entry.descriptor.destructive && !request.confirmed) {
-            return OrionCapabilityResult(
-                OrionCapabilityStatus.CONFIRMATION_REQUIRED,
-                "Une confirmation explicite est requise avant cette action."
-            )
+        if (entry.descriptor.destructive) {
+            val token = request.confirmationToken
+            val confirmed = token != null && try {
+                confirmationVerifier.consume(token, request.capabilityId, request.arguments)
+            } catch (_: Exception) {
+                false
+            }
+            if (!confirmed) {
+                return OrionCapabilityResult(
+                    OrionCapabilityStatus.CONFIRMATION_REQUIRED,
+                    "Une confirmation utilisateur récente, unique et liée à cette action est requise."
+                )
+            }
         }
 
         return try {
