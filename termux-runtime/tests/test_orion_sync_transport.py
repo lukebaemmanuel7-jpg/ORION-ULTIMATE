@@ -1,5 +1,7 @@
 import ssl
 import unittest
+from unittest.mock import patch
+from urllib.error import URLError
 
 from orion_sync_transport import (
     OrionSyncHttpsClient, OrionSyncHttpsServer,
@@ -51,6 +53,18 @@ class SyncTransportPolicyTests(unittest.TestCase):
                     "https://example.invalid/v1/sync?debug=1"):
             with self.subTest(url=url), self.assertRaises(ValueError):
                 OrionSyncHttpsClient.post_wire(url, b"wire", ssl_context=context)
+
+    def test_client_builds_https_handler_before_network_attempt(self):
+        context = ssl.create_default_context(ssl.Purpose.SERVER_AUTH)
+        opener = unittest.mock.Mock()
+        opener.open.side_effect = URLError("offline")
+        with patch("orion_sync_transport.build_opener", return_value=opener):
+            with self.assertRaisesRegex(RuntimeError, "Connexion HTTPS ORION impossible"):
+                OrionSyncHttpsClient.post_wire(
+                    "https://example.invalid/v1/sync", b"wire",
+                    ssl_context=context,
+                )
+        opener.open.assert_called_once()
 
     def test_client_rejects_empty_or_oversized_wire(self):
         context = ssl.create_default_context(ssl.Purpose.SERVER_AUTH)
