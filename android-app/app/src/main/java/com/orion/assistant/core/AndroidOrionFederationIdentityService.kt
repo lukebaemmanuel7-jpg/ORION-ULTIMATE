@@ -42,6 +42,10 @@ class AndroidOrionFederationIdentityService(context: Context) {
 
     fun peerTrustStore(): AndroidKeystorePeerTrustStore = peerTrustStore
 
+    /** Application-scoped durable outbox backed by an encrypted Android Keystore store. */
+    fun syncJournal(): OrionSyncJournal =
+        OrionSyncJournal(AndroidKeystoreSyncJournalStore(appContext))
+
     fun createPairingInvitation(displayName: String): OrionPairingInvitation =
         OrionPairingInvitation.create(loadOrCreateIdentity(displayName), Instant.now())
 
