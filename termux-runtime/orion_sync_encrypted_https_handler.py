@@ -45,12 +45,13 @@ class OrionEncryptedSyncHttpsReceiveHandler:
         context = parse_sync_envelope_context(envelope)
         if context.recipient_device_id != self.local_device.device_id:
             raise PermissionError("Enveloppe destinée à un autre appareil.")
-        peer = self.trust_store.get_trusted_device(
-            context.sender_device_id,
-            self._sender_key_id_after_authentication(envelope, context),
-        )
-        if not isinstance(peer, FederatedDevice) or not peer.valid():
-            raise PermissionError("Aucune identité publique approuvée pour cet émetteur.")
+        resolver = getattr(self.trust_store, "get_trusted_device_by_id", None)
+        if not callable(resolver):
+            raise PermissionError("Le registre ne sait pas résoudre un appareil approuvé sans ambiguïté.")
+        peer = resolver(context.sender_device_id)
+        if (not isinstance(peer, FederatedDevice) or not peer.valid()
+            or peer.device_id != context.sender_device_id or peer.protocol_version != 2):
+            raise PermissionError("Aucune identité v2 approuvée pour cet émetteur.")
 
         signed_wire = self.wire_cipher.decrypt(
             envelope,
@@ -107,18 +108,3 @@ class OrionEncryptedSyncHttpsReceiveHandler:
         if not isinstance(encrypted_ack, bytes) or not 1 <= len(encrypted_ack) <= MAX_ACK_BYTES + 256:
             raise RuntimeError("Accusé chiffré ORION invalide.")
         return encrypted_ack
-
-    def _sender_key_id_after_authentication(self, envelope, context):
-        # The sender signing key ID is inside the encrypted signed message, not
-        # the public AEAD header. Resolve by device ID only through an API that
-        # returns exactly one already-pinned peer; the returned identity is then
-        # checked against the signed inner transcript before any inbox write.
-        resolver = getattr(self.trust_store, "get_trusted_device_by_id", None)
-        if not callable(resolver):
-            raise PermissionError(
-                "Le registre doit résoudre une identité épinglée par device ID avant déchiffrement."
-            )
-        peer = resolver(context.sender_device_id)
-        if not isinstance(peer, FederatedDevice) or not peer.valid():
-            raise PermissionError("Appareil émetteur non approuvé.")
-        return peer.signing_key_id
