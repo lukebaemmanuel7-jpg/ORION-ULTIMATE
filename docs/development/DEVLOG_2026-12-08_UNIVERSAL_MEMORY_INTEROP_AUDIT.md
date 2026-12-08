@@ -129,3 +129,9 @@ Limite toujours ouverte : aucun codec public Android d'import/export en octets n
 - Le codec commun et l'adaptateur Android sont maintenant disponibles, mais le raccordement Android au protocole fédération/sync (signature Ed25519 via Keystore, vérification de pair, compteur anti-rejeu durable, consentement à durée limitée, accusé signé et journal de reprise) n'est pas encore branché.
 - Il faut ajouter une couche de chiffrement de transport de bout en bout ou un chiffrement de lot avant signature, avec clés de chiffrement distinctes des clés de signature, rotation et tests d'interopérabilité. Ne pas réutiliser le secret Bearer du bridge comme clé de chiffrement.
 - `OrionDataBackupManager` est une archive DATA chiffrée par passphrase pour sauvegarde/restauration ; il ne remplace pas le protocole de synchronisation incrémentale et ne doit pas être confondu avec lui.
+### Échange portable chiffré hors ligne
+- Ajout de `exportEncryptedPortableBundle()` et `importEncryptedPortableBundle()` dans `AndroidEncryptedOrionMemoryRepository`.
+- L'export sérialise en mémoire une enveloppe bornée ORION-XFER1 puis la chiffre avec `OrionDataBackupCipher` (AES-256-GCM et dérivation PBKDF2-HMAC-SHA256 existante). Aucun fichier `.ormem` temporaire en clair n'est écrit.
+- L'import vérifie d'abord l'approbation, authentifie/déchiffre l'enveloppe, vérifie magic/version/nombre/tailles/trailing bytes, puis délègue au même importateur qui contrôle domaines, empreintes, IDs et conflits avant écriture Keystore.
+- Test instrumenté ajouté pour transfert chiffré, lecture depuis le journal destinataire et rejet d'une enveloppe altérée. Test non exécuté.
+- Ce mécanisme est un échange portable chiffré par phrase secrète, pas encore la confidentialité réseau automatique : la phrase secrète doit être transmise hors bande par un canal sûr et effacée de la mémoire de l'appelant après usage.
