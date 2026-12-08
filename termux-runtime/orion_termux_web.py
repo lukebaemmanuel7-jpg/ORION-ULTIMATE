@@ -15,6 +15,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 import webbrowser
+from orion_bridge_auth import OrionBridgeAuthenticator
 
 
 MAX_BODY = 32 * 1024
@@ -46,6 +47,10 @@ h1{font-size:22px;letter-spacing:.22em;margin:4px}.tag{color:var(--muted);font-s
 <section class="documents"><div class="skillhead">DOCUMENTS · IMPORT ET MÉMOIRE</div><div class="doccontrols"><input type="file" id="docfile" accept=".pdf,.txt,.md,.markdown,.html,.htm,.csv,.json,.docx,.odt"><label class="docmeta"><input type="checkbox" id="dococr"> Autoriser explicitement l’OCR PDF</label><button type="button" id="doc-import">IMPORTER</button></div><div class="docstatus" id="docstatus">Sélectionnez un fichier sur cet appareil.</div><div id="docchunks"></div><button type="button" id="doc-save" disabled>ENREGISTRER LES EXTRAITS CHOISIS</button></section>
 <section class="chat"><div class="chathead">CONSOLE DE CONVERSATION</div><div class="messages" id="messages"><div class="bubble orion">Systèmes ORION initialisés. Je suis prêt à recevoir votre demande.</div></div><form class="composer" id="form"><textarea id="input" maxlength="8000" rows="1" placeholder="Écrivez votre message à ORION…" required></textarea><button id="send" type="submit">ENVOYER</button></form></section><section class="card translator"><div class="label">TRADUCTEUR HORS LIGNE FRANÇAIS ↔ ANGLAIS</div><textarea id="translation-input" maxlength="10000" rows="3" placeholder="Texte à traduire…"></textarea><div class="translation-actions"><button type="button" id="fr-en">FR → EN</button><button type="button" id="en-fr">EN → FR</button></div><div class="translation-result" id="translation-result">Le modèle Qwen local est utilisé en priorité. Le dictionnaire de secours est partiel.</div></section><div class="foot">Interface locale · Les messages sont traités par le runtime ORION de cet appareil.</div></main>
 <script>
+const orionBridgeToken=sessionStorage.getItem('orionBridgeToken')||prompt('Jeton privé de liaison ORION (Termux) :')||'';
+if(orionBridgeToken)sessionStorage.setItem('orionBridgeToken',orionBridgeToken);
+const orionNativeFetch=window.fetch.bind(window);
+window.fetch=(input,init={})=>{const headers=new Headers(init.headers||{});headers.set('Authorization','Bearer '+orionBridgeToken);return orionNativeFetch(input,{...init,headers})};
 const $=id=>document.getElementById(id), box=$('messages');let voiceEnabled=false,lastReply='',activeDocumentToken=null;
 function bubble(text,kind){const d=document.createElement('div');d.className='bubble '+kind;d.textContent=text;box.appendChild(d);box.scrollTop=box.scrollHeight;return d}
 async function status(){try{const r=await fetch('/api/status',{cache:'no-store'});if(!r.ok)throw Error();const s=await r.json();$('health').textContent=s.runtime==='ready'?'SYSTÈME EN LIGNE':(s.runtime==='degraded'?'SYSTÈME DÉGRADÉ':'ÉTAT INCONNU');$('runtime-title').textContent=s.runtime==='ready'?'ASSISTANT OPÉRATIONNEL':'FONCTIONNEMENT DÉGRADÉ';$('model').textContent=s.model_local?'QWEN LOCAL · OK':'MOTEUR INDISPONIBLE';$('memory').textContent=s.memory_health==='ok'?String(s.memory_records)+' éléments · '+String(s.reminders_active??0)+' rappels · '+String(s.reminders_due??0)+' à traiter':'MÉMOIRE INDISPONIBLE';voiceEnabled=!!s.voice_microphone_enabled;$('voice').textContent=voiceEnabled?'MICRO AUTORISÉ':'MICRO DÉSACTIVÉ';$('voice-toggle').textContent=voiceEnabled?'DÉSACTIVER':'ACTIVER MICRO'}catch{$('health').textContent='API INDISPONIBLE'}}
@@ -81,6 +86,7 @@ class OrionWebConsole:
         if not 0 <= int(port) <= 65535:
             raise ValueError("Port invalide.")
         self.runtime = runtime
+        self.authenticator = OrionBridgeAuthenticator(runtime.data_root)
         self.host = host
         self.port = int(port)
         self._server = None
@@ -149,7 +155,20 @@ class OrionWebConsole:
             def do_GET(self):
                 if not self._local_request():
                     return self._json(403, {"error": "Accès local uniquement."})
-                if urlsplit(self.path).path == "/health":
+                from urllib.parse import parse_qs
+                route = urlsplit(self.path)
+                if route.path == "/api/auth/challenge":
+                    nonce = parse_qs(route.query).get("nonce", [""])[0]
+                    try:
+                        return self._json(200, owner.authenticator.challenge(nonce))
+                    except ValueError:
+                        return self._json(400, {"error": "Challenge invalide."})
+                if (route.path.startswith("/api/") or route.path == "/health") and not owner.authenticator.authenticate_token(
+                    self.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+                    if self.headers.get("Authorization", "").startswith("Bearer ") else None
+                ):
+                    return self._json(401, {"error": "Authentification bridge requise."})
+                if route.path == "/health":
                     return self._json(200, {"status": "ok", "service": "orion-termux-runtime"})
                 if self.path == "/":
                     body = _PAGE.encode("utf-8")
@@ -200,6 +219,10 @@ class OrionWebConsole:
             def do_POST(self):
                 if not self._local_request():
                     return self._json(403, {"error": "Accès local uniquement."})
+                authorization = self.headers.get("Authorization", "")
+                supplied_token = authorization[len("Bearer "):].strip() if authorization.startswith("Bearer ") else None
+                if not urlsplit(self.path).path.startswith("/api/") or not owner.authenticator.authenticate_token(supplied_token):
+                    return self._json(401, {"error": "Authentification bridge requise."})
                 if urlsplit(self.path).path == "/api/document/import":
                     content_type = self.headers.get("Content-Type", "").split(";")[0].strip().lower()
                     allowed_document_types = {
