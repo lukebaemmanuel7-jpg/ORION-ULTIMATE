@@ -269,41 +269,42 @@ class OrionMemoryEncryption:
                 "records": 0, "encrypted": True,
             }, sort_keys=True).encode("utf-8")
         )
-        for domain in DOMAINS:
-            area, subdir = DOMAINS[domain]
-            directory = root / "data" / area / subdir
-            if not directory.exists():
-                continue
-            for path in sorted(directory.glob("*.ormem")):
-                if path.is_symlink() or not path.is_file():
-                    raise ValueError("Fichier mémoire non régulier refusé.")
-                if path.stat().st_size > MAX_ENVELOPE_BYTES:
-                    raise ValueError("Enregistrement mémoire hors limites.")
-                stored = path.read_bytes()
-                raw = self.decrypt_record(stored)
-                record = decode_record(raw)
-                if record.domain != domain or path.name != record.id + ".ormem":
-                    raise ValueError("Identité du fichier mémoire incohérente.")
-                relative = path.relative_to(root)
-                backup = backup_root / (str(relative) + ".backup.enc")
-                self._atomic_private_write(backup, self.encrypt_blob(raw))
-                count += 1
-        # Include read-only legacy sources in encrypted form as well. Their originals
-        # remain untouched and are separately reported as plaintext until migrated.
-        for relative in (
-            Path("data/memory.json"),
-            Path("data/history.json"),
-            Path("data/knowledge/orion_knowledge.db"),
-        ):
-            source = root / relative
-            if not source.exists():
-                continue
-            if source.is_symlink() or not source.is_file() or source.stat().st_size > MAX_ARCHIVE_BYTES:
-                raise ValueError("Source legacy non sûre ou trop volumineuse.")
-            raw_legacy = source.read_bytes()
-            backup = backup_root / (str(relative) + ".legacy.enc")
-            self._atomic_private_write(backup, self.encrypt_archive_blob(raw_legacy))
-            legacy_files.append(str(relative))
+        with repository._locked():
+            for domain in DOMAINS:
+                area, subdir = DOMAINS[domain]
+                directory = root / "data" / area / subdir
+                if not directory.exists():
+                    continue
+                for path in sorted(directory.glob("*.ormem")):
+                    if path.is_symlink() or not path.is_file():
+                        raise ValueError("Fichier mémoire non régulier refusé.")
+                    if path.stat().st_size > MAX_ENVELOPE_BYTES:
+                        raise ValueError("Enregistrement mémoire hors limites.")
+                    stored = path.read_bytes()
+                    raw = self.decrypt_record(stored)
+                    record = decode_record(raw)
+                    if record.domain != domain or path.name != record.id + ".ormem":
+                        raise ValueError("Identité du fichier mémoire incohérente.")
+                    relative = path.relative_to(root)
+                    backup = backup_root / (str(relative) + ".backup.enc")
+                    self._atomic_private_write(backup, self.encrypt_blob(raw))
+                    count += 1
+            # Include read-only legacy sources in encrypted form as well. Their originals
+            # remain untouched and are separately reported as plaintext until migrated.
+            for relative in (
+                Path("data/memory.json"),
+                Path("data/history.json"),
+                Path("data/knowledge/orion_knowledge.db"),
+            ):
+                source = root / relative
+                if not source.exists() and not source.is_symlink():
+                    continue
+                if source.is_symlink() or not source.is_file() or source.stat().st_size > MAX_ARCHIVE_BYTES:
+                    raise ValueError("Source legacy non sûre ou trop volumineuse.")
+                raw_legacy = source.read_bytes()
+                backup = backup_root / (str(relative) + ".legacy.enc")
+                self._atomic_private_write(backup, self.encrypt_archive_blob(raw_legacy))
+                legacy_files.append(str(relative))
 
         manifest = {
             "format": "ORION-MEMORY-BACKUP",
@@ -362,59 +363,62 @@ class OrionMemoryEncryption:
             } or manifest.get("version") != 1 or not encrypted_manifest):
             raise ValueError("Format de sauvegarde ou chiffrement non reconnu.")
         restored = skipped = conflicts = 0
-        for backup in sorted(backup_root.rglob("*.backup.enc")):
-            if backup.is_symlink() or not backup.is_file() or backup.stat().st_size > MAX_ENVELOPE_BYTES:
-                raise ValueError("Fichier de sauvegarde non régulier ou hors limites.")
-            relative_text = str(backup.relative_to(backup_root))
-            relative = Path(relative_text[:-len(".backup.enc")])
-            if len(relative.parts) != 4 or relative.parts[0] != "data" or not relative.parts[3].endswith(".ormem"):
-                raise ValueError("Chemin d'enregistrement de sauvegarde invalide.")
-            area, subdir = relative.parts[1], relative.parts[2]
-            matching_domains = [name for name, location in DOMAINS.items() if location == (area, subdir)]
-            if len(matching_domains) != 1:
-                raise ValueError("Domaine de sauvegarde inconnu.")
-            domain = matching_domains[0]
-            raw = self.decrypt_blob(backup.read_bytes())
-            record = decode_record(raw)
-            if record.domain != domain or relative.parts[3] != record.id + ".ormem":
-                raise ValueError("Identité du contenu sauvegardé incohérente.")
-            target = root / relative
-            if target.exists():
-                existing = repository._read(target, domain, record.id)
-                if existing == record:
-                    skipped += 1
-                else:
-                    conflicts += 1
-                continue
-            self._atomic_private_write(target, self.encrypt_blob(raw))
-            restored += 1
-        legacy_restored = legacy_skipped = legacy_conflicts = 0
-        allowed_legacy = {
-            Path("data/memory.json"),
-            Path("data/history.json"),
-            Path("data/knowledge/orion_knowledge.db"),
-        }
-        for backup in sorted(backup_root.rglob("*.legacy.enc")):
-            if backup.is_symlink() or not backup.is_file() or backup.stat().st_size > MAX_ARCHIVE_ENVELOPE_BYTES:
-                raise ValueError("Archive legacy non régulière ou hors limites.")
-            relative_text = str(backup.relative_to(backup_root))
-            relative = Path(relative_text[:-len(".legacy.enc")])
-            if relative not in allowed_legacy:
-                raise ValueError("Chemin d'archive legacy non autorisé.")
-            raw_legacy = self.decrypt_archive_blob(backup.read_bytes())
-            target = root / relative
-            if target.is_symlink():
-                raise ValueError("Destination legacy symbolique refusée.")
-            if target.exists():
-                if not target.is_file():
-                    raise ValueError("Destination legacy non sûre.")
-                if target.read_bytes() == raw_legacy:
-                    legacy_skipped += 1
-                else:
-                    legacy_conflicts += 1
-                continue
-            self._atomic_private_write(target, raw_legacy)
-            legacy_restored += 1
+        with repository._locked():
+            for backup in sorted(backup_root.rglob("*.backup.enc")):
+                if backup.is_symlink() or not backup.is_file() or backup.stat().st_size > MAX_ENVELOPE_BYTES:
+                    raise ValueError("Fichier de sauvegarde non régulier ou hors limites.")
+                relative_text = str(backup.relative_to(backup_root))
+                relative = Path(relative_text[:-len(".backup.enc")])
+                if len(relative.parts) != 4 or relative.parts[0] != "data" or not relative.parts[3].endswith(".ormem"):
+                    raise ValueError("Chemin d'enregistrement de sauvegarde invalide.")
+                area, subdir = relative.parts[1], relative.parts[2]
+                matching_domains = [name for name, location in DOMAINS.items() if location == (area, subdir)]
+                if len(matching_domains) != 1:
+                    raise ValueError("Domaine de sauvegarde inconnu.")
+                domain = matching_domains[0]
+                raw = self.decrypt_blob(backup.read_bytes())
+                record = decode_record(raw)
+                if record.domain != domain or relative.parts[3] != record.id + ".ormem":
+                    raise ValueError("Identité du contenu sauvegardé incohérente.")
+                target = root / relative
+                if target.is_symlink():
+                    raise ValueError("Destination mémoire symbolique refusée.")
+                if target.exists():
+                    existing = repository._read(target, domain, record.id)
+                    if existing == record:
+                        skipped += 1
+                    else:
+                        conflicts += 1
+                    continue
+                self._atomic_private_write(target, self.encrypt_blob(raw))
+                restored += 1
+            legacy_restored = legacy_skipped = legacy_conflicts = 0
+            allowed_legacy = {
+                Path("data/memory.json"),
+                Path("data/history.json"),
+                Path("data/knowledge/orion_knowledge.db"),
+            }
+            for backup in sorted(backup_root.rglob("*.legacy.enc")):
+                if backup.is_symlink() or not backup.is_file() or backup.stat().st_size > MAX_ARCHIVE_ENVELOPE_BYTES:
+                    raise ValueError("Archive legacy non régulière ou hors limites.")
+                relative_text = str(backup.relative_to(backup_root))
+                relative = Path(relative_text[:-len(".legacy.enc")])
+                if relative not in allowed_legacy:
+                    raise ValueError("Chemin d'archive legacy non autorisé.")
+                raw_legacy = self.decrypt_archive_blob(backup.read_bytes())
+                target = root / relative
+                if target.is_symlink():
+                    raise ValueError("Destination legacy symbolique refusée.")
+                if target.exists():
+                    if not target.is_file():
+                        raise ValueError("Destination legacy non sûre.")
+                    if target.read_bytes() == raw_legacy:
+                        legacy_skipped += 1
+                    else:
+                        legacy_conflicts += 1
+                    continue
+                self._atomic_private_write(target, raw_legacy)
+                legacy_restored += 1
         return {
             "restored": restored,
             "already_present": skipped,
@@ -453,7 +457,7 @@ class OrionMemoryEncryption:
             Path("data/knowledge/orion_knowledge.db"),
         ):
             candidate = repository.root / relative
-            if candidate.exists():
+            if candidate.exists() or candidate.is_symlink():
                 if candidate.is_symlink() or not candidate.is_file():
                     invalid += 1
                     legacy_plaintext_sources.append(str(relative) + " (non sûr)")
