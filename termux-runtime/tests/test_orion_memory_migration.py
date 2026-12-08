@@ -3,6 +3,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -94,6 +95,14 @@ class LegacyMemoryMigrationTests(unittest.TestCase):
         )
         self.assertEqual(0, report.planned)
         self.assertTrue(any("sans troncature" in error for error in report.errors))
+
+    def test_incomplete_existing_inventory_blocks_conflict_preflight(self):
+        report = preview_legacy_migration(self.root, include_personal=True, now_epoch_ms=100)
+        with patch.object(self.repository, "count", return_value=10_001):
+            applied = apply_legacy_migration(report, self.repository, confirm_import=True)
+        self.assertTrue(applied.blocked)
+        self.assertTrue(any("inventaire requis" in error for error in applied.errors))
+        self.assertEqual(0, self.repository.count())
 
     def test_confirmed_migration_imports_without_removing_sources(self):
         report = preview_legacy_migration(self.root, include_personal=True, now_epoch_ms=100)
