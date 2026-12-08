@@ -40,7 +40,9 @@ class SyncRuntimeTrustIntegrationTests(unittest.TestCase):
         )
 
     def enroll(self, permissions=("sync:read", "sync:write")):
-        challenge = self.runtime.registry.create_enrollment_challenge(self.peer.device_id)
+        challenge = self.runtime.registry.create_enrollment_challenge(
+            self.peer.device_id, permissions=permissions
+        )
         payload = challenge.signed_payload()
         self.runtime.registry.enroll(
             self.peer,
