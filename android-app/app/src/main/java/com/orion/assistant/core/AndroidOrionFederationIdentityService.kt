@@ -96,9 +96,11 @@ class AndroidOrionFederationIdentityService(context: Context) {
             !trusted.keyAgreementPublicKey.contentEquals(peerIdentity.keyAgreementPublicKey)) {
             return false
         }
-        return peerTrustStore.isAuthorized(
-            peerIdentity.deviceId, peerIdentity.signingKeyId, permission, domain
-        )
+        return runCatching {
+            peerTrustStore.isAuthorized(
+                peerIdentity.deviceId, peerIdentity.signingKeyId, permission, domain
+            )
+        }.getOrDefault(false)
     }
 
     fun deriveSyncKey(
