@@ -102,3 +102,30 @@ Corrections intégrées :
 Un test instrumenté Android couvre le round-trip source vide/tags et le rejet d'une empreinte falsifiée. Le test legacy existant a été ajusté pour vérifier que les tags utilisateur restent propres. Ces tests sont ajoutés mais non exécutés.
 
 Limite toujours ouverte : aucun codec public Android d'import/export en octets n'est encore exposé. Le journal Android Keystore demeure le stockage durable et aucun fichier .ormem temporaire en clair ne doit être créé pour contourner cette frontière. La prochaine intégration doit extraire un codec portable commun dans ORION CORE ou créer un adaptateur mémoire-à-octets qui chiffre immédiatement toute donnée temporaire et vérifie les permissions avant import.
+## Codec public et frontière Android ↔ Termux — intégration suivante
+
+### Codec commun ORION CORE
+- Nouveau `orion-core/.../PortableMemoryRecordCodec.kt` : `encode(MemoryRecord): ByteArray` et `decode(ByteArray): MemoryRecord`.
+- Le codec reprend le format ORION-MEMORY v1 déjà utilisé par Python : magic, version, champs UTF-8 préfixés par longueur big-endian, tags triés, horodatages, importance, empreinte et SHA-256 final.
+- Le checksum reste un contrôle de corruption, pas une authentification ni un chiffrement.
+- `PortableFileUniversalMemoryRepository` délègue désormais son encodage/décodage à ce codec public au lieu de conserver une deuxième implémentation Kotlin.
+- Le test existant du vecteur partagé Kotlin/Python passe désormais indirectement par le codec public ; un test round-trip/tampering du codec a été ajouté.
+
+### Adaptateur Android Keystore
+- `AndroidEncryptedOrionMemoryRepository.exportPortableRecords(domains)` exporte uniquement les faits explicitement marqués Universal CORE et limite l'export à KNOWLEDGE, DOCUMENT et TASK.
+- Les faits legacy non classifiés sont exclus ; PERSONAL, CONVERSATION et SYSTEM sont exclus de cette première politique de synchronisation.
+- `importPortableRecords(payloads, approvedDomains, explicitlyApproved)` exige l'approbation explicite, borne le lot à 64 éléments et 4 Mio, décode et valide tout le lot avant la première écriture, vérifie domaine, empreinte et ID déterministe, rejette les tags réservés et détecte les conflits d'ID/empreinte/métadonnées.
+- Les données importées sont réécrites via le dépôt Android existant : l'autorité durable reste le journal chiffré Keystore, jamais un répertoire .ormem en clair.
+- Si un échec de stockage survient pendant les écritures successives, le résultat distingue FAILED et PARTIAL_FAILURE ; la couche n'affirme pas une transaction atomique multi-enregistrement.
+- Les tableaux d'octets exportés sont du plaintext transitoire en mémoire. L'appelant doit les placer immédiatement dans un transport chiffré et authentifié et ne jamais les enregistrer tels quels.
+
+### Tests ajoutés
+- `PortableFileUniversalMemoryRepositoryTest.publicCodecRoundTripsPortableRecordsAndRejectsTampering`.
+- `AndroidEncryptedOrionUniversalMemoryIntegrationTest.portableCodecTransfersOnlyApprovedExplicitRecordsIntoKeystoreJournal` : approbation, transfert, relance idempotente et refus d'un domaine personnel.
+- Tests ajoutés mais non exécutés ; aucune compilation Kotlin/Android ni exécution instrumentée n'a été faite.
+
+### Limites de sécurité et travaux restants
+- Le protocole Python `ORION-SYNC-WIRE` inspecté signe et protège contre le rejeu le contenu, mais son enveloppe transporte actuellement `payload_base64` en clair : signature ≠ confidentialité. Ne pas considérer la synchronisation réseau comme chiffrée de bout en bout.
+- Le codec commun et l'adaptateur Android sont maintenant disponibles, mais le raccordement Android au protocole fédération/sync (signature Ed25519 via Keystore, vérification de pair, compteur anti-rejeu durable, consentement à durée limitée, accusé signé et journal de reprise) n'est pas encore branché.
+- Il faut ajouter une couche de chiffrement de transport de bout en bout ou un chiffrement de lot avant signature, avec clés de chiffrement distinctes des clés de signature, rotation et tests d'interopérabilité. Ne pas réutiliser le secret Bearer du bridge comme clé de chiffrement.
+- `OrionDataBackupManager` est une archive DATA chiffrée par passphrase pour sauvegarde/restauration ; il ne remplace pas le protocole de synchronisation incrémentale et ne doit pas être confondu avec lui.
