@@ -46,6 +46,7 @@ class AndroidOrionSyncHttpsTransport(
             connection.useCaches = false
             connection.setRequestProperty("Content-Type", contentType(encryptedEnvelope))
             connection.setRequestProperty("Accept", "application/octet-stream")
+            connection.setRequestProperty("Accept-Encoding", "identity")
             connection.setFixedLengthStreamingMode(encryptedEnvelope.size)
 
             connection.outputStream.use { output ->
@@ -61,11 +62,20 @@ class AndroidOrionSyncHttpsTransport(
             if (responseType != "application/octet-stream") {
                 throw IOException("ORION sync peer returned an unexpected content type")
             }
-            val declaredLength = connection.contentLengthLong
-            if (declaredLength > MAX_ACK_BYTES) {
-                throw IOException("ORION sync response exceeds the size limit")
+            val contentEncoding = connection.getHeaderField("Content-Encoding")
+                ?.trim()?.lowercase()
+            if (contentEncoding != null && contentEncoding != "identity") {
+                throw IOException("ORION sync response uses an unsupported content encoding")
             }
-            return connection.inputStream.use { readBounded(it, MAX_ACK_BYTES) }
+            val declaredLength = connection.contentLengthLong
+            if (declaredLength == 0L || declaredLength > MAX_ACK_BYTES) {
+                throw IOException("ORION sync response is empty or exceeds the size limit")
+            }
+            val response = connection.inputStream.use { readBounded(it, MAX_ACK_BYTES) }
+            if (response.isEmpty()) {
+                throw IOException("ORION sync peer returned an empty response")
+            }
+            return response
         } finally {
             connection.disconnect()
         }
