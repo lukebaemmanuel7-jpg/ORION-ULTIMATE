@@ -81,3 +81,8 @@ Deux tests consomment le même fichier de référence :
 - le test Kotlin écrit le MemoryRecord dans le dépôt portable, compare le fichier .ormem octet par octet au vecteur, puis relit l'enregistrement.
 
 Le vecteur est partagé par les deux suites, mais les tests n'ont pas encore été exécutés. Il s'agit donc d'un garde-fou ajouté, pas encore d'une validation de compatibilité.
+## Validation canonique des tags
+
+L'audit des décodeurs a aussi mis en évidence une asymétrie : Python rejetait un fichier dont les tags n'étaient pas dans l'ordre canonique, tandis que Kotlin les triait silencieusement à la lecture. Le décodeur Kotlin exige maintenant que la séquence reçue soit déjà triée et sans doublons, comme Python. L'encodeur Kotlin et l'encodeur Python produisent déjà cet ordre canonique.
+
+Cette correction et les tests du vecteur partagé restent à exécuter dans les environnements de test correspondants.
