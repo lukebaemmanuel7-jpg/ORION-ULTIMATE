@@ -206,32 +206,33 @@ class OrionMemoryEncryption:
                 "backup_encrypted": True,
             }, sort_keys=True).encode("utf-8")
         )
-        for domain in DOMAINS:
-            area, subdir = DOMAINS[domain]
-            directory = root / "data" / area / subdir
-            if not directory.exists():
-                continue
-            for path in sorted(directory.glob("*.ormem")):
-                if path.is_symlink() or not path.is_file():
-                    raise ValueError("Fichier mémoire non régulier refusé.")
-                if path.stat().st_size > MAX_ENVELOPE_BYTES:
-                    raise ValueError("Fichier mémoire hors limites.")
-                raw = path.read_bytes()
-                if raw.startswith(MAGIC):
-                    decode_record(self.decrypt_blob(raw))
-                    already_encrypted += 1
+        with repository._locked():
+            for domain in DOMAINS:
+                area, subdir = DOMAINS[domain]
+                directory = root / "data" / area / subdir
+                if not directory.exists():
                     continue
-                record = decode_record(raw)
-                if record.domain != domain or path.name != record.id + ".ormem":
-                    raise ValueError("Identité du fichier mémoire incohérente.")
-                relative = path.relative_to(root)
-                backup = backup_root / (str(relative) + ".backup.enc")
-                backup.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-                # The recovery copy is encrypted too; no plaintext backup is left behind.
-                self._atomic_private_write(backup, self.encrypt_blob(raw))
-                encrypted = self.encrypt_blob(raw)
-                self._atomic_private_write(path, encrypted)
-                migrated += 1
+                for path in sorted(directory.glob("*.ormem")):
+                    if path.is_symlink() or not path.is_file():
+                        raise ValueError("Fichier mémoire non régulier refusé.")
+                    if path.stat().st_size > MAX_ENVELOPE_BYTES:
+                        raise ValueError("Fichier mémoire hors limites.")
+                    raw = path.read_bytes()
+                    if raw.startswith(MAGIC):
+                        decode_record(self.decrypt_blob(raw))
+                        already_encrypted += 1
+                        continue
+                    record = decode_record(raw)
+                    if record.domain != domain or path.name != record.id + ".ormem":
+                        raise ValueError("Identité du fichier mémoire incohérente.")
+                    relative = path.relative_to(root)
+                    backup = backup_root / (str(relative) + ".backup.enc")
+                    backup.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                    # The recovery copy is encrypted too; no plaintext backup is left behind.
+                    self._atomic_private_write(backup, self.encrypt_blob(raw))
+                    encrypted = self.encrypt_blob(raw)
+                    self._atomic_private_write(path, encrypted)
+                    migrated += 1
         manifest = {
             "format": "ORION-MEMORY-ENCRYPTION-MIGRATION",
             "version": 1,
