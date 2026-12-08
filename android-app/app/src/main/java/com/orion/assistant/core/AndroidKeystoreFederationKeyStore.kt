@@ -28,23 +28,34 @@ class AndroidKeystoreFederationKeyStore(context: Context) {
     private val aliasNamespace = context.applicationContext.packageName
 
     @Synchronized
-    fun createOrLoadIdentity(deviceId: String, displayName: String): OrionFederatedDevice {
-        requireEcdhSupported()
-        validateDeviceId(deviceId)
-        require(displayName.length in 1..80 && displayName.none { it.code < 0x20 || it.code == 0x7f })
-        val signing = loadOrCreateKeyPair(alias(deviceId, "sign"), KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY)
-        val agreement = loadOrCreateKeyPair(alias(deviceId, "ecdh"), KeyProperties.PURPOSE_AGREE_KEY)
-        val publicBytes = signing.public.encoded
-        val agreementBytes = agreement.public.encoded
-        return OrionFederatedDevice(
-            deviceId = deviceId,
-            displayName = displayName,
-            signingKeyId = sha256(publicBytes),
-            signingPublicKey = publicBytes,
-            protocolVersion = 2,
-            keyAgreementPublicKey = agreementBytes
-        ).also { require(it.isValid()) { "Identité Android Keystore invalide." } }
-    }
+    fun createOrLoadIdentity(deviceId: String, displayName: String): OrionFederatedDevice =
+        synchronized(IDENTITY_LOCK) {
+            requireEcdhSupported()
+            validateDeviceId(deviceId)
+            require(displayName.length in 1..80 && displayName.none { it.code < 0x20 || it.code == 0x7f })
+            val signingAlias = alias(deviceId, "sign")
+            val agreementAlias = alias(deviceId, "ecdh")
+            val store = keyStore()
+            val signingExists = store.containsAlias(signingAlias)
+            val agreementExists = store.containsAlias(agreementAlias)
+            require(signingExists == agreementExists) {
+                "Identité Android Keystore partielle; aucun remplacement automatique des clés."
+            }
+            val signing = if (signingExists) loadExistingKeyPair(signingAlias)
+                else loadOrCreateKeyPair(signingAlias, KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY)
+            val agreement = if (agreementExists) loadExistingKeyPair(agreementAlias)
+                else loadOrCreateKeyPair(agreementAlias, KeyProperties.PURPOSE_AGREE_KEY)
+            val signingBytes = signing.public.encoded
+            val agreementBytes = agreement.public.encoded
+            OrionFederatedDevice(
+                deviceId = deviceId,
+                displayName = displayName,
+                signingKeyId = sha256(signingBytes),
+                signingPublicKey = signingBytes,
+                protocolVersion = 2,
+                keyAgreementPublicKey = agreementBytes
+            ).also { require(it.isValid()) { "Identité Android Keystore invalide." } }
+        }
 
     fun loadIdentity(deviceId: String, displayName: String): OrionFederatedDevice {
         requireEcdhSupported()
@@ -282,6 +293,7 @@ class AndroidKeystoreFederationKeyStore(context: Context) {
     }
 
     companion object {
+        private val IDENTITY_LOCK = Any()
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val CURVE = "secp256r1"
         private const val MAX_SIGNED_BYTES = 6 * 1024 * 1024
