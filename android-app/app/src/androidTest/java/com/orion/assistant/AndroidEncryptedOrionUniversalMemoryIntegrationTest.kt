@@ -50,7 +50,7 @@ class AndroidEncryptedOrionUniversalMemoryIntegrationTest {
             assertEquals("langue_preferee", hits.single().category)
             assertEquals("ORION doit répondre en français.", hits.single().content)
             assertTrue(hits.single().tags.contains("legacy-value:français"))
-            assertNotNull(coordinator.repositoryRecordForTest(written.storedFact.id))
+            assertNotNull(firstRepository.get(written.storedFact.id))
 
             val encryptedBytes = journal.readBytes()
             assertFalse(String(encryptedBytes, Charsets.ISO_8859_1)
@@ -71,9 +71,4 @@ class AndroidEncryptedOrionUniversalMemoryIntegrationTest {
         }
     }
 
-    private fun UniversalMemoryCoordinator.repositoryRecordForTest(id: String) =
-        getRecordForTest(id)
-
-    private fun UniversalMemoryCoordinator.getRecordForTest(id: String) =
-        search(MemorySearchRequest(id, limit = 1)).firstOrNull()
 }
