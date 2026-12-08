@@ -15,7 +15,8 @@ import java.net.URL
  * started by Termux. It never contacts a remote host.
  */
 class TermuxQwenModelGateway(
-    private val baseUrl: String = "http://localhost:8080"
+    private val baseUrl: String = "http://localhost:8080",
+    private val bridgeTokenProvider: () -> String? = { null }
 ) : OrionModelGateway {
 
     override fun generate(request: OrionModelRequest): OrionModelResult? {
@@ -116,6 +117,9 @@ class TermuxQwenModelGateway(
             readTimeout = 75_000
             useCaches = false
             setRequestProperty("Accept", "application/json")
+            bridgeTokenProvider()?.takeIf { it.isNotBlank() }?.let {
+                setRequestProperty("Authorization", "Bearer " + it)
+            }
         }
     } catch (_: Exception) {
         null
