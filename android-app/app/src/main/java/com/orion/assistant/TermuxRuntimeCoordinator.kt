@@ -76,7 +76,7 @@ class TermuxRuntimeCoordinator(
             if (kotlin.math.abs(now - timestamp) > 60L) return false
             val key = Base64.getUrlDecoder().decode(token)
             if (key.size != 32) return false
-            val message = "ORION-BRIDGE-IDENTITY-V1\\n$expectedNonce\\n$runtimeId\\n$timestamp"
+            val message = "ORION-BRIDGE-IDENTITY-V1\n$expectedNonce\n$runtimeId\n$timestamp"
                 .toByteArray(Charsets.UTF_8)
             val mac = Mac.getInstance("HmacSHA256")
             mac.init(SecretKeySpec(key, "HmacSHA256"))
