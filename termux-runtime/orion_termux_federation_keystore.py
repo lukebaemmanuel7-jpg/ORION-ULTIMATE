@@ -50,6 +50,14 @@ class TermuxFederationKeyStore:
 
     def create_or_load_identity(self, device_id: str, display_name: str) -> FederatedDevice:
         self._validate_identity_fields(device_id, display_name)
+        signing_path = self._private_key_path(device_id, "signing")
+        agreement_path = self._private_key_path(device_id, "agreement")
+        signing_exists = signing_path.exists() or signing_path.is_symlink()
+        agreement_exists = agreement_path.exists() or agreement_path.is_symlink()
+        if signing_exists != agreement_exists:
+            raise RuntimeError("Identité Termux partielle; aucun remplacement automatique des clés.")
+        if signing_exists:
+            return self.load_identity(device_id, display_name)
         signing = self._load_or_create_private_key(device_id, "signing")
         agreement = self._load_or_create_private_key(device_id, "agreement")
         return self._build_identity(device_id, display_name, signing, agreement)
