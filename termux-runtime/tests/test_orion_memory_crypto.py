@@ -1,4 +1,5 @@
 import os
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -132,6 +133,34 @@ class OrionMemoryEncryptionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Authentification"):
             self.crypto.restore_backup(repository, backup["backup_directory"])
         self.assertIsNone(repository.get(record.id))
+
+    def test_sqlite_backup_includes_committed_wal_transactions(self):
+        database = self.root / "data" / "knowledge" / "orion_knowledge.db"
+        database.parent.mkdir(parents=True, exist_ok=True)
+        connection = sqlite3.connect(database)
+        try:
+            connection.execute("PRAGMA journal_mode=WAL")
+            connection.execute("CREATE TABLE notes (value TEXT NOT NULL)")
+            connection.execute("INSERT INTO notes(value) VALUES (?)", ("committed-in-wal",))
+            connection.commit()
+            repository = self.crypto.repository(self.root)
+            backup = self.crypto.create_backup(repository)
+        finally:
+            connection.close()
+
+        database.unlink()
+        for suffix in ("-wal", "-shm"):
+            sidecar = Path(str(database) + suffix)
+            if sidecar.exists():
+                sidecar.unlink()
+        restored = self.crypto.restore_backup(repository, backup["backup_directory"])
+        self.assertEqual(1, restored["legacy_restored"])
+        check = sqlite3.connect(database)
+        try:
+            row = check.execute("SELECT value FROM notes").fetchone()
+            self.assertEqual(("committed-in-wal",), row)
+        finally:
+            check.close()
 
     def test_legacy_plaintext_sources_keep_full_encryption_flag_false(self):
         repository = self.crypto.repository(self.root)
