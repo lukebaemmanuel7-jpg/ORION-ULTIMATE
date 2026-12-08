@@ -25,7 +25,7 @@ class OrionEncryptedSyncHttpsReceiveHandler:
         signer, verifier, replay_guard, wire_cipher,
     ):
         if (inbox is None or trust_store is None
-            or not isinstance(local_device, FederatedDevice) or not local_device.valid()
+            or not isinstance(local_device, FederatedDevice) or not local_device.valid() or local_device.protocol_version != 2
             or not callable(signer) or not callable(verifier)
             or not callable(getattr(replay_guard, "accept", None))
             or not callable(getattr(wire_cipher, "decrypt", None))
