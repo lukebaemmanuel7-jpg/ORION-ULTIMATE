@@ -132,14 +132,22 @@ class TermuxFederationKeyProviderAdapter:
     def create_or_load(self, reference: KeyReference) -> bytes:
         return self._identity(reference).signing_public_key
 
+    def _existing_identity(self, reference: KeyReference):
+        require_capability(self, reference)
+        if (reference.purpose is not KeyPurpose.SIGNING
+            or reference.algorithm is not KeyAlgorithm.ECDSA_P256_SHA256
+            or reference.version != 1):
+            raise ValueError("Référence de signature Termux non prise en charge.")
+        return self._store.load_identity(reference.key_id, reference.key_id)
+
     def sign(self, reference: KeyReference, message: bytes) -> bytes:
-        self._identity(reference)
+        self._existing_identity(reference)
         return self._store.sign(reference.key_id, message)
 
     def verify(self, reference: KeyReference, message: bytes, signature: bytes) -> bool:
         try:
             from orion_sync_ecdsa import EcdsaP256SyncVerifier
-            identity = self._identity(reference)
+            identity = self._existing_identity(reference)
             return EcdsaP256SyncVerifier()(identity, message, signature)
         except (ValueError, TypeError, PermissionError, RuntimeError, NotImplementedError):
             return False
