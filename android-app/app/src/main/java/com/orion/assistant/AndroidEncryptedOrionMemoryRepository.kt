@@ -40,13 +40,18 @@ class AndroidEncryptedOrionMemoryRepository(
     ): OrionMemoryWriteResult = synchronized(lock) {
         val before = memory.snapshot()
         val result = memory.remember(subject, predicate, value, content, source, confidence, tags)
-        if (result.relation != OrionMemoryRelation.DUPLICATE) {
+        // Every explicitly requested legacy write is also indexed by the universal
+        // CORE contract, on this same fact and in this same encrypted journal.
+        val annotated = annotateForUniversal(result.storedFact)
+        val changed = annotated.tags != result.storedFact.tags
+        if (result.relation != OrionMemoryRelation.DUPLICATE || changed) {
+            memory.restore(memory.snapshot().map { if (it.id == annotated.id) annotated else it })
             try { persist() } catch (failure: Exception) {
                 memory.restore(before)
                 throw failure
             }
         }
-        result
+        result.copy(storedFact = annotated)
     }
 
     override fun search(query: String, limit: Int): List<OrionKnowledgeItem> =
@@ -170,6 +175,26 @@ class AndroidEncryptedOrionMemoryRepository(
         }
     }
 
+    private fun annotateForUniversal(fact: OrionMemoryFact): OrionMemoryFact {
+        val normalized = java.text.Normalizer.normalize(
+            "${fact.predicate.trim().lowercase(java.util.Locale.ROOT)}|${fact.subject.trim()}|${fact.content.trim()}",
+            java.text.Normalizer.Form.NFD
+        ).replace(Regex("\\p{Mn}+"), "")
+            .replace(Regex("\\s+"), " ").trim()
+        val fingerprint = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(normalized.toByteArray(StandardCharsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+        val metadata = setOf(
+            universalTag("domain", MemoryDomain.PERSONAL.name),
+            universalTag("category", fact.predicate),
+            universalTag("updated", fact.createdAtMillis.toString()),
+            universalTag("importance", (fact.confidence * 100.0).toInt().coerceIn(0, 100).toString()),
+            universalTag("fingerprint", fingerprint),
+            universalTag("value", fact.value)
+        )
+        return fact.copy(tags = fact.tags.filterNot { it.startsWith(UNIVERSAL_TAG_PREFIX) }.toSet() + metadata)
+    }
+
     private fun OrionMemoryFact.toUniversalRecord(): MemoryRecord? {
         val metadata = tags.filter { it.startsWith(UNIVERSAL_TAG_PREFIX) }
             .mapNotNull { tag ->
@@ -189,7 +214,8 @@ class AndroidEncryptedOrionMemoryRepository(
         return MemoryRecord(
             id = id, domain = domain, category = category, subject = subject,
             content = content, source = source,
-            tags = tags.filterNot { it.startsWith(UNIVERSAL_TAG_PREFIX) }.toSet(),
+            tags = tags.filterNot { it.startsWith(UNIVERSAL_TAG_PREFIX) }.toSet() +
+                metadata["value"]?.let { setOf("legacy-value:$it") }.orEmpty(),
             createdAtEpochMillis = createdAtMillis, updatedAtEpochMillis = updated,
             importance = importance, fingerprint = fingerprint
         )
