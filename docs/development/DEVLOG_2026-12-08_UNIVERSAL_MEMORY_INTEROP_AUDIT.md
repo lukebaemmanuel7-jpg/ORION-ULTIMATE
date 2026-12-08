@@ -1,0 +1,62 @@
+# Audit d'interopérabilité de la mémoire universelle — 8 décembre 2026
+
+## Portée et méthode
+
+Audit statique de la branche `convergence/orion-unified-20261208`, à partir des sources Kotlin, Android et Python réellement présentes dans l'arbre Git. Aucun test, build Gradle, test Android ou test sur appareil n'a été exécuté pendant cet audit.
+
+## Ce qui existe déjà
+
+### Contrat CORE
+
+`orion-core/.../UniversalMemoryRepository.kt` définit un contrat commun avec les domaines PERSONAL, KNOWLEDGE, CONVERSATION, DOCUMENT, TASK et SYSTEM, les enregistrements, empreintes, recherches, écritures et suppressions.
+
+Le coordinateur Kotlin normalise les champs, calcule l'empreinte SHA-256 et l'identifiant déterministe lié au domaine. Il impose une demande explicite et le réglage de confidentialité pour les écritures PERSONAL.
+
+### Format portable
+
+`orion-core/.../PortableFileUniversalMemoryRepository.kt` et `termux-runtime/orion_memory.py` implémentent tous deux le format binaire version 1 :
+- magic `ORION-MEMORY` ;
+- version entière 1 en big-endian ;
+- chaînes UTF-8 précédées de leur longueur sur 4 octets big-endian ;
+- domaine, catégorie, sujet, contenu, source, tags, horodatages, importance et empreinte dans le même ordre ;
+- SHA-256 du corps ajouté en suffixe ;
+- domaines et répertoires correspondants : memory/personal, knowledge/knowledge, conversations/conversation, documents/document, tasks/task et security/system.
+
+Le code Python reproduit explicitement le tri des tags par unités UTF-16 pour correspondre à l'ordre Kotlin. C'est une base crédible d'interopérabilité, mais pas encore une preuve d'interopérabilité : aucun test de vecteur commun Kotlin↔Python n'a été trouvé dans l'arbre inspecté.
+
+Attention : le SHA-256 suffixé est un contrôle d'intégrité non authentifié, pas un chiffrement ni un MAC. Il ne remplace pas le chiffrement au repos ni l'authentification des messages de synchronisation.
+
+### Stockage Android actuellement utilisé
+
+`AndroidEncryptedOrionMemoryRepository.kt` implémente bien `UniversalMemoryRepository`, mais son autorité durable reste un journal chiffré Android Keystore basé sur les faits `OrionMemoryFact`. Les métadonnées universelles sont encodées dans des tags réservés. Ce journal n'est pas un dossier de fichiers `.ormem` lisible directement par l'adaptateur Python.
+
+Le code Android indique lui-même que les transferts portables passent par l'archive chiffrée de `OrionDataBackupManager`. Il ne faut donc pas annoncer que le stockage Android et le stockage Termux sont déjà un même magasin physique ou qu'ils partagent directement les mêmes fichiers.
+
+### Synchronisation Termux actuellement disponible
+
+Les modules `orion_sync_batch.py`, `orion_sync_protocol.py` et `orion_sync_apply.py` préparent, authentifient et appliquent des lots de mémoire. La première version n'autorise que KNOWLEDGE, DOCUMENT et TASK. PERSONAL, CONVERSATION et SYSTEM sont exclus volontairement.
+
+L'application exige une approbation explicite, détecte les conflits d'identité, de contenu et de métadonnées, ne remplace pas un enregistrement local différent et permet de reprendre un lot après interruption. Les écritures sont atomiques par enregistrement, pas transactionnelles pour le lot entier.
+
+## Écarts à fermer avant de déclarer la mémoire Android–Termux unifiée
+
+1. **Vecteurs de compatibilité communs :** produire un petit corpus déterministe couvrant accents, caractères hors BMP, tags, limites de champs, chaînes vides autorisées et horodatages ; encoder côté Kotlin, décoder côté Python, puis l'inverse.
+2. **Validation symétrique :** vérifier que les deux côtés rejettent exactement les mêmes enregistrements invalides, notamment les longueurs UTF-16, tags dupliqués, valeurs numériques et empreintes incohérentes.
+3. **Adaptateur Android portable :** définir une frontière explicite entre le journal Keystore Android et les octets `.ormem`. L'export doit déchiffrer localement puis produire le format portable ; l'import doit vérifier le format et les conflits avant réécriture dans le journal Keystore. Ne jamais stocker les fichiers portables en clair comme remplacement du journal chiffré Android.
+4. **Préservation sans perte :** garantir l'aller-retour exact de source vide, tags, catégorie, timestamps, importance, contenu et empreinte. Les faits historiques Android qui ne possèdent pas ces métadonnées doivent rester identifiés comme legacy ; ne pas inventer leur provenance.
+5. **Politique de domaines et permissions :** conserver l'exclusion des domaines sensibles tant qu'une politique de consentement Android équivalente n'est pas définie. La synchronisation doit exiger une autorisation CORE explicite, une clé d'appareil approuvée et un consentement limité aux domaines.
+6. **Conflits et reprise :** persister les conflits à examiner et l'état du lot dans une inbox durable ; vérifier la reprise après fermeture brutale entre deux écritures. Ne pas marquer un lot APPLIED avant la persistance durable de son état.
+7. **Validation d'intégration :** ajouter tests unitaires Kotlin/JVM et Python sur les mêmes fixtures, puis tests instrumentés Android pour Keystore. Les tests bout-en-bout Android–Termux et sur Infinix restent une étape ultérieure, après stabilisation et autorisation.
+
+## Décision d'architecture
+
+Conserver le journal Android chiffré par Android Keystore et le dépôt Termux chiffré par son keyring comme autorités locales distinctes. Le format `.ormem` versionné est le format d'échange commun, pas une instruction d'utiliser un stockage partagé en clair. La synchronisation doit rester explicite, authentifiée, limitée aux domaines approuvés et sans écrasement silencieux.
+
+## État de preuve
+
+- Contrat CORE Kotlin présent : **confirmé par lecture du code**.
+- Encodeur/décodeur portable Kotlin et Python présents : **confirmé par lecture du code**.
+- Identité binaire des deux implémentations : **non prouvée par exécution de vecteurs croisés**.
+- Journal Android Keystore directement compatible avec les fichiers `.ormem` : **non**.
+- Synchronisation Android–Termux bout-en-bout : **non vérifiée**.
+- Tests ou compilation de cette branche pendant cet audit : **non exécutés**.
