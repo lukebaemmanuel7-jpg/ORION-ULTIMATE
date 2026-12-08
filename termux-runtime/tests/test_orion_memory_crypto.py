@@ -90,6 +90,15 @@ class OrionMemoryEncryptionTests(unittest.TestCase):
         self.assertEqual(1, repeated["already_present"])
         self.assertEqual(0, repeated["conflicts"])
 
+    def test_legacy_plaintext_sources_keep_full_encryption_flag_false(self):
+        repository = self.crypto.repository(self.root)
+        legacy = self.root / "data" / "history.json"
+        legacy.parent.mkdir(parents=True, exist_ok=True)
+        legacy.write_text('[{"utilisateur":"private"}]', encoding="utf-8")
+        report = self.crypto.encryption_report(repository)
+        self.assertFalse(report["fully_encrypted"])
+        self.assertIn("data/history.json", report["legacy_plaintext_sources"])
+
 
 if __name__ == "__main__":
     unittest.main()
