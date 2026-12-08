@@ -2,8 +2,8 @@
 
 Implements the byte-compatible ORION-MEMORY v1 .ormem format used by
 PortableFileUniversalMemoryRepository. Files are checksummed, bounded and
-atomically replaced. This adapter is not encrypted at rest: keep its root in
-private app/user storage and never place sensitive records in shared storage.
+atomically replaced. Encryption is optional at repository construction; without
+both authenticated encrypt/decrypt callbacks, records remain plaintext.
 """
 from __future__ import annotations
 
