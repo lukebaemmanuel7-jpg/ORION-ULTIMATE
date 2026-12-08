@@ -284,4 +284,4 @@ class TermuxFederationIdentityService:
         except UnicodeDecodeError as exc:
             raise ValueError("Identifiant Termux non ASCII.") from exc
         self.store._validate_device_id(device_id)
-        return self.store.create_or_load_identity(device_id, display_name)
+        return self.store.load_identity(device_id, display_name)
