@@ -3,6 +3,7 @@ package com.orion.assistant
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.orion.assistant.core.AndroidKeystoreFederationKeyStore
+import com.orion.assistant.core.AndroidOrionFederationIdentityService
 import com.orion.assistant.core.OrionFederatedDevice
 import com.orion.assistant.core.OrionPairingChallenge
 import com.orion.assistant.core.OrionPairingInvitation
@@ -30,6 +31,22 @@ class AndroidKeystoreFederationKeyStoreTest {
         }
         override fun revoke(deviceId: String, explicitlyApproved: Boolean): Boolean =
             explicitlyApproved && peers.remove(deviceId) != null
+    }
+
+    @Test
+    fun identityServiceKeepsStableDeviceIdAndSigningIdentityAcrossInstances() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val first = AndroidOrionFederationIdentityService(context)
+        val second = AndroidOrionFederationIdentityService(context)
+        val identityA = first.loadOrCreateIdentity("ORION Android")
+        val identityB = second.loadOrCreateIdentity("ORION Android")
+        assertEquals(identityA.deviceId, identityB.deviceId)
+        assertEquals(identityA.signingKeyId, identityB.signingKeyId)
+        assertArrayEquals(identityA.keyAgreementPublicKey, identityB.keyAgreementPublicKey)
+
+        val signer = first.signer(identityA)
+        val message = "stable ORION identity".toByteArray()
+        assertTrue(second.signatureVerifier().verify(identityA, message, signer(message)))
     }
 
     @Test
