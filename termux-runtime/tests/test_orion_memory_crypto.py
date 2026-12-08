@@ -1,0 +1,79 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from orion_memory import PortableMemoryRepository, make_record
+from orion_memory_crypto import MAGIC, OrionMemoryEncryption
+
+
+class OrionMemoryEncryptionTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.crypto = OrionMemoryEncryption(self.root / "data" / "security" / "memory-keyring.json")
+        self.crypto.initialize("correct horse battery staple")
+
+    def tearDown(self):
+        self.crypto.lock()
+        self.temp.cleanup()
+
+    def test_authenticated_envelope_round_trip_and_tamper_rejection(self):
+        plaintext = b"confidential ORION memory"
+        encrypted = self.crypto.encrypt_blob(plaintext)
+        self.assertTrue(encrypted.startswith(MAGIC))
+        self.assertNotIn(plaintext, encrypted)
+        self.assertEqual(plaintext, self.crypto.decrypt_blob(encrypted))
+        damaged = encrypted[:-1] + bytes([encrypted[-1] ^ 1])
+        with self.assertRaisesRegex(ValueError, "Authentification"):
+            self.crypto.decrypt_blob(damaged)
+
+    def test_wrong_passphrase_cannot_unlock(self):
+        self.crypto.lock()
+        with self.assertRaisesRegex(ValueError, "incorrecte"):
+            self.crypto.unlock("wrong passphrase value")
+        self.assertFalse(self.crypto.unlocked)
+
+    def test_rotation_keeps_previous_records_readable(self):
+        plaintext = b"before rotation"
+        first = self.crypto.encrypt_blob(plaintext)
+        self.assertEqual(2, self.crypto.rotate())
+        second = self.crypto.encrypt_blob(b"after rotation")
+        self.assertEqual(plaintext, self.crypto.decrypt_blob(first))
+        self.assertEqual(b"after rotation", self.crypto.decrypt_blob(second))
+
+    def test_migration_is_restartable_and_recovery_backup_is_encrypted(self):
+        plain = PortableMemoryRepository(self.root)
+        record = make_record(
+            "PERSONAL", "preference", "Language", "French is preferred",
+            now_epoch_ms=123
+        )
+        self.assertTrue(plain.upsert(record))
+        report = self.crypto.migrate_plaintext_records(plain)
+        self.assertEqual(1, report["migrated"])
+        target = self.root / "data" / "memory" / "personal" / (record.id + ".ormem")
+        stored = target.read_bytes()
+        self.assertTrue(stored.startswith(MAGIC))
+        self.assertNotIn(b"French is preferred", stored)
+        backup = self.root / report["backup_directory"] / "data" / "memory" / "personal" / (record.id + ".ormem.backup.enc")
+        self.assertTrue(backup.read_bytes().startswith(MAGIC))
+        self.assertNotIn(b"French is preferred", backup.read_bytes())
+        encrypted_repository = self.crypto.repository(self.root)
+        self.assertEqual(record, encrypted_repository.get(record.id))
+        self.assertTrue(self.crypto.encryption_report(encrypted_repository)["fully_encrypted"])
+        resumed = self.crypto.migrate_plaintext_records(plain)
+        self.assertEqual(0, resumed["migrated"])
+        self.assertEqual(1, resumed["already_encrypted"])
+
+    def test_encrypted_repository_writes_ciphertext_only(self):
+        repository = self.crypto.repository(self.root)
+        record = make_record("KNOWLEDGE", "science", "Secret", "hidden text", now_epoch_ms=4)
+        self.assertTrue(repository.upsert(record))
+        path = self.root / "data" / "knowledge" / "knowledge" / (record.id + ".ormem")
+        raw = path.read_bytes()
+        self.assertTrue(raw.startswith(MAGIC))
+        self.assertNotIn(b"hidden text", raw)
+        self.assertEqual(record, self.crypto.repository(self.root).get(record.id))
+
+
+if __name__ == "__main__":
+    unittest.main()
