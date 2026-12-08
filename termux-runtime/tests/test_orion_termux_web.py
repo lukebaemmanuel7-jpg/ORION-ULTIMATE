@@ -14,6 +14,8 @@ from orion_termux_web import OrionWebConsole
 
 class FakeRuntime:
     def __init__(self):
+        self._temp = tempfile.TemporaryDirectory()
+        self.data_root = Path(self._temp.name)
         self.voice_enabled = False
         self.skill_granted = False
         self.skill_enabled = True
@@ -129,6 +131,7 @@ class OrionWebConsoleTests(unittest.TestCase):
 
     def tearDown(self):
         self.console.stop()
+        self.console.runtime._temp.cleanup()
 
     def open(self, request, *args, **kwargs):
         headers = {"Authorization": "Bearer " + self.console.authenticator.pairing_token}
@@ -144,6 +147,7 @@ class OrionWebConsoleTests(unittest.TestCase):
             self.assertEqual(8002, console.port)
         finally:
             console.stop()
+            console.runtime._temp.cleanup()
 
     def test_health_endpoint_is_available_on_unified_api(self):
         with urlopen(self.url + "health", timeout=3) as response:
