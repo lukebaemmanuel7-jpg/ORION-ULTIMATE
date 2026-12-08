@@ -1,11 +1,16 @@
 import hashlib
+import ssl
 import hmac
 import tempfile
 import unittest
 from pathlib import Path
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 
 from orion_federation import FederatedDevice
 from orion_sync_runtime import OrionSyncTrustRuntime
+from orion_sync_replay import SQLiteReplayGuard
+from orion_sync_wire_aead import AesGcmSyncWireCipher
 
 INTEGRITY = b"runtime-registry-integrity-key-32bytes"
 ADMIN = b"runtime-admin-test-key"
@@ -65,6 +70,54 @@ class SyncRuntimeTrustIntegrationTests(unittest.TestCase):
         self.assertEqual(self.peer, self.runtime.trust_store.get_trusted_device(
             self.peer.device_id, self.peer.signing_key_id
         ))
+
+    def test_runtime_composes_v2_identity_durable_replay_and_mtls_server(self):
+        signing_peer = ec.generate_private_key(ec.SECP256R1())
+        ecdh_peer = ec.generate_private_key(ec.SECP256R1())
+        signing_local = ec.generate_private_key(ec.SECP256R1())
+        ecdh_local = ec.generate_private_key(ec.SECP256R1())
+        def public(key):
+            return key.public_key().public_bytes(
+                serialization.Encoding.DER,
+                serialization.PublicFormat.SubjectPublicKeyInfo,
+            )
+        peer = FederatedDevice(
+            "peer-runtime-v2", "Peer v2", public(signing_peer), 2, public(ecdh_peer)
+        )
+        local = FederatedDevice(
+            "local-runtime-v2", "Local v2", public(signing_local), 2, public(ecdh_local)
+        )
+        challenge = self.runtime.registry.create_enrollment_challenge(peer.device_id)
+        payload = challenge.signed_payload()
+        self.runtime.registry.enroll(
+            peer, challenge_id=challenge.challenge_id,
+            proof_of_possession=sign(DEVICE, payload),
+            administrator_approval=sign(ADMIN, payload),
+            permissions=("sync:read", "sync:write"),
+            expected_registry_version=challenge.registry_version,
+        )
+        self.assertEqual(peer, self.runtime.trust_store.get_trusted_device_by_id(peer.device_id))
+
+        replay = SQLiteReplayGuard(Path(self.temp.name) / "network-replay.db")
+        try:
+            cipher = AesGcmSyncWireCipher(
+                active_key_version=lambda _peer: 1,
+                key_resolver=lambda *_args: b"K" * 32,
+            )
+            tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            tls.verify_mode = ssl.CERT_REQUIRED
+            tls.minimum_version = ssl.TLSVersion.TLSv1_2
+            server = self.runtime.create_encrypted_https_server(
+                host="127.0.0.1", port=0, ssl_context=tls,
+                inbox=object(), local_device=local,
+                signer=lambda _message: b"s" * 64,
+                verifier=lambda *_args: True,
+                replay_guard=replay, wire_cipher=cipher,
+            )
+            self.assertEqual("OrionSyncHttpsServer", type(server).__name__)
+            server.close()
+        finally:
+            replay.close()
 
     def test_startup_fails_closed_when_registry_key_is_wrong(self):
         self.enroll()
