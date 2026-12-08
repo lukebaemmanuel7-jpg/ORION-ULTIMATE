@@ -130,6 +130,14 @@ class OrionWebConsoleTests(unittest.TestCase):
     def tearDown(self):
         self.console.stop()
 
+    def open(self, request, *args, **kwargs):
+        headers = {"Authorization": "Bearer " + self.console.authenticator.pairing_token}
+        if isinstance(request, Request):
+            request.add_header("Authorization", headers["Authorization"])
+        else:
+            request = Request(request, headers=headers)
+        return urlopen(request, *args, **kwargs)
+
     def test_default_api_port_is_8002(self):
         console = OrionWebConsole(FakeRuntime())
         try:
@@ -469,6 +477,23 @@ class OrionWebConsoleTests(unittest.TestCase):
         worker.join(2)
         self.assertFalse(worker.is_alive())
         self.assertEqual(["terminé"], result)
+
+    def test_api_rejects_missing_or_invalid_bearer_token(self):
+        with self.assertRaises(HTTPError) as missing:
+            urlopen(self.url + "api/status", timeout=3)
+        self.assertEqual(401, missing.exception.code)
+        request = Request(self.url + "api/status", headers={"Authorization": "Bearer invalid"})
+        with self.assertRaises(HTTPError) as invalid:
+            urlopen(request, timeout=3)
+        self.assertEqual(401, invalid.exception.code)
+
+    def test_identity_challenge_is_nonce_bound_and_does_not_require_bearer(self):
+        nonce = "abcdefghijklmnopqrstuvwx"
+        with urlopen(self.url + "api/auth/challenge?nonce=" + nonce, timeout=3) as response:
+            payload = json.loads(response.read())
+        self.assertEqual(nonce, payload["nonce"])
+        self.assertEqual("ORION-BRIDGE-IDENTITY-V1", payload["protocol"])
+        self.assertEqual(self.console.authenticator.runtime_id, payload["runtime_id"])
 
 if __name__ == "__main__":
     unittest.main()
