@@ -183,3 +183,21 @@ Fichiers modifiés :
 - `orion-core/src/test/kotlin/com/orion/assistant/core/FederationProtocolTest.kt`
 
 Le test est ajouté mais non exécuté. Cette correction améliore la cohérence du contrat de session ; elle ne constitue pas encore le codec JSON wire Android.
+## Allowlist des domaines synchronisables — alignement CORE/Termux
+
+Un audit du contrat de lot a mis au jour une divergence de politique plus importante que le simple nommage : Termux v1 n'autorise que KNOWLEDGE, DOCUMENT et TASK, alors que le CORE Kotlin permettait à sa politique de consentement d'accepter MEMORY, CONVERSATIONS et SETTINGS.
+
+Correction dans OrionFederationProtocol.kt :
+- OrionSyncDomain expose maintenant un wireDomain explicite correspondant exactement aux noms du protocole Termux : KNOWLEDGE, DOCUMENT, TASK.
+- MEMORY, CONVERSATIONS et SETTINGS n'ont aucun nom wire et sont exclus du protocole v1.
+- OrionSyncPolicy.validate exige désormais que chaque domaine demandé soit synchronisable dans le contrat wire avant de vérifier le consentement utilisateur.
+- Les tests existants de politique utilisent KNOWLEDGE pour le scénario autorisé et vérifient le refus de CONVERSATIONS.
+- Un test de contrat vérifie les trois correspondances de noms et l'exclusion des domaines privés.
+
+Cette règle est volontairement restrictive : elle évite qu'un client Android envoie des données que le récepteur Termux v1 ne devrait pas accepter. L'ouverture de nouveaux domaines nécessitera une nouvelle version explicite du protocole et des contrôles de consentement dédiés.
+
+Fichiers modifiés :
+- `orion-core/src/main/kotlin/com/orion/assistant/core/OrionFederationProtocol.kt`
+- `orion-core/src/test/kotlin/com/orion/assistant/core/FederationProtocolTest.kt`
+
+Validation : changements intégrés sur la branche de convergence, mais tests Kotlin non exécutés et aucune compilation Gradle lancée.
