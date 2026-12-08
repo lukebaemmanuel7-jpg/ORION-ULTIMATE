@@ -166,8 +166,14 @@ def verify_signed_sync_message(
             raise PermissionError("La clé exacte de l'émetteur n'est pas approuvée.")
         if verifier(expected_sender, _canonical(unsigned), signature) is not True:
             raise PermissionError("Signature de synchronisation invalide.")
-        if not replay_guard.accept(data["session_id"], data["sequence"]):
-            raise PermissionError("Message rejoué ou hors fenêtre de séquence.")
+        authenticated_replay = getattr(replay_guard, "accept_authenticated", None)
+        replay_accepted = (
+            authenticated_replay(data["session_id"], data["sequence"], hashlib.sha256(raw).hexdigest())
+            if callable(authenticated_replay)
+            else replay_guard.accept(data["session_id"], data["sequence"])
+        )
+        if not replay_accepted:
+            raise PermissionError("Message rejoué, modifié ou hors fenêtre de séquence.")
         return VerifiedSyncMessage(
             sender=expected_sender,
             recipient_device_id=expected_recipient_device_id,
@@ -273,8 +279,14 @@ def verify_signed_sync_ack(
             raise PermissionError("Clé de l'émetteur d'accusé non approuvée.")
         if verifier(expected_sender, _canonical(unsigned), signature) is not True:
             raise PermissionError("Signature d'accusé invalide.")
-        if not replay_guard.accept(data["session_id"], data["sequence"]):
-            raise PermissionError("Accusé rejoué ou hors fenêtre de séquence.")
+        authenticated_replay = getattr(replay_guard, "accept_authenticated", None)
+        replay_accepted = (
+            authenticated_replay(data["session_id"], data["sequence"], hashlib.sha256(raw).hexdigest())
+            if callable(authenticated_replay)
+            else replay_guard.accept(data["session_id"], data["sequence"])
+        )
+        if not replay_accepted:
+            raise PermissionError("Accusé rejoué, modifié ou hors fenêtre de séquence.")
         return VerifiedSyncAck(
             sender=expected_sender,
             recipient_device_id=expected_recipient_device_id,
