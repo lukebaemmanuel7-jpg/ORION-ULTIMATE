@@ -17,7 +17,7 @@ Audit statique des fichiers présents dans la branche `convergence/orion-unified
 - Côté Termux, `orion_federation.py` définit le contrat d'identité et de pairage P-256.
 
 ### À terminer / vérifier
-- Le fournisseur Termux annonce explicitement qu'il ne fait ni génération de clés ni stockage de clés privées : le provisioning logiciel sécurisé côté Termux reste à intégrer et auditer.
+- Le module orion_termux_federation_keystore.py existe déjà : identités P-256 distinctes signature/ECDH, clés privées chiffrées AES-GCM avec clés logicielles 0600, ID persistant, signature raw low-S et ECDH/HKDF. Il est logiciel, exportable en mémoire et non matériel. Son raccordement au parcours de démarrage restait absent lors de cet audit.
 - Le protocole d'invitation/challenge doit être testé dans les deux sens, avec vecteurs communs et vérification d'expiration, rejeu et changement de clé.
 - La disponibilité ECDH Android Keystore est explicitement limitée à Android 12+ par le code ; la politique de compatibilité doit être documentée pour minSdk 26.
 - Mesurer réellement `signingKeyHardwareBacked` et `agreementKeyHardwareBacked` sur appareils cibles ; ne pas présumer StrongBox.
@@ -37,7 +37,7 @@ Audit statique des fichiers présents dans la branche `convergence/orion-unified
 - Aucun client HTTPS Android concret raccordant l'identité, le chiffrement, le codec WIRE/ACK et le canal n'a été trouvé dans les chemins examinés.
 - Le transport HTTPS/mTLS existe côté Python, mais ne prouve pas une communication Android ↔ Termux opérationnelle.
 - Les certificats TLS/mTLS, leur émission, leur rotation, leur révocation et leur liaison aux identités ORION doivent être définis. TLS est une couche supplémentaire, pas un substitut à la signature ORION.
-- Le codec Kotlin commun BATCH/WIRE/ACK est encore absent.
+- Le codec Kotlin commun BATCH/WIRE/ACK n'était pas encore présent au moment de l'audit initial ; il a depuis été ajouté dans OrionSyncV1JsonCodec.kt (voir l'addendum ci-dessous).
 
 ### Séquence de raccordement
 1. Finaliser codec et vecteurs Kotlin/Python.
@@ -58,7 +58,7 @@ Audit statique des fichiers présents dans la branche `convergence/orion-unified
 - Python construit les lots et ACK signés ; le receiver n'émet un ACK qu'après callback de staging durable.
 
 ### Lacunes / risques à traiter
-- Le codec ACK Kotlin et son vérificateur restent absents.
+- Le codec ACK Kotlin est depuis ajouté dans OrionSyncV1JsonCodec.kt. La vérification cryptographique de signature et l'intégration au transport restent à raccorder.
 - Le journal Android stocke des métadonnées, pas le payload ; le payload doit être reconstruit et son digest comparé avant chaque envoi.
 - Il faut une transaction logique stricte : persister IN_FLIGHT avant réseau ; vérifier l'ACK signé et son pair/session/séquence/batch/digest ; persister ACKNOWLEDGED ; ensuite seulement retirer l'entrée.
 - Le transport HTTP 200 ne doit jamais être interprété comme un ACK.
@@ -96,3 +96,33 @@ D4. Seulement ensuite, validation sur Infinix.
 ## Conclusion
 
 Les quatre chantiers ne sont pas terminés. Les fondations d'identité Android, de chiffrement, de confiance, de journal et de transport Termux sont présentes. Le canal Android concret, le codec Kotlin commun, l'orchestrateur de synchronisation et la validation croisée restent des travaux bloquants. Cet audit n'est pas une preuve de fonctionnement.
+
+
+## Addendum d'exécution — 2026-12-09
+
+L'audit initial a été suivi d'implémentations ciblées sur la même branche de convergence. Cet addendum corrige les statuts ci-dessus ; il ne transforme pas les tests ajoutés en tests exécutés.
+
+### A1 — Provisioning Termux rendu accessible
+
+- Le keystore orion_termux_federation_keystore.py et ses tests existaient déjà ; l'absence concernait leur entrée explicite depuis le lanceur principal.
+- start_orion_termux.py expose maintenant --federation-identity initialize et --federation-identity show.
+- L'initialisation reste explicite. L'identité et les clés restent dans le HOME privé Termux, et le mode show ne crée pas une identité absente.
+- La commande n'appaire aucun appareil, ne lance aucun serveur et ne démarre aucune synchronisation.
+- Les clés Termux restent logicielles : chiffrement local avec clés logicielles séparées, permissions 0600, mais aucune garantie de résistance à l'extraction complète du HOME ou à un processus compromis.
+
+### A2 — Codec Kotlin/JVM commun ajouté
+
+- Dépendances Jackson Core/Databind ajoutées à orion-core avec Maven Central déjà configuré.
+- OrionSyncV1JsonCodec.kt utilise la détection stricte des clés JSON dupliquées, UTF-8 strict sans BOM, contrôle du schéma exact, ré-encodage canonique et Base64 standard canonique.
+- Encodeurs et décodeurs BATCH, WIRE et ACK v1 ajoutés.
+- BATCH vérifie aussi chaque charge ORION-MEMORY avec PortableMemoryRecordCodec, puis compare ID, domaine et fingerprint avec les métadonnées externes.
+- WIRE vérifie le destinataire, la session, la séquence, la forme de la signature 64 octets, le digest SHA-256 et la validité du batch embarqué.
+- ACK vérifie le schéma, le pair attendu, la session, la séquence, le lot, le digest et la forme de signature. La vérification cryptographique de la signature doit être faite par la couche de confiance/verifier ; le codec ne la remplace pas.
+- Tests Kotlin ajoutés pour batch, canonicalisation, doublons, types numériques, domaines, Base64, WIRE, ACK et aller-retour encode/decode.
+
+### Vérification après modifications
+
+- Commits de code : 14c7ad3 (dépendances), 0f140fa (codec), 2c84a61 (empreintes de clés), f835078 (validation ORION-MEMORY), 60dc739 (encodeurs), 119f68d et ffafea7 (commande de provisioning et confinement du stockage).
+- Commits de tests : b9447df, 5ccdbf0, 832a22a, bd6430a, e6e2c64, 9b0d3f3.
+- Les fichiers ont été relus sur la branche après écriture. Aucun build Gradle ni test Python/Kotlin n'a été lancé ; aucun résultat vert n'est revendiqué.
+- Le codec est maintenant dans CORE, mais il n'est pas encore consommé par un client HTTPS Android concret. Le transport, la négociation TLS/mTLS, l'orchestrateur outbox Android et le test E2E restent bloquants.
