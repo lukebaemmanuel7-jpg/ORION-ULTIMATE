@@ -21,7 +21,7 @@ class AndroidOrionFederationIdentityService(context: Context) {
 
     @Synchronized
     fun loadOrCreateIdentity(displayName: String): OrionFederatedDevice {
-        val identityAlreadyExisted = deviceIdFile.baseFile.exists()
+        val identityAlreadyExisted = hasExistingIdentityFile()
         val deviceId = loadOrCreateDeviceId()
         return if (identityAlreadyExisted) {
             keyStore.loadIdentity(deviceId, displayName)
@@ -54,9 +54,14 @@ class AndroidOrionFederationIdentityService(context: Context) {
     fun agreementKeyHardwareBacked(identity: OrionFederatedDevice): Boolean =
         keyStore.agreementKeyHardwareBacked(identity.deviceId)
 
+    private fun hasExistingIdentityFile(): Boolean {
+        val base = deviceIdFile.baseFile
+        return base.exists() || File(base.absolutePath + ".bak").exists()
+    }
+
     private fun loadOrCreateDeviceId(): String {
         val file = deviceIdFile.baseFile
-        if (file.exists()) {
+        if (hasExistingIdentityFile()) {
             require(file.isFile && !Files.isSymbolicLink(file.toPath())) {
                 "Fichier d'identité ORION non sûr."
             }
