@@ -47,16 +47,16 @@ def _header(sender: str, recipient: str, session: str, sequence: int,
 class AesGcmSyncWireCipher:
     """Versioned peer-scoped AEAD; key resolvers must be protected and durable."""
     def __init__(self, *, active_key_version: Callable[[str], int],
-                 key_resolver: Callable[[str, int], bytes]):
+                 key_resolver: Callable[[str, int, str, str], bytes]):
         if not callable(active_key_version) or not callable(key_resolver):
             raise ValueError("Un résolveur de clés pair-à-pair protégé est obligatoire.")
         self._active = active_key_version
         self._resolve = key_resolver
 
-    def _key(self, peer_id: str, version: int) -> bytes:
+    def _key(self, peer_id: str, version: int, sender: str, recipient: str) -> bytes:
         if not _DEVICE.fullmatch(peer_id) or type(version) is not int or version <= 0:
             raise ValueError("Identité ou version de clé invalide.")
-        key = self._resolve(peer_id, version)
+        key = self._resolve(peer_id, version, sender, recipient)
         if not isinstance(key, bytes) or len(key) != KEY_BYTES:
             raise ValueError("Le résolveur doit fournir une clé AES-256.")
         return key
@@ -66,7 +66,7 @@ class AesGcmSyncWireCipher:
         if not isinstance(plaintext, bytes) or not 1 <= len(plaintext) <= MAX_ENVELOPE_BYTES - 256:
             raise ValueError("Message signé vide ou trop volumineux.")
         version = self._active(recipient_device_id)
-        key = self._key(recipient_device_id, version)
+        key = self._key(recipient_device_id, version, sender_device_id, recipient_device_id)
         nonce = os.urandom(NONCE_BYTES)
         header = _header(sender_device_id, recipient_device_id, session_id, sequence, version, nonce)
         ciphertext = AESGCM(key).encrypt(nonce, plaintext, header)
@@ -116,7 +116,7 @@ class AesGcmSyncWireCipher:
                 raise PermissionError("Contexte de pair, session ou séquence inattendu.")
             header = envelope[:offset]
             ciphertext = envelope[offset:]
-            key = self._key(sender_device_id, version)
+            key = self._key(sender_device_id, version, sender_device_id, recipient_device_id)
             return AESGCM(key).decrypt(nonce, ciphertext, header)
         except InvalidTag as exc:
             raise PermissionError("Authentification AEAD échouée : clé ou métadonnées incorrectes.") from exc
