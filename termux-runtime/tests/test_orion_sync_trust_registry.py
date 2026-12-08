@@ -3,6 +3,8 @@ import hmac
 import sqlite3
 import tempfile
 import unittest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 from pathlib import Path
 
 from orion_federation import FederatedDevice
@@ -142,6 +144,44 @@ class AuthenticatedTrustRegistryTests(unittest.TestCase):
         )
         with self.assertRaises(RuntimeError):
             self.registry.is_trusted(self.device.device_id, self.device.signing_key_id)
+
+    def test_v2_signing_and_ecdh_public_keys_survive_restart_and_are_mac_protected(self):
+        signing = ec.generate_private_key(ec.SECP256R1())
+        agreement = ec.generate_private_key(ec.SECP256R1())
+        def public(key):
+            return key.public_key().public_bytes(
+                serialization.Encoding.DER,
+                serialization.PublicFormat.SubjectPublicKeyInfo,
+            )
+        peer = FederatedDevice(
+            "android-node-01", "Android", public(signing),
+            protocol_version=2, key_agreement_public_key=public(agreement),
+        )
+        challenge = self.registry.create_enrollment_challenge(peer.device_id, now_seconds=2000)
+        payload = challenge.signed_payload()
+        self.registry.enroll(
+            peer, challenge_id=challenge.challenge_id,
+            proof_of_possession=signature(_DEVICE_KEY, payload),
+            administrator_approval=signature(_ADMIN_KEY, payload),
+            permissions=("sync:read", "sync:write"),
+            expected_registry_version=challenge.registry_version,
+            now_seconds=2000,
+        )
+        self.assertEqual(peer, self.registry.get_trusted_device_by_id(peer.device_id))
+        self.registry.close()
+        self.registry = self.make_registry()
+        restored = self.registry.get_trusted_device_by_id(peer.device_id)
+        self.assertIsNotNone(restored)
+        self.assertEqual(2, restored.protocol_version)
+        self.assertEqual(peer.key_agreement_public_key, restored.key_agreement_public_key)
+        self.assertTrue(self.registry.verify_integrity())
+
+        self.registry._db.execute(
+            "UPDATE trusted_devices SET key_agreement_public_key=? WHERE device_id=?",
+            (b"attacker-key", peer.device_id),
+        )
+        with self.assertRaises(RuntimeError):
+            self.registry.get_trusted_device_by_id(peer.device_id)
 
     def test_wrong_integrity_key_fails_closed(self):
         self.enroll()
