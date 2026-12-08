@@ -125,6 +125,28 @@ class FederationProtocolTest {
         assertTrue(OrionSyncPolicy.validate(request, "device-A-0001", approved, trust, nowEpochSeconds = 150))
     }
 
+    @Test fun durableReplayGuardDelegatesAtomicStateAcrossGuardInstances() {
+        val persisted = mutableMapOf<String, Long>()
+        val store = OrionReplaySequenceStore { session, sequence, gap ->
+            val previous = persisted[session]
+            if (previous == null) {
+                if (sequence >= gap) false else {
+                    persisted[session] = sequence
+                    true
+                }
+            } else if (sequence > previous && sequence - previous <= gap) {
+                persisted[session] = sequence
+                true
+            } else false
+        }
+        val firstProcess = OrionDurableReplayGuard(store)
+        assertTrue(firstProcess.accept("0123456789abcdef", 0L))
+        assertTrue(firstProcess.accept("0123456789abcdef", 2L))
+        val restartedProcess = OrionDurableReplayGuard(store)
+        assertFalse(restartedProcess.accept("0123456789abcdef", 2L))
+        assertTrue(restartedProcess.accept("0123456789abcdef", 3L))
+    }
+
     @Test fun syncWireCipherAuthenticatesPeerSessionSequenceAndPayload() {
         val key = ByteArray(32) { 7 }
         val cipher = OrionSyncWireCipher(
