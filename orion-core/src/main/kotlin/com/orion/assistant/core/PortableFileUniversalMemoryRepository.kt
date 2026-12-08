@@ -184,8 +184,9 @@ class PortableFileUniversalMemoryRepository(rootDirectory: Path) : UniversalMemo
         val source = input.readString(1_000)
         val tagCount = input.readInt()
         require(tagCount in 0..32)
-        val tags = (0 until tagCount).map { input.readString(48) }.toSortedSet()
-        require(tags.size == tagCount)
+        val encodedTags = (0 until tagCount).map { input.readString(48) }
+        require(encodedTags == encodedTags.sorted() && encodedTags.toSet().size == tagCount)
+        val tags = encodedTags.toSortedSet()
         val created = input.readLong(); val updated = input.readLong()
         val importance = input.readInt(); val fingerprint = input.readString(64)
         require(input.available() == 0)
