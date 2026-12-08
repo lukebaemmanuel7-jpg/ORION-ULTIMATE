@@ -39,9 +39,9 @@ class SyncRuntimeTrustIntegrationTests(unittest.TestCase):
                 hmac.compare_digest(sign(ADMIN, payload), approval),
         )
 
-    def enroll(self, permissions=("sync:read", "sync:write")):
+    def enroll(self, permissions=("sync:read", "sync:write"), domains=()):
         challenge = self.runtime.registry.create_enrollment_challenge(
-            self.peer.device_id, permissions=permissions
+            self.peer.device_id, permissions=permissions, allowed_domains=domains
         )
         payload = challenge.signed_payload()
         self.runtime.registry.enroll(
@@ -50,6 +50,7 @@ class SyncRuntimeTrustIntegrationTests(unittest.TestCase):
             proof_of_possession=sign(DEVICE, payload),
             administrator_approval=sign(ADMIN, payload),
             permissions=permissions,
+            allowed_domains=domains,
             expected_registry_version=challenge.registry_version,
         )
 
@@ -120,6 +121,17 @@ class SyncRuntimeTrustIntegrationTests(unittest.TestCase):
             server.close()
         finally:
             replay.close()
+
+    def test_runtime_enforces_domain_scoped_sync_authorization(self):
+        self.enroll(domains=("KNOWLEDGE",))
+        self.assertTrue(self.runtime.trust_store.is_authorized(
+            self.peer.device_id, self.peer.signing_key_id,
+            "sync:write", "KNOWLEDGE"
+        ))
+        self.assertFalse(self.runtime.trust_store.is_authorized(
+            self.peer.device_id, self.peer.signing_key_id,
+            "sync:write", "DOCUMENT"
+        ))
 
     def test_startup_fails_closed_when_registry_key_is_wrong(self):
         self.enroll()
