@@ -63,7 +63,7 @@ Dans la session ORION Termux :
 - /memory check : intégrité et état de chiffrement, y compris les sources legacy restantes ;
 - /memory backup : crée une sauvegarde chiffrée des .ormem et des sources legacy connues dans backups/ ; les bases SQLite sont copiées via l'API de sauvegarde SQLite afin d'inclure les transactions validées encore présentes dans le WAL ;
 - /memory restore backups/NOM : refuse les manifestes incomplets, restaure seulement les enregistrements absents ; les conflits sont signalés et jamais écrasés ; chaque contenu chiffré est authentifié avant écriture ;
-- /memory rotate : crée une nouvelle version de clé. Les anciennes versions restent disponibles pour lire les données déjà chiffrées.
+- /memory rotate : crée d'abord une sauvegarde de récupération chiffrée, active une nouvelle version de clé puis rechiffre atomiquement chaque enregistrement .ormem ; les anciennes versions restent disponibles pour lire les sauvegardes antérieures. Si l'opération est interrompue, les versions précédentes restent utilisables et la rotation peut être relancée.
 
 Conserver une copie du répertoire de données et du trousseau dans un emplacement sûr. Une sauvegarde chiffrée sans la phrase secrète correspondante n'est pas récupérable.
 
