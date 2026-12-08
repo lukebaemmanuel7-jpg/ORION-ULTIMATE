@@ -1526,14 +1526,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         addCard(
-            "RÉVOQUER L'APPAIRAGE",
-            "Effacer le jeton et l'identité du runtime mémorisée."
+            "DISSOCIER CET APPAREIL",
+            "Effacer le jeton et l'identité épinglée sur Android. Pour invalider aussi le secret côté Termux, effectuer ensuite sa rotation depuis Termux."
         ) {
             AlertDialog.Builder(this)
-                .setTitle("Révoquer la liaison")
-                .setMessage("Android ne pourra plus communiquer avec le bridge Termux jusqu'au prochain appairage.")
+                .setTitle("Dissocier Android")
+                .setMessage(
+                    "Cette action efface les identifiants enregistrés sur cet appareil. Elle ne révoque pas à elle seule le jeton conservé par Termux. " +
+                        "Pour invalider l'ancien jeton, arrête ORION Termux puis exécute : " +
+                        "python start_orion_termux.py --rotate-bridge-pairing --data $HOME/ORION_DATA_ADAPTIVE_VALIDATION. " +
+                        "Le nouvel appairage sera nécessaire pour reconnecter Android."
+                )
                 .setNegativeButton("Annuler", null)
-                .setPositiveButton("Révoquer") { _, _ ->
+                .setPositiveButton("Dissocier") { _, _ ->
                     securePrefs.putString("termux_bridge_token", "")
                     securePrefs.putString("termux_runtime_id", "")
                     refreshTermuxRuntime()
@@ -1606,8 +1611,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             .setNegativeButton("Annuler", null)
             .setPositiveButton("Enregistrer") { _, _ ->
                 val token = field.text.toString().trim()
-                val valid = runCatching {
-                    java.util.Base64.getUrlDecoder().decode(token).size == 32
+                val valid = token.matches(Regex("[A-Za-z0-9_-]{43}")) && runCatching {
+                    val decoded = java.util.Base64.getUrlDecoder().decode(token)
+                    decoded.size == 32 &&
+                        java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(decoded) == token
                 }.getOrDefault(false)
                 if (!valid) {
                     Toast.makeText(this, "Jeton invalide : 32 octets Base64 URL-safe requis.", Toast.LENGTH_LONG).show()
