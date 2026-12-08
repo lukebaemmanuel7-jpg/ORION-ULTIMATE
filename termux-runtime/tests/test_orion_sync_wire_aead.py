@@ -170,6 +170,13 @@ class SyncWireAeadTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             guard = SQLiteReplayGuard(Path(root) / "replay.db")
             try:
+                with self.assertRaises(PermissionError):
+                    decrypt_and_verify_signed_sync_message(
+                        envelope, expected_sender=sender,
+                        expected_recipient_device_id=self.recipient,
+                        session_id=self.session, sequence=7, cipher=self.cipher,
+                        trust_store=Trust(), verifier=lambda *_: False, replay_guard=guard,
+                    )
                 verified = decrypt_and_verify_signed_sync_message(
                     envelope, expected_sender=sender,
                     expected_recipient_device_id=self.recipient,
