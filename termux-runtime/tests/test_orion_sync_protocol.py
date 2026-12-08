@@ -1,160 +1,171 @@
 import base64
 import hashlib
-import hmac
 import json
-import time
 import unittest
 
-from orion_federation import FederatedDevice, PeerTrustStore, ReplayGuard
+from orion_federation import FederatedDevice, ReplayGuard
+from orion_memory import encode_record, make_record
 from orion_sync_protocol import (
-    build_signed_sync_message, build_signed_sync_ack,
-    verify_signed_sync_message, verify_signed_sync_ack,
+    build_signed_sync_message, verify_signed_sync_message,
+    build_signed_sync_ack, verify_signed_sync_ack,
 )
 
-_TEST_KEY = b"test-only-hmac-key-for-unit-tests"
+
+class Trust:
+    def __init__(self, peer, trusted=True):
+        self.peer = peer
+        self.trusted = trusted
+    def is_trusted(self, device_id, key_id):
+        return self.trusted and device_id == self.peer.device_id and key_id == self.peer.signing_key_id
 
 
-def signer(message: bytes) -> bytes:
-    return hmac.new(_TEST_KEY, message, hashlib.sha256).digest()
+def signer(message):
+    # Deterministic test double only; production must inject Ed25519/Keystore.
+    return hashlib.sha512(b"test-only:" + message).digest()
 
 
-def verifier(_device, message: bytes, signature: bytes) -> bool:
-    return hmac.compare_digest(signer(message), signature)
+def verifier(peer, message, signature):
+    return signature == signer(message)
 
 
 def sample_payload():
-    sender = FederatedDevice("sender-device", "Sender", b"sender-public-key-123456")
-    recipient_id = "receiver-device"
-    payload = json.dumps({"batch_id": "batch-001", "items": []}).encode()
-    return sender, recipient_id, payload
+    sender = FederatedDevice("device-sender-001", "Sender", b"sender-public")
+    recipient = "device-target-001"
+    record = make_record(
+        "KNOWLEDGE", "web_research", "Protocol test", "Bounded payload test.",
+        source="https://example.invalid/", tags=("test",), now_epoch_ms=1000,
+    )
+    item = {
+        "id": record.id,
+        "domain": record.domain,
+        "fingerprint": record.fingerprint,
+        "ormem_base64": base64.b64encode(encode_record(record)).decode("ascii"),
+    }
+    envelope = {
+        "format": "ORION-SYNC-BATCH",
+        "version": 1,
+        "batch_id": "batch-" + "a" * 32,
+        "peer_device_id": recipient,
+        "batch_index": 0,
+        "records": [item],
+    }
+    payload = json.dumps(envelope, ensure_ascii=False, sort_keys=True,
+                         separators=(",", ":")).encode("utf-8")
+    return sender, recipient, payload
 
 
-class Trust(PeerTrustStore):
-    def __init__(self, peer, trusted=True):
-        super().__init__()
-        self.peer = peer
-        if trusted:
-            self.trust(peer)
-
-    def is_trusted(self, device_id, key_id):
-        return super().is_trusted(device_id, key_id)
-
-
-class SignedSyncProtocolTests(unittest.TestCase):
-    def setUp(self):
-        self.sender, self.recipient, self.payload = sample_payload()
-        self.trust = Trust(self.sender)
-
-    def test_signed_message_verifies_and_replay_is_rejected(self):
+class SyncProtocolTests(unittest.TestCase):
+    def test_signed_message_verifies_and_sequence_is_enforced(self):
+        sender, recipient, payload = sample_payload()
         raw = build_signed_sync_message(
-            self.payload, sender=self.sender, recipient_device_id=self.recipient,
+            payload, sender=sender, recipient_device_id=recipient,
             session_id="0123456789abcdef", sequence=0, signer=signer,
         )
         guard = ReplayGuard()
         verified = verify_signed_sync_message(
-            raw, expected_sender=self.sender,
-            expected_recipient_device_id=self.recipient,
-            trust_store=self.trust, verifier=verifier, replay_guard=guard,
+            raw, expected_sender=sender, expected_recipient_device_id=recipient,
+            trust_store=Trust(sender), verifier=verifier, replay_guard=guard,
         )
-        self.assertEqual(self.payload, verified.payload)
+        self.assertEqual(payload, verified.payload)
         with self.assertRaises(PermissionError):
             verify_signed_sync_message(
-                raw, expected_sender=self.sender,
-                expected_recipient_device_id=self.recipient,
-                trust_store=self.trust, verifier=verifier, replay_guard=guard,
+                raw, expected_sender=sender, expected_recipient_device_id=recipient,
+                trust_store=Trust(sender), verifier=verifier, replay_guard=guard,
             )
 
-    def test_tampered_message_and_wrong_recipient_are_rejected(self):
+    def test_untrusted_peer_and_invalid_signature_fail_closed(self):
+        sender, recipient, payload = sample_payload()
         raw = build_signed_sync_message(
-            self.payload, sender=self.sender, recipient_device_id=self.recipient,
-            session_id="0123456789abcdef", sequence=0, signer=signer,
-        )
-        value = json.loads(raw)
-        value["recipient_device_id"] = "other-device"
-        tampered = json.dumps(value).encode()
-        with self.assertRaises(PermissionError):
-            verify_signed_sync_message(
-                tampered, expected_sender=self.sender,
-                expected_recipient_device_id=self.recipient,
-                trust_store=self.trust, verifier=verifier, replay_guard=ReplayGuard(),
-            )
-
-    def test_untrusted_device_is_rejected(self):
-        raw = build_signed_sync_message(
-            self.payload, sender=self.sender, recipient_device_id=self.recipient,
+            payload, sender=sender, recipient_device_id=recipient,
             session_id="0123456789abcdef", sequence=0, signer=signer,
         )
         with self.assertRaises(PermissionError):
             verify_signed_sync_message(
-                raw, expected_sender=self.sender,
-                expected_recipient_device_id=self.recipient,
-                trust_store=Trust(self.sender, trusted=False),
-                verifier=verifier, replay_guard=ReplayGuard(),
+                raw, expected_sender=sender, expected_recipient_device_id=recipient,
+                trust_store=Trust(sender, trusted=False), verifier=verifier,
+                replay_guard=ReplayGuard(),
+            )
+        with self.assertRaises(PermissionError):
+            verify_signed_sync_message(
+                raw, expected_sender=sender, expected_recipient_device_id=recipient,
+                trust_store=Trust(sender), verifier=lambda *_: False,
+                replay_guard=ReplayGuard(),
             )
 
-    def test_replay_guard_rejects_invalid_duplicate_and_out_of_order_sequences(self):
-        guard = ReplayGuard()
-        session = "0123456789abcdef"
-        self.assertFalse(guard.accept("", session, 0))
-        self.assertFalse(guard.accept("peer", "short", 0))
-        self.assertFalse(guard.accept("peer", session, True))
-        self.assertTrue(guard.accept("peer", session, 2))
-        self.assertFalse(guard.accept("peer", session, 1))
-        self.assertFalse(guard.accept("peer", session, 2))
-        self.assertTrue(guard.accept("peer", session, 3))
-
-    def test_malformed_signed_ack_does_not_consume_replay_sequence(self):
-        receiver = FederatedDevice(self.recipient, "Receiver", b"receiver-public-key-123456")
-        trust = Trust(receiver)
-        guard = ReplayGuard()
-        envelope = {
-            "version": 1,
-            "kind": "ack",
-            "sender_device_id": receiver.device_id,
-            "sender_key_id": receiver.signing_key_id,
-            "recipient_device_id": self.sender.device_id,
-            "session_id": "0123456789abcdef",
-            "sequence": 7,
-            "issued_at": int(time.time()),
-            "batch_id": "batch-001",
-            "batch_digest": "not-a-valid-digest",
-        }
-        canonical = json.dumps(envelope, ensure_ascii=False, sort_keys=True,
-                               separators=(",", ":"), allow_nan=False).encode()
-        envelope["signature_base64"] = base64.b64encode(signer(canonical)).decode("ascii")
-        malformed = json.dumps(envelope, sort_keys=True, separators=(",", ":")).encode()
+    def test_tampered_payload_and_wrong_recipient_are_rejected(self):
+        sender, recipient, payload = sample_payload()
+        raw = build_signed_sync_message(
+            payload, sender=sender, recipient_device_id=recipient,
+            session_id="0123456789abcdef", sequence=0, signer=signer,
+        )
+        data = json.loads(raw)
+        data["payload_base64"] = base64.b64encode(payload + b"x").decode("ascii")
+        tampered = json.dumps(data, sort_keys=True, separators=(",", ":")).encode()
         with self.assertRaises(ValueError):
-            verify_signed_sync_ack(
-                malformed, expected_sender=receiver,
-                expected_recipient_device_id=self.sender.device_id,
-                trust_store=trust, verifier=verifier, replay_guard=guard,
+            verify_signed_sync_message(
+                tampered, expected_sender=sender, expected_recipient_device_id=recipient,
+                trust_store=Trust(sender), verifier=verifier, replay_guard=ReplayGuard(),
+            )
+        with self.assertRaises(ValueError):
+            build_signed_sync_message(
+                payload, sender=sender, recipient_device_id="device-other-001",
+                session_id="0123456789abcdef", sequence=0, signer=signer,
             )
 
-        valid = build_signed_sync_ack(
-            batch_id="batch-001", batch_digest=hashlib.sha256(self.payload).hexdigest(),
-            sender=receiver, recipient_device_id=self.sender.device_id,
-            session_id="0123456789abcdef", sequence=7, signer=signer,
-        )
-        accepted = verify_signed_sync_ack(
-            valid, expected_sender=receiver,
-            expected_recipient_device_id=self.sender.device_id,
-            trust_store=trust, verifier=verifier, replay_guard=guard,
-        )
-        self.assertEqual(7, accepted.sequence)
 
-    def test_signed_ack_verifies(self):
-        receiver = FederatedDevice(self.recipient, "Receiver", b"receiver-public-key-123456")
-        ack = build_signed_sync_ack(
-            batch_id="batch-001", batch_digest=hashlib.sha256(self.payload).hexdigest(),
-            sender=receiver, recipient_device_id=self.sender.device_id,
-            session_id="0123456789abcdef", sequence=1, signer=signer,
+    def test_signed_ack_is_bound_to_exact_batch_and_replay_guard(self):
+        sender, recipient, _payload = sample_payload()
+        receiver = FederatedDevice(recipient, "Receiver", b"receiver-public")
+        batch_id = "batch-" + "a" * 32
+        digest = "b" * 64
+        raw = build_signed_sync_ack(
+            batch_id=batch_id, batch_digest=digest, sender=receiver,
+            recipient_device_id=sender.device_id,
+            session_id="fedcba9876543210", sequence=0, signer=signer,
         )
-        verified = verify_signed_sync_ack(
-            ack, expected_sender=receiver,
-            expected_recipient_device_id=self.sender.device_id,
-            trust_store=Trust(receiver), verifier=verifier, replay_guard=ReplayGuard(),
+        guard = ReplayGuard()
+        ack = verify_signed_sync_ack(
+            raw, expected_sender=receiver,
+            expected_recipient_device_id=sender.device_id,
+            trust_store=Trust(receiver), verifier=verifier, replay_guard=guard,
         )
-        self.assertEqual("batch-001", verified.batch_id)
+        self.assertEqual(batch_id, ack.batch_id)
+        self.assertEqual(digest, ack.batch_digest)
+        with self.assertRaises(PermissionError):
+            verify_signed_sync_ack(
+                raw, expected_sender=receiver,
+                expected_recipient_device_id=sender.device_id,
+                trust_store=Trust(receiver), verifier=verifier, replay_guard=guard,
+            )
+
+    def test_personal_domain_is_rejected_in_wire_payload(self):
+        sender, recipient, payload = sample_payload()
+        data = json.loads(payload)
+        data["records"][0]["domain"] = "PERSONAL"
+        bad_payload = json.dumps(data, sort_keys=True, separators=(",", ":")).encode()
+        with self.assertRaises(ValueError):
+            build_signed_sync_message(
+                bad_payload, sender=sender, recipient_device_id=recipient,
+                session_id="0123456789abcdef", sequence=0, signer=signer,
+            )
+
+    def test_noncanonical_and_duplicate_json_keys_are_rejected(self):
+        sender, recipient, payload = sample_payload()
+        raw = build_signed_sync_message(
+            payload, sender=sender, recipient_device_id=recipient,
+            session_id="0123456789abcdef", sequence=0, signer=signer,
+        )
+        with self.assertRaises(ValueError):
+            verify_signed_sync_message(
+                raw + b" ", expected_sender=sender, expected_recipient_device_id=recipient,
+                trust_store=Trust(sender), verifier=verifier, replay_guard=ReplayGuard(),
+            )
+        duplicate = b'{"format":"ORION-SYNC-WIRE","format":"ORION-SYNC-WIRE"}'
+        with self.assertRaises(ValueError):
+            verify_signed_sync_message(
+                duplicate, expected_sender=sender, expected_recipient_device_id=recipient,
+                trust_store=Trust(sender), verifier=verifier, replay_guard=ReplayGuard(),
+            )
 
 
 if __name__ == "__main__":

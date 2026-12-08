@@ -44,7 +44,7 @@ class TermuxRuntimeCoordinator(
             memoryHealth: String?,
             modelAvailable: Boolean,
             memoryAvailable: Boolean,
-            historyEnabled: Boolean
+            historyStatePresent: Boolean
         ): Boolean =
             apiVersion == "1" &&
                 service == "ORION" &&
@@ -53,7 +53,7 @@ class TermuxRuntimeCoordinator(
                 memoryHealth == "ok" &&
                 modelAvailable &&
                 memoryAvailable &&
-                historyEnabled
+                historyStatePresent
     }
 
     fun inspect(): Snapshot {
@@ -72,7 +72,10 @@ class TermuxRuntimeCoordinator(
                 memoryHealth = memory?.optString("health", null),
                 modelAvailable = modelStatus?.optBoolean("available", false) == true,
                 memoryAvailable = memory?.optBoolean("available", false) == true,
-                historyEnabled = conversation?.optBoolean("history_enabled", false) == true
+                historyStatePresent = conversation != null &&
+                    conversation.has("history_enabled") &&
+                    !conversation.isNull("history_enabled") &&
+                    conversation.opt("history_enabled") is Boolean
             )
         } ?: false
         val modelOk = model?.optJSONArray("data") != null

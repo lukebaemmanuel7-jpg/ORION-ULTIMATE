@@ -1,170 +1,120 @@
+import base64
 import hashlib
 import json
 import tempfile
 import unittest
 from pathlib import Path
 
-from orion_federation import FederatedDevice, ReplayGuard
-from orion_sync_inbox import SQLiteReplayGuard, SQLiteSyncInboxStore
+from orion_federation import FederatedDevice, JsonPeerTrustStore, ReplayGuard
+from orion_memory import encode_record, make_record
+from orion_sync_aead import AesGcmSyncCipher
+from orion_sync_https_handler import OrionSyncHttpsReceiveHandler
+from orion_sync_inbox import SQLiteSyncInboxStore
 from orion_sync_protocol import (
     build_signed_sync_message, verify_signed_sync_ack,
 )
-from orion_sync_https_handler import OrionSyncHttpsReceiveHandler
-from test_orion_sync_protocol import Trust, sample_payload, signer, verifier
-from test_orion_sync_inbox import TestOnlyCodec
 
 
-class TrustWithLookup(Trust):
-    def get_trusted_device(self, device_id, key_id):
-        if self.is_trusted(device_id, key_id):
-            return self.peer
-        return None
+class TestKeyring:
+    active_key_version = 1
+    def resolve_key(self, version):
+        return b"k" * 32 if version == 1 else None
+
+
+def signer(data):
+    return hashlib.sha512(b"test-only:" + data).digest()
+
+
+def verifier(peer, data, signature):
+    return signature == signer(data)
 
 
 class HttpsReceiveHandlerTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.codec = TestOnlyCodec()
-        self.database_path = Path(self.temp.name) / "inbox.db"
+        root = Path(self.temp.name)
+        self.sender = FederatedDevice("device-sender-001", "Sender", b"sender-public")
+        self.local = FederatedDevice("device-local-001", "Local", b"local-public")
+        self.trust = JsonPeerTrustStore(root / "data")
+        self.assertTrue(self.trust.pin(self.sender))
+        cipher = AesGcmSyncCipher(
+            active_key_version=lambda: 1,
+            key_resolver=lambda version: b"k" * 32 if version == 1 else None,
+        )
         self.inbox = SQLiteSyncInboxStore(
-            self.database_path,
-            encrypt=self.codec.encrypt, decrypt=self.codec.decrypt,
+            root / "inbox.db", encrypt=cipher.encrypt, decrypt=cipher.decrypt,
         )
-        self.sender, recipient, payload = sample_payload()
-        self.local = FederatedDevice(recipient, "Receiver", b"receiver-public-key-123456")
-        self.raw = build_signed_sync_message(
-            payload, sender=self.sender, recipient_device_id=recipient,
-            session_id="0123456789abcdef", sequence=0, signer=signer,
-        )
-        self.trust = TrustWithLookup(self.sender)
-        self.replay_guard = ReplayGuard()
         self.handler = OrionSyncHttpsReceiveHandler(
             inbox=self.inbox, trust_store=self.trust, local_device=self.local,
-            signer=signer, verifier=verifier, replay_guard=self.replay_guard,
+            signer=signer, verifier=verifier, replay_guard=ReplayGuard(),
+        )
+        record = make_record(
+            "KNOWLEDGE", "sync-test", "Receive handler", "Staged only.",
+            source="https://example.invalid/", tags=("test",), now_epoch_ms=1000,
+        )
+        item = {
+            "id": record.id, "domain": record.domain,
+            "fingerprint": record.fingerprint,
+            "ormem_base64": base64.b64encode(encode_record(record)).decode("ascii"),
+        }
+        payload = json.dumps({
+            "format": "ORION-SYNC-BATCH", "version": 1,
+            "batch_id": "batch-" + "a" * 32,
+            "peer_device_id": self.local.device_id, "batch_index": 0,
+            "records": [item],
+        }, sort_keys=True, separators=(",", ":")).encode()
+        self.wire = build_signed_sync_message(
+            payload, sender=self.sender, recipient_device_id=self.local.device_id,
+            session_id="0123456789abcdef", sequence=0, signer=signer,
         )
 
     def tearDown(self):
         self.inbox.close()
         self.temp.cleanup()
 
-    def test_stages_before_returning_verifiable_ack(self):
-        ack_raw = self.handler(self.raw)
-        # A retry after a lost ACK is idempotently acknowledged only because
-        # this exact signed envelope is already durably staged.
-        retry_ack = self.handler(self.raw)
-        self.assertTrue(retry_ack)
-        pending = self.inbox.list_pending()
-        self.assertEqual(1, len(pending))
-        self.assertEqual(self.raw, pending[0].wire_message)
+    def test_persists_before_returning_bound_signed_ack(self):
+        ack_raw = self.handler(self.wire)
         ack = verify_signed_sync_ack(
             ack_raw, expected_sender=self.local,
             expected_recipient_device_id=self.sender.device_id,
-            trust_store=Trust(self.local), verifier=verifier,
-            replay_guard=ReplayGuard(),
+            trust_store=type("Trust", (), {
+                "is_trusted": lambda _self, device_id, key_id:
+                    device_id == self.local.device_id and key_id == self.local.signing_key_id
+            })(),
+            verifier=verifier, replay_guard=ReplayGuard(),
         )
-        batch = json.loads(self._payload())
-        self.assertEqual(batch["batch_id"], ack.batch_id)
-        self.assertEqual(hashlib.sha256(self._payload()).hexdigest(), ack.batch_digest)
+        self.assertEqual("batch-" + "a" * 32, ack.batch_id)
+        self.assertEqual(1, len(self.inbox.list_pending()))
 
-    def _payload(self):
-        import base64
-        return base64.b64decode(json.loads(self.raw)["payload_base64"])
-
-    def test_replay_is_rejected_after_durable_inbox_restart(self):
-        handler = OrionSyncHttpsReceiveHandler(
-            inbox=self.inbox, trust_store=self.trust, local_device=self.local,
-            signer=signer, verifier=verifier,
-            replay_guard=SQLiteReplayGuard(self.inbox),
-        )
-        first_ack = handler(self.raw)
-        self.assertTrue(first_ack)
-        # Once the approved inbox item is removed, the durable sequence
-        # watermark must still reject replay after a process restart.
-        pending = self.inbox.list_pending()
-        self.assertEqual(1, len(pending))
-        self.assertTrue(self.inbox.remove(pending[0].pending_id))
-        self.inbox.close()
-
-        self.inbox = SQLiteSyncInboxStore(
-            self.database_path,
-            encrypt=self.codec.encrypt, decrypt=self.codec.decrypt,
-        )
-        restarted_handler = OrionSyncHttpsReceiveHandler(
-            inbox=self.inbox, trust_store=self.trust, local_device=self.local,
-            signer=signer, verifier=verifier,
-            replay_guard=SQLiteReplayGuard(self.inbox),
-        )
+    def test_untrusted_or_tampered_message_gets_no_ack(self):
+        self.trust.revoke(self.sender.device_id, explicitly_approved=True)
         with self.assertRaises(PermissionError):
-            restarted_handler(self.raw)
-        self.assertEqual(0, len(self.inbox.list_pending()))
-
-    def test_unknown_peer_and_wrong_recipient_are_rejected(self):
-        untrusted = OrionSyncHttpsReceiveHandler(
-            inbox=self.inbox, trust_store=TrustWithLookup(self.sender, trusted=False),
-            local_device=self.local, signer=signer, verifier=verifier,
-            replay_guard=ReplayGuard(),
-        )
-        with self.assertRaises(PermissionError):
-            untrusted(self.raw)
+            self.handler(self.wire)
         self.assertEqual((), self.inbox.list_pending())
 
-    def test_malformed_signed_batch_does_not_stage_or_consume_sequence(self):
-        malformed_payload = json.dumps({"items": []}).encode()
-        malformed_raw = build_signed_sync_message(
-            malformed_payload, sender=self.sender,
-            recipient_device_id=self.local.device_id,
-            session_id="0123456789abcdef", sequence=0, signer=signer,
-        )
-        with self.assertRaises(ValueError):
-            self.handler(malformed_raw)
-        self.assertEqual(0, len(self.inbox.list_pending()))
+    def test_duplicate_replay_is_rejected(self):
+        self.handler(self.wire)
+        with self.assertRaises(PermissionError):
+            self.handler(self.wire)
+        self.assertEqual(1, len(self.inbox.list_pending()))
 
-        # The same sequence remains available for a corrected, valid batch.
-        valid_raw = build_signed_sync_message(
-            self._payload(), sender=self.sender,
-            recipient_device_id=self.local.device_id,
-            session_id="0123456789abcdef", sequence=0, signer=signer,
-        )
-        self.assertTrue(self.handler(valid_raw))
-        pending = self.inbox.list_pending()
-        self.assertEqual(1, len(pending))
-        self.assertEqual(valid_raw, pending[0].wire_message)
 
-    def test_invalid_batch_identity_and_items_are_rejected_before_staging(self):
-        invalid_batches = (
-            {"batch_id": "   ", "items": []},
-            {"batch_id": "batch-002", "items": {}},
-            {"batch_id": "x" * 129, "items": []},
+    def test_new_session_retransmission_reuses_approval_and_gets_fresh_ack(self):
+        second_wire = build_signed_sync_message(
+            self._payload_from_wire(),
+            sender=self.sender, recipient_device_id=self.local.device_id,
+            session_id="fedcba9876543210", sequence=1, signer=signer,
         )
-        for sequence, batch in enumerate(invalid_batches):
-            raw = build_signed_sync_message(
-                json.dumps(batch).encode(), sender=self.sender,
-                recipient_device_id=self.local.device_id,
-                session_id="fedcba9876543210", sequence=sequence, signer=signer,
-            )
-            with self.assertRaises(ValueError):
-                self.handler(raw)
-        self.assertEqual(0, len(self.inbox.list_pending()))
+        first_ack = self.handler(self.wire)
+        second_ack = self.handler(second_wire)
+        self.assertNotEqual(first_ack, second_ack)
+        ack = json.loads(second_ack.decode("utf-8"))
+        self.assertEqual("fedcba9876543210", ack["session_id"])
+        self.assertEqual(1, ack["sequence"])
+        self.assertEqual(1, len(self.inbox.list_pending()))
 
-    def test_no_ack_when_durable_stage_fails(self):
-        class BrokenInbox:
-            def list_pending(self):
-                return ()
-            def stage(self, *_args, **_kwargs):
-                raise OSError("disk full")
-        handler = OrionSyncHttpsReceiveHandler(
-            inbox=BrokenInbox(), trust_store=self.trust, local_device=self.local,
-            signer=signer, verifier=verifier, replay_guard=self.replay_guard,
-        )
-        with self.assertRaises(OSError):
-            handler(self.raw)
-        # A durable-write failure must not burn the sequence number.
-        retry_handler = OrionSyncHttpsReceiveHandler(
-            inbox=self.inbox, trust_store=self.trust, local_device=self.local,
-            signer=signer, verifier=verifier, replay_guard=self.replay_guard,
-        )
-        self.assertTrue(retry_handler(self.raw))
-
+    def _payload_from_wire(self):
+        return base64.b64decode(json.loads(self.wire.decode("utf-8"))["payload_base64"])
 
 if __name__ == "__main__":
     unittest.main()

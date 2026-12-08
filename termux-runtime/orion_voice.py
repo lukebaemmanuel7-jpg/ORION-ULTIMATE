@@ -1,53 +1,118 @@
-"""Explicit voice-command parsing and privacy policy; no microphone access."""
-from dataclasses import dataclass
-from enum import Enum
+"""Voice activation policy for Termux adapters.
+
+This module only processes text already transcribed by an explicit audio adapter.
+It does not open a microphone, record audio, or execute device actions.
+"""
+from __future__ import annotations
 import re
 import unicodedata
+from dataclasses import dataclass
+from enum import Enum
+import time
 
-class VoiceEvent(str, Enum):
-    NONE="none"
-    WAKE="wake"
-    SLEEP="sleep"
 
 class VoiceState(str, Enum):
-    STANDBY="standby"
-    ACTIVE="active"
+    STANDBY = "standby"
+    ACTIVE = "active"
+
+
+class VoiceEvent(str, Enum):
+    NONE = "none"
+    WAKE = "wake"
+    SLEEP = "sleep"
+
 
 @dataclass(frozen=True)
-class VoiceResult:
+class VoiceDecision:
     event: VoiceEvent
     state: VoiceState
     command: str = ""
 
+
+def normalize(text: str) -> str:
+    value = unicodedata.normalize("NFD", str(text).lower())
+    value = "".join(c for c in value if unicodedata.category(c) != "Mn")
+    value = value.replace("’", " ").replace("'", " ")
+    return " ".join(re.sub(r"[^a-z0-9 ]+", " ", value).split())
+
+
+_WAKE = sorted((
+    "orion reveille toi", "reveille toi", "orion reveille", "reveille orion",
+    "orion demarre", "demarre orion", "orion ecoute", "ecoute orion",
+    "orion active toi", "active toi orion", "bonjour orion", "salut orion",
+), key=len, reverse=True)
+_SLEEP = sorted((
+    "orion mets toi en veille", "mets toi en veille", "orion passe en veille",
+    "passe en veille", "orion endors toi", "endors toi", "orion bonne nuit",
+    "orion veille", "veille orion",
+), key=len, reverse=True)
+
+
+def _prefix(value: str, phrases: tuple[str, ...] | list[str]) -> str | None:
+    return next((p for p in phrases if value == p or value.startswith(p + " ")), None)
+
+
+def evaluate(
+    text: str,
+    state: VoiceState = VoiceState.STANDBY,
+    additional_wake_phrases: tuple[str, ...] | list[str] = (),
+) -> VoiceDecision:
+    value = normalize(text)
+    if not value:
+        return VoiceDecision(VoiceEvent.NONE, state)
+    sleep = _prefix(value, _SLEEP)
+    if sleep and state == VoiceState.ACTIVE:
+        return VoiceDecision(VoiceEvent.SLEEP, VoiceState.STANDBY)
+    if state == VoiceState.STANDBY:
+        custom = sorted({
+            phrase for phrase in (normalize(item) for item in list(additional_wake_phrases)[:32])
+            if 3 <= len(phrase) <= 64 and len(phrase.split()) <= 8
+        }, key=len, reverse=True)
+        wake = _prefix(value, sorted(set(_WAKE + custom), key=len, reverse=True))
+        if wake:
+            return VoiceDecision(VoiceEvent.WAKE, VoiceState.ACTIVE, value[len(wake):].strip())
+    return VoiceDecision(VoiceEvent.NONE, state)
+
+
 class VoicePrivacyPolicy:
-    def __init__(self):
-        self.microphone_enabled=False
-        self._pending_action=None
-    def enable_microphone(self, explicit_consent: bool) -> bool:
-        self.microphone_enabled=bool(explicit_consent)
+    """Explicit microphone consent and expiring one-shot voice confirmation."""
+    AFFIRMATIVE = {"oui", "confirme", "oui confirme", "je confirme", "valide", "oui valide"}
+    NEGATIVE = {"non", "non annule", "annule", "annuler", "je refuse", "ne confirme pas", "pas maintenant"}
+
+    def __init__(self, clock=time.monotonic) -> None:
+        self.microphone_enabled = False
+        self.pending_action: tuple[str, str, float] | None = None
+        self._clock = clock
+
+    def enable_microphone(self, explicitly_requested: bool) -> bool:
+        self.microphone_enabled = bool(explicitly_requested)
         return self.microphone_enabled
-    def request_action(self, description: str) -> None:
-        self._pending_action=str(description).strip() or None
-    def confirm_action(self, confirmed: bool):
-        pending=self._pending_action
-        self._pending_action=None
-        return pending if confirmed else None
 
-def _normalize(text: str) -> str:
-    text=unicodedata.normalize("NFKD",str(text).casefold())
-    text="".join(ch for ch in text if not unicodedata.combining(ch))
-    return re.sub(r"[^a-z0-9 ]+"," ",text).strip()
+    def request_action(self, action_id: str, description: str, timeout_seconds: float = 30.0) -> str:
+        action_id = str(action_id).strip()
+        description = str(description).strip()
+        if not action_id or len(action_id) > 128 or not description or len(description) > 240:
+            raise ValueError("Invalid action metadata")
+        if not 1.0 <= timeout_seconds <= 120.0:
+            raise ValueError("Invalid confirmation timeout")
+        self.pending_action = (action_id, description, self._clock() + timeout_seconds)
+        return description
 
-def evaluate(text: str, state: VoiceState=VoiceState.STANDBY) -> VoiceResult:
-    normalized=_normalize(text)
-    if state==VoiceState.ACTIVE and re.search(r"\b(?:orion\s+)?(?:mets toi en veille|va dormir|endors toi|veille)\b",normalized):
-        return VoiceResult(VoiceEvent.SLEEP,VoiceState.STANDBY)
-    patterns=(r"\borion\s+(?:reveille toi|reveille|bonjour|demarre|ecoute|active toi)\b",
-              r"\b(?:reveille toi|reveille)\b",
-              r"\b(?:bonjour|demarre|ecoute|active toi)\s+orion\b")
-    for pattern in patterns:
-        match=re.search(pattern,normalized)
-        if match:
-            suffix=normalized[match.end():].strip()
-            return VoiceResult(VoiceEvent.WAKE,VoiceState.ACTIVE,suffix)
-    return VoiceResult(VoiceEvent.NONE,state,"")
+    def confirm_action(self, spoken_confirmation: str) -> tuple[str, str] | None:
+        pending = self.pending_action
+        if pending is None:
+            return None
+        action_id, description, expires_at = pending
+        if self._clock() >= expires_at:
+            self.pending_action = None
+            return None
+        phrase = normalize(spoken_confirmation)
+        if phrase in self.AFFIRMATIVE:
+            self.pending_action = None
+            return action_id, description
+        if phrase in self.NEGATIVE:
+            self.pending_action = None
+        return None
+
+    def cancel_pending(self) -> None:
+        self.pending_action = None
