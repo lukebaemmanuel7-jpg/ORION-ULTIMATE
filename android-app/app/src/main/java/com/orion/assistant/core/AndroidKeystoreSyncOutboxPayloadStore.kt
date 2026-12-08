@@ -35,25 +35,26 @@ class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxP
     @Synchronized
     override fun put(payload: OrionSyncOutboxPayload): Boolean = synchronized(LOCK) {
         runCatching {
-            requireValid(payload)
+            val snapshot = payload.detachedCopy()
+            requireValid(snapshot)
             ensureDirectory()
-            val target = fileFor(payload.entryId)
+            val target = fileFor(snapshot.entryId)
             if (target.exists() || File(target.absolutePath + ".bak").exists()) {
-                val existing = getLocked(payload.entryId)
+                val existing = getLocked(snapshot.entryId)
                     ?: error("Existing outbox payload cannot be read")
-                require(existing.sha256 == payload.sha256 &&
-                    MessageDigest.isEqual(existing.envelope, payload.envelope)) {
+                require(existing.sha256 == snapshot.sha256 &&
+                    MessageDigest.isEqual(existing.envelope, snapshot.envelope)) {
                     "Outbox entry already contains different immutable bytes"
                 }
                 return@synchronized true
             }
             val nonce = ByteArray(NONCE_BYTES).also(random::nextBytes)
-            val clear = payload.envelope.copyOf()
+            val clear = snapshot.envelope.copyOf()
             try {
                 val cipher = Cipher.getInstance("AES/GCM/NoPadding")
                 cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
-                cipher.updateAAD(aad(payload.entryId, payload.sha256))
-                val digestHeader = payload.sha256.toByteArray(StandardCharsets.US_ASCII)
+                cipher.updateAAD(aad(snapshot.entryId, snapshot.sha256))
+                val digestHeader = snapshot.sha256.toByteArray(StandardCharsets.US_ASCII)
                 val encrypted = MAGIC + digestHeader + nonce + cipher.doFinal(clear)
                 require(encrypted.size <= MAX_FILE_BYTES)
                 val atomic = AtomicFile(target)
@@ -117,7 +118,9 @@ class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxP
             ensureDirectory()
             val target = fileFor(entryId)
             if (!target.exists() && !File(target.absolutePath + ".bak").exists()) return@synchronized true
-            require(!Files.isSymbolicLink(target.toPath()))
+            val backup = File(target.absolutePath + ".bak")
+            require(!Files.isSymbolicLink(target.toPath()) &&
+                (!backup.exists() || !Files.isSymbolicLink(backup.toPath())))
             AtomicFile(target).delete()
             !target.exists() && !File(target.absolutePath + ".bak").exists()
         }.getOrDefault(false)
