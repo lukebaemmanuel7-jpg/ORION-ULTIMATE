@@ -7,7 +7,7 @@ from pathlib import Path
 from orion_federation import FederatedDevice
 from orion_key_provider_contract import KeyAlgorithm, KeyPurpose, KeyReference
 from orion_sync_ecdsa import EcdsaP256SyncVerifier
-from orion_termux_federation_keystore import MAGIC, TermuxFederationKeyStore
+from orion_termux_federation_keystore import MAGIC, TermuxFederationIdentityService, TermuxFederationKeyStore
 from orion_termux_key_provider_adapter import TermuxFederationKeyProviderAdapter
 
 
@@ -45,6 +45,17 @@ class TermuxFederationKeyStoreTests(unittest.TestCase):
         )
         self.assertEqual(identity.signing_key_id, reopened.signing_key_id)
         self.assertEqual(identity.key_agreement_public_key, reopened.key_agreement_public_key)
+
+    def test_identity_service_persists_device_id_across_instances(self):
+        first = TermuxFederationIdentityService(self.directory)
+        second = TermuxFederationIdentityService(self.directory)
+        identity_a = first.load_or_create_identity("Termux ORION")
+        identity_b = second.load_or_create_identity("Termux ORION")
+        self.assertEqual(identity_a.device_id, identity_b.device_id)
+        self.assertEqual(identity_a.signing_key_id, identity_b.signing_key_id)
+        self.assertEqual(identity_a.key_agreement_public_key, identity_b.key_agreement_public_key)
+        path = self.directory / "federation-device-id"
+        self.assertEqual(0o600, stat.S_IMODE(path.stat().st_mode))
 
     def test_two_termux_identities_derive_same_directional_key(self):
         a = self.store.create_or_load_identity("termux-node-001", "A")
