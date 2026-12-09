@@ -1,5 +1,7 @@
 package com.orion.assistant
 
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.orion.assistant.core.AndroidKeystoreFederationRevocationOutboxStore
@@ -19,6 +21,7 @@ import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
 import javax.crypto.spec.GCMParameterSpec
 import java.util.Base64
 import java.util.UUID
@@ -42,6 +45,21 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
         assertTrue(testStorageDirectory.mkdirs() || testStorageDirectory.isDirectory)
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         if (keyStore.containsAlias(testKeyAlias)) keyStore.deleteEntry(testKeyAlias)
+
+        // Compatibility-only fixture key: legacy V1 tests need caller-selected IVs.
+        // Production aliases continue to require randomized encryption.
+        KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
+            init(
+                KeyGenParameterSpec.Builder(
+                    testKeyAlias,
+                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+                ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .setRandomizedEncryptionRequired(false)
+                    .build()
+            )
+        }.generateKey()
     }
 
     private fun newStore(context: android.content.Context) =

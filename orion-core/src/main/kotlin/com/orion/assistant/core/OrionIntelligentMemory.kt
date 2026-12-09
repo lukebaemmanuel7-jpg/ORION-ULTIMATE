@@ -23,7 +23,8 @@ data class OrionMemoryFact(
 ) {
     init {
         require(subject.isNotBlank() && predicate.isNotBlank() && value.isNotBlank())
-        require(content.isNotBlank() && source.isNotBlank())
+        // Source is optional provenance metadata; imported universal records may omit it.
+        require(content.isNotBlank())
         require(confidence in 0.0..1.0)
     }
 }
