@@ -199,6 +199,34 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore, Ori
         readState().values.sortedBy { it.device.deviceId }
     }
 
+    /**
+     * Linearizes a network send against revocation and consent changes.
+     * The trust-registry lock remains held for the complete operation: once a
+     * revocation commits, no later operation can enter this authorized section.
+     * Keep the callback bounded to one transport exchange; never call UI code here.
+     */
+    fun <T> withAuthorizedPeer(
+        peer: OrionFederatedDevice,
+        permission: String,
+        domain: String,
+        operation: () -> T
+    ): T? = synchronized(PROCESS_LOCK) {
+        if (!peer.isValid() || permission !in ALLOWED_PERMISSIONS ||
+            domain !in ALLOWED_DOMAINS) return@synchronized null
+        val record = runCatching { readState()[peer.deviceId] }.getOrNull()
+            ?: return@synchronized null
+        val trusted = record.device
+        if (record.expiresAtEpochSeconds <= nowSeconds() ||
+            trusted.signingKeyId != peer.signingKeyId ||
+            !trusted.signingPublicKey.contentEquals(peer.signingPublicKey) ||
+            trusted.protocolVersion != peer.protocolVersion ||
+            !trusted.keyAgreementPublicKey.contentEquals(peer.keyAgreementPublicKey) ||
+            permission !in record.permissions || domain !in record.allowedDomains) {
+            return@synchronized null
+        }
+        operation()
+    }
+
     private fun readState(): MutableMap<String, TrustedPeerRecord> {
         val base = file.baseFile
         val backup = java.io.File(base.absolutePath + ".bak")
