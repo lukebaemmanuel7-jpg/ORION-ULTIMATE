@@ -56,6 +56,7 @@ class SyncTransportPolicyTests(unittest.TestCase):
 
     def test_client_builds_https_handler_before_network_attempt(self):
         context = ssl.create_default_context(ssl.Purpose.SERVER_AUTH)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
         opener = Mock()
         opener.open.side_effect = URLError("offline")
         with patch("orion_sync_transport.build_opener", return_value=opener):
