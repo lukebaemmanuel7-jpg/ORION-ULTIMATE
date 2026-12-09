@@ -474,11 +474,22 @@ class OrionWebConsole:
                     return self._json(503, {"error": "Traitement ORION indisponible."})
                 return self._json(200, {"reply": str(reply)[:12_000]})
 
-        self._server = Server((self.host, self.port), Handler)
-        actual_port = self._server.server_address[1]
+        server = Server((self.host, self.port), Handler)
+        actual_port = server.server_address[1]
         self.port = actual_port
-        self._thread = threading.Thread(target=self._server.serve_forever, name="orion-web-console", daemon=True)
-        self._thread.start()
+        thread = threading.Thread(target=server.serve_forever, name="orion-web-console", daemon=True)
+        self._server = server
+        self._thread = thread
+        try:
+            thread.start()
+        except BaseException:
+            # Thread.start() can fail after the listening socket has been bound.
+            # Release that socket and restore the stopped state so a later start
+            # does not fail with a misleading address-in-use error.
+            self._server = None
+            self._thread = None
+            server.server_close()
+            raise
         url = f"http://127.0.0.1:{actual_port}/"
         if open_browser:
             opener = shutil.which("termux-open-url")
