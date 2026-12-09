@@ -2,6 +2,8 @@ import base64
 import json
 import unittest
 import uuid
+import tempfile
+from pathlib import Path
 
 from orion_federation import FederatedDevice
 from orion_federation_revocation_wire import FederationRevocationWire, encode_revocation
@@ -9,6 +11,8 @@ from orion_federation_revocation_https_handler import (
     MAX_REVOCATION_REQUEST_BYTES, OrionFederationRevocationHttpsHandler,
     revocation_ack_payload,
 )
+from orion_termux_federation_keystore import TermuxFederationIdentityService
+from orion_sync_ecdsa import raw_signature_to_der
 
 
 class _Registry:
@@ -91,6 +95,45 @@ class RevocationHttpsHandlerTest(unittest.TestCase):
         response = handler.handle(b"x" * (MAX_REVOCATION_REQUEST_BYTES + 1))
         self.assertEqual(response.status_code, 413)
         self.assertEqual(registry.calls, [])
+
+    def test_persistent_termux_identity_signs_ack_and_survives_reload(self):
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import ec
+
+        with tempfile.TemporaryDirectory() as directory:
+            identity_service = TermuxFederationIdentityService(Path(directory))
+            identity = identity_service.load_or_create_identity("ORION Termux")
+            raw = _request()
+            handler = OrionFederationRevocationHttpsHandler(
+                registry=_Registry(),
+                verify_issuer_authority=lambda issuer: issuer.device_id == "issuer-device",
+                verify_signature=lambda issuer, payload, signature: signature == b"s" * 64,
+                authenticate_request=lambda: True,
+                ack_signer=lambda payload: identity_service.store.sign(identity.device_id, payload),
+                ack_signer_device=identity,
+                now_seconds=lambda: 1001,
+            )
+            response = handler.handle(raw)
+            self.assertEqual(response.status_code, 200)
+            ack = json.loads(response.body.decode("utf-8"))
+            signature = base64.b64decode(ack["signature_base64"], validate=True)
+            payload = revocation_ack_payload(
+                ack_id=ack["ack_id"], event_id=ack["event_id"],
+                event_fingerprint=ack["event_fingerprint"],
+                issuer_device_id=ack["issuer_device_id"],
+                target_device_id=ack["target_device_id"],
+                target_key_id=ack["target_signing_key_id"],
+                responder_device_id=ack["responder_device_id"],
+                responder_key_id=ack["responder_signing_key_id"],
+                registry_version=ack["registry_version"], result=ack["result"],
+                issued_at=ack["issued_at"],
+            )
+            public = serialization.load_der_public_key(identity.signing_public_key)
+            public.verify(raw_signature_to_der(signature), payload, ec.ECDSA(hashes.SHA256()))
+
+            reloaded = TermuxFederationIdentityService(Path(directory)).load_or_create_identity("ORION Termux")
+            self.assertEqual(identity.device_id, reloaded.device_id)
+            self.assertEqual(identity.signing_key_id, reloaded.signing_key_id)
 
     def test_ack_transcript_binds_target_and_result(self):
         payload = revocation_ack_payload(
