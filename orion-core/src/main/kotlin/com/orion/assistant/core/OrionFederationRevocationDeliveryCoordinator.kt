@@ -71,22 +71,23 @@ class OrionFederationRevocationDeliveryCoordinator(
 
         // Claim and snapshot the immutable payload in one synchronized durable
         // operation. A second worker sees the lease and cannot duplicate the POST.
-        val exactBytes = outbox.claimForDelivery(eventId, nowEpochSeconds)
+        val claim = outbox.claimDelivery(eventId, nowEpochSeconds)
             ?: return OrionFederationRevocationDeliveryResult.NOT_DUE
+        val exactBytes = claim.exactEventBytes
 
         val response = try {
             transport.exchange(endpoint, exactBytes.copyOf())
         } catch (_: Exception) {
-            return scheduleRetry(eventId, nowEpochSeconds, "TRANSPORT_ERROR")
+            return scheduleRetry(eventId, nowEpochSeconds, "TRANSPORT_ERROR", claim.leaseId)
         }
 
         if (response.body.size > maxAckBytes)
-            return scheduleRetry(eventId, nowEpochSeconds, "RESPONSE_TOO_LARGE")
+            return scheduleRetry(eventId, nowEpochSeconds, "RESPONSE_TOO_LARGE", claim.leaseId)
         if (response.httpStatus != 200 ||
             response.contentType.substringBefore(';').trim().lowercase() !=
                 "application/orion-revocation-ack+json" ||
             response.body.isEmpty()) {
-            return scheduleRetry(eventId, nowEpochSeconds, "PROTOCOL_RESPONSE_ERROR")
+            return scheduleRetry(eventId, nowEpochSeconds, "PROTOCOL_RESPONSE_ERROR", claim.leaseId)
         }
 
         val accepted = outbox.acceptAck(
@@ -96,7 +97,7 @@ class OrionFederationRevocationDeliveryCoordinator(
             localDeviceId = localDeviceId,
             verifier = ackVerifier,
             nowEpochSeconds = nowEpochSeconds,
-            expectedLeaseUpdatedAtEpochSeconds = nowEpochSeconds
+            expectedLeaseId = claim.leaseId
         )
         return when (accepted) {
             OrionFederationRevocationOutboxResult.OK ->
@@ -110,14 +111,15 @@ class OrionFederationRevocationDeliveryCoordinator(
     private fun scheduleRetry(
         eventId: String,
         nowEpochSeconds: Long,
-        code: String
+        code: String,
+        expectedLeaseId: String
     ): OrionFederationRevocationDeliveryResult {
         return when (outbox.scheduleRetryWithBackoff(
             eventId = eventId,
             nowEpochSeconds = nowEpochSeconds,
             baseDelaySeconds = retryDelaySeconds,
             errorCode = code,
-            expectedLeaseUpdatedAtEpochSeconds = nowEpochSeconds
+            expectedLeaseId = expectedLeaseId
         )) {
             OrionFederationRevocationOutboxResult.OK ->
                 if (outbox.snapshot().firstOrNull { it.eventId == eventId }?.state ==
