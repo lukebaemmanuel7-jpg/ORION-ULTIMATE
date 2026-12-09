@@ -23,22 +23,25 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class AndroidKeystoreFederationRevocationOutboxStoreTest {
+    private lateinit var testStorageDirectory: File
+    private val testKeyAlias = "orion.test.federation-revocation-outbox.aes256.v1"
+
     @Before
     fun resetDedicatedOutboxStorage() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        listOf(
-            "orion-federation-revocation-outbox.enc",
-            "orion-federation-revocation-outbox.enc.bak",
-            "orion-federation-revocation-ack-archive.enc",
-            "orion-federation-revocation-ack-archive.enc.bak"
-        ).forEach { name ->
-            val file = File(context.noBackupFilesDir, name)
-            if (file.exists()) assertTrue("Could not clear $name", file.delete())
+        testStorageDirectory = File(context.cacheDir, "orion-revocation-outbox-instrumentation")
+        if (testStorageDirectory.exists()) {
+            assertTrue("Could not clear isolated test storage", testStorageDirectory.deleteRecursively())
         }
+        assertTrue(testStorageDirectory.mkdirs() || testStorageDirectory.isDirectory)
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        val alias = "orion.federation-revocation-outbox.aes256.v1"
-        if (keyStore.containsAlias(alias)) keyStore.deleteEntry(alias)
+        if (keyStore.containsAlias(testKeyAlias)) keyStore.deleteEntry(testKeyAlias)
     }
+
+    private fun newStore(context: android.content.Context) =
+        AndroidKeystoreFederationRevocationOutboxStore(
+            context, storageDirectory = testStorageDirectory, keyAlias = testKeyAlias
+        )
 
     private fun encodeAck(ack: OrionFederationRevocationAck): ByteArray {
         val fields = sortedMapOf(
@@ -78,14 +81,14 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
             UUID.randomUUID().toString(), 4L, 900L, ByteArray(64) { 7 }
         )
         val raw = OrionFederationRevocationJsonCodec.encode(event)
-        val firstStore = AndroidKeystoreFederationRevocationOutboxStore(context)
+        val firstStore = newStore(context)
         val firstOutbox = OrionFederationRevocationOutbox(firstStore)
         assertEquals(OrionFederationRevocationOutboxResult.OK,
             firstOutbox.enqueue(raw, issuer, responder, true, 1000L))
         assertEquals(OrionFederationRevocationOutboxResult.OK,
             firstOutbox.markInFlight(event.eventId, 1000L))
 
-        val file = File(context.noBackupFilesDir, "orion-federation-revocation-outbox.enc")
+        val file = File(testStorageDirectory, "orion-federation-revocation-outbox.enc")
         assertTrue(file.isFile)
         assertFalse(file.readBytes().toString(Charsets.ISO_8859_1)
             .contains(raw.toString(Charsets.ISO_8859_1)))
@@ -281,7 +284,7 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
             outbox.removeAcknowledged(event.eventId))
         assertTrue(outbox.snapshot().isEmpty())
 
-        val archive = File(context.noBackupFilesDir,
+        val archive = File(testStorageDirectory,
             "orion-federation-revocation-ack-archive.enc")
         assertTrue(archive.isFile)
         assertFalse(archive.readBytes().toString(Charsets.ISO_8859_1)
