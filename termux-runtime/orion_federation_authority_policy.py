@@ -8,8 +8,13 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import os
 import re
+import stat
+import tempfile
+import threading
 import time
+from pathlib import Path
 from dataclasses import dataclass
 from typing import Callable, Iterable
 
@@ -56,7 +61,15 @@ class OrionFederationAuthorityPolicy:
         authorities: Iterable[PinnedFederationAuthority],
         *,
         now_seconds: Callable[[], int] | None = None,
+        manifest_version: int = 0,
+        manifest_issued_at: int = 0,
     ):
+        if type(manifest_version) is not int or manifest_version < 0:
+            raise ValueError("Version de manifeste invalide.")
+        if type(manifest_issued_at) is not int or manifest_issued_at < 0:
+            raise ValueError("Date du manifeste invalide.")
+        self.manifest_version = manifest_version
+        self.manifest_issued_at = manifest_issued_at
         records = tuple(authorities)
         if any(not isinstance(item, PinnedFederationAuthority) or not item.valid()
                for item in records):
@@ -155,7 +168,20 @@ def decode_signed_authority_manifest(
     if base64.b64encode(signature).decode("ascii") != encoded_signature:
         raise ValueError("Signature du manifeste non canonique.")
 
-    if set(payload) != {"schema_version", "authorities"} or type(payload["schema_version"]) is not int or payload["schema_version"] != 1:
+    schema_version = payload.get("schema_version")
+    if schema_version == 1:
+        if set(payload) != {"schema_version", "authorities"}:
+            raise ValueError("Champs du manifeste d'autorité non pris en charge.")
+        manifest_version = 0
+        manifest_issued_at = 0
+    elif schema_version == 2:
+        if (set(payload) != {"schema_version", "manifest_version", "issued_at", "authorities"}
+            or type(payload["manifest_version"]) is not int or payload["manifest_version"] <= 0
+            or type(payload["issued_at"]) is not int or payload["issued_at"] <= 0):
+            raise ValueError("Version monotone ou date du manifeste invalide.")
+        manifest_version = payload["manifest_version"]
+        manifest_issued_at = payload["issued_at"]
+    else:
         raise ValueError("Version ou champs du manifeste d'autorité non pris en charge.")
     entries = payload["authorities"]
     if not isinstance(entries, list) or len(entries) > MAX_PINNED_AUTHORITIES:
@@ -193,4 +219,137 @@ def decode_signed_authority_manifest(
             not_before=entry["not_before"],
             expires_at=entry["expires_at"],
         ))
-    return OrionFederationAuthorityPolicy(records, now_seconds=now_seconds)
+    return OrionFederationAuthorityPolicy(
+        records, now_seconds=now_seconds,
+        manifest_version=manifest_version,
+        manifest_issued_at=manifest_issued_at,
+    )
+
+
+class OrionFederationAuthorityManifestStore:
+    """Atomic, private persistence for root-signed monotonic authority manifests.
+
+    This protects against accidental rollback, partial writes and unprivileged
+    file edits. A software-only Termux filesystem cannot defeat an attacker who
+    can restore the entire app data directory; deployments needing that threat
+    model must anchor the high-water mark outside this directory.
+    """
+
+    def __init__(self, path: str | os.PathLike[str]):
+        self.path = Path(path).expanduser()
+        self._lock = threading.RLock()
+
+    def _prepare_directory(self) -> None:
+        parent = self.path.parent
+        parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if parent.is_symlink() or not parent.is_dir():
+            raise PermissionError("Répertoire du manifeste non sûr.")
+        metadata = parent.stat()
+        if hasattr(os, "getuid") and metadata.st_uid != os.getuid():
+            raise PermissionError("Le répertoire du manifeste appartient à un autre utilisateur.")
+        if metadata.st_mode & 0o077:
+            raise PermissionError("Le répertoire du manifeste doit être privé (0700).")
+
+    def _read_raw(self) -> bytes | None:
+        if not self.path.exists():
+            return None
+        if self.path.is_symlink() or not self.path.is_file():
+            raise PermissionError("Le fichier du manifeste n'est pas un fichier régulier sûr.")
+        metadata = self.path.stat()
+        if hasattr(os, "getuid") and metadata.st_uid != os.getuid():
+            raise PermissionError("Le fichier du manifeste appartient à un autre utilisateur.")
+        if metadata.st_mode & 0o077:
+            raise PermissionError("Le fichier du manifeste doit être privé (0600).")
+        if metadata.st_size <= 0 or metadata.st_size > MAX_AUTHORITY_MANIFEST_BYTES:
+            raise ValueError("Taille du manifeste persistant invalide.")
+        return self.path.read_bytes()
+
+    def load(
+        self, *, verify_root_signature: Callable[[bytes, bytes], bool],
+        now_seconds: Callable[[], int] | None = None,
+    ) -> OrionFederationAuthorityPolicy | None:
+        with self._lock:
+            self._prepare_directory()
+            raw = self._read_raw()
+            if raw is None:
+                return None
+            policy = decode_signed_authority_manifest(
+                raw, verify_root_signature=verify_root_signature,
+                now_seconds=now_seconds,
+            )
+            if policy.manifest_version <= 0:
+                raise ValueError("Le manifeste persistant doit utiliser le schéma monotone v2.")
+            return policy
+
+    def install(
+        self, raw_manifest: bytes, *,
+        verify_root_signature: Callable[[bytes, bytes], bool],
+        now_seconds: Callable[[], int] | None = None,
+        max_future_skew_seconds: int = 300,
+    ) -> OrionFederationAuthorityPolicy:
+        import fcntl
+
+        if type(max_future_skew_seconds) is not int or not 0 <= max_future_skew_seconds <= 3600:
+            raise ValueError("Tolérance temporelle invalide.")
+        with self._lock:
+            self._prepare_directory()
+            lock_path = self.path.with_name(self.path.name + ".lock")
+            flags = os.O_CREAT | os.O_RDWR
+            if hasattr(os, "O_NOFOLLOW"):
+                flags |= os.O_NOFOLLOW
+            lock_fd = os.open(str(lock_path), flags, 0o600)
+            try:
+                lock_stat = os.fstat(lock_fd)
+                if (not stat.S_ISREG(lock_stat.st_mode) or lock_stat.st_mode & 0o077
+                    or (hasattr(os, "getuid") and lock_stat.st_uid != os.getuid())):
+                    raise PermissionError("Verrou du manifeste non sûr.")
+                fcntl.flock(lock_fd, fcntl.LOCK_EX)
+                candidate = decode_signed_authority_manifest(
+                    raw_manifest, verify_root_signature=verify_root_signature,
+                    now_seconds=now_seconds,
+                )
+                if candidate.manifest_version <= 0:
+                    raise ValueError("Le manifeste doit utiliser le schéma monotone v2.")
+                now = (now_seconds or (lambda: int(time.time())))()
+                if (type(now) is not int or candidate.manifest_issued_at > now + max_future_skew_seconds
+                    or candidate.manifest_issued_at <= 0):
+                    raise ValueError("Date d'émission du manifeste invalide ou future.")
+                previous_raw = self._read_raw()
+                if previous_raw is not None:
+                    previous = decode_signed_authority_manifest(
+                        previous_raw, verify_root_signature=verify_root_signature,
+                        now_seconds=now_seconds,
+                    )
+                    if previous.manifest_version <= 0:
+                        raise ValueError("Le manifeste installé ne possède pas de version monotone.")
+                    if candidate.manifest_version <= previous.manifest_version:
+                        raise PermissionError("Retour arrière ou réinstallation de version refusé.")
+                    if candidate.manifest_issued_at < previous.manifest_issued_at:
+                        raise PermissionError("La date d'émission ne peut pas reculer.")
+                fd, temporary = tempfile.mkstemp(
+                    prefix=self.path.name + ".", suffix=".tmp", dir=str(self.path.parent)
+                )
+                try:
+                    os.fchmod(fd, 0o600)
+                    with os.fdopen(fd, "wb") as stream:
+                        stream.write(raw_manifest)
+                        stream.flush()
+                        os.fsync(stream.fileno())
+                    os.replace(temporary, self.path)
+                    directory_fd = os.open(str(self.path.parent), os.O_RDONLY)
+                    try:
+                        os.fsync(directory_fd)
+                    finally:
+                        os.close(directory_fd)
+                except Exception:
+                    try:
+                        os.unlink(temporary)
+                    except OSError:
+                        pass
+                    raise
+                return candidate
+            finally:
+                try:
+                    fcntl.flock(lock_fd, fcntl.LOCK_UN)
+                finally:
+                    os.close(lock_fd)
