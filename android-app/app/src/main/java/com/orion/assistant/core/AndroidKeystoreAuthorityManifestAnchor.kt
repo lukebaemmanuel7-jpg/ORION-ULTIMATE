@@ -121,7 +121,11 @@ class AndroidKeystoreAuthorityManifestAnchor(
         if (existingState != null) {
             val state = existingState
             val fingerprint = sha256Hex(rootPublicKeyX509)
-            if (fingerprint != state.rootFingerprintSha256) return@synchronized Result.ROOT_MISMATCH
+            if (!HEX_256.matches(expectedRootFingerprintSha256) ||
+                fingerprint != expectedRootFingerprintSha256 ||
+                fingerprint != state.rootFingerprintSha256) {
+                return@synchronized Result.ROOT_MISMATCH
+            }
             return@synchronized acceptAgainstState(
                 state, canonicalManifestPayload, rootSignatureDer,
                 manifestVersion, issuedAtEpochSeconds
