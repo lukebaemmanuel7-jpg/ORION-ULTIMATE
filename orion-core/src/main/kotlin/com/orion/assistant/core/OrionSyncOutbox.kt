@@ -14,12 +14,19 @@ class OrionSyncOutbox(
     private val payloads: OrionSyncOutboxPayloadStore
 ) {
     @Synchronized
-    fun enqueue(entry: OrionSyncJournalEntry, envelope: ByteArray): OrionSyncJournalResult {
+    fun enqueue(
+        entry: OrionSyncJournalEntry,
+        envelope: ByteArray,
+        expectation: OrionSyncAckExpectation
+    ): OrionSyncJournalResult {
         val immutableEnvelope = envelope.copyOf()
         if (entry.state != OrionSyncJournalState.PENDING || entry.attempts != 0 ||
-            !entry.batchDigest.matches(Regex("[a-f0-9]{64}"))) return OrionSyncJournalResult.INVALID
+            !entry.batchDigest.matches(Regex("[a-f0-9]{64}")) ||
+            !expectation.isValid() || expectation.batchId != entry.id ||
+            expectation.batchDigest != entry.batchDigest) return OrionSyncJournalResult.INVALID
         val payload = OrionSyncOutboxPayload(
-            entry.id, entry.batchDigest, sha256(immutableEnvelope), immutableEnvelope
+            entry.id, entry.batchDigest, sha256(immutableEnvelope),
+            expectation.sessionId, expectation.sequence, expectation.domain, immutableEnvelope
         )
         if (!payload.hasValidDigest() || !payloads.put(payload)) return OrionSyncJournalResult.STORE_ERROR
         // Payload is durable before metadata becomes visible to the delivery worker.
@@ -70,8 +77,11 @@ class OrionSyncOutbox(
             }
             return journal.removeAcknowledged(entry.id)
         }
-        if (entry.state != OrionSyncJournalState.IN_FLIGHT ||
-            loadForDelivery(entry.id) == null) return OrionSyncJournalResult.CONFLICT
+        if (entry.state != OrionSyncJournalState.IN_FLIGHT) return OrionSyncJournalResult.CONFLICT
+        val storedPayload = loadForDelivery(entry.id) ?: return OrionSyncJournalResult.CONFLICT
+        if (storedPayload.sessionId != expectation.sessionId ||
+            storedPayload.sequence != expectation.sequence ||
+            storedPayload.domain != expectation.domain) return OrionSyncJournalResult.CONFLICT
         val accepted = runCatching {
             verifier.verify(rawAck, expectedPeer, localDeviceId, expectation)
         }.getOrDefault(false)
