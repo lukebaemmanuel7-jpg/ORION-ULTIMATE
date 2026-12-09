@@ -46,6 +46,16 @@ class AndroidOrionFederationIdentityService(context: Context) {
     fun syncJournal(): OrionSyncJournal =
         OrionSyncJournal(AndroidKeystoreSyncJournalStore(appContext))
 
+    /** Application-scoped ACK verifier with pinned identity, scoped consent and durable replay checks. */
+    fun syncAckVerifier(): OrionSyncAckVerifier =
+        AndroidOrionSyncAckVerifier(appContext, this)
+
+    /** Construct the durable payload/journal coordinator for the Android sync worker. */
+    fun syncOutbox(): OrionSyncOutbox = OrionSyncOutbox(
+        syncJournal(),
+        AndroidKeystoreSyncOutboxPayloadStore(appContext)
+    )
+
     fun createPairingInvitation(displayName: String): OrionPairingInvitation =
         OrionPairingInvitation.create(loadOrCreateIdentity(displayName), Instant.now())
 
