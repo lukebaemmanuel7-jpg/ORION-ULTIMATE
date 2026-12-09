@@ -230,24 +230,6 @@ class OrionFederationRevocationOutbox(
         )
     }
 
-    /** Compatibility accessor; state-changing outcomes still require the opaque leaseId. */
-    @Deprecated("Use claimDelivery() and retain its opaque leaseId.")
-    @Synchronized
-    fun claimForDelivery(eventId: String, nowEpochSeconds: Long): ByteArray? =
-        claimDelivery(eventId, nowEpochSeconds)?.exactEventBytes
-
-    /** Legacy state transition retained for callers that explicitly manage attempts. */
-    @Synchronized
-    fun markInFlight(eventId: String, nowEpochSeconds: Long): OrionFederationRevocationOutboxResult {
-        val current = entries[eventId] ?: return OrionFederationRevocationOutboxResult.NOT_FOUND
-        if (current.state != OrionFederationRevocationDeliveryState.PENDING ||
-            nowEpochSeconds < current.nextAttemptAtEpochSeconds ||
-            nowEpochSeconds < current.updatedAtEpochSeconds) return OrionFederationRevocationOutboxResult.NOT_DUE
-        val tokenized = current.copy(state = OrionFederationRevocationDeliveryState.IN_FLIGHT,
-            updatedAtEpochSeconds = nowEpochSeconds, leaseId = UUID.randomUUID().toString())
-        return persist(tokenized)
-    }
-
     @Synchronized
     fun acceptAck(
         eventId: String,
