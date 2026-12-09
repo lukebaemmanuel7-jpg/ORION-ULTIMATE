@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.SecureRandom
@@ -29,6 +30,12 @@ class TermuxRuntimeCoordinator(
 ) {
     private val appContext = context.applicationContext
     private val termuxHome = "/data/data/com.termux/files/home"
+
+    companion object {
+        private const val MAX_AUTHORITY_BUNDLE_BYTES = 112 * 1024
+        private const val MAX_AUTHORITY_ROOT_BYTES = 16 * 1024
+        private const val MAX_AUTHORITY_MANIFEST_BYTES = 80 * 1024
+    }
 
     data class Snapshot(
         val bridgeReachable: Boolean,
@@ -126,6 +133,81 @@ class TermuxRuntimeCoordinator(
             else -> "Bridge Termux indisponible ; CORE Android autonome."
         }
         return Snapshot(bridgeOk, bridgeOperational, modelOk, detail)
+    }
+
+    /**
+     * Fetch the signed Termux authority envelope and advance the Android Keystore
+     * high-water mark. The expected root fingerprint must come from an independent
+     * trusted channel; every manifest advance requires an explicit approval signal.
+     */
+    fun synchronizeAuthorityManifestAnchor(
+        anchor: com.orion.assistant.core.AndroidKeystoreAuthorityManifestAnchor,
+        expectedRootFingerprintSha256: String,
+        explicitlyApproved: Boolean
+    ): Result<com.orion.assistant.core.AndroidKeystoreAuthorityManifestAnchor.Snapshot> = runCatching {
+        check(explicitlyApproved) { "Approbation explicite requise pour accepter le manifeste d'autorité." }
+        require(expectedRootFingerprintSha256.matches(Regex("[0-9a-f]{64}")))
+        val token = bridgeTokenProvider()?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{43}")) }
+            ?: error("Jeton bridge absent ou invalide.")
+        check(authenticateBridge(token) != null) { "Identité cryptographique Termux non vérifiée." }
+        val base = URL(bridgeUrl)
+        require(base.protocol == "http" && base.host in setOf("127.0.0.1", "localhost", "::1")) {
+            "Le bridge de manifeste doit rester sur localhost."
+        }
+        val endpoint = URL(base.protocol, base.host, base.port, "/api/federation/authority-manifest")
+        val connection = (endpoint.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 2_500
+            readTimeout = 2_500
+            useCaches = false
+            instanceFollowRedirects = false
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Authorization", "Bearer $token")
+        }
+        val body = try {
+            check(connection.responseCode == 200) { "Le bridge n'a pas fourni de manifeste d'autorité." }
+            check(connection.contentLengthLong <= MAX_AUTHORITY_BUNDLE_BYTES) {
+                "Réponse du manifeste trop volumineuse."
+            }
+            connection.inputStream.use { input ->
+                val output = ByteArrayOutputStream()
+                val buffer = ByteArray(4096)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    check(output.size() + count <= MAX_AUTHORITY_BUNDLE_BYTES) {
+                        "Réponse du manifeste trop volumineuse."
+                    }
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray()
+            }
+        } finally {
+            connection.disconnect()
+        }
+        val bundle = JSONObject(body.toString(Charsets.UTF_8))
+        require(bundle.optString("protocol") == "ORION-AUTHORITY-MANIFEST-BUNDLE-V1")
+        require(bundle.keys().asSequence().toSet() == setOf(
+            "protocol", "root_public_key_x509_base64",
+            "root_fingerprint_sha256", "signed_manifest_base64"
+        ))
+        val rootEncoded = bundle.getString("root_public_key_x509_base64")
+        val manifestEncoded = bundle.getString("signed_manifest_base64")
+        val rootKey = java.util.Base64.getDecoder().decode(rootEncoded)
+        val signedManifest = java.util.Base64.getDecoder().decode(manifestEncoded)
+        require(java.util.Base64.getEncoder().encodeToString(rootKey) == rootEncoded)
+        require(java.util.Base64.getEncoder().encodeToString(signedManifest) == manifestEncoded)
+        require(rootKey.size in 1..MAX_AUTHORITY_ROOT_BYTES)
+        require(signedManifest.size in 1..MAX_AUTHORITY_MANIFEST_BYTES)
+        val anchorResult = anchor.acceptSignedEnvelope(
+            rootKey, expectedRootFingerprintSha256, signedManifest,
+            explicitlyApproved = true
+        )
+        check(anchorResult == com.orion.assistant.core.AndroidKeystoreAuthorityManifestAnchor.Result.ACCEPTED ||
+            anchorResult == com.orion.assistant.core.AndroidKeystoreAuthorityManifestAnchor.Result.ALREADY_CURRENT) {
+            "Ancrage du manifeste refusé : $anchorResult"
+        }
+        anchor.snapshot() ?: error("Ancre Android absente après acceptation.")
     }
 
     /** Termux must be installed, allow-external-apps enabled, and RUN_COMMAND granted. */
