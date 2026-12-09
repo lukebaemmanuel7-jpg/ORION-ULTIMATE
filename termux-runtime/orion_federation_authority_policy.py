@@ -79,7 +79,7 @@ class OrionFederationAuthorityPolicy:
         if type(now) is not int or not record.not_before <= now < record.expires_at:
             return False
         actual_key_id = device.signing_key_id
-        actual_fingerprint = hashlib.sha256(device.public_key).hexdigest()
+        actual_fingerprint = hashlib.sha256(device.signing_public_key).hexdigest()
         return (
             hmac.compare_digest(record.signing_key_id, actual_key_id)
             and hmac.compare_digest(record.public_key_sha256, actual_fingerprint)
