@@ -8,7 +8,7 @@ from orion_sync_aead import AesGcmSyncCipher
 from orion_sync_journal import SQLiteSyncJournalStore, SyncJournalEntry, SyncState
 
 
-def test_encrypt(clear, aad):
+def stub_encrypt(clear, aad):
     return 1, b"TEST-SEALED:" + clear[::-1] + b":" + aad
 
 
