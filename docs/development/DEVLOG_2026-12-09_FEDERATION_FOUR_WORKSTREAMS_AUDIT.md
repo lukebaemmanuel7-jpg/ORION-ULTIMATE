@@ -464,3 +464,14 @@ Tests ajoutés : rejet d'une falsification de métadonnées dans le même état 
 - Un test vérifie les deux premiers délais (60 puis 120 secondes), le compteur durable et l'échéance résultante.
 
 **État :** fichiers modifiés sur la branche et vérification de relecture prévue après écriture. Test ajouté mais non exécuté; aucune compilation, instrumentation Android, exécution Termux ou workflow Actions n'a été lancé.
+
+
+
+### Addendum — fencing des résultats issus d'un bail expiré
+
+- Audit du coordinateur : un transport peut rester suspendu au-delà du bail de 90 secondes. Un second worker peut alors récupérer la livraison, mais l'ancien worker pourrait revenir ensuite et enregistrer un retry ou un ACK au nom du nouveau propriétaire.
+- Le CORE exige désormais que le timestamp de bail présenté par le coordinateur corresponde exactement au timestamp de la ligne IN_FLIGHT courante avant d'accepter un retry avec backoff ou un ACK. Le coordinateur transmet le timestamp de sa propre acquisition; une réponse tardive d'un ancien worker est rejetée avec CONFLICT.
+- Tests ajoutés pour les deux chemins : un ancien propriétaire ne peut ni reprogrammer la livraison ni valider un ACK après récupération du bail par un autre worker.
+- Cette protection est un fencing par génération temporelle persistée, adaptée au contrat actuel où le bail dure 90 secondes et les timestamps sont en secondes. Pour une évolution future, un identifiant de bail aléatoire persistant serait encore plus robuste face à une horloge système non monotone ou à des appels directs hors coordinateur.
+
+**Validation :** sources relues après écriture; tests ajoutés mais non exécutés. Aucun build Android, test Termux ou workflow Actions lancé.
