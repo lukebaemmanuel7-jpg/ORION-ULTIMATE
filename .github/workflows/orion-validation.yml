@@ -58,8 +58,10 @@ jobs:
           gradle-version: '8.9'
       - name: Validate Termux launcher shell syntax
         run: bash -n termux-runtime/bin/orion-android-start.sh termux-runtime/bin/orion-android-stop.sh termux-runtime/bin/orion
-      - name: Run all Termux runtime and sync tests
-        run: PYTHONPATH=termux-runtime python -m unittest discover -s termux-runtime/tests -p 'test_*.py' -v
+      - name: Install pytest and run all Termux runtime and sync tests
+        run: |
+          python -m pip install --disable-pip-version-check pytest
+          PYTHONPATH=termux-runtime python -m pytest termux-runtime/tests -q
       - name: Run JVM unit tests
         if: steps.scope.outputs.android == 'true'
         run: gradle --no-daemon --stacktrace :android-app:app:testDebugUnitTest
