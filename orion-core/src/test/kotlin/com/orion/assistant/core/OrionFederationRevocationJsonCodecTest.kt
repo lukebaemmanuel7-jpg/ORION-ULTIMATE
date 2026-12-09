@@ -27,6 +27,8 @@ class OrionFederationRevocationJsonCodecTest {
         )
         val encoded = OrionFederationRevocationJsonCodec.encode(event)
         val decoded = OrionFederationRevocationJsonCodec.decode(encoded)
+        assertEquals(event.issuer.signingKeyId, decoded.issuer.signingKeyId)
+        assertArrayEquals(event.issuer.signingPublicKey, decoded.issuer.signingPublicKey)
         assertEquals(event.targetDeviceId, decoded.targetDeviceId)
         assertEquals(event.targetSigningKeyId, decoded.targetSigningKeyId)
         assertEquals(event.eventId, decoded.eventId)
