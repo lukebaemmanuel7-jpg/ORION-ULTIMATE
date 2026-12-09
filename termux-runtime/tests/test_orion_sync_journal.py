@@ -77,7 +77,7 @@ class SQLiteSyncJournalStoreTests(unittest.TestCase):
     def test_outbox_state_machine_and_bounded_retry_backoff(self):
         with tempfile.TemporaryDirectory() as root:
             store = SQLiteSyncJournalStore(
-                Path(root) / "journal.db", encrypt=test_encrypt, decrypt=test_decrypt
+                Path(root) / "journal.db", encrypt=stub_encrypt, decrypt=stub_decrypt
             )
             try:
                 self.assertTrue(store.put(sample()))
@@ -119,7 +119,7 @@ class SQLiteSyncJournalStoreTests(unittest.TestCase):
     def test_corrupt_ciphertext_fails_closed(self):
         with tempfile.TemporaryDirectory() as root:
             path = Path(root) / "journal.db"
-            store = SQLiteSyncJournalStore(path, encrypt=test_encrypt, decrypt=test_decrypt)
+            store = SQLiteSyncJournalStore(path, encrypt=stub_encrypt, decrypt=stub_decrypt)
             try:
                 self.assertTrue(store.put(sample()))
                 store._db.execute(
@@ -134,7 +134,7 @@ class SQLiteSyncJournalStoreTests(unittest.TestCase):
     def test_capacity_is_enforced_transactionally(self):
         with tempfile.TemporaryDirectory() as root:
             store = SQLiteSyncJournalStore(
-                Path(root) / "journal.db", encrypt=test_encrypt, decrypt=test_decrypt, capacity=1
+                Path(root) / "journal.db", encrypt=stub_encrypt, decrypt=stub_decrypt, capacity=1
             )
             try:
                 self.assertTrue(store.put(sample()))
@@ -146,7 +146,7 @@ class SQLiteSyncJournalStoreTests(unittest.TestCase):
     def test_malformed_unhashable_item_is_rejected_without_exception(self):
         with tempfile.TemporaryDirectory() as root:
             store = SQLiteSyncJournalStore(
-                Path(root) / "journal.db", encrypt=test_encrypt, decrypt=test_decrypt
+                Path(root) / "journal.db", encrypt=stub_encrypt, decrypt=stub_decrypt
             )
             try:
                 malformed = sample().__class__(
@@ -170,7 +170,7 @@ class SQLiteSyncJournalStoreTests(unittest.TestCase):
     def test_recovery_moves_only_stale_in_flight_rows_to_failed(self):
         with tempfile.TemporaryDirectory() as root:
             store = SQLiteSyncJournalStore(
-                Path(root) / "journal.db", encrypt=test_encrypt, decrypt=test_decrypt
+                Path(root) / "journal.db", encrypt=stub_encrypt, decrypt=stub_decrypt
             )
             try:
                 self.assertTrue(store.put(sample()))
@@ -199,7 +199,7 @@ class SQLiteSyncJournalStoreTests(unittest.TestCase):
     def test_retry_queue_respects_backoff_and_acknowledged_state(self):
         with tempfile.TemporaryDirectory() as root:
             store = SQLiteSyncJournalStore(
-                Path(root) / "journal.db", encrypt=test_encrypt, decrypt=test_decrypt
+                Path(root) / "journal.db", encrypt=stub_encrypt, decrypt=stub_decrypt
             )
             try:
                 self.assertTrue(store.put(sample()))
@@ -224,7 +224,7 @@ class SQLiteSyncJournalStoreTests(unittest.TestCase):
     def test_requires_explicit_encryption_provider(self):
         with tempfile.TemporaryDirectory() as root:
             with self.assertRaises(ValueError):
-                SQLiteSyncJournalStore(Path(root) / "journal.db", encrypt=None, decrypt=test_decrypt)
+                SQLiteSyncJournalStore(Path(root) / "journal.db", encrypt=None, decrypt=stub_decrypt)
 
 
 if __name__ == "__main__":
