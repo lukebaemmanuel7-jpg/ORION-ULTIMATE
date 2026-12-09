@@ -328,7 +328,7 @@ class AuthenticatedTrustRegistryTests(unittest.TestCase):
         issuer = FederatedDevice("admin-node-01", "ORION admin", b"admin-public-key-material-000001")
         event_id = "00000000-0000-4000-8000-000000000099"
         issued_at = 1_800_000_010
-        payload = "\\n".join((
+        payload = "\n".join((
             "ORION-FEDERATION-REVOCATION-V1",
             issuer.device_id, issuer.signing_key_id,
             self.device.device_id, self.device.signing_key_id,
@@ -390,7 +390,7 @@ class AuthenticatedTrustRegistryTests(unittest.TestCase):
         self.enroll(now=1_800_000_000)
         issuer = FederatedDevice("admin-node-01", "ORION admin", b"admin-public-key-material-000001")
         def event(event_id, version, issued):
-            body = "\\n".join((
+            body = "\n".join((
                 "ORION-FEDERATION-REVOCATION-V1", issuer.device_id,
                 issuer.signing_key_id, self.device.device_id,
                 self.device.signing_key_id, event_id, str(version), str(issued),
