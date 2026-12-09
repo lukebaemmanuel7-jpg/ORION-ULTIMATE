@@ -88,7 +88,10 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore {
             val now = nowSeconds()
             if (record.device.signingKeyId != keyId || record.expiresAtEpochSeconds <= now) return false
             state[deviceId] = record.copy(
-                expiresAtEpochSeconds = minOf(record.expiresAtEpochSeconds, now + authorizationTtlSeconds),
+                // This operation requires fresh explicit approval. Treat it as a renewal,
+                // not as a narrowing operation: otherwise a previously short grant
+                // could never be extended even after the user approves again.
+                expiresAtEpochSeconds = now + authorizationTtlSeconds,
                 permissions = permissions.toSet(),
                 allowedDomains = domains.toSet()
             )
