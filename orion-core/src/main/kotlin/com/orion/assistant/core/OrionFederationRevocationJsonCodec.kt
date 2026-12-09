@@ -48,7 +48,7 @@ object OrionFederationRevocationJsonCodec {
     @JvmStatic
     fun decode(raw: ByteArray): OrionFederationRevocation {
         require(raw.isNotEmpty() && raw.size <= MAX_BYTES)
-        val root = mapper.readTree<JsonNode>(raw)
+        val root = mapper.readTree(raw)
         require(root is ObjectNode && root.fieldNames().asSequence().toSet() == setOf(
             "format", "version", "issuer", "target_device_id", "target_signing_key_id",
             "event_id", "registry_version", "issued_at", "signature_base64"
