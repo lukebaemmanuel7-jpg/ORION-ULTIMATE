@@ -120,6 +120,22 @@ class AndroidKeystorePeerTrustStoreTest {
         )
         assertFalse(trust.isTrusted(target.deviceId, target.signingKeyId))
         assertFalse(trust.isAuthorized(target.deviceId, target.signingKeyId, "sync:read", "DOCUMENT"))
+        val futureUnsigned = unsigned.copy(
+            targetDeviceId = secondTarget.deviceId,
+            targetSigningKeyId = secondTarget.signingKeyId,
+            eventId = UUID.randomUUID().toString(),
+            registryVersion = 2L,
+            issuedAtEpochSeconds = System.currentTimeMillis() / 1000L + 600L,
+            signature = ByteArray(64)
+        )
+        val future = futureUnsigned.copy(
+            signature = keys.sign(issuer.deviceId, futureUnsigned.signingPayload())
+        )
+        assertEquals(
+            com.orion.assistant.core.OrionRevocationApplyResult.REJECTED,
+            service.applyFederationRevocation(future, authority)
+        )
+        assertTrue(trust.isTrusted(secondTarget.deviceId, secondTarget.signingKeyId))
         val staleUnsigned = unsigned.copy(
             targetDeviceId = secondTarget.deviceId,
             targetSigningKeyId = secondTarget.signingKeyId,
