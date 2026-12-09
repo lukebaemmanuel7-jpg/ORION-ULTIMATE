@@ -331,6 +331,27 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
     }
 
     @Test
+    fun truncatedLegacyV1SnapshotFailsClosedWithoutRewritingIt() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = newStore(context) // provisions only the isolated instrumentation key
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val key = keyStore.getKey(testKeyAlias, null) as javax.crypto.SecretKey
+        val clear = java.nio.ByteBuffer.allocate(8).putInt(1).putInt(1).array()
+        val nonce = ByteArray(12).also(SecureRandom()::nextBytes)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, nonce))
+        val aad = "ORION-FEDERATION-REVOCATION-OUTBOX-AEAD-V1".toByteArray(Charsets.US_ASCII)
+        cipher.updateAAD(aad)
+        val encrypted = aad + nonce + cipher.doFinal(clear)
+        val snapshot = File(testStorageDirectory, "orion-federation-revocation-outbox.enc")
+        assertTrue(snapshot.writeBytes(encrypted) > 0)
+
+        // The header declares one entry, but the entry body is absent.
+        assertTrue(runCatching { store.loadAll() }.isFailure)
+        assertArrayEquals(encrypted, snapshot.readBytes())
+    }
+
+    @Test
     fun acknowledgedEvidenceIsEncryptedAndArchivedBeforeOutboxRemoval() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val issuer = device("android-issuer-archive", byteArrayOf(21, 22, 23))
