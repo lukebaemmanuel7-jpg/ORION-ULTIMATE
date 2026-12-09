@@ -16,7 +16,7 @@ pas « testé sur appareil » ni « déployé ».
 | Reprise Termux | Lecture persistante du manifeste et vérificateur racine épinglé | API runtime disponible, pas encore appelée automatiquement au démarrage |
 | Ancre Android | AES-256-GCM, clé Android Keystore non exportable, version, date, digest et clé racine | Tests instrumentés ajoutés, non exécutés |
 | Bundle local | Route GET protégée par Bearer, limitée à localhost, exporte uniquement la clé publique et le manifeste signé | Tests web Python ajoutés, non exécutés |
-| Synchronisation Android | Challenge HMAC du runtime, lecture locale sans redirection, vérification indépendante de la signature et approbation explicite | Méthode CORE ajoutée, non reliée à un écran UI |
+| Synchronisation Android | Challenge HMAC du runtime, lecture locale sans redirection, vérification indépendante de la signature et approbation explicite | Action accessible depuis Paramètres; compilation et tests non exécutés |
 | Révocation fédérée | Registre, tombstones, anti-rejeu, ACK signé et outbox | Tests antérieurs ajoutés, exécution globale non confirmée |
 
 ## Protocole actuellement disponible
@@ -137,3 +137,38 @@ Le composant `OrionFederationAuthorityConsentUi` a été ajouté. Il :
 fonctionnalité visible déjà livrée. L'action UI qui l'invoquera, la création
 d'instance persistante de l'ancre et la gestion de l'état de confiance restent
 à relier. Les tests de compilation et d'instrumentation ne sont pas exécutés.
+
+
+## Vague d'intégration — 9 décembre 2026
+
+### Action Android réellement raccordée
+- `MainActivity` conserve une instance applicative de
+  `AndroidKeystoreAuthorityManifestAnchor`.
+- Une carte « Confiance fédérée — racine d’autorité » est ajoutée aux
+  Paramètres, sous la liaison Android–Termux. Elle affiche l'empreinte, la
+  version et le digest de l'ancre lorsqu'ils sont disponibles.
+- L'action refuse de commencer si aucun jeton bridge n'est enregistré.
+- Elle ouvre le composant de consentement, qui demande l'empreinte indépendante,
+  recueille une confirmation distincte, puis appelle le coordinator sur
+  l'exécuteur d'arrière-plan.
+- Après succès, l'interface affiche la version vérifiée et rappelle que la
+  révocation n'est pas automatiquement activée.
+
+### Fichiers modifiés
+- `android-app/app/src/main/java/com/orion/assistant/MainActivity.kt`
+- `android-app/app/src/main/java/com/orion/assistant/OrionFederationAuthorityConsentUi.kt`
+- `docs/security/FEDERATION_INTEGRATION_STATUS.md`
+
+### Limites non levées
+- Le provisionnement de la racine reste une opération administrative hors bande;
+  aucune empreinte ni clé réelle ne peut être inventée par le dépôt.
+- Le launcher Termux ne charge pas encore automatiquement la politique
+  persistante : l'activation exige un vérificateur racine de confiance, un
+  registre et des callbacks d'autorité correctement provisionnés.
+- La synchronisation d'ancre ne constitue pas une preuve que les registres
+  Android et Termux sont identiques; la comparaison bidirectionnelle reste à
+  implémenter.
+- Aucune rotation de racine n'est activée.
+- Aucun test ni build n'a été exécuté dans cette phase. Les tests restent à
+  lancer dans un environnement Android/Termux approprié, puis à valider sur
+  émulateur avant tout essai sur appareil.
