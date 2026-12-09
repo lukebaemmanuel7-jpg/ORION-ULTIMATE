@@ -95,10 +95,12 @@ class AndroidKeystorePeerTrustStoreTest {
         val suffix = UUID.randomUUID().toString()
         val issuer = keys.createOrLoadIdentity("revocation-admin-$suffix", "ORION authority")
         val target = keys.createOrLoadIdentity("revocation-target-$suffix", "ORION peer")
+        val secondTarget = keys.createOrLoadIdentity("revocation-target-two-$suffix", "ORION peer two")
         val service = AndroidOrionFederationIdentityService(context)
         val trust = service.peerTrustStore()
         assertTrue(trust.pin(issuer))
         assertTrue(trust.pin(target))
+        assertTrue(trust.pin(secondTarget))
 
         val unsigned = com.orion.assistant.core.OrionFederationRevocation(
             issuer, target.deviceId, target.signingKeyId,
@@ -118,6 +120,21 @@ class AndroidKeystorePeerTrustStoreTest {
         )
         assertFalse(trust.isTrusted(target.deviceId, target.signingKeyId))
         assertFalse(trust.isAuthorized(target.deviceId, target.signingKeyId, "sync:read", "DOCUMENT"))
+        val staleUnsigned = unsigned.copy(
+            targetDeviceId = secondTarget.deviceId,
+            targetSigningKeyId = secondTarget.signingKeyId,
+            eventId = UUID.randomUUID().toString(),
+            registryVersion = 3L,
+            signature = ByteArray(64)
+        )
+        val stale = staleUnsigned.copy(
+            signature = keys.sign(issuer.deviceId, staleUnsigned.signingPayload())
+        )
+        assertEquals(
+            com.orion.assistant.core.OrionRevocationApplyResult.STALE_REGISTRY_VERSION,
+            service.applyFederationRevocation(stale, authority)
+        )
+        assertTrue(trust.isTrusted(secondTarget.deviceId, secondTarget.signingKeyId))
         assertEquals(
             com.orion.assistant.core.OrionRevocationApplyResult.ALREADY_APPLIED,
             service.applyFederationRevocation(signed, authority)
