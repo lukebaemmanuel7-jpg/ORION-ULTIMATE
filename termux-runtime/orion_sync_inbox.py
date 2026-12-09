@@ -19,6 +19,7 @@ from typing import Callable
 from orion_sync_protocol import MAX_WIRE_BYTES, VerifiedSyncMessage
 
 MAX_PENDING = 256
+MAX_ACK_CACHE = 8192
 DEVICE_ID_RE = re.compile(r"[A-Za-z0-9._-]{8,80}")
 
 
@@ -208,8 +209,14 @@ class SQLiteSyncInboxStore:
                     (sender_device_id, sender_key_id, session_id, sequence),
                 ).fetchone()
                 if row is not None:
+                    existing_ack = load_existing(row)
                     self.db.execute("COMMIT")
-                    return load_existing(row)
+                    return existing_ack
+                count = self.db.execute(
+                    "SELECT COUNT(*) FROM sync_acknowledgements"
+                ).fetchone()[0]
+                if count >= MAX_ACK_CACHE:
+                    raise OverflowError("Cache durable des ACK pleine.")
                 self.db.execute(
                     """INSERT INTO sync_acknowledgements
                        (sender_device_id,sender_key_id,session_id,sequence,batch_id,batch_digest,key_version,ciphertext)
