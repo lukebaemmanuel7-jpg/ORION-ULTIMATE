@@ -680,3 +680,10 @@ La matrice V1 couvre désormais les six états du modèle : IN_FLIGHT, PENDING, 
 - Les références internes serveur/thread sont remises à l'état arrêté avant de propager l'erreur initiale ; une nouvelle tentative de démarrage reste possible.
 - Un test de régression simule l'échec de `Thread.start()`, vérifie la remise à zéro, puis redémarre la même instance et vérifie le endpoint authentifié `/health`.
 - Ce test est ajouté mais n'a pas été exécuté dans cet environnement. Il ne prouve pas la stabilité du processus Termux sous pression mémoire ou en arrière-plan.
+
+
+### T2 — Ouverture du navigateur non bloquante
+
+- L'ouverture de l'interface via `termux-open-url` ou le navigateur système est désormais facultative : une erreur de lancement du navigateur ne transforme plus un serveur local déjà démarré en échec apparent.
+- Un test de régression simule l'absence de navigateur et une exception d'ouverture, puis vérifie que le endpoint authentifié reste disponible.
+- Test ajouté, non exécuté dans cet environnement.
