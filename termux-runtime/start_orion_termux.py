@@ -66,9 +66,29 @@ def main() -> int:
         "--verify-federation-authority", action="store_true",
         help="Vérifier le manifeste persistant avec la racine épinglée et une empreinte indépendante"
     )
+    parser.add_argument(
+        "--federation-authority-status", action="store_true",
+        help="Afficher un diagnostic passif du stockage fédéré sans activer de handler"
+    )
     parser.add_argument("--control", choices=("status", "stop", "restart"),
                         help="Contrôler une session ORION déjà lancée depuis une autre session Termux")
     args = parser.parse_args()
+
+    if args.federation_authority_status:
+        from orion_federation_startup import federation_startup_snapshot
+        snapshot = federation_startup_snapshot(
+            args.data,
+            handler_configured=False,
+            verified_manifest_version=None,
+        )
+        print(json_status({
+            "inspection": "DISK_ONLY_PASSIVE",
+            "handler_configured": False,
+            "cryptographic_signature_checked": False,
+            "startup": snapshot,
+        }))
+        print("Diagnostic du stockage uniquement : aucune signature n'a été revérifiée et aucun handler n'a été activé.", file=sys.stderr)
+        return 0
 
     if (args.federation_authority_root_public_key or
         args.federation_authority_root_sha256 or
