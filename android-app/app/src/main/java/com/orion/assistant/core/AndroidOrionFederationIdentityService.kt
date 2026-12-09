@@ -119,7 +119,7 @@ class AndroidOrionFederationIdentityService(context: Context) {
         val cleanup = durableSyncOutbox.purgeRevokedPeer(deviceId)
         cleanup.result == OrionSyncJournalResult.OK &&
             AndroidOrionSyncAckVerifier(appContext, this)
-                .invalidateSessions(cleanup.invalidatedSessionIds)
+                .invalidatePeer(deviceId, cleanup.invalidatedSessionIds)
     }.getOrDefault(false)
 
     /** Application-scoped durable outbox backed by an encrypted Android Keystore store. */
