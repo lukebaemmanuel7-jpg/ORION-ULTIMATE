@@ -66,7 +66,11 @@ class PortableDataSnapshotRestoreBatch internal constructor(
     override fun close() {
         if (closed) return
         closed = true
-        deleteTree(sessionDirectory)
+        if (Files.exists(sessionDirectory, LinkOption.NOFOLLOW_LINKS)) {
+            Files.walk(sessionDirectory).use { paths ->
+                paths.sorted(java.util.Comparator.reverseOrder()).forEach { Files.deleteIfExists(it) }
+            }
+        }
     }
 }
 
