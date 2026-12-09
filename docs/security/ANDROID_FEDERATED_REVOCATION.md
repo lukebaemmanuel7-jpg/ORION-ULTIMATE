@@ -262,7 +262,7 @@ L'adaptateur Android `AndroidOrionFederationRevocationAckVerifier` résout le r�
 
 La vérification cryptographique ne signifie pas à elle seule que la révocation a réussi : le consommateur de l'ACK doit traiter uniquement `APPLIED` et `ALREADY_APPLIED` comme des confirmations positives. Les autres résultats doivent conserver l'événement dans l'outbox et déclencher une résolution explicite.
 
-Cette étape fournit le contrat et l'adaptateur de vérification, mais ne constitue pas encore l'outbox dédiée ni le transport TLS distant. Les tests Kotlin/Python doivent encore être exécutés et un vecteur de signature produit par Termux puis vérifié par Android reste à valider.
+Cette étape fournit le contrat et l'adaptateur de vérification, mais ne constitue pas le transport TLS distant; l'outbox dédiée est désormais ajoutée au CORE et au stockage Android. Les tests Kotlin/Python doivent encore être exécutés et un vecteur de signature produit par Termux puis vérifié par Android reste à valider.
 
 ## Outbox de révocation — contrat CORE ajouté, stockage Android restant
 
@@ -282,7 +282,7 @@ L'adaptateur Android `AndroidOrionFederationRevocationAckVerifier` implémente m
 
 **Intégration stockage Android ajoutée :** `AndroidKeystoreFederationRevocationOutboxStore` persiste un snapshot chiffré AES-256-GCM avec clé Android Keystore, nonce aléatoire, AAD, `AtomicFile`, `fsync`, limites de taille, validation des transitions et détection de perte de clé/fichier. `AndroidOrionFederationIdentityService` expose maintenant l'outbox durable et une méthode d'enqueue qui exige une identité locale existante, vérifie la signature de l'événement avec la clé publique locale, vérifie que la cible est connue et épingle le répondant attendu avant d'enregistrer les octets exacts. Un test Android instrumenté de reprise après redémarrage et de confidentialité au repos a été ajouté.
 
-**Non terminé / non activé :** aucun transport/worker n'envoie encore ces événements et aucun flux UI ne déclenche l'approbation. Le registre anti-rejeu CORE accepte idempotemment une retransmission strictement identique (même ACK ID, séquence et empreinte), ce qui permet de récupérer après une interruption entre la validation de l'ACK et la persistance de l'état ACKNOWLEDGED. Une empreinte différente reste refusée. Le stockage Android devra conserver cette propriété et sa capacité/compaction devra être testée. Aucun test ni build n'a été exécuté.
+**Non terminé / non activé :** aucun transport/worker n'envoie encore ces événements et aucun flux UI ne déclenche l'approbation. Le registre anti-rejeu Android accepte idempotemment une retransmission strictement identique (même ACK ID, séquence et empreinte), ce qui permet de récupérer après une interruption entre la validation de l'ACK et la persistance de l'état terminal. Après persistance atomique de l'ACK dans l'outbox, son slot anti-rejeu est libéré; à la reconstruction du vérificateur, les slots associés aux ACK déjà archivés dans l'outbox sont également nettoyés. Une empreinte différente reste refusée. La limite et la compaction du registre doivent néanmoins être testées sous charge et après interruptions. Aucun test ni build n'a été exécuté.
 
 
 ### Stockage Android et raccordement au service d'identité (ajout)
@@ -296,3 +296,8 @@ Le magasin conserve un snapshot unique atomique et chiffré, et refuse de rempla
 Le service d'identité expose désormais `federationRevocationOutbox()` et `enqueueFederationRevocation(...)`. L'enqueue vérifie la signature de l'émetteur local et l'existence de la cible dans le registre de confiance. Il ne lance aucun envoi réseau.
 
 **Limites restantes :** l'outbox n'est pas encore pilotée par un worker, le transport distant n'est pas raccordé, et la révocation locale ne crée/publie pas encore automatiquement un événement sortant. L'interface d'approbation doit afficher la cible, son empreinte, le répondant et la portée avant de transmettre `explicitlyApproved=true`. Tests et build Android restent à exécuter.
+
+
+### Récupération du registre anti-rejeu ACK
+
+Le vérificateur Android libère désormais le slot anti-rejeu d'un ACK uniquement après que l'outbox a durablement enregistré l'état terminal et les octets de l'ACK. Lors de sa reconstruction, il recense les ACK déjà persistés dans l'outbox et nettoie les éventuels slots restés après un arrêt brutal. Cela évite que les identifiants d'ACK terminés saturent progressivement le nombre maximal de sessions du registre. Cette récupération reste dépendante de la présence intacte de l'outbox et de sa clé Keystore.
