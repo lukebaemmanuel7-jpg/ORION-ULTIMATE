@@ -12,7 +12,7 @@ def stub_encrypt(clear, aad):
     return 1, b"TEST-SEALED:" + clear[::-1] + b":" + aad
 
 
-def test_decrypt(cipher, aad, version):
+def stub_decrypt(cipher, aad, version):
     if version != 1 or not cipher.startswith(b"TEST-SEALED:") or not cipher.endswith(b":" + aad):
         raise ValueError("test envelope authentication failed")
     return cipher[len(b"TEST-SEALED:"):-len(aad)-1][::-1]
