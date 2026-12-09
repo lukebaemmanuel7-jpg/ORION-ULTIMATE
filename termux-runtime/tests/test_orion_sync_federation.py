@@ -22,8 +22,6 @@ class PersistentPeerTrustStoreTests(unittest.TestCase):
         self.assertTrue(self.store.is_trusted(
             self.device.device_id, self.device.signing_key_id
         ))
-        self.store.close()
-
         self.store = JsonPeerTrustStore(self.path)
         restored = self.store.get_trusted_device(
             self.device.device_id, self.device.signing_key_id
