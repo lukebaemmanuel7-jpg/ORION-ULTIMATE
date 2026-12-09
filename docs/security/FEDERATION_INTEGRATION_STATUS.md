@@ -132,18 +132,21 @@ Le composant `OrionFederationAuthorityConsentUi` a été ajouté. Il :
   d'arrière-plan et renvoie le résultat sur le thread UI;
 - ne crée aucune clé racine et n'active pas la révocation à lui seul.
 
-**Limite d'intégration :** ce composant n'est pas encore instancié depuis
-`MainActivity`. Il constitue une porte de consentement réutilisable, pas une
-fonctionnalité visible déjà livrée. L'action UI qui l'invoquera, la création
-d'instance persistante de l'ancre et la gestion de l'état de confiance restent
-à relier. Les tests de compilation et d'instrumentation ne sont pas exécutés.
+**Intégration UI :** le composant est désormais instancié depuis les
+Paramètres Android, dans la section Android–Termux. L'ancre est conservée dans
+le stockage persistant protégé par Keystore et réutilisée à la recréation de
+l'activité. L'action exige un jeton bridge déjà appairé, puis affiche le
+résultat de la vérification. Le message de succès précise que cela n'active
+pas à lui seul la révocation fédérée. Les tests de compilation et
+d'instrumentation ne sont pas exécutés.
 
 
 ## Vague d'intégration — 9 décembre 2026
 
 ### Action Android réellement raccordée
-- `MainActivity` conserve une instance applicative de
-  `AndroidKeystoreAuthorityManifestAnchor`.
+- `MainActivity` conserve une instance de
+  `AndroidKeystoreAuthorityManifestAnchor`, qui réutilise le même fichier
+  persistant et la même clé Keystore entre les activités.
 - Une carte « Confiance fédérée — racine d’autorité » est ajoutée aux
   Paramètres, sous la liaison Android–Termux. Elle affiche l'empreinte, la
   version et le digest de l'ancre lorsqu'ils sont disponibles.
