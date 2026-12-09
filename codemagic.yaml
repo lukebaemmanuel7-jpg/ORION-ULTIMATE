@@ -43,8 +43,6 @@ workflows:
               --output "$HOME/gradle-$GRADLE_VERSION-bin.zip"
             unzip -q "$HOME/gradle-$GRADLE_VERSION-bin.zip" -d "$HOME"
           fi
-          echo "GRADLE_HOME=$GRADLE_HOME" >> "$CM_ENV"
-          echo "$GRADLE_HOME/bin" >> "$CM_ENV"
           "$GRADLE_HOME/bin/gradle" --version
 
       - name: Run shared core and Android unit tests
