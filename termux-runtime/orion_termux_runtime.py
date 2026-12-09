@@ -416,6 +416,13 @@ class OrionTermuxRuntime:
             "sync_entries": sync_count,
             "federation_authority_manifest_version": self._federation_authority_manifest_version,
             "federation_revocation_configured": self.federation_revocation_handler is not None,
+            "federation_startup": __import__(
+                "orion_federation_startup", fromlist=["federation_startup_snapshot"]
+            ).federation_startup_snapshot(
+                self.data_root,
+                handler_configured=self.federation_revocation_handler is not None,
+                verified_manifest_version=self._federation_authority_manifest_version,
+            ),
             "reminders_active": active_reminders,
             "reminders_due": due_reminders,
         }
