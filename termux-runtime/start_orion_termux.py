@@ -50,9 +50,55 @@ def main() -> int:
         "--federation-identity", choices=("initialize", "show"),
         help="Initialiser explicitement ou afficher l'identité publique fédérée Termux"
     )
+    parser.add_argument(
+        "--install-federation-authority-manifest", metavar="MANIFEST",
+        help="Installer explicitement un manifeste d'autorités v2 signé par la racine approuvée"
+    )
+    parser.add_argument(
+        "--federation-authority-root-public-key", metavar="PEM",
+        help="Clé publique racine P-256 PEM; fichier privé 0600"
+    )
+    parser.add_argument(
+        "--federation-authority-root-sha256", metavar="HEX",
+        help="Empreinte SHA-256 DER de la racine obtenue par un canal indépendant"
+    )
     parser.add_argument("--control", choices=("status", "stop", "restart"),
                         help="Contrôler une session ORION déjà lancée depuis une autre session Termux")
     args = parser.parse_args()
+
+    if args.federation_authority_root_public_key or args.federation_authority_root_sha256 or args.install_federation_authority_manifest:
+        if not (args.federation_authority_root_public_key and args.federation_authority_root_sha256 and args.install_federation_authority_manifest):
+            parser.error("L'installation exige le manifeste, la clé publique racine et son empreinte SHA-256.")
+        from orion_federation_authority_policy import OrionFederationAuthorityManifestStore
+        from orion_federation_root_verifier import (
+            load_p256_root_verifier, persist_root_key_once, read_signed_manifest_file,
+        )
+        try:
+            data_root = Path(args.data).expanduser()
+            try:
+                data_root.resolve().relative_to(Path.home().resolve())
+            except ValueError:
+                raise PermissionError("Le stockage d'autorité doit rester dans le HOME privé de Termux.")
+            verify_root, canonical_root_pem, fingerprint = load_p256_root_verifier(
+                args.federation_authority_root_public_key,
+                args.federation_authority_root_sha256,
+            )
+            root_path = persist_root_key_once(data_root, canonical_root_pem, fingerprint)
+            raw_manifest = read_signed_manifest_file(args.install_federation_authority_manifest)
+            store = OrionFederationAuthorityManifestStore(
+                data_root / "data" / "security" / "federation" / "authority-manifest.json"
+            )
+            policy = store.install(raw_manifest, verify_root_signature=verify_root)
+            print("Manifeste d'autorité installé et signature racine vérifiée.")
+            print("Version :", policy.manifest_version)
+            print("Autorités :", len(policy.authority_device_ids))
+            print("Empreinte racine :", fingerprint)
+            print("Racine épinglée :", root_path)
+            print("Aucun pair n'a été appairé et aucun serveur réseau n'a été démarré.")
+            return 0
+        except Exception as exc:
+            print(f"Installation du manifeste refusée : {type(exc).__name__}: {exc}", file=sys.stderr)
+            return 3
 
     if args.federation_identity:
         import base64
