@@ -16,6 +16,7 @@ class OrionFederationRevocationOutboxTest {
             return true
         }
         val archive = linkedMapOf<String, OrionFederationRevocationOutboxEntry>()
+        var failNextRemove = false
         override fun archiveAcknowledged(entry: OrionFederationRevocationOutboxEntry): Boolean {
             if (entry.state != OrionFederationRevocationDeliveryState.ACKNOWLEDGED ||
                 entry.ackBytes == null) return false
@@ -52,6 +53,10 @@ class OrionFederationRevocationOutboxTest {
         override fun remove(eventId: String): Boolean {
             val entry = rows[eventId] ?: return false
             if (!hasArchivedAcknowledgement(entry)) return false
+            if (failNextRemove) {
+                failNextRemove = false
+                return false
+            }
             rows.remove(eventId)
             return true
         }
@@ -134,6 +139,14 @@ class OrionFederationRevocationOutboxTest {
         val acknowledged = positiveOutbox.snapshot().single()
         assertArrayEquals(byteArrayOf(2), acknowledged.ackBytes)
         assertFalse(positiveStore.remove(event.eventId))
+        // Simulate process/storage failure after the archive commit but before
+        // deletion. A later cleanup must accept the identical archive record.
+        positiveStore.failNextRemove = true
+        assertEquals(OrionFederationRevocationOutboxResult.STORE_ERROR,
+            positiveOutbox.removeAcknowledged(event.eventId))
+        assertTrue(positiveStore.hasArchivedAcknowledgement(acknowledged))
+        assertEquals(OrionFederationRevocationDeliveryState.ACKNOWLEDGED,
+            positiveOutbox.snapshot().single().state)
         assertEquals(OrionFederationRevocationOutboxResult.OK,
             positiveOutbox.removeAcknowledged(event.eventId))
         assertTrue(positiveOutbox.snapshot().isEmpty())
