@@ -113,7 +113,7 @@ class LegacyMemoryMigrationTests(unittest.TestCase):
         with patch.object(self.repository, "count", return_value=10_001):
             applied = apply_legacy_migration(report, self.repository, confirm_import=True)
         self.assertTrue(applied.blocked)
-        self.assertTrue(any("inventaire requis" in error for error in applied.errors))
+        self.assertTrue(any("inventaire complet requis" in error for error in applied.errors))
         self.assertEqual(0, self.repository.count())
 
     def test_confirmed_migration_imports_without_removing_sources(self):
