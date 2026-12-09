@@ -54,6 +54,52 @@ class SyncInboxTests(unittest.TestCase):
         with self.assertRaises(OverflowError):
             self.store.stage(b"wire-three", **args)
 
+
+    def test_signed_ack_cache_is_encrypted_stable_and_survives_reopen(self):
+        args = dict(
+            sender_device_id="device-sender-01",
+            sender_key_id="a" * 64,
+            session_id="session-000000001",
+            sequence=7,
+            batch_id="batch-" + "a" * 32,
+            batch_digest="b" * 64,
+        )
+        calls = []
+        first = self.store.get_or_create_ack(
+            **args, create_ack=lambda: (calls.append(1) or b"signed-ack-original")
+        )
+        self.assertEqual(b"signed-ack-original", first)
+        self.assertEqual(1, len(calls))
+        database_bytes = self.path.read_bytes()
+        self.assertNotIn(b"signed-ack-original", database_bytes)
+
+        self.store.close()
+        self.store = SQLiteSyncInboxStore(
+            self.path, encrypt=self.codec.encrypt, decrypt=self.codec.decrypt,
+            capacity=2,
+        )
+        second = self.store.get_or_create_ack(
+            **args, create_ack=lambda: (calls.append(2) or b"different-new-signature")
+        )
+        self.assertEqual(first, second)
+        self.assertEqual(1, len(calls))
+
+    def test_ack_cache_rejects_sequence_reuse_for_another_batch(self):
+        args = dict(
+            sender_device_id="device-sender-01",
+            sender_key_id="c" * 64,
+            session_id="session-000000002",
+            sequence=3,
+            batch_id="batch-" + "c" * 32,
+            batch_digest="d" * 64,
+        )
+        self.store.get_or_create_ack(**args, create_ack=lambda: b"first-ack")
+        with self.assertRaises(ValueError):
+            self.store.get_or_create_ack(
+                **{**args, "batch_id": "batch-" + "e" * 32, "batch_digest": "f" * 64},
+                create_ack=lambda: b"second-ack",
+            )
+
     def test_only_explicit_approval_can_mark_applied(self):
         pending_id = self.store.stage(
             b"wire-one", sender_device_id="device-sender-01",
