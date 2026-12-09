@@ -71,7 +71,7 @@ jobs:
       - name: Run Android Keystore instrumentation tests on API 35 emulator
         if: steps.scope.outputs.android == 'true'
         uses: reactivecircus/android-emulator-runner@v2
-        timeout-minutes: 35
+        timeout-minutes: 45
         env:
           ANDROID_I_WANT_MY_TCG: 'yes'
         with:
@@ -79,7 +79,7 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          emulator-boot-timeout: 900
+          emulator-boot-timeout: 1800
           disable-linux-hw-accel: true
           emulator-options: -no-window -gpu swiftshader_indirect -memory 2048 -no-snapshot -wipe-data -noaudio -no-boot-anim -camera-back none -camera-front none -no-metrics
           disable-animations: true
