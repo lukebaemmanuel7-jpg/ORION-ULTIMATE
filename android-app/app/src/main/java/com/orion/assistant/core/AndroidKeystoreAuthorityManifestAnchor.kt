@@ -270,18 +270,39 @@ class AndroidKeystoreAuthorityManifestAnchor(
 
     private fun canonicalJson(value: Any?): String = when (value) {
         is JSONObject -> value.keys().asSequence().toList().sorted().joinToString(",", "{", "}") { key ->
-            JSONObject.quote(key) + ":" + canonicalJson(value.get(key))
+            quoteJsonString(key) + ":" + canonicalJson(value.get(key))
         }
         is JSONArray -> (0 until value.length()).joinToString(",", "[", "]") { index ->
             canonicalJson(value.get(index))
         }
-        is String -> JSONObject.quote(value)
+        is String -> quoteJsonString(value)
         is Number -> value.toString().also {
             require(it.matches(Regex("-?(0|[1-9][0-9]*)")))
         }
         is Boolean -> value.toString()
         JSONObject.NULL -> "null"
         else -> error("Type JSON non pris en charge.")
+    }
+
+    /** Match Python json.dumps(..., ensure_ascii=False, separators=(",", ":")). */
+    private fun quoteJsonString(value: String): String = buildString {
+        append('"')
+        value.forEach { character ->
+            when (character) {
+                '"' -> append("\\\"")
+                '\\' -> append("\\\\")
+                '\b' -> append("\\b")
+                '\t' -> append("\\t")
+                '\n' -> append("\\n")
+                '\u000c' -> append("\\f")
+                '\r' -> append("\\r")
+                else -> if (character.code < 0x20) {
+                    append("\\u")
+                    append(character.code.toString(16).padStart(4, '0'))
+                } else append(character)
+            }
+        }
+        append('"')
     }
 
     private fun parseP256Root(encoded: ByteArray): ECPublicKey? = runCatching {
