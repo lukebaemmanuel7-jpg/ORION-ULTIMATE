@@ -100,3 +100,30 @@ persistence, refusal to re-pair the revoked identity, local revocation through
 the application facade, serialization of an authorized transport section
 against concurrent revocation, and durable replay-session invalidation. Tests
 are added, not executed.
+
+## ACK replay sessions owned by a peer
+
+The Android ACK verifier now writes a peer-to-session ownership index in a
+separate AES-256-GCM AtomicFile, with its own Android Keystore key. Ownership
+is recorded only after the ACK has passed identity, consent, transcript and
+signature checks and its replay fingerprint has been accepted. A session
+already owned by a different peer is rejected.
+
+Revocation cleanup now unions the durable peer index with session IDs still
+discoverable in the outbox. It removes replay windows first and deletes the
+peer index entry only after that succeeds, so an interrupted cleanup can be
+retried without losing the list of sessions to purge. This covers sessions
+whose batches were already ACKed and removed from the outbox.
+
+The existing V1 replay ledger is intentionally not rewritten. Sessions created
+before this ownership index existed are legacy-unattributed: they are preserved
+rather than guessed to belong to a revoked peer. The sidecar index is a
+forward-only migration; a missing/corrupt index fails cleanup closed. The
+index and replay ledger are separate atomic files, not one cross-file
+transaction. The trust tombstone remains authoritative, so partial cleanup
+never restores peer authorization.
+
+Added instrumented tests cover restart persistence, ACKed sessions no longer in
+the outbox, peer isolation, and cross-peer session ownership collision. These
+tests are added but have not been executed. Multi-process locking and a full
+Android-Termux revocation-event transport remain outstanding.
