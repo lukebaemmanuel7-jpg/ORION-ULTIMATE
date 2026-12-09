@@ -363,7 +363,7 @@ class AuthenticatedTrustRegistryTests(unittest.TestCase):
         # Reusing the same event ID with a different signed transcript is not
         # an idempotent retry and must never be accepted as the original event.
         altered_issued_at = issued_at + 1
-        altered_payload = "\\n".join((
+        altered_payload = "\n".join((
             "ORION-FEDERATION-REVOCATION-V1",
             issuer.device_id, issuer.signing_key_id,
             self.device.device_id, self.device.signing_key_id,
