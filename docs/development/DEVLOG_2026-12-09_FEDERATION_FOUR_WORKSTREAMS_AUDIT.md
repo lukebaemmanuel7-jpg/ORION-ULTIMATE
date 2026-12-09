@@ -191,7 +191,7 @@ Limites restantes : aucun orchestrateur réseau Android complet n'est encore rac
 
 - Le codec CORE expose maintenant `ackSigningPayload`, qui reconstruit exactement le transcript JSON canonique non signé attendu par le protocole Python. La signature n'est pas calculée sur le JSON qui contient son propre champ de signature.
 - `OrionSyncAckExpectation` lie un ACK à un transfert précis : session, séquence, batch ID, digest du batch et domaine.
-- `AndroidOrionSyncAckVerifier` refuse tout ACK dont le pair n'est pas toujours approuvé, dont le consentement `sync:write` pour le domaine a expiré/été révoqué, dont l'identité/key ID ne correspond pas, ou dont destinataire, session, séquence, batch ID ou digest diffèrent du contexte persistant.
+- `AndroidOrionSyncAckVerifier` refuse tout ACK dont le pair n'est pas toujours approuvé, dont le consentement `sync:read` pour le domaine a expiré/été révoqué, dont l'identité/key ID ne correspond pas, ou dont destinataire, session, séquence, batch ID ou digest diffèrent du contexte persistant.
 - La signature P-256 passe par le vérificateur Keystore existant : signature raw r||s de 64 octets, conversion DER stricte, validation de plage et rejet des signatures high-S.
 - `OrionAuthenticatedReplayStore` et `AndroidKeystoreAuthenticatedReplayStore` ajoutent un registre anti-rejeu chiffré Android. Il persiste les empreintes SHA-256 des ACK par session/séquence. Une retransmission strictement identique est idempotente ; une signature différente réutilisant la même séquence est refusée. La fenêtre est bornée (64 séquences par session, 4096 sessions, 8192 empreintes au total). Une clé Keystore manquante avec fichier présent provoque un échec fermé.
 - Le modèle de payload distingue désormais le digest du BATCH, qui doit correspondre à l'ACK, du digest SHA-256 de l'enveloppe signée/chiffrée exacte. Cette distinction évite de confondre le hash du JSON/WIRE ou du conteneur AEAD avec celui du lot ORION-MEMORY.
@@ -223,7 +223,7 @@ Limites restantes :
 
 ### C3 — Producteur Android raccordé à l'outbox
 
-- `AndroidOrionSyncBatchPublisher` relie maintenant la préparation du lot au stockage durable : il valide les identités v2, l'identifiant local provisionné, l'approbation du pair et le consentement `sync:write`.
+- `AndroidOrionSyncBatchPublisher` relie maintenant la préparation du lot au stockage durable : il valide les identités v2, l'identifiant local provisionné, l'approbation du pair et le consentement `sync:read`.
 - Les lots v1 sont volontairement homogènes : un seul domaine parmi KNOWLEDGE, DOCUMENT ou TASK par lot. Les enregistrements sont validés par `OrionSyncV1JsonCodec.encodeBatch`, puis le producteur calcule le digest du BATCH.
 - `OrionSyncV1JsonCodec.wireSigningPayload` expose le transcript canonique non signé compatible avec le signataire Python. Le producteur signe le WIRE avec la clé P-256 locale, encode le WIRE signé, puis chiffre l'enveloppe avec `OrionSyncWireCipher` et la clé directionnelle dérivée par ECDH/HKDF.
 - Le contexte ACK est ensuite persisté avec l'enveloppe dans `OrionSyncOutbox`. Le coordinateur de livraison peut le retrouver après redémarrage ; l'appelant n'a plus à reconstruire session/séquence à partir de mémoire volatile.
@@ -239,3 +239,10 @@ Fichiers C3 :
 - `android-app/app/src/androidTest/java/com/orion/assistant/AndroidOrionSyncAckVerifierTest.kt`
 
 La chaîne de production → enveloppe signée → AEAD → outbox → coordinateur → vérification ACK est maintenant raccordée au niveau du code. Cela ne démontre pas encore l'interopérabilité réelle avec Termux : la configuration mTLS, le worker WorkManager, le serveur/receiver de bout en bout et les tests exécutés restent nécessaires.
+
+
+### C4 — Sens des permissions clarifié
+
+- Pour un transfert sortant, le pair distant reçoit une copie de données locales : l'autorisation locale pertinente est donc `sync:read` (le pair est autorisé à lire ce domaine local).
+- `sync:write` sera exigé côté réception avant qu'un pair puisse ajouter/modifier des données dans le stockage local. Le producteur Android, le coordinateur d'envoi et le vérificateur d'ACK utilisent maintenant `sync:read`.
+- Cette séparation évite d'interpréter une permission d'écriture distante comme une autorisation de divulguer des données locales.
