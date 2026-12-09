@@ -67,7 +67,8 @@ class OrionFederationRevocationOutboxTest {
         }
         assertEquals(OrionFederationRevocationOutboxResult.ACK_REJECTED,
             outbox.acceptAck(event.eventId, byteArrayOf(1), responder, issuer.deviceId, negative, 1001L))
-        assertEquals(OrionFederationRevocationDeliveryState.IN_FLIGHT, outbox.snapshot().single().state)
+        assertEquals(OrionFederationRevocationDeliveryState.CONFLICT, outbox.snapshot().single().state)
+        assertArrayEquals(byteArrayOf(1), outbox.snapshot().single().ackBytes)
         val positive = object : OrionFederationRevocationAckVerifier {
             override fun verify(rawAck: ByteArray, rawEvent: ByteArray, event: OrionFederationRevocation,
                 expectedResponder: OrionFederatedDevice, nowEpochSeconds: Long) =
@@ -77,5 +78,8 @@ class OrionFederationRevocationOutboxTest {
         assertEquals(OrionFederationRevocationOutboxResult.OK,
             outbox.acceptAck(event.eventId, byteArrayOf(2), responder, issuer.deviceId, positive, 1002L))
         assertEquals(OrionFederationRevocationDeliveryState.ACKNOWLEDGED, outbox.snapshot().single().state)
+        assertArrayEquals(byteArrayOf(2), outbox.snapshot().single().ackBytes)
+        assertEquals(OrionFederationRevocationOutboxResult.OK, outbox.removeAcknowledged(event.eventId))
+        assertTrue(outbox.snapshot().isEmpty())
     }
 }
