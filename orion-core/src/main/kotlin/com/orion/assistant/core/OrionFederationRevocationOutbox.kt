@@ -145,6 +145,34 @@ class OrionFederationRevocationOutbox(
         return entry.eventBytes.copyOf()
     }
 
+    /**
+     * Atomically claims one delivery attempt. A concurrent caller cannot send an
+     * IN_FLIGHT row until its lease expires. Expired leases recover work after a
+     * process death; the 90-second lease exceeds the Android transport's 30-second
+     * maximum timeout. All callers sharing this outbox instance serialize here.
+     */
+    @Synchronized
+    fun claimForDelivery(eventId: String, nowEpochSeconds: Long): ByteArray? {
+        if (nowEpochSeconds <= 0L) return null
+        val current = entries[eventId] ?: return null
+        if (!current.hasValidPayload() || nowEpochSeconds < current.nextAttemptAtEpochSeconds ||
+            nowEpochSeconds < current.updatedAtEpochSeconds) return null
+        when (current.state) {
+            OrionFederationRevocationDeliveryState.PENDING -> Unit
+            OrionFederationRevocationDeliveryState.IN_FLIGHT -> {
+                if (nowEpochSeconds - current.updatedAtEpochSeconds < DELIVERY_LEASE_SECONDS) return null
+            }
+            else -> return null
+        }
+        val claimed = current.copy(
+            state = OrionFederationRevocationDeliveryState.IN_FLIGHT,
+            updatedAtEpochSeconds = nowEpochSeconds
+        )
+        if (persist(claimed) != OrionFederationRevocationOutboxResult.OK) return null
+        return claimed.eventBytes.copyOf()
+    }
+
+    /** Legacy state transition retained for callers that explicitly manage attempts. */
     @Synchronized
     fun markInFlight(eventId: String, nowEpochSeconds: Long): OrionFederationRevocationOutboxResult {
         val current = entries[eventId] ?: return OrionFederationRevocationOutboxResult.NOT_FOUND
@@ -244,6 +272,7 @@ class OrionFederationRevocationOutbox(
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     companion object {
+        const val DELIVERY_LEASE_SECONDS = 90L
         const val DEFAULT_CAPACITY = 128
         const val MAX_CAPACITY = 1024
         const val MAX_RETRY_DELAY_SECONDS = 7L * 24 * 60 * 60
