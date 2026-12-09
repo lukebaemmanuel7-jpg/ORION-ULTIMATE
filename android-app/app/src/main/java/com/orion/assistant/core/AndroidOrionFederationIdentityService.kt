@@ -85,6 +85,39 @@ class AndroidOrionFederationIdentityService(context: Context) {
         }.getOrDefault(OrionRevocationApplyResult.STORAGE_FAILURE)
     }
 
+    /**
+     * Local, explicitly approved revocation through the application facade.
+     * The tombstone commits before cleanup; STORAGE_FAILURE never restores trust.
+     */
+    fun revokePeer(
+        deviceId: String,
+        explicitlyApproved: Boolean
+    ): OrionRevocationApplyResult {
+        if (!explicitlyApproved) return OrionRevocationApplyResult.REJECTED
+        val wasAlreadyRevoked = runCatching {
+            peerTrustStore.listTrustedPeers().singleOrNull {
+                it.device.deviceId == deviceId
+            }?.expiresAtEpochSeconds == 0L
+        }.getOrDefault(false)
+        val revokedNow = if (wasAlreadyRevoked) false else
+            runCatching { peerTrustStore.revoke(deviceId, explicitlyApproved = true) }
+                .getOrDefault(false)
+        if (!wasAlreadyRevoked && !revokedNow) return OrionRevocationApplyResult.REJECTED
+        return cleanupRevokedPeer(deviceId).let { cleaned ->
+            if (cleaned) {
+                if (wasAlreadyRevoked) OrionRevocationApplyResult.ALREADY_APPLIED
+                else OrionRevocationApplyResult.APPLIED
+            } else OrionRevocationApplyResult.STORAGE_FAILURE
+        }
+    }
+
+    private fun cleanupRevokedPeer(deviceId: String): Boolean = runCatching {
+        val cleanup = durableSyncOutbox.purgeRevokedPeer(deviceId)
+        cleanup.result == OrionSyncJournalResult.OK &&
+            AndroidOrionSyncAckVerifier(appContext, this)
+                .invalidateSessions(cleanup.invalidatedSessionIds)
+    }.getOrDefault(false)
+
     /** Application-scoped durable outbox backed by an encrypted Android Keystore store. */
     fun syncJournal(): OrionSyncJournal = durableSyncJournal
 
