@@ -245,3 +245,8 @@ résout l'émetteur contre cette racine, et un signataire ACK Termux utilisant
 l'identité fédérée locale déjà provisionnée. Cette configuration doit être
 administrativement approuvée et révocable. Ne pas activer la route en
 production avant ces éléments et les tests de bout en bout.
+
+
+### Identité du signataire d'accusé (durcissement du transcript)
+
+Le transcript d'ACK inclut désormais explicitement `responder_device_id` et `responder_signing_key_id`. Le vérificateur côté client peut ainsi résoudre la clé publique attendue et vérifier que la signature provient bien de l'identité Termux annoncée, au lieu de recevoir une signature anonyme. Le provisionnement doit fournir ensemble la clé privée de signature et l'identité publique correspondante; l'identité doit être épinglée par le pair. Cette modification du transcript impose une mise à jour coordonnée des futurs vérificateurs Android avant activation en production. Elle ne rend pas le point HTTP local accessible à distance et ne remplace pas TLS.
