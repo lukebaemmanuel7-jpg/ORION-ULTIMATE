@@ -248,6 +248,11 @@ class OrionFederationRevocationOutbox(
         if (nowEpochSeconds < current.updatedAtEpochSeconds ||
             rawAck.isEmpty() || rawAck.size > OrionFederationRevocationAckJsonCodec.MAX_BYTES)
             return OrionFederationRevocationOutboxResult.INVALID
+        // Lease expiry itself fences the worker, even if no replacement worker
+        // has reclaimed the row yet. Otherwise a late ACK could commit during
+        // the gap between expiry and the next claim.
+        if (nowEpochSeconds - current.updatedAtEpochSeconds >= DELIVERY_LEASE_SECONDS)
+            return OrionFederationRevocationOutboxResult.CONFLICT
         val event = runCatching { OrionFederationRevocationJsonCodec.decode(current.eventBytes) }
             .getOrNull() ?: return OrionFederationRevocationOutboxResult.INVALID
         val ack = runCatching {
@@ -326,6 +331,10 @@ class OrionFederationRevocationOutbox(
             return OrionFederationRevocationOutboxResult.CONFLICT
         if (nowEpochSeconds < current.updatedAtEpochSeconds)
             return OrionFederationRevocationOutboxResult.INVALID
+        // A worker cannot turn an expired lease into a retry transition. The
+        // next claimant owns recovery and accounts for the abandoned attempt.
+        if (nowEpochSeconds - current.updatedAtEpochSeconds >= DELIVERY_LEASE_SECONDS)
+            return OrionFederationRevocationOutboxResult.CONFLICT
         val multiplier = 1L shl current.attempts.coerceIn(0, 20)
         val delay = if (baseDelaySeconds > MAX_RETRY_DELAY_SECONDS / multiplier)
             MAX_RETRY_DELAY_SECONDS
