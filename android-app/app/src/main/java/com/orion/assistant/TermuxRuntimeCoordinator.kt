@@ -164,6 +164,9 @@ class TermuxRuntimeCoordinator(
         }
         val body = try {
             check(connection.responseCode == 200) { "Le bridge n'a pas fourni de manifeste d'autorité." }
+            check(connection.contentType?.startsWith("application/json", ignoreCase = true) == true) {
+                "Type de contenu du manifeste inattendu."
+            }
             check(connection.contentLengthLong <= MAX_AUTHORITY_BUNDLE_BYTES) {
                 "Réponse du manifeste trop volumineuse."
             }
@@ -189,6 +192,7 @@ class TermuxRuntimeCoordinator(
             "protocol", "root_public_key_x509_base64",
             "root_fingerprint_sha256", "signed_manifest_base64"
         ))
+        require(bundle.getString("root_fingerprint_sha256") == expectedRootFingerprintSha256)
         val rootEncoded = bundle.getString("root_public_key_x509_base64")
         val manifestEncoded = bundle.getString("signed_manifest_base64")
         val rootKey = java.util.Base64.getDecoder().decode(rootEncoded)
