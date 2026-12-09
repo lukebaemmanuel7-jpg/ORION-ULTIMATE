@@ -637,17 +637,10 @@ La matrice V1 couvre désormais les six états du modèle : IN_FLIGHT, PENDING, 
 - Le premier nettoyage retourne STORE_ERROR et conserve l'entrée ACKNOWLEDGED ; le second répète l'archivage de façon idempotente, confirme la même preuve, puis supprime l'entrée.
 - Le test vérifie que l'archive n'est pas réécrite avec une preuve ou des métadonnées différentes.
 - Couverture écrite et relue sur la branche ; aucun test JVM n'a été exécuté.
-### C1 — Arbitrage de leases entre instances indépendantes Android
+### C1 — Fencing de leases entre instances Android indépendantes
 
-- Ajout d'un test d'instrumentation qui ouvre deux instances d'outbox distinctes sur le même stockage chiffré et le même snapshot PENDING.
-- La première instance acquiert le bail ; la seconde, dont le cache mémoire est volontairement ancien, ne peut pas écraser l'état durable ni obtenir un second bail.
-- Une nouvelle instance ne récupère le travail qu'à la frontière d'expiration des 90 secondes, avec rotation du leaseId et incrément durable du compteur d'essais.
-- Ce test cible le verrouillage inter-instance et la validation de transition du store Android, au-delà de la synchronisation JVM propre à une seule instance.
-- Test ajouté et relu ; non exécuté sur appareil/émulateur, compilation Android non effectuée.
-
-### C1 — Vérification de concurrence entre instances indépendantes
-
-- Le test instrumenté couvre deux objets outbox distincts ayant chargé le même état PENDING depuis le même répertoire chiffré.
-- L'arbitrage final est fait par le verrou partagé du store et sa validation de transition durable, pas seulement par @Synchronized sur un objet Kotlin.
-- Une instance fraîche récupère le bail uniquement à 90 secondes, et vérifie la rotation du jeton ainsi que l'incrément du compteur d'essais.
-- Relecture du commit confirmée par son diff GitHub ; instrumentation non exécutée.
+- Un test instrumenté ouvre deux objets outbox distincts sur le même répertoire chiffré, après chargement du même état PENDING.
+- La première instance acquiert le bail ; la seconde, dont le cache mémoire est obsolète, ne peut pas faire accepter une seconde acquisition par le store durable.
+- Une instance fraîche ne récupère le travail qu'à la frontière des 90 secondes ; le test vérifie la rotation du leaseId et l'incrément du compteur d'essais.
+- Cette couverture complète le test de concurrence multi-thread CORE : elle vérifie l'arbitrage du verrou partagé et la validation de transition du store Android entre instances distinctes.
+- Test écrit, commit et présence relus ; instrumentation non exécutée et compilation Android non effectuée.
