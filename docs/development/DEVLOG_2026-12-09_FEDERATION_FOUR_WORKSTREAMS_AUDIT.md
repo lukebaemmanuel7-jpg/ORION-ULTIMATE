@@ -606,3 +606,12 @@ Ajout du test instrumenté Android `legacyV1RejectedAndConflictSnapshotsRetainEx
 La matrice V1 couvre désormais les six états du modèle : IN_FLIGHT, PENDING, ACKNOWLEDGED, REJECTED, CONFLICT et EXHAUSTED. Le scénario de snapshot tronqué vérifie en parallèle le comportement fail-closed.
 
 **Statut :** test ajouté et relu au commit `1b160cf106d8a8524da66f4f61b9dc3c25080742`. Couverture statique du code seulement : aucune compilation, aucun test Android instrumenté et aucun test sur appareil n'ont été exécutés.
+
+
+## Addendum — épuisement après crashs répétés du worker
+
+- Ajout du test JVM `repeatedProcessCrashesEventuallyExhaustDeliveryLeaseBudget` dans `OrionFederationRevocationOutboxTest.kt`.
+- Le scénario démarre une livraison, simule sept expirations/reprises successives du bail et vérifie à chaque reprise la rotation du lease ID opaque ainsi que l'incrément durable du compteur.
+- À la huitième tentative abandonnée, le test exige l'état terminal `EXHAUSTED`, le code `DELIVERY_LEASE_EXPIRED`, l'absence de lease actif et la validité du payload conservé.
+- Cette couverture ferme le risque de boucle de redémarrages/crashs qui contournerait le plafond de tentatives sans jamais enregistrer un échec réseau.
+- Statut : test ajouté et relu sur la branche ; **non compilé et non exécuté**. Aucun test JVM, Android instrumenté, Python, build ou E2E n'a été lancé dans cette phase.
