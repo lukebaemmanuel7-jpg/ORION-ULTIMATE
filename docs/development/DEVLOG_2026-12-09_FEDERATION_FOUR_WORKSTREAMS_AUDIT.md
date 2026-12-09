@@ -393,3 +393,24 @@ quarantaine persistante, le code d'erreur et la conservation des octets reçus.
 **État de validation :** code et test enregistrés puis relus sur la branche.
 Les tests Kotlin/JUnit n'ont pas été exécutés; aucune compilation Android ni
 validation sur appareil n'est revendiquée.
+
+
+## Addendum — persistance des preuves ACK non fiables
+
+Le changement de quarantaine a révélé une contrainte supplémentaire dans le
+stockage Android : `validEntry()` exigeait que tout état `REJECTED` contienne
+un ACK décodable et correctement lié à l'événement. Cette règle empêchait
+précisément de persister les réponses qui échouent à la vérification (JSON
+malformé) ou qui sont valides mais hors contexte.
+
+Le magasin Android accepte maintenant, uniquement pour les codes
+`ACK_VERIFICATION_FAILED` et `ACK_CONTEXT_MISMATCH`, des octets de preuve
+non vides et bornés par la taille maximale du protocole ACK. Ces octets restent
+chiffrés par AES-GCM dans l'outbox; ils ne sont jamais promus au statut d'ACK
+authentifié. Les ACK négatifs authentifiés conservent leurs validations
+structurelles et contextuelles habituelles.
+
+Un test instrumenté Android a été ajouté pour vérifier qu'une réponse
+invérifiable est mise en quarantaine, conservée puis relue après redémarrage
+du magasin. Ce test, comme les tests Kotlin de la machine d'état, reste à
+exécuter sur un environnement Android.
