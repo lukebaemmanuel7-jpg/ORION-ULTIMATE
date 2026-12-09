@@ -57,7 +57,15 @@ class RevocationHttpsHandlerTest(unittest.TestCase):
         self.assertEqual(ack["result"], "APPLIED")
         self.assertEqual(base64.b64decode(ack["signature_base64"]), b"a" * 64)
         self.assertEqual(len(signed), 1)
-        self.assertTrue(signed[0].startswith(b"ORION-FEDERATION-REVOCATION-ACK-V1\n"))
+        expected_payload = "\\n".join((
+            "ORION-FEDERATION-REVOCATION-ACK-V1",
+            ack["ack_id"], ack["event_id"], ack["event_fingerprint"],
+            "issuer-device", "target-device", "a" * 64,
+            "termux-device",
+            __import__("hashlib").sha256(b"termux-public-key").hexdigest(),
+            "3", "APPLIED", "1001",
+        )).encode("utf-8")
+        self.assertEqual(signed[0], expected_payload)
         self.assertEqual(len(registry.calls), 1)
 
     def test_bridge_authentication_is_required_before_registry(self):
