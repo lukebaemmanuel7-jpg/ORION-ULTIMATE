@@ -654,3 +654,13 @@ La matrice V1 couvre désormais les six états du modèle : IN_FLIGHT, PENDING, 
 - Ce test complète la couverture précédente du scénario archive-écrite / suppression différée et de la détection de rebind de preuve.
 - **Statut :** test ajouté et relu sur la branche ; non compilé et non exécuté faute de runner Android disponible. Il valide plusieurs instances dans un même processus, pas une concurrence multi-processus.
 
+
+### T1 — Sérialisation du cycle de vie du serveur JARVIS Termux
+
+- Le démarrage et l'arrêt de `OrionWebConsole` passent désormais par un même `RLock` de cycle de vie.
+- Deux appels `start()` simultanés ne peuvent plus franchir ensemble le contrôle `_server is not None` et publier deux listeners concurrents.
+- Les appels `stop()` concurrents sont sérialisés ; l'arrêt reste idempotent et un redémarrage ultérieur reste possible.
+- Deux tests Python ont été ajoutés : démarrages concurrents (exactement un listener accepté) et arrêts concurrents (aucune exception, références serveur/thread libérées).
+- **Portée :** ce changement ferme une course de concurrence dans le cycle de vie du serveur web. Il ne démontre pas la cause du processus Termux qui disparaît sur l'Infinix et ne remplace pas un test sur l'appareil.
+- **Statut :** fichiers modifiés et relus sur la branche ; tests Python non exécutés dans cette session, aucun accès shell Termux actif.
+
