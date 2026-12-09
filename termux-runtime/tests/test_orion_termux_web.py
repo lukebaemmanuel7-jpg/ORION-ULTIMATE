@@ -463,6 +463,7 @@ class OrionWebConsoleTests(unittest.TestCase):
     def test_concurrent_chat_requests_are_serialized(self):
         class ConcurrentRuntime(FakeRuntime):
             def __init__(self):
+                super().__init__()
                 self.active = 0
                 self.maximum_active = 0
                 self.guard = threading.Lock()
