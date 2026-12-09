@@ -19,7 +19,7 @@ from typing import Callable
 from orion_sync_protocol import MAX_WIRE_BYTES, VerifiedSyncMessage
 
 MAX_PENDING = 256
-MAX_ACK_CACHE = 8192
+MAX_ACK_CACHE = 2048
 DEVICE_ID_RE = re.compile(r"[A-Za-z0-9._-]{8,80}")
 
 
