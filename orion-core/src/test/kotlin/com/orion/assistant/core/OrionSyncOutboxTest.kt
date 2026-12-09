@@ -1,5 +1,6 @@
 package com.orion.assistant.core
 
+import java.security.KeyPairGenerator
 import java.security.MessageDigest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -39,7 +40,7 @@ class OrionSyncOutboxTest {
         val payloads = MemoryPayloadStore()
         val outbox = OrionSyncOutbox(journal, payloads)
         val entry = OrionSyncJournalEntry(
-            id = "batch-0001",
+            id = "batch-0123456789abcdef0123456789abcdef",
             peerDeviceId = "device-0001",
             batchIndex = 0,
             batchDigest = digest,
@@ -56,8 +57,30 @@ class OrionSyncOutboxTest {
         assertContentEquals("immutable-wire-envelope".toByteArray(),
             outbox.loadForDelivery(entry.id)!!.envelope)
         assertEquals(OrionSyncJournalResult.OK, outbox.markInFlight(entry.id, 110))
-        assertEquals(OrionSyncJournalResult.OK,
-            outbox.acknowledgeVerified(entry.id, entry.peerDeviceId, digest, 120))
+        val keyPair = KeyPairGenerator.getInstance("EC").apply {
+            initialize(java.security.spec.ECGenParameterSpec("secp256r1"))
+        }.generateKeyPair()
+        val signingKeyId = MessageDigest.getInstance("SHA-256").digest(keyPair.public.encoded)
+            .joinToString("") { "%02x".format(it) }
+        val peer = OrionFederatedDevice(
+            deviceId = entry.peerDeviceId,
+            displayName = "Peer",
+            signingKeyId = signingKeyId,
+            signingPublicKey = keyPair.public.encoded,
+            protocolVersion = 1
+        )
+        val expectation = OrionSyncAckExpectation(
+            sessionId = "session-000000001",
+            sequence = 7L,
+            batchId = entry.id,
+            batchDigest = digest,
+            domain = "KNOWLEDGE"
+        )
+        val verifier = OrionSyncAckVerifier { _, _, _, _ -> true }
+        assertEquals(OrionSyncJournalResult.OK, outbox.verifyAndAcknowledge(
+            "signed-ack-fixture".toByteArray(), peer, "android-local-0001",
+            expectation, verifier, 120
+        ))
         assertTrue(journal.snapshot().isEmpty())
         assertTrue(payloads.listIds().isEmpty())
     }
