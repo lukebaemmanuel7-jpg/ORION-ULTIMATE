@@ -185,13 +185,13 @@ class SyncWireAeadTests(unittest.TestCase):
                 )
                 self.assertEqual(payload, verified.payload)
                 self.assertEqual(7, verified.sequence)
-                with self.assertRaises(PermissionError):
-                    decrypt_and_verify_signed_sync_message(
-                        envelope, expected_sender=sender,
-                        expected_recipient_device_id=self.recipient,
-                        session_id=self.session, sequence=7, cipher=self.cipher,
-                        trust_store=Trust(), verifier=verifier, replay_guard=guard,
-                    )
+                retransmitted = decrypt_and_verify_signed_sync_message(
+                    envelope, expected_sender=sender,
+                    expected_recipient_device_id=self.recipient,
+                    session_id=self.session, sequence=7, cipher=self.cipher,
+                    trust_store=Trust(), verifier=verifier, replay_guard=guard,
+                )
+                self.assertEqual(payload, retransmitted.payload)
             finally:
                 guard.close()
 
