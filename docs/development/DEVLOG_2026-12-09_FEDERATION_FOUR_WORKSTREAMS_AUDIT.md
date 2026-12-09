@@ -415,3 +415,16 @@ malformée/invérifiable et un ACK décodable mais rattaché à un autre événe
 Dans les deux cas, le magasin persiste les octets, le code de quarantaine et
 permet leur relecture après redémarrage. Ce test, comme les tests Kotlin de la machine d'état, reste à
 exécuter sur un environnement Android.
+
+
+## Addendum — comptabilisation des livraisons abandonnées après expiration du bail
+
+La revue du cycle de livraison a mis en évidence un angle mort : un processus pouvait mourir après la persistance de IN_FLIGHT et avant la persistance d'un résultat. À l'expiration du bail de 90 secondes, la livraison redevenait récupérable, mais cette récupération ne consommait aucun essai. Des redémarrages répétés pouvaient donc contourner la limite de huit tentatives, même si les erreurs réseau ordinaires étaient bien comptabilisées par scheduleRetry().
+
+Correction dans le CORE :
+- la récupération d'un IN_FLIGHT dont le bail a expiré incrémente le compteur d'essais abandonnés et inscrit DELIVERY_LEASE_EXPIRED;
+- le compteur est conservé dans la ligne candidate effectivement revendiquée;
+- lorsque cette récupération atteint MAX_ATTEMPTS, la ligne est durablement passée à EXHAUSTED et aucun nouvel octet n'est remis au transport;
+- les livraisons PENDING initiales ne sont pas pénalisées, et la limite existante continue de compter les échecs réseau/protocole enregistrés par scheduleRetry().
+
+Un test Kotlin couvre l'absence de reprise avant 90 secondes, la reprise à expiration, la persistance du compteur après rechargement et l'épuisement après des abandons successifs. Le code et le test ont été écrits sur la branche; le test n'a pas été exécuté ici. L'exécution Android/Termux et le scénario de panne réelle restent non vérifiés.
