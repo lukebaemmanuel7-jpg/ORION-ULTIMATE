@@ -176,7 +176,22 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
         ).snapshot().first { it.eventId == thirdEvent.eventId }
         assertEquals("ACK_CONTEXT_MISMATCH", contextQuarantine.lastErrorCode)
         assertArrayEquals(wrongContextBytes, contextQuarantine.ackBytes)
-        assertTrue(restoredStore.remove(event.eventId))
+        // The storage adapter itself must not allow deletion of conflict,
+        // rejected, pending or in-flight evidence. Cleanup is ACK-only.
+        assertFalse(restoredStore.remove(event.eventId))
+        assertFalse(restoredStore.remove(secondEvent.eventId))
+        assertFalse(restoredStore.remove(thirdEvent.eventId))
+
+        val fourthEvent = OrionFederationRevocation(
+            issuer, "target-device-0004", "e".repeat(64),
+            UUID.randomUUID().toString(), 8L, 903L, ByteArray(64) { 13 }
+        )
+        val fourthRaw = OrionFederationRevocationJsonCodec.encode(fourthEvent)
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            restored.enqueue(fourthRaw, issuer, responder, true, 1060L))
+        assertFalse(restoredStore.remove(fourthEvent.eventId))
+        assertArrayEquals(fourthRaw, restored.claimForDelivery(fourthEvent.eventId, 1060L))
+        assertFalse(restoredStore.remove(fourthEvent.eventId))
     }
     @Test
     fun leaseRecoveryPersistsMonotonicAttemptMetadata() {
