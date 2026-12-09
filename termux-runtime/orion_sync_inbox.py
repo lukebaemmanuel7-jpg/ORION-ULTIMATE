@@ -69,6 +69,17 @@ class SQLiteSyncInboxStore:
             ux_sync_inbox_semantic_batch
             ON sync_inbox(sender_device_id,sender_key_id,batch_id)
             WHERE batch_id IS NOT NULL""")
+        self.db.execute("""CREATE TABLE IF NOT EXISTS sync_acknowledgements (
+            sender_device_id TEXT NOT NULL,
+            sender_key_id TEXT NOT NULL,
+            session_id TEXT NOT NULL,
+            sequence INTEGER NOT NULL,
+            batch_id TEXT NOT NULL,
+            batch_digest TEXT NOT NULL,
+            key_version INTEGER NOT NULL,
+            ciphertext BLOB NOT NULL,
+            PRIMARY KEY(sender_device_id,sender_key_id,session_id,sequence)
+        )""")
         # Durable, content-free decision audit. The original signed wire stays
         # encrypted in sync_inbox; this table stores only the decision metadata.
         self.db.execute("""CREATE TABLE IF NOT EXISTS sync_conflict_resolutions (
@@ -135,6 +146,79 @@ class SQLiteSyncInboxStore:
                      batch_id, batch_digest))
                 self.db.execute("COMMIT")
                 return pending_id
+            except Exception:
+                self.db.execute("ROLLBACK")
+                raise
+
+    def get_or_create_ack(
+        self, *, sender_device_id: str, sender_key_id: str,
+        session_id: str, sequence: int, batch_id: str, batch_digest: str,
+        create_ack: Callable[[], bytes],
+    ) -> bytes:
+        """Return the same durable signed ACK for every exact transfer retry.
+
+        ACK JSON is encrypted at rest. The unique peer/session/sequence key
+        prevents a different batch from reusing an acknowledged sequence.
+        """
+        if (not isinstance(sender_device_id, str) or not DEVICE_ID_RE.fullmatch(sender_device_id)
+            or not isinstance(sender_key_id, str) or not re.fullmatch(r"[a-f0-9]{64}", sender_key_id)
+            or not isinstance(session_id, str) or not re.fullmatch(r"[A-Za-z0-9-]{16,64}", session_id)
+            or type(sequence) is not int or not 0 <= sequence <= 2**63 - 1
+            or not isinstance(batch_id, str) or not re.fullmatch(r"batch-[a-f0-9]{32}", batch_id)
+            or not isinstance(batch_digest, str) or not re.fullmatch(r"[a-f0-9]{64}", batch_digest)
+            or not callable(create_ack)):
+            raise ValueError("Contexte de cache ACK invalide.")
+        aad = (
+            "ORION-SYNC-ACK-CACHE-V1:" + sender_device_id + ":" + sender_key_id + ":"
+            + session_id + ":" + str(sequence) + ":" + batch_id + ":" + batch_digest
+        ).encode("ascii")
+
+        def load_existing(row):
+            if row[0] != batch_id or row[1] != batch_digest:
+                raise ValueError("Séquence ACK réutilisée pour un autre lot.")
+            raw = self.decrypt(bytes(row[3]), aad, row[2])
+            if not isinstance(raw, bytes) or not 1 <= len(raw) <= 16 * 1024:
+                raise ValueError("ACK persistant invalide.")
+            return raw
+
+        with self._lock:
+            row = self.db.execute(
+                """SELECT batch_id,batch_digest,key_version,ciphertext
+                   FROM sync_acknowledgements
+                   WHERE sender_device_id=? AND sender_key_id=? AND session_id=? AND sequence=?""",
+                (sender_device_id, sender_key_id, session_id, sequence),
+            ).fetchone()
+            if row is not None:
+                return load_existing(row)
+
+        candidate = create_ack()
+        if not isinstance(candidate, bytes) or not 1 <= len(candidate) <= 16 * 1024:
+            raise ValueError("Le signataire a retourné un ACK invalide.")
+        version, ciphertext = self.encrypt(candidate, aad)
+        if type(version) is not int or version <= 0 or not isinstance(ciphertext, bytes) or not ciphertext:
+            raise ValueError("Le fournisseur AEAD a retourné un ACK chiffré invalide.")
+
+        with self._lock:
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                row = self.db.execute(
+                    """SELECT batch_id,batch_digest,key_version,ciphertext
+                       FROM sync_acknowledgements
+                       WHERE sender_device_id=? AND sender_key_id=? AND session_id=? AND sequence=?""",
+                    (sender_device_id, sender_key_id, session_id, sequence),
+                ).fetchone()
+                if row is not None:
+                    self.db.execute("COMMIT")
+                    return load_existing(row)
+                self.db.execute(
+                    """INSERT INTO sync_acknowledgements
+                       (sender_device_id,sender_key_id,session_id,sequence,batch_id,batch_digest,key_version,ciphertext)
+                       VALUES(?,?,?,?,?,?,?,?)""",
+                    (sender_device_id, sender_key_id, session_id, sequence,
+                     batch_id, batch_digest, version, ciphertext),
+                )
+                self.db.execute("COMMIT")
+                return candidate
             except Exception:
                 self.db.execute("ROLLBACK")
                 raise
