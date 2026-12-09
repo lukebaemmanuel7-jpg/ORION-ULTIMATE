@@ -27,39 +27,39 @@ class AndroidOrionSyncAckVerifier(
         expectedPeer, SYNC_READ_PERMISSION, expectation.domain
     ) {
         runCatching {
-        require(rawAck.isNotEmpty() && rawAck.size <= OrionSyncV1JsonCodec.MAX_ACK_BYTES)
-        require(expectedPeer.isValid() && localDeviceId.matches(DEVICE_ID))
-        require(expectedPeer.deviceId != localDeviceId && expectation.isValid())
+            require(rawAck.isNotEmpty() && rawAck.size <= OrionSyncV1JsonCodec.MAX_ACK_BYTES)
+            require(expectedPeer.isValid() && localDeviceId.matches(DEVICE_ID))
+            require(expectedPeer.deviceId != localDeviceId && expectation.isValid())
 
-        // Revalidate the exact pinned identity and current consent at ACK time.
-        require(identities.isPeerAuthorizedForSync(
-            expectedPeer, SYNC_READ_PERMISSION, expectation.domain
-        )) { "Peer is no longer trusted or authorized for this sync domain." }
+            // Revalidate the exact pinned identity and current consent at ACK time.
+            require(identities.isPeerAuthorizedForSync(
+                expectedPeer, SYNC_READ_PERMISSION, expectation.domain
+            )) { "Peer is no longer trusted or authorized for this sync domain." }
 
-        val ack = OrionSyncV1JsonCodec.decodeAck(
-            rawAck,
-            expectedSender = expectedPeer.deviceId,
-            expectedRecipient = localDeviceId
-        )
-        require(ack.senderKeyId == expectedPeer.signingKeyId)
-        require(ack.sessionId == expectation.sessionId)
-        require(ack.sequence == expectation.sequence)
-        require(ack.batchId == expectation.batchId)
-        require(ack.batchDigest == expectation.batchDigest)
+            val ack = OrionSyncV1JsonCodec.decodeAck(
+                rawAck,
+                expectedSender = expectedPeer.deviceId,
+                expectedRecipient = localDeviceId
+            )
+            require(ack.senderKeyId == expectedPeer.signingKeyId)
+            require(ack.sessionId == expectation.sessionId)
+            require(ack.sequence == expectation.sequence)
+            require(ack.batchId == expectation.batchId)
+            require(ack.batchDigest == expectation.batchDigest)
 
-        val unsignedTranscript = OrionSyncV1JsonCodec.ackSigningPayload(ack)
-        require(identities.signatureVerifier().verify(
-            expectedPeer, unsignedTranscript, ack.signature
-        )) { "ACK signature invalid or non-canonical." }
+            val unsignedTranscript = OrionSyncV1JsonCodec.ackSigningPayload(ack)
+            require(identities.signatureVerifier().verify(
+                expectedPeer, unsignedTranscript, ack.signature
+            )) { "ACK signature invalid or non-canonical." }
 
-        // Commit replay state only after identity, authorization, binding and
-        // signature checks. An identical retransmission is idempotent.
-        val fingerprint = MessageDigest.getInstance("SHA-256").digest(rawAck)
-            .joinToString("") { "%02x".format(it) }
-        require(replay.acceptAuthenticated(ack.sessionId, ack.sequence, fingerprint)) {
-            "ACK replayed with a different fingerprint or outside the sequence window."
-        }
-        true
+            // Commit replay state only after identity, authorization, binding and
+            // signature checks. An identical retransmission is idempotent.
+            val fingerprint = MessageDigest.getInstance("SHA-256").digest(rawAck)
+                .joinToString("") { "%02x".format(it) }
+            require(replay.acceptAuthenticated(ack.sessionId, ack.sequence, fingerprint)) {
+                "ACK replayed with a different fingerprint or outside the sequence window."
+            }
+            true
         }.getOrDefault(false)
     } ?: false
 
