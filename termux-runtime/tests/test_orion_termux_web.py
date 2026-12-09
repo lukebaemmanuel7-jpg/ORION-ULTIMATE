@@ -544,6 +544,30 @@ class OrionWebConsoleTests(unittest.TestCase):
         finally:
             console.stop()
 
+    def test_concurrent_stop_calls_are_idempotent(self):
+        console = OrionWebConsole(FakeRuntime(), port=0)
+        console.start(open_browser=False)
+        barrier = threading.Barrier(3)
+        failures = []
+
+        def stop_console():
+            barrier.wait()
+            try:
+                console.stop()
+            except Exception as exc:
+                failures.append(exc)
+
+        workers = [threading.Thread(target=stop_console) for _ in range(2)]
+        for worker in workers:
+            worker.start()
+        barrier.wait()
+        for worker in workers:
+            worker.join(3)
+            self.assertFalse(worker.is_alive())
+        self.assertEqual([], failures)
+        self.assertIsNone(console._server)
+        self.assertIsNone(console._thread)
+
     def test_console_shutdown_waits_for_inflight_request_to_finish(self):
         entered = threading.Event()
         class SlowRuntime(FakeRuntime):
