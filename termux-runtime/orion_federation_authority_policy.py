@@ -290,6 +290,12 @@ class OrionFederationAuthorityManifestStore:
         finally:
             os.close(fd)
 
+    def read_raw(self) -> bytes | None:
+        """Return the bounded signed envelope for an authenticated local peer."""
+        with self._lock:
+            self._prepare_directory()
+            return self._read_raw()
+
     def load(
         self, *, verify_root_signature: Callable[[bytes, bytes], bool],
         now_seconds: Callable[[], int] | None = None,
