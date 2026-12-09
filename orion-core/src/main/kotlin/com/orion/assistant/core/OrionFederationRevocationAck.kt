@@ -47,6 +47,12 @@ object OrionFederationRevocationAckProtocol {
         require(event.isStructurallyValid() && expectedResponder.isValid())
         require(localDeviceId == event.issuer.deviceId && expectedResponder.deviceId != localDeviceId)
         require(maxAgeSeconds in 1L..3600L && nowEpochSeconds > 0L)
+        val decodedEvent = OrionFederationRevocationJsonCodec.decode(rawEvent)
+        require(decodedEvent.signingPayload().contentEquals(event.signingPayload()) &&
+            decodedEvent.signature.contentEquals(event.signature) &&
+            decodedEvent.issuer.signingPublicKey.contentEquals(event.issuer.signingPublicKey) &&
+            decodedEvent.issuer.protocolVersion == event.issuer.protocolVersion &&
+            decodedEvent.issuer.keyAgreementPublicKey.contentEquals(event.issuer.keyAgreementPublicKey))
         val ack = OrionFederationRevocationAckJsonCodec.decode(rawAck)
         require(ack.issuerDeviceId == localDeviceId && ack.eventId == event.eventId)
         require(ack.eventFingerprint == sha256(rawEvent))
