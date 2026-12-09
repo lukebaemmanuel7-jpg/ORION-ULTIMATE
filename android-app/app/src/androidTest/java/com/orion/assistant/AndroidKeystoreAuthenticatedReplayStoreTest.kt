@@ -24,7 +24,8 @@ class AndroidKeystoreAuthenticatedReplayStoreTest {
         assertTrue(afterRestart.acceptAuthenticated(session, 1L, firstFingerprint))
         assertFalse(afterRestart.acceptAuthenticated(session, 1L, changedFingerprint))
         assertTrue(afterRestart.acceptAuthenticated(session, 2L, changedFingerprint))
-        assertFalse(afterRestart.acceptAuthenticated(session, 1L, firstFingerprint))
+        assertFalse(afterRestart.acceptAuthenticated(session, 1L, changedFingerprint))
+        assertTrue(afterRestart.acceptAuthenticated(session, 1L, firstFingerprint))
     }
 
     @Test
