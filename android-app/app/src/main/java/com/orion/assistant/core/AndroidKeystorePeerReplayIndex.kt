@@ -105,7 +105,7 @@ internal class AndroidKeystorePeerReplayIndex(context: Context) {
             state.toSortedMap().forEach { (peer, sessions) ->
                 out.writeText(peer)
                 out.writeInt(sessions.size)
-                sessions.sorted().forEach(out::writeText)
+                sessions.sorted().forEach { session -> out.writeText(session) }
             }
         }
         val clear = bytes.toByteArray()
