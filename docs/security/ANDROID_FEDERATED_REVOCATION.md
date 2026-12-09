@@ -83,8 +83,9 @@ tombstone, but has no federation event ID or registry version.
   Android and Termux remain unimplemented.
 - CORE unit coverage now includes peer-scoped outbox purge, payload-first
   deletion, and preservation of another peer's queued data. Android
-  instrumentation coverage includes peer-scoped replay-session invalidation
-  across store recreation. Tests have been added but not executed. No Android
+  instrumentation coverage includes local revocation through the application
+  facade and peer-scoped replay-session invalidation across store recreation.
+  Tests have been added but not executed. No Android
   build or physical-device validation is claimed.
 
 ## Test coverage added
@@ -92,6 +93,7 @@ tombstone, but has no federation event ID or registry version.
 The Android instrumentation tests cover signature-verified application,
 permission removal, strict registry-version progression, future-timestamp
 rejection, exact replay, same-event-ID/different-content rejection, reload
-persistence, refusal to re-pair the revoked identity, and serialization of an
-authorized transport section against concurrent revocation, and durable
-replay-session invalidation. Tests are added, not executed.
+persistence, refusal to re-pair the revoked identity, local revocation through
+the application facade, serialization of an authorized transport section
+against concurrent revocation, and durable replay-session invalidation. Tests
+are added, not executed.
