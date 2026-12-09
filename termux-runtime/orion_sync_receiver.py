@@ -99,8 +99,8 @@ class OrionSyncReceiveGate:
             if not isinstance(records, list) or not records:
                 raise ValueError("Lot ORION vide ou malformé.")
             domains = {record.get("domain") for record in records if isinstance(record, dict)}
-            if len(domains) != 1 or not domains.issubset({"KNOWLEDGE", "DOCUMENT", "TASK"}):
-                raise PermissionError("Le lot doit contenir un seul domaine v1 autorisé.")
+            if not domains or not domains.issubset({"KNOWLEDGE", "DOCUMENT", "TASK"}):
+                raise PermissionError("Le lot contient un domaine v1 non autorisé.")
             if not all(
                 self.authorize_peer(peer.device_id, peer.signing_key_id, "sync:write", domain) is True
                 for domain in domains
