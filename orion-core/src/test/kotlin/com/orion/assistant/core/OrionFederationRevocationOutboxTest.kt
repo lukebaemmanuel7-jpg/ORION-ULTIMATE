@@ -17,16 +17,35 @@ class OrionFederationRevocationOutboxTest {
             if (entry.state != OrionFederationRevocationDeliveryState.ACKNOWLEDGED ||
                 entry.ackBytes == null) return false
             val old = archive[entry.eventId]
-            if (old != null) return old.eventBytes.contentEquals(entry.eventBytes) &&
-                old.ackBytes?.contentEquals(entry.ackBytes) == true
+            if (old != null) return sameAcknowledgedSnapshot(old, entry)
             archive[entry.eventId] = entry.detachedCopy()
             return true
         }
         override fun hasArchivedAcknowledgement(entry: OrionFederationRevocationOutboxEntry): Boolean {
             val archived = archive[entry.eventId] ?: return false
-            return archived.eventBytes.contentEquals(entry.eventBytes) &&
-                archived.ackBytes?.contentEquals(entry.ackBytes ?: byteArrayOf()) == true
+            return sameAcknowledgedSnapshot(archived, entry)
         }
+        private fun sameAcknowledgedSnapshot(
+            left: OrionFederationRevocationOutboxEntry,
+            right: OrionFederationRevocationOutboxEntry
+        ): Boolean =
+            left.state == OrionFederationRevocationDeliveryState.ACKNOWLEDGED &&
+                right.state == OrionFederationRevocationDeliveryState.ACKNOWLEDGED &&
+                left.eventId == right.eventId &&
+                left.targetDeviceId == right.targetDeviceId &&
+                left.targetSigningKeyId == right.targetSigningKeyId &&
+                left.responderDeviceId == right.responderDeviceId &&
+                left.registryVersion == right.registryVersion &&
+                left.createdAtEpochSeconds == right.createdAtEpochSeconds &&
+                left.updatedAtEpochSeconds == right.updatedAtEpochSeconds &&
+                left.nextAttemptAtEpochSeconds == right.nextAttemptAtEpochSeconds &&
+                left.attempts == right.attempts &&
+                left.lastErrorCode == right.lastErrorCode &&
+                left.eventSha256 == right.eventSha256 &&
+                left.eventBytes.contentEquals(right.eventBytes) &&
+                left.ackBytes != null && right.ackBytes != null &&
+                left.ackBytes.contentEquals(right.ackBytes)
+
         override fun remove(eventId: String): Boolean {
             val entry = rows[eventId] ?: return false
             if (!hasArchivedAcknowledgement(entry)) return false
