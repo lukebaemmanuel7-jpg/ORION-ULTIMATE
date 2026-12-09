@@ -29,7 +29,7 @@ class OrionFederationRevocationOutboxTest {
     }
 
     @Test fun enqueueRequiresApprovalAndRetriesExactCanonicalBytes() {
-        val (raw, _, responder) = fixture()
+        val (raw, issuer, responder) = fixture()
         val store = MemoryStore()
         val outbox = OrionFederationRevocationOutbox(store)
         assertEquals(OrionFederationRevocationOutboxResult.INVALID,
