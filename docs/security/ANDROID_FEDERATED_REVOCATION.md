@@ -186,3 +186,34 @@ request framing/content-type policy and the injected bridge authentication.
 Authority resolution remains separate from bridge authentication and sync
 permissions. Tests have been added for auth-before-apply, request size bounds,
 ACK field binding and signature invocation; they have not been executed.
+
+
+## Montage du endpoint dans la console Termux (2026-12-09)
+
+`OrionWebConsole` accepte désormais un adaptateur facultatif
+`revocation_handler`. Lorsqu'il est injecté, la route
+`POST /api/federation/revocations` :
+
+- passe d'abord les contrôles existants localhost, Origin/Host et Bearer bridge ;
+- refuse le transfert HTTP chunked, exige un `Content-Length` borné à 16 Kio
+  et le type `application/orion-federation-revocation+json` ;
+- transmet les octets exacts à `OrionFederationRevocationHttpsHandler.handle` ;
+- renvoie le code, le type MIME et le corps de l'ACK sans transformer un HTTP
+  200 en preuve métier ;
+- reste fermée (503) si aucun adaptateur explicitement configuré n'est injecté.
+
+Le test de console couvre le refus sans adaptateur et le montage avec un faux
+adaptateur HTTP. Ce test vérifie le routage et la conservation des octets, pas
+la cryptographie ni le serveur TLS.
+
+**Limite d'intégration restante :** le bootstrap/runtime Termux ne construit pas
+encore cet adaptateur. Il faut encore fournir, depuis une configuration
+d'administration explicite, le registre de confiance, la résolution de
+l'autorité émettrice, le vérificateur de signature, l'authentification bridge
+et le signataire ACK. Aucun trust-on-first-use ni clé d'autorité implicite
+n'est ajouté. La console actuelle reste loopback HTTP ; cette route n'est pas
+une exposition HTTPS réseau. Pour un transport distant, le terminateur TLS
+authentifié doit être une couche séparée et explicitement configurée.
+
+L'outbox Android dédiée aux révocations, le vérificateur Android de l'ACK
+spécifique, l'anti-rejeu durable des ACK et le transport E2E restent à faire.
