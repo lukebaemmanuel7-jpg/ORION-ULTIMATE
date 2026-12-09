@@ -111,9 +111,10 @@ internal class AndroidKeystorePeerReplayIndex(context: Context) {
         val clear = bytes.toByteArray()
         require(clear.size <= MAX_BYTES - MAGIC.size - NONCE_BYTES - TAG_BYTES)
         try {
-            val nonce = ByteArray(NONCE_BYTES).also(random::nextBytes)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, nonce))
+        cipher.init(Cipher.ENCRYPT_MODE, key())
+        val nonce = requireNotNull(cipher.iv) { "Android Keystore did not return an AES-GCM IV." }
+        require(nonce.size == NONCE_BYTES) { "Unexpected Android Keystore AES-GCM IV length." }
             cipher.updateAAD(MAGIC)
             val stream = file.startWrite()
             try {
