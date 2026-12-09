@@ -259,6 +259,7 @@ class AndroidKeystorePeerTrustStoreTest {
             service.revokePeer(peer.deviceId, explicitlyApproved = true)
         )
         assertFalse(service.peerTrustStore().isTrusted(peer.deviceId, peer.signingKeyId))
+        assertTrue(service.retryRevokedPeerCleanup(peer.deviceId))
         assertEquals(
             com.orion.assistant.core.OrionRevocationApplyResult.ALREADY_APPLIED,
             service.revokePeer(peer.deviceId, explicitlyApproved = true)
