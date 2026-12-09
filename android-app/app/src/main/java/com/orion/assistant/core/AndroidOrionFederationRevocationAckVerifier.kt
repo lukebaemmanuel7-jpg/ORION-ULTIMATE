@@ -10,6 +10,21 @@ class AndroidOrionFederationRevocationAckVerifier(
 ) : OrionFederationRevocationAckVerifier {
     private val replay = AndroidKeystoreAuthenticatedReplayStore(context.applicationContext)
 
+    init {
+        // A terminal outbox row is the durable replay decision. Reclaim any replay
+        // slot left behind if the process died after the row commit but before cleanup.
+        val committedAckIds = runCatching {
+            identities.federationRevocationOutbox().snapshot().mapNotNull { entry ->
+                entry.ackBytes?.let { OrionFederationRevocationAckJsonCodec.decode(it).ackId }
+            }.toSet()
+        }.getOrDefault(emptySet())
+        if (committedAckIds.isNotEmpty()) replay.invalidateSessions(committedAckIds)
+    }
+
+    override fun onAckPersisted(ack: OrionFederationRevocationAck) {
+        replay.invalidateSessions(setOf(ack.ackId))
+    }
+
     override fun verify(
         rawAck: ByteArray, rawEvent: ByteArray, event: OrionFederationRevocation,
         expectedResponder: OrionFederatedDevice,
