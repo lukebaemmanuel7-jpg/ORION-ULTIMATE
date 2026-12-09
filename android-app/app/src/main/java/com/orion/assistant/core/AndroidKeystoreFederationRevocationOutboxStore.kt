@@ -118,14 +118,19 @@ class AndroidKeystoreFederationRevocationOutboxStore(
 
     @Synchronized
     override fun hasArchivedAcknowledgement(entry: OrionFederationRevocationOutboxEntry): Boolean =
-        synchronized(LOCK) { runCatching {
-            if (entry.state != OrionFederationRevocationDeliveryState.ACKNOWLEDGED ||
-                entry.ackBytes == null) return@synchronized false
-            val archived = loadArchivedAcknowledgements().firstOrNull { it.eventId == entry.eventId }
-                ?: return@synchronized false
-            archived.eventBytes.contentEquals(entry.eventBytes) &&
-                archived.ackBytes?.contentEquals(entry.ackBytes) == true
-        }.getOrDefault(false) }
+        synchronized(LOCK) {
+            runCatching {
+                if (entry.state != OrionFederationRevocationDeliveryState.ACKNOWLEDGED ||
+                    entry.ackBytes == null) false
+                else {
+                    val archived = loadArchivedAcknowledgements()
+                        .firstOrNull { it.eventId == entry.eventId }
+                    archived != null &&
+                        archived.eventBytes.contentEquals(entry.eventBytes) &&
+                        archived.ackBytes?.contentEquals(entry.ackBytes) == true
+                }
+            }.getOrDefault(false)
+        }
 
     @Synchronized
     override fun remove(eventId: String): Boolean = synchronized(LOCK) {
