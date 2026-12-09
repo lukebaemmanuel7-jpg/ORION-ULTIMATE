@@ -578,7 +578,7 @@ Le test instrumenté Android `truncatedLegacyV1SnapshotFailsClosedWithoutRewriti
 
 Ajout du test instrumenté Android `legacyV1PendingSnapshotWithStaleRetryTimeIsNormalizedAndPersistedAsV2`. Il fabrique un snapshot V1 authentifié dans lequel une entrée PENDING possède un `nextAttemptAtEpochSeconds` antérieur à `updatedAtEpochSeconds`, cas historique que le format V2 strict refuse. Le chargement doit normaliser le prochain retry à l'horodatage de mise à jour, préserver l'événement signé, le nombre de tentatives et le code d'erreur, puis réécrire le snapshot au format courant. Une seconde instance du store relit le résultat pour vérifier la persistance et non une simple normalisation en mémoire.
 
-**Statut :** test ajouté et relu au commit `29bbe8d50513aa0e9a1d33af2f871b5c9c434de9`. Il n'a pas été compilé ni exécuté. Les états terminaux V1 REJECTED/CONFLICT/EXHAUSTED restent à couvrir ; aucune activation sur appareil n'est autorisée sur la seule base de ces tests statiques.
+**Statut :** test ajouté et relu au commit `29bbe8d50513aa0e9a1d33af2f871b5c9c434de9`. Il n'a pas été compilé ni exécuté. Les états terminaux V1 REJECTED/CONFLICT restent à couvrir ; EXHAUSTED est désormais couvert par un test dédié. Aucune activation sur appareil n'est autorisée sur la seule base de ces tests statiques.
 
 
 ### Addendum — conservation des ACK terminaux V1
@@ -588,3 +588,12 @@ Le test instrumenté Android `legacyV1AcknowledgedSnapshotRetainsExactAckEvidenc
 Cette couverture complète désormais les migrations V1 IN_FLIGHT, PENDING (y compris l'horodatage de retry ancien) et ACKNOWLEDGED. Les états terminaux V1 REJECTED, CONFLICT et EXHAUSTED restent non couverts.
 
 **Statut :** test ajouté et relu au commit `2764f65e537291a2038ddfdd6216ef30948705bc`. Aucun test Android n'a été compilé ou exécuté ; la validation instrumentée sur appareil demeure obligatoire.
+
+
+### Addendum — conservation de l'état terminal EXHAUSTED V1
+
+Ajout du test instrumenté Android `legacyV1ExhaustedSnapshotRetainsTerminalRetryMetadataDuringV2Migration`. Il fabrique un snapshot V1 EXHAUSTED avec le nombre maximal de tentatives, un code d'erreur terminal et des horodatages cohérents. La migration V2 doit préserver l'état terminal, le compteur, le code d'erreur, les octets de l'événement et l'absence de bail/ACK. Une seconde instance du store confirme que ces métadonnées sont durablement relues.
+
+La matrice de migration V1 couvre maintenant IN_FLIGHT, PENDING (y compris retry antérieur à updatedAt), ACKNOWLEDGED, EXHAUSTED et le rejet d'un snapshot tronqué. REJECTED et CONFLICT restent à tester.
+
+**Statut :** test ajouté et relu au commit `af96079fff0c5fdc1e972e93c36a4d723635adb4`. Pas de compilation ni d'exécution Android à ce stade.
