@@ -96,16 +96,23 @@ class OrionFederationRevocationOutbox(
     @Synchronized
     fun enqueue(
         rawEvent: ByteArray,
+        localIssuer: OrionFederatedDevice,
         expectedResponder: OrionFederatedDevice,
         explicitlyApproved: Boolean,
         nowEpochSeconds: Long
     ): OrionFederationRevocationOutboxResult {
-        if (!explicitlyApproved || !expectedResponder.isValid() ||
+        if (!explicitlyApproved || !localIssuer.isValid() || !expectedResponder.isValid() ||
             rawEvent.isEmpty() || rawEvent.size > OrionFederationRevocationJsonCodec.MAX_BYTES ||
             nowEpochSeconds <= 0) return OrionFederationRevocationOutboxResult.INVALID
         val event = runCatching { OrionFederationRevocationJsonCodec.decode(rawEvent) }
             .getOrNull() ?: return OrionFederationRevocationOutboxResult.INVALID
-        if (event.issuer.deviceId == expectedResponder.deviceId) return OrionFederationRevocationOutboxResult.INVALID
+        if (event.issuer.deviceId != localIssuer.deviceId ||
+            event.issuer.signingKeyId != localIssuer.signingKeyId ||
+            !event.issuer.signingPublicKey.contentEquals(localIssuer.signingPublicKey) ||
+            event.issuer.protocolVersion != localIssuer.protocolVersion ||
+            !event.issuer.keyAgreementPublicKey.contentEquals(localIssuer.keyAgreementPublicKey) ||
+            event.issuer.deviceId == expectedResponder.deviceId)
+            return OrionFederationRevocationOutboxResult.INVALID
         val existing = entries[event.eventId]
         val digest = sha256(rawEvent)
         if (existing != null) return if (existing.eventSha256 == digest &&
