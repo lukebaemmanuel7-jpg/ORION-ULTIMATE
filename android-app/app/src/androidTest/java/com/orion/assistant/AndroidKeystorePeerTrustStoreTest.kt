@@ -241,6 +241,31 @@ class AndroidKeystorePeerTrustStoreTest {
     }
 
     @Test
+    fun localRevocationFacadeRequiresApprovalAndRetriesDurableCleanup() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val keys = AndroidKeystoreFederationKeyStore(context)
+        val peer = keys.createOrLoadIdentity(
+            "peer-local-revoke-${UUID.randomUUID()}", "ORION peer"
+        )
+        val service = AndroidOrionFederationIdentityService(context)
+        assertTrue(service.peerTrustStore().pin(peer))
+        assertEquals(
+            com.orion.assistant.core.OrionRevocationApplyResult.REJECTED,
+            service.revokePeer(peer.deviceId, explicitlyApproved = false)
+        )
+        assertTrue(service.peerTrustStore().isTrusted(peer.deviceId, peer.signingKeyId))
+        assertEquals(
+            com.orion.assistant.core.OrionRevocationApplyResult.APPLIED,
+            service.revokePeer(peer.deviceId, explicitlyApproved = true)
+        )
+        assertFalse(service.peerTrustStore().isTrusted(peer.deviceId, peer.signingKeyId))
+        assertEquals(
+            com.orion.assistant.core.OrionRevocationApplyResult.ALREADY_APPLIED,
+            service.revokePeer(peer.deviceId, explicitlyApproved = true)
+        )
+    }
+
+    @Test
     fun pairingServiceRequiresExplicitApprovalBeforePinningAndGrantingScopes() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val localService = AndroidOrionFederationIdentityService(context)
