@@ -288,6 +288,32 @@ class OrionFederationRevocationOutbox(
         return saved
     }
 
+    /**
+     * Compute exponential backoff from the current persisted attempt count
+     * while holding the outbox monitor. This avoids deriving a delay from a
+     * stale coordinator snapshot when multiple workers race to report failure.
+     */
+    @Synchronized
+    fun scheduleRetryWithBackoff(
+        eventId: String,
+        nowEpochSeconds: Long,
+        baseDelaySeconds: Long,
+        errorCode: String
+    ): OrionFederationRevocationOutboxResult {
+        if (baseDelaySeconds !in 1L..MAX_RETRY_DELAY_SECONDS)
+            return OrionFederationRevocationOutboxResult.INVALID
+        val current = entries[eventId] ?: return OrionFederationRevocationOutboxResult.NOT_FOUND
+        if (current.state != OrionFederationRevocationDeliveryState.IN_FLIGHT ||
+            nowEpochSeconds < current.updatedAtEpochSeconds ||
+            !errorCode.matches(Regex("[A-Z][A-Z0-9_]{1,63}")))
+            return OrionFederationRevocationOutboxResult.INVALID
+        val multiplier = 1L shl current.attempts.coerceIn(0, 20)
+        val delay = if (baseDelaySeconds > MAX_RETRY_DELAY_SECONDS / multiplier)
+            MAX_RETRY_DELAY_SECONDS
+        else minOf(MAX_RETRY_DELAY_SECONDS, baseDelaySeconds * multiplier)
+        return scheduleRetry(eventId, nowEpochSeconds, delay, errorCode)
+    }
+
     @Synchronized
     fun scheduleRetry(
         eventId: String, nowEpochSeconds: Long, delaySeconds: Long, errorCode: String
