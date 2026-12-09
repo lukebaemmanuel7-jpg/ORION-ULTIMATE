@@ -276,7 +276,7 @@ class OrionAuthenticatedTrustRegistry:
         if (not isinstance(allowed_domains, tuple)
             or len(set(allowed_domains)) != len(allowed_domains)
             or not set(allowed_domains).issubset(ALLOWED_SYNC_DOMAINS)
-            or (allowed_domains and "sync:write" not in permissions)):
+            or (allowed_domains and not permissions)):
             raise ValueError("Domaines de synchronisation invalides.")
         if type(authorization_ttl_seconds) is not int or not 1 <= authorization_ttl_seconds <= MAX_AUTHORIZATION_TTL_SECONDS:
             raise ValueError("Durée d'autorisation hors limites.")
@@ -311,7 +311,7 @@ class OrionAuthenticatedTrustRegistry:
         if (not isinstance(allowed_domains, tuple)
             or len(set(allowed_domains)) != len(allowed_domains)
             or not set(allowed_domains).issubset(ALLOWED_SYNC_DOMAINS)
-            or (allowed_domains and "sync:write" not in permissions)):
+            or (allowed_domains and not permissions)):
             raise ValueError("Domaines autorisés invalides.")
         if type(authorization_ttl_seconds) is not int or not 1 <= authorization_ttl_seconds <= MAX_AUTHORIZATION_TTL_SECONDS:
             raise ValueError("Durée d'autorisation hors limites.")
@@ -383,7 +383,7 @@ class OrionAuthenticatedTrustRegistry:
             or not set(permissions).issubset(ALLOWED_SYNC_PERMISSIONS)
             or not isinstance(allowed_domains, list) or len(set(allowed_domains)) != len(allowed_domains)
             or not set(allowed_domains).issubset(ALLOWED_SYNC_DOMAINS)
-            or (allowed_domains and "sync:write" not in permissions)):
+            or (allowed_domains and not permissions)):
             raise RuntimeError("Scopes de confiance invalides.")
         payload = _canonical({
             "device_id": device_id, "key_id": key_id, "name": name,
