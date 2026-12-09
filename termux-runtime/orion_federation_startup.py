@@ -1,12 +1,46 @@
 """Read-only, fail-closed diagnostics for federation startup.
 
-This module never provisions trust, loads private keys, or activates handlers.
-It reports only what the current runtime can prove locally.
+This module never creates directories, provisions trust, loads private keys,
+or activates handlers. It reports only filesystem facts and runtime state.
 """
 from __future__ import annotations
 
+import os
+import stat
 from pathlib import Path
 from typing import Any
+
+MAX_MANIFEST_BYTES = 64 * 1024
+
+
+def _inspect_private_directory(path: Path) -> str:
+    try:
+        metadata = path.lstat()
+    except FileNotFoundError:
+        return "MISSING"
+    if stat.S_ISLNK(metadata.st_mode) or not stat.S_ISDIR(metadata.st_mode):
+        return "INVALID"
+    if hasattr(os, "getuid") and metadata.st_uid != os.getuid():
+        return "BLOCKED"
+    if metadata.st_mode & 0o077:
+        return "BLOCKED"
+    return "VALID"
+
+
+def _inspect_private_file(path: Path) -> str:
+    try:
+        metadata = path.lstat()
+    except FileNotFoundError:
+        return "MISSING"
+    if stat.S_ISLNK(metadata.st_mode) or not stat.S_ISREG(metadata.st_mode):
+        return "INVALID"
+    if hasattr(os, "getuid") and metadata.st_uid != os.getuid():
+        return "BLOCKED"
+    if metadata.st_mode & 0o077:
+        return "BLOCKED"
+    if not 1 <= metadata.st_size <= MAX_MANIFEST_BYTES:
+        return "INVALID"
+    return "PRESENT_UNVERIFIED"
 
 
 def federation_startup_snapshot(
@@ -15,33 +49,60 @@ def federation_startup_snapshot(
     handler_configured: bool,
     verified_manifest_version: int | None,
 ) -> dict[str, Any]:
-    """Return a conservative diagnostic state without changing federation state."""
-    manifest_path = (
-        Path(data_root).expanduser()
-        / "data" / "security" / "federation" / "authority-manifest.json"
+    """Return conservative diagnostics without touching or creating storage."""
+    root = Path(data_root).expanduser()
+    directories = (
+        root,
+        root / "data",
+        root / "data" / "security",
+        root / "data" / "security" / "federation",
     )
-    manifest_present = False
-    storage_state = "NOT_PROVISIONED"
-    try:
-        from orion_federation_authority_policy import OrionFederationAuthorityManifestStore
-
-        raw = OrionFederationAuthorityManifestStore(manifest_path).read_raw()
-        if raw is not None:
-            manifest_present = True
-            storage_state = "PRESENT_UNVERIFIED"
-    except FileNotFoundError:
-        storage_state = "NOT_PROVISIONED"
-    except PermissionError:
-        storage_state = "STORAGE_BLOCKED"
-    except (OSError, ValueError):
+    directory_states = [_inspect_private_directory(item) for item in directories]
+    if "INVALID" in directory_states:
         storage_state = "STORAGE_INVALID"
+    elif "BLOCKED" in directory_states:
+        storage_state = "STORAGE_BLOCKED"
+    elif "MISSING" in directory_states:
+        storage_state = "NOT_PROVISIONED"
+    else:
+        manifest_state = _inspect_private_file(
+            directories[-1] / "authority-manifest.json"
+        )
+        if manifest_state == "INVALID":
+            storage_state = "STORAGE_INVALID"
+        elif manifest_state == "BLOCKED":
+            storage_state = "STORAGE_BLOCKED"
+        elif manifest_state == "MISSING":
+            storage_state = "NOT_PROVISIONED"
+        else:
+            storage_state = "PRESENT_UNVERIFIED"
 
-    if handler_configured and type(verified_manifest_version) is int:
+    root_key_state = "MISSING"
+    if storage_state not in {"STORAGE_INVALID", "STORAGE_BLOCKED", "NOT_PROVISIONED"}:
+        root_key_state = _inspect_private_file(
+            directories[-1] / "authority-root-public.pem"
+        )
+        if root_key_state == "INVALID":
+            storage_state = "STORAGE_INVALID"
+        elif root_key_state == "BLOCKED":
+            storage_state = "STORAGE_BLOCKED"
+
+    manifest_present = storage_state == "PRESENT_UNVERIFIED"
+    verified_version = (
+        verified_manifest_version
+        if type(verified_manifest_version) is int and verified_manifest_version > 0
+        else None
+    )
+    if handler_configured and verified_version is not None:
         state = "ACTIVE_POLICY_VERIFIED"
+    elif handler_configured:
+        state = "HANDLER_CONFIGURED_UNVERIFIED"
+    elif storage_state in {"STORAGE_INVALID", "STORAGE_BLOCKED"}:
+        state = storage_state
     elif storage_state == "NOT_PROVISIONED":
         state = "NOT_PROVISIONED"
-    elif storage_state in {"STORAGE_BLOCKED", "STORAGE_INVALID"}:
-        state = storage_state
+    elif root_key_state == "MISSING":
+        state = "ROOT_KEY_NOT_PINNED"
     else:
         state = "MANIFEST_PRESENT_HANDLER_DISABLED"
 
@@ -49,11 +110,9 @@ def federation_startup_snapshot(
         "state": state,
         "manifest_storage": storage_state,
         "manifest_present": manifest_present,
+        "root_key_storage": root_key_state,
         "handler_configured": bool(handler_configured),
-        "verified_manifest_version": (
-            verified_manifest_version
-            if type(verified_manifest_version) is int else None
-        ),
+        "verified_manifest_version": verified_version,
         "activation_requires": [
             "independent_root_fingerprint",
             "verified_signed_manifest",
