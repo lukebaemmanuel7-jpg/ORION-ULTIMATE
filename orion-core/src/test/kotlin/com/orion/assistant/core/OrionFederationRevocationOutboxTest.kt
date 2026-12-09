@@ -12,7 +12,27 @@ class OrionFederationRevocationOutboxTest {
             rows[entry.eventId] = entry.detachedCopy()
             return true
         }
-        override fun remove(eventId: String) = rows.remove(eventId) != null
+        val archive = linkedMapOf<String, OrionFederationRevocationOutboxEntry>()
+        override fun archiveAcknowledged(entry: OrionFederationRevocationOutboxEntry): Boolean {
+            if (entry.state != OrionFederationRevocationDeliveryState.ACKNOWLEDGED ||
+                entry.ackBytes == null) return false
+            val old = archive[entry.eventId]
+            if (old != null) return old.eventBytes.contentEquals(entry.eventBytes) &&
+                old.ackBytes?.contentEquals(entry.ackBytes) == true
+            archive[entry.eventId] = entry.detachedCopy()
+            return true
+        }
+        override fun hasArchivedAcknowledgement(entry: OrionFederationRevocationOutboxEntry): Boolean {
+            val archived = archive[entry.eventId] ?: return false
+            return archived.eventBytes.contentEquals(entry.eventBytes) &&
+                archived.ackBytes?.contentEquals(entry.ackBytes ?: byteArrayOf()) == true
+        }
+        override fun remove(eventId: String): Boolean {
+            val entry = rows[eventId] ?: return false
+            if (!hasArchivedAcknowledgement(entry)) return false
+            rows.remove(eventId)
+            return true
+        }
     }
 
     private fun device(id: String, key: ByteArray): OrionFederatedDevice {
