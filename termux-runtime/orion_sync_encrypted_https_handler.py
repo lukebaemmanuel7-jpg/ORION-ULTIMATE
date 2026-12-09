@@ -41,6 +41,7 @@ class OrionEncryptedSyncHttpsReceiveHandler:
             or not callable(signer) or not callable(verifier)
             or not callable(getattr(replay_guard, "accept", None))
             or not callable(getattr(replay_guard, "accept_authenticated", None))
+            or not callable(getattr(inbox, "stage", None))
             or not callable(getattr(inbox, "get_or_create_ack", None))
             or not callable(getattr(wire_cipher, "decrypt", None))
             or not callable(getattr(wire_cipher, "encrypt", None))):
