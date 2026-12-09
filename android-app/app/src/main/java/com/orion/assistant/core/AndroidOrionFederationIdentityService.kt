@@ -122,6 +122,35 @@ class AndroidOrionFederationIdentityService(context: Context) {
                 .invalidatePeer(deviceId, cleanup.invalidatedSessionIds)
     }.getOrDefault(false)
 
+    /**
+     * Create a signed revocation envelope for an explicitly approved target.
+     * The caller must persist/retry delivery; this method never sends it implicitly.
+     */
+    fun createFederationRevocationEnvelope(
+        targetDeviceId: String,
+        targetSigningKeyId: String,
+        nextRegistryVersion: Long,
+        explicitlyApproved: Boolean,
+        issuedAtEpochSeconds: Long = Instant.now().epochSecond
+    ): ByteArray {
+        require(explicitlyApproved) { "Une approbation explicite est requise pour révoquer un pair." }
+        require(targetDeviceId.matches(Regex("[A-Za-z0-9._-]{8,80}")))
+        require(targetSigningKeyId.matches(Regex("[a-f0-9]{64}")))
+        val local = existingIdentity()
+            ?: throw IllegalStateException("Identité fédérée locale absente.")
+        val unsigned = OrionFederationRevocation(
+            issuer = local,
+            targetDeviceId = targetDeviceId,
+            targetSigningKeyId = targetSigningKeyId,
+            eventId = UUID.randomUUID().toString(),
+            registryVersion = nextRegistryVersion,
+            issuedAtEpochSeconds = issuedAtEpochSeconds,
+            signature = ByteArray(64)
+        )
+        val signature = keyStore.sign(local.deviceId, unsigned.signingPayload())
+        return OrionFederationRevocationJsonCodec.encode(unsigned.copy(signature = signature))
+    }
+
     /** Application-scoped durable outbox backed by an encrypted Android Keystore store. */
     fun syncJournal(): OrionSyncJournal = durableSyncJournal
 
