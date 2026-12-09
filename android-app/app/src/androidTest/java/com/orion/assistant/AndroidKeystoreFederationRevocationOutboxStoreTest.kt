@@ -12,15 +12,34 @@ import com.orion.assistant.core.OrionFederationRevocationOutboxResult
 import com.orion.assistant.core.OrionFederationRevocationAck
 import com.orion.assistant.core.OrionFederationRevocationAckVerifier
 import java.io.File
+import java.security.KeyStore
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.UUID
 import org.junit.Assert.*
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class AndroidKeystoreFederationRevocationOutboxStoreTest {
+    @Before
+    fun resetDedicatedOutboxStorage() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        listOf(
+            "orion-federation-revocation-outbox.enc",
+            "orion-federation-revocation-outbox.enc.bak",
+            "orion-federation-revocation-ack-archive.enc",
+            "orion-federation-revocation-ack-archive.enc.bak"
+        ).forEach { name ->
+            val file = File(context.noBackupFilesDir, name)
+            if (file.exists()) assertTrue("Could not clear $name", file.delete())
+        }
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val alias = "orion.federation-revocation-outbox.aes256.v1"
+        if (keyStore.containsAlias(alias)) keyStore.deleteEntry(alias)
+    }
+
     private fun encodeAck(ack: OrionFederationRevocationAck): ByteArray {
         val fields = sortedMapOf(
             "ack_id" to "\"${ack.ackId}\"",
