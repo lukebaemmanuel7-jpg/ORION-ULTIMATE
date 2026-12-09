@@ -73,6 +73,13 @@ class AndroidKeystoreAuthorityManifestAnchorTest {
         )
         assertEquals(2L, anchor.snapshot()!!.manifestVersion)
         assertEquals(sha256(firstPayload), anchor.snapshot()!!.manifestDigestSha256)
+        assertEquals(
+            AndroidKeystoreAuthorityManifestAnchor.Result.ROOT_MISMATCH,
+            anchor.pinRootAndAcceptManifest(
+                root, "0".repeat(64), firstPayload, firstSignature, 2L,
+                1_800_000_000L, explicitlyApproved = true
+            )
+        )
 
         val restored = AndroidKeystoreAuthorityManifestAnchor(context, namespace) {
             1_800_000_100L
