@@ -280,4 +280,19 @@ Fichiers ajoutés :
 
 L'adaptateur Android `AndroidOrionFederationRevocationAckVerifier` implémente maintenant le contrat de vérification injectable du CORE et conserve la résolution du répondant depuis le registre chiffré des pairs épinglés.
 
-**Non terminé / non activé :** aucun stockage Android chiffré n'implémente encore `OrionFederationRevocationOutboxStore`; le service d'identité ne fournit donc pas encore d'instance persistante de cet outbox, aucun transport/worker n'envoie ces événements et aucun flux UI ne déclenche l'approbation. Le registre anti-rejeu CORE accepte idempotemment une retransmission strictement identique (même ACK ID, séquence et empreinte), ce qui permet de récupérer après une interruption entre la validation de l'ACK et la persistance de l'état ACKNOWLEDGED. Une empreinte différente reste refusée. Le stockage Android devra conserver cette propriété et sa capacité/compaction devra être testée. Aucun test ni build n'a été exécuté.
+**Intégration stockage Android ajoutée :** `AndroidKeystoreFederationRevocationOutboxStore` persiste un snapshot chiffré AES-256-GCM avec clé Android Keystore, nonce aléatoire, AAD, `AtomicFile`, `fsync`, limites de taille, validation des transitions et détection de perte de clé/fichier. `AndroidOrionFederationIdentityService` expose maintenant l'outbox durable et une méthode d'enqueue qui exige une identité locale existante, vérifie la signature de l'événement avec la clé publique locale, vérifie que la cible est connue et épingle le répondant attendu avant d'enregistrer les octets exacts. Un test Android instrumenté de reprise après redémarrage et de confidentialité au repos a été ajouté.
+
+**Non terminé / non activé :** aucun transport/worker n'envoie encore ces événements et aucun flux UI ne déclenche l'approbation. Le registre anti-rejeu CORE accepte idempotemment une retransmission strictement identique (même ACK ID, séquence et empreinte), ce qui permet de récupérer après une interruption entre la validation de l'ACK et la persistance de l'état ACKNOWLEDGED. Une empreinte différente reste refusée. Le stockage Android devra conserver cette propriété et sa capacité/compaction devra être testée. Aucun test ni build n'a été exécuté.
+
+
+### Stockage Android et raccordement au service d'identité (ajout)
+
+Fichiers :
+- `android-app/app/src/main/java/com/orion/assistant/core/AndroidKeystoreFederationRevocationOutboxStore.kt`
+- `android-app/app/src/androidTest/java/com/orion/assistant/AndroidKeystoreFederationRevocationOutboxStoreTest.kt`
+
+Le magasin conserve un snapshot unique atomique et chiffré, et refuse de remplacer les octets signés d'un événement déjà enregistré. Les transitions terminales sont verrouillées; les ACK positifs et négatifs sont conservés avec leurs octets bruts. Si le fichier est absent alors que la clé Keystore existe, le magasin échoue fermé au lieu de présenter une outbox vide.
+
+Le service d'identité expose désormais `federationRevocationOutbox()` et `enqueueFederationRevocation(...)`. L'enqueue vérifie la signature de l'émetteur local et l'existence de la cible dans le registre de confiance. Il ne lance aucun envoi réseau.
+
+**Limites restantes :** l'outbox n'est pas encore pilotée par un worker, le transport distant n'est pas raccordé, et la révocation locale ne crée/publie pas encore automatiquement un événement sortant. L'interface d'approbation doit afficher la cible, son empreinte, le répondant et la portée avant de transmettre `explicitlyApproved=true`. Tests et build Android restent à exécuter.
