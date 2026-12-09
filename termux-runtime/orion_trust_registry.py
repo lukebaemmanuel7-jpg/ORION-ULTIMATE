@@ -472,8 +472,8 @@ class OrionAuthenticatedTrustRegistry:
                     return False
                 next_version = current + 1
                 record = {
-                    "device_id": device_id, "key_id": key_id, "name": old.device.name,
-                    "public_key": old.device.public_key.hex(),
+                    "device_id": device_id, "key_id": key_id, "name": old.device.display_name,
+                    "public_key": old.device.signing_public_key.hex(),
                     "protocol_version": old.device.protocol_version,
                     "key_agreement_public_key": old.device.key_agreement_public_key.hex(),
                     "state": "revoked", "permissions": list(old.permissions),
@@ -565,7 +565,7 @@ class OrionAuthenticatedTrustRegistry:
                 next_version = current + 1
                 record = {
                     "device_id": target_device_id, "key_id": target_key_id,
-                    "name": old.device.name, "public_key": old.device.public_key.hex(),
+                    "name": old.device.display_name, "public_key": old.device.signing_public_key.hex(),
                     "protocol_version": old.device.protocol_version,
                     "key_agreement_public_key": old.device.key_agreement_public_key.hex(),
                     "state": "revoked", "permissions": list(old.permissions),
