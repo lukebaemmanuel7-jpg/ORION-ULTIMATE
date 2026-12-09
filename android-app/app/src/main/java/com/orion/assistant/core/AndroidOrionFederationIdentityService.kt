@@ -29,6 +29,12 @@ class AndroidOrionFederationIdentityService(context: Context) {
 
     fun loadOrCreateIdentity(displayName: String): OrionFederatedDevice =
         synchronized(PROCESS_LOCK) {
+            // Check platform support before writing even the non-secret device ID.
+            // Otherwise Android 8–11 would retain an ID without usable key material,
+            // and later starts would misclassify that partial state as an existing identity.
+            check(android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                "La fédération cryptographique ORION exige Android 12 ou ultérieur; aucune identité n'a été créée."
+            }
             val identityAlreadyExisted = hasExistingIdentityFile()
             val deviceId = loadOrCreateDeviceId()
             if (identityAlreadyExisted) {
