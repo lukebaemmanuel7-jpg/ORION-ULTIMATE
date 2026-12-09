@@ -33,16 +33,16 @@ class OrionFederationAuthorityConsentUi(
                 append("Cette opération établit ou actualise la racine de confiance fédérée ORION.\n\n")
                 append("Obtenez l’empreinte SHA-256 complète par un canal indépendant de Termux. ")
                 append("Ne validez pas une empreinte simplement affichée par le runtime.\n\n")
-                append(if (current == null) {
-                    "Aucune racine n’est encore épinglée sur cet appareil."
+                if (current == null) {
+                    append("Aucune racine n’est encore épinglée sur cet appareil.")
                 } else {
-                    "Racine actuellement épinglée :\n")
+                    append("Racine actuellement épinglée :\\n")
                     append(current.rootFingerprintSha256)
-                    append("\nManifeste : version ")
+                    append("\\nManifeste : version ")
                     append(current.manifestVersion)
                     append(" — digest ")
                     append(current.manifestDigestSha256)
-                })
+                }
             }
             setPadding(32, 24, 32, 12)
         }
