@@ -38,7 +38,7 @@ data class OrionFederationRevocation(
         issuer.isValid() &&
             targetDeviceId.matches(Regex("[A-Za-z0-9._-]{8,80}")) &&
             targetSigningKeyId.matches(Regex("[a-f0-9]{64}")) &&
-            eventId.matches(Regex("[a-f0-9-]{36}")) &&
+            eventId.matches(Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")) &&
             registryVersion > 0L &&
             issuedAtEpochSeconds > 0L &&
             signature.size == 64 &&
