@@ -82,4 +82,44 @@ class OrionFederationRevocationOutboxTest {
         assertEquals(OrionFederationRevocationOutboxResult.OK, outbox.removeAcknowledged(event.eventId))
         assertTrue(outbox.snapshot().isEmpty())
     }
+
+    @Test fun cryptographicallyValidAckForAnotherEventIsQuarantined() {
+        val (raw, issuer, responder) = fixture()
+        val store = MemoryStore()
+        val outbox = OrionFederationRevocationOutbox(store)
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.enqueue(raw, issuer, responder, true, 1000L))
+        val event = OrionFederationRevocationJsonCodec.decode(raw)
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.claimForDelivery(event.eventId, 1000L).let {
+                if (it != null) OrionFederationRevocationOutboxResult.OK
+                else OrionFederationRevocationOutboxResult.STORE_ERROR
+            })
+        val wrongContextVerifier = object : OrionFederationRevocationAckVerifier {
+            override fun verify(
+                rawAck: ByteArray,
+                rawEvent: ByteArray,
+                event: OrionFederationRevocation,
+                expectedResponder: OrionFederatedDevice,
+                nowEpochSeconds: Long
+            ) = OrionFederationRevocationAck(
+                "123e4567-e89b-12d3-a456-426614174001",
+                "123e4567-e89b-12d3-a456-426614174099",
+                MessageDigest.getInstance("SHA-256").digest(rawEvent)
+                    .joinToString("") { "%02x".format(it) },
+                event.issuer.deviceId, event.targetDeviceId, event.targetSigningKeyId,
+                expectedResponder.deviceId, expectedResponder.signingKeyId,
+                event.registryVersion, "APPLIED", nowEpochSeconds, ByteArray(64)
+            )
+        }
+        val rawAck = byteArrayOf(5, 6, 7)
+        assertEquals(OrionFederationRevocationOutboxResult.ACK_REJECTED,
+            outbox.acceptAck(event.eventId, rawAck, responder, issuer.deviceId,
+                wrongContextVerifier, 1001L))
+        val entry = outbox.snapshot().single()
+        assertEquals(OrionFederationRevocationDeliveryState.REJECTED, entry.state)
+        assertEquals("ACK_CONTEXT_MISMATCH", entry.lastErrorCode)
+        assertArrayEquals(rawAck, entry.ackBytes)
+    }
+
 }
