@@ -151,7 +151,7 @@ os._exit(78)
         self.assertTrue(self.repository.upsert(record))
         target = self.root / "data" / "knowledge" / "knowledge" / (record.id + ".ormem")
         target.write_bytes(b"x" * (64 * 1024 + 1))
-        with self.assertRaisesRegex(ValueError, "invalid memory record file|exceeds quota"):
+        with self.assertRaisesRegex(ValueError, "invalid record size"):
             self.repository.get(record.id)
 
     def test_file_lock_serializes_distinct_repository_instances_in_one_process(self):
