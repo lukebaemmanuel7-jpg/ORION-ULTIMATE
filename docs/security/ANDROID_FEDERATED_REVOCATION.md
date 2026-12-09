@@ -263,3 +263,21 @@ L'adaptateur Android `AndroidOrionFederationRevocationAckVerifier` résout le r�
 La vérification cryptographique ne signifie pas à elle seule que la révocation a réussi : le consommateur de l'ACK doit traiter uniquement `APPLIED` et `ALREADY_APPLIED` comme des confirmations positives. Les autres résultats doivent conserver l'événement dans l'outbox et déclencher une résolution explicite.
 
 Cette étape fournit le contrat et l'adaptateur de vérification, mais ne constitue pas encore l'outbox dédiée ni le transport TLS distant. Les tests Kotlin/Python doivent encore être exécutés et un vecteur de signature produit par Termux puis vérifié par Android reste à valider.
+
+## Outbox de révocation — contrat CORE ajouté, stockage Android restant
+
+Le CORE contient maintenant `OrionFederationRevocationOutbox`, une machine d'état dédiée aux événements de révocation sortants. Elle ne réutilise pas le journal de synchronisation de données : une révocation a une sémantique, une approbation et une politique de confirmation différentes.
+
+- L'enqueue exige une approbation explicite, décode le JSON canonique signé et lie l'événement à son répondant attendu, son ID, sa cible, sa clé et sa version de registre.
+- Les octets canoniques exacts et leur SHA-256 sont conservés dans chaque entrée. Une reprise après redémarrage ou une nouvelle tentative réutilise ces octets; aucun événement n'est re-signé.
+- La machine d'état distingue PENDING, IN_FLIGHT, ACKNOWLEDGED, REJECTED, CONFLICT et EXHAUSTED. Les tentatives sont bornées à huit et le délai de retry est borné à sept jours.
+- Un ACK ne peut clôturer l'entrée que si le vérificateur injecté le valide et si son résultat est APPLIED ou ALREADY_APPLIED. STALE_REGISTRY_VERSION, REJECTED et les autres résultats négatifs ne sont jamais considérés comme une réussite.
+- Le contrat de stockage exige une écriture atomique de l'entrée complète. L'implémentation plateforme doit chiffrer au repos les octets de l'événement et de l'ACK.
+
+Fichiers ajoutés :
+- `orion-core/src/main/kotlin/com/orion/assistant/core/OrionFederationRevocationOutbox.kt`
+- `orion-core/src/test/kotlin/com/orion/assistant/core/OrionFederationRevocationOutboxTest.kt`
+
+L'adaptateur Android `AndroidOrionFederationRevocationAckVerifier` implémente maintenant le contrat de vérification injectable du CORE et conserve la résolution du répondant depuis le registre chiffré des pairs épinglés.
+
+**Non terminé / non activé :** aucun stockage Android chiffré n'implémente encore `OrionFederationRevocationOutboxStore`; le service d'identité ne fournit donc pas encore d'instance persistante de cet outbox, aucun transport/worker n'envoie ces événements et aucun flux UI ne déclenche l'approbation. L'ACK verifier actuel consomme le marqueur anti-rejeu avant que l'outbox ne persiste ACKNOWLEDGED : une interruption exactement dans cette fenêtre peut rendre le même ACK inutilisable. Cette frontière doit être déplacée vers une opération atomique ou rendue récupérable avant l'activation en production. Aucun test ni build n'a été exécuté.
