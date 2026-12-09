@@ -69,13 +69,10 @@ class OrionFederationRevocationDeliveryCoordinator(
         if (nowEpochSeconds < entry.nextAttemptAtEpochSeconds)
             return OrionFederationRevocationDeliveryResult.NOT_DUE
 
-        val exactBytes = outbox.loadForDelivery(eventId, nowEpochSeconds)
+        // Claim and snapshot the immutable payload in one synchronized durable
+        // operation. A second worker sees the lease and cannot duplicate the POST.
+        val exactBytes = outbox.claimForDelivery(eventId, nowEpochSeconds)
             ?: return OrionFederationRevocationDeliveryResult.NOT_DUE
-        if (entry.state == OrionFederationRevocationDeliveryState.PENDING) {
-            val marked = outbox.markInFlight(eventId, nowEpochSeconds)
-            if (marked != OrionFederationRevocationOutboxResult.OK)
-                return OrionFederationRevocationDeliveryResult.OUTBOX_ERROR
-        }
 
         val response = try {
             transport.exchange(endpoint, exactBytes.copyOf())
