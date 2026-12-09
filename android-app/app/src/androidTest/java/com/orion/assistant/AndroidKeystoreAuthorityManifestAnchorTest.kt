@@ -149,6 +149,33 @@ class AndroidKeystoreAuthorityManifestAnchorTest {
     }
 
     @Test
+    fun decodesPythonCompatibleSignedEnvelopeAndRejectsUnapprovedAdvance() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val namespace = "anchor-" + UUID.randomUUID().toString().replace("-", "")
+        val pair = keyPair()
+        val root = pair.public.encoded
+        val payload = payload(root, 7L, 1_800_000_000L)
+        val signature = sign(pair, payload)
+        val envelopeText = "{\"payload\":" + String(payload, StandardCharsets.UTF_8) +
+            ",\"signature_base64\":\"" +
+            java.util.Base64.getEncoder().encodeToString(signature) + "\"}"
+        val envelope = envelopeText.toByteArray(StandardCharsets.UTF_8)
+        val anchor = AndroidKeystoreAuthorityManifestAnchor(context, namespace) {
+            1_800_000_100L
+        }
+
+        assertEquals(
+            AndroidKeystoreAuthorityManifestAnchor.Result.APPROVAL_REQUIRED,
+            anchor.acceptSignedEnvelope(root, sha256(root), envelope, explicitlyApproved = false)
+        )
+        assertEquals(
+            AndroidKeystoreAuthorityManifestAnchor.Result.ACCEPTED,
+            anchor.acceptSignedEnvelope(root, sha256(root), envelope, explicitlyApproved = true)
+        )
+        assertEquals(7L, anchor.snapshot()!!.manifestVersion)
+    }
+
+    @Test
     fun refusesRootReplacementAfterInitialPin() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val namespace = "anchor-" + UUID.randomUUID().toString().replace("-", "")
