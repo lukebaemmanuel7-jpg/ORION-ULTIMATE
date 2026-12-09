@@ -19,7 +19,7 @@ class CleanupResourcesTests(unittest.TestCase):
         shortcut = Path(__file__).resolve().parents[1] / "install_orion_shortcut.sh"
         source = shortcut.read_text(encoding="utf-8")
         self.assertIn('--model-url "http://127.0.0.1:\\${ORION_QWEN_PORT:-8080}"', source)
-        self.assertIn('--manage-model', source)
+        self.assertIn('--adaptive-model', source)
 
     def test_passive_federation_status_cli_never_claims_runtime_activation(self):
         source = Path(__file__).resolve().parents[1] / "start_orion_termux.py"
