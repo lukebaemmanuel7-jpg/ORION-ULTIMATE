@@ -530,3 +530,14 @@ Les signatures des vecteurs sont des octets déterministes de test; elles ne rep
 
 
 - Alignement des magasins mémoire de test : ils comparent maintenant le snapshot ACK complet (métadonnées de livraison, empreinte et octets) au lieu de ne comparer que les octets de l'événement et de l'ACK. Un test CORE vérifie explicitement qu'un snapshot avec métadonnées modifiées ne peut ni être considéré comme archivé ni être réarchivé sous le même identifiant.
+
+
+### Addendum — audit du fencing temporel et spécification du bail opaque
+
+La prochaine faiblesse de la livraison de révocations est désormais isolée et documentée. Le fencing actuel compare le timestamp de la ligne IN_FLIGHT avec le timestamp transmis par le worker. Il bloque le cas courant d'une réponse tardive après reprise, mais reste dépendant de l'horloge murale et de sa résolution à la seconde. Un timestamp identifie un instant, pas de façon intrinsèque le propriétaire d'un bail.
+
+Un document de conception a été ajouté : `docs/development/ORION_REVOCATION_OPAQUE_LEASE_DESIGN.md`. Il définit le contrat cible : token opaque CSPRNG généré à chaque acquisition/reprise, conservation uniquement dans l'état IN_FLIGHT, effacement sur toute transition sortante, transmission locale au coordinateur et vérification obligatoire pour ACK/retry. Il couvre également le format Android VERSION=2, la migration explicite des snapshots VERSION=1, les invariants de stockage et la matrice de tests CORE/Android/coordinateur.
+
+**Décision de sûreté :** aucune modification partielle du modèle ou du format chiffré n'a été introduite dans cette étape. Le CORE, le coordinateur et le magasin Android doivent migrer ensemble ; ajouter un token dans un seul composant créerait une fausse garantie ou une incompatibilité de persistance. Le fencing temporel reste donc le mécanisme réellement actif jusqu'à l'implémentation complète et aux tests.
+
+**Validation :** le document a été créé sur la branche et sera relu ci-dessous. Aucun test Kotlin, Gradle, Android instrumenté, Termux ou E2E n'a été exécuté. Aucun workflow Actions n'a été lancé.
