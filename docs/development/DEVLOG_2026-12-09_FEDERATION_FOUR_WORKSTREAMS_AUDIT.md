@@ -325,3 +325,12 @@ Travail restant avant de déclarer le cycle de vie complet :
 5. Ajouter des vecteurs interopérables Kotlin/Python et tests négatifs avant toute activation réseau.
 
 Ces points restent des lacunes explicites : aucun mécanisme de rotation ou de révocation fédérée propagée n'est déclaré opérationnel.
+
+
+## Addendum — cohérence du transcript d'ACK de révocation Kotlin/Termux
+
+L'audit des tests croisés a détecté une divergence dans les **fixtures de test**, pas dans les encodeurs de production : les attentes Python et Kotlin construisaient les séparateurs comme les deux caractères littéraux « \\ » et « n », alors que le protocole et les deux implémentations utilisent un saut de ligne LF. Les deux fixtures ont été corrigées pour utiliser le même séparateur LF que `revocation_ack_payload()` et `OrionFederationRevocationAck.signingPayload()`.
+
+Les champs couverts restent liés dans le transcript : domaine, identifiants ACK/événement, empreinte de la requête brute, émetteur, cible et clé cible, répondant et clé répondante, version du registre, résultat et date d'émission.
+
+**Portée de la preuve :** les deux fichiers ont été relus sur la branche après écriture et les attentes contiennent maintenant le séparateur LF. Les suites Python et Kotlin n'ont pas été exécutées dans cette phase; aucune interopérabilité runtime ni compilation Android n'est revendiquée.
