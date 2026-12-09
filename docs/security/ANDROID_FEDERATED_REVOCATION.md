@@ -250,3 +250,16 @@ production avant ces éléments et les tests de bout en bout.
 ### Identité du signataire d'accusé (durcissement du transcript)
 
 Le transcript d'ACK inclut désormais explicitement `responder_device_id` et `responder_signing_key_id`. Le vérificateur côté client peut ainsi résoudre la clé publique attendue et vérifier que la signature provient bien de l'identité Termux annoncée, au lieu de recevoir une signature anonyme. Le provisionnement doit fournir ensemble la clé privée de signature et l'identité publique correspondante; l'identité doit être épinglée par le pair. Cette modification du transcript impose une mise à jour coordonnée des futurs vérificateurs Android avant activation en production. Elle ne rend pas le point HTTP local accessible à distance et ne remplace pas TLS.
+
+
+### Vérification Android des ACK de révocation
+
+Le module partagé `OrionFederationRevocationAckJsonCodec` décode l'enveloppe ACK canonique et rejette les champs inconnus, les champs dupliqués, les encodages Base64 non canoniques et les octets JSON non canoniques. Le transcript signé est strictement aligné sur `revocation_ack_payload` côté Termux.
+
+`OrionFederationRevocationAckProtocol` lie chaque ACK aux octets exacts de la requête envoyée (SHA-256), à l'identifiant d'événement, à la cible, à la clé cible, à la version du registre, à l'identité de l'émetteur local et à l'identité du répondant attendu. Il vérifie la signature avec la clé du répondant épinglée et impose une fenêtre temporelle maximale de dix minutes par défaut.
+
+L'adaptateur Android `AndroidOrionFederationRevocationAckVerifier` résout le répondant exclusivement depuis le registre de confiance chiffré Android. Il enregistre ensuite l'identifiant ACK comme session de rejeu à séquence zéro dans le journal de rejeu chiffré par Android Keystore. Une retransmission identique est idempotente; un même identifiant ACK associé à un autre contenu est refusé.
+
+La vérification cryptographique ne signifie pas à elle seule que la révocation a réussi : le consommateur de l'ACK doit traiter uniquement `APPLIED` et `ALREADY_APPLIED` comme des confirmations positives. Les autres résultats doivent conserver l'événement dans l'outbox et déclencher une résolution explicite.
+
+Cette étape fournit le contrat et l'adaptateur de vérification, mais ne constitue pas encore l'outbox dédiée ni le transport TLS distant. Les tests Kotlin/Python doivent encore être exécutés et un vecteur de signature produit par Termux puis vérifié par Android reste à valider.
