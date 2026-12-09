@@ -237,9 +237,10 @@ class AndroidEncryptedOrionDataRepository(
     private fun writeEncrypted(file: File, plain: ByteArray, aad: ByteArray) {
         val parent = file.parentFile ?: error("Répertoire DATA chiffré absent.")
         require(parent.mkdirs() || parent.isDirectory) { "Impossible de créer le répertoire DATA." }
-        val nonce = ByteArray(NONCE_BYTES).also(random::nextBytes)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val nonce = requireNotNull(cipher.iv) { "Android Keystore did not return an AES-GCM IV." }
+        require(nonce.size == NONCE_BYTES) { "Unexpected Android Keystore AES-GCM IV length." }
         cipher.updateAAD(aad)
         val sealed = cipher.doFinal(plain)
         val envelope = ByteBuffer.allocate(MAGIC.size + nonce.size + sealed.size)
