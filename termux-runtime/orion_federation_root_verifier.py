@@ -1,0 +1,147 @@
+"""Out-of-band pinned P-256 root-key loader for authority manifests.
+
+The root fingerprint must be obtained through an independent trusted channel.
+This module never accepts a root key embedded in the signed manifest.
+"""
+from __future__ import annotations
+
+import errno
+import hashlib
+import os
+import stat
+import tempfile
+from pathlib import Path
+
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+
+
+MAX_ROOT_KEY_BYTES = 16 * 1024
+MAX_ROOT_SIGNATURE_BYTES = 80
+
+
+def _read_private_file(path: str | os.PathLike[str]) -> bytes:
+    target = Path(path).expanduser()
+    flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(str(target), flags)
+    except OSError as error:
+        if error.errno == errno.ELOOP:
+            raise PermissionError("La clé racine ne peut pas être un lien symbolique.") from None
+        raise
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise PermissionError("La clé racine doit être un fichier régulier.")
+        if hasattr(os, "getuid") and info.st_uid != os.getuid():
+            raise PermissionError("La clé racine appartient à un autre utilisateur.")
+        if info.st_mode & 0o077:
+            raise PermissionError("Le fichier de clé racine doit être privé (0600).")
+        if not 1 <= info.st_size <= MAX_ROOT_KEY_BYTES:
+            raise ValueError("Taille du fichier de clé racine invalide.")
+        raw = bytearray()
+        while len(raw) <= MAX_ROOT_KEY_BYTES:
+            chunk = os.read(fd, min(4096, MAX_ROOT_KEY_BYTES + 1 - len(raw)))
+            if not chunk:
+                break
+            raw.extend(chunk)
+        if len(raw) != info.st_size or len(raw) > MAX_ROOT_KEY_BYTES:
+            raise ValueError("Lecture de clé racine incohérente.")
+        return bytes(raw)
+    finally:
+        os.close(fd)
+
+
+def load_p256_root_verifier(
+    path: str | os.PathLike[str], expected_sha256: str
+):
+    """Return (verifier_callback, canonical_public_key_pem, fingerprint)."""
+    import re
+
+    if not isinstance(expected_sha256, str) or re.fullmatch(r"[0-9a-f]{64}", expected_sha256) is None:
+        raise ValueError("Empreinte SHA-256 racine obligatoire (64 caractères hexadécimaux minuscules).")
+    raw = _read_private_file(path)
+    try:
+        key = serialization.load_pem_public_key(raw)
+    except (TypeError, ValueError):
+        raise ValueError("Clé publique racine PEM invalide.") from None
+    if not isinstance(key, ec.EllipticCurvePublicKey) or not isinstance(key.curve, ec.SECP256R1):
+        raise ValueError("La racine d'autorité doit être une clé publique ECDSA P-256.")
+    canonical_der = key.public_bytes(
+        serialization.Encoding.DER,
+        serialization.PublicFormat.SubjectPublicKeyInfo,
+    )
+    fingerprint = hashlib.sha256(canonical_der).hexdigest()
+    if not __import__("hmac").compare_digest(fingerprint, expected_sha256):
+        raise PermissionError("L'empreinte de la clé racine ne correspond pas à la valeur approuvée.")
+    canonical_pem = key.public_bytes(
+        serialization.Encoding.PEM,
+        serialization.PublicFormat.SubjectPublicKeyInfo,
+    )
+
+    def verify(payload: bytes, signature: bytes) -> bool:
+        if (not isinstance(payload, bytes) or not payload or len(payload) > 64 * 1024
+            or not isinstance(signature, bytes)
+            or not 8 <= len(signature) <= MAX_ROOT_SIGNATURE_BYTES):
+            return False
+        try:
+            key.verify(signature, payload, ec.ECDSA(hashes.SHA256()))
+            return True
+        except (InvalidSignature, ValueError, TypeError):
+            return False
+
+    return verify, canonical_pem, fingerprint
+
+
+def persist_root_key_once(data_root: str | os.PathLike[str], pem: bytes, fingerprint: str) -> Path:
+    """Persist a root key once; replacement requires a separate rotation ceremony."""
+    import re
+
+    if not isinstance(pem, bytes) or not pem or len(pem) > MAX_ROOT_KEY_BYTES:
+        raise ValueError("Clé racine PEM absente ou trop volumineuse.")
+    if not isinstance(fingerprint, str) or re.fullmatch(r"[0-9a-f]{64}", fingerprint) is None:
+        raise ValueError("Empreinte racine invalide.")
+    root = Path(data_root).expanduser()
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if root.is_symlink() or not root.is_dir():
+        raise PermissionError("Racine de données non sûre.")
+    security = root / "data" / "security" / "federation"
+    security.mkdir(parents=True, exist_ok=True, mode=0o700)
+    for directory in (root / "data", root / "data" / "security", security):
+        if directory.is_symlink() or not directory.is_dir():
+            raise PermissionError("Répertoire de confiance non sûr.")
+        info = directory.stat()
+        if hasattr(os, "getuid") and info.st_uid != os.getuid():
+            raise PermissionError("Répertoire de confiance appartenant à un autre utilisateur.")
+        if info.st_mode & 0o077:
+            raise PermissionError("Répertoire de confiance non privé.")
+    target = security / "authority-root-public.pem"
+    if target.exists() or target.is_symlink():
+        existing = _read_private_file(target)
+        if existing != pem:
+            raise PermissionError("Une racine existe déjà; utiliser une procédure de rotation distincte.")
+        return target
+    fd, temporary = tempfile.mkstemp(prefix=".authority-root-", dir=str(security))
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(pem)
+            stream.flush()
+            os.fsync(stream.fileno())
+        try:
+            os.link(temporary, target, follow_symlinks=False)
+        except FileExistsError:
+            if _read_private_file(target) != pem:
+                raise PermissionError("Une autre racine a été provisionnée simultanément.")
+        directory_fd = os.open(str(security), os.O_RDONLY)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+    finally:
+        try:
+            os.unlink(temporary)
+        except FileNotFoundError:
+            pass
+    return target
