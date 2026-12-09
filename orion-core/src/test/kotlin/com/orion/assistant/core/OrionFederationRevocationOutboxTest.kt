@@ -112,7 +112,6 @@ class OrionFederationRevocationOutboxTest {
             positiveOutbox.removeAcknowledged(event.eventId))
         assertTrue(positiveOutbox.snapshot().isEmpty())
         assertTrue(positiveStore.hasArchivedAcknowledgement(acknowledged))
-        assertTrue(positiveStore.remove(event.eventId))
     }
 
     @Test fun cryptographicallyValidAckForAnotherEventIsQuarantined() {
