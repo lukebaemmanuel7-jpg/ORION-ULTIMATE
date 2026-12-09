@@ -128,6 +128,37 @@ class AuthenticatedTrustRegistryTests(unittest.TestCase):
             "sync:write", domain="DOCUMENT", now_seconds=1_800_000_001,
         ))
 
+
+    def test_read_only_domain_scoped_consent_is_valid(self):
+        challenge = self.registry.create_enrollment_challenge(
+            self.device.device_id,
+            permissions=("sync:read",),
+            allowed_domains=("KNOWLEDGE",),
+            authorization_ttl_seconds=3600,
+            now_seconds=1_800_000_000,
+        )
+        payload = challenge.signed_payload()
+        record = self.registry.enroll(
+            self.device,
+            challenge_id=challenge.challenge_id,
+            proof_of_possession=signature(_DEVICE_KEY, payload),
+            administrator_approval=signature(_ADMIN_KEY, payload),
+            permissions=("sync:read",),
+            allowed_domains=("KNOWLEDGE",),
+            authorization_ttl_seconds=3600,
+            expected_registry_version=challenge.registry_version,
+            now_seconds=1_800_000_000,
+        )
+        self.assertEqual(("sync:read",), record.permissions)
+        self.assertTrue(self.registry.authorize(
+            self.device.device_id, self.device.signing_key_id,
+            "sync:read", domain="KNOWLEDGE", now_seconds=1_800_000_001,
+        ))
+        self.assertFalse(self.registry.authorize(
+            self.device.device_id, self.device.signing_key_id,
+            "sync:write", domain="KNOWLEDGE", now_seconds=1_800_000_001,
+        ))
+
     def test_invalid_device_proof_is_rejected(self):
         challenge = self.registry.create_enrollment_challenge(self.device.device_id, now_seconds=100)
         payload = challenge.signed_payload()
