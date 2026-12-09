@@ -253,6 +253,30 @@ object OrionSyncV1JsonCodec {
         return raw
     }
 
+    /** Canonical unsigned WIRE transcript matching the Termux Python signer. */
+    @JvmStatic
+    fun wireSigningPayload(
+        senderDeviceId: String,
+        senderKeyId: String,
+        recipientDeviceId: String,
+        sessionId: String,
+        sequence: Long,
+        payload: ByteArray
+    ): ByteArray {
+        require(payload.isNotEmpty() && payload.size <= MAX_BATCH_BYTES)
+        val root = mapper.createObjectNode()
+        root.put("format", "ORION-SYNC-WIRE")
+        root.put("version", 1)
+        root.put("sender_device_id", senderDeviceId)
+        root.put("sender_key_id", senderKeyId)
+        root.put("recipient_device_id", recipientDeviceId)
+        root.put("session_id", sessionId)
+        root.put("sequence", sequence)
+        root.put("payload_sha256", sha256(payload))
+        root.put("payload_base64", Base64.getEncoder().encodeToString(payload))
+        return canonicalBytes(root)
+    }
+
     /** Canonical unsigned ACK transcript used by the P-256 signature verifier. */
     @JvmStatic
     fun ackSigningPayload(ack: Ack): ByteArray {
