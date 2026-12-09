@@ -298,7 +298,8 @@ class AndroidKeystoreFederationRevocationOutboxStore(
             val normalizedState = if (storedVersion == LEGACY_VERSION &&
                 state == OrionFederationRevocationDeliveryState.IN_FLIGHT)
                 OrionFederationRevocationDeliveryState.PENDING else state
-            val normalizedNextAttempt = if (normalizedState == OrionFederationRevocationDeliveryState.PENDING)
+            val normalizedNextAttempt = if (storedVersion == LEGACY_VERSION &&
+                normalizedState == OrionFederationRevocationDeliveryState.PENDING)
                 maxOf(next, updated) else next
             val normalizedError = if (storedVersion == LEGACY_VERSION &&
                 state == OrionFederationRevocationDeliveryState.IN_FLIGHT)
