@@ -1,4 +1,3 @@
-import hashlib
 import tempfile
 import unittest
 from pathlib import Path
@@ -89,7 +88,8 @@ class SyncReceiveGateTests(unittest.TestCase):
         wrong = OrionSyncReceiveGate(
             local_device_id="device-another-001", trust_store=Trust(self.sender),
             resolve_peer=lambda *_: self.sender, verifier=verifier,
-            replay_guard=ReplayGuard(),
+            replay_guard=self.guard,
+            authorize_peer=self.authorize_peer,
             stage_for_approval=lambda *_: b"signed-ack",
         )
         with self.assertRaises(PermissionError):
@@ -97,7 +97,8 @@ class SyncReceiveGateTests(unittest.TestCase):
         bad = OrionSyncReceiveGate(
             local_device_id=self.recipient, trust_store=Trust(self.sender),
             resolve_peer=lambda *_: self.sender, verifier=lambda *_: False,
-            replay_guard=ReplayGuard(),
+            replay_guard=self.guard,
+            authorize_peer=self.authorize_peer,
             stage_for_approval=lambda *_: b"signed-ack",
         )
         with self.assertRaises(PermissionError):
@@ -122,7 +123,8 @@ class SyncReceiveGateTests(unittest.TestCase):
         gate = OrionSyncReceiveGate(
             local_device_id=self.recipient, trust_store=Trust(self.sender),
             resolve_peer=lambda *_: self.sender, verifier=verifier,
-            replay_guard=ReplayGuard(),
+            replay_guard=self.guard,
+            authorize_peer=self.authorize_peer,
             stage_for_approval=lambda *_: (_ for _ in ()).throw(OSError("disk")),
         )
         with self.assertRaises(OSError):
@@ -132,7 +134,8 @@ class SyncReceiveGateTests(unittest.TestCase):
         gate = OrionSyncReceiveGate(
             local_device_id=self.recipient, trust_store=Trust(self.sender),
             resolve_peer=lambda *_: self.sender, verifier=verifier,
-            replay_guard=ReplayGuard(),
+            replay_guard=self.guard,
+            authorize_peer=self.authorize_peer,
             stage_for_approval=lambda *_: None,
         )
         with self.assertRaises(RuntimeError):
