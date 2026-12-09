@@ -465,7 +465,7 @@ class AuthenticatedTrustRegistryTests(unittest.TestCase):
         issuer_b = FederatedDevice("admin-node-02", "Authority B", b"authority-b-public-key-material")
 
         def signed_event(issuer):
-            payload = "\\n".join((
+            payload = "\n".join((
                 "ORION-FEDERATION-REVOCATION-V1",
                 issuer.device_id, issuer.signing_key_id,
                 self.device.device_id, self.device.signing_key_id,
