@@ -180,7 +180,7 @@ class AndroidKeystoreSyncJournalStore(
             e.attempts in 0..OrionSyncJournal.MAX_ATTEMPTS_HARD_LIMIT &&
             e.createdAtEpochSeconds > 0 && e.updatedAtEpochSeconds >= e.createdAtEpochSeconds &&
             e.nextAttemptAtEpochSeconds >= e.createdAtEpochSeconds &&
-            (e.lastErrorCode == null || e.lastErrorCode.matches(Regex("[A-Z][A-Z0-9_]{1,63}")))
+            (e.lastErrorCode?.matches(Regex("[A-Z][A-Z0-9_]{1,63}")) ?: true)
 
     private fun DataOutputStream.writeText(value: String, maxBytes: Int) {
         val encoded = value.toByteArray(StandardCharsets.UTF_8)
@@ -234,6 +234,6 @@ class AndroidKeystoreSyncJournalStore(
         private const val TAG_BYTES = 16
         private const val MIN_CLEAR_BYTES = 8
         private const val MAX_CLEAR_BYTES = 8 * 1024 * 1024
-        private const val MAX_FILE_BYTES = MAX_CLEAR_BYTES + MAGIC.size + NONCE_BYTES + TAG_BYTES
+        private val MAX_FILE_BYTES = MAX_CLEAR_BYTES + MAGIC.size + NONCE_BYTES + TAG_BYTES
     }
 }
