@@ -91,7 +91,12 @@ class AndroidKeystoreFederationRevocationOutboxStore(
         runCatching {
             require(EVENT_ID.matches(eventId))
             val current = loadAll().associateBy { it.eventId }.toMutableMap()
-            if (current.remove(eventId) == null) return@synchronized true
+            val existing = current[eventId] ?: return@synchronized true
+            require(existing.state == OrionFederationRevocationDeliveryState.ACKNOWLEDGED &&
+                existing.ackBytes != null) {
+                "Seule une révocation acquittée peut être supprimée de l'outbox."
+            }
+            current.remove(eventId)
             writeSnapshot(current.values.sortedBy { it.eventId })
             true
         }.getOrDefault(false)
