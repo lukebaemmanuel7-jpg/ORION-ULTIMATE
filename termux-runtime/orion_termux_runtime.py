@@ -250,6 +250,32 @@ class OrionTermuxRuntime:
             now_seconds=now_seconds,
         )
 
+    def configure_federation_revocation_handler_from_signed_manifest(
+        self, *, registry, signed_manifest: bytes, verify_root_signature,
+        verify_signature, authenticate_request, display_name="ORION Termux",
+        now_seconds=None,
+    ):
+        """Configure revocations only from an independently root-signed authority manifest.
+
+        The root verifier/key must be provisioned out of band by the deployment.
+        The manifest itself cannot introduce or replace that trust root.
+        """
+        from orion_federation_authority_policy import decode_signed_authority_manifest
+
+        policy = decode_signed_authority_manifest(
+            signed_manifest,
+            verify_root_signature=verify_root_signature,
+            now_seconds=now_seconds,
+        )
+        return self.configure_federation_revocation_handler_with_local_identity(
+            registry=registry,
+            verify_issuer_authority=policy.verify_revocation_issuer,
+            verify_signature=verify_signature,
+            authenticate_request=authenticate_request,
+            display_name=display_name,
+            now_seconds=now_seconds,
+        )
+
     def status(self) -> dict:
         try:
             self.reminders.deliver_due()
