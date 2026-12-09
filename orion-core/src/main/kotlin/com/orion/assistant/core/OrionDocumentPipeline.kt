@@ -327,10 +327,11 @@ class OrionTranslationService(
             return OrionTranslationResult(source, target, "", TranslationQuality.REJECTED, 0.0, "none",
                 listOf("Texte vide, trop long ou langues identiques."))
         }
-        if (allowExternalProvider && provider != null) {
+        val configuredProvider = provider
+        if (allowExternalProvider && configuredProvider != null) {
             return runCatching {
                 val translated = splitForProvider(text).joinToString("\n") {
-                    provider.translate(it, source, target)
+                    configuredProvider.translate(it, source, target)
                 }
                 require(translated.isNotBlank() && translated.length <= maxInputCharacters * 2) {
                     "Le fournisseur a renvoyé un résultat vide ou trop volumineux."
