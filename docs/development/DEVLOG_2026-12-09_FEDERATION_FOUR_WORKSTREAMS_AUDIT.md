@@ -637,3 +637,10 @@ La matrice V1 couvre désormais les six états du modèle : IN_FLIGHT, PENDING, 
 - Le premier nettoyage retourne STORE_ERROR et conserve l'entrée ACKNOWLEDGED ; le second répète l'archivage de façon idempotente, confirme la même preuve, puis supprime l'entrée.
 - Le test vérifie que l'archive n'est pas réécrite avec une preuve ou des métadonnées différentes.
 - Couverture écrite et relue sur la branche ; aucun test JVM n'a été exécuté.
+### C1 — Arbitrage de leases entre instances indépendantes Android
+
+- Ajout d'un test d'instrumentation qui ouvre deux instances d'outbox distinctes sur le même stockage chiffré et le même snapshot PENDING.
+- La première instance acquiert le bail ; la seconde, dont le cache mémoire est volontairement ancien, ne peut pas écraser l'état durable ni obtenir un second bail.
+- Une nouvelle instance ne récupère le travail qu'à la frontière d'expiration des 90 secondes, avec rotation du leaseId et incrément durable du compteur d'essais.
+- Ce test cible le verrouillage inter-instance et la validation de transition du store Android, au-delà de la synchronisation JVM propre à une seule instance.
+- Test ajouté et relu ; non exécuté sur appareil/émulateur, compilation Android non effectuée.
