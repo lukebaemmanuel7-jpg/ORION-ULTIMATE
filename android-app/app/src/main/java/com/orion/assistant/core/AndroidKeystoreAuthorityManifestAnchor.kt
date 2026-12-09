@@ -58,6 +58,8 @@ class AndroidKeystoreAuthorityManifestAnchor(
         INVALID_MANIFEST, STORAGE_FAILURE
     }
 
+    enum class StorageStatus { NOT_PROVISIONED, VALID, INVALID }
+
     data class Snapshot(
         val rootFingerprintSha256: String,
         val manifestVersion: Long,
@@ -170,6 +172,14 @@ class AndroidKeystoreAuthorityManifestAnchor(
             manifestVersion, issuedAtEpochSeconds)
     }
 
+    /** Distinguish a genuinely absent anchor from a corrupt/unreadable persisted anchor. */
+    @Synchronized
+    fun storageStatus(): StorageStatus = synchronized(LOCK) {
+        val base = file.baseFile
+        val backup = java.io.File(base.absolutePath + ".bak")
+        if (!base.exists() && !backup.exists()) return@synchronized StorageStatus.NOT_PROVISIONED
+        if (runCatching { readState() }.isSuccess) StorageStatus.VALID else StorageStatus.INVALID
+    }
     @Synchronized
     fun snapshot(): Snapshot? = synchronized(LOCK) {
         runCatching {
