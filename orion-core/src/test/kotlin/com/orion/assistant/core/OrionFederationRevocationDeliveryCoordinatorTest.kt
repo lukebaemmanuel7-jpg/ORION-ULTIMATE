@@ -75,6 +75,33 @@ class OrionFederationRevocationDeliveryCoordinatorTest {
         assertEquals(OrionFederationRevocationDeliveryState.ACKNOWLEDGED, outbox.snapshot().single().state)
     }
 
+    @Test fun quarantinesUnauthenticatedAckInsteadOfRetryingIt() {
+        val (raw, issuer, responder) = fixture()
+        val outbox = OrionFederationRevocationOutbox(Store())
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.enqueue(raw, issuer, responder, true, 1000L))
+        val invalidVerifier = OrionFederationRevocationAckVerifier { _, _, _, _, _ -> null }
+        val coordinator = OrionFederationRevocationDeliveryCoordinator(
+            outbox,
+            OrionFederationRevocationTransport { _, _ ->
+                OrionFederationRevocationTransportResponse(
+                    200, "application/orion-revocation-ack+json", byteArrayOf(0x7f)
+                )
+            },
+            invalidVerifier, issuer.deviceId
+        )
+        val id = OrionFederationRevocationJsonCodec.decode(raw).eventId
+        assertEquals(OrionFederationRevocationDeliveryResult.ACK_REJECTED,
+            coordinator.deliver(
+                id, responder,
+                "https://peer.example/api/federation/revocations", 1000L
+            ))
+        val entry = outbox.snapshot().single()
+        assertEquals(OrionFederationRevocationDeliveryState.REJECTED, entry.state)
+        assertEquals("ACK_VERIFICATION_FAILED", entry.lastErrorCode)
+        assertArrayEquals(byteArrayOf(0x7f), entry.ackBytes)
+    }
+
     @Test fun rejectsHttpsEndpointOutsideTheRevocationRoute() {
         val (raw, issuer, responder) = fixture()
         val outbox = OrionFederationRevocationOutbox(Store())
