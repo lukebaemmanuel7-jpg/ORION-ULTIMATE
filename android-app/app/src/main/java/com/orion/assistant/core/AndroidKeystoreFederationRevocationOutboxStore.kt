@@ -193,6 +193,15 @@ class AndroidKeystoreFederationRevocationOutboxStore(
             OrionFederationRevocationDeliveryState.CONFLICT
         )
         if (!requiresAck) return entry.ackBytes == null
+        // Security/protocol failures are quarantined with the exact bounded
+        // response bytes, which may be malformed JSON or a valid ACK for a
+        // different event. Do not require untrusted evidence to parse as an ACK.
+        if (entry.state == OrionFederationRevocationDeliveryState.REJECTED &&
+            entry.lastErrorCode in setOf("ACK_VERIFICATION_FAILED", "ACK_CONTEXT_MISMATCH")) {
+            val evidence = entry.ackBytes ?: return false
+            return evidence.isNotEmpty() &&
+                evidence.size <= OrionFederationRevocationAckJsonCodec.MAX_BYTES
+        }
         val ack = runCatching {
             OrionFederationRevocationAckJsonCodec.decode(entry.ackBytes!!)
         }.getOrNull() ?: return false
