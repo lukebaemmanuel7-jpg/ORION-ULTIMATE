@@ -40,6 +40,8 @@ class OrionEncryptedSyncHttpsReceiveHandler:
             or not isinstance(local_device, FederatedDevice) or not local_device.valid() or local_device.protocol_version != 2
             or not callable(signer) or not callable(verifier)
             or not callable(getattr(replay_guard, "accept", None))
+            or not callable(getattr(replay_guard, "accept_authenticated", None))
+            or not callable(getattr(inbox, "get_or_create_ack", None))
             or not callable(getattr(wire_cipher, "decrypt", None))
             or not callable(getattr(wire_cipher, "encrypt", None))):
             raise ValueError("Configuration du récepteur chiffré ORION invalide.")
@@ -103,8 +105,11 @@ class OrionEncryptedSyncHttpsReceiveHandler:
                 raise PermissionError("Le pair n'est pas autorisé pour un domaine du lot.")
         if deferred_replay.pending != (context.session_id, context.sequence):
             raise PermissionError("Séquence signée absente ou incohérente.")
-        if not PeerScopedReplayGuard(self.replay_guard, peer.device_id).accept(*deferred_replay.pending):
-            raise PermissionError("Message déjà reçu ou séquence hors fenêtre.")
+        fingerprint = hashlib.sha256(signed_wire).hexdigest()
+        if not PeerScopedReplayGuard(self.replay_guard, peer.device_id).accept_authenticated(
+            context.session_id, context.sequence, fingerprint
+        ):
+            raise PermissionError("Message différent déjà reçu à cette séquence ou hors fenêtre.")
 
         batch_digest = hashlib.sha256(verified.payload).hexdigest()
 
@@ -117,14 +122,22 @@ class OrionEncryptedSyncHttpsReceiveHandler:
             batch_id=batch_id,
             batch_digest=batch_digest,
         )
-        signed_ack = build_signed_sync_ack(
-            batch_id=batch_id,
-            batch_digest=batch_digest,
-            sender=self.local_device,
-            recipient_device_id=peer.device_id,
+        signed_ack = self.inbox.get_or_create_ack(
+            sender_device_id=peer.device_id,
+            sender_key_id=peer.signing_key_id,
             session_id=context.session_id,
             sequence=context.sequence,
-            signer=self.signer,
+            batch_id=batch_id,
+            batch_digest=batch_digest,
+            create_ack=lambda: build_signed_sync_ack(
+                batch_id=batch_id,
+                batch_digest=batch_digest,
+                sender=self.local_device,
+                recipient_device_id=peer.device_id,
+                session_id=context.session_id,
+                sequence=context.sequence,
+                signer=self.signer,
+            ),
         )
         encrypted_ack = self.wire_cipher.encrypt(
             signed_ack,
