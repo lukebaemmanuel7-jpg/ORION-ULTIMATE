@@ -6,6 +6,7 @@ administrative channel. Synchronization permissions are never consulted.
 """
 from __future__ import annotations
 
+import errno
 import hashlib
 import hmac
 import os
@@ -260,6 +261,10 @@ class OrionFederationAuthorityManifestStore:
             fd = os.open(str(self.path), flags)
         except FileNotFoundError:
             return None
+        except OSError as error:
+            if error.errno == errno.ELOOP:
+                raise PermissionError("Le fichier du manifeste ne peut pas être un lien symbolique.") from None
+            raise
         try:
             metadata = os.fstat(fd)
             if not stat.S_ISREG(metadata.st_mode):
@@ -321,7 +326,12 @@ class OrionFederationAuthorityManifestStore:
             flags = os.O_CREAT | os.O_RDWR
             if hasattr(os, "O_NOFOLLOW"):
                 flags |= os.O_NOFOLLOW
-            lock_fd = os.open(str(lock_path), flags, 0o600)
+            try:
+                lock_fd = os.open(str(lock_path), flags, 0o600)
+            except OSError as error:
+                if error.errno == errno.ELOOP:
+                    raise PermissionError("Le verrou du manifeste ne peut pas être un lien symbolique.") from None
+                raise
             try:
                 lock_stat = os.fstat(lock_fd)
                 if (not stat.S_ISREG(lock_stat.st_mode) or lock_stat.st_mode & 0o077
