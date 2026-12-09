@@ -272,8 +272,6 @@ class FederationProtocolTest {
         assertTrue(OrionFederationChannelPolicy.mayExchange(channel, "device-B-0001"))
         assertFalse(OrionFederationChannelPolicy.mayExchange(channel, "device-C-0001"))
     }
-}
-
 
     @Test fun federationRevocationRequiresAuthorizedIssuerAndValidSignature() {
         val issuer = device("admin-device-0001")
@@ -326,3 +324,5 @@ class FederationProtocolTest {
         assertTrue(base.signingPayload().toString(Charsets.UTF_8)
             .startsWith("ORION-FEDERATION-REVOCATION-V1\\n"))
     }
+
+}
