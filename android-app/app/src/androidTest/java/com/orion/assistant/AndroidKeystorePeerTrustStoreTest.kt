@@ -65,6 +65,13 @@ class AndroidKeystorePeerTrustStoreTest {
         assertTrue(restored.isTrusted(peer.deviceId, peer.signingKeyId))
         assertTrue(restored.revoke(peer.deviceId, explicitlyApproved = true))
         assertFalse(restored.isTrusted(peer.deviceId, peer.signingKeyId))
+        // Revocation removes the encrypted trust record, including every granted scope.
+        assertFalse(restored.isAuthorized(
+            peer.deviceId, peer.signingKeyId, "sync:read", "DOCUMENT"
+        ))
+        assertFalse(restored.isAuthorized(
+            peer.deviceId, peer.signingKeyId, "sync:write", "KNOWLEDGE"
+        ))
     }
 
     @Test
