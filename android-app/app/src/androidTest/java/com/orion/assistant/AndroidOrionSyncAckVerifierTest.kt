@@ -5,7 +5,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.orion.assistant.core.AndroidKeystoreFederationKeyStore
 import com.orion.assistant.core.AndroidOrionFederationIdentityService
-import com.orion.assistant.core.OrionFederatedDevice
 import com.orion.assistant.core.OrionPairingChallenge
 import com.orion.assistant.core.OrionPairingInvitation
 import com.orion.assistant.core.OrionPairingProtocol
@@ -82,5 +81,11 @@ class AndroidOrionSyncAckVerifierTest {
         val verifier = identities.syncAckVerifier()
         assertTrue(verifier.verify(rawAck, remote, local.deviceId, expectation))
         assertTrue(verifier.verify(rawAck, remote, local.deviceId, expectation))
+        assertTrue(!verifier.verify(
+            rawAck, remote, local.deviceId, expectation.copy(batchDigest = "e".repeat(64))
+        ))
+        assertTrue(!verifier.verify(
+            rawAck, remote, local.deviceId, expectation.copy(domain = "DOCUMENT")
+        ))
     }
 }
