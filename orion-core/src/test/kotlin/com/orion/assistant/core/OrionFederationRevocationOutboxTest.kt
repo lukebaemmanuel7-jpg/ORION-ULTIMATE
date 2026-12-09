@@ -90,11 +90,7 @@ class OrionFederationRevocationOutboxTest {
         assertEquals(OrionFederationRevocationOutboxResult.OK,
             outbox.enqueue(raw, issuer, responder, true, 1000L))
         val event = OrionFederationRevocationJsonCodec.decode(raw)
-        assertEquals(OrionFederationRevocationOutboxResult.OK,
-            outbox.claimForDelivery(event.eventId, 1000L).let {
-                if (it != null) OrionFederationRevocationOutboxResult.OK
-                else OrionFederationRevocationOutboxResult.STORE_ERROR
-            })
+        assertArrayEquals(raw, outbox.claimForDelivery(event.eventId, 1000L))
         val wrongContextVerifier = object : OrionFederationRevocationAckVerifier {
             override fun verify(
                 rawAck: ByteArray,
