@@ -230,6 +230,12 @@ class OrionFederationRevocationOutbox(
         )
     }
 
+    /** Compatibility accessor; state-changing outcomes still require the opaque leaseId. */
+    @Deprecated("Use claimDelivery() and retain its opaque leaseId.")
+    @Synchronized
+    fun claimForDelivery(eventId: String, nowEpochSeconds: Long): ByteArray? =
+        claimDelivery(eventId, nowEpochSeconds)?.exactEventBytes
+
     /** Legacy state transition retained for callers that explicitly manage attempts. */
     @Synchronized
     fun markInFlight(eventId: String, nowEpochSeconds: Long): OrionFederationRevocationOutboxResult {
@@ -422,6 +428,7 @@ class OrionFederationRevocationOutbox(
                     nullableBytesEqual(old.ackBytes, new.ackBytes)
             }
             return new.updatedAtEpochSeconds > old.updatedAtEpochSeconds &&
+                new.leaseId != old.leaseId &&
                 new.attempts == old.attempts + 1 &&
                 new.lastErrorCode == "DELIVERY_LEASE_EXPIRED" &&
                 new.nextAttemptAtEpochSeconds == old.nextAttemptAtEpochSeconds &&
