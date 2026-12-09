@@ -291,7 +291,7 @@ class OrionPlatformEngineHub(
     pluginManifests: List<OrionPluginManifest> = emptyList(),
     apiRoutes: List<OrionApiRoute> = emptyList(),
     maxNotifications: Int = 256,
-    now: () -> Long = System::currentTimeMillis
+    private val now: () -> Long = System::currentTimeMillis
 ) {
     val plugins = OrionPluginRegistry(pluginManifests)
     val notifications = OrionNotificationEngine(now, maxNotifications)
