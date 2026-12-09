@@ -95,6 +95,18 @@ def load_p256_root_verifier(
 
 
 
+
+def load_persisted_root_verifier(
+    data_root: str | os.PathLike[str], expected_sha256: str
+):
+    """Reload the write-once root key while requiring its independently pinned fingerprint."""
+    root = Path(data_root).expanduser()
+    key_path = root / "data" / "security" / "federation" / "authority-root-public.pem"
+    verifier, _canonical_pem, fingerprint = load_p256_root_verifier(
+        key_path, expected_sha256
+    )
+    return verifier, fingerprint
+
 def read_signed_manifest_file(path: str | os.PathLike[str]) -> bytes:
     """Read a bounded owner-only manifest without following symlinks."""
     target = Path(path).expanduser()
