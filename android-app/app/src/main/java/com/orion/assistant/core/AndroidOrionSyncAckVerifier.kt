@@ -13,10 +13,15 @@ class AndroidOrionSyncAckVerifier(
     private val identities: AndroidOrionFederationIdentityService
 ) : OrionSyncAckVerifier {
     private val replay = AndroidKeystoreAuthenticatedReplayStore(context.applicationContext)
+    private val peerReplayIndex = AndroidKeystorePeerReplayIndex(context.applicationContext)
 
-    /** Remove durable replay windows after their owning peer has been revoked. */
-    fun invalidateSessions(sessionIds: Set<String>): Boolean =
-        replay.invalidateSessions(sessionIds)
+    /** Purge every known replay session for a revoked peer, including ACKed batches. */
+    fun invalidatePeer(peerDeviceId: String, additionalSessions: Set<String> = emptySet()): Boolean {
+        val indexed = peerReplayIndex.sessionsFor(peerDeviceId) ?: return false
+        val allSessions = indexed + additionalSessions
+        if (!replay.invalidateSessions(allSessions)) return false
+        return peerReplayIndex.forget(peerDeviceId)
+    }
 
     override fun verify(
         rawAck: ByteArray,
@@ -58,6 +63,9 @@ class AndroidOrionSyncAckVerifier(
                 .joinToString("") { "%02x".format(it) }
             require(replay.acceptAuthenticated(ack.sessionId, ack.sequence, fingerprint)) {
                 "ACK replayed with a different fingerprint or outside the sequence window."
+            }
+            require(peerReplayIndex.record(expectedPeer.deviceId, ack.sessionId)) {
+                "Could not persist ACK session ownership for the authenticated peer."
             }
             true
         }.getOrDefault(false)
