@@ -61,7 +61,7 @@ class RevocationHttpsHandlerTest(unittest.TestCase):
         self.assertEqual(ack["result"], "APPLIED")
         self.assertEqual(base64.b64decode(ack["signature_base64"]), b"a" * 64)
         self.assertEqual(len(signed), 1)
-        expected_payload = "\\n".join((
+        expected_payload = "\n".join((
             "ORION-FEDERATION-REVOCATION-ACK-V1",
             ack["ack_id"], ack["event_id"], ack["event_fingerprint"],
             "issuer-device", "target-device", "a" * 64,
