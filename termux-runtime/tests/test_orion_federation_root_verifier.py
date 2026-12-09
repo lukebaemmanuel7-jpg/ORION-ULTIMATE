@@ -142,11 +142,38 @@ class FederationRootVerifierTests(unittest.TestCase):
                 serialization.PublicFormat.SubjectPublicKeyInfo,
             ),
         )
+        from orion_federation import FederatedDevice
         from orion_federation_authority_policy import OrionFederationAuthorityManifestStore
+        admin_private = ec.generate_private_key(ec.SECP256R1())
+        admin_public = admin_private.public_key().public_bytes(
+            serialization.Encoding.DER,
+            serialization.PublicFormat.SubjectPublicKeyInfo,
+        )
+        admin = FederatedDevice("orion-admin-0001", "ORION Admin", admin_public)
+        payload = {
+            "schema_version": 2, "manifest_version": 1, "issued_at": 1_800_000_000,
+            "authorities": [{
+                "device_id": admin.device_id,
+                "signing_key_id": admin.signing_key_id,
+                "public_key_sha256": hashlib.sha256(admin.signing_public_key).hexdigest(),
+                "capabilities": ["federation:revoke"],
+                "not_before": 1_799_999_000, "expires_at": 1_800_100_000,
+            }],
+        }
+        canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True,
+                               separators=(",", ":"), allow_nan=False).encode("utf-8")
+        signature = self.private.sign(canonical, ec.ECDSA(hashes.SHA256()))
+        raw = json.dumps({
+            "payload": payload,
+            "signature_base64": base64.b64encode(signature).decode("ascii"),
+        }, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        verify, _pem, _fingerprint = load_p256_root_verifier(self.key_path, self.fingerprint)
         store = OrionFederationAuthorityManifestStore(
             data_root / "data" / "security" / "federation" / "authority-manifest.json"
         )
-        self.assertIsNone(store.read_raw())
+        store.install(raw, verify_root_signature=verify,
+                      now_seconds=lambda: 1_800_000_000)
+        self.assertEqual(store.read_raw(), raw)
 
     def test_root_and_manifest_symlinks_are_rejected(self):
         linked_key = self.root / "linked-root.pem"
