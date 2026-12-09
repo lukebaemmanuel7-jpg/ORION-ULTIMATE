@@ -119,6 +119,21 @@ class OrionSyncJournal(
         return OrionSyncJournalResult.OK
     }
 
+    /**
+     * Remove one durable row after its payload has been deleted. This is used by
+     * revocation cleanup: payload-first ordering makes any interrupted cleanup
+     * fail closed because a remaining journal row has no deliverable envelope.
+     */
+    @Synchronized
+    fun removeRevokedEntry(id: String, expectedPeerDeviceId: String): OrionSyncJournalResult {
+        val current = entries[id] ?: return OrionSyncJournalResult.NOT_FOUND
+        if (current.peerDeviceId != expectedPeerDeviceId) return OrionSyncJournalResult.CONFLICT
+        val removed = runCatching { store.remove(id) }.getOrDefault(false)
+        if (!removed) return OrionSyncJournalResult.STORE_ERROR
+        entries.remove(id)
+        return OrionSyncJournalResult.OK
+    }
+
     @Synchronized
     fun snapshot(): List<OrionSyncJournalEntry> = entries.values.sortedWith(
         compareBy<OrionSyncJournalEntry> { it.createdAtEpochSeconds }.thenBy { it.id }
