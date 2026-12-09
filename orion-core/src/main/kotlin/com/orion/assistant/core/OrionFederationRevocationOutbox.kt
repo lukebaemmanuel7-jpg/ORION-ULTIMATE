@@ -156,8 +156,10 @@ class OrionFederationRevocationOutbox(
     @Synchronized
     fun loadForDelivery(eventId: String, nowEpochSeconds: Long): ByteArray? {
         val entry = entries[eventId] ?: return null
-        if (entry.state !in setOf(OrionFederationRevocationDeliveryState.PENDING,
-                OrionFederationRevocationDeliveryState.IN_FLIGHT) ||
+        // This read-only accessor must never expose a payload while a
+        // delivery lease is active. Actual delivery must use claimForDelivery(),
+        // which atomically acquires/reclaims the lease before returning bytes.
+        if (entry.state != OrionFederationRevocationDeliveryState.PENDING ||
             nowEpochSeconds < entry.nextAttemptAtEpochSeconds || !entry.hasValidPayload()) return null
         return entry.eventBytes.copyOf()
     }
