@@ -152,6 +152,8 @@ def decode_signed_authority_manifest(
         raise ValueError("Signature du manifeste mal encodée.") from None
     if not 32 <= len(signature) <= 512:
         raise ValueError("Taille de signature du manifeste invalide.")
+    if base64.b64encode(signature).decode("ascii") != encoded_signature:
+        raise ValueError("Signature du manifeste non canonique.")
 
     if set(payload) != {"schema_version", "authorities"} or type(payload["schema_version"]) is not int or payload["schema_version"] != 1:
         raise ValueError("Version ou champs du manifeste d'autorité non pris en charge.")
@@ -179,8 +181,10 @@ def decode_signed_authority_manifest(
         if not isinstance(entry, dict) or set(entry) != expected_fields:
             raise ValueError("Enregistrement d'autorité incomplet ou contenant des champs inconnus.")
         capabilities = entry["capabilities"]
-        if not isinstance(capabilities, list) or any(not isinstance(item, str) for item in capabilities):
-            raise ValueError("Capacités d'autorité invalides.")
+        if (not isinstance(capabilities, list)
+            or any(not isinstance(item, str) for item in capabilities)
+            or len(capabilities) != len(set(capabilities))):
+            raise ValueError("Capacités d'autorité invalides ou dupliquées.")
         records.append(PinnedFederationAuthority(
             device_id=entry["device_id"],
             signing_key_id=entry["signing_key_id"],
