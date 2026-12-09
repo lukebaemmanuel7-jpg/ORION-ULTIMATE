@@ -167,4 +167,28 @@ class OrionFederationRevocationOutboxTest {
             OrionFederationRevocationOutbox(store).snapshot().single().state)
     }
 
+    @Test fun retryBackoffUsesCurrentPersistedAttemptCountAtomically() {
+        val (raw, issuer, responder) = fixture()
+        val store = MemoryStore()
+        val outbox = OrionFederationRevocationOutbox(store)
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.enqueue(raw, issuer, responder, true, 1000L))
+        val eventId = OrionFederationRevocationJsonCodec.decode(raw).eventId
+
+        assertArrayEquals(raw, outbox.claimForDelivery(eventId, 1000L))
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.scheduleRetryWithBackoff(eventId, 1001L, 60L, "NETWORK_ERROR"))
+        var entry = outbox.snapshot().single()
+        assertEquals(1, entry.attempts)
+        assertEquals(1061L, entry.nextAttemptAtEpochSeconds)
+
+        assertArrayEquals(raw, outbox.claimForDelivery(eventId, 1061L))
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.scheduleRetryWithBackoff(eventId, 1062L, 60L, "NETWORK_ERROR"))
+        entry = outbox.snapshot().single()
+        assertEquals(2, entry.attempts)
+        assertEquals(1182L, entry.nextAttemptAtEpochSeconds)
+        assertEquals("NETWORK_ERROR", entry.lastErrorCode)
+    }
+
 }
