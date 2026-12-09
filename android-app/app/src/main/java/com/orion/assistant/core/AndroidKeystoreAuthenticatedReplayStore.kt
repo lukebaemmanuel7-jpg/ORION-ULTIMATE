@@ -47,7 +47,7 @@ class AndroidKeystoreAuthenticatedReplayStore(context: Context) : OrionAuthentic
                 val highest = known.keys.maxOrNull() ?: error("Empty replay session")
                 require(sequence > highest && sequence - highest <= MAX_FUTURE_GAP)
                 known[sequence] = fingerprintSha256
-                known.keys.filter { it < sequence - WINDOW_SIZE + 1 }.forEach(known::remove)
+                known.keys.filter { it < sequence - WINDOW_SIZE + 1 }.forEach { known.remove(it) }
             } else {
                 require(state.size < MAX_SESSIONS && sequence < MAX_FUTURE_GAP)
                 state[sessionId] = linkedMapOf(sequence to fingerprintSha256)
@@ -74,7 +74,8 @@ class AndroidKeystoreAuthenticatedReplayStore(context: Context) : OrionAuthentic
         require(magic.contentEquals(MAGIC))
         val nonce = ByteArray(NONCE_BYTES).also { require(input.read(it) == it.size) }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
+        val key = existingKey() ?: error("ACK replay key missing; recovery required")
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, nonce))
         cipher.updateAAD(MAGIC)
         val clear = cipher.doFinal(input.readBytes())
         try {
@@ -124,7 +125,7 @@ class AndroidKeystoreAuthenticatedReplayStore(context: Context) : OrionAuthentic
             }
         }
         val clear = buffer.toByteArray()
-        require(clear.size <= MAX_FILE_BYTES)
+        require(clear.size <= MAX_FILE_BYTES - MAGIC.size - NONCE_BYTES - TAG_BYTES)
         try {
             val nonce = ByteArray(NONCE_BYTES).also(random::nextBytes)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
