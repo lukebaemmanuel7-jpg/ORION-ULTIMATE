@@ -485,3 +485,12 @@ Tests ajoutés : rejet d'une falsification de métadonnées dans le même état 
 - Le test Android utilise désormais la même API fenced. Les appels de test ACK connus ont été relus et leurs timestamps vérifiés.
 
 **Validation :** fichiers relus après écriture et appels statiques contrôlés. Les tests Kotlin/JVM et Android instrumentation ne sont pas exécutés dans cette session; aucune compilation, exécution Termux ou action GitHub n'a été lancée.
+
+
+### Addendum — verrouillage de la suppression dans le magasin Android
+
+- Le magasin chiffré exposait `remove(eventId)` et pouvait donc supprimer directement une ligne PENDING, IN_FLIGHT ou une preuve terminale REJECTED/CONFLICT si un appelant contournait le garde-fou du CORE.
+- Le magasin Android impose maintenant lui-même la règle : seule une entrée ACKNOWLEDGED avec des octets ACK présents peut être supprimée. Une entrée absente reste une suppression idempotente; toute autre suppression est refusée.
+- L'instrumentation Android vérifie le refus de suppression pour les états CONFLICT, REJECTED, PENDING et IN_FLIGHT. Elle vérifie également que la lecture passive ne contourne pas un bail actif et utilise les nouvelles signatures fenced des ACK et retries.
+
+**Validation :** modifications relues sur la branche. Les tests Android instrumentation restent à exécuter sur un appareil/émulateur; aucune exécution Termux ou action GitHub n'a été lancée.
