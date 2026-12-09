@@ -155,4 +155,15 @@ class OrionSyncV1JsonCodecTest {
         assertEquals(expected, OrionSyncV1JsonCodec.ackSigningPayload(ack).decodeToString())
     }
 
+    @Test
+    fun wireSignatureTranscriptMatchesCanonicalPythonShape() {
+        val payload = batch()
+        val digest = MessageDigest.getInstance("SHA-256").digest(payload)
+            .joinToString("") { "%02x".format(it) }
+        val expected = """{"format":"ORION-SYNC-WIRE","payload_base64":"${Base64.getEncoder().encodeToString(payload)}","payload_sha256":"${digest}","recipient_device_id":"${recipient}","sender_device_id":"${sender}","sender_key_id":"${keyId}","sequence":4,"session_id":"${session}","version":1}"""
+        assertEquals(expected, OrionSyncV1JsonCodec.wireSigningPayload(
+            sender, keyId, recipient, session, 4L, payload
+        ).decodeToString())
+    }
+
 }
