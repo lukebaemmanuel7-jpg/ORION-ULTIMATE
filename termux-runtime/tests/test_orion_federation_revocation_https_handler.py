@@ -45,6 +45,7 @@ class RevocationHttpsHandlerTest(unittest.TestCase):
             verify_signature=lambda issuer, payload, signature: signature == b"s" * 64,
             authenticate_request=lambda: True,
             ack_signer=lambda payload: signed.append(payload) or b"a" * 64,
+            ack_signer_device=FederatedDevice("termux-device", "ORION Termux", b"termux-public-key"),
             now_seconds=lambda: 1001,
         )
         raw = _request()
@@ -64,7 +65,9 @@ class RevocationHttpsHandlerTest(unittest.TestCase):
         handler = OrionFederationRevocationHttpsHandler(
             registry=registry, verify_issuer_authority=lambda _: True,
             verify_signature=lambda *_: True, authenticate_request=lambda: False,
-            ack_signer=lambda _: b"a" * 64, now_seconds=lambda: 1001,
+            ack_signer=lambda _: b"a" * 64,
+            ack_signer_device=FederatedDevice("termux-device", "ORION Termux", b"termux-public-key"),
+            now_seconds=lambda: 1001,
         )
         self.assertEqual(handler.handle(_request()).status_code, 401)
         self.assertEqual(registry.calls, [])
@@ -75,6 +78,7 @@ class RevocationHttpsHandlerTest(unittest.TestCase):
             registry=registry, verify_issuer_authority=lambda _: True,
             verify_signature=lambda *_: True, authenticate_request=lambda: True,
             ack_signer=lambda _: b"a" * 64,
+            ack_signer_device=FederatedDevice("termux-device", "ORION Termux", b"termux-public-key"),
         )
         response = handler.handle(b"x" * (MAX_REVOCATION_REQUEST_BYTES + 1))
         self.assertEqual(response.status_code, 413)
@@ -85,6 +89,7 @@ class RevocationHttpsHandlerTest(unittest.TestCase):
             ack_id=str(uuid.uuid4()), event_id=str(uuid.uuid4()),
             event_fingerprint="b" * 64, issuer_device_id="issuer-device",
             target_device_id="target-device", target_key_id="c" * 64,
+            responder_device_id="termux-device", responder_key_id="d" * 64,
             registry_version=4, result="ALREADY_APPLIED", issued_at=1002,
         )
         self.assertIn(b"target-device", payload)
@@ -94,6 +99,7 @@ class RevocationHttpsHandlerTest(unittest.TestCase):
                 ack_id=str(uuid.uuid4()), event_id=str(uuid.uuid4()),
                 event_fingerprint="b" * 64, issuer_device_id="issuer-device",
                 target_device_id="target-device", target_key_id="c" * 64,
+                responder_device_id="termux-device", responder_key_id="d" * 64,
                 registry_version=4, result="HTTP_200", issued_at=1002,
             )
 
