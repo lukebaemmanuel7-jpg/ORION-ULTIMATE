@@ -159,6 +159,20 @@ class AndroidOrionFederationIdentityService(context: Context) {
     fun agreementKeyHardwareBacked(identity: OrionFederatedDevice): Boolean =
         keyStore.agreementKeyHardwareBacked(identity.deviceId)
 
+    /** Returns the provisioned local device ID without creating or rotating identity material. */
+    fun existingDeviceId(): String? = synchronized(PROCESS_LOCK) {
+        if (!hasExistingIdentityFile()) return@synchronized null
+        val base = deviceIdFile.baseFile
+        val backup = File(base.absolutePath + ".bak")
+        require((!base.exists() || base.isFile) && !Files.isSymbolicLink(base.toPath()) &&
+            (!backup.exists() || backup.isFile) && !Files.isSymbolicLink(backup.toPath())) {
+            "Fichier d'identité ORION non sûr."
+        }
+        val value = deviceIdFile.openRead().bufferedReader(StandardCharsets.US_ASCII).use { it.readText() }
+        require(DEVICE_ID.matches(value)) { "Identifiant local ORION invalide." }
+        value
+    }
+
     private fun hasExistingIdentityFile(): Boolean {
         val base = deviceIdFile.baseFile
         return base.exists() || File(base.absolutePath + ".bak").exists()
