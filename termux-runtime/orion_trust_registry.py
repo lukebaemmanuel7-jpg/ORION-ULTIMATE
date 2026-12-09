@@ -349,7 +349,7 @@ class OrionAuthenticatedTrustRegistry:
                 next_version = current_version + 1
                 record = {
                     "device_id": device.device_id, "key_id": key_id,
-                    "name": device.name, "public_key": device.public_key.hex(),
+                    "name": device.display_name, "public_key": device.signing_public_key.hex(),
                     "protocol_version": device.protocol_version,
                     "key_agreement_public_key": device.key_agreement_public_key.hex(),
                     "state": "trusted", "permissions": sorted(set(permissions)),
@@ -362,7 +362,7 @@ class OrionAuthenticatedTrustRegistry:
                     (device_id,key_id,name,public_key,protocol_version,key_agreement_public_key,
                      state,permissions_json,allowed_domains_json,created_at,expires_at,record_version,mac)
                     VALUES (?, ?, ?, ?, ?, ?, 'trusted', ?, ?, ?, ?, ?, ?)""",
-                    (device.device_id, key_id, device.name, device.public_key,
+                    (device.device_id, key_id, device.display_name, device.signing_public_key,
                      device.protocol_version, device.key_agreement_public_key,
                      json.dumps(record["permissions"], separators=(",", ":")),
                      json.dumps(record["allowed_domains"], separators=(",", ":")),
