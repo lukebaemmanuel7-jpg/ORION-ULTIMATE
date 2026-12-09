@@ -202,7 +202,7 @@ class OrionTermuxRuntime:
 
     def configure_federation_revocation_handler(
         self, *, registry, verify_issuer_authority, verify_signature,
-        authenticate_request, ack_signer, now_seconds=None,
+        authenticate_request, ack_signer, ack_signer_device, now_seconds=None,
     ):
         """Install an explicitly provisioned revocation handler.
 
@@ -216,6 +216,7 @@ class OrionTermuxRuntime:
             verify_signature=verify_signature,
             authenticate_request=authenticate_request,
             ack_signer=ack_signer,
+            ack_signer_device=ack_signer_device,
             now_seconds=now_seconds,
         )
         self.federation_revocation_handler = handler
