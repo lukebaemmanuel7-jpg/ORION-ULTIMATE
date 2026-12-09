@@ -36,9 +36,9 @@ class OrionFederationAuthorityConsentUi(
                 if (current == null) {
                     append("Aucune racine n’est encore épinglée sur cet appareil.")
                 } else {
-                    append("Racine actuellement épinglée :\\n")
+                    append("Racine actuellement épinglée :\n")
                     append(current.rootFingerprintSha256)
-                    append("\\nManifeste : version ")
+                    append("\nManifeste : version ")
                     append(current.manifestVersion)
                     append(" — digest ")
                     append(current.manifestDigestSha256)
