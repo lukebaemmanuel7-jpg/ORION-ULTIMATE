@@ -259,7 +259,7 @@ class AndroidKeystoreFederationRevocationOutboxStore(
             OrionFederationRevocationDeliveryState.IN_FLIGHT -> when (new.state) {
                 OrionFederationRevocationDeliveryState.PENDING ->
                     new.attempts == old.attempts + 1 &&
-                        new.nextAttemptAtEpochSeconds > new.updatedAtEpochSeconds &&
+                        new.nextAttemptAtEpochSeconds >= new.updatedAtEpochSeconds &&
                         new.lastErrorCode != null && new.ackBytes == null
                 OrionFederationRevocationDeliveryState.ACKNOWLEDGED,
                 OrionFederationRevocationDeliveryState.REJECTED,
