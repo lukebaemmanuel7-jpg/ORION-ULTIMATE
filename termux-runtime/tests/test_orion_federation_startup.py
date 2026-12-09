@@ -68,7 +68,7 @@ class FederationStartupSnapshotTests(unittest.TestCase):
             self._provision_placeholders(Path(root))
             manifest = Path(root) / "data/security/federation/authority-manifest.json"
             expected = hashlib.sha256(manifest.read_bytes()).hexdigest()
-            manifest.write_bytes(b'{"placeholder":"tampered data"}')
+            manifest.write_bytes(b'{"placeholder":"badly hacked"}')
             os.chmod(manifest, 0o600)
             result = federation_startup_snapshot(
                 root, handler_configured=True, verified_manifest_version=7,
