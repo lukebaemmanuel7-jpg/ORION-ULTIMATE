@@ -42,7 +42,8 @@ class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxP
             if (target.exists() || File(target.absolutePath + ".bak").exists()) {
                 val existing = getLocked(snapshot.entryId)
                     ?: error("Existing outbox payload cannot be read")
-                require(existing.sha256 == snapshot.sha256 &&
+                require(existing.batchDigest == snapshot.batchDigest &&
+                    existing.envelopeSha256 == snapshot.envelopeSha256 &&
                     MessageDigest.isEqual(existing.envelope, snapshot.envelope)) {
                     "Outbox entry already contains different immutable bytes"
                 }
@@ -53,8 +54,9 @@ class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxP
             try {
                 val cipher = Cipher.getInstance("AES/GCM/NoPadding")
                 cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
-                cipher.updateAAD(aad(snapshot.entryId, snapshot.sha256))
-                val digestHeader = snapshot.sha256.toByteArray(StandardCharsets.US_ASCII)
+                cipher.updateAAD(aad(snapshot.entryId, snapshot.batchDigest, snapshot.envelopeSha256))
+                val digestHeader = (snapshot.batchDigest + snapshot.envelopeSha256)
+                    .toByteArray(StandardCharsets.US_ASCII)
                 val encrypted = MAGIC + digestHeader + nonce + cipher.doFinal(clear)
                 require(encrypted.size <= MAX_FILE_BYTES)
                 val atomic = AtomicFile(target)
@@ -92,18 +94,24 @@ class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxP
         val encrypted = AtomicFile(target).openRead().use { it.readBytes() }
         require(encrypted.size in (MAGIC.size + HEADER_BYTES + NONCE_BYTES + TAG_BYTES)..MAX_FILE_BYTES)
         require(encrypted.copyOfRange(0, MAGIC.size).contentEquals(MAGIC))
-        val digest = String(encrypted, MAGIC.size, HEADER_BYTES, StandardCharsets.US_ASCII)
-        require(digest.matches(Regex("[a-f0-9]{64}")))
+        val batchDigest = String(encrypted, MAGIC.size, DIGEST_BYTES, StandardCharsets.US_ASCII)
+        val envelopeSha256 = String(
+            encrypted, MAGIC.size + DIGEST_BYTES, DIGEST_BYTES, StandardCharsets.US_ASCII
+        )
+        require(batchDigest.matches(Regex("[a-f0-9]{64}")) &&
+            envelopeSha256.matches(Regex("[a-f0-9]{64}")))
         val nonceOffset = MAGIC.size + HEADER_BYTES
         val nonce = encrypted.copyOfRange(nonceOffset, nonceOffset + NONCE_BYTES)
         val cipherText = encrypted.copyOfRange(nonceOffset + NONCE_BYTES, encrypted.size)
         val key = existingKey() ?: error("ORION sync outbox key is missing; recovery required")
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_BITS, nonce))
-        cipher.updateAAD(aad(entryId, digest))
+        cipher.updateAAD(aad(entryId, batchDigest, envelopeSha256))
         val clear = cipher.doFinal(cipherText)
         try {
-            val result = OrionSyncOutboxPayload(entryId, digest, clear.copyOf())
+            val result = OrionSyncOutboxPayload(
+                entryId, batchDigest, envelopeSha256, clear.copyOf()
+            )
             requireValid(result)
             return result
         } finally {
@@ -170,9 +178,10 @@ class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxP
         require(id.matches(ID_PATTERN)) { "Invalid ORION outbox entry ID" }
     }
 
-    private fun aad(id: String, digest: String): ByteArray =
+    private fun aad(id: String, batchDigest: String, envelopeSha256: String): ByteArray =
         MAGIC + byteArrayOf(0) + id.toByteArray(StandardCharsets.US_ASCII) +
-            byteArrayOf(0) + digest.toByteArray(StandardCharsets.US_ASCII)
+            byteArrayOf(0) + batchDigest.toByteArray(StandardCharsets.US_ASCII) +
+            byteArrayOf(0) + envelopeSha256.toByteArray(StandardCharsets.US_ASCII)
 
     private fun existingKey(): SecretKey? {
         val store = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
@@ -203,7 +212,8 @@ class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxP
         private const val NONCE_BYTES = 12
         private const val TAG_BITS = 128
         private const val TAG_BYTES = 16
-        private const val HEADER_BYTES = 64
+        private const val DIGEST_BYTES = 64
+        private const val HEADER_BYTES = DIGEST_BYTES * 2
         private const val MAX_ENVELOPE_BYTES = 6 * 1024 * 1024
         private const val MAX_FILE_BYTES = MAX_ENVELOPE_BYTES + HEADER_BYTES + MAGIC.size + NONCE_BYTES + TAG_BYTES
         private val ID_PATTERN = Regex("[A-Za-z0-9_.:-]{8,120}")
