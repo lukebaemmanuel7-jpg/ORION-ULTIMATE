@@ -46,6 +46,35 @@ class OrionSyncOutbox(
         return journal.markInFlight(entryId, nowEpochSeconds)
     }
 
+    /** Verify a signed ACK against the live outbox row before changing durable state. */
+    @Synchronized
+    fun verifyAndAcknowledge(
+        rawAck: ByteArray,
+        expectedPeer: OrionFederatedDevice,
+        localDeviceId: String,
+        expectation: OrionSyncAckExpectation,
+        verifier: OrionSyncAckVerifier,
+        nowEpochSeconds: Long
+    ): OrionSyncJournalResult {
+        if (!expectation.isValid() || !expectedPeer.isValid() ||
+            expectedPeer.deviceId !in journal.snapshot().map { it.peerDeviceId }) {
+            return OrionSyncJournalResult.INVALID
+        }
+        val entry = journal.snapshot().singleOrNull { it.id == expectation.batchId }
+            ?: return OrionSyncJournalResult.NOT_FOUND
+        if (entry.state != OrionSyncJournalState.IN_FLIGHT ||
+            entry.peerDeviceId != expectedPeer.deviceId ||
+            entry.batchDigest != expectation.batchDigest ||
+            loadForDelivery(entry.id) == null) return OrionSyncJournalResult.CONFLICT
+        val accepted = runCatching {
+            verifier.verify(rawAck, expectedPeer, localDeviceId, expectation)
+        }.getOrDefault(false)
+        if (!accepted) return OrionSyncJournalResult.CONFLICT
+        return acknowledgeVerified(
+            entry.id, expectedPeer.deviceId, expectation.batchDigest, nowEpochSeconds
+        )
+    }
+
     /**
      * Must be called only after signature, peer/session/sequence/batch/digest
      * binding, authorization, and replay checks have all succeeded.
