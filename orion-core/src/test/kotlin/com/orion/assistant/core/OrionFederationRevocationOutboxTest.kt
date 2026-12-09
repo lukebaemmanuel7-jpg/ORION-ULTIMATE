@@ -209,4 +209,35 @@ class OrionFederationRevocationOutboxTest {
         assertEquals(1, current.attempts)
     }
 
+    @Test fun staleLeaseOwnerCannotCommitAckAfterAnotherWorkerReclaimsDelivery() {
+        val (raw, issuer, responder) = fixture()
+        val store = MemoryStore()
+        val outbox = OrionFederationRevocationOutbox(store)
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.enqueue(raw, issuer, responder, true, 1000L))
+        val event = OrionFederationRevocationJsonCodec.decode(raw)
+        assertArrayEquals(raw, outbox.claimForDelivery(event.eventId, 1000L))
+        assertArrayEquals(raw, outbox.claimForDelivery(event.eventId, 1090L))
+        val verifier = object : OrionFederationRevocationAckVerifier {
+            override fun verify(
+                rawAck: ByteArray, rawEvent: ByteArray, event: OrionFederationRevocation,
+                expectedResponder: OrionFederatedDevice, nowEpochSeconds: Long
+            ) = OrionFederationRevocationAck(
+                "123e4567-e89b-12d3-a456-426614174001", event.eventId,
+                MessageDigest.getInstance("SHA-256").digest(rawEvent)
+                    .joinToString("") { "%02x".format(it) },
+                event.issuer.deviceId, event.targetDeviceId, event.targetSigningKeyId,
+                expectedResponder.deviceId, expectedResponder.signingKeyId,
+                event.registryVersion, "APPLIED", nowEpochSeconds, ByteArray(64)
+            )
+        }
+        assertEquals(OrionFederationRevocationOutboxResult.CONFLICT,
+            outbox.acceptAck(event.eventId, byteArrayOf(8), responder, issuer.deviceId,
+                verifier, 1091L, 1000L))
+        val current = outbox.snapshot().single()
+        assertEquals(OrionFederationRevocationDeliveryState.IN_FLIGHT, current.state)
+        assertEquals(1090L, current.updatedAtEpochSeconds)
+        assertNull(current.ackBytes)
+    }
+
 }
