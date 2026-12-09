@@ -475,3 +475,13 @@ Tests ajoutés : rejet d'une falsification de métadonnées dans le même état 
 - Cette protection est un fencing par génération temporelle persistée, adaptée au contrat actuel où le bail dure 90 secondes et les timestamps sont en secondes. Pour une évolution future, un identifiant de bail aléatoire persistant serait encore plus robuste face à une horloge système non monotone ou à des appels directs hors coordinateur.
 
 **Validation :** sources relues après écriture; tests ajoutés mais non exécutés. Aucun build Android, test Termux ou workflow Actions lancé.
+
+
+### Addendum — cohérence des API de bail et des tests Android
+
+- Relecture croisée du CORE et de l'instrumentation Android : les nouveaux paramètres de fencing avaient laissé des appels de test Android utilisant encore l'ancienne signature d'ACK. Ils ont été alignés sur le timestamp exact de l'acquisition du bail.
+- Le test Android de persistance attendait encore que `loadForDelivery()` révèle le payload d'une entrée IN_FLIGHT. Cette attente contredisait désormais la garantie PENDING-only; elle vérifie maintenant que la lecture passive et une nouvelle tentative de claim ne divulguent pas les octets avant expiration du bail.
+- La transition de retry bas niveau est maintenant privée au CORE : les consommateurs passent par `scheduleRetryWithBackoff()`, qui impose le fencing. Un ancien propriétaire reçoit explicitement `CONFLICT` lorsque son bail ne correspond plus; les paramètres mal formés restent `INVALID`.
+- Le test Android utilise désormais la même API fenced. Les appels de test ACK connus ont été relus et leurs timestamps vérifiés.
+
+**Validation :** fichiers relus après écriture et appels statiques contrôlés. Les tests Kotlin/JVM et Android instrumentation ne sont pas exécutés dans cette session; aucune compilation, exécution Termux ou action GitHub n'a été lancée.
