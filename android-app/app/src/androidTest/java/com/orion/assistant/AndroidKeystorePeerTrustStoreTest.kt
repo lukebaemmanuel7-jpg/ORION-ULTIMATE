@@ -136,6 +136,11 @@ class AndroidKeystorePeerTrustStoreTest {
         )
         val reopened = AndroidKeystorePeerTrustStore(context)
         assertFalse(reopened.isTrusted(target.deviceId, target.signingKeyId))
+        val reopenedService = AndroidOrionFederationIdentityService(context)
+        assertEquals(
+            com.orion.assistant.core.OrionRevocationApplyResult.ALREADY_APPLIED,
+            reopenedService.applyFederationRevocation(signed, authority)
+        )
         try {
             reopened.pin(target)
             throw AssertionError("A federated revocation tombstone must prevent identity resurrection.")
