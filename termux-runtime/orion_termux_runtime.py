@@ -199,6 +199,7 @@ class OrionTermuxRuntime:
         self._sync_keyring = None
         self._peer_trust_store = None
         self.federation_revocation_handler = None
+        self._federation_authority_manifest_version = None
 
     def configure_federation_revocation_handler(
         self, *, registry, verify_issuer_authority, verify_signature,
@@ -379,6 +380,8 @@ class OrionTermuxRuntime:
             "background_daemon": False,
             "sync_journal": "unlocked" if self._sync_store is not None else "locked",
             "sync_entries": sync_count,
+            "federation_authority_manifest_version": self._federation_authority_manifest_version,
+            "federation_revocation_configured": self.federation_revocation_handler is not None,
             "reminders_active": active_reminders,
             "reminders_due": due_reminders,
         }
