@@ -435,4 +435,27 @@ class OrionFederationRevocationOutboxTest {
         assertTrue(terminal.hasValidPayload())
     }
 
+
+    @Test fun wallClockRollbackCannotReclaimOrCompleteAnActiveLease() {
+        val (raw, issuer, responder) = fixture()
+        val outbox = OrionFederationRevocationOutbox(MemoryStore())
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.enqueue(raw, issuer, responder, true, 2000L))
+        val eventId = OrionFederationRevocationJsonCodec.decode(raw).eventId
+        val claim = outbox.claimDelivery(eventId, 2000L)!!
+
+        assertNull(outbox.claimDelivery(eventId, 1999L))
+        assertNull(outbox.claimDelivery(eventId, 2089L))
+        assertEquals(OrionFederationRevocationOutboxResult.INVALID,
+            outbox.scheduleRetryWithBackoff(eventId, 1999L, 60L, "CLOCK_ROLLBACK", claim.leaseId))
+        val afterRollback = outbox.snapshot().single()
+        assertEquals(OrionFederationRevocationDeliveryState.IN_FLIGHT, afterRollback.state)
+        assertEquals(claim.leaseId, afterRollback.leaseId)
+        assertEquals(2000L, afterRollback.updatedAtEpochSeconds)
+
+        val reclaimed = outbox.claimDelivery(eventId, 2090L)!!
+        assertNotEquals(claim.leaseId, reclaimed.leaseId)
+        assertEquals(1, outbox.snapshot().single().attempts)
+    }
+
 }
