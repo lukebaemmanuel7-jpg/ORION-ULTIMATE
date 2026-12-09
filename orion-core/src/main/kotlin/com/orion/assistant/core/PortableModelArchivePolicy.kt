@@ -18,7 +18,7 @@ object PortableModelArchivePolicy {
     private val manifestPattern = Regex("[a-f0-9]{64}\\.gguf\\.orion\\.properties")
 
     fun parse(name: String): PortableArchiveEntry? {
-        if (name.isBlank() || name.length > 96 || name.contains('/') || name.contains('\\\\')) return null
+        if (name.isBlank() || name.length > 96 || name.contains('/') || name.contains('\\')) return null
         return when {
             modelPattern.matches(name) -> PortableArchiveEntry(
                 name, name, PortableArchiveEntryKind.MODEL
