@@ -526,3 +526,41 @@ racine doit être injecté hors bande par l'opérateur. La rotation de cette
 racine, la révocation d'urgence et l'ancrage matériel ne sont pas encore
 intégrés. Les tests de persistance, de redémarrage et de refus de rollback ont
 été ajoutés mais n'ont pas été exécutés.
+
+
+## Provisionnement explicite de la racine P-256 (2026-12-09)
+
+Le runtime dispose maintenant d'un vérificateur racine P-256 concret et d'une
+commande de provisionnement à exécution unique. La clé publique PEM doit être
+fournie séparément du manifeste, avec son empreinte SHA-256 du DER
+SubjectPublicKeyInfo obtenue par un canal indépendant. Le manifeste v2 est
+signé sur les octets UTF-8 du JSON canonique avec ECDSA P-256 / SHA-256 et une
+signature DER.
+
+Exemple de commande (les chemins sont à adapter; ne jamais copier la clé
+privée racine dans Termux) :
+
+```sh
+python start_orion_termux.py \
+  --data "$HOME/ORION_DATA" \
+  --install-federation-authority-manifest "$HOME/authority-manifest.json" \
+  --federation-authority-root-public-key "$HOME/authority-root-public.pem" \
+  --federation-authority-root-sha256 "<empreinte-64-caracteres-verifiee-hors-bande>"
+```
+
+Les deux fichiers d'entrée doivent être des fichiers réguliers appartenant à
+l'utilisateur Termux, privés en mode 0600, et non des liens symboliques. Le
+fichier racine est ensuite conservé en écriture unique dans
+`data/security/federation/authority-root-public.pem`. Une seconde racine
+différente est refusée : la rotation exige une procédure séparée et approuvée.
+Le manifeste est installé seulement après vérification de la racine et de sa
+signature. Cette commande n'appaire aucun appareil, ne démarre aucun serveur
+et ne configure pas à elle seule l'ingress de révocation.
+
+Le runtime peut recharger le manifeste persistant en appelant
+`configure_federation_revocation_handler_from_persistent_manifest` avec
+`root_fingerprint_sha256`. L'empreinte doit rester fournie par une source
+indépendante à chaque démarrage : la copie locale de la clé publique n'est pas,
+à elle seule, un ancrage anti-restauration. La construction et le provisionnement
+du registre de confiance, du vérificateur de signature des pairs et de
+l'authentification du bridge restent des dépendances distinctes à raccorder.
