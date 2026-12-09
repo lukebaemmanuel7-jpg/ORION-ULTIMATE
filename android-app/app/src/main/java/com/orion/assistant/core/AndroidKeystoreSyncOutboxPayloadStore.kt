@@ -256,7 +256,7 @@ class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxP
         private const val MAX_ENVELOPE_BYTES = 6 * 1024 * 1024
         private const val CLEAR_VERSION = 1
         private const val MAX_METADATA_BYTES = 128
-        private const val MAX_FILE_BYTES = MAX_ENVELOPE_BYTES + MAX_METADATA_BYTES + HEADER_BYTES + MAGIC.size + NONCE_BYTES + TAG_BYTES
+        private val MAX_FILE_BYTES = MAX_ENVELOPE_BYTES + MAX_METADATA_BYTES + HEADER_BYTES + MAGIC.size + NONCE_BYTES + TAG_BYTES
         private val ID_PATTERN = Regex("[A-Za-z0-9_.:-]{8,120}")
     }
 }
