@@ -72,17 +72,11 @@ class AndroidOrionFederationIdentityService(context: Context) {
             applied != OrionRevocationApplyResult.ALREADY_APPLIED) return applied
 
         // The encrypted trust tombstone is already durable. Cleanup is retryable:
-        // a failure is reported as STORAGE_FAILURE, and replaying this exact signed
-        // event re-enters cleanup without reopening authorization or delivery.
-        return runCatching {
-            val cleanup = durableSyncOutbox.purgeRevokedPeer(event.targetDeviceId)
-            if (cleanup.result != OrionSyncJournalResult.OK) {
-                return@runCatching OrionRevocationApplyResult.STORAGE_FAILURE
-            }
-            val replayCleaned = AndroidOrionSyncAckVerifier(appContext, this)
-                .invalidateSessions(cleanup.invalidatedSessionIds)
-            if (!replayCleaned) OrionRevocationApplyResult.STORAGE_FAILURE else applied
-        }.getOrDefault(OrionRevocationApplyResult.STORAGE_FAILURE)
+        // an exact event replay re-enters cleanup without restoring authorization.
+        if (!cleanupRevokedPeer(event.targetDeviceId)) {
+            return OrionRevocationApplyResult.STORAGE_FAILURE
+        }
+        return applied
     }
 
     /**
