@@ -219,3 +219,23 @@ Limites restantes :
 - La réception, l'approbation explicite et l'application durable des lots distants restent séparées ; ce coordinateur n'importe aucune donnée.
 - Les verrous de ces stockages sont intra-processus ; le runtime Android doit rester mono-processus pour ces composants jusqu'à l'ajout d'un verrou interprocessus.
 - Aucun build Gradle, test JVM, test instrumenté, test E2E ni test sur Infinix n'a été exécuté. Les tests ajoutés ne sont pas déclarés verts.
+
+
+### C3 — Producteur Android raccordé à l'outbox
+
+- `AndroidOrionSyncBatchPublisher` relie maintenant la préparation du lot au stockage durable : il valide les identités v2, l'identifiant local provisionné, l'approbation du pair et le consentement `sync:write`.
+- Les lots v1 sont volontairement homogènes : un seul domaine parmi KNOWLEDGE, DOCUMENT ou TASK par lot. Les enregistrements sont validés par `OrionSyncV1JsonCodec.encodeBatch`, puis le producteur calcule le digest du BATCH.
+- `OrionSyncV1JsonCodec.wireSigningPayload` expose le transcript canonique non signé compatible avec le signataire Python. Le producteur signe le WIRE avec la clé P-256 locale, encode le WIRE signé, puis chiffre l'enveloppe avec `OrionSyncWireCipher` et la clé directionnelle dérivée par ECDH/HKDF.
+- Le contexte ACK est ensuite persisté avec l'enveloppe dans `OrionSyncOutbox`. Le coordinateur de livraison peut le retrouver après redémarrage ; l'appelant n'a plus à reconstruire session/séquence à partir de mémoire volatile.
+- Par défaut, le producteur crée une session UUID dédiée à un seul lot et utilise la séquence 0. Un appelant peut fournir une session/séquence explicites pour un flux multi-lots, mais doit alors assurer l'unicité et la progression monotone. La version de clé AEAD est actuellement fixée à 1 ; la rotation reste à concevoir.
+- `OrionSyncJournal.acknowledge` et `removeAcknowledged` sont désormais internes au module CORE : l'application ne peut plus appeler directement ces transitions par l'API publique du journal et doit passer par le chemin outbox/vérificateur.
+- `OrionSyncWireCipher` efface maintenant les tableaux de clés éphémères remis par son résolveur, ainsi que sa copie de travail après chiffrement/déchiffrement. Le contrat du résolveur précise qu'il doit transférer un tableau frais et jetable.
+- Tests ajoutés : transcript WIRE canonique, effacement de clé et liaison AEAD des métadonnées, et test instrumenté de publication d'un lot signé/chiffré dans l'outbox.
+
+Fichiers C3 :
+- `android-app/app/src/main/java/com/orion/assistant/AndroidOrionSyncBatchPublisher.kt`
+- `orion-core/src/test/kotlin/com/orion/assistant/core/OrionSyncWireCipherTest.kt`
+- `android-app/app/src/androidTest/java/com/orion/assistant/AndroidOrionSyncBatchPublisherTest.kt`
+- `android-app/app/src/androidTest/java/com/orion/assistant/AndroidOrionSyncAckVerifierTest.kt`
+
+La chaîne de production → enveloppe signée → AEAD → outbox → coordinateur → vérification ACK est maintenant raccordée au niveau du code. Cela ne démontre pas encore l'interopérabilité réelle avec Termux : la configuration mTLS, le worker WorkManager, le serveur/receiver de bout en bout et les tests exécutés restent nécessaires.
