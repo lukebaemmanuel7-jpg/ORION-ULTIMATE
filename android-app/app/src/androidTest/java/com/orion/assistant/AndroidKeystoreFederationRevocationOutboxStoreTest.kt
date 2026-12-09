@@ -77,7 +77,8 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
         assertEquals(event.eventId, entry.eventId)
         assertEquals(OrionFederationRevocationDeliveryState.IN_FLIGHT, entry.state)
         assertArrayEquals(raw, entry.eventBytes)
-        assertArrayEquals(raw, restored.loadForDelivery(event.eventId, 1001L))
+        assertNull(restored.loadForDelivery(event.eventId, 1001L))
+        assertNull(restored.claimForDelivery(event.eventId, 1001L))
 
         // A same-state write must not rewrite lease metadata or its audit trail.
         assertFalse(restoredStore.put(entry.copy(
@@ -113,7 +114,7 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
         }
         assertEquals(OrionFederationRevocationOutboxResult.ACK_REJECTED,
             restored.acceptAck(event.eventId, negativeAckBytes, responder, issuer.deviceId,
-                negativeVerifier, 1032L))
+                negativeVerifier, 1032L, 1031L))
         val terminal = OrionFederationRevocationOutbox(
             AndroidKeystoreFederationRevocationOutboxStore(context)
         ).snapshot().single()
@@ -135,7 +136,7 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
         val invalidVerifier = OrionFederationRevocationAckVerifier { _, _, _, _, _ -> null }
         assertEquals(OrionFederationRevocationOutboxResult.ACK_REJECTED,
             restored.acceptAck(secondEvent.eventId, malformedAck, responder,
-                issuer.deviceId, invalidVerifier, 1041L))
+                issuer.deviceId, invalidVerifier, 1041L, 1040L))
         val quarantined = OrionFederationRevocationOutbox(
             AndroidKeystoreFederationRevocationOutboxStore(context)
         ).snapshot().first { it.eventId == secondEvent.eventId }
@@ -169,7 +170,7 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
         }
         assertEquals(OrionFederationRevocationOutboxResult.ACK_REJECTED,
             restored.acceptAck(thirdEvent.eventId, wrongContextBytes, responder,
-                issuer.deviceId, wrongContextVerifier, 1051L))
+                issuer.deviceId, wrongContextVerifier, 1051L, 1050L))
         val contextQuarantine = OrionFederationRevocationOutbox(
             AndroidKeystoreFederationRevocationOutboxStore(context)
         ).snapshot().first { it.eventId == thirdEvent.eventId }
