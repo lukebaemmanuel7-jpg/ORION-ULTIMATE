@@ -93,7 +93,7 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
         assertFalse(file.readBytes().toString(Charsets.ISO_8859_1)
             .contains(raw.toString(Charsets.ISO_8859_1)))
 
-        val restoredStore = AndroidKeystoreFederationRevocationOutboxStore(context)
+        val restoredStore = newStore(context)
         val restored = OrionFederationRevocationOutbox(restoredStore)
         val entry = restored.snapshot().single()
         assertEquals(event.eventId, entry.eventId)
@@ -113,7 +113,7 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
         assertEquals(OrionFederationRevocationOutboxResult.OK,
             restored.scheduleRetryWithBackoff(event.eventId, 1001L, 30L, "NETWORK_ERROR", 1000L))
         val afterRetry = OrionFederationRevocationOutbox(
-            AndroidKeystoreFederationRevocationOutboxStore(context)
+            newStore(context)
         ).snapshot().single()
         assertEquals(OrionFederationRevocationDeliveryState.PENDING, afterRetry.state)
         assertArrayEquals(raw, afterRetry.eventBytes)
@@ -138,7 +138,7 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
             restored.acceptAck(event.eventId, negativeAckBytes, responder, issuer.deviceId,
                 negativeVerifier, 1032L, 1031L))
         val terminal = OrionFederationRevocationOutbox(
-            AndroidKeystoreFederationRevocationOutboxStore(context)
+            newStore(context)
         ).snapshot().single()
         assertEquals(OrionFederationRevocationDeliveryState.CONFLICT, terminal.state)
         assertArrayEquals(negativeAckBytes, terminal.ackBytes)
@@ -160,7 +160,7 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
             restored.acceptAck(secondEvent.eventId, malformedAck, responder,
                 issuer.deviceId, invalidVerifier, 1041L, 1040L))
         val quarantined = OrionFederationRevocationOutbox(
-            AndroidKeystoreFederationRevocationOutboxStore(context)
+            newStore(context)
         ).snapshot().first { it.eventId == secondEvent.eventId }
         assertEquals(OrionFederationRevocationDeliveryState.REJECTED, quarantined.state)
         assertEquals("ACK_VERIFICATION_FAILED", quarantined.lastErrorCode)
@@ -194,7 +194,7 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
             restored.acceptAck(thirdEvent.eventId, wrongContextBytes, responder,
                 issuer.deviceId, wrongContextVerifier, 1051L, 1050L))
         val contextQuarantine = OrionFederationRevocationOutbox(
-            AndroidKeystoreFederationRevocationOutboxStore(context)
+            newStore(context)
         ).snapshot().first { it.eventId == thirdEvent.eventId }
         assertEquals("ACK_CONTEXT_MISMATCH", contextQuarantine.lastErrorCode)
         assertArrayEquals(wrongContextBytes, contextQuarantine.ackBytes)
@@ -226,7 +226,7 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
         )
         val raw = OrionFederationRevocationJsonCodec.encode(event)
         val outbox = OrionFederationRevocationOutbox(
-            AndroidKeystoreFederationRevocationOutboxStore(context)
+            newStore(context)
         )
         assertEquals(OrionFederationRevocationOutboxResult.OK,
             outbox.enqueue(raw, issuer, responder, true, 1000L))
@@ -236,7 +236,7 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
         ))
 
         val restored = OrionFederationRevocationOutbox(
-            AndroidKeystoreFederationRevocationOutboxStore(context)
+            newStore(context)
         ).snapshot().first { it.eventId == event.eventId }
         assertEquals(1, restored.attempts)
         assertEquals("DELIVERY_LEASE_EXPIRED", restored.lastErrorCode)
@@ -255,7 +255,7 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
             UUID.randomUUID().toString(), 11L, 990L, ByteArray(64) { 31 }
         )
         val raw = OrionFederationRevocationJsonCodec.encode(event)
-        val store = AndroidKeystoreFederationRevocationOutboxStore(context)
+        val store = newStore(context)
         val outbox = OrionFederationRevocationOutbox(store)
         assertEquals(OrionFederationRevocationOutboxResult.OK,
             outbox.enqueue(raw, issuer, responder, true, 1100L))
@@ -289,7 +289,7 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
         assertTrue(archive.isFile)
         assertFalse(archive.readBytes().toString(Charsets.ISO_8859_1)
             .contains(ackBytes.toString(Charsets.ISO_8859_1)))
-        val restoredStore = AndroidKeystoreFederationRevocationOutboxStore(context)
+        val restoredStore = newStore(context)
         assertTrue(restoredStore.hasArchivedAcknowledgement(acknowledged))
         assertFalse(restoredStore.archiveAcknowledged(acknowledged.copy(
             ackBytes = ackBytes.copyOf().also {
