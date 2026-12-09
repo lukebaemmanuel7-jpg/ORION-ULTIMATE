@@ -19,6 +19,7 @@ class OrionSyncOutboxTest {
     }
 
     private class MemoryPayloadStore : OrionSyncOutboxPayloadStore {
+        var failRemove: Boolean = false
         private val rows = linkedMapOf<String, OrionSyncOutboxPayload>()
         override fun put(payload: OrionSyncOutboxPayload): Boolean {
             val old = rows[payload.entryId]
@@ -28,7 +29,10 @@ class OrionSyncOutboxTest {
             return true
         }
         override fun get(entryId: String) = rows[entryId]?.detachedCopy()
-        override fun remove(entryId: String) = rows.remove(entryId) != null
+        override fun remove(entryId: String): Boolean {
+            if (failRemove) return false
+            return rows.remove(entryId) != null
+        }
         override fun listIds() = rows.keys.toSet()
     }
 
@@ -77,9 +81,16 @@ class OrionSyncOutboxTest {
             domain = "KNOWLEDGE"
         )
         val verifier = OrionSyncAckVerifier { _, _, _, _ -> true }
-        assertEquals(OrionSyncJournalResult.OK, outbox.verifyAndAcknowledge(
+        payloads.failRemove = true
+        assertEquals(OrionSyncJournalResult.STORE_ERROR, outbox.verifyAndAcknowledge(
             "signed-ack-fixture".toByteArray(), peer, "android-local-0001",
             expectation, verifier, 120
+        ))
+        assertEquals(OrionSyncJournalState.ACKNOWLEDGED, journal.snapshot().single().state)
+        payloads.failRemove = false
+        assertEquals(OrionSyncJournalResult.OK, outbox.verifyAndAcknowledge(
+            "signed-ack-fixture".toByteArray(), peer, "android-local-0001",
+            expectation, verifier, 121
         ))
         assertTrue(journal.snapshot().isEmpty())
         assertTrue(payloads.listIds().isEmpty())
