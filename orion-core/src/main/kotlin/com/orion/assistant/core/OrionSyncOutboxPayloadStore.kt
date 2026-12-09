@@ -16,11 +16,16 @@ data class OrionSyncOutboxPayload(
     val batchDigest: String,
     /** SHA-256 of the exact persisted signed/encrypted envelope bytes. */
     val envelopeSha256: String,
+    val sessionId: String,
+    val sequence: Long,
+    val domain: String,
     val envelope: ByteArray
 ) {
     fun hasValidDigest(): Boolean =
         batchDigest.matches(Regex("[a-f0-9]{64}")) &&
             envelopeSha256.matches(Regex("[a-f0-9]{64}")) &&
+            sessionId.matches(Regex("[A-Za-z0-9-]{16,64}")) &&
+            sequence >= 0L && domain in setOf("KNOWLEDGE", "DOCUMENT", "TASK") &&
             MessageDigest.getInstance("SHA-256").digest(envelope)
                 .joinToString("") { "%02x".format(it) } == envelopeSha256
 
