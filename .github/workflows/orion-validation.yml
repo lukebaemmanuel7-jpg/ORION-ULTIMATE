@@ -21,7 +21,7 @@ concurrency:
 jobs:
   unit-tests-and-build:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 55
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -68,21 +68,32 @@ jobs:
       - name: Assemble debug APK and Android instrumentation tests
         if: steps.scope.outputs.android == 'true'
         run: gradle --no-daemon --stacktrace :android-app:app:assembleDebug :android-app:app:assembleDebugAndroidTest
-      - name: Run Android Keystore and OCR instrumentation tests on API 35 emulator
+      - name: Run Android Keystore instrumentation tests on API 35 emulator
         if: steps.scope.outputs.android == 'true'
         uses: reactivecircus/android-emulator-runner@v2
-        timeout-minutes: 30
+        timeout-minutes: 35
         env:
           ANDROID_I_WANT_MY_TCG: 'yes'
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
-          profile: pixel_2
+          profile: pixel_6
           emulator-boot-timeout: 900
-          emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -no-metrics
+          emulator-options: -no-window -gpu swiftshader -memory 3072 -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -no-metrics
           disable-animations: true
-          script: gradle --no-daemon --stacktrace :android-app:app:connectedDebugAndroidTest
+          script: |
+            set +e
+            gradle --no-daemon --stacktrace :android-app:app:connectedDebugAndroidTest
+            test_exit=$?
+            if [ "$test_exit" -ne 0 ]; then
+              mkdir -p android-app/app/build/diagnostics
+              adb devices -l > android-app/app/build/diagnostics/adb-devices.txt 2>&1 || true
+              adb logcat -d -b all -v threadtime > android-app/app/build/diagnostics/emulator-logcat.txt 2>&1 || true
+              adb shell dumpsys activity processes > android-app/app/build/diagnostics/activity-processes.txt 2>&1 || true
+              adb shell df -h > android-app/app/build/diagnostics/device-storage.txt 2>&1 || true
+            fi
+            exit "$test_exit"
       - name: Verify APK
         if: steps.scope.outputs.android == 'true'
         run: test -s android-app/app/build/outputs/apk/debug/app-debug.apk
@@ -96,5 +107,6 @@ jobs:
             android-app/app/build/test-results/testDebugUnitTest/
             android-app/app/build/outputs/apk/debug/*.apk
             android-app/app/build/outputs/apk/androidTest/debug/*.apk
+            android-app/app/build/diagnostics/
           if-no-files-found: warn
           retention-days: 14

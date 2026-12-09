@@ -725,3 +725,12 @@ La matrice V1 couvre désormais les six états du modèle : IN_FLIGHT, PENDING, 
 - Le workflow a été ajusté pour utiliser un profil Pixel 2 et le rendu logiciel `swiftshader` au lieu de `swiftshader_indirect`, afin de réduire le risque de crash graphique de l'émulateur.
 - Une nouvelle exécution est en cours : run `48294664304`. Son résultat instrumenté reste à obtenir.
 - Décision : conserver la PR #14 en brouillon et ne pas fusionner dans `main` avant une exécution instrumentée réellement terminée avec succès.
+
+
+## Reprise de la validation instrumentée API 35 — 2026-12-09
+
+- Run `48298188234` : validation shell, suite pytest Termux, tests JVM Android et assemblage des APK debug + instrumentation **réussis**.
+- L'émulateur API 35 a fini par démarrer, mais le processus d'instrumentation a ensuite crashé avant le lancement d'un seul test : **0 test exécuté (0/0)**. Le pipeline est donc en échec sur la phase instrumentée ; ce n'est ni une validation Android complète ni la preuve d'un défaut fonctionnel dans un test précis.
+- Le rapport et les APK ont été archivés dans l'artefact `ORION-validation-506` (run `48298188234`). Le log disponible ne contient pas de logcat de l'appareil au moment du crash, ce qui empêche d'isoler la cause.
+- Le workflow a été renforcé : profil Pixel 6, mémoire émulateur explicitement portée à 3072 MiB, rendu logiciel SwiftShader et collecte automatique de `adb devices`, `logcat`, processus Android et espace disque lorsque les tests instrumentés échouent.
+- La suite Termux et les tests JVM restent verts ; les tests instrumentés API 35 et la validation sur Infinix restent **non vérifiés**. La PR #14 demeure en brouillon et aucun correctif non validé n'est fusionné dans `main`.
