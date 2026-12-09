@@ -76,7 +76,7 @@ class AndroidKeystoreFederationRevocationOutboxStore(
                     MessageDigest.isEqual(previous.eventBytes, entry.eventBytes)) {
                     "Les octets immuables d'une révocation ne peuvent pas être remplacés."
                 }
-                require(allowedTransition(previous.state, entry.state)) {
+                require(allowedTransition(previous, entry)) {
                     "Transition d'état de révocation interdite."
                 }
             } else {
@@ -228,23 +228,61 @@ class AndroidKeystoreFederationRevocationOutboxStore(
     }
 
     private fun allowedTransition(
-        old: OrionFederationRevocationDeliveryState,
-        new: OrionFederationRevocationDeliveryState
-    ): Boolean = old == new || when (old) {
-        OrionFederationRevocationDeliveryState.PENDING ->
-            new in setOf(OrionFederationRevocationDeliveryState.IN_FLIGHT,
-                OrionFederationRevocationDeliveryState.EXHAUSTED)
-        OrionFederationRevocationDeliveryState.IN_FLIGHT ->
-            new in setOf(OrionFederationRevocationDeliveryState.PENDING,
-                OrionFederationRevocationDeliveryState.ACKNOWLEDGED,
-                OrionFederationRevocationDeliveryState.REJECTED,
-                OrionFederationRevocationDeliveryState.CONFLICT,
-                OrionFederationRevocationDeliveryState.EXHAUSTED)
-        OrionFederationRevocationDeliveryState.ACKNOWLEDGED,
-        OrionFederationRevocationDeliveryState.REJECTED,
-        OrionFederationRevocationDeliveryState.CONFLICT,
-        OrionFederationRevocationDeliveryState.EXHAUSTED -> false
+        old: OrionFederationRevocationOutboxEntry,
+        new: OrionFederationRevocationOutboxEntry
+    ): Boolean {
+        if (old.state == new.state) {
+            if (old.state != OrionFederationRevocationDeliveryState.IN_FLIGHT) {
+                // Terminal and queued snapshots are immutable within a state.
+                return old.eventId == new.eventId &&
+                    old.targetDeviceId == new.targetDeviceId &&
+                    old.targetSigningKeyId == new.targetSigningKeyId &&
+                    old.responderDeviceId == new.responderDeviceId &&
+                    old.registryVersion == new.registryVersion &&
+                    old.createdAtEpochSeconds == new.createdAtEpochSeconds &&
+                    old.updatedAtEpochSeconds == new.updatedAtEpochSeconds &&
+                    old.nextAttemptAtEpochSeconds == new.nextAttemptAtEpochSeconds &&
+                    old.attempts == new.attempts && old.lastErrorCode == new.lastErrorCode &&
+                    old.eventSha256 == new.eventSha256 &&
+                    old.eventBytes.contentEquals(new.eventBytes) &&
+                    nullableBytesEqual(old.ackBytes, new.ackBytes)
+            }
+            // The only same-state update is a lease reclamation after process
+            // death: monotonic timestamp/attempt count and a fixed audit code.
+            return old.eventBytes.contentEquals(new.eventBytes) &&
+                old.eventSha256 == new.eventSha256 &&
+                old.eventId == new.eventId &&
+                old.targetDeviceId == new.targetDeviceId &&
+                old.targetSigningKeyId == new.targetSigningKeyId &&
+                old.responderDeviceId == new.responderDeviceId &&
+                old.registryVersion == new.registryVersion &&
+                old.createdAtEpochSeconds == new.createdAtEpochSeconds &&
+                new.updatedAtEpochSeconds > old.updatedAtEpochSeconds &&
+                new.attempts == old.attempts + 1 &&
+                new.lastErrorCode == "DELIVERY_LEASE_EXPIRED" &&
+                new.nextAttemptAtEpochSeconds == old.nextAttemptAtEpochSeconds &&
+                old.ackBytes == null && new.ackBytes == null
+        }
+        return when (old.state) {
+            OrionFederationRevocationDeliveryState.PENDING ->
+                new.state in setOf(OrionFederationRevocationDeliveryState.IN_FLIGHT,
+                    OrionFederationRevocationDeliveryState.EXHAUSTED)
+            OrionFederationRevocationDeliveryState.IN_FLIGHT ->
+                new.state in setOf(OrionFederationRevocationDeliveryState.PENDING,
+                    OrionFederationRevocationDeliveryState.ACKNOWLEDGED,
+                    OrionFederationRevocationDeliveryState.REJECTED,
+                    OrionFederationRevocationDeliveryState.CONFLICT,
+                    OrionFederationRevocationDeliveryState.EXHAUSTED)
+            OrionFederationRevocationDeliveryState.ACKNOWLEDGED,
+            OrionFederationRevocationDeliveryState.REJECTED,
+            OrionFederationRevocationDeliveryState.CONFLICT,
+            OrionFederationRevocationDeliveryState.EXHAUSTED -> false
+        }
     }
+
+    private fun nullableBytesEqual(left: ByteArray?, right: ByteArray?): Boolean =
+        if (left == null || right == null) left == null && right == null
+        else left.contentEquals(right)
 
     private fun DataOutputStream.writeText(value: String, maxBytes: Int) {
         val bytes = value.toByteArray(StandardCharsets.UTF_8)
