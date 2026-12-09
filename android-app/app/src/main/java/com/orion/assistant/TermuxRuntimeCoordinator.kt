@@ -32,7 +32,7 @@ class TermuxRuntimeCoordinator(
     private val termuxHome = "/data/data/com.termux/files/home"
 
     companion object {
-        private const val MAX_AUTHORITY_BUNDLE_BYTES = 112 * 1024
+        private const val MAX_AUTHORITY_BUNDLE_BYTES = 144 * 1024
         private const val MAX_AUTHORITY_ROOT_BYTES = 16 * 1024
         private const val MAX_AUTHORITY_MANIFEST_BYTES = 80 * 1024
     }
