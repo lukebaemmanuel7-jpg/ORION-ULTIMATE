@@ -157,8 +157,8 @@ class OrionFederationRevocationOutbox(
         val current = entries[eventId] ?: return null
         if (!current.hasValidPayload() || nowEpochSeconds < current.nextAttemptAtEpochSeconds ||
             nowEpochSeconds < current.updatedAtEpochSeconds) return null
-        when (current.state) {
-            OrionFederationRevocationDeliveryState.PENDING -> Unit
+        val claimBase = when (current.state) {
+            OrionFederationRevocationDeliveryState.PENDING -> current
             OrionFederationRevocationDeliveryState.IN_FLIGHT -> {
                 if (nowEpochSeconds - current.updatedAtEpochSeconds < DELIVERY_LEASE_SECONDS) return null
                 // A lease that expires without a persisted outcome represents an
@@ -183,7 +183,7 @@ class OrionFederationRevocationOutbox(
             }
             else -> return null
         }
-        val claimed = current.copy(
+        val claimed = claimBase.copy(
             state = OrionFederationRevocationDeliveryState.IN_FLIGHT,
             updatedAtEpochSeconds = nowEpochSeconds
         )
