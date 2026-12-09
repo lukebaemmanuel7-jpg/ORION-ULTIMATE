@@ -103,6 +103,6 @@ Une première implémentation du contrat a été intégrée sur `convergence/ori
 - Android : format binaire chiffré VERSION=2, token inclus dans le snapshot ; décodage explicite de VERSION=1. Les anciennes lignes IN_FLIGHT sont réémises en PENDING avec `LEGACY_LEASE_REISSUE_REQUIRED`, sans réutiliser l'ancien bail, puis réécrites atomiquement en V2.
 - Tests ajoutés/ajustés : unicité et rejet des tokens périmés, ACK tardif après reprise, persistance du token après redémarrage, migration d'un snapshot V1 chiffré.
 
-L'ancien accesseur `claimForDelivery()` est conservé comme compatibilité de lecture des octets, mais il ne fournit pas de voie de validation : ACK et retry exigent toujours un `leaseId`. Les nouveaux appels doivent utiliser `claimDelivery()`.
+Les anciens accesseurs `claimForDelivery()` et `markInFlight()` ont été retirés du CORE afin d'éviter les acquisitions de bail sans restitution du token. Tous les appels de livraison doivent utiliser `claimDelivery()`.
 
 **État de preuve :** les modifications ont été relues sur GitHub. Les tests JVM et instrumentés sont écrits mais n'ont pas été exécutés dans cette session. La migration V1/V2 et la concurrence restent donc à valider par exécution avant déploiement.
