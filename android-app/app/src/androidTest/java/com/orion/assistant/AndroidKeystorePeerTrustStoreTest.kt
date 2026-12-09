@@ -72,6 +72,19 @@ class AndroidKeystorePeerTrustStoreTest {
         assertFalse(restored.isAuthorized(
             peer.deviceId, peer.signingKeyId, "sync:write", "KNOWLEDGE"
         ))
+
+        val afterRestart = AndroidKeystorePeerTrustStore(context)
+        assertFalse(afterRestart.isTrusted(peer.deviceId, peer.signingKeyId))
+        assertFalse(afterRestart.isAuthorized(
+            peer.deviceId, peer.signingKeyId, "sync:read", "DOCUMENT"
+        ))
+        try {
+            afterRestart.pin(peer)
+            throw AssertionError("A revoked identity must not be silently re-paired.")
+        } catch (_: IllegalArgumentException) {
+            // The encrypted tombstone prevents resurrection of the same device identity.
+        }
+        assertFalse(afterRestart.isTrusted(peer.deviceId, peer.signingKeyId))
     }
 
     @Test
