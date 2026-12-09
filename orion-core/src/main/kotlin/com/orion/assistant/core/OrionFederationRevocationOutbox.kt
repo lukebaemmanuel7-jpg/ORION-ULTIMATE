@@ -306,10 +306,14 @@ class OrionFederationRevocationOutbox(
         if (baseDelaySeconds !in 1L..MAX_RETRY_DELAY_SECONDS)
             return OrionFederationRevocationOutboxResult.INVALID
         val current = entries[eventId] ?: return OrionFederationRevocationOutboxResult.NOT_FOUND
-        if (current.state != OrionFederationRevocationDeliveryState.IN_FLIGHT ||
-            current.updatedAtEpochSeconds != expectedLeaseUpdatedAtEpochSeconds ||
-            nowEpochSeconds < current.updatedAtEpochSeconds ||
+        if (nowEpochSeconds <= 0L ||
+            baseDelaySeconds !in 1L..MAX_RETRY_DELAY_SECONDS ||
             !errorCode.matches(Regex("[A-Z][A-Z0-9_]{1,63}")))
+            return OrionFederationRevocationOutboxResult.INVALID
+        if (current.state != OrionFederationRevocationDeliveryState.IN_FLIGHT ||
+            current.updatedAtEpochSeconds != expectedLeaseUpdatedAtEpochSeconds)
+            return OrionFederationRevocationOutboxResult.CONFLICT
+        if (nowEpochSeconds < current.updatedAtEpochSeconds)
             return OrionFederationRevocationOutboxResult.INVALID
         val multiplier = 1L shl current.attempts.coerceIn(0, 20)
         val delay = if (baseDelaySeconds > MAX_RETRY_DELAY_SECONDS / multiplier)
@@ -319,7 +323,7 @@ class OrionFederationRevocationOutbox(
     }
 
     @Synchronized
-    fun scheduleRetry(
+    private fun scheduleRetry(
         eventId: String, nowEpochSeconds: Long, delaySeconds: Long, errorCode: String
     ): OrionFederationRevocationOutboxResult {
         val current = entries[eventId] ?: return OrionFederationRevocationOutboxResult.NOT_FOUND
