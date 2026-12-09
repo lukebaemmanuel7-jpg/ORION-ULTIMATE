@@ -79,6 +79,9 @@ tombstone, but has no federation event ID or registry version.
   approved revocations. It uses the same tombstone-first cleanup path; callers
   must treat `STORAGE_FAILURE` as "revocation is effective, cleanup needs retry",
   never as permission to restore or re-pair the peer.
+  `retryRevokedPeerCleanup()` also permits a safe cleanup retry after the
+  tombstone is confirmed, even if the original revocation issuer is no longer
+  available.
 - Revocation-event network transport, retry, and authenticated ACK between
   Android and Termux remain unimplemented.
 - CORE unit coverage now includes peer-scoped outbox purge, payload-first
