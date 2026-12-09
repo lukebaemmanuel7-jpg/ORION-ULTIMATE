@@ -67,6 +67,24 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
                     .build()
             )
         }.generateKey()
+
+        // Leave a valid empty V1 envelope so store initialization sees an existing
+        // snapshot while the compatibility-only key is installed.
+        val clear = ByteArrayOutputStream().also { bytes ->
+            DataOutputStream(bytes).use { output ->
+                output.writeInt(1)
+                output.writeInt(0)
+            }
+        }.toByteArray()
+        val aad = "ORION-FEDERATION-REVOCATION-OUTBOX-AEAD-V1".toByteArray(Charsets.US_ASCII)
+        val nonce = ByteArray(12).also(SecureRandom()::nextBytes)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        val key = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            .getKey(testKeyAlias, null) as javax.crypto.SecretKey
+        cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, nonce))
+        cipher.updateAAD(aad)
+        File(testStorageDirectory, "orion-federation-revocation-outbox.enc")
+            .writeBytes(aad + nonce + cipher.doFinal(clear))
     }
 
     private fun newStore(context: android.content.Context) =
@@ -643,15 +661,16 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
         val issuer = device("android-issuer-v1-terminal", byteArrayOf(121, 122, 123))
         val responder = device("termux-peer-v1-terminal", byteArrayOf(124, 125, 126))
         val store = newStore(context)
-        installLegacyFixtureKey()
-        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        val key = keyStore.getKey(testKeyAlias, null) as javax.crypto.SecretKey
         val aad = "ORION-FEDERATION-REVOCATION-OUTBOX-AEAD-V1".toByteArray(Charsets.US_ASCII)
 
         listOf(
             OrionFederationRevocationDeliveryState.REJECTED to "REJECTED",
             OrionFederationRevocationDeliveryState.CONFLICT to "STALE_REGISTRY_VERSION"
         ).forEachIndexed { index, (terminalState, ackResult) ->
+            // Each legacy-state migration starts from an independent V1 snapshot.
+            installLegacyFixtureKey()
+            val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            val key = keyStore.getKey(testKeyAlias, null) as javax.crypto.SecretKey
             val event = OrionFederationRevocation(
                 issuer, "target-device-v1-terminal-$index", "f".repeat(64),
                 UUID.randomUUID().toString(), 41L + index, 1800L, ByteArray(64) { (131 + index).toByte() }
