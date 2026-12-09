@@ -183,6 +183,13 @@ class OrionWebConsole:
                     self.wfile.write(body)
                 elif self.path == "/api/status":
                     self._json(200, owner.runtime.status())
+                elif route.path == "/api/federation/authority-manifest":
+                    try:
+                        self._json(200, owner.runtime.federation_authority_manifest_bundle())
+                    except PermissionError:
+                        self._json(404, {"error": "Manifeste d'autorité non provisionné."})
+                    except Exception:
+                        self._json(503, {"error": "Manifeste d'autorité indisponible."})
                 elif self.path == "/api/skills":
                     self._json(200, {"skills": owner.runtime.skill_catalog()})
                 elif self.path == "/api/memory/health":
