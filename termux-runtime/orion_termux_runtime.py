@@ -308,36 +308,53 @@ class OrionTermuxRuntime:
         store = OrionFederationAuthorityManifestStore(
             self.data_root / "data" / "security" / "federation" / "authority-manifest.json"
         )
-        if signed_manifest is not None:
-            policy = store.install(
-                signed_manifest,
-                verify_root_signature=verify_root_signature,
+        try:
+            if signed_manifest is not None:
+                policy = store.install(
+                    signed_manifest,
+                    verify_root_signature=verify_root_signature,
+                    now_seconds=now_seconds,
+                )
+            else:
+                policy = store.load(
+                    verify_root_signature=verify_root_signature,
+                    now_seconds=now_seconds,
+                )
+                if policy is None:
+                    raise PermissionError("Aucun manifeste d'autorité provisionné.")
+
+            # Validate the persisted bytes before publishing any active handler.
+            # A failed read must never leave a partially configured authority live.
+            import hashlib
+            persisted_manifest = store.read_raw()
+            if not isinstance(persisted_manifest, bytes):
+                raise PermissionError("Le manifeste vérifié n'est plus disponible dans le stockage.")
+            verified_digest = hashlib.sha256(persisted_manifest).hexdigest()
+
+            handler = self.configure_federation_revocation_handler_with_local_identity(
+                registry=registry,
+                verify_issuer_authority=policy.verify_revocation_issuer,
+                verify_signature=verify_signature,
+                authenticate_request=authenticate_request,
+                display_name=display_name,
                 now_seconds=now_seconds,
             )
-        else:
-            policy = store.load(
-                verify_root_signature=verify_root_signature,
-                now_seconds=now_seconds,
-            )
-            if policy is None:
-                raise PermissionError("Aucun manifeste d'autorité provisionné.")
-        handler = self.configure_federation_revocation_handler_with_local_identity(
-            registry=registry,
-            verify_issuer_authority=policy.verify_revocation_issuer,
-            verify_signature=verify_signature,
-            authenticate_request=authenticate_request,
-            display_name=display_name,
-            now_seconds=now_seconds,
-        )
-        import hashlib
-        persisted_manifest = store.read_raw()
-        if not isinstance(persisted_manifest, bytes):
+
+            # Re-read after identity/handler initialization to detect a concurrent
+            # replacement between signature verification and handler publication.
+            confirmed_manifest = store.read_raw()
+            if (not isinstance(confirmed_manifest, bytes) or
+                not hashlib.sha256(confirmed_manifest).hexdigest() == verified_digest):
+                raise PermissionError("Le manifeste d'autorité a changé pendant son activation.")
+
+            self._federation_authority_manifest_sha256 = verified_digest
+            self._federation_authority_manifest_version = policy.manifest_version
+            return handler
+        except Exception:
             self.federation_revocation_handler = None
             self._federation_authority_manifest_version = None
-            raise PermissionError("Le manifeste vérifié n'est plus disponible dans le stockage.")
-        self._federation_authority_manifest_sha256 = hashlib.sha256(persisted_manifest).hexdigest()
-        self._federation_authority_manifest_version = policy.manifest_version
-        return handler
+            self._federation_authority_manifest_sha256 = None
+            raise
 
     def federation_authority_manifest_bundle(self) -> dict:
         """Expose only the persisted signed manifest and public root to the authenticated local bridge."""
