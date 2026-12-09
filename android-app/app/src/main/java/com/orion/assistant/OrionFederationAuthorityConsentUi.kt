@@ -27,6 +27,11 @@ class OrionFederationAuthorityConsentUi(
 ) {
     fun show() {
         if (activity.isFinishing || activity.isDestroyed) return
+        val storageStatus = anchor.storageStatus()
+        if (storageStatus == AndroidKeystoreAuthorityManifestAnchor.StorageStatus.INVALID) {
+            showFailure("Une ancre existe déjà, mais elle est illisible ou incohérente. Par sécurité, ORION refuse de la remplacer.")
+            return
+        }
         val current = anchor.snapshot()
         val explanation = TextView(activity).apply {
             text = buildString {
@@ -34,7 +39,7 @@ class OrionFederationAuthorityConsentUi(
                 append("Obtenez l’empreinte SHA-256 complète par un canal indépendant de Termux. ")
                 append("Ne validez pas une empreinte simplement affichée par le runtime.\n\n")
                 if (current == null) {
-                    append("Aucune racine n’est encore épinglée sur cet appareil.")
+                    append("Aucune racine n’est encore provisionnée sur cet appareil.")
                 } else {
                     append("Racine actuellement épinglée :\n")
                     append(current.rootFingerprintSha256)
