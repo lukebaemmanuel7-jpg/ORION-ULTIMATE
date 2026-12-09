@@ -323,5 +323,95 @@ class AuthenticatedTrustRegistryTests(unittest.TestCase):
             )
 
 
+    def test_signed_federation_revocation_is_atomic_idempotent_and_persistent(self):
+        self.enroll(now=1_800_000_000)
+        issuer = FederatedDevice("admin-node-01", "ORION admin", b"admin-public-key-material-000001")
+        event_id = "00000000-0000-4000-8000-000000000099"
+        issued_at = 1_800_000_010
+        payload = "\\n".join((
+            "ORION-FEDERATION-REVOCATION-V1",
+            issuer.device_id, issuer.signing_key_id,
+            self.device.device_id, self.device.signing_key_id,
+            event_id, "2", str(issued_at),
+        )).encode("utf-8")
+        proof = signature(_ADMIN_KEY, payload)
+        verify_authority = lambda candidate: candidate.device_id == issuer.device_id
+        verify_signature = lambda candidate, body, sig: (
+            candidate.device_id == issuer.device_id
+            and hmac.compare_digest(signature(_ADMIN_KEY, body), sig)
+        )
+        result = self.registry.apply_signed_revocation(
+            issuer=issuer, target_device_id=self.device.device_id,
+            target_key_id=self.device.signing_key_id, event_id=event_id,
+            registry_version=2, issued_at=issued_at, signature=proof,
+            verify_issuer_authority=verify_authority,
+            verify_signature=verify_signature, now_seconds=issued_at,
+        )
+        self.assertEqual("APPLIED", result)
+        self.assertFalse(self.registry.is_trusted(self.device.device_id, self.device.signing_key_id))
+        self.assertFalse(self.registry.authorize(
+            self.device.device_id, self.device.signing_key_id, "sync:read"
+        ))
+        self.assertTrue(self.registry.verify_integrity())
+        self.assertEqual("ALREADY_APPLIED", self.registry.apply_signed_revocation(
+            issuer=issuer, target_device_id=self.device.device_id,
+            target_key_id=self.device.signing_key_id, event_id=event_id,
+            registry_version=2, issued_at=issued_at, signature=proof,
+            verify_issuer_authority=verify_authority,
+            verify_signature=verify_signature, now_seconds=issued_at,
+        ))
+        self.registry.close()
+        self.registry = self.make_registry()
+        self.assertFalse(self.registry.is_trusted(self.device.device_id, self.device.signing_key_id))
+        self.assertTrue(self.registry.verify_integrity())
+
+    def test_signed_federation_revocation_rejects_unauthorized_or_forged_issuer(self):
+        self.enroll(now=1_800_000_000)
+        issuer = FederatedDevice("admin-node-01", "ORION admin", b"admin-public-key-material-000001")
+        kwargs = dict(
+            issuer=issuer, target_device_id=self.device.device_id,
+            target_key_id=self.device.signing_key_id,
+            event_id="00000000-0000-4000-8000-000000000098",
+            registry_version=2, issued_at=1_800_000_010,
+            signature=b"x" * 32,
+            verify_issuer_authority=lambda candidate: candidate.device_id == issuer.device_id,
+            verify_signature=lambda *_: False, now_seconds=1_800_000_010,
+        )
+        with self.assertRaises(PermissionError):
+            self.registry.apply_signed_revocation(**{**kwargs,
+                "verify_issuer_authority": lambda _: False})
+        with self.assertRaises(PermissionError):
+            self.registry.apply_signed_revocation(**kwargs)
+        self.assertTrue(self.registry.is_trusted(self.device.device_id, self.device.signing_key_id))
+        self.assertEqual(1, self.registry.version)
+        self.assertTrue(self.registry.verify_integrity())
+
+    def test_signed_federation_revocation_rejects_stale_version_and_future_timestamp(self):
+        self.enroll(now=1_800_000_000)
+        issuer = FederatedDevice("admin-node-01", "ORION admin", b"admin-public-key-material-000001")
+        def event(event_id, version, issued):
+            body = "\\n".join((
+                "ORION-FEDERATION-REVOCATION-V1", issuer.device_id,
+                issuer.signing_key_id, self.device.device_id,
+                self.device.signing_key_id, event_id, str(version), str(issued),
+            )).encode("utf-8")
+            return dict(
+                issuer=issuer, target_device_id=self.device.device_id,
+                target_key_id=self.device.signing_key_id, event_id=event_id,
+                registry_version=version, issued_at=issued,
+                signature=signature(_ADMIN_KEY, body),
+                verify_issuer_authority=lambda _: True,
+                verify_signature=lambda _, payload, sig: hmac.compare_digest(
+                    signature(_ADMIN_KEY, payload), sig),
+            )
+        stale = event("00000000-0000-4000-8000-000000000097", 3, 1_800_000_010)
+        self.assertEqual("STALE_REGISTRY_VERSION",
+            self.registry.apply_signed_revocation(**stale, now_seconds=1_800_000_010))
+        future = event("00000000-0000-4000-8000-000000000096", 2, 1_800_000_020)
+        with self.assertRaises(PermissionError):
+            self.registry.apply_signed_revocation(**future, now_seconds=1_800_000_010)
+        self.assertTrue(self.registry.is_trusted(self.device.device_id, self.device.signing_key_id))
+
+
 if __name__ == "__main__":
     unittest.main()
