@@ -579,3 +579,61 @@ python start_orion_termux.py \
 Cette commande contrôle le fichier racine persistant, son empreinte, la
 signature du manifeste et sa version monotone. Elle ne démarre aucun service
 et n'active pas le gestionnaire de révocation.
+
+
+## Ancrage Android du manifeste et liaison locale (2026-12-09)
+
+L'application Android possède maintenant un composant
+`AndroidKeystoreAuthorityManifestAnchor`. Il conserve, dans un fichier
+`AtomicFile` chiffré par une clé AES-256 non exportable d'Android Keystore :
+
+- la clé publique racine P-256 épinglée ;
+- son empreinte SHA-256 ;
+- la version monotone du manifeste acceptée ;
+- sa date d'émission ;
+- le SHA-256 du payload canonique signé.
+
+Android ne se contente pas de croire le numéro de version annoncé par Termux :
+il décode l'enveloppe, reconstruit le payload JSON canonique, vérifie le schéma
+v2, contrôle que la version et la date sont bien celles du contenu signé, puis
+vérifie lui-même la signature ECDSA P-256 / SHA-256. Une version inférieure,
+une version identique avec un autre digest, une date qui recule, une racine
+différente ou une signature invalide sont refusées.
+
+Le premier épinglage exige une approbation explicite et l'empreinte racine
+obtenue indépendamment. Les mises à jour passent également par un signal
+d'approbation explicite dans l'API actuelle. La rotation de racine n'est pas
+encore prise en charge.
+
+Le runtime Termux expose le bundle public à
+`GET /api/federation/authority-manifest`. Cette route est protégée par le
+jeton bridge et par les restrictions localhost existantes. Elle renvoie la clé
+publique DER et l'enveloppe signée en Base64. Android dispose d'une méthode
+`TermuxRuntimeCoordinator.synchronizeAuthorityManifestAnchor` qui authentifie
+d'abord le runtime par challenge HMAC, récupère le bundle sans suivre les
+redirections, puis demande à l'ancre Android de vérifier la signature et de
+persister le high-water mark. Cette méthode n'est pas appelée automatiquement
+au démarrage ni par l'interface utilisateur : l'écran de consentement doit
+présenter l'empreinte attendue et recueillir l'approbation avant de l'appeler.
+
+### Limite anti-restauration à ne pas masquer
+
+Android Keystore protège la confidentialité et l'intégrité de la clé AES, et
+un ancien fichier chiffré ne peut pas être modifié sans détection. Toutefois,
+`AtomicFile` n'est pas un compteur monotone matériel : une restauration
+complète d'une ancienne copie valide du fichier d'ancrage peut restaurer une
+ancienne version tant que la clé Keystore correspondante existe encore.
+L'implémentation ne revendique donc pas une protection matérielle absolue
+contre le rollback. Une telle garantie nécessite un compteur anti-rollback
+matériel/API de confiance effectivement supporté et testé sur l'appareil, ou
+un ancrage externe indépendant.
+
+### État d'intégration
+
+- Vérification de signature et high-water mark Android : code ajouté.
+- Endpoint bundle Termux authentifié localhost : code ajouté.
+- Méthode de synchronisation Android : code ajouté.
+- Approbation UI et collecte indépendante de l'empreinte : à intégrer.
+- Activation au démarrage : volontairement non activée.
+- Rotation racine et compteur matériel : à concevoir et valider.
+- Tests instrumentés Android : ajoutés, non exécutés sur appareil.
