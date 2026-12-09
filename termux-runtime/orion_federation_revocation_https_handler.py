@@ -15,6 +15,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Callable
 
+from orion_federation import FederatedDevice
 from orion_federation_revocation_wire import decode_revocation, apply_revocation_wire
 
 MAX_REVOCATION_REQUEST_BYTES = 16 * 1024
