@@ -334,3 +334,18 @@ L'audit des tests croisés a détecté une divergence dans les **fixtures de tes
 Les champs couverts restent liés dans le transcript : domaine, identifiants ACK/événement, empreinte de la requête brute, émetteur, cible et clé cible, répondant et clé répondante, version du registre, résultat et date d'émission.
 
 **Portée de la preuve :** les deux fichiers ont été relus sur la branche après écriture et les attentes contiennent maintenant le séparateur LF. Les suites Python et Kotlin n'ont pas été exécutées dans cette phase; aucune interopérabilité runtime ni compilation Android n'est revendiquée.
+
+
+## Addendum — publication atomique du handler d'autorité Termux
+
+Un audit du chemin `configure_federation_revocation_handler_from_persistent_manifest()` a révélé une fenêtre de sûreté : le handler pouvait être publié avant la dernière lecture du manifeste persistant. Si cette lecture échouait (permissions, fichier remplacé ou erreur I/O), la configuration levait une exception alors qu'un handler nouvellement construit pouvait rester actif.
+
+Correction intégrée :
+- les champs d'état et l'ancien handler sont neutralisés dès le début de la reconfiguration;
+- le manifeste est relu et son digest calculé **avant** la construction du handler;
+- le handler est construit en mode `publish=False`, donc non accessible à la route HTTP;
+- les octets du manifeste sont relus une seconde fois après l'initialisation de l'identité;
+- le handler n'est publié qu'après concordance des deux digests;
+- toute exception remet le handler, la version et le digest à `None`.
+
+Un test Termux ajouté injecte un échec de lecture avant et après la construction du candidat et vérifie que le handler n'est jamais publié, y compris au moment de la seconde lecture. Ce test est ajouté mais **non exécuté** dans cette phase. Le garde détecte les erreurs et remplacements entre les lectures; il ne constitue pas une primitive anti-rollback matérielle et ne remplace pas la validation cryptographique du manifeste.
