@@ -64,10 +64,12 @@ class OrionSyncOutboxTest {
             domain = "KNOWLEDGE"
         )
         assertEquals(OrionSyncJournalResult.OK, outbox.enqueue(entry, envelope, expectation))
+        assertEquals(expectation, outbox.expectationForDelivery(entry.id))
         envelope[0] = 0
         assertContentEquals("immutable-wire-envelope".toByteArray(),
             outbox.loadForDelivery(entry.id)!!.envelope)
-        assertEquals(OrionSyncJournalResult.OK, outbox.markInFlight(entry.id, 110))
+        assertEquals(OrionSyncJournalResult.OK, outbox.prepareForDelivery(entry.id, 110))
+        assertEquals(OrionSyncJournalResult.OK, outbox.prepareForDelivery(entry.id, 111))
         val keyPair = KeyPairGenerator.getInstance("EC").apply {
             initialize(java.security.spec.ECGenParameterSpec("secp256r1"))
         }.generateKeyPair()
