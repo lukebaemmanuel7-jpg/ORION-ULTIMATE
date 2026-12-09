@@ -184,3 +184,36 @@ consentement : l'application ne présente plus cet état comme une première
 installation et n'essaie pas de remplacer le fichier. La carte Paramètres
 affiche également l'état bloqué. Un test instrumenté couvre l'absence, la
 présence valide puis la corruption du fichier et le refus de réépinglage.
+
+
+## Vague suivante — diagnostic de démarrage fédéré (9 décembre 2026)
+
+Le runtime expose désormais `federation_startup` dans `/api/status` et dans
+la commande locale `/status`. Le diagnostic est en lecture seule et distingue :
+
+- `NOT_PROVISIONED` : aucun manifeste lisible n'est installé ;
+- `MANIFEST_PRESENT_HANDLER_DISABLED` : des octets de manifeste sont présents,
+  mais le runtime ne prétend pas que leur signature a été vérifiée ;
+- `STORAGE_BLOCKED` / `STORAGE_INVALID` : lecture refusée ou stockage
+  incohérent ;
+- `ACTIVE_POLICY_VERIFIED` : le handler est installé et une version de
+  manifeste a été vérifiée par la procédure de configuration du runtime.
+
+Le champ `activation_requires` énumère les dépendances nécessaires lorsque
+l'activation n'est pas confirmée. Aucun secret, clé privée, jeton bridge,
+contenu de manifeste ou fingerprint n'est exposé par ce diagnostic.
+
+Fichiers ajoutés/modifiés :
+- `termux-runtime/orion_federation_startup.py`
+- `termux-runtime/tests/test_orion_federation_startup.py`
+- `termux-runtime/orion_termux_runtime.py`
+
+Quatre tests unitaires couvrent l'absence de manifeste, la présence non
+vérifiée, l'activation confirmée et le cas d'un handler sans version vérifiée.
+Ils sont ajoutés mais **non exécutés** dans cette session.
+
+Cette amélioration ne provisionne aucune autorité et ne configure pas le
+handler au démarrage. Le launcher reste volontairement fermé tant que les
+dépendances de confiance ne sont pas fournies explicitement. Le diagnostic
+n'est pas une preuve de comparaison des registres Android et Termux, ni un
+contrôle anti-rollback matériel. Le bridge web reste lié à localhost.
