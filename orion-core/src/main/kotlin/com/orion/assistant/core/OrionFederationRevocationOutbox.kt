@@ -1,0 +1,215 @@
+package com.orion.assistant.core
+
+import java.security.MessageDigest
+
+enum class OrionFederationRevocationDeliveryState {
+    PENDING, IN_FLIGHT, ACKNOWLEDGED, REJECTED, CONFLICT, EXHAUSTED
+}
+
+data class OrionFederationRevocationOutboxEntry(
+    val eventId: String,
+    val targetDeviceId: String,
+    val targetSigningKeyId: String,
+    val responderDeviceId: String,
+    val registryVersion: Long,
+    val createdAtEpochSeconds: Long,
+    val updatedAtEpochSeconds: Long,
+    val nextAttemptAtEpochSeconds: Long,
+    val attempts: Int,
+    val state: OrionFederationRevocationDeliveryState,
+    val eventBytes: ByteArray,
+    val eventSha256: String,
+    val lastErrorCode: String? = null,
+    val ackBytes: ByteArray? = null
+) {
+    fun hasValidPayload(): Boolean =
+        eventId.matches(Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")) &&
+            targetDeviceId.matches(Regex("[A-Za-z0-9._-]{8,80}")) &&
+            targetSigningKeyId.matches(Regex("[a-f0-9]{64}")) &&
+            responderDeviceId.matches(Regex("[A-Za-z0-9._-]{8,80}")) &&
+            registryVersion > 0 && createdAtEpochSeconds > 0 &&
+            updatedAtEpochSeconds >= createdAtEpochSeconds &&
+            nextAttemptAtEpochSeconds >= createdAtEpochSeconds && attempts in 0..MAX_ATTEMPTS &&
+            eventBytes.isNotEmpty() && eventBytes.size <= OrionFederationRevocationJsonCodec.MAX_BYTES &&
+            eventSha256 == sha256(eventBytes) &&
+            runCatching {
+                val event = OrionFederationRevocationJsonCodec.decode(eventBytes)
+                event.eventId == eventId && event.targetDeviceId == targetDeviceId &&
+                    event.targetSigningKeyId == targetSigningKeyId &&
+                    event.registryVersion == registryVersion
+            }.getOrDefault(false) &&
+            (ackBytes == null || (ackBytes.isNotEmpty() &&
+                ackBytes.size <= OrionFederationRevocationAckJsonCodec.MAX_BYTES)) &&
+            (lastErrorCode == null || lastErrorCode.matches(Regex("[A-Z][A-Z0-9_]{1,63}")))
+
+    fun detachedCopy() = copy(eventBytes = eventBytes.copyOf(), ackBytes = ackBytes?.copyOf())
+
+    companion object {
+        const val MAX_ATTEMPTS = 8
+        private fun sha256(bytes: ByteArray): String =
+            MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    }
+}
+
+interface OrionFederationRevocationOutboxStore {
+    /** Must atomically persist the complete immutable event and mutable delivery metadata. */
+    fun loadAll(): List<OrionFederationRevocationOutboxEntry>
+    fun put(entry: OrionFederationRevocationOutboxEntry): Boolean
+    fun remove(eventId: String): Boolean
+}
+
+enum class OrionFederationRevocationOutboxResult {
+    OK, NOT_FOUND, INVALID, CONFLICT, STORE_ERROR, LIMIT_REACHED, NOT_DUE, ACK_REJECTED
+}
+
+fun interface OrionFederationRevocationAckVerifier {
+    fun verify(
+        rawAck: ByteArray,
+        rawEvent: ByteArray,
+        event: OrionFederationRevocation,
+        expectedResponder: OrionFederatedDevice,
+        nowEpochSeconds: Long
+    ): OrionFederationRevocationAck?
+}
+
+/**
+ * Durable delivery state machine for signed peer-revocation events.
+ *
+ * The store implementation must encrypt event/ACK bytes at rest. Enqueue is
+ * payload-first by contract: a row is not deliverable until the exact canonical
+ * signed event has been durably persisted. Retries always reuse those bytes.
+ */
+class OrionFederationRevocationOutbox(
+    private val store: OrionFederationRevocationOutboxStore,
+    private val capacity: Int = DEFAULT_CAPACITY
+) {
+    private val entries = linkedMapOf<String, OrionFederationRevocationOutboxEntry>()
+
+    init {
+        require(capacity in 1..MAX_CAPACITY)
+        val loaded = store.loadAll()
+        require(loaded.size <= capacity && loaded.map { it.eventId }.distinct().size == loaded.size)
+        require(loaded.all { it.hasValidPayload() })
+        loaded.forEach { entries[it.eventId] = it.detachedCopy() }
+    }
+
+    @Synchronized
+    fun enqueue(
+        rawEvent: ByteArray,
+        expectedResponder: OrionFederatedDevice,
+        explicitlyApproved: Boolean,
+        nowEpochSeconds: Long
+    ): OrionFederationRevocationOutboxResult {
+        if (!explicitlyApproved || !expectedResponder.isValid() ||
+            rawEvent.isEmpty() || rawEvent.size > OrionFederationRevocationJsonCodec.MAX_BYTES ||
+            nowEpochSeconds <= 0) return OrionFederationRevocationOutboxResult.INVALID
+        val event = runCatching { OrionFederationRevocationJsonCodec.decode(rawEvent) }
+            .getOrNull() ?: return OrionFederationRevocationOutboxResult.INVALID
+        if (event.issuer.deviceId == expectedResponder.deviceId) return OrionFederationRevocationOutboxResult.INVALID
+        val existing = entries[event.eventId]
+        val digest = sha256(rawEvent)
+        if (existing != null) return if (existing.eventSha256 == digest &&
+            existing.responderDeviceId == expectedResponder.deviceId)
+            OrionFederationRevocationOutboxResult.OK else OrionFederationRevocationOutboxResult.CONFLICT
+        if (entries.size >= capacity) return OrionFederationRevocationOutboxResult.LIMIT_REACHED
+        val entry = OrionFederationRevocationOutboxEntry(
+            event.eventId, event.targetDeviceId, event.targetSigningKeyId,
+            expectedResponder.deviceId, event.registryVersion, nowEpochSeconds,
+            nowEpochSeconds, nowEpochSeconds, 0,
+            OrionFederationRevocationDeliveryState.PENDING,
+            rawEvent.copyOf(), digest
+        )
+        if (!entry.hasValidPayload()) return OrionFederationRevocationOutboxResult.INVALID
+        if (!runCatching { store.put(entry.detachedCopy()) }.getOrDefault(false))
+            return OrionFederationRevocationOutboxResult.STORE_ERROR
+        entries[event.eventId] = entry
+        return OrionFederationRevocationOutboxResult.OK
+    }
+
+    @Synchronized
+    fun loadForDelivery(eventId: String, nowEpochSeconds: Long): ByteArray? {
+        val entry = entries[eventId] ?: return null
+        if (entry.state !in setOf(OrionFederationRevocationDeliveryState.PENDING,
+                OrionFederationRevocationDeliveryState.IN_FLIGHT) ||
+            nowEpochSeconds < entry.nextAttemptAtEpochSeconds || !entry.hasValidPayload()) return null
+        return entry.eventBytes.copyOf()
+    }
+
+    @Synchronized
+    fun markInFlight(eventId: String, nowEpochSeconds: Long): OrionFederationRevocationOutboxResult {
+        val current = entries[eventId] ?: return OrionFederationRevocationOutboxResult.NOT_FOUND
+        if (current.state != OrionFederationRevocationDeliveryState.PENDING ||
+            nowEpochSeconds < current.nextAttemptAtEpochSeconds ||
+            nowEpochSeconds < current.updatedAtEpochSeconds) return OrionFederationRevocationOutboxResult.NOT_DUE
+        return persist(current.copy(state = OrionFederationRevocationDeliveryState.IN_FLIGHT,
+            updatedAtEpochSeconds = nowEpochSeconds))
+    }
+
+    @Synchronized
+    fun acceptAck(
+        eventId: String,
+        rawAck: ByteArray,
+        responder: OrionFederatedDevice,
+        localDeviceId: String,
+        verifier: OrionFederationRevocationAckVerifier,
+        nowEpochSeconds: Long
+    ): OrionFederationRevocationOutboxResult {
+        val current = entries[eventId] ?: return OrionFederationRevocationOutboxResult.NOT_FOUND
+        if (current.state != OrionFederationRevocationDeliveryState.IN_FLIGHT ||
+            responder.deviceId != current.responderDeviceId || !current.hasValidPayload())
+            return OrionFederationRevocationOutboxResult.CONFLICT
+        val event = runCatching { OrionFederationRevocationJsonCodec.decode(current.eventBytes) }
+            .getOrNull() ?: return OrionFederationRevocationOutboxResult.INVALID
+        val ack = runCatching {
+            verifier.verify(rawAck.copyOf(), current.eventBytes.copyOf(), event, responder, nowEpochSeconds)
+        }.getOrNull() ?: return OrionFederationRevocationOutboxResult.ACK_REJECTED
+        if (ack.eventId != eventId || ack.result !in POSITIVE_RESULTS)
+            return OrionFederationRevocationOutboxResult.ACK_REJECTED
+        if (event.issuer.deviceId != localDeviceId)
+            return OrionFederationRevocationOutboxResult.CONFLICT
+        return persist(current.copy(state = OrionFederationRevocationDeliveryState.ACKNOWLEDGED,
+            updatedAtEpochSeconds = nowEpochSeconds, ackBytes = rawAck.copyOf()))
+    }
+
+    @Synchronized
+    fun scheduleRetry(
+        eventId: String, nowEpochSeconds: Long, delaySeconds: Long, errorCode: String
+    ): OrionFederationRevocationOutboxResult {
+        val current = entries[eventId] ?: return OrionFederationRevocationOutboxResult.NOT_FOUND
+        if (current.state != OrionFederationRevocationDeliveryState.IN_FLIGHT ||
+            nowEpochSeconds < current.updatedAtEpochSeconds || delaySeconds !in 1L..MAX_RETRY_DELAY_SECONDS ||
+            !errorCode.matches(Regex("[A-Z][A-Z0-9_]{1,63}")))
+            return OrionFederationRevocationOutboxResult.INVALID
+        val attempts = current.attempts + 1
+        val terminal = attempts >= OrionFederationRevocationOutboxEntry.MAX_ATTEMPTS
+        return persist(current.copy(
+            state = if (terminal) OrionFederationRevocationDeliveryState.EXHAUSTED
+                else OrionFederationRevocationDeliveryState.PENDING,
+            attempts = attempts, updatedAtEpochSeconds = nowEpochSeconds,
+            nextAttemptAtEpochSeconds = if (terminal) nowEpochSeconds else nowEpochSeconds + delaySeconds,
+            lastErrorCode = errorCode
+        ))
+    }
+
+    @Synchronized
+    fun snapshot(): List<OrionFederationRevocationOutboxEntry> =
+        entries.values.map { it.detachedCopy() }.sortedBy { it.createdAtEpochSeconds }
+
+    private fun persist(entry: OrionFederationRevocationOutboxEntry): OrionFederationRevocationOutboxResult {
+        if (!entry.hasValidPayload()) return OrionFederationRevocationOutboxResult.INVALID
+        if (!runCatching { store.put(entry.detachedCopy()) }.getOrDefault(false))
+            return OrionFederationRevocationOutboxResult.STORE_ERROR
+        entries[entry.eventId] = entry.detachedCopy()
+        return OrionFederationRevocationOutboxResult.OK
+    }
+
+    private fun sha256(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    companion object {
+        const val DEFAULT_CAPACITY = 128
+        const val MAX_CAPACITY = 1024
+        const val MAX_RETRY_DELAY_SECONDS = 7L * 24 * 60 * 60
+        val POSITIVE_RESULTS = setOf("APPLIED", "ALREADY_APPLIED")
+    }
+}
