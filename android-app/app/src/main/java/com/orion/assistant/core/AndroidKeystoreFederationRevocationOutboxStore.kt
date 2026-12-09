@@ -185,11 +185,15 @@ class AndroidKeystoreFederationRevocationOutboxStore(
         return entries
     }
 
-    private fun validEntry(entry: OrionFederationRevocationOutboxEntry): Boolean =
-        entry.hasValidPayload() &&
-            (entry.state == OrionFederationRevocationDeliveryState.ACKNOWLEDGED) == (entry.ackBytes != null) ||
-            (entry.hasValidPayload() && entry.state != OrionFederationRevocationDeliveryState.ACKNOWLEDGED &&
-                entry.ackBytes == null)
+    private fun validEntry(entry: OrionFederationRevocationOutboxEntry): Boolean {
+        if (!entry.hasValidPayload()) return false
+        val requiresAck = entry.state in setOf(
+            OrionFederationRevocationDeliveryState.ACKNOWLEDGED,
+            OrionFederationRevocationDeliveryState.REJECTED,
+            OrionFederationRevocationDeliveryState.CONFLICT
+        )
+        return if (requiresAck) entry.ackBytes != null else entry.ackBytes == null
+    }
 
     private fun allowedTransition(
         old: OrionFederationRevocationDeliveryState,
