@@ -56,7 +56,14 @@ class OrionSyncOutboxTest {
             nextAttemptAtEpochSeconds = 100
         )
 
-        assertEquals(OrionSyncJournalResult.OK, outbox.enqueue(entry, envelope))
+        val expectation = OrionSyncAckExpectation(
+            sessionId = "session-000000001",
+            sequence = 7L,
+            batchId = entry.id,
+            batchDigest = digest,
+            domain = "KNOWLEDGE"
+        )
+        assertEquals(OrionSyncJournalResult.OK, outbox.enqueue(entry, envelope, expectation))
         envelope[0] = 0
         assertContentEquals("immutable-wire-envelope".toByteArray(),
             outbox.loadForDelivery(entry.id)!!.envelope)
@@ -72,13 +79,6 @@ class OrionSyncOutboxTest {
             signingKeyId = signingKeyId,
             signingPublicKey = keyPair.public.encoded,
             protocolVersion = 1
-        )
-        val expectation = OrionSyncAckExpectation(
-            sessionId = "session-000000001",
-            sequence = 7L,
-            batchId = entry.id,
-            batchDigest = digest,
-            domain = "KNOWLEDGE"
         )
         val verifier = OrionSyncAckVerifier { _, _, _, _ -> true }
         payloads.failRemove = true
