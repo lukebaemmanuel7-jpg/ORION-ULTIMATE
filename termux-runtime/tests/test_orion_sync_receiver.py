@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from orion_federation import FederatedDevice, ReplayGuard
+from orion_federation import FederatedDevice
 from orion_sync_protocol import build_signed_sync_message
 from orion_sync_receiver import OrionSyncReceiveGate
 from orion_sync_replay import SQLiteReplayGuard
@@ -18,6 +18,14 @@ class SyncReceiveGateTests(unittest.TestCase):
             session_id="0123456789abcdef", sequence=0, signer=signer,
         )
         self.staged = []
+        self.temp_root = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_root.cleanup)
+        self.guard = SQLiteReplayGuard(Path(self.temp_root.name) / "set-up-replay.db")
+        self.addCleanup(self.guard.close)
+        self.authorize_peer = lambda device_id, key_id, permission, domain: (
+            device_id == self.sender.device_id and key_id == self.sender.signing_key_id
+            and permission == "sync:write" and domain == "KNOWLEDGE"
+        )
         self.gate = OrionSyncReceiveGate(
             local_device_id=self.recipient,
             trust_store=Trust(self.sender),
@@ -26,7 +34,8 @@ class SyncReceiveGateTests(unittest.TestCase):
                 (self.sender.device_id, self.sender.signing_key_id) else None
             ),
             verifier=verifier,
-            replay_guard=ReplayGuard(),
+            replay_guard=self.guard,
+            authorize_peer=self.authorize_peer,
             stage_for_approval=lambda raw, verified: (
                 self.staged.append((raw, verified)) or b"signed-ack"
             ),
@@ -50,6 +59,7 @@ class SyncReceiveGateTests(unittest.TestCase):
                 ),
                 verifier=verifier,
                 replay_guard=guard,
+                authorize_peer=self.authorize_peer,
                 stage_for_approval=lambda raw, verified: (
                     staged.append(raw) or b"same-signed-ack"
                 ),
@@ -67,7 +77,8 @@ class SyncReceiveGateTests(unittest.TestCase):
         gate = OrionSyncReceiveGate(
             local_device_id=self.recipient, trust_store=Trust(self.sender),
             resolve_peer=lambda *_: None, verifier=verifier,
-            replay_guard=ReplayGuard(),
+            replay_guard=self.guard,
+            authorize_peer=self.authorize_peer,
             stage_for_approval=lambda *_: b"signed-ack",
         )
         with self.assertRaises(PermissionError):
@@ -91,6 +102,21 @@ class SyncReceiveGateTests(unittest.TestCase):
         )
         with self.assertRaises(PermissionError):
             bad.receive_wire(self.raw)
+
+
+    def test_write_permission_is_required_before_staging(self):
+        denied = OrionSyncReceiveGate(
+            local_device_id=self.recipient,
+            trust_store=Trust(self.sender),
+            resolve_peer=lambda *_: self.sender,
+            verifier=verifier,
+            replay_guard=self.guard,
+            authorize_peer=lambda *_: False,
+            stage_for_approval=lambda *_: b"signed-ack",
+        )
+        with self.assertRaises(PermissionError):
+            denied.receive_wire(self.raw)
+        self.assertEqual(self.staged, [])
 
     def test_no_ack_if_durable_staging_fails(self):
         gate = OrionSyncReceiveGate(
