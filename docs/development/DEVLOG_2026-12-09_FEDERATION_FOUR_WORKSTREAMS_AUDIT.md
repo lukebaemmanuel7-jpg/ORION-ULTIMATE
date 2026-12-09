@@ -448,3 +448,9 @@ Tests ajoutés : rejet d'une falsification de métadonnées dans le même état 
 - Centralized the revocation outbox transition policy in `OrionFederationRevocationOutbox.persist()`, above the storage interface. The CORE state machine now checks immutable event identity/bytes, monotonic timestamps, queued/terminal immutability, lease-recovery attempt accounting, retry scheduling, and terminal ACK/exhaustion metadata before calling any store adapter.
 - This prevents custom, in-memory, or future storage adapters from weakening the transition contract merely because they do not implement the Android Keystore store's own persistence checks. The Android adapter retains its independent validation as defense in depth.
 - GitHub source update was fetched back and verified. Kotlin tests, Android instrumentation, device execution, and APK build were not run in this environment.
+
+### Addendum — delivery lease cannot be bypassed by read-only lookup
+
+- Closed a delivery-path gap in `OrionFederationRevocationOutbox.loadForDelivery()`: it now returns bytes only for due `PENDING` rows. An `IN_FLIGHT` row is never exposed by this non-claiming accessor, even after reopening the outbox from durable storage. Callers must use `claimForDelivery()` to atomically acquire or recover the lease before sending.
+- Updated the CORE test that exercises the legacy lookup and added `readOnlyDeliveryLookupCannotBypassAnActiveLease`, covering both the live instance and a newly reconstructed instance backed by the same store.
+- GitHub files were fetched back after edits. Tests remain authored but not executed; no Android build, Termux/device run, or Actions workflow was started.
