@@ -45,7 +45,9 @@ class AndroidOrionSyncDeliveryCoordinator(
         val now = System.currentTimeMillis() / 1000L
 
         // Recover a crash after ACKNOWLEDGED was committed but before cleanup.
-        outbox.finalizeAcknowledged(entryId)?.let {
+        val finalized = runCatching { outbox.finalizeAcknowledged(entryId) }
+            .getOrElse { return Result.OUTBOX_ERROR }
+        finalized?.let {
             return if (it == OrionSyncJournalResult.OK) Result.ACKNOWLEDGED else Result.OUTBOX_ERROR
         }
 
@@ -55,7 +57,8 @@ class AndroidOrionSyncDeliveryCoordinator(
         }
         val payload = runCatching { outbox.loadForDelivery(entryId) }.getOrNull()
             ?: return Result.OUTBOX_ERROR
-        val expectation = outbox.expectationForDelivery(entryId) ?: return Result.OUTBOX_ERROR
+        val expectation = runCatching { outbox.expectationForDelivery(entryId) }.getOrNull()
+            ?: return Result.OUTBOX_ERROR
 
         if (!identities.isPeerAuthorizedForSync(
                 expectedPeer, SYNC_WRITE_PERMISSION, payload.domain
@@ -63,7 +66,8 @@ class AndroidOrionSyncDeliveryCoordinator(
 
         if (outbox.stateOf(entryId) == com.orion.assistant.core.OrionSyncJournalState.PENDING &&
             (outbox.nextAttemptAt(entryId) ?: 0L) > now) return Result.RETRY_NOT_DUE
-        val prepared = outbox.prepareForDelivery(entryId, now)
+        val prepared = runCatching { outbox.prepareForDelivery(entryId, now) }
+            .getOrElse { OrionSyncJournalResult.STORE_ERROR }
         if (prepared != OrionSyncJournalResult.OK) return Result.OUTBOX_ERROR
 
         // Consent may have been revoked while the row was being prepared.
