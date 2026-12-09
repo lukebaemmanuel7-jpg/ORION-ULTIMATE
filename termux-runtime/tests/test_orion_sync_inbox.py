@@ -70,10 +70,9 @@ class SyncInboxTests(unittest.TestCase):
         )
         self.assertEqual(b"signed-ack-original", first)
         self.assertEqual(1, len(calls))
+        self.store.close()
         database_bytes = self.path.read_bytes()
         self.assertNotIn(b"signed-ack-original", database_bytes)
-
-        self.store.close()
         self.store = SQLiteSyncInboxStore(
             self.path, encrypt=self.codec.encrypt, decrypt=self.codec.decrypt,
             capacity=2,
