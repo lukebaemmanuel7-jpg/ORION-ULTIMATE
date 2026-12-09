@@ -14,7 +14,7 @@ pas « testé sur appareil » ni « déployé ».
 | Manifeste d'autorités v2 | Signature racine P-256, schéma strict, version et date monotones | Tests Python ajoutés, non exécutés |
 | Racine Termux | Empreinte DER SHA-256 indépendante, stockage privé write-once | Tests Python ajoutés, non exécutés |
 | Reprise Termux | Lecture persistante du manifeste et vérificateur racine épinglé | API runtime disponible, pas encore appelée automatiquement au démarrage |
-| Ancre Android | AES-256-GCM, clé Android Keystore non exportable, version, date, digest et clé racine | Tests instrumentés ajoutés, non exécutés |
+| Ancre Android | AES-256-GCM, clé Android Keystore non exportable, version, date, digest et clé racine; distinction ancre absente/valide/invalide | Tests instrumentés ajoutés, non exécutés |
 | Bundle local | Route GET protégée par Bearer, limitée à localhost, exporte uniquement la clé publique et le manifeste signé | Tests web Python ajoutés, non exécutés |
 | Synchronisation Android | Challenge HMAC du runtime, lecture locale sans redirection, vérification indépendante de la signature et approbation explicite | Action accessible depuis Paramètres; compilation et tests non exécutés |
 | Révocation fédérée | Registre, tombstones, anti-rejeu, ACK signé et outbox | Tests antérieurs ajoutés, exécution globale non confirmée |
@@ -60,7 +60,7 @@ pas « testé sur appareil » ni « déployé ».
       vérifications.
 - [ ] Exposer des états explicites : non provisionné, vérifié, ancre absente,
       divergence, racine inconnue, révocation désactivée.
-- [ ] Ajouter les tests de redémarrage et de refus de divergence.
+- [ ] Ajouter les tests de redémarrage et de refus de divergence.\n- [x] Distinguer une ancre réellement absente d'une ancre persistante corrompue; bloquer le réépinglage automatique et exposer cet état dans Paramètres.
 
 ### P1 — Rotation de racine
 - [ ] Définir un format de transition signé par l'ancienne et la nouvelle racine.
@@ -172,6 +172,15 @@ d'instrumentation ne sont pas exécutés.
   Android et Termux sont identiques; la comparaison bidirectionnelle reste à
   implémenter.
 - Aucune rotation de racine n'est activée.
-- Aucun test ni build n'a été exécuté dans cette phase. Les tests restent à
+- Aucun test ni build n'a été exécuté dans cette phase. Un test instrumenté couvre désormais les états ancre absente, valide et corrompue, mais il reste à être exécuté. Les tests restent à
   lancer dans un environnement Android/Termux approprié, puis à valider sur
   émulateur avant tout essai sur appareil.
+
+
+### Durcissement de l'état de l'ancre
+Le stockage Android expose désormais `NOT_PROVISIONED`, `VALID` et
+`INVALID`. Une ancre existante illisible ou incohérente bloque l'écran de
+consentement : l'application ne présente plus cet état comme une première
+installation et n'essaie pas de remplacer le fichier. La carte Paramètres
+affiche également l'état bloqué. Un test instrumenté couvre l'absence, la
+présence valide puis la corruption du fichier et le refus de réépinglage.
