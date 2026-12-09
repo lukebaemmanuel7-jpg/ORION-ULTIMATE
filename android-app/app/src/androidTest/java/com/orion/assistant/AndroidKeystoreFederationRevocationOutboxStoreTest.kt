@@ -288,6 +288,11 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
             .contains(ackBytes.toString(Charsets.ISO_8859_1)))
         val restoredStore = AndroidKeystoreFederationRevocationOutboxStore(context)
         assertTrue(restoredStore.hasArchivedAcknowledgement(acknowledged))
+        assertFalse(restoredStore.archiveAcknowledged(acknowledged.copy(
+            ackBytes = ackBytes.copyOf().also {
+                it[it.lastIndex] = (it.last().toInt() xor 1).toByte()
+            }
+        )))
         assertTrue(restoredStore.loadAll().none { it.eventId == event.eventId })
     }
 
