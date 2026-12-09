@@ -83,7 +83,7 @@ object OrionFederationRevocationAckJsonCodec {
 
     fun decode(raw: ByteArray): OrionFederationRevocationAck {
         require(raw.isNotEmpty() && raw.size <= MAX_BYTES)
-        val root = mapper.readTree<com.fasterxml.jackson.databind.JsonNode>(raw)
+        val root = mapper.readTree(raw)
         require(root is com.fasterxml.jackson.databind.node.ObjectNode &&
             root.fieldNames().asSequence().toSet() == fields)
         require(mapper.writeValueAsBytes(sort(root)).contentEquals(raw))
