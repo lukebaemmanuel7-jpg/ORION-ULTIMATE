@@ -127,3 +127,33 @@ Added instrumented tests cover restart persistence, ACKed sessions no longer in
 the outbox, peer isolation, and cross-peer session ownership collision. These
 tests are added but have not been executed. Multi-process locking and a full
 Android-Termux revocation-event transport remain outstanding.
+
+## Cross-platform revocation envelope (wire v1)
+
+A shared canonical JSON envelope is now defined by
+`OrionFederationRevocationJsonCodec` (Kotlin) and
+`orion_federation_revocation_wire.py` (Termux/Python). Both carry the issuer's
+public identity, target device/key fingerprint, event UUID, registry version,
+issue time and 64-byte signature. Duplicate fields, unknown/missing fields,
+non-canonical JSON/Base64, unsupported versions and oversized envelopes are
+rejected.
+
+The signature transcript is intentionally unchanged:
+`ORION-FEDERATION-REVOCATION-V1` followed by the same newline-separated
+identity, target, event, version and timestamp fields. The JSON envelope is
+transport only; it is not itself the signed transcript. Termux now has
+`apply_revocation_wire`, which decodes the envelope and delegates to the
+existing durable SQLite transaction. The caller must still inject an
+independent administrator-authority resolver and the cryptographic signature
+verifier; sync permissions are never treated as revocation authority.
+
+Android can now create a signed envelope only after explicit approval and only
+for a currently pinned, unexpired target. The method returns bytes but does not
+send or queue them. A durable Android sender/outbox, retry policy, authenticated
+delivery ACK, and Termux inbound HTTPS route for revocation events are not yet
+implemented. Consequently this is a shared wire contract plus a Termux apply
+adapter, not a completed end-to-end revocation transport.
+
+Kotlin/JVM and Python codec tests have been added but not executed. No Android
+build, Python test suite, device test or Android-Termux end-to-end test has
+been run.
