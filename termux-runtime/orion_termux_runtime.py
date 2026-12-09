@@ -290,6 +290,10 @@ class OrionTermuxRuntime:
         """
         from orion_federation_authority_policy import OrionFederationAuthorityManifestStore
 
+        # Fail closed while replacing the active authority policy. If loading,
+        # verification, or identity initialization fails, no stale handler remains.
+        self.federation_revocation_handler = None
+        self._federation_authority_manifest_version = None
         store = OrionFederationAuthorityManifestStore(
             self.data_root / "data" / "security" / "federation" / "authority-manifest.json"
         )
