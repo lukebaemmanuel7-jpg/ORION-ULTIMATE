@@ -205,8 +205,9 @@ class OrionTermuxRuntime:
     def configure_federation_revocation_handler(
         self, *, registry, verify_issuer_authority, verify_signature,
         authenticate_request, ack_signer, ack_signer_device, now_seconds=None,
+        publish=True,
     ):
-        """Install an explicitly provisioned revocation handler.
+        """Build an explicitly provisioned revocation handler.
 
         Trust roots and signing capabilities are injected by the deployment;
         this method never promotes an ordinary sync peer to an administrator.
@@ -221,12 +222,14 @@ class OrionTermuxRuntime:
             ack_signer_device=ack_signer_device,
             now_seconds=now_seconds,
         )
-        self.federation_revocation_handler = handler
+        if publish:
+            self.federation_revocation_handler = handler
         return handler
 
     def configure_federation_revocation_handler_with_local_identity(
         self, *, registry, verify_issuer_authority, verify_signature,
         authenticate_request, display_name="ORION Termux", now_seconds=None,
+        publish=True,
     ):
         """Configure ACK signing with this installation's persistent federation key.
 
@@ -250,6 +253,7 @@ class OrionTermuxRuntime:
             ack_signer=signer,
             ack_signer_device=identity,
             now_seconds=now_seconds,
+            publish=publish,
         )
 
     def configure_federation_revocation_handler_from_signed_manifest(
@@ -338,6 +342,7 @@ class OrionTermuxRuntime:
                 authenticate_request=authenticate_request,
                 display_name=display_name,
                 now_seconds=now_seconds,
+                publish=False,
             )
 
             # Re-read after identity/handler initialization to detect a concurrent
@@ -347,6 +352,7 @@ class OrionTermuxRuntime:
                 not hashlib.sha256(confirmed_manifest).hexdigest() == verified_digest):
                 raise PermissionError("Le manifeste d'autorité a changé pendant son activation.")
 
+            self.federation_revocation_handler = handler
             self._federation_authority_manifest_sha256 = verified_digest
             self._federation_authority_manifest_version = policy.manifest_version
             return handler
