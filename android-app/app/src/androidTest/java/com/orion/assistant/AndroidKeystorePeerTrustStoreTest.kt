@@ -66,7 +66,7 @@ class AndroidKeystorePeerTrustStoreTest {
         assertTrue(restored.isTrusted(peer.deviceId, peer.signingKeyId))
         assertTrue(restored.revoke(peer.deviceId, explicitlyApproved = true))
         assertFalse(restored.isTrusted(peer.deviceId, peer.signingKeyId))
-        // Revocation removes the encrypted trust record, including every granted scope.
+        // Revocation retains an encrypted tombstone while removing every granted scope.
         assertFalse(restored.isAuthorized(
             peer.deviceId, peer.signingKeyId, "sync:read", "DOCUMENT"
         ))
@@ -86,6 +86,69 @@ class AndroidKeystorePeerTrustStoreTest {
             // The encrypted tombstone prevents resurrection of the same device identity.
         }
         assertFalse(afterRestart.isTrusted(peer.deviceId, peer.signingKeyId))
+    }
+
+    @Test
+    fun signedFederationRevocationAtomicallyPersistsTombstoneAndReplayMarker() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val keys = AndroidKeystoreFederationKeyStore(context)
+        val suffix = UUID.randomUUID().toString()
+        val issuer = keys.createOrLoadIdentity("revocation-admin-$suffix", "ORION authority")
+        val target = keys.createOrLoadIdentity("revocation-target-$suffix", "ORION peer")
+        val trust = AndroidKeystorePeerTrustStore(context)
+        assertTrue(trust.pin(issuer))
+        assertTrue(trust.pin(target))
+
+        val unsigned = com.orion.assistant.core.OrionFederationRevocation(
+            issuer, target.deviceId, target.signingKeyId,
+            UUID.randomUUID().toString(), 1L, System.currentTimeMillis() / 1000L,
+            ByteArray(64)
+        )
+        val signed = unsigned.copy(
+            signature = keys.sign(issuer.deviceId, unsigned.signingPayload())
+        )
+        val verifier = keys.signatureVerifier()
+        val authority = { candidate: OrionFederatedDevice ->
+            candidate.deviceId == issuer.deviceId &&
+                candidate.signingKeyId == issuer.signingKeyId
+        }
+        assertEquals(
+            com.orion.assistant.core.OrionRevocationApplyResult.APPLIED,
+            com.orion.assistant.core.OrionFederationRevocationProtocol.verifyAndApply(
+                signed, verifier, authority, trust
+            )
+        )
+        assertFalse(trust.isTrusted(target.deviceId, target.signingKeyId))
+        assertFalse(trust.isAuthorized(target.deviceId, target.signingKeyId, "sync:read", "DOCUMENT"))
+        assertEquals(
+            com.orion.assistant.core.OrionRevocationApplyResult.ALREADY_APPLIED,
+            com.orion.assistant.core.OrionFederationRevocationProtocol.verifyAndApply(
+                signed, verifier, authority, trust
+            )
+        )
+
+        val changedUnsigned = unsigned.copy(
+            issuedAtEpochSeconds = unsigned.issuedAtEpochSeconds + 1L,
+            signature = ByteArray(64)
+        )
+        val changed = changedUnsigned.copy(
+            signature = keys.sign(issuer.deviceId, changedUnsigned.signingPayload())
+        )
+        assertEquals(
+            com.orion.assistant.core.OrionRevocationApplyResult.REJECTED,
+            com.orion.assistant.core.OrionFederationRevocationProtocol.verifyAndApply(
+                changed, verifier, authority, trust
+            )
+        )
+        val reopened = AndroidKeystorePeerTrustStore(context)
+        assertFalse(reopened.isTrusted(target.deviceId, target.signingKeyId))
+        try {
+            reopened.pin(target)
+            throw AssertionError("A federated revocation tombstone must prevent identity resurrection.")
+        } catch (_: IllegalArgumentException) {
+            // Expected: the encrypted tombstone and replay marker survived reload.
+        }
+        assertFalse(reopened.isTrusted(target.deviceId, target.signingKeyId))
     }
 
     @Test
