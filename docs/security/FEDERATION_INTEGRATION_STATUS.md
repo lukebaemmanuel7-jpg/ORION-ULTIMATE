@@ -245,3 +245,19 @@ n'établit pas à elle seule que son empreinte a été comparée à une valeur
 indépendante ; seul le chemin de configuration persistante qui vérifie cette
 empreinte peut autoriser l'activation. Le diagnostic est indicatif, pas un
 audit cryptographique.
+
+### Correctif de sûreté du diagnostic — 9 décembre 2026
+
+Le diagnostic refuse désormais de rapporter `ACTIVE_POLICY_VERIFIED` si le
+manifeste ou la clé publique racine ont disparu, si un répertoire est invalide,
+ou si les permissions/propriétaires ne sont plus acceptables. Un handler déjà
+configuré et une ancienne version en mémoire ne peuvent donc plus masquer un
+stockage manquant ou invalide. Les tests couvrent explicitement ces cas.
+
+La vérification reste volontairement passive : elle confirme la présence et
+les permissions des fichiers, mais ne relit pas leur contenu pour recalculer
+la signature à chaque appel de `/api/status`. Elle n'est donc pas un audit
+cryptographique continu et ne détecte pas une modification du contenu qui
+préserve taille et permissions. Le chemin d'initialisation doit désactiver le
+handler dès qu'un rechargement ou une vérification échoue. Aucun statut
+diagnostique ne remplace cette vérification d'autorité.
