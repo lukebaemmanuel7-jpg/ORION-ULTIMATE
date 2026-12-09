@@ -111,15 +111,12 @@ class OrionFederationRevocationDeliveryCoordinator(
         nowEpochSeconds: Long,
         code: String
     ): OrionFederationRevocationDeliveryResult {
-        val attempts = outbox.snapshot().firstOrNull { it.eventId == eventId }?.attempts
-            ?: return OrionFederationRevocationDeliveryResult.OUTBOX_ERROR
-        // Exponential backoff: 60s, 120s, 240s... capped at seven days.
-        // Bound the shift and multiplication before computing to avoid overflow.
-        val multiplier = 1L shl attempts.coerceIn(0, 20)
-        val maximum = OrionFederationRevocationOutbox.MAX_RETRY_DELAY_SECONDS
-        val delay = if (retryDelaySeconds > maximum / multiplier) maximum
-            else minOf(maximum, retryDelaySeconds * multiplier)
-        return when (outbox.scheduleRetry(eventId, nowEpochSeconds, delay, code)) {
+        return when (outbox.scheduleRetryWithBackoff(
+            eventId = eventId,
+            nowEpochSeconds = nowEpochSeconds,
+            baseDelaySeconds = retryDelaySeconds,
+            errorCode = code
+        )) {
             OrionFederationRevocationOutboxResult.OK ->
                 if (outbox.snapshot().firstOrNull { it.eventId == eventId }?.state ==
                     OrionFederationRevocationDeliveryState.EXHAUSTED)
