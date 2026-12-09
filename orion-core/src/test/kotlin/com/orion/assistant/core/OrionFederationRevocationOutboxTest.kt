@@ -111,7 +111,7 @@ class OrionFederationRevocationOutboxTest {
         val rawAck = byteArrayOf(5, 6, 7)
         assertEquals(OrionFederationRevocationOutboxResult.ACK_REJECTED,
             outbox.acceptAck(event.eventId, rawAck, responder, issuer.deviceId,
-                wrongContextVerifier, 1001L))
+                wrongContextVerifier, 1001L, 1000L))
         val entry = outbox.snapshot().single()
         assertEquals(OrionFederationRevocationDeliveryState.REJECTED, entry.state)
         assertEquals("ACK_CONTEXT_MISMATCH", entry.lastErrorCode)
@@ -177,14 +177,14 @@ class OrionFederationRevocationOutboxTest {
 
         assertArrayEquals(raw, outbox.claimForDelivery(eventId, 1000L))
         assertEquals(OrionFederationRevocationOutboxResult.OK,
-            outbox.scheduleRetryWithBackoff(eventId, 1001L, 60L, "NETWORK_ERROR"))
+            outbox.scheduleRetryWithBackoff(eventId, 1001L, 60L, "NETWORK_ERROR", 1000L))
         var entry = outbox.snapshot().single()
         assertEquals(1, entry.attempts)
         assertEquals(1061L, entry.nextAttemptAtEpochSeconds)
 
         assertArrayEquals(raw, outbox.claimForDelivery(eventId, 1061L))
         assertEquals(OrionFederationRevocationOutboxResult.OK,
-            outbox.scheduleRetryWithBackoff(eventId, 1062L, 60L, "NETWORK_ERROR"))
+            outbox.scheduleRetryWithBackoff(eventId, 1062L, 60L, "NETWORK_ERROR", 1061L))
         entry = outbox.snapshot().single()
         assertEquals(2, entry.attempts)
         assertEquals(1182L, entry.nextAttemptAtEpochSeconds)
