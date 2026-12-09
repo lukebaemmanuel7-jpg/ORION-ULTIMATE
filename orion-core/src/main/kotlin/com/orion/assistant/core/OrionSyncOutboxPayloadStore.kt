@@ -26,6 +26,7 @@ data class OrionSyncOutboxPayload(
             envelopeSha256.matches(Regex("[a-f0-9]{64}")) &&
             sessionId.matches(Regex("[A-Za-z0-9-]{16,64}")) &&
             sequence >= 0L && domain in setOf("KNOWLEDGE", "DOCUMENT", "TASK") &&
+            envelope.isNotEmpty() && envelope.size <= 6 * 1024 * 1024 &&
             MessageDigest.getInstance("SHA-256").digest(envelope)
                 .joinToString("") { "%02x".format(it) } == envelopeSha256
 
