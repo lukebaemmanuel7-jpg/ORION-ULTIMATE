@@ -494,3 +494,19 @@ Tests ajoutés : rejet d'une falsification de métadonnées dans le même état 
 - L'instrumentation Android vérifie le refus de suppression pour les états CONFLICT, REJECTED, PENDING et IN_FLIGHT. Elle vérifie également que la lecture passive ne contourne pas un bail actif et utilise les nouvelles signatures fenced des ACK et retries.
 
 **Validation :** modifications relues sur la branche. Les tests Android instrumentation restent à exécuter sur un appareil/émulateur; aucune exécution Termux ou action GitHub n'a été lancée.
+
+
+### Addendum — archivage chiffré et durable des ACK avant nettoyage de l'outbox
+
+L'audit du cycle de vie des preuves a montré que le contrat documentaire de `removeAcknowledged()` disait « archiver avant suppression », mais que l'interface de stockage ne fournissait pas de primitive d'archivage : l'appelant pouvait supprimer directement après une simple vérification d'état. Cette lacune rendait la rétention des preuves dépendante de l'appelant.
+
+**Corrections intégrées :**
+- Le contrat `OrionFederationRevocationOutboxStore` expose maintenant `archiveAcknowledged(entry)` et `hasArchivedAcknowledgement(entry)`. Le CORE archive d'abord les octets exacts de l'événement et de l'ACK, vérifie ensuite la présence de la même preuve, et ne demande la suppression de la ligne outbox qu'après ces deux confirmations.
+- Le magasin Android conserve l'archive dans un fichier AtomicFile distinct, chiffré AES-GCM avec la clé Android Keystore de l'outbox et un domaine AAD distinct. Le fichier est borné à 512 preuves et 16 MiB; si la limite est atteinte, le nettoyage échoue de manière sûre et la ligne reste dans l'outbox.
+- La suppression directe dans le magasin Android exige désormais la présence de l'archive exacte. Les doublons d'archivage sont idempotents; un même identifiant ne peut pas être lié à des octets d'événement ou d'ACK différents.
+- Le chemin de crash entre l'archivage et la suppression est sûr : si le processus s'arrête après le commit de l'archive, la ligne reste dans l'outbox et le nouvel essai d'archivage reconnaît la preuve identique avant de retenter la suppression.
+- Les tests CORE et coordinateur utilisent maintenant un magasin mémoire qui impose lui aussi l'archivage avant suppression. Un test Android vérifie le chiffrement, la persistance après recréation du magasin et le refus de suppression directe avant archivage. L'état de stockage Android est réinitialisé entre tests d'instrumentation pour éviter les dépendances d'ordre.
+
+**Autres corrections de cohérence :** le test CORE appelait encore l'ancienne méthode de retry devenue privée; il utilise maintenant `scheduleRetryWithBackoff()`. Le test ACK négatif/positif a été séparé en deux livraisons, car un ACK négatif authentifié termine correctement la première livraison en CONFLICT et ne peut pas être suivi d'un ACK positif sur la même ligne.
+
+**Limites connues :** l'archive est append-only à ce stade, sans export, rotation, politique de rétention ni restauration utilisateur. À 512 entrées ou 16 MiB, l'archivage refuse toute nouvelle suppression; il faut concevoir un export signé/chiffré et une politique de capacité avant usage prolongé. Le fichier d'archive et l'outbox sont deux AtomicFile distincts : le protocole archive-first garantit qu'un crash ne perd pas une preuve, mais il peut laisser un doublon temporaire dans l'outbox. Les tests sont ajoutés, non exécutés; aucun build Android, test Termux ou workflow Actions n'a été lancé.
