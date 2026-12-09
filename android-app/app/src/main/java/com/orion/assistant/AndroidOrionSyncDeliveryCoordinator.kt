@@ -51,7 +51,8 @@ class AndroidOrionSyncDeliveryCoordinator(
             return if (it == OrionSyncJournalResult.OK) Result.ACKNOWLEDGED else Result.OUTBOX_ERROR
         }
 
-        val localDeviceId = identities.existingDeviceId() ?: return Result.IDENTITY_NOT_INITIALIZED
+        val localDeviceId = runCatching { identities.existingDeviceId() }
+            .getOrElse { return Result.OUTBOX_ERROR } ?: return Result.IDENTITY_NOT_INITIALIZED
         if (!expectedPeer.isValid() || !outbox.isQueuedForPeer(entryId, expectedPeer.deviceId)) {
             return Result.PEER_MISMATCH
         }
@@ -94,14 +95,16 @@ class AndroidOrionSyncDeliveryCoordinator(
                 expectedPeer, SYNC_WRITE_PERMISSION, payload.domain
             )) return Result.AUTHORIZATION_DENIED
 
-        val acknowledged = outbox.verifyAndAcknowledge(
-            rawAck = rawAck,
-            expectedPeer = expectedPeer,
-            localDeviceId = localDeviceId,
-            expectation = expectation,
-            verifier = ackVerifier,
-            nowEpochSeconds = System.currentTimeMillis() / 1000L
-        )
+        val acknowledged = runCatching {
+            outbox.verifyAndAcknowledge(
+                rawAck = rawAck,
+                expectedPeer = expectedPeer,
+                localDeviceId = localDeviceId,
+                expectation = expectation,
+                verifier = ackVerifier,
+                nowEpochSeconds = System.currentTimeMillis() / 1000L
+            )
+        }.getOrElse { return Result.OUTBOX_ERROR }
         return when (acknowledged) {
             OrionSyncJournalResult.OK -> Result.ACKNOWLEDGED
             OrionSyncJournalResult.CONFLICT, OrionSyncJournalResult.INVALID ->
