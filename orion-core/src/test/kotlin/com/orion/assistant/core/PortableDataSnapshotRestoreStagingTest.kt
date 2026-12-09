@@ -37,6 +37,7 @@ class PortableDataSnapshotRestoreStagingTest {
             assertEquals("data/memory/profile.json", staged.targetPath)
             assertEquals("trusted snapshot", Files.readString(staged.stagedPath))
             assertTrue(batch.ownsStagedFile(staged))
+            assertFalse(batch.ownsStagedFile(staged.copy(targetPath = "data/memory/forged.json")))
             assertEquals("live version", Files.readString(root.resolve("data/memory/profile.json")))
             assertEquals(manifest.snapshotId, batch.snapshotId)
         } finally { batch.close() }
