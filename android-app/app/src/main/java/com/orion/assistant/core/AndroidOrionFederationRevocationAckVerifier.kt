@@ -7,13 +7,13 @@ import java.time.Instant
 class AndroidOrionFederationRevocationAckVerifier(
     context: Context,
     private val identities: AndroidOrionFederationIdentityService
-) {
+) : OrionFederationRevocationAckVerifier {
     private val replay = AndroidKeystoreAuthenticatedReplayStore(context.applicationContext)
 
-    fun verify(
+    override fun verify(
         rawAck: ByteArray, rawEvent: ByteArray, event: OrionFederationRevocation,
         expectedResponder: OrionFederatedDevice,
-        nowEpochSeconds: Long = Instant.now().epochSecond
+        nowEpochSeconds: Long
     ): OrionFederationRevocationAck? = runCatching {
         require(expectedResponder.isValid())
         val local = identities.existingIdentity() ?: error("Identité locale absente")
