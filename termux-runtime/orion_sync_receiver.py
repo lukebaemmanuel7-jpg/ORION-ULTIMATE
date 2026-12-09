@@ -33,13 +33,16 @@ class OrionSyncReceiveGate:
         verifier: Callable[[FederatedDevice, bytes, bytes], bool],
         replay_guard: ReplayGuard,
         stage_for_approval: Callable[[bytes, VerifiedSyncMessage], bytes],
+        authorize_peer: Callable[[str, str, str, str], bool] | None = None,
     ):
         if not isinstance(local_device_id, str) or not local_device_id:
             raise ValueError("Identité locale obligatoire.")
         if not callable(resolve_peer) or not callable(verifier):
             raise TypeError("Résolveur d'identité et vérificateur obligatoires.")
-        if not callable(getattr(replay_guard, "accept", None)):
-            raise TypeError("Un garde anti-rejeu compatible est obligatoire.")
+        if not callable(getattr(replay_guard, "accept", None)) or not callable(
+            getattr(replay_guard, "accept_authenticated", None)
+        ):
+            raise TypeError("Un garde anti-rejeu durable avec retransmission exacte est obligatoire.")
         if not callable(stage_for_approval):
             raise TypeError("Une boîte de réception durable est obligatoire.")
         self.local_device_id = local_device_id
@@ -48,6 +51,17 @@ class OrionSyncReceiveGate:
         self.verifier = verifier
         self.replay_guard = replay_guard
         self.stage_for_approval = stage_for_approval
+        if authorize_peer is None:
+            registry_authorize = getattr(trust_store, "authorize", None)
+            if not callable(registry_authorize):
+                raise TypeError("Une autorisation de pair par permission et domaine est obligatoire.")
+            self.authorize_peer = lambda device_id, key_id, permission, domain: (
+                registry_authorize(device_id, key_id, permission, domain=domain) is True
+            )
+        elif callable(authorize_peer):
+            self.authorize_peer = authorize_peer
+        else:
+            raise TypeError("Le vérificateur d'autorisation doit être appelable.")
 
     def receive_wire(self, raw: bytes) -> bytes:
         if not isinstance(raw, bytes) or not 1 <= len(raw) <= MAX_WIRE_BYTES:
@@ -77,6 +91,26 @@ class OrionSyncReceiveGate:
             verifier=self.verifier,
             replay_guard=self.replay_guard,
         )
+        # A peer may write to this device only when the local owner granted
+        # sync:write for every domain represented in the authenticated batch.
+        try:
+            batch = json.loads(verified.payload.decode("utf-8"))
+            records = batch.get("records") if isinstance(batch, dict) else None
+            if not isinstance(records, list) or not records:
+                raise ValueError("Lot ORION vide ou malformé.")
+            domains = {record.get("domain") for record in records if isinstance(record, dict)}
+            if len(domains) != 1 or not domains.issubset({"KNOWLEDGE", "DOCUMENT", "TASK"}):
+                raise PermissionError("Le lot doit contenir un seul domaine v1 autorisé.")
+            if not all(
+                self.authorize_peer(peer.device_id, peer.signing_key_id, "sync:write", domain) is True
+                for domain in domains
+            ):
+                raise PermissionError("Le pair ne possède pas le consentement sync:write pour ce domaine.")
+        except PermissionError:
+            raise
+        except Exception as exc:
+            raise ValueError("Impossible de valider les permissions du lot ORION.") from exc
+
         # The inbox callback is the only path to an ACK. A failed or volatile
         # staging operation must raise, so the sender cannot discard its outbox.
         acknowledgement = self.stage_for_approval(raw, verified)
