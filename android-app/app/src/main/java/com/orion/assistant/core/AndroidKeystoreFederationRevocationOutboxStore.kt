@@ -1,0 +1,260 @@
+package com.orion.assistant.core
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.AtomicFile
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.nio.charset.CodingErrorAction
+import java.nio.ByteBuffer
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/**
+ * Encrypted, atomic persistence for the dedicated federation-revocation outbox.
+ * Exact signed event bytes are immutable across updates and process restarts.
+ */
+class AndroidKeystoreFederationRevocationOutboxStore(
+    context: Context,
+    private val maxEntries: Int = OrionFederationRevocationOutbox.DEFAULT_CAPACITY
+) : OrionFederationRevocationOutboxStore {
+    private val appContext = context.applicationContext
+    private val file = AtomicFile(java.io.File(appContext.noBackupFilesDir, FILE_NAME))
+
+    init {
+        require(maxEntries in 1..OrionFederationRevocationOutbox.MAX_CAPACITY)
+    }
+
+    @Synchronized
+    override fun loadAll(): List<OrionFederationRevocationOutboxEntry> = synchronized(LOCK) {
+        val base = file.baseFile
+        val backup = java.io.File(base.absolutePath + ".bak")
+        if (!base.exists() && !backup.exists()) {
+            check(existingKey() == null) {
+                "Outbox de révocation absent alors que sa clé existe; récupération requise."
+            }
+            emptyList()
+        } else {
+            require((!base.exists() || base.isFile) && !Files.isSymbolicLink(base.toPath()) &&
+                (!backup.exists() || backup.isFile) && !Files.isSymbolicLink(backup.toPath()))
+            val encrypted = file.openRead().use { it.readBytes() }
+            require(encrypted.size in (MAGIC.size + NONCE_BYTES + TAG_BYTES + 8)..MAX_FILE_BYTES)
+            require(encrypted.copyOfRange(0, MAGIC.size).contentEquals(MAGIC))
+            val nonce = encrypted.copyOfRange(MAGIC.size, MAGIC.size + NONCE_BYTES)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, existingKey()
+                ?: error("Clé de l'outbox de révocation absente; récupération requise."),
+                GCMParameterSpec(TAG_BITS, nonce))
+            cipher.updateAAD(MAGIC)
+            val clear = cipher.doFinal(encrypted.copyOfRange(MAGIC.size + NONCE_BYTES, encrypted.size))
+            try {
+                decode(clear).also { require(it.size <= maxEntries && it.all(::validEntry)) }
+            } finally {
+                clear.fill(0)
+            }
+        }
+    }
+
+    @Synchronized
+    override fun put(entry: OrionFederationRevocationOutboxEntry): Boolean =
+        synchronized(LOCK) { runCatching {
+            require(validEntry(entry))
+            val current = loadAll().associateBy { it.eventId }.toMutableMap()
+            val previous = current[entry.eventId]
+            if (previous != null) {
+                require(previous.eventSha256 == entry.eventSha256 &&
+                    MessageDigest.isEqual(previous.eventBytes, entry.eventBytes)) {
+                    "Les octets immuables d'une révocation ne peuvent pas être remplacés."
+                }
+                require(allowedTransition(previous.state, entry.state)) {
+                    "Transition d'état de révocation interdite."
+                }
+            } else {
+                require(current.size < maxEntries)
+            }
+            current[entry.eventId] = entry.detachedCopy()
+            writeSnapshot(current.values.sortedBy { it.eventId })
+        }.isSuccess }
+
+    @Synchronized
+    override fun remove(eventId: String): Boolean = synchronized(LOCK) {
+        runCatching {
+            require(EVENT_ID.matches(eventId))
+            val current = loadAll().associateBy { it.eventId }.toMutableMap()
+            if (current.remove(eventId) == null) return@synchronized true
+            writeSnapshot(current.values.sortedBy { it.eventId })
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun writeSnapshot(entries: List<OrionFederationRevocationOutboxEntry>) {
+        require(entries.size <= maxEntries && entries.all(::validEntry))
+        val clear = encode(entries)
+        try {
+            require(clear.size <= MAX_CLEAR_BYTES)
+            val nonce = ByteArray(NONCE_BYTES).also(random::nextBytes)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
+            cipher.updateAAD(MAGIC)
+            val encrypted = MAGIC + nonce + cipher.doFinal(clear)
+            require(encrypted.size <= MAX_FILE_BYTES)
+            val stream = file.startWrite()
+            try {
+                stream.write(encrypted)
+                stream.fd.sync()
+                file.finishWrite(stream)
+            } catch (failure: Exception) {
+                file.failWrite(stream)
+                throw failure
+            }
+        } finally {
+            clear.fill(0)
+        }
+    }
+
+    private fun encode(entries: List<OrionFederationRevocationOutboxEntry>): ByteArray {
+        val buffer = ByteArrayOutputStream()
+        DataOutputStream(buffer).use { out ->
+            out.writeInt(VERSION)
+            out.writeInt(entries.size)
+            entries.forEach { e ->
+                out.writeText(e.eventId, 36)
+                out.writeText(e.targetDeviceId, 80)
+                out.writeText(e.targetSigningKeyId, 64)
+                out.writeText(e.responderDeviceId, 80)
+                out.writeLong(e.registryVersion)
+                out.writeLong(e.createdAtEpochSeconds)
+                out.writeLong(e.updatedAtEpochSeconds)
+                out.writeLong(e.nextAttemptAtEpochSeconds)
+                out.writeInt(e.attempts)
+                out.writeText(e.state.name, 24)
+                out.writeInt(e.eventBytes.size); out.write(e.eventBytes)
+                out.writeText(e.eventSha256, 64)
+                out.writeBoolean(e.lastErrorCode != null)
+                e.lastErrorCode?.let { out.writeText(it, 64) }
+                out.writeBoolean(e.ackBytes != null)
+                e.ackBytes?.let { out.writeInt(it.size); out.write(it) }
+            }
+        }
+        return buffer.toByteArray()
+    }
+
+    private fun decode(clear: ByteArray): List<OrionFederationRevocationOutboxEntry> {
+        require(clear.size in 8..MAX_CLEAR_BYTES)
+        val input = DataInputStream(ByteArrayInputStream(clear))
+        require(input.readInt() == VERSION)
+        val count = input.readInt()
+        require(count in 0..maxEntries)
+        val entries = ArrayList<OrionFederationRevocationOutboxEntry>(count)
+        repeat(count) {
+            val id = input.readText(36)
+            val target = input.readText(80)
+            val targetKey = input.readText(64)
+            val responder = input.readText(80)
+            val registryVersion = input.readLong()
+            val created = input.readLong()
+            val updated = input.readLong()
+            val next = input.readLong()
+            val attempts = input.readInt()
+            val state = OrionFederationRevocationDeliveryState.valueOf(input.readText(24))
+            val eventSize = input.readInt()
+            require(eventSize in 1..OrionFederationRevocationJsonCodec.MAX_BYTES &&
+                eventSize <= input.available())
+            val eventBytes = ByteArray(eventSize).also(input::readFully)
+            val digest = input.readText(64)
+            val error = if (input.readBoolean()) input.readText(64) else null
+            val ack = if (input.readBoolean()) {
+                val size = input.readInt()
+                require(size in 1..OrionFederationRevocationAckJsonCodec.MAX_BYTES && size <= input.available())
+                ByteArray(size).also(input::readFully)
+            } else null
+            entries += OrionFederationRevocationOutboxEntry(id, target, targetKey, responder,
+                registryVersion, created, updated, next, attempts, state, eventBytes, digest, error, ack)
+        }
+        require(input.available() == 0 && entries.map { it.eventId }.distinct().size == entries.size)
+        return entries
+    }
+
+    private fun validEntry(entry: OrionFederationRevocationOutboxEntry): Boolean =
+        entry.hasValidPayload() &&
+            (entry.state == OrionFederationRevocationDeliveryState.ACKNOWLEDGED) == (entry.ackBytes != null) ||
+            (entry.hasValidPayload() && entry.state != OrionFederationRevocationDeliveryState.ACKNOWLEDGED &&
+                entry.ackBytes == null)
+
+    private fun allowedTransition(
+        old: OrionFederationRevocationDeliveryState,
+        new: OrionFederationRevocationDeliveryState
+    ): Boolean = old == new || when (old) {
+        OrionFederationRevocationDeliveryState.PENDING ->
+            new in setOf(OrionFederationRevocationDeliveryState.IN_FLIGHT,
+                OrionFederationRevocationDeliveryState.EXHAUSTED)
+        OrionFederationRevocationDeliveryState.IN_FLIGHT ->
+            new in setOf(OrionFederationRevocationDeliveryState.PENDING,
+                OrionFederationRevocationDeliveryState.ACKNOWLEDGED,
+                OrionFederationRevocationDeliveryState.REJECTED,
+                OrionFederationRevocationDeliveryState.CONFLICT,
+                OrionFederationRevocationDeliveryState.EXHAUSTED)
+        OrionFederationRevocationDeliveryState.ACKNOWLEDGED,
+        OrionFederationRevocationDeliveryState.REJECTED,
+        OrionFederationRevocationDeliveryState.CONFLICT,
+        OrionFederationRevocationDeliveryState.EXHAUSTED -> false
+    }
+
+    private fun DataOutputStream.writeText(value: String, maxBytes: Int) {
+        val bytes = value.toByteArray(StandardCharsets.UTF_8)
+        require(bytes.isNotEmpty() && bytes.size <= maxBytes)
+        writeInt(bytes.size); write(bytes)
+    }
+
+    private fun DataInputStream.readText(maxBytes: Int): String {
+        val size = readInt()
+        require(size in 1..maxBytes && size <= available())
+        val bytes = ByteArray(size).also(::readFully)
+        return StandardCharsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+            .decode(ByteBuffer.wrap(bytes)).toString()
+    }
+
+    private fun existingKey(): SecretKey? {
+        val store = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        return store.getKey(KEY_ALIAS, null) as? SecretKey
+    }
+
+    private fun getOrCreateKey(): SecretKey {
+        existingKey()?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+        generator.init(KeyGenParameterSpec.Builder(KEY_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256).setRandomizedEncryptionRequired(true).build())
+        return generator.generateKey()
+    }
+
+    companion object {
+        private val LOCK = Any()
+        private val random = SecureRandom()
+        private val MAGIC = "ORION-FEDERATION-REVOCATION-OUTBOX-AEAD-V1".toByteArray(StandardCharsets.US_ASCII)
+        private const val FILE_NAME = "orion-federation-revocation-outbox.enc"
+        private const val KEY_ALIAS = "orion.federation-revocation-outbox.aes256.v1"
+        private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        private const val VERSION = 1
+        private const val NONCE_BYTES = 12
+        private const val TAG_BITS = 128
+        private const val TAG_BYTES = 16
+        private const val MAX_CLEAR_BYTES = 4 * 1024 * 1024
+        private const val MAX_FILE_BYTES = MAX_CLEAR_BYTES + MAGIC.size + NONCE_BYTES + TAG_BYTES
+        private val EVENT_ID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+    }
+}
