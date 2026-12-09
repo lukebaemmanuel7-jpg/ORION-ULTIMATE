@@ -1555,7 +1555,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 .setMessage(
                     "Cette action efface les identifiants enregistrés sur cet appareil. Elle ne révoque pas à elle seule le jeton conservé par Termux. " +
                         "Pour invalider l'ancien jeton, arrête ORION Termux puis exécute : " +
-                        "python start_orion_termux.py --rotate-bridge-pairing --data $HOME/ORION_DATA_ADAPTIVE_VALIDATION. " +
+                        "python start_orion_termux.py --rotate-bridge-pairing --data \$HOME/ORION_DATA_ADAPTIVE_VALIDATION. " +
                         "Le nouvel appairage sera nécessaire pour reconnecter Android."
                 )
                 .setNegativeButton("Annuler", null)
@@ -1642,7 +1642,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun showTermuxBridgePairing() {
         val field = EditText(this).apply {
             hint = "Jeton de 32 octets (Base64 URL-safe)"
-            singleLine = true
+            setSingleLine(true)
             inputType = android.text.InputType.TYPE_CLASS_TEXT or
                 android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
             setText(securePrefs.getString("termux_bridge_token", "") ?: "")
@@ -1650,7 +1650,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         AlertDialog.Builder(this)
             .setTitle("Appairage cryptographique Termux")
             .setMessage(
-                "Dans Termux, exécute d'abord : python start_orion_termux.py --show-bridge-pairing --data $HOME/ORION_DATA_ADAPTIVE_VALIDATION\n" +
+                "Dans Termux, exécute d'abord : python start_orion_termux.py --show-bridge-pairing --data \$HOME/ORION_DATA_ADAPTIVE_VALIDATION\n" +
                     "Copie uniquement le jeton affiché ici. Il sera conservé dans les préférences chiffrées Android. " +
                     "Le runtime sera ensuite authentifié par challenge HMAC et son identifiant sera épinglé."
             )
