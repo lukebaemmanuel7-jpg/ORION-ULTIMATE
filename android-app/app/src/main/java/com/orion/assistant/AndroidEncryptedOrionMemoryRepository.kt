@@ -548,9 +548,10 @@ class AndroidEncryptedOrionMemoryRepository(
     }
 
     private fun encrypt(plain: ByteArray): ByteArray {
-        val nonce = ByteArray(NONCE_BYTES).also(random::nextBytes)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val nonce = requireNotNull(cipher.iv) { "Android Keystore did not return an AES-GCM IV." }
+        require(nonce.size == NONCE_BYTES) { "Unexpected Android Keystore AES-GCM IV length." }
         cipher.updateAAD(MAGIC)
         val ciphertext = cipher.doFinal(plain)
         return ByteBuffer.allocate(MAGIC.size + nonce.size + ciphertext.size)
