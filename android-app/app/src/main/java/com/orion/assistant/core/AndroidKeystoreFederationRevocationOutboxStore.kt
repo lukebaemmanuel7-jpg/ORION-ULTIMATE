@@ -192,7 +192,30 @@ class AndroidKeystoreFederationRevocationOutboxStore(
             OrionFederationRevocationDeliveryState.REJECTED,
             OrionFederationRevocationDeliveryState.CONFLICT
         )
-        return if (requiresAck) entry.ackBytes != null else entry.ackBytes == null
+        if (!requiresAck) return entry.ackBytes == null
+        val ack = runCatching {
+            OrionFederationRevocationAckJsonCodec.decode(entry.ackBytes!!)
+        }.getOrNull() ?: return false
+        val event = runCatching {
+            OrionFederationRevocationJsonCodec.decode(entry.eventBytes)
+        }.getOrNull() ?: return false
+        if (!ack.isStructurallyValid() || ack.eventId != entry.eventId ||
+            ack.eventFingerprint != entry.eventSha256 ||
+            ack.issuerDeviceId != event.issuer.deviceId ||
+            ack.targetDeviceId != entry.targetDeviceId ||
+            ack.targetSigningKeyId != entry.targetSigningKeyId ||
+            ack.responderDeviceId != entry.responderDeviceId ||
+            ack.registryVersion != entry.registryVersion) return false
+        when (entry.state) {
+            OrionFederationRevocationDeliveryState.ACKNOWLEDGED ->
+                ack.result in OrionFederationRevocationOutbox.POSITIVE_RESULTS
+            OrionFederationRevocationDeliveryState.CONFLICT ->
+                ack.result == "STALE_REGISTRY_VERSION"
+            OrionFederationRevocationDeliveryState.REJECTED ->
+                ack.result !in OrionFederationRevocationOutbox.POSITIVE_RESULTS &&
+                    ack.result != "STALE_REGISTRY_VERSION"
+            else -> false
+        }
     }
 
     private fun allowedTransition(
