@@ -4,6 +4,7 @@ import com.orion.assistant.core.AndroidOrionFederationIdentityService
 import com.orion.assistant.core.OrionFederatedDevice
 import com.orion.assistant.core.OrionSyncJournalResult
 import com.orion.assistant.core.OrionSyncPeerTransport
+import com.orion.assistant.core.OrionSyncWireCipher
 
 /**
  * First Android delivery coordinator for the durable ORION outbox.
@@ -51,8 +52,9 @@ class AndroidOrionSyncDeliveryCoordinator(
             return if (it == OrionSyncJournalResult.OK) Result.ACKNOWLEDGED else Result.OUTBOX_ERROR
         }
 
-        val localDeviceId = runCatching { identities.existingDeviceId() }
+        val localIdentity = runCatching { identities.existingIdentity() }
             .getOrElse { return Result.OUTBOX_ERROR } ?: return Result.IDENTITY_NOT_INITIALIZED
+        val localDeviceId = localIdentity.deviceId
         if (!expectedPeer.isValid() || !outbox.isQueuedForPeer(entryId, expectedPeer.deviceId)) {
             return Result.PEER_MISMATCH
         }
@@ -76,7 +78,7 @@ class AndroidOrionSyncDeliveryCoordinator(
                 expectedPeer, SYNC_READ_PERMISSION, payload.domain
             )) return Result.AUTHORIZATION_DENIED
 
-        val rawAck = try {
+        val encryptedAck = try {
             transport.exchange(endpoint, payload.envelope.copyOf())
         } catch (_: Exception) {
             val retry = outbox.scheduleRetry(
@@ -91,13 +93,35 @@ class AndroidOrionSyncDeliveryCoordinator(
             }
         }
 
+        val signedAck = try {
+            val ackCipher = OrionSyncWireCipher(
+                activeKeyVersion = { ACTIVE_KEY_VERSION },
+                keyResolver = { keyPeerId, version, sender, recipient ->
+                    require(keyPeerId == expectedPeer.deviceId &&
+                        sender == expectedPeer.deviceId && recipient == localDeviceId)
+                    identities.deriveSyncKey(
+                        localIdentity, expectedPeer, sender, recipient, version
+                    )
+                }
+            )
+            ackCipher.decrypt(
+                envelope = encryptedAck,
+                expectedSenderDeviceId = expectedPeer.deviceId,
+                expectedRecipientDeviceId = localDeviceId,
+                expectedSessionId = expectation.sessionId,
+                expectedSequence = expectation.sequence
+            )
+        } catch (_: Exception) {
+            return Result.INVALID_ACK
+        }
+
         if (!identities.isPeerAuthorizedForSync(
                 expectedPeer, SYNC_READ_PERMISSION, payload.domain
             )) return Result.AUTHORIZATION_DENIED
 
         val acknowledged = runCatching {
             outbox.verifyAndAcknowledge(
-                rawAck = rawAck,
+                rawAck = signedAck,
                 expectedPeer = expectedPeer,
                 localDeviceId = localDeviceId,
                 expectation = expectation,
@@ -115,6 +139,7 @@ class AndroidOrionSyncDeliveryCoordinator(
 
     companion object {
         private const val SYNC_READ_PERMISSION = "sync:read"
+        private const val ACTIVE_KEY_VERSION = 1
         private const val NETWORK_RETRY_SECONDS = 60L
         private const val NETWORK_ERROR_CODE = "NETWORK_ERROR"
     }
