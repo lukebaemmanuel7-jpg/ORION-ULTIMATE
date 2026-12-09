@@ -184,7 +184,7 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore, Ori
             "Fichier de confiance non sûr."
         }
         val encrypted = file.readFully()
-        require(encrypted.size in (MAGIC.size + NONCE_BYTES + TAG_BYTES + 4)..MAX_FILE_BYTES)
+        require(encrypted.size in (MAGIC_V2.size + NONCE_BYTES + TAG_BYTES + 4)..MAX_FILE_BYTES)
         val input = ByteArrayInputStream(encrypted)
         val header = ByteArray(MAGIC_V2.size).also { require(input.read(it) == it.size) }
         require(header.contentEquals(MAGIC_V1) || header.contentEquals(MAGIC_V2))
@@ -233,7 +233,12 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore, Ori
                 require((eventId == null && fingerprint == null && registryVersion == 0L) ||
                     (eventId != null && UUID_PATTERN.matches(eventId) &&
                      fingerprint != null && HASH_PATTERN.matches(fingerprint) && registryVersion > 0L))
-                require((expiresAt == REVOKED_TOMBSTONE) == (eventId == null || hasRevocation).let { expiresAt == REVOKED_TOMBSTONE && !hasRevocation || hasRevocation })
+                require(if (hasRevocation) {
+                    expiresAt == REVOKED_TOMBSTONE && permissions.isEmpty() && domains.isEmpty()
+                } else {
+                    eventId == null && fingerprint == null && registryVersion == 0L &&
+                        (expiresAt == REVOKED_TOMBSTONE || expiresAt > pinnedAt)
+                })
                 result[deviceId] = TrustedPeerRecord(
                     device, pinnedAt, expiresAt, permissions, domains,
                     eventId, fingerprint, registryVersion
@@ -287,7 +292,7 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore, Ori
             val nonce = ByteArray(NONCE_BYTES).also(random::nextBytes)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
-            cipher.updateAAD(MAGIC)
+            cipher.updateAAD(MAGIC_V2)
             val ciphertext = cipher.doFinal(clear)
             val stream = file.startWrite()
             try {
