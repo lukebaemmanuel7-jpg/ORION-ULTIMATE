@@ -282,3 +282,14 @@ Cette intégration rapproche maintenant le protocole Android/Termux : BATCH sign
 - L'audit du registre Termux a révélé qu'il refusait une autorisation par domaine si le pair ne possédait pas aussi `sync:write`. Cela empêchait de donner uniquement `sync:read`, pourtant nécessaire pour autoriser un appareil distant à lire les données locales.
 - Le registre accepte maintenant les domaines avec toute permission de synchronisation valide, y compris `sync:read` seul. La validation reste stricte : domaines et permissions sont bornés, signés dans le challenge d'enrôlement et protégés par le MAC du registre.
 - Un test de registre a été ajouté : read-only KNOWLEDGE autorisé, écriture KNOWLEDGE refusée.
+
+
+## Addendum — garde de compatibilité Android 8 à 11
+
+L'application déclare `minSdk = 26`, mais le fournisseur d'identité fédérée P-256/ECDH utilise Android Keystore avec une exigence explicite `API 31+` (Android 12). Cette exigence ne doit pas être masquée par un fallback logiciel silencieux : les clés d'identité fédérée doivent rester dans Android Keystore.
+
+Une anomalie d'initialisation a été corrigée : auparavant, `AndroidOrionFederationIdentityService.loadOrCreateIdentity()` pouvait écrire le Device ID persistant avant que le KeyStore refuse ECDH sur Android 8–11. Cela laissait un état partiel, ensuite interprété comme une identité existante sans clés. Le contrôle API 31+ est maintenant exécuté avant toute création du Device ID.
+
+Conséquence produit : sur Android 8–11, les fonctions ORION locales non fédérées peuvent rester disponibles, mais l'initialisation du pairage/synchronisation fédérée est indisponible et doit afficher une incompatibilité explicite. Aucune migration automatique ni génération de clés de remplacement n'est autorisée. La validation sur API 26–30 et API 31+ reste à exécuter en tests instrumentés.
+
+**Preuve du changement :** commit `82c7d48842df92e378889408c3aa09fde5f11da9`, fichier `AndroidOrionFederationIdentityService.kt`. Changement statique uniquement; aucun build/test exécuté.
