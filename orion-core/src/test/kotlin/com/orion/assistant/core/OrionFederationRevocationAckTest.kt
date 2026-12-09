@@ -45,6 +45,16 @@ class OrionFederationRevocationAckTest {
                 peer.signingKeyId == responder.signingKeyId && sig.contentEquals(ByteArray(64) { 9 })
             }, replay, 1001L)
         assertEquals("APPLIED", result?.result)
+        assertEquals(
+            listOf(
+                OrionFederationRevocationAck.DOMAIN, ackId, event.eventId,
+                MessageDigest.getInstance("SHA-256").digest(rawEvent).joinToString("") { "%02x".format(it) },
+                issuer.deviceId, event.targetDeviceId, event.targetSigningKeyId,
+                responder.deviceId, responder.signingKeyId, event.registryVersion.toString(),
+                "APPLIED", "1000"
+            ).joinToString("\\n"),
+            result?.signingPayload()?.toString(Charsets.UTF_8)
+        )
         assertEquals(1, calls)
     }
 
