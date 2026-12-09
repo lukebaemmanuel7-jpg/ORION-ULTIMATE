@@ -120,9 +120,7 @@ class AndroidKeystorePeerTrustStoreTest {
         assertFalse(trust.isAuthorized(target.deviceId, target.signingKeyId, "sync:read", "DOCUMENT"))
         assertEquals(
             com.orion.assistant.core.OrionRevocationApplyResult.ALREADY_APPLIED,
-            com.orion.assistant.core.OrionFederationRevocationProtocol.verifyAndApply(
-                signed, verifier, authority, trust
-            )
+            service.applyFederationRevocation(signed, authority)
         )
 
         val changedUnsigned = unsigned.copy(
