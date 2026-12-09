@@ -1,7 +1,8 @@
 """Read-only, fail-closed diagnostics for federation startup.
 
 This module never creates directories, provisions trust, loads private keys,
-or activates handlers. It reports only filesystem facts and runtime state.
+or activates handlers. It reports filesystem facts and the runtime's
+verification record; it is not itself a cryptographic verifier.
 """
 from __future__ import annotations
 
@@ -49,7 +50,13 @@ def federation_startup_snapshot(
     handler_configured: bool,
     verified_manifest_version: int | None,
 ) -> dict[str, Any]:
-    """Return conservative diagnostics without touching or creating storage."""
+    """Return conservative diagnostics without touching or creating storage.
+
+    ACTIVE_POLICY_VERIFIED requires both the runtime's successful verification
+    record and the continued presence of private manifest/root-key files.
+    This passive check does not re-verify the signature or detect same-size
+    in-place content changes; the handler must be disabled on any reload error.
+    """
     root = Path(data_root).expanduser()
     directories = (
         root,
@@ -78,7 +85,7 @@ def federation_startup_snapshot(
             storage_state = "PRESENT_UNVERIFIED"
 
     root_key_state = "MISSING"
-    if storage_state not in {"STORAGE_INVALID", "STORAGE_BLOCKED", "NOT_PROVISIONED"}:
+    if storage_state == "PRESENT_UNVERIFIED":
         root_key_state = _inspect_private_file(
             directories[-1] / "authority-root-public.pem"
         )
@@ -87,29 +94,26 @@ def federation_startup_snapshot(
         elif root_key_state == "BLOCKED":
             storage_state = "STORAGE_BLOCKED"
 
-    manifest_present = storage_state == "PRESENT_UNVERIFIED"
     verified_version = (
         verified_manifest_version
         if type(verified_manifest_version) is int and verified_manifest_version > 0
         else None
     )
-    if handler_configured and verified_version is not None:
+    if storage_state in {"STORAGE_INVALID", "STORAGE_BLOCKED", "NOT_PROVISIONED"}:
+        state = storage_state
+    elif root_key_state == "MISSING":
+        state = "ROOT_KEY_NOT_PINNED"
+    elif handler_configured and verified_version is not None:
         state = "ACTIVE_POLICY_VERIFIED"
     elif handler_configured:
         state = "HANDLER_CONFIGURED_UNVERIFIED"
-    elif storage_state in {"STORAGE_INVALID", "STORAGE_BLOCKED"}:
-        state = storage_state
-    elif storage_state == "NOT_PROVISIONED":
-        state = "NOT_PROVISIONED"
-    elif root_key_state == "MISSING":
-        state = "ROOT_KEY_NOT_PINNED"
     else:
         state = "MANIFEST_PRESENT_HANDLER_DISABLED"
 
     return {
         "state": state,
         "manifest_storage": storage_state,
-        "manifest_present": manifest_present,
+        "manifest_present": storage_state == "PRESENT_UNVERIFIED",
         "root_key_storage": root_key_state,
         "handler_configured": bool(handler_configured),
         "verified_manifest_version": verified_version,
@@ -122,4 +126,5 @@ def federation_startup_snapshot(
         ] if state != "ACTIVE_POLICY_VERIFIED" else [],
         "network_activation": "localhost_only",
         "diagnostic_only": True,
+        "signature_rechecked_by_diagnostic": False,
     }
