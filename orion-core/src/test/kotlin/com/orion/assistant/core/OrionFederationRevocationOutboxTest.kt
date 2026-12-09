@@ -76,6 +76,7 @@ class OrionFederationRevocationOutboxTest {
             outbox.enqueue(raw, issuer, responder, false, 1000L))
         assertEquals(OrionFederationRevocationOutboxResult.OK,
             outbox.enqueue(raw, issuer, responder, true, 1000L))
+        assertNull(outbox.snapshot().single().leaseId)
         val id = OrionFederationRevocationJsonCodec.decode(raw).eventId
         val firstClaim = outbox.claimDelivery(id, 1000L)!!
         assertArrayEquals(raw, firstClaim.exactEventBytes)
@@ -108,6 +109,7 @@ class OrionFederationRevocationOutboxTest {
         assertEquals(OrionFederationRevocationOutboxResult.ACK_REJECTED,
             outbox.acceptAck(event.eventId, byteArrayOf(1), responder, issuer.deviceId, negative, 1001L, negativeClaim.leaseId))
         assertEquals(OrionFederationRevocationDeliveryState.CONFLICT, outbox.snapshot().single().state)
+        assertNull(outbox.snapshot().single().leaseId)
         assertArrayEquals(byteArrayOf(1), outbox.snapshot().single().ackBytes)
         val positive = object : OrionFederationRevocationAckVerifier {
             override fun verify(rawAck: ByteArray, rawEvent: ByteArray, event: OrionFederationRevocation,
@@ -126,6 +128,7 @@ class OrionFederationRevocationOutboxTest {
                 positive, 1002L, positiveClaim.leaseId))
         assertEquals(OrionFederationRevocationDeliveryState.ACKNOWLEDGED,
             positiveOutbox.snapshot().single().state)
+        assertNull(positiveOutbox.snapshot().single().leaseId)
         val acknowledged = positiveOutbox.snapshot().single()
         assertArrayEquals(byteArrayOf(2), acknowledged.ackBytes)
         assertFalse(positiveStore.remove(event.eventId))
@@ -219,6 +222,7 @@ class OrionFederationRevocationOutboxTest {
         }
         val terminal = outbox.snapshot().single()
         assertEquals(OrionFederationRevocationDeliveryState.EXHAUSTED, terminal.state)
+        assertNull(terminal.leaseId)
         assertEquals(OrionFederationRevocationOutboxEntry.MAX_ATTEMPTS, terminal.attempts)
         assertEquals("DELIVERY_LEASE_EXPIRED", terminal.lastErrorCode)
         assertNull(outbox.claimDelivery(eventId, now + 10_000L))
