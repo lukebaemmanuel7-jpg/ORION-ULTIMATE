@@ -53,11 +53,12 @@ class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxP
                 }
                 return@synchronized true
             }
-            val nonce = ByteArray(NONCE_BYTES).also(random::nextBytes)
             val clear = encodeClear(snapshot)
             try {
                 val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-                cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
+                cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+                val nonce = requireNotNull(cipher.iv) { "Android Keystore did not return an AES-GCM IV." }
+                require(nonce.size == NONCE_BYTES) { "Unexpected Android Keystore AES-GCM IV length." }
                 cipher.updateAAD(aad(snapshot.entryId, snapshot.batchDigest, snapshot.envelopeSha256))
                 val digestHeader = (snapshot.batchDigest + snapshot.envelopeSha256)
                     .toByteArray(StandardCharsets.US_ASCII)
