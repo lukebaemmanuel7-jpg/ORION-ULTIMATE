@@ -80,7 +80,7 @@ loadSkills();loadAutomations();checkMemory();status();history();setInterval(()=>
 
 
 class OrionWebConsole:
-    def __init__(self, runtime, host: str = "127.0.0.1", port: int = 8002):
+    def __init__(self, runtime, host: str = "127.0.0.1", port: int = 8002, *, revocation_handler=None):
         if host not in ("127.0.0.1", "localhost", "::1"):
             raise ValueError("La console ORION doit rester liée à localhost.")
         if not 0 <= int(port) <= 65535:
@@ -93,6 +93,8 @@ class OrionWebConsole:
         self._thread = None
         self._chat_lock = threading.Lock()
         self._document_lock = threading.Lock()
+        # Optional security adapter; absent configuration keeps the route closed.
+        self.revocation_handler = revocation_handler
 
     def start(self, *, open_browser: bool = True) -> str:
         if self._server is not None:
@@ -223,6 +225,36 @@ class OrionWebConsole:
                 supplied_token = authorization[len("Bearer "):].strip() if authorization.startswith("Bearer ") else None
                 if not urlsplit(self.path).path.startswith("/api/") or not owner.authenticator.authenticate_token(supplied_token):
                     return self._json(401, {"error": "Authentification bridge requise."})
+                if urlsplit(self.path).path == "/api/federation/revocations":
+                    if owner.revocation_handler is None:
+                        return self._json(503, {"error": "Service de révocation non configuré."})
+                    if self.headers.get("Transfer-Encoding"):
+                        return self._json(400, {"error": "Encadrement HTTP non pris en charge."})
+                    content_type = self.headers.get("Content-Type", "").split(";")[0].strip().lower()
+                    if content_type != "application/orion-federation-revocation+json":
+                        return self._json(415, {"error": "Type de révocation non pris en charge."})
+                    try:
+                        length = int(self.headers.get("Content-Length", "0"))
+                    except (TypeError, ValueError):
+                        return self._json(400, {"error": "Longueur invalide."})
+                    if not 1 <= length <= 16 * 1024:
+                        return self._json(413, {"error": "Événement vide ou trop volumineux."})
+                    raw_event = self.rfile.read(length)
+                    if len(raw_event) != length:
+                        return self._json(400, {"error": "Événement incomplet."})
+                    try:
+                        response = owner.revocation_handler.handle(raw_event)
+                    except Exception:
+                        return self._json(503, {"error": "Traitement de révocation indisponible."})
+                    self.send_response(response.status_code)
+                    self.send_header("Content-Type", response.content_type)
+                    self.send_header("Content-Length", str(len(response.body)))
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    self.end_headers()
+                    if response.body:
+                        self.wfile.write(response.body)
+                    return
                 if urlsplit(self.path).path == "/api/document/import":
                     content_type = self.headers.get("Content-Type", "").split(";")[0].strip().lower()
                     allowed_document_types = {
