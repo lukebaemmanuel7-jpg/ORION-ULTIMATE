@@ -1,4 +1,6 @@
+import base64
 import hashlib
+import json
 import os
 import tempfile
 import unittest
@@ -7,6 +9,8 @@ from pathlib import Path
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
+from orion_federation import FederatedDevice
+from orion_federation_authority_policy import OrionFederationAuthorityManifestStore
 from orion_federation_root_verifier import (
     load_p256_root_verifier,
     persist_root_key_once,
@@ -75,6 +79,46 @@ class FederationRootVerifierTests(unittest.TestCase):
         )
         with self.assertRaises(PermissionError):
             persist_root_key_once(data_root, replacement, "1" * 64)
+
+    def test_real_p256_root_signature_installs_monotonic_manifest(self):
+        verify, _pem, _fingerprint = load_p256_root_verifier(
+            self.key_path, self.fingerprint
+        )
+        admin_key = ec.generate_private_key(ec.SECP256R1()).public_key().public_bytes(
+            serialization.Encoding.DER,
+            serialization.PublicFormat.SubjectPublicKeyInfo,
+        )
+        device = FederatedDevice("orion-admin-0001", "ORION Admin", admin_key)
+        payload = {
+            "schema_version": 2,
+            "manifest_version": 1,
+            "issued_at": 1_800_000_000,
+            "authorities": [{
+                "device_id": device.device_id,
+                "signing_key_id": device.signing_key_id,
+                "public_key_sha256": hashlib.sha256(device.signing_public_key).hexdigest(),
+                "capabilities": ["federation:revoke"],
+                "not_before": 1_799_999_000,
+                "expires_at": 1_800_100_000,
+            }],
+        }
+        canonical = json.dumps(
+            payload, ensure_ascii=False, sort_keys=True,
+            separators=(",", ":"), allow_nan=False,
+        ).encode("utf-8")
+        signature = self.private.sign(canonical, ec.ECDSA(hashes.SHA256()))
+        raw = json.dumps({
+            "payload": payload,
+            "signature_base64": base64.b64encode(signature).decode("ascii"),
+        }, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        with tempfile.TemporaryDirectory() as directory:
+            store = OrionFederationAuthorityManifestStore(
+                Path(directory) / "security" / "authority-manifest.json"
+            )
+            policy = store.install(raw, verify_root_signature=verify,
+                                   now_seconds=lambda: 1_800_000_000)
+            self.assertEqual(policy.manifest_version, 1)
+            self.assertTrue(policy.verify_revocation_issuer(device))
 
     def test_persisted_root_requires_the_out_of_band_fingerprint(self):
         data_root = self.root / "ORION_DATA"
