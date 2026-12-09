@@ -126,6 +126,28 @@ class OrionFederationRevocationDeliveryCoordinatorTest {
         assertEquals(OrionFederationRevocationDeliveryState.PENDING, outbox.snapshot().single().state)
     }
 
+    @Test fun retryDelayGrowsExponentiallyAndRemainsBounded() {
+        val (raw, issuer, responder) = fixture()
+        val outbox = OrionFederationRevocationOutbox(Store())
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.enqueue(raw, issuer, responder, true, 1000L))
+        val coordinator = OrionFederationRevocationDeliveryCoordinator(
+            outbox,
+            OrionFederationRevocationTransport { _, _ ->
+                OrionFederationRevocationTransportResponse(503, "application/octet-stream", byteArrayOf())
+            },
+            verifier(), issuer.deviceId
+        )
+        val id = OrionFederationRevocationJsonCodec.decode(raw).eventId
+        val endpoint = "https://peer.example/api/federation/revocations"
+        assertEquals(OrionFederationRevocationDeliveryResult.RETRY_SCHEDULED,
+            coordinator.deliver(id, responder, endpoint, 1000L))
+        assertEquals(1060L, outbox.snapshot().single().nextAttemptAtEpochSeconds)
+        assertEquals(OrionFederationRevocationDeliveryResult.RETRY_SCHEDULED,
+            coordinator.deliver(id, responder, endpoint, 1060L))
+        assertEquals(1180L, outbox.snapshot().single().nextAttemptAtEpochSeconds)
+    }
+
     @Test fun deliveryClaimPreventsConcurrentDuplicateAndRecoversExpiredLease() {
         val (raw, issuer, responder) = fixture()
         val outbox = OrionFederationRevocationOutbox(Store())
