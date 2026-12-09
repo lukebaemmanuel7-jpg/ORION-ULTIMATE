@@ -564,3 +564,18 @@ indépendante à chaque démarrage : la copie locale de la clé publique n'est p
 à elle seule, un ancrage anti-restauration. La construction et le provisionnement
 du registre de confiance, du vérificateur de signature des pairs et de
 l'authentification du bridge restent des dépendances distinctes à raccorder.
+
+
+Après installation, la vérification seule peut être répétée sans réinstaller le
+manifeste. L'empreinte doit toujours être fournie depuis le canal indépendant :
+
+```sh
+python start_orion_termux.py \
+  --data "$HOME/ORION_DATA" \
+  --verify-federation-authority \
+  --federation-authority-root-sha256 "<empreinte-64-caracteres-verifiee-hors-bande>"
+```
+
+Cette commande contrôle le fichier racine persistant, son empreinte, la
+signature du manifeste et sa version monotone. Elle ne démarre aucun service
+et n'active pas le gestionnaire de révocation.
