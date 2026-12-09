@@ -177,4 +177,34 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
         assertArrayEquals(wrongContextBytes, contextQuarantine.ackBytes)
         assertTrue(restoredStore.remove(event.eventId))
     }
+    @Test
+    fun leaseRecoveryPersistsMonotonicAttemptMetadata() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val issuer = device("android-issuer-0001", byteArrayOf(1, 2, 3))
+        val responder = device("termux-peer-000001", byteArrayOf(4, 5, 6))
+        val event = OrionFederationRevocation(
+            issuer, "target-device-lease", "d".repeat(64),
+            UUID.randomUUID().toString(), 7L, 950L, ByteArray(64) { 12 }
+        )
+        val raw = OrionFederationRevocationJsonCodec.encode(event)
+        val outbox = OrionFederationRevocationOutbox(
+            AndroidKeystoreFederationRevocationOutboxStore(context)
+        )
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.enqueue(raw, issuer, responder, true, 1000L))
+        assertArrayEquals(raw, outbox.claimForDelivery(event.eventId, 1000L))
+        assertArrayEquals(raw, outbox.claimForDelivery(
+            event.eventId, 1000L + OrionFederationRevocationOutbox.DELIVERY_LEASE_SECONDS
+        ))
+
+        val restored = OrionFederationRevocationOutbox(
+            AndroidKeystoreFederationRevocationOutboxStore(context)
+        ).snapshot().first { it.eventId == event.eventId }
+        assertEquals(1, restored.attempts)
+        assertEquals("DELIVERY_LEASE_EXPIRED", restored.lastErrorCode)
+        assertEquals(OrionFederationRevocationDeliveryState.IN_FLIGHT, restored.state)
+        assertEquals(1090L, restored.updatedAtEpochSeconds)
+        assertArrayEquals(raw, restored.eventBytes)
+    }
+
 }
