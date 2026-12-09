@@ -672,3 +672,11 @@ La matrice V1 couvre désormais les six états du modèle : IN_FLIGHT, PENDING, 
 - Ce scénario vérifie la récupération après conflit de port sans fallback silencieux vers un autre port, ce qui est important puisque le client Android attend le port configuré.
 - Le test garantit aussi le nettoyage de la ressource de test et l'arrêt du serveur après succès.
 - **Statut :** test ajouté et relu sur la branche `brain` ; non exécuté dans cette session. Il ne démontre pas encore la stabilité du processus Termux sous pression mémoire ou en arrière-plan Android.
+
+
+### T2 — Récupération après échec du démarrage du thread JARVIS
+
+- Le lanceur de la console libère désormais le socket HTTP si la création du thread serveur échoue après le bind.
+- Les références internes serveur/thread sont remises à l'état arrêté avant de propager l'erreur initiale ; une nouvelle tentative de démarrage reste possible.
+- Un test de régression simule l'échec de `Thread.start()`, vérifie la remise à zéro, puis redémarre la même instance et vérifie le endpoint authentifié `/health`.
+- Ce test est ajouté mais n'a pas été exécuté dans cet environnement. Il ne prouve pas la stabilité du processus Termux sous pression mémoire ou en arrière-plan.
