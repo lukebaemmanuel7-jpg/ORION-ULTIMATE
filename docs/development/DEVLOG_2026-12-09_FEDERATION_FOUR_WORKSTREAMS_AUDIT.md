@@ -707,3 +707,13 @@ La matrice V1 couvre désormais les six états du modèle : IN_FLIGHT, PENDING, 
 - Run 48286704420 : en attente au moment de cette mise à jour. Les corrections les plus récentes n'ont donc pas encore de résultat CI vérifié.
 - La branche de correction comprend aussi des correctifs Kotlin identifiés à partir du run APK 48279345759 et un test de propriété des fichiers restaurés depuis snapshot. La validation Android a été sautée dans les runs qui se sont arrêtés sur les tests Termux ; aucune compilation Kotlin n'est encore confirmée pour cette branche.
 - **Règle d'intégration :** ne pas fusionner cette branche de réparation dans main avant un run vert couvrant Termux et la compilation/tests JVM Android. Les trois correctifs JARVIS Termux déjà validés statiquement restent sur main ; leur exécution unitaire et leur validation sur l'Infinix restent à confirmer.
+
+
+## Validation complémentaire Android — 2026-12-09
+
+- Run `48286704420` : la suite complète Termux via pytest est verte — **535 tests réussis et 46 sous-tests réussis**. La validation shell est également passée. Ce run n'a pas lancé Android, car le dernier commit concernait uniquement Termux.
+- Run `48287786107` : les tests Termux sont passés, mais la compilation des tests JVM a révélé plusieurs erreurs Kotlin Android (interpolation `$HOME`, propriété `singleLine`, retours de fonctions, constantes utilisant `MAGIC.size`, référence de méthode ambiguë et smart cast nullable). Ces erreurs ont été corrigées sur la branche de réparation.
+- Run `48288594434` : compilation de l'application Kotlin réussie et **85 tests JVM exécutés, 1 échec** dans `OrionKnowledgeCapabilitiesTest`. Le test attendait à tort que le booléen historique `confirmed` autorise une écriture destructive ; le contrat CORE exige un jeton d'approbation unique lié à l'action. Le test a été corrigé pour utiliser `OrionActionConfirmationAuthority`.
+- Run `48289245400` : suite Termux passée, tests JVM passés, assemblage APK et APK de tests passé. La compilation des tests instrumentés a ensuite révélé une importation manquante et deux assertions erronées sur le retour de `File.writeBytes`. Ces défauts de test ont été corrigés sur la branche de réparation.
+- Run `48290222948` : suite Termux, tests JVM et assemblage APK réussis ; tests instrumentés API 35 toujours en cours au moment de cette note. Aucun résultat instrumenté final ni validation sur téléphone n'est encore revendiqué.
+- Le correctif reste proposé dans la PR brouillon #14 ; `main` n'a pas reçu ces réparations non encore validées de bout en bout.
