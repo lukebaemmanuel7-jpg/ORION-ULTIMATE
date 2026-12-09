@@ -79,7 +79,11 @@ class AndroidOrionSyncDeliveryCoordinator(
             )) return Result.AUTHORIZATION_DENIED
 
         val encryptedAck = try {
-            transport.exchange(endpoint, payload.envelope.copyOf())
+            identities.withPeerAuthorizationForSync(
+                expectedPeer, SYNC_READ_PERMISSION, payload.domain
+            ) {
+                transport.exchange(endpoint, payload.envelope.copyOf())
+            } ?: return Result.AUTHORIZATION_DENIED
         } catch (_: Exception) {
             val retry = outbox.scheduleRetry(
                 entryId, System.currentTimeMillis() / 1000L,
