@@ -61,6 +61,10 @@ class AndroidOrionFederationIdentityService(context: Context) {
     fun signatureVerifier(): OrionSignatureVerifier = keyStore.signatureVerifier()
 
     fun peerTrustStore(): AndroidKeystorePeerTrustStore = peerTrustStore
+\n    /** Android-owned monotonic manifest anchor; root pinning still requires explicit approval. */
+    fun authorityManifestAnchor(): AndroidKeystoreAuthorityManifestAnchor =
+        AndroidKeystoreAuthorityManifestAnchor(appContext)
+
 
     /** Verify a federation revocation against an active pinned issuer, then atomically
      * persist its tombstone and replay marker in the encrypted peer trust registry. */
