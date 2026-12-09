@@ -96,6 +96,22 @@ def load_p256_root_verifier(
 
 
 
+def load_persisted_root_public_key_x509(data_root: str | os.PathLike[str]) -> bytes:
+    """Return the canonical DER public root key for the authenticated local bridge."""
+    key_path = Path(data_root).expanduser() / "data" / "security" / "federation" / "authority-root-public.pem"
+    raw = _read_private_file(key_path)
+    try:
+        key = serialization.load_pem_public_key(raw)
+    except (TypeError, ValueError):
+        raise ValueError("Clé publique racine persistée invalide.") from None
+    if not isinstance(key, ec.EllipticCurvePublicKey) or not isinstance(key.curve, ec.SECP256R1):
+        raise ValueError("La racine persistée doit être P-256.")
+    return key.public_bytes(
+        serialization.Encoding.DER,
+        serialization.PublicFormat.SubjectPublicKeyInfo,
+    )
+
+
 def load_persisted_root_verifier(
     data_root: str | os.PathLike[str], expected_sha256: str
 ):
