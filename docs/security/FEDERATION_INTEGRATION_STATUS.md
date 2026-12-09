@@ -311,3 +311,9 @@ avant de publier un nouveau handler.
 
 Deux tests supplémentaires couvrent le manifeste inchangé et le remplacement
 de contenu de même longueur. Ils sont ajoutés mais non exécutés.
+
+## Correctif de sûreté — publication différée du handler Termux
+
+Le chemin de configuration depuis le manifeste persistant a été renforcé : le handler est maintenant construit avec `publish=False`. Le manifeste est relu après validation cryptographique, puis relu une seconde fois après l'initialisation de l'identité. Le handler et son état de version/digest ne sont publiés qu'après concordance des deux lectures. Toute exception réinitialise l'état d'activation. Cela ferme la fenêtre où une erreur de lecture finale pouvait laisser une route de révocation active après un échec de configuration.
+
+Un test injecte les échecs de lecture avant et après la construction du candidat et vérifie que le handler reste absent, y compris pendant la seconde lecture. **Test ajouté, non exécuté.** Cette protection ne fournit pas de compteur matériel anti-rollback et ne supprime pas la nécessité de tests Android–Termux de bout en bout.
