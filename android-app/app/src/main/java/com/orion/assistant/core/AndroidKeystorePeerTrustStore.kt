@@ -24,7 +24,7 @@ import javax.crypto.spec.GCMParameterSpec
  * pin() is intended to be called only by OrionPairingProtocol after its
  * explicitApproval gate. pin() grants no sync permission or memory domain.
  */
-class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore {
+class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore, OrionFederationRevocationStore {
     private val file = AtomicFile(context.applicationContext.noBackupFilesDir.resolve(FILE_NAME))
 
     override fun isTrusted(deviceId: String, keyId: String): Boolean = synchronized(PROCESS_LOCK) {
@@ -72,12 +72,60 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore {
             state[deviceId] = existing.copy(
                 expiresAtEpochSeconds = REVOKED_TOMBSTONE,
                 permissions = emptySet(),
-                allowedDomains = emptySet()
+                allowedDomains = emptySet(),
+                revocationEventId = null,
+                revocationFingerprint = null,
+                revocationRegistryVersion = 0L
             )
             writeState(state)
             return true
         }
     }
+
+    /** Apply a previously authenticated federation event in the same encrypted
+     * AtomicFile transaction as its permanent peer tombstone and replay marker. */
+    override fun applyAtomically(event: OrionFederationRevocation): OrionRevocationApplyResult =
+        synchronized(PROCESS_LOCK) {
+            if (!event.isStructurallyValid()) return@synchronized OrionRevocationApplyResult.REJECTED
+            val state = try { readState() } catch (_: Exception) {
+                return@synchronized OrionRevocationApplyResult.STORAGE_FAILURE
+            }
+            val fingerprint = event.fingerprint()
+            state.values.firstOrNull { it.revocationEventId == event.eventId }?.let { prior ->
+                return@synchronized if (prior.revocationFingerprint == fingerprint) {
+                    OrionRevocationApplyResult.ALREADY_APPLIED
+                } else {
+                    OrionRevocationApplyResult.REJECTED
+                }
+            }
+            val currentVersion = state.values.maxOfOrNull { it.revocationRegistryVersion } ?: 0L
+            if (event.registryVersion != currentVersion + 1L) {
+                return@synchronized OrionRevocationApplyResult.STALE_REGISTRY_VERSION
+            }
+            val existing = state[event.targetDeviceId]
+                ?: return@synchronized OrionRevocationApplyResult.REJECTED
+            if (existing.device.signingKeyId != event.targetSigningKeyId) {
+                return@synchronized OrionRevocationApplyResult.REJECTED
+            }
+            if (existing.revocationEventId != null ||
+                existing.revocationRegistryVersion > 0L) {
+                return@synchronized OrionRevocationApplyResult.REJECTED
+            }
+            state[event.targetDeviceId] = existing.copy(
+                expiresAtEpochSeconds = REVOKED_TOMBSTONE,
+                permissions = emptySet(),
+                allowedDomains = emptySet(),
+                revocationEventId = event.eventId,
+                revocationFingerprint = fingerprint,
+                revocationRegistryVersion = event.registryVersion
+            )
+            return@synchronized try {
+                writeState(state)
+                OrionRevocationApplyResult.APPLIED
+            } catch (_: Exception) {
+                OrionRevocationApplyResult.STORAGE_FAILURE
+            }
+        }
 
     /** Grant a narrow permission and domain set only after a separate UI approval. */
     fun grantSyncAccess(
@@ -138,12 +186,12 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore {
         val encrypted = file.readFully()
         require(encrypted.size in (MAGIC.size + NONCE_BYTES + TAG_BYTES + 4)..MAX_FILE_BYTES)
         val input = ByteArrayInputStream(encrypted)
-        val header = ByteArray(MAGIC.size).also { require(input.read(it) == it.size) }
-        require(header.contentEquals(MAGIC))
+        val header = ByteArray(MAGIC_V2.size).also { require(input.read(it) == it.size) }
+        require(header.contentEquals(MAGIC_V1) || header.contentEquals(MAGIC_V2))
         val nonce = ByteArray(NONCE_BYTES).also { require(input.read(it) == it.size) }
         val clear = Cipher.getInstance("AES/GCM/NoPadding").run {
             init(Cipher.DECRYPT_MODE, existingKey() ?: throw IllegalStateException("Clé du registre de confiance absente."), GCMParameterSpec(TAG_BITS, nonce))
-            updateAAD(MAGIC)
+            updateAAD(header)
             doFinal(input.readBytes())
         }
         try {
@@ -178,7 +226,18 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore {
                 )
                 require(device.isValid() && pinnedAt > 0L && (expiresAt > pinnedAt || expiresAt == REVOKED_TOMBSTONE))
                 require(deviceId !in result && keyIds.add(keyId))
-                result[deviceId] = TrustedPeerRecord(device, pinnedAt, expiresAt, permissions, domains)
+                val hasRevocation = if (header.contentEquals(MAGIC_V2)) data.readBoolean() else false
+                val eventId = if (hasRevocation) readString(data, 36) else null
+                val fingerprint = if (hasRevocation) readString(data, 64) else null
+                val registryVersion = if (hasRevocation) data.readLong() else 0L
+                require((eventId == null && fingerprint == null && registryVersion == 0L) ||
+                    (eventId != null && UUID_PATTERN.matches(eventId) &&
+                     fingerprint != null && HASH_PATTERN.matches(fingerprint) && registryVersion > 0L))
+                require((expiresAt == REVOKED_TOMBSTONE) == (eventId == null || hasRevocation).let { expiresAt == REVOKED_TOMBSTONE && !hasRevocation || hasRevocation })
+                result[deviceId] = TrustedPeerRecord(
+                    device, pinnedAt, expiresAt, permissions, domains,
+                    eventId, fingerprint, registryVersion
+                )
             }
             require(data.available() == 0)
             return result
@@ -211,6 +270,15 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore {
                 require(domains.all { it in ALLOWED_DOMAINS })
                 data.writeInt(domains.size)
                 domains.forEach { writeString(data, it, 32) }
+                val hasRevocation = record.revocationEventId != null
+                require((record.revocationFingerprint != null) == hasRevocation &&
+                    ((record.revocationRegistryVersion > 0L) == hasRevocation))
+                data.writeBoolean(hasRevocation)
+                if (hasRevocation) {
+                    writeString(data, requireNotNull(record.revocationEventId), 36)
+                    writeString(data, requireNotNull(record.revocationFingerprint), 64)
+                    data.writeLong(record.revocationRegistryVersion)
+                }
             }
         }
         val clear = clearOutput.toByteArray()
@@ -223,7 +291,7 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore {
             val ciphertext = cipher.doFinal(clear)
             val stream = file.startWrite()
             try {
-                stream.write(MAGIC)
+                stream.write(MAGIC_V2)
                 stream.write(nonce)
                 stream.write(ciphertext)
                 file.finishWrite(stream)
@@ -291,7 +359,10 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore {
     companion object {
         private val PROCESS_LOCK = Any()
         private val random = SecureRandom()
-        private val MAGIC = "ORION-PEER-TRUST-V1".toByteArray(StandardCharsets.US_ASCII)
+        private val MAGIC_V1 = "ORION-PEER-TRUST-V1".toByteArray(StandardCharsets.US_ASCII)
+        private val MAGIC_V2 = "ORION-PEER-TRUST-V2".toByteArray(StandardCharsets.US_ASCII)
+        private val UUID_PATTERN = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+        private val HASH_PATTERN = Regex("[a-f0-9]{64}")
         private val DEVICE_ID = Regex("[A-Za-z0-9._-]{8,80}")
         private val ALLOWED_PERMISSIONS = setOf("sync:read", "sync:write")
         private val ALLOWED_DOMAINS = setOf("KNOWLEDGE", "DOCUMENT", "TASK")
@@ -315,5 +386,8 @@ data class TrustedPeerRecord(
     val pinnedAtEpochSeconds: Long,
     val expiresAtEpochSeconds: Long,
     val permissions: Set<String>,
-    val allowedDomains: Set<String>
+    val allowedDomains: Set<String>,
+    val revocationEventId: String? = null,
+    val revocationFingerprint: String? = null,
+    val revocationRegistryVersion: Long = 0L
 )
