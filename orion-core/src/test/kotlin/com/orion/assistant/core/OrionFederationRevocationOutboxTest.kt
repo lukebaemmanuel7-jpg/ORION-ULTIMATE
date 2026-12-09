@@ -37,10 +37,10 @@ class OrionFederationRevocationOutboxTest {
         assertEquals(OrionFederationRevocationOutboxResult.OK,
             outbox.enqueue(raw, issuer, responder, true, 1000L))
         val id = OrionFederationRevocationJsonCodec.decode(raw).eventId
-        assertEquals(OrionFederationRevocationOutboxResult.OK, outbox.markInFlight(id, 1000L))
+        assertArrayEquals(raw, outbox.claimForDelivery(id, 1000L))
         assertNull(outbox.loadForDelivery(id, 1001L))
         assertEquals(OrionFederationRevocationOutboxResult.OK,
-            outbox.scheduleRetry(id, 1001L, 60L, "NETWORK_ERROR"))
+            outbox.scheduleRetryWithBackoff(id, 1001L, 60L, "NETWORK_ERROR", 1000L))
         assertNull(outbox.loadForDelivery(id, 1050L))
         assertArrayEquals(raw, outbox.loadForDelivery(id, 1061L))
         assertArrayEquals(raw, OrionFederationRevocationOutbox(store).loadForDelivery(id, 1061L))
@@ -75,12 +75,20 @@ class OrionFederationRevocationOutboxTest {
                 negative.verify(rawAck, rawEvent, event, expectedResponder, nowEpochSeconds)!!
                     .copy(result = "APPLIED")
         }
+        val positiveStore = MemoryStore()
+        val positiveOutbox = OrionFederationRevocationOutbox(positiveStore)
         assertEquals(OrionFederationRevocationOutboxResult.OK,
-            outbox.acceptAck(event.eventId, byteArrayOf(2), responder, issuer.deviceId, positive, 1002L, 1000L))
-        assertEquals(OrionFederationRevocationDeliveryState.ACKNOWLEDGED, outbox.snapshot().single().state)
-        assertArrayEquals(byteArrayOf(2), outbox.snapshot().single().ackBytes)
-        assertEquals(OrionFederationRevocationOutboxResult.OK, outbox.removeAcknowledged(event.eventId))
-        assertTrue(outbox.snapshot().isEmpty())
+            positiveOutbox.enqueue(raw, issuer, responder, true, 1000L))
+        assertArrayEquals(raw, positiveOutbox.claimForDelivery(event.eventId, 1000L))
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            positiveOutbox.acceptAck(event.eventId, byteArrayOf(2), responder, issuer.deviceId,
+                positive, 1002L, 1000L))
+        assertEquals(OrionFederationRevocationDeliveryState.ACKNOWLEDGED,
+            positiveOutbox.snapshot().single().state)
+        assertArrayEquals(byteArrayOf(2), positiveOutbox.snapshot().single().ackBytes)
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            positiveOutbox.removeAcknowledged(event.eventId))
+        assertTrue(positiveOutbox.snapshot().isEmpty())
     }
 
     @Test fun cryptographicallyValidAckForAnotherEventIsQuarantined() {
