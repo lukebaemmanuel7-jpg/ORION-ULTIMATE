@@ -81,8 +81,9 @@ jobs:
           profile: pixel_2
           emulator-boot-timeout: 1800
           disable-linux-hw-accel: true
-          emulator-options: -no-window -gpu swiftshader_indirect -memory 2048 -no-snapshot -wipe-data -noaudio -no-boot-anim -camera-back none -camera-front none -no-metrics
-          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -memory 3072 -no-snapshot -wipe-data -noaudio -no-boot-anim -camera-back none -camera-front none -no-metrics
+          disable-animations: false
+          cores: 4
           script: |
             set +e
             gradle --no-daemon --stacktrace :android-app:app:connectedDebugAndroidTest
