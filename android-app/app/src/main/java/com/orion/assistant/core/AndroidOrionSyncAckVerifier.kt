@@ -23,7 +23,10 @@ class AndroidOrionSyncAckVerifier(
         expectedPeer: OrionFederatedDevice,
         localDeviceId: String,
         expectation: OrionSyncAckExpectation
-    ): Boolean = runCatching {
+    ): Boolean = identities.withPeerAuthorizationForSync(
+        expectedPeer, SYNC_READ_PERMISSION, expectation.domain
+    ) {
+        runCatching {
         require(rawAck.isNotEmpty() && rawAck.size <= OrionSyncV1JsonCodec.MAX_ACK_BYTES)
         require(expectedPeer.isValid() && localDeviceId.matches(DEVICE_ID))
         require(expectedPeer.deviceId != localDeviceId && expectation.isValid())
@@ -57,7 +60,8 @@ class AndroidOrionSyncAckVerifier(
             "ACK replayed with a different fingerprint or outside the sequence window."
         }
         true
-    }.getOrDefault(false)
+        }.getOrDefault(false)
+    } ?: false
 
     companion object {
         private const val SYNC_READ_PERMISSION = "sync:read"
