@@ -273,3 +273,56 @@ class FederationProtocolTest {
         assertFalse(OrionFederationChannelPolicy.mayExchange(channel, "device-C-0001"))
     }
 }
+
+
+    @Test fun federationRevocationRequiresAuthorizedIssuerAndValidSignature() {
+        val issuer = device("admin-device-0001")
+        val target = device("target-device-001")
+        val event = OrionFederationRevocation(
+            issuer, target.deviceId, target.signingKeyId,
+            "00000000-0000-4000-8000-000000000001", 4L, 1_798_800_000L,
+            ByteArray(64) { 7 }
+        )
+        var applied = 0
+        val store = OrionFederationRevocationStore {
+            applied += 1
+            OrionRevocationApplyResult.APPLIED
+        }
+        val validVerifier = OrionSignatureVerifier { _, payload, signature ->
+            payload.isNotEmpty() && signature.size == 64
+        }
+        assertEquals(OrionRevocationApplyResult.REJECTED,
+            OrionFederationRevocationProtocol.verifyAndApply(
+                event, validVerifier, { false }, store
+            ))
+        assertEquals(0, applied)
+        assertEquals(OrionRevocationApplyResult.REJECTED,
+            OrionFederationRevocationProtocol.verifyAndApply(
+                event, OrionSignatureVerifier { _, _, _ -> false }, { true }, store
+            ))
+        assertEquals(0, applied)
+        assertEquals(OrionRevocationApplyResult.APPLIED,
+            OrionFederationRevocationProtocol.verifyAndApply(
+                event, validVerifier, { it.deviceId == issuer.deviceId }, store
+            ))
+        assertEquals(1, applied)
+    }
+
+    @Test fun federationRevocationRejectsMalformedAndSelfRevocationEvents() {
+        val issuer = device("admin-device-0001")
+        val target = device("target-device-001")
+        val base = OrionFederationRevocation(
+            issuer, target.deviceId, target.signingKeyId,
+            "00000000-0000-4000-8000-000000000001", 1L, 1_798_800_000L,
+            ByteArray(64) { 1 }
+        )
+        assertTrue(base.isStructurallyValid())
+        assertFalse(base.copy(targetSigningKeyId = "bad").isStructurallyValid())
+        assertFalse(base.copy(registryVersion = 0L).isStructurallyValid())
+        assertFalse(base.copy(eventId = "not-a-uuid").isStructurallyValid())
+        assertFalse(base.copy(signature = ByteArray(63)).isStructurallyValid())
+        assertFalse(base.copy(targetDeviceId = issuer.deviceId,
+            targetSigningKeyId = issuer.signingKeyId).isStructurallyValid())
+        assertTrue(base.signingPayload().toString(Charsets.UTF_8)
+            .startsWith("ORION-FEDERATION-REVOCATION-V1\\n"))
+    }
