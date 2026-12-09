@@ -42,7 +42,7 @@ class OrionSyncOutboxTest {
         val payloads = MemoryPayloadStore()
         val outbox = OrionSyncOutbox(journal, payloads)
         fun enqueue(id: String, peer: String, session: String) {
-            val digest = id.padEnd(64, 'a').take(64)
+            val digest = "a".repeat(64)
             val entry = OrionSyncJournalEntry(
                 id = id, peerDeviceId = peer, batchIndex = 0, batchDigest = digest,
                 itemIds = listOf("item-" + id.take(8)),
