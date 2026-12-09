@@ -82,6 +82,29 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore, Ori
         }
     }
 
+    /** Hold the trust-registry process lock across issuer authorization, signature
+     * verification and the atomic tombstone/replay write to prevent issuer-revocation TOCTOU. */
+    fun verifyAndApplyFederationRevocation(
+        event: OrionFederationRevocation,
+        verifier: OrionSignatureVerifier,
+        issuerHasRevocationAuthority: (OrionFederatedDevice) -> Boolean
+    ): OrionRevocationApplyResult = synchronized(PROCESS_LOCK) {
+        OrionFederationRevocationProtocol.verifyAndApply(
+            event,
+            verifier,
+            { issuer ->
+                val pinned = readState()[issuer.deviceId] ?: return@verifyAndApply false
+                pinned.expiresAtEpochSeconds > nowSeconds() &&
+                    pinned.device.signingKeyId == issuer.signingKeyId &&
+                    pinned.device.signingPublicKey.contentEquals(issuer.signingPublicKey) &&
+                    pinned.device.protocolVersion == issuer.protocolVersion &&
+                    pinned.device.keyAgreementPublicKey.contentEquals(issuer.keyAgreementPublicKey) &&
+                    issuerHasRevocationAuthority(issuer)
+            },
+            this
+        )
+    }
+
     /** Apply a previously authenticated federation event in the same encrypted
      * AtomicFile transaction as its permanent peer tombstone and replay marker. */
     override fun applyAtomically(event: OrionFederationRevocation): OrionRevocationApplyResult =
