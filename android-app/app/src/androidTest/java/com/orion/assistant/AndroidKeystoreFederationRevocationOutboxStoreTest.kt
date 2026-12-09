@@ -79,6 +79,12 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
         assertArrayEquals(raw, entry.eventBytes)
         assertArrayEquals(raw, restored.loadForDelivery(event.eventId, 1001L))
 
+        // A same-state write must not rewrite lease metadata or its audit trail.
+        assertFalse(restoredStore.put(entry.copy(
+            updatedAtEpochSeconds = 1001L,
+            lastErrorCode = "FORGED_STATE_CHANGE"
+        )))
+
         val changed = raw.copyOf().also { it[it.lastIndex] = (it.last().toInt() xor 1).toByte() }
         assertFalse(restoredStore.put(entry.copy(eventBytes = changed)))
         assertEquals(OrionFederationRevocationOutboxResult.OK,
