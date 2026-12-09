@@ -56,6 +56,41 @@ class RuntimeIntegrationTests(unittest.TestCase):
             self.assertFalse(status["background_daemon"])
             runtime.close()
 
+    def test_federation_startup_diagnostics_are_exposed_without_provisioning_trust(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})()
+            )
+            try:
+                status = runtime.status()
+                self.assertEqual("NOT_PROVISIONED", status["federation_startup"]["state"])
+                self.assertTrue(status["federation_startup"]["diagnostic_only"])
+                self.assertIsNone(runtime.federation_revocation_handler)
+                self.assertFalse(
+                    (Path(root) / "data" / "security" / "federation").exists()
+                )
+            finally:
+                runtime.close()
+
+    def test_persistent_federation_configuration_failure_leaves_handler_disabled(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(
+                root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})()
+            )
+            try:
+                with self.assertRaises(PermissionError):
+                    runtime.configure_federation_revocation_handler_from_persistent_manifest(
+                        registry=object(),
+                        verify_signature=lambda *_: False,
+                        authenticate_request=lambda: True,
+                    )
+                self.assertIsNone(runtime.federation_revocation_handler)
+                self.assertIsNone(runtime._federation_authority_manifest_version)
+            finally:
+                runtime.close()
+
     def test_runtime_reports_degraded_when_local_model_is_unavailable(self):
         class OfflineModel:
             def health(self):
