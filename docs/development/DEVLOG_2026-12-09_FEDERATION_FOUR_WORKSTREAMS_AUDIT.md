@@ -304,3 +304,24 @@ Correction : un appel accepté à `grantSyncAccess()` exige toujours `explicitly
 Un test instrumenté a été renforcé : il accorde d'abord un TTL de 60 secondes, puis renouvelle avec un TTL de 120 secondes et vérifie que l'expiration augmente uniquement après le second consentement explicite.
 
 **Preuves :** commits `5bef2e6d1079d26bde597422911314be006505be` (correction) et `b02242c1b1abb376069a6b838afb94de25816249` (test). Test ajouté mais non exécuté; aucun build Android effectué.
+
+
+## Addendum — portée de révocation et lacunes du cycle de vie des identités
+
+Audit croisé Android/Termux du registre de confiance :
+
+- Android AndroidKeystorePeerTrustStore.revoke() retire actuellement l'entrée entière du registre chiffré. Les permissions et domaines associés disparaissent donc avec l'identité. Le test instrumenté vérifie maintenant explicitement que les autorisations sync:read et sync:write ne sont plus accordées après révocation.
+- Le registre fédéré Termux OrionAuthenticatedTrustRegistry.revoke() conserve au contraire un enregistrement d'état revoked, incrémente la version, met à jour le MAC et ajoute un événement à la chaîne d'audit dans une transaction SQLite. C'est une meilleure base pour empêcher une réinscription silencieuse et retracer les décisions.
+- Le registre Android ne conserve pas de tombstone de révocation : après suppression, un nouvel appairage avec la même identité peut être présenté comme une première approbation. La révocation Android n'est pas encore propagée vers Termux et ne déclenche pas encore l'invalidation explicite des éléments outbox/sessions associés au pair.
+- Aucune rotation cryptographique d'identité n'est implémentée. Il ne faut pas simuler une rotation en supprimant puis réépinglant une clé : la future transition doit être signée par l'ancienne clé, prouver la possession de la nouvelle clé, lier les deux fingerprints et être approuvée explicitement. Si l'ancienne clé est perdue, une procédure de récupération indépendante est nécessaire; elle ne peut pas être dérivée de la seule nouvelle clé.
+
+Étape ajoutée dans la validation : le test Android vérifie maintenant la disparition des deux scopes après révocation. Test ajouté, non exécuté.
+
+Travail restant avant de déclarer le cycle de vie complet :
+1. Introduire un tombstone Android versionné et chiffré, avec migration du format existant et refus de ré-enrôlement silencieux après révocation.
+2. Définir un message de révocation signé, daté, lié au pair et protégé contre le rejeu; le propager aux deux registres avec accusé de réception durable.
+3. Invalider atomiquement les consentements, sessions et livraisons en attente du pair révoqué, sans supprimer les éléments de preuve nécessaires à l'audit.
+4. Définir et tester la transition de rotation (ancienne signature + nouvelle preuve de possession + approbation) et une récupération séparée en cas de perte de clé.
+5. Ajouter des vecteurs interopérables Kotlin/Python et tests négatifs avant toute activation réseau.
+
+Ces points restent des lacunes explicites : aucun mécanisme de rotation ou de révocation fédérée propagée n'est déclaré opérationnel.
