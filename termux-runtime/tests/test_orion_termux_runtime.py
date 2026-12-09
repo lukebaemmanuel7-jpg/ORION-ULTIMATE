@@ -91,6 +91,59 @@ class RuntimeIntegrationTests(unittest.TestCase):
             finally:
                 runtime.close()
 
+    def test_persistent_manifest_read_failures_never_leave_revocation_handler_active(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        for fail_on_read in (1, 2):
+            with self.subTest(fail_on_read=fail_on_read), tempfile.TemporaryDirectory() as root:
+                runtime = OrionTermuxRuntime(
+                    root, model=FakeModel(),
+                    search_provider=type("P", (), {"search": lambda *_: []})()
+                )
+                class Store:
+                    def __init__(self, *_args, **_kwargs):
+                        self.read_count = 0
+                    def load(self, **_kwargs):
+                        return SimpleNamespace(
+                            manifest_version=1,
+                            verify_revocation_issuer=lambda _issuer: False,
+                        )
+                    def read_raw(self):
+                        self.read_count += 1
+                        if self.read_count == fail_on_read:
+                            raise OSError("simulated manifest storage failure")
+                        return b"verified-signed-manifest"
+
+                def publish_handler(**_kwargs):
+                    runtime.federation_revocation_handler = object()
+                    return runtime.federation_revocation_handler
+
+                try:
+                    with patch(
+                        "orion_federation_authority_policy.OrionFederationAuthorityManifestStore",
+                        Store,
+                    ), patch.object(
+                        runtime, "configure_federation_revocation_handler_with_local_identity",
+                        side_effect=publish_handler,
+                    ) as configure:
+                        with self.assertRaises(OSError):
+                            runtime.configure_federation_revocation_handler_from_persistent_manifest(
+                                registry=object(),
+                                verify_signature=lambda *_: True,
+                                authenticate_request=lambda: True,
+                                verify_root_signature=lambda *_: True,
+                            )
+                        if fail_on_read == 1:
+                            configure.assert_not_called()
+                        else:
+                            configure.assert_called_once()
+                    self.assertIsNone(runtime.federation_revocation_handler)
+                    self.assertIsNone(runtime._federation_authority_manifest_version)
+                    self.assertIsNone(runtime._federation_authority_manifest_sha256)
+                finally:
+                    runtime.close()
+
     def test_runtime_reports_degraded_when_local_model_is_unavailable(self):
         class OfflineModel:
             def health(self):
