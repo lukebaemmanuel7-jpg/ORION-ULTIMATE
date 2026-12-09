@@ -52,7 +52,7 @@ class OrionFederationRevocationAckTest {
                 issuer.deviceId, event.targetDeviceId, event.targetSigningKeyId,
                 responder.deviceId, responder.signingKeyId, event.registryVersion.toString(),
                 "APPLIED", "1000"
-            ).joinToString("\\n"),
+            ).joinToString("\n"),
             result?.signingPayload()?.toString(Charsets.UTF_8)
         )
         assertEquals(1, calls)
