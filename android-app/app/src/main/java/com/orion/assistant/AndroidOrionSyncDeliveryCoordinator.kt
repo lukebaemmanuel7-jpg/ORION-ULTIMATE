@@ -1,0 +1,102 @@
+package com.orion.assistant
+
+import com.orion.assistant.core.AndroidOrionFederationIdentityService
+import com.orion.assistant.core.OrionFederatedDevice
+import com.orion.assistant.core.OrionSyncJournalResult
+import com.orion.assistant.core.OrionSyncPeerTransport
+
+/**
+ * First Android delivery coordinator for the durable ORION outbox.
+ *
+ * This is a blocking worker component: invoke from WorkManager or another
+ * background executor, never from the UI thread. The injected transport must
+ * provide HTTPS hostname verification and the application's configured TLS
+ * trust/client-certificate policy. HTTP success alone is never accepted.
+ */
+class AndroidOrionSyncDeliveryCoordinator(
+    private val identities: AndroidOrionFederationIdentityService,
+    private val transport: OrionSyncPeerTransport
+) {
+    private val outbox = identities.syncOutbox()
+    private val ackVerifier = identities.syncAckVerifier()
+
+    enum class Result {
+        ACKNOWLEDGED,
+        RETRY_SCHEDULED,
+        AUTHORIZATION_DENIED,
+        INVALID_ACK,
+        OUTBOX_ERROR,
+        IDENTITY_NOT_INITIALIZED,
+        PEER_MISMATCH
+    }
+
+    /**
+     * Sends the exact previously persisted envelope and validates the signed ACK.
+     * A network failure schedules a bounded retry; an invalid ACK is not retried
+     * automatically and leaves the immutable outbox row available for inspection.
+     */
+    fun deliver(
+        entryId: String,
+        expectedPeer: OrionFederatedDevice,
+        endpoint: String
+    ): Result {
+        val now = System.currentTimeMillis() / 1000L
+
+        // Recover a crash after ACKNOWLEDGED was committed but before cleanup.
+        outbox.finalizeAcknowledged(entryId)?.let {
+            return if (it == OrionSyncJournalResult.OK) Result.ACKNOWLEDGED else Result.OUTBOX_ERROR
+        }
+
+        val localDeviceId = identities.existingDeviceId() ?: return Result.IDENTITY_NOT_INITIALIZED
+        if (!expectedPeer.isValid() || !outbox.isQueuedForPeer(entryId, expectedPeer.deviceId)) {
+            return Result.PEER_MISMATCH
+        }
+        val payload = runCatching { outbox.loadForDelivery(entryId) }.getOrNull()
+            ?: return Result.OUTBOX_ERROR
+        val expectation = outbox.expectationForDelivery(entryId) ?: return Result.OUTBOX_ERROR
+
+        if (!identities.isPeerAuthorizedForSync(
+                expectedPeer, SYNC_WRITE_PERMISSION, payload.domain
+            )) return Result.AUTHORIZATION_DENIED
+
+        val prepared = outbox.prepareForDelivery(entryId, now)
+        if (prepared != OrionSyncJournalResult.OK) return Result.OUTBOX_ERROR
+
+        // Consent may have been revoked while the row was being prepared.
+        if (!identities.isPeerAuthorizedForSync(
+                expectedPeer, SYNC_WRITE_PERMISSION, payload.domain
+            )) return Result.AUTHORIZATION_DENIED
+
+        val rawAck = try {
+            transport.exchange(endpoint, payload.envelope.copyOf())
+        } catch (_: Exception) {
+            val retry = outbox.scheduleRetry(
+                entryId, System.currentTimeMillis() / 1000L,
+                NETWORK_RETRY_SECONDS, NETWORK_ERROR_CODE
+            )
+            return if (retry == OrionSyncJournalResult.OK) Result.RETRY_SCHEDULED
+            else Result.OUTBOX_ERROR
+        }
+
+        val acknowledged = outbox.verifyAndAcknowledge(
+            rawAck = rawAck,
+            expectedPeer = expectedPeer,
+            localDeviceId = localDeviceId,
+            expectation = expectation,
+            verifier = ackVerifier,
+            nowEpochSeconds = System.currentTimeMillis() / 1000L
+        )
+        return when (acknowledged) {
+            OrionSyncJournalResult.OK -> Result.ACKNOWLEDGED
+            OrionSyncJournalResult.CONFLICT, OrionSyncJournalResult.INVALID ->
+                Result.INVALID_ACK
+            else -> Result.OUTBOX_ERROR
+        }
+    }
+
+    companion object {
+        private const val SYNC_WRITE_PERMISSION = "sync:write"
+        private const val NETWORK_RETRY_SECONDS = 60L
+        private const val NETWORK_ERROR_CODE = "NETWORK_ERROR"
+    }
+}
