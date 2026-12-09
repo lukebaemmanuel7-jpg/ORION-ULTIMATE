@@ -410,7 +410,8 @@ chiffrés par AES-GCM dans l'outbox; ils ne sont jamais promus au statut d'ACK
 authentifié. Les ACK négatifs authentifiés conservent leurs validations
 structurelles et contextuelles habituelles.
 
-Un test instrumenté Android a été ajouté pour vérifier qu'une réponse
-invérifiable est mise en quarantaine, conservée puis relue après redémarrage
-du magasin. Ce test, comme les tests Kotlin de la machine d'état, reste à
+Un test instrumenté Android a été ajouté pour vérifier deux cas : une réponse
+malformée/invérifiable et un ACK décodable mais rattaché à un autre événement.
+Dans les deux cas, le magasin persiste les octets, le code de quarantaine et
+permet leur relecture après redémarrage. Ce test, comme les tests Kotlin de la machine d'état, reste à
 exécuter sur un environnement Android.
