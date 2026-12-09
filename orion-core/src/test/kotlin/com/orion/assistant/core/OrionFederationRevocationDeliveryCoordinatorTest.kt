@@ -60,7 +60,7 @@ class OrionFederationRevocationDeliveryCoordinatorTest {
         val coordinator = OrionFederationRevocationDeliveryCoordinator(
             outbox,
             OrionFederationRevocationTransport { endpoint, bytes ->
-                assertEquals("https://peer.example/revoke", endpoint)
+                assertEquals("https://peer.example/api/federation/revocations", endpoint)
                 sent = bytes.copyOf()
                 OrionFederationRevocationTransportResponse(
                     200, "application/orion-revocation-ack+json", byteArrayOf(9)
@@ -70,9 +70,31 @@ class OrionFederationRevocationDeliveryCoordinatorTest {
         )
         val id = OrionFederationRevocationJsonCodec.decode(raw).eventId
         assertEquals(OrionFederationRevocationDeliveryResult.ACKNOWLEDGED,
-            coordinator.deliver(id, responder, "https://peer.example/revoke", 1000L))
+            coordinator.deliver(id, responder, "https://peer.example/api/federation/revocations", 1000L))
         assertArrayEquals(raw, sent)
         assertEquals(OrionFederationRevocationDeliveryState.ACKNOWLEDGED, outbox.snapshot().single().state)
+    }
+
+    @Test fun deliveryClaimPreventsConcurrentDuplicateAndRecoversExpiredLease() {
+        val (raw, issuer, responder) = fixture()
+        val outbox = OrionFederationRevocationOutbox(Store())
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.enqueue(raw, issuer, responder, true, 1000L))
+        val id = OrionFederationRevocationJsonCodec.decode(raw).eventId
+
+        assertArrayEquals(raw, outbox.claimForDelivery(id, 1000L))
+        assertNull(outbox.claimForDelivery(id, 1001L))
+        assertArrayEquals(
+            raw,
+            outbox.claimForDelivery(
+                id,
+                1000L + OrionFederationRevocationOutbox.DELIVERY_LEASE_SECONDS
+            )
+        )
+        assertNull(outbox.claimForDelivery(
+            id,
+            1001L + OrionFederationRevocationOutbox.DELIVERY_LEASE_SECONDS
+        ))
     }
 
     @Test fun rejectsPlainHttpAndSchedulesRetryForNonSuccessResponse() {
@@ -94,7 +116,7 @@ class OrionFederationRevocationDeliveryCoordinatorTest {
             coordinator.deliver(id, responder, "http://peer.example/revoke", 1000L))
         assertFalse(called)
         assertEquals(OrionFederationRevocationDeliveryResult.RETRY_SCHEDULED,
-            coordinator.deliver(id, responder, "https://peer.example/revoke", 1000L))
+            coordinator.deliver(id, responder, "https://peer.example/api/federation/revocations", 1000L))
         assertEquals(OrionFederationRevocationDeliveryState.PENDING, outbox.snapshot().single().state)
         assertEquals(1, outbox.snapshot().single().attempts)
     }
