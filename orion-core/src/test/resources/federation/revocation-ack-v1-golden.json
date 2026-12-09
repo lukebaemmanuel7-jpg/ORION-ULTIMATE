@@ -1,0 +1,15 @@
+{
+  "protocol": "ORION-FEDERATION-REVOCATION-ACK-V1",
+  "ack_id": "123e4567-e89b-12d3-a456-426614174001",
+  "event_id": "123e4567-e89b-12d3-a456-426614174000",
+  "event_fingerprint": "f0bc4b5c5f9f247af8e61f8a56bc7c1afef59e6abaf9c531e62da9d0cc01432b",
+  "issuer_device_id": "android-issuer-0001",
+  "target_device_id": "termux-target-0001",
+  "target_signing_key_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "responder_device_id": "termux-responder-0001",
+  "responder_signing_key_id": "dd709cc6c927900f1733ced72c295d8b700bef9904148f699f3c6217193c914b",
+  "registry_version": 7,
+  "result": "APPLIED",
+  "issued_at": 1800000001,
+  "signing_transcript": "ORION-FEDERATION-REVOCATION-ACK-V1\n123e4567-e89b-12d3-a456-426614174001\n123e4567-e89b-12d3-a456-426614174000\nf0bc4b5c5f9f247af8e61f8a56bc7c1afef59e6abaf9c531e62da9d0cc01432b\nandroid-issuer-0001\ntermux-target-0001\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\ntermux-responder-0001\ndd709cc6c927900f1733ced72c295d8b700bef9904148f699f3c6217193c914b\n7\nAPPLIED\n1800000001"
+}
