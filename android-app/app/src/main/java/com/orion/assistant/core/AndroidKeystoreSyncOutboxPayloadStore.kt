@@ -141,13 +141,17 @@ class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxP
         runCatching {
             ensureDirectory()
             directory.listFiles().orEmpty().mapNotNull { file ->
-                if (file.name.endsWith(SUFFIX)) {
-                    val id = file.name.removeSuffix(SUFFIX)
+                val id = when {
+                    file.name.endsWith("$SUFFIX.bak") -> file.name.removeSuffix("$SUFFIX.bak")
+                    file.name.endsWith(SUFFIX) -> file.name.removeSuffix(SUFFIX)
+                    else -> null
+                }
+                if (id != null) {
                     requireValidId(id)
                     require(!Files.isSymbolicLink(file.toPath()) &&
                         Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS))
-                    id
-                } else null
+                }
+                id
             }.toSet()
         }.getOrElse { throw IllegalStateException("Impossible d'inventorier l'outbox ORION.", it) }
     }
