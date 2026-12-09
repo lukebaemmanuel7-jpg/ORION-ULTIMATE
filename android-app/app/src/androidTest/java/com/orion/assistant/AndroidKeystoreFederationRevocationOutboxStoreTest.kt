@@ -106,7 +106,7 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
         assertEquals(firstClaim.leaseId, entry.leaseId)
         assertArrayEquals(raw, entry.eventBytes)
         assertNull(restored.loadForDelivery(event.eventId, 1001L))
-        assertNull(restored.claimForDelivery(event.eventId, 1001L))
+        assertNull(restored.claimDelivery(event.eventId, 1001L))
 
         // A same-state write must not rewrite lease metadata or its audit trail.
         assertFalse(restoredStore.put(entry.copy(
