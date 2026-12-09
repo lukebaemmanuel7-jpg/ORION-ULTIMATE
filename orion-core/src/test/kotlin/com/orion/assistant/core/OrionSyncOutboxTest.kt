@@ -37,6 +37,41 @@ class OrionSyncOutboxTest {
     }
 
     @Test
+    fun revokedPeerPurgeDeletesPayloadBeforeJournalAndLeavesOtherPeersQueued() {
+        val journal = OrionSyncJournal(MemoryJournalStore())
+        val payloads = MemoryPayloadStore()
+        val outbox = OrionSyncOutbox(journal, payloads)
+        fun enqueue(id: String, peer: String, session: String) {
+            val digest = id.padEnd(64, 'a').take(64)
+            val entry = OrionSyncJournalEntry(
+                id = id, peerDeviceId = peer, batchIndex = 0, batchDigest = digest,
+                itemIds = listOf("item-" + id.take(8)),
+                state = OrionSyncJournalState.PENDING, attempts = 0,
+                createdAtEpochSeconds = 100, updatedAtEpochSeconds = 100,
+                nextAttemptAtEpochSeconds = 100
+            )
+            val expectation = OrionSyncAckExpectation(
+                sessionId = session, sequence = 0L, batchId = id,
+                batchDigest = digest, domain = "KNOWLEDGE"
+            )
+            assertEquals(OrionSyncJournalResult.OK,
+                outbox.enqueue(entry, "envelope-$id".toByteArray(), expectation))
+        }
+        enqueue("batch-revoked-0001", "device-revoked", "session-revoked-001")
+        enqueue("batch-kept-000001", "device-kept", "session-kept-0001")
+
+        val result = outbox.purgeRevokedPeer("device-revoked")
+        assertEquals(OrionSyncJournalResult.OK, result.result)
+        assertEquals(setOf("session-revoked-001"), result.invalidatedSessionIds)
+        assertEquals(1, result.removedEntries)
+        assertTrue(journal.snapshot().none { it.peerDeviceId == "device-revoked" })
+        assertTrue(journal.snapshot().single().peerDeviceId == "device-kept")
+        assertTrue(payloads.listIds().none { it == "batch-revoked-0001" })
+        assertTrue(payloads.listIds().contains("batch-kept-000001"))
+        assertEquals(null, outbox.loadForDelivery("batch-revoked-0001"))
+    }
+
+    @Test
     fun persistsExactBytesBeforeJournalAndCleansOnlyAfterVerifiedAck() {
         val envelope = "immutable-wire-envelope".toByteArray()
         val digest = "d".repeat(64)
