@@ -288,7 +288,10 @@ def main() -> int:
         print("La voix reste désactivée tant que /voice on n'a pas été demandé.")
         if args.web:
             from orion_termux_web import OrionWebConsole
-            web_console = OrionWebConsole(runtime, port=args.web_port)
+            web_console = OrionWebConsole(
+                runtime, port=args.web_port,
+                revocation_handler=runtime.federation_revocation_handler,
+            )
             try:
                 url = web_console.start(open_browser=True)
                 print(f"Interface JARVIS : {url}")
