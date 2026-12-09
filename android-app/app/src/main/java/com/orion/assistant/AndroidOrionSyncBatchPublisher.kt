@@ -51,7 +51,7 @@ class AndroidOrionSyncBatchPublisher(
             "Each v1 batch must contain records from exactly one authorized domain."
         }
         val domain = domains.single()
-        require(identities.isPeerAuthorizedForSync(peerIdentity, SYNC_WRITE, domain)) {
+        require(identities.isPeerAuthorizedForSync(peerIdentity, SYNC_READ, domain)) {
             "Peer is not currently authorized to receive this domain."
         }
 
@@ -114,7 +114,7 @@ class AndroidOrionSyncBatchPublisher(
             updatedAtEpochSeconds = nowEpochSeconds,
             nextAttemptAtEpochSeconds = nowEpochSeconds
         )
-        require(identities.isPeerAuthorizedForSync(peerIdentity, SYNC_WRITE, domain)) {
+        require(identities.isPeerAuthorizedForSync(peerIdentity, SYNC_READ, domain)) {
             "Peer authorization changed while preparing the batch."
         }
         val result = identities.syncOutbox().enqueue(entry, envelope, expectation)
@@ -127,7 +127,7 @@ class AndroidOrionSyncBatchPublisher(
 
     companion object {
         private const val ACTIVE_KEY_VERSION = 1
-        private const val SYNC_WRITE = "sync:write"
+        private const val SYNC_READ = "sync:read"
         private val SESSION = Regex("[A-Za-z0-9-]{16,64}")
         private val SYNCABLE_DOMAINS = setOf("KNOWLEDGE", "DOCUMENT", "TASK")
     }
