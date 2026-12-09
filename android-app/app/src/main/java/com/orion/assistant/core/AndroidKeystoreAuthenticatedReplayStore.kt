@@ -58,6 +58,22 @@ class AndroidKeystoreAuthenticatedReplayStore(context: Context) : OrionAuthentic
         }.getOrDefault(false)
     }
 
+    /**
+     * Remove replay windows belonging to sessions found in the revoked peer's
+     * durable outbox. This is storage hygiene; authorization is enforced by the
+     * trust registry before every transfer and ACK acceptance.
+     */
+    fun invalidateSessions(sessionIds: Set<String>): Boolean = synchronized(LOCK) {
+        if (sessionIds.isEmpty()) return@synchronized true
+        if (sessionIds.any { !SESSION.matches(it) }) return@synchronized false
+        runCatching {
+            val state = readState()
+            val changed = sessionIds.map { state.remove(it) != null }.any { it }
+            if (changed) writeState(state)
+            true
+        }.getOrDefault(false)
+    }
+
     private fun readState(): MutableMap<String, MutableMap<Long, String>> {
         val base = file.baseFile
         val backup = java.io.File(base.absolutePath + ".bak")
