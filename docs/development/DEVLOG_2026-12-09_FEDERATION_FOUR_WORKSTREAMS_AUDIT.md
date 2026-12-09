@@ -454,3 +454,13 @@ Tests ajoutés : rejet d'une falsification de métadonnées dans le même état 
 - Closed a delivery-path gap in `OrionFederationRevocationOutbox.loadForDelivery()`: it now returns bytes only for due `PENDING` rows. An `IN_FLIGHT` row is never exposed by this non-claiming accessor, even after reopening the outbox from durable storage. Callers must use `claimForDelivery()` to atomically acquire or recover the lease before sending.
 - Updated the CORE test that exercises the legacy lookup and added `readOnlyDeliveryLookupCannotBypassAnActiveLease`, covering both the live instance and a newly reconstructed instance backed by the same store.
 - GitHub files were fetched back after edits. Tests remain authored but not executed; no Android build, Termux/device run, or Actions workflow was started.
+
+
+### Addendum — calcul atomique du backoff de révocation
+
+- Le coordinateur calculait auparavant le délai exponentiel à partir d'un snapshot séparé de la transition de retry. Entre la lecture du compteur et l'écriture, un autre worker pouvait faire évoluer la ligne, ce qui rendait le délai potentiellement obsolète.
+- Le calcul est maintenant déplacé dans `OrionFederationRevocationOutbox.scheduleRetryWithBackoff()`, sous le même moniteur CORE que la validation de l'état IN_FLIGHT et la persistance de la transition. Le délai est dérivé du compteur réellement courant : base × 2^attempts, plafonné à sept jours et protégé contre les débordements.
+- Le coordinateur délègue directement cette opération au CORE; il ne décide plus du backoff depuis un snapshot détaché.
+- Un test vérifie les deux premiers délais (60 puis 120 secondes), le compteur durable et l'échéance résultante.
+
+**État :** fichiers modifiés sur la branche et vérification de relecture prévue après écriture. Test ajouté mais non exécuté; aucune compilation, instrumentation Android, exécution Termux ou workflow Actions n'a été lancé.
