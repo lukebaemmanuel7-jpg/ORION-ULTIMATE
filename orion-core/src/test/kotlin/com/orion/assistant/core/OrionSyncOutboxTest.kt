@@ -21,7 +21,7 @@ class OrionSyncOutboxTest {
         private val rows = linkedMapOf<String, OrionSyncOutboxPayload>()
         override fun put(payload: OrionSyncOutboxPayload): Boolean {
             val old = rows[payload.entryId]
-            if (old != null) return old.sha256 == payload.sha256 &&
+            if (old != null) return old.batchDigest == payload.batchDigest && old.envelopeSha256 == payload.envelopeSha256 &&
                 old.envelope.contentEquals(payload.envelope)
             rows[payload.entryId] = payload.detachedCopy()
             return true
@@ -34,8 +34,7 @@ class OrionSyncOutboxTest {
     @Test
     fun persistsExactBytesBeforeJournalAndCleansOnlyAfterVerifiedAck() {
         val envelope = "immutable-wire-envelope".toByteArray()
-        val digest = MessageDigest.getInstance("SHA-256").digest(envelope)
-            .joinToString("") { "%02x".format(it) }
+        val digest = "d".repeat(64)
         val journal = OrionSyncJournal(MemoryJournalStore())
         val payloads = MemoryPayloadStore()
         val outbox = OrionSyncOutbox(journal, payloads)
