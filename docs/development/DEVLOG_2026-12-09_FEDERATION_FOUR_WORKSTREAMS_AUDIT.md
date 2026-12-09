@@ -541,3 +541,19 @@ Un document de conception a été ajouté : `docs/development/ORION_REVOCATION_O
 **Décision de sûreté :** aucune modification partielle du modèle ou du format chiffré n'a été introduite dans cette étape. Le CORE, le coordinateur et le magasin Android doivent migrer ensemble ; ajouter un token dans un seul composant créerait une fausse garantie ou une incompatibilité de persistance. Le fencing temporel reste donc le mécanisme réellement actif jusqu'à l'implémentation complète et aux tests.
 
 **Validation :** le document a été créé sur la branche et sera relu ci-dessous. Aucun test Kotlin, Gradle, Android instrumenté, Termux ou E2E n'a été exécuté. Aucun workflow Actions n'a été lancé.
+
+
+### Addendum — fencing par token opaque intégré au CORE et à Android
+
+Le fencing temporel des révocations a été remplacé dans le chemin de livraison principal par un token opaque UUID v4.
+
+- `OrionFederationRevocationOutboxEntry.leaseId` est obligatoire et syntaxiquement contrôlé pendant IN_FLIGHT ; il est absent des états PENDING et terminaux.
+- `claimDelivery()` retourne un `OrionFederationRevocationDeliveryClaim` qui lie les octets exacts à un token local. Chaque acquisition et reprise émet un nouveau token.
+- Les méthodes CORE d'ACK et de retry comparent désormais le token capturé, et non `updatedAtEpochSeconds`. Les résultats périmés sont rejetés par CONFLICT.
+- Le coordinateur garde le token hors du protocole réseau et le transmet uniquement aux opérations locales de l'outbox.
+- Le magasin Android passe au format chiffré VERSION=2. Le lecteur reconnaît explicitement VERSION=1, invalide les anciens baux IN_FLIGHT en les replaçant en PENDING avec le code `LEGACY_LEASE_REISSUE_REQUIRED`, puis réécrit le snapshot normalisé en V2.
+- Tests écrits : token unique, mutation défensive des octets de claim, refus de tokens vides/arbitraires/anciens, ACK tardif après reprise, persistance du token après redémarrage et migration d'un snapshot V1 chiffré.
+
+**Validation réellement effectuée :** relecture des six fichiers Kotlin modifiés sur le commit de branche et contrôles statiques de présence/absence des anciens paramètres temporels dans les signatures actives. Aucun Gradle/JUnit/instrumentation test n'a été exécuté ; aucun build Android ni test Termux/E2E n'a été lancé. L'ancien wrapper `claimForDelivery()` reste disponible temporairement pour compatibilité des appels qui ne finalisent pas directement la livraison ; la finalisation doit passer par le token de `claimDelivery()`.
+
+**Risque/étape suivante :** exécuter les tests JVM et Android instrumentés, puis auditer les appels externes à `claimForDelivery` et retirer le wrapper après migration complète. Vérifier également les snapshots V1 réels sauvegardés avant activation sur appareil.
