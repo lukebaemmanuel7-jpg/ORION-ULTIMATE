@@ -141,6 +141,37 @@ class OrionFederationRevocationDeliveryCoordinatorTest {
         assertArrayEquals(byteArrayOf(0x7f), entry.ackBytes)
     }
 
+    @Test fun lateTransportAckCannotCompleteAfterLeaseWasReclaimed() {
+        val (raw, issuer, responder) = fixture()
+        val outbox = OrionFederationRevocationOutbox(Store())
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.enqueue(raw, issuer, responder, true, 1000L))
+        val id = OrionFederationRevocationJsonCodec.decode(raw).eventId
+        var replacementLease: String? = null
+        val coordinator = OrionFederationRevocationDeliveryCoordinator(
+            outbox,
+            OrionFederationRevocationTransport { _, _ ->
+                replacementLease = outbox.claimDelivery(
+                    id, 1000L + OrionFederationRevocationOutbox.DELIVERY_LEASE_SECONDS
+                )?.leaseId
+                OrionFederationRevocationTransportResponse(
+                    200, "application/orion-revocation-ack+json", byteArrayOf(9)
+                )
+            },
+            verifier(), issuer.deviceId
+        )
+
+        assertEquals(OrionFederationRevocationDeliveryResult.OUTBOX_ERROR,
+            coordinator.deliver(
+                id, responder, "https://peer.example/api/federation/revocations", 1000L
+            ))
+        val current = outbox.snapshot().single()
+        assertEquals(OrionFederationRevocationDeliveryState.IN_FLIGHT, current.state)
+        assertNotNull(replacementLease)
+        assertEquals(replacementLease, current.leaseId)
+        assertNull(current.ackBytes)
+    }
+
     @Test fun rejectsHttpsEndpointOutsideTheRevocationRoute() {
         val (raw, issuer, responder) = fixture()
         val outbox = OrionFederationRevocationOutbox(Store())
