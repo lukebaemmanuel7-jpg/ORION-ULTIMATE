@@ -56,16 +56,29 @@ tombstone, but has no federation event ID or registry version.
 - The signed event application path is connected locally, but network transport
   and delivery/retry of revocation events between Android and Termux are not
   yet integrated.
-- Existing encrypted outbox payloads and replay fingerprints are not yet
-  physically purged on revocation. They remain non-deliverable through the
-  Android coordinator because every exchange is re-authorized under the shared
-  lock; same-device re-pairing is blocked by the permanent tombstone. A later
-  cleanup job should purge the revoked peer's queued payloads and replay state,
-  but cleanup is not part of the security boundary.
+- After a signed revocation is durably applied (or an exact event is replayed),
+  the identity service now purges that peer's queued outbox payloads first and
+  removes each corresponding journal row second. If cleanup stops between
+  those writes, the remaining row has no payload and `loadForDelivery()` fails
+  closed. Reapplying the same signed revocation retries cleanup.
+- The cleanup collects replay session IDs from the revoked peer's payloads and
+  removes those windows from the encrypted ACK replay ledger. Before deleting a
+  replay window it checks remaining queued entries and preserves any session ID
+  still referenced by another peer. If an unrelated payload cannot be read, the
+  cleanup reports storage failure rather than guessing which replay sessions
+  are safe to remove.
+- Cleanup is deliberately secondary to authorization: the permanent trust
+  tombstone and authorization check under the shared lock prevent delivery even
+  if disk cleanup fails. A payload whose metadata cannot be decrypted may be
+  deleted without its session ID being discoverable; any stale replay entry is
+  inert and bounded by the replay ledger's limits.
 - Revocation-event network transport, retry, and authenticated ACK between
   Android and Termux remain unimplemented.
-- Instrumentation tests have been added but have not yet been executed. No
-  Android build or physical-device validation is claimed.
+- CORE unit coverage now includes peer-scoped outbox purge, payload-first
+  deletion, and preservation of another peer's queued data. Android
+  instrumentation coverage includes peer-scoped replay-session invalidation
+  across store recreation. Tests have been added but not executed. No Android
+  build or physical-device validation is claimed.
 
 ## Test coverage added
 
@@ -73,5 +86,5 @@ The Android instrumentation tests cover signature-verified application,
 permission removal, strict registry-version progression, future-timestamp
 rejection, exact replay, same-event-ID/different-content rejection, reload
 persistence, refusal to re-pair the revoked identity, and serialization of an
-authorized transport section against concurrent revocation. Tests are added,
-not executed.
+authorized transport section against concurrent revocation, and durable
+replay-session invalidation. Tests are added, not executed.
