@@ -334,11 +334,11 @@ class AuthenticatedTrustRegistryTests(unittest.TestCase):
             self.device.device_id, self.device.signing_key_id,
             event_id, "2", str(issued_at),
         )).encode("utf-8")
-        proof = signature(_ADMIN_KEY, payload)
+        proof = signature(_ADMIN_KEY, payload) * 2
         verify_authority = lambda candidate: candidate.device_id == issuer.device_id
         verify_signature = lambda candidate, body, sig: (
             candidate.device_id == issuer.device_id
-            and hmac.compare_digest(signature(_ADMIN_KEY, body), sig)
+            and hmac.compare_digest(signature(_ADMIN_KEY, body) * 2, sig)
         )
         result = self.registry.apply_signed_revocation(
             issuer=issuer, target_device_id=self.device.device_id,
@@ -373,7 +373,7 @@ class AuthenticatedTrustRegistryTests(unittest.TestCase):
             target_key_id=self.device.signing_key_id,
             event_id="00000000-0000-4000-8000-000000000098",
             registry_version=2, issued_at=1_800_000_010,
-            signature=b"x" * 32,
+            signature=b"x" * 64,
             verify_issuer_authority=lambda candidate: candidate.device_id == issuer.device_id,
             verify_signature=lambda *_: False, now_seconds=1_800_000_010,
         )
@@ -399,10 +399,10 @@ class AuthenticatedTrustRegistryTests(unittest.TestCase):
                 issuer=issuer, target_device_id=self.device.device_id,
                 target_key_id=self.device.signing_key_id, event_id=event_id,
                 registry_version=version, issued_at=issued,
-                signature=signature(_ADMIN_KEY, body),
+                signature=signature(_ADMIN_KEY, body) * 2,
                 verify_issuer_authority=lambda _: True,
                 verify_signature=lambda _, payload, sig: hmac.compare_digest(
-                    signature(_ADMIN_KEY, payload), sig),
+                    signature(_ADMIN_KEY, payload) * 2, sig),
             )
         stale = event("00000000-0000-4000-8000-000000000097", 3, 1_800_000_010)
         self.assertEqual("STALE_REGISTRY_VERSION",
