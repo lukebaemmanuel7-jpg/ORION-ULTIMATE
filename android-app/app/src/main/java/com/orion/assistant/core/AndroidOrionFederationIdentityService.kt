@@ -61,7 +61,8 @@ class AndroidOrionFederationIdentityService(context: Context) {
     fun signatureVerifier(): OrionSignatureVerifier = keyStore.signatureVerifier()
 
     fun peerTrustStore(): AndroidKeystorePeerTrustStore = peerTrustStore
-\n    /** Android-owned monotonic manifest anchor; root pinning still requires explicit approval. */
+
+    /** Android-owned monotonic manifest anchor; root pinning still requires explicit approval. */
     fun authorityManifestAnchor(): AndroidKeystoreAuthorityManifestAnchor =
         AndroidKeystoreAuthorityManifestAnchor(appContext)
 
