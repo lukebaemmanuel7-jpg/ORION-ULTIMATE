@@ -95,7 +95,8 @@ class OrionFederationRevocationDeliveryCoordinator(
             responder = pinnedResponder,
             localDeviceId = localDeviceId,
             verifier = ackVerifier,
-            nowEpochSeconds = nowEpochSeconds
+            nowEpochSeconds = nowEpochSeconds,
+            expectedLeaseUpdatedAtEpochSeconds = nowEpochSeconds
         )
         return when (accepted) {
             OrionFederationRevocationOutboxResult.OK ->
@@ -115,7 +116,8 @@ class OrionFederationRevocationDeliveryCoordinator(
             eventId = eventId,
             nowEpochSeconds = nowEpochSeconds,
             baseDelaySeconds = retryDelaySeconds,
-            errorCode = code
+            errorCode = code,
+            expectedLeaseUpdatedAtEpochSeconds = nowEpochSeconds
         )) {
             OrionFederationRevocationOutboxResult.OK ->
                 if (outbox.snapshot().firstOrNull { it.eventId == eventId }?.state ==
