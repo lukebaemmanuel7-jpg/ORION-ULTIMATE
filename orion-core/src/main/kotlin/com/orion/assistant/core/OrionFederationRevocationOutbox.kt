@@ -327,11 +327,85 @@ class OrionFederationRevocationOutbox(
 
     private fun persist(entry: OrionFederationRevocationOutboxEntry): OrionFederationRevocationOutboxResult {
         if (!entry.hasValidPayload()) return OrionFederationRevocationOutboxResult.INVALID
+        val previous = entries[entry.eventId]
+        if (previous != null && !allowedTransition(previous, entry))
+            return OrionFederationRevocationOutboxResult.CONFLICT
+        if (previous == null) return OrionFederationRevocationOutboxResult.NOT_FOUND
         if (!runCatching { store.put(entry.detachedCopy()) }.getOrDefault(false))
             return OrionFederationRevocationOutboxResult.STORE_ERROR
         entries[entry.eventId] = entry.detachedCopy()
         return OrionFederationRevocationOutboxResult.OK
     }
+
+    /**
+     * Enforce the state machine above every storage adapter. A custom or
+     * in-memory store must not be able to bypass the same transition rules
+     * that the Android encrypted store enforces at its persistence boundary.
+     */
+    private fun allowedTransition(
+        old: OrionFederationRevocationOutboxEntry,
+        new: OrionFederationRevocationOutboxEntry
+    ): Boolean {
+        if (!sameEvent(old, new) || new.updatedAtEpochSeconds < old.updatedAtEpochSeconds)
+            return false
+        if (old.state == new.state) {
+            if (old.state != OrionFederationRevocationDeliveryState.IN_FLIGHT) {
+                return old.updatedAtEpochSeconds == new.updatedAtEpochSeconds &&
+                    old.nextAttemptAtEpochSeconds == new.nextAttemptAtEpochSeconds &&
+                    old.attempts == new.attempts && old.lastErrorCode == new.lastErrorCode &&
+                    nullableBytesEqual(old.ackBytes, new.ackBytes)
+            }
+            return new.updatedAtEpochSeconds > old.updatedAtEpochSeconds &&
+                new.attempts == old.attempts + 1 &&
+                new.lastErrorCode == "DELIVERY_LEASE_EXPIRED" &&
+                new.nextAttemptAtEpochSeconds == old.nextAttemptAtEpochSeconds &&
+                old.ackBytes == null && new.ackBytes == null
+        }
+        return when (old.state) {
+            OrionFederationRevocationDeliveryState.PENDING ->
+                new.state == OrionFederationRevocationDeliveryState.IN_FLIGHT &&
+                    new.attempts == old.attempts &&
+                    new.nextAttemptAtEpochSeconds == old.nextAttemptAtEpochSeconds &&
+                    new.lastErrorCode == old.lastErrorCode && new.ackBytes == null
+            OrionFederationRevocationDeliveryState.IN_FLIGHT -> when (new.state) {
+                OrionFederationRevocationDeliveryState.PENDING ->
+                    new.attempts == old.attempts + 1 &&
+                        new.nextAttemptAtEpochSeconds >= new.updatedAtEpochSeconds &&
+                        new.lastErrorCode != null && new.ackBytes == null
+                OrionFederationRevocationDeliveryState.ACKNOWLEDGED,
+                OrionFederationRevocationDeliveryState.REJECTED,
+                OrionFederationRevocationDeliveryState.CONFLICT ->
+                    new.attempts == old.attempts &&
+                        new.nextAttemptAtEpochSeconds == old.nextAttemptAtEpochSeconds &&
+                        new.ackBytes != null
+                OrionFederationRevocationDeliveryState.EXHAUSTED ->
+                    new.attempts == OrionFederationRevocationOutboxEntry.MAX_ATTEMPTS &&
+                        new.nextAttemptAtEpochSeconds == new.updatedAtEpochSeconds &&
+                        new.lastErrorCode != null && new.ackBytes == null
+                else -> false
+            }
+            OrionFederationRevocationDeliveryState.ACKNOWLEDGED,
+            OrionFederationRevocationDeliveryState.REJECTED,
+            OrionFederationRevocationDeliveryState.CONFLICT,
+            OrionFederationRevocationDeliveryState.EXHAUSTED -> false
+        }
+    }
+
+    private fun sameEvent(
+        old: OrionFederationRevocationOutboxEntry,
+        new: OrionFederationRevocationOutboxEntry
+    ): Boolean = old.eventId == new.eventId &&
+        old.targetDeviceId == new.targetDeviceId &&
+        old.targetSigningKeyId == new.targetSigningKeyId &&
+        old.responderDeviceId == new.responderDeviceId &&
+        old.registryVersion == new.registryVersion &&
+        old.createdAtEpochSeconds == new.createdAtEpochSeconds &&
+        old.eventSha256 == new.eventSha256 &&
+        old.eventBytes.contentEquals(new.eventBytes)
+
+    private fun nullableBytesEqual(left: ByteArray?, right: ByteArray?): Boolean =
+        if (left == null || right == null) left == null && right == null
+        else left.contentEquals(right)
 
     private fun sha256(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
