@@ -173,6 +173,40 @@ class OrionSyncOutbox(
         return journal.removeAcknowledged(entryId)
     }
 
+    /**
+     * Purge every queued transfer for a revoked peer. The encrypted payload is
+     * deleted before its journal row. If a crash/error occurs between the two,
+     * the leftover row cannot be delivered because loadForDelivery() requires
+     * the payload. This is cleanup, not the authorization boundary.
+     */
+    @Synchronized
+    fun purgeRevokedPeer(peerDeviceId: String): OrionSyncRevocationCleanupResult {
+        if (!peerDeviceId.matches(Regex("[A-Za-z0-9._-]{8,80}"))) {
+            return OrionSyncRevocationCleanupResult(
+                OrionSyncJournalResult.INVALID, emptySet(), 0
+            )
+        }
+        val entries = journal.snapshot().filter { it.peerDeviceId == peerDeviceId }
+        val sessions = linkedSetOf<String>()
+        var removed = 0
+        for (entry in entries) {
+            val stored = runCatching { payloads.get(entry.id) }.getOrNull()
+            stored?.sessionId?.let(sessions::add)
+            if (!runCatching { payloads.remove(entry.id) }.getOrDefault(false)) {
+                return OrionSyncRevocationCleanupResult(
+                    OrionSyncJournalResult.STORE_ERROR, sessions, removed
+                )
+            }
+            val journalResult = journal.removeRevokedEntry(entry.id, peerDeviceId)
+            if (journalResult != OrionSyncJournalResult.OK &&
+                journalResult != OrionSyncJournalResult.NOT_FOUND) {
+                return OrionSyncRevocationCleanupResult(journalResult, sessions, removed)
+            }
+            removed++
+        }
+        return OrionSyncRevocationCleanupResult(OrionSyncJournalResult.OK, sessions, removed)
+    }
+
     /** Orphans are reported, never auto-deleted: they may represent a crash before journal commit. */
     @Synchronized
     fun orphanPayloadIds(): Set<String> {
@@ -184,3 +218,10 @@ class OrionSyncOutbox(
         java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it) }
 }
+
+/** Result of best-effort durable cleanup after the trust tombstone has committed. */
+data class OrionSyncRevocationCleanupResult(
+    val result: OrionSyncJournalResult,
+    val invalidatedSessionIds: Set<String>,
+    val removedEntries: Int
+)
