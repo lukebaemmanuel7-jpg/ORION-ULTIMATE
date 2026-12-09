@@ -40,7 +40,12 @@ class AndroidOrionFederationIdentityService(context: Context) {
 
     fun signer(identity: OrionFederatedDevice): (ByteArray) -> ByteArray {
         require(identity.isValid() && identity.protocolVersion == 2)
-        require(identity.keyAgreementPublicKey.contentEquals(keyStore.loadIdentity(identity.deviceId, identity.displayName).keyAgreementPublicKey))
+        val pinned = keyStore.loadIdentity(identity.deviceId, identity.displayName)
+        require(
+            identity.signingKeyId == pinned.signingKeyId &&
+                identity.signingPublicKey.contentEquals(pinned.signingPublicKey) &&
+                identity.keyAgreementPublicKey.contentEquals(pinned.keyAgreementPublicKey)
+        ) { "L'identité de signature ne correspond pas aux clés Android Keystore locales." }
         return { message -> keyStore.sign(identity.deviceId, message) }
     }
 
