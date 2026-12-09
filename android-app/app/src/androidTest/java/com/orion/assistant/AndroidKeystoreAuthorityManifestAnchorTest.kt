@@ -43,6 +43,51 @@ class AndroidKeystoreAuthorityManifestAnchorTest {
         }
 
     @Test
+    fun distinguishesMissingValidAndCorruptPersistedAnchor() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val namespace = "anchor-" + UUID.randomUUID().toString().replace("-", "")
+        val pair = keyPair()
+        val root = pair.public.encoded
+        val signedPayload = payload(root, 1L, 1_800_000_000L)
+        val anchor = AndroidKeystoreAuthorityManifestAnchor(context, namespace) {
+            1_800_000_100L
+        }
+
+        assertEquals(
+            AndroidKeystoreAuthorityManifestAnchor.StorageStatus.NOT_PROVISIONED,
+            anchor.storageStatus()
+        )
+        assertEquals(
+            AndroidKeystoreAuthorityManifestAnchor.Result.ACCEPTED,
+            anchor.pinRootAndAcceptManifest(
+                root, sha256(root), signedPayload, sign(pair, signedPayload),
+                1L, 1_800_000_000L, explicitlyApproved = true
+            )
+        )
+        assertEquals(
+            AndroidKeystoreAuthorityManifestAnchor.StorageStatus.VALID,
+            anchor.storageStatus()
+        )
+
+        val persisted = java.io.File(
+            context.noBackupFilesDir,
+            "orion-authority-anchor-$namespace.enc"
+        )
+        persisted.writeBytes(byteArrayOf(1, 2, 3, 4))
+        assertEquals(
+            AndroidKeystoreAuthorityManifestAnchor.StorageStatus.INVALID,
+            anchor.storageStatus()
+        )
+        assertEquals(
+            AndroidKeystoreAuthorityManifestAnchor.Result.STORAGE_FAILURE,
+            anchor.pinRootAndAcceptManifest(
+                root, sha256(root), signedPayload, sign(pair, signedPayload),
+                2L, 1_800_000_001L, explicitlyApproved = true
+            )
+        )
+    }
+
+    @Test
     fun rootPinRequiresApprovalAndManifestVersionIsMonotonicAcrossInstances() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val namespace = "anchor-" + UUID.randomUUID().toString().replace("-", "")
