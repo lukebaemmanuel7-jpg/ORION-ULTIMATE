@@ -13,6 +13,7 @@ import com.orion.assistant.core.OrionFederationRevocationAck
 import com.orion.assistant.core.OrionFederationRevocationAckVerifier
 import java.io.File
 import java.security.MessageDigest
+import java.util.Base64
 import java.util.UUID
 import org.junit.Assert.*
 import org.junit.Test
@@ -20,6 +21,28 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class AndroidKeystoreFederationRevocationOutboxStoreTest {
+    private fun encodeAck(ack: OrionFederationRevocationAck): ByteArray {
+        val fields = sortedMapOf(
+            "ack_id" to "\"${ack.ackId}\"",
+            "event_fingerprint" to "\"${ack.eventFingerprint}\"",
+            "event_id" to "\"${ack.eventId}\"",
+            "issued_at" to ack.issuedAtEpochSeconds.toString(),
+            "issuer_device_id" to "\"${ack.issuerDeviceId}\"",
+            "protocol" to "\"ORION-FEDERATION-REVOCATION-ACK\"",
+            "registry_version" to ack.registryVersion.toString(),
+            "responder_device_id" to "\"${ack.responderDeviceId}\"",
+            "responder_signing_key_id" to "\"${ack.responderSigningKeyId}\"",
+            "result" to "\"${ack.result}\"",
+            "signature_base64" to "\"${Base64.getEncoder().encodeToString(ack.signature)}\"",
+            "target_device_id" to "\"${ack.targetDeviceId}\"",
+            "target_signing_key_id" to "\"${ack.targetSigningKeyId}\"",
+            "version" to "1"
+        )
+        return fields.entries.joinToString(",", "{", "}") {
+            "\"${it.key}\":${it.value}"
+        }.toByteArray()
+    }
+
     private fun device(id: String, publicKey: ByteArray): OrionFederatedDevice {
         val keyId = MessageDigest.getInstance("SHA-256").digest(publicKey)
             .joinToString("") { "%02x".format(it) }
@@ -68,19 +91,20 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
 
         assertEquals(OrionFederationRevocationOutboxResult.OK,
             restored.markInFlight(event.eventId, 1031L))
+        val negativeAck = OrionFederationRevocationAck(
+            UUID.randomUUID().toString(), event.eventId,
+            MessageDigest.getInstance("SHA-256").digest(raw)
+                .joinToString("") { "%02x".format(it) },
+            issuer.deviceId, event.targetDeviceId, event.targetSigningKeyId,
+            responder.deviceId, responder.signingKeyId, event.registryVersion,
+            "STALE_REGISTRY_VERSION", 1032L, ByteArray(64) { 8 }
+        )
+        val negativeAckBytes = encodeAck(negativeAck)
         val negativeVerifier = object : OrionFederationRevocationAckVerifier {
             override fun verify(rawAck: ByteArray, rawEvent: ByteArray,
                 event: OrionFederationRevocation, expectedResponder: OrionFederatedDevice,
-                nowEpochSeconds: Long) = OrionFederationRevocationAck(
-                    UUID.randomUUID().toString(), event.eventId,
-                    MessageDigest.getInstance("SHA-256").digest(rawEvent)
-                        .joinToString("") { "%02x".format(it) },
-                    event.issuer.deviceId, event.targetDeviceId, event.targetSigningKeyId,
-                    expectedResponder.deviceId, expectedResponder.signingKeyId,
-                    event.registryVersion, "STALE_REGISTRY_VERSION", nowEpochSeconds, ByteArray(64)
-                )
+                nowEpochSeconds: Long) = negativeAck
         }
-        val negativeAckBytes = "{\\"result\\":\\"STALE_REGISTRY_VERSION\\"}".toByteArray()
         assertEquals(OrionFederationRevocationOutboxResult.ACK_REJECTED,
             restored.acceptAck(event.eventId, negativeAckBytes, responder, issuer.deviceId,
                 negativeVerifier, 1032L))
