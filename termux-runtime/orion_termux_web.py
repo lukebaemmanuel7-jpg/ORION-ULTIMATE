@@ -492,14 +492,19 @@ class OrionWebConsole:
             raise
         url = f"http://127.0.0.1:{actual_port}/"
         if open_browser:
-            opener = shutil.which("termux-open-url")
-            if opener:
-                try:
-                    subprocess.Popen([opener, url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                except OSError:
+            try:
+                opener = shutil.which("termux-open-url")
+                if opener:
+                    try:
+                        subprocess.Popen([opener, url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                    except OSError:
+                        webbrowser.open(url)
+                else:
                     webbrowser.open(url)
-            else:
-                webbrowser.open(url)
+            except Exception:
+                # Browser integration is optional; it must not turn a healthy
+                # local listener into a failed start operation.
+                pass
         return url
 
     def stop(self):
