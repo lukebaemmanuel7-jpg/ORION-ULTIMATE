@@ -196,11 +196,26 @@ class OrionFederationRevocationOutbox(
         if (current.state != OrionFederationRevocationDeliveryState.IN_FLIGHT ||
             responder.deviceId != current.responderDeviceId || !current.hasValidPayload())
             return OrionFederationRevocationOutboxResult.CONFLICT
+        if (nowEpochSeconds < current.updatedAtEpochSeconds ||
+            rawAck.isEmpty() || rawAck.size > OrionFederationRevocationAckJsonCodec.MAX_BYTES)
+            return OrionFederationRevocationOutboxResult.INVALID
         val event = runCatching { OrionFederationRevocationJsonCodec.decode(current.eventBytes) }
             .getOrNull() ?: return OrionFederationRevocationOutboxResult.INVALID
         val ack = runCatching {
             verifier.verify(rawAck.copyOf(), current.eventBytes.copyOf(), event, responder, nowEpochSeconds)
-        }.getOrNull() ?: return OrionFederationRevocationOutboxResult.ACK_REJECTED
+        }.getOrNull()
+        if (ack == null) {
+            // Preserve the untrusted response for diagnostics and stop automatic
+            // resend loops. It is evidence of a protocol/security failure, not an ACK.
+            val quarantined = persist(current.copy(
+                state = OrionFederationRevocationDeliveryState.REJECTED,
+                updatedAtEpochSeconds = nowEpochSeconds,
+                ackBytes = rawAck.copyOf(),
+                lastErrorCode = "ACK_VERIFICATION_FAILED"
+            ))
+            return if (quarantined == OrionFederationRevocationOutboxResult.OK)
+                OrionFederationRevocationOutboxResult.ACK_REJECTED else quarantined
+        }
         if (ack.eventId != eventId || event.issuer.deviceId != localDeviceId)
             return OrionFederationRevocationOutboxResult.CONFLICT
         if (ack.result !in POSITIVE_RESULTS) {
