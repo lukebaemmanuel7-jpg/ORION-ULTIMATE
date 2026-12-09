@@ -72,6 +72,10 @@ tombstone, but has no federation event ID or registry version.
   if disk cleanup fails. A payload whose metadata cannot be decrypted may be
   deleted without its session ID being discoverable; any stale replay entry is
   inert and bounded by the replay ledger's limits.
+- The application identity facade also exposes `revokePeer()` for locally
+  approved revocations. It uses the same tombstone-first cleanup path; callers
+  must treat `STORAGE_FAILURE` as "revocation is effective, cleanup needs retry",
+  never as permission to restore or re-pair the peer.
 - Revocation-event network transport, retry, and authenticated ACK between
   Android and Termux remain unimplemented.
 - CORE unit coverage now includes peer-scoped outbox purge, payload-first
