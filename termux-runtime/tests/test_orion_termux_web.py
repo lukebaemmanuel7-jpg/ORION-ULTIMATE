@@ -211,6 +211,33 @@ class OrionWebConsoleTests(unittest.TestCase):
             console.stop()
             runtime._temp.cleanup()
 
+    def test_thread_start_failure_releases_listener_and_allows_retry(self):
+        runtime = FakeRuntime()
+        console = OrionWebConsole(runtime, host="127.0.0.1", port=0)
+        original_start = threading.Thread.start
+
+        def fail_only_console_thread(thread):
+            if thread.name == "orion-web-console":
+                raise RuntimeError("simulated thread startup failure")
+            return original_start(thread)
+
+        try:
+            with unittest.mock.patch.object(threading.Thread, "start", new=fail_only_console_thread):
+                with self.assertRaisesRegex(RuntimeError, "simulated thread startup failure"):
+                    console.start(open_browser=False)
+            self.assertIsNone(console._server)
+            self.assertIsNone(console._thread)
+
+            url = console.start(open_browser=False)
+            request = Request(url + "health", headers={
+                "Authorization": "Bearer " + console.authenticator.pairing_token
+            })
+            with _urlopen(request, timeout=3) as response:
+                self.assertEqual(200, response.status)
+        finally:
+            console.stop()
+            runtime._temp.cleanup()
+
     def test_port_conflict_fails_closed_without_fallback(self):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as occupied:
             occupied.bind(("127.0.0.1", 0))
