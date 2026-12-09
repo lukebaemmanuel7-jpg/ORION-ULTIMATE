@@ -163,10 +163,18 @@ class OrionFederationRevocationOutbox(
         val ack = runCatching {
             verifier.verify(rawAck.copyOf(), current.eventBytes.copyOf(), event, responder, nowEpochSeconds)
         }.getOrNull() ?: return OrionFederationRevocationOutboxResult.ACK_REJECTED
-        if (ack.eventId != eventId || ack.result !in POSITIVE_RESULTS)
-            return OrionFederationRevocationOutboxResult.ACK_REJECTED
-        if (event.issuer.deviceId != localDeviceId)
+        if (ack.eventId != eventId || event.issuer.deviceId != localDeviceId)
             return OrionFederationRevocationOutboxResult.CONFLICT
+        if (ack.result !in POSITIVE_RESULTS) {
+            val rejectedState = if (ack.result == "STALE_REGISTRY_VERSION")
+                OrionFederationRevocationDeliveryState.CONFLICT
+            else OrionFederationRevocationDeliveryState.REJECTED
+            val saved = persist(current.copy(state = rejectedState,
+                updatedAtEpochSeconds = nowEpochSeconds, ackBytes = rawAck.copyOf(),
+                lastErrorCode = ack.result))
+            return if (saved == OrionFederationRevocationOutboxResult.OK)
+                OrionFederationRevocationOutboxResult.ACK_REJECTED else saved
+        }
         return persist(current.copy(state = OrionFederationRevocationDeliveryState.ACKNOWLEDGED,
             updatedAtEpochSeconds = nowEpochSeconds, ackBytes = rawAck.copyOf()))
     }
@@ -189,6 +197,18 @@ class OrionFederationRevocationOutbox(
             nextAttemptAtEpochSeconds = if (terminal) nowEpochSeconds else nowEpochSeconds + delaySeconds,
             lastErrorCode = errorCode
         ))
+    }
+
+    /** Remove only after the caller has durably archived the signed ACK evidence. */
+    @Synchronized
+    fun removeAcknowledged(eventId: String): OrionFederationRevocationOutboxResult {
+        val current = entries[eventId] ?: return OrionFederationRevocationOutboxResult.NOT_FOUND
+        if (current.state != OrionFederationRevocationDeliveryState.ACKNOWLEDGED ||
+            current.ackBytes == null) return OrionFederationRevocationOutboxResult.CONFLICT
+        if (!runCatching { store.remove(eventId) }.getOrDefault(false))
+            return OrionFederationRevocationOutboxResult.STORE_ERROR
+        entries.remove(eventId)
+        return OrionFederationRevocationOutboxResult.OK
     }
 
     @Synchronized
