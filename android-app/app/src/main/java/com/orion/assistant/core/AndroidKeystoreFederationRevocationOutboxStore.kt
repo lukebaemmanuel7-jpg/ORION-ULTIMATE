@@ -210,9 +210,10 @@ class AndroidKeystoreFederationRevocationOutboxStore(
         val clear = encode(entries)
         try {
             require(clear.size <= maxClearBytes)
-            val nonce = ByteArray(NONCE_BYTES).also(random::nextBytes)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val nonce = requireNotNull(cipher.iv) { "Android Keystore did not return an AES-GCM IV." }
+        require(nonce.size == NONCE_BYTES) { "Unexpected Android Keystore AES-GCM IV length." }
             cipher.updateAAD(aad)
             val encrypted = aad + nonce + cipher.doFinal(clear)
             require(encrypted.size <= maxFileBytes)
