@@ -118,4 +118,38 @@ class OrionFederationRevocationOutboxTest {
         assertArrayEquals(rawAck, entry.ackBytes)
     }
 
+    @Test fun expiredDeliveryLeaseCountsAbandonedAttemptsAndEventuallyExhausts() {
+        val (raw, issuer, responder) = fixture()
+        val store = MemoryStore()
+        val outbox = OrionFederationRevocationOutbox(store)
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.enqueue(raw, issuer, responder, true, 1000L))
+        val eventId = OrionFederationRevocationJsonCodec.decode(raw).eventId
+
+        assertArrayEquals(raw, outbox.claimForDelivery(eventId, 1000L))
+        assertNull(outbox.claimForDelivery(eventId, 1089L))
+        assertArrayEquals(raw, outbox.claimForDelivery(eventId, 1090L))
+        assertEquals(1, outbox.snapshot().single().attempts)
+        assertEquals("DELIVERY_LEASE_EXPIRED", outbox.snapshot().single().lastErrorCode)
+
+        // Simulate repeated process death after each successful lease claim.
+        var now = 1090L
+        repeat(OrionFederationRevocationOutboxEntry.MAX_ATTEMPTS - 1) {
+            now += OrionFederationRevocationOutbox.DELIVERY_LEASE_SECONDS
+            val claimed = outbox.claimForDelivery(eventId, now)
+            if (it == OrionFederationRevocationOutboxEntry.MAX_ATTEMPTS - 2) {
+                assertNull(claimed)
+            } else {
+                assertArrayEquals(raw, claimed)
+            }
+        }
+        val terminal = outbox.snapshot().single()
+        assertEquals(OrionFederationRevocationDeliveryState.EXHAUSTED, terminal.state)
+        assertEquals(OrionFederationRevocationOutboxEntry.MAX_ATTEMPTS, terminal.attempts)
+        assertEquals("DELIVERY_LEASE_EXPIRED", terminal.lastErrorCode)
+        assertNull(outbox.claimForDelivery(eventId, now + 10_000L))
+        assertEquals(OrionFederationRevocationDeliveryState.EXHAUSTED,
+            OrionFederationRevocationOutbox(store).snapshot().single().state)
+    }
+
 }
