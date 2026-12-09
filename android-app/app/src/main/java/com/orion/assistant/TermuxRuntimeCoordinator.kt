@@ -31,12 +31,6 @@ class TermuxRuntimeCoordinator(
     private val appContext = context.applicationContext
     private val termuxHome = "/data/data/com.termux/files/home"
 
-    companion object {
-        private const val MAX_AUTHORITY_BUNDLE_BYTES = 144 * 1024
-        private const val MAX_AUTHORITY_ROOT_BYTES = 16 * 1024
-        private const val MAX_AUTHORITY_MANIFEST_BYTES = 80 * 1024
-    }
-
     data class Snapshot(
         val bridgeReachable: Boolean,
         val bridgeOperational: Boolean,
@@ -49,6 +43,10 @@ class TermuxRuntimeCoordinator(
     }
 
     companion object {
+        private const val MAX_AUTHORITY_BUNDLE_BYTES = 144 * 1024
+        private const val MAX_AUTHORITY_ROOT_BYTES = 16 * 1024
+        private const val MAX_AUTHORITY_MANIFEST_BYTES = 80 * 1024
+
         internal fun isOperationalBridgePayload(
             apiVersion: String?,
             service: String?,
