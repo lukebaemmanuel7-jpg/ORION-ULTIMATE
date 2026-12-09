@@ -11,6 +11,9 @@ import com.orion.assistant.core.OrionFederatedDevice
 import java.io.File
 import java.util.UUID
 import java.time.Instant
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -181,6 +184,60 @@ class AndroidKeystorePeerTrustStoreTest {
             // Expected: the encrypted tombstone and replay marker survived reload.
         }
         assertFalse(reopened.isTrusted(target.deviceId, target.signingKeyId))
+    }
+
+    @Test
+    fun authorizedTransportSectionIsSerializedWithPeerRevocation() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val keys = AndroidKeystoreFederationKeyStore(context)
+        val peer = keys.createOrLoadIdentity(
+            "peer-revocation-race-${UUID.randomUUID()}", "ORION peer"
+        )
+        val trust = AndroidKeystorePeerTrustStore(context)
+        assertTrue(trust.pin(peer))
+        assertTrue(trust.grantSyncAccess(
+            peer.deviceId, peer.signingKeyId,
+            setOf("sync:read"), setOf("KNOWLEDGE"),
+            explicitlyApproved = true, authorizationTtlSeconds = 300L
+        ))
+
+        val sendEntered = CountDownLatch(1)
+        val allowSendToFinish = CountDownLatch(1)
+        val revokeFinished = CountDownLatch(1)
+        val postRevokeOperationRan = AtomicBoolean(false)
+        val sendThread = Thread {
+            trust.withAuthorizedPeer(peer, "sync:read", "KNOWLEDGE") {
+                sendEntered.countDown()
+                check(allowSendToFinish.await(5, TimeUnit.SECONDS))
+                "transport-finished"
+            }
+        }
+        sendThread.start()
+        assertTrue(sendEntered.await(5, TimeUnit.SECONDS))
+
+        val revokeThread = Thread {
+            assertTrue(trust.revoke(peer.deviceId, explicitlyApproved = true))
+            revokeFinished.countDown()
+        }
+        revokeThread.start()
+
+        // Revocation cannot commit halfway through an already-authorized exchange.
+        assertFalse(revokeFinished.await(150, TimeUnit.MILLISECONDS))
+        allowSendToFinish.countDown()
+        sendThread.join(5000)
+        revokeThread.join(5000)
+        assertTrue(revokeFinished.await(1, TimeUnit.SECONDS))
+
+        val afterRevocation = trust.withAuthorizedPeer(
+            peer, "sync:read", "KNOWLEDGE"
+        ) {
+            postRevokeOperationRan.set(true)
+        }
+        assertEquals(null, afterRevocation)
+        assertFalse(postRevokeOperationRan.get())
+        assertFalse(trust.isAuthorized(
+            peer.deviceId, peer.signingKeyId, "sync:read", "KNOWLEDGE"
+        ))
     }
 
     @Test
