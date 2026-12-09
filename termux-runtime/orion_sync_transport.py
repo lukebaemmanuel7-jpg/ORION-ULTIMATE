@@ -20,7 +20,7 @@ from urllib.parse import urlsplit
 from orion_sync_protocol import MAX_WIRE_BYTES
 
 
-MAX_RESPONSE_BYTES = 16 * 1024
+MAX_RESPONSE_BYTES = 16 * 1024 + 256
 SYNC_PATH = "/v1/sync"
 
 
