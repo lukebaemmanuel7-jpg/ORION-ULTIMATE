@@ -11,6 +11,7 @@ import com.orion.assistant.core.OrionFederatedDevice
 import java.io.File
 import java.util.UUID
 import java.time.Instant
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
