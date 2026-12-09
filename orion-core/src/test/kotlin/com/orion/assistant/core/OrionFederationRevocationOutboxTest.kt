@@ -38,7 +38,7 @@ class OrionFederationRevocationOutboxTest {
             outbox.enqueue(raw, issuer, responder, true, 1000L))
         val id = OrionFederationRevocationJsonCodec.decode(raw).eventId
         assertEquals(OrionFederationRevocationOutboxResult.OK, outbox.markInFlight(id, 1000L))
-        assertArrayEquals(raw, outbox.loadForDelivery(id, 1001L))
+        assertNull(outbox.loadForDelivery(id, 1001L))
         assertEquals(OrionFederationRevocationOutboxResult.OK,
             outbox.scheduleRetry(id, 1001L, 60L, "NETWORK_ERROR"))
         assertNull(outbox.loadForDelivery(id, 1050L))
@@ -116,6 +116,21 @@ class OrionFederationRevocationOutboxTest {
         assertEquals(OrionFederationRevocationDeliveryState.REJECTED, entry.state)
         assertEquals("ACK_CONTEXT_MISMATCH", entry.lastErrorCode)
         assertArrayEquals(rawAck, entry.ackBytes)
+    }
+
+    @Test fun readOnlyDeliveryLookupCannotBypassAnActiveLease() {
+        val (raw, issuer, responder) = fixture()
+        val store = MemoryStore()
+        val outbox = OrionFederationRevocationOutbox(store)
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.enqueue(raw, issuer, responder, true, 1000L))
+        val eventId = OrionFederationRevocationJsonCodec.decode(raw).eventId
+
+        assertArrayEquals(raw, outbox.claimForDelivery(eventId, 1000L))
+        assertNull(outbox.loadForDelivery(eventId, 1001L))
+        assertNull(outbox.claimForDelivery(eventId, 1089L))
+        assertNull(OrionFederationRevocationOutbox(store).loadForDelivery(eventId, 1001L))
+        assertArrayEquals(raw, outbox.claimForDelivery(eventId, 1090L))
     }
 
     @Test fun expiredDeliveryLeaseCountsAbandonedAttemptsAndEventuallyExhausts() {
