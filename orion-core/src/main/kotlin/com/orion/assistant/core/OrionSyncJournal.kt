@@ -81,7 +81,7 @@ class OrionSyncJournal(
 
     /** ACKs are accepted only for the exact peer and digest of an in-flight batch. */
     @Synchronized
-    fun acknowledge(id: String, peerDeviceId: String, batchDigest: String, now: Long): OrionSyncJournalResult {
+    internal fun acknowledge(id: String, peerDeviceId: String, batchDigest: String, now: Long): OrionSyncJournalResult {
         val current = entries[id] ?: return OrionSyncJournalResult.NOT_FOUND
         if (current.state == OrionSyncJournalState.ACKNOWLEDGED) {
             return if (current.peerDeviceId == peerDeviceId && current.batchDigest == batchDigest)
@@ -110,7 +110,7 @@ class OrionSyncJournal(
     }
 
     @Synchronized
-    fun removeAcknowledged(id: String): OrionSyncJournalResult {
+    internal fun removeAcknowledged(id: String): OrionSyncJournalResult {
         val current = entries[id] ?: return OrionSyncJournalResult.NOT_FOUND
         if (current.state != OrionSyncJournalState.ACKNOWLEDGED) return OrionSyncJournalResult.CONFLICT
         val removed = runCatching { store.remove(id) }.getOrDefault(false)
