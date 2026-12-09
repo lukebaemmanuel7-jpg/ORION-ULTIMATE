@@ -216,8 +216,19 @@ class OrionFederationRevocationOutbox(
             return if (quarantined == OrionFederationRevocationOutboxResult.OK)
                 OrionFederationRevocationOutboxResult.ACK_REJECTED else quarantined
         }
-        if (ack.eventId != eventId || event.issuer.deviceId != localDeviceId)
-            return OrionFederationRevocationOutboxResult.CONFLICT
+        if (ack.eventId != eventId || event.issuer.deviceId != localDeviceId) {
+            // A cryptographically valid ACK can still be bound to the wrong
+            // request or local identity. Quarantine it durably instead of
+            // leaving the row IN_FLIGHT (which would permit repeated delivery).
+            val quarantined = persist(current.copy(
+                state = OrionFederationRevocationDeliveryState.REJECTED,
+                updatedAtEpochSeconds = nowEpochSeconds,
+                ackBytes = rawAck.copyOf(),
+                lastErrorCode = "ACK_CONTEXT_MISMATCH"
+            ))
+            return if (quarantined == OrionFederationRevocationOutboxResult.OK)
+                OrionFederationRevocationOutboxResult.ACK_REJECTED else quarantined
+        }
         if (ack.result !in POSITIVE_RESULTS) {
             val rejectedState = if (ack.result == "STALE_REGISTRY_VERSION")
                 OrionFederationRevocationDeliveryState.CONFLICT
