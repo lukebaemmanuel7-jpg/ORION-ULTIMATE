@@ -143,9 +143,10 @@ class AndroidKeystoreAuthenticatedReplayStore(context: Context) : OrionAuthentic
         val clear = buffer.toByteArray()
         require(clear.size <= MAX_FILE_BYTES - MAGIC.size - NONCE_BYTES - TAG_BYTES)
         try {
-            val nonce = ByteArray(NONCE_BYTES).also(random::nextBytes)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val nonce = requireNotNull(cipher.iv) { "Android Keystore did not return an AES-GCM IV." }
+        require(nonce.size == NONCE_BYTES) { "Unexpected Android Keystore AES-GCM IV length." }
             cipher.updateAAD(MAGIC)
             val encrypted = MAGIC + nonce + cipher.doFinal(clear)
             val stream = file.startWrite()
