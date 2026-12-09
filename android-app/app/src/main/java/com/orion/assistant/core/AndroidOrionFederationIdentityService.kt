@@ -20,6 +20,12 @@ class AndroidOrionFederationIdentityService(context: Context) {
     private val deviceIdFile = AtomicFile(File(appContext.noBackupFilesDir, DEVICE_ID_FILE))
     private val keyStore = AndroidKeystoreFederationKeyStore(appContext)
     private val peerTrustStore = AndroidKeystorePeerTrustStore(appContext)
+    private val durableSyncJournal by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        OrionSyncJournal(AndroidKeystoreSyncJournalStore(appContext))
+    }
+    private val durableSyncOutbox by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        OrionSyncOutbox(durableSyncJournal, AndroidKeystoreSyncOutboxPayloadStore(appContext))
+    }
 
     fun loadOrCreateIdentity(displayName: String): OrionFederatedDevice =
         synchronized(PROCESS_LOCK) {
@@ -43,18 +49,14 @@ class AndroidOrionFederationIdentityService(context: Context) {
     fun peerTrustStore(): AndroidKeystorePeerTrustStore = peerTrustStore
 
     /** Application-scoped durable outbox backed by an encrypted Android Keystore store. */
-    fun syncJournal(): OrionSyncJournal =
-        OrionSyncJournal(AndroidKeystoreSyncJournalStore(appContext))
+    fun syncJournal(): OrionSyncJournal = durableSyncJournal
 
     /** Application-scoped ACK verifier with pinned identity, scoped consent and durable replay checks. */
     fun syncAckVerifier(): OrionSyncAckVerifier =
         AndroidOrionSyncAckVerifier(appContext, this)
 
     /** Construct the durable payload/journal coordinator for the Android sync worker. */
-    fun syncOutbox(): OrionSyncOutbox = OrionSyncOutbox(
-        syncJournal(),
-        AndroidKeystoreSyncOutboxPayloadStore(appContext)
-    )
+    fun syncOutbox(): OrionSyncOutbox = durableSyncOutbox
 
     fun createPairingInvitation(displayName: String): OrionPairingInvitation =
         OrionPairingInvitation.create(loadOrCreateIdentity(displayName), Instant.now())
