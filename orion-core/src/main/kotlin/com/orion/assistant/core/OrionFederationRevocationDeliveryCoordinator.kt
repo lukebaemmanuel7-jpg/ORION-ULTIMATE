@@ -125,6 +125,8 @@ class OrionFederationRevocationDeliveryCoordinator(
         val uri = URI(value)
         uri.scheme.equals("https", ignoreCase = true) &&
             !uri.host.isNullOrBlank() && uri.userInfo == null &&
-            uri.fragment == null && uri.query == null
+            uri.fragment == null && uri.query == null &&
+            uri.path == "/api/federation/revocations" &&
+            (uri.port == -1 || uri.port in 1..65535)
     }.getOrDefault(false)
 }
