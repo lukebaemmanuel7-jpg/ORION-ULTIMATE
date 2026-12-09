@@ -644,3 +644,10 @@ La matrice V1 couvre désormais les six états du modèle : IN_FLIGHT, PENDING, 
 - Une nouvelle instance ne récupère le travail qu'à la frontière d'expiration des 90 secondes, avec rotation du leaseId et incrément durable du compteur d'essais.
 - Ce test cible le verrouillage inter-instance et la validation de transition du store Android, au-delà de la synchronisation JVM propre à une seule instance.
 - Test ajouté et relu ; non exécuté sur appareil/émulateur, compilation Android non effectuée.
+
+### C1 — Vérification de concurrence entre instances indépendantes
+
+- Le test instrumenté couvre deux objets outbox distincts ayant chargé le même état PENDING depuis le même répertoire chiffré.
+- L'arbitrage final est fait par le verrou partagé du store et sa validation de transition durable, pas seulement par @Synchronized sur un objet Kotlin.
+- Une instance fraîche récupère le bail uniquement à 90 secondes, et vérifie la rotation du jeton ainsi que l'incrément du compteur d'essais.
+- Relecture du commit confirmée par son diff GitHub ; instrumentation non exécutée.
