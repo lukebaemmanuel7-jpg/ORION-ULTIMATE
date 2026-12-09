@@ -522,6 +522,51 @@ class OrionWebConsoleTests(unittest.TestCase):
             _urlopen(request, timeout=3)
         self.assertEqual(401, invalid.exception.code)
 
+    def test_federation_revocation_route_is_mounted_only_when_adapter_is_injected(self):
+        console = OrionWebConsole(FakeRuntime(), port=0)
+        url = console.start(open_browser=False)
+        _AUTH_CONTEXT.console = console
+        try:
+            request = Request(url + "api/federation/revocations", data=b"{}", headers={
+                "Content-Type": "application/orion-federation-revocation+json"
+            }, method="POST")
+            with self.assertRaises(HTTPError) as unavailable:
+                urlopen(request, timeout=3)
+            self.assertEqual(503, unavailable.exception.code)
+        finally:
+            console.stop()
+            console.runtime._temp.cleanup()
+
+        class FakeRevocationAdapter:
+            def __init__(self):
+                self.received = None
+            def handle(self, raw):
+                self.received = raw
+                return types.SimpleNamespace(
+                    status_code=200,
+                    content_type="application/orion-revocation-ack+json",
+                    body=b'{"result":"APPLIED"}'
+                )
+
+        adapter = FakeRevocationAdapter()
+        runtime = FakeRuntime()
+        console = OrionWebConsole(runtime, port=0, revocation_handler=adapter)
+        url = console.start(open_browser=False)
+        _AUTH_CONTEXT.console = console
+        try:
+            request = Request(url + "api/federation/revocations", data=b'{"event":"test"}', headers={
+                "Content-Type": "application/orion-federation-revocation+json"
+            }, method="POST")
+            with urlopen(request, timeout=3) as response:
+                self.assertEqual(200, response.status)
+                self.assertEqual("application/orion-revocation-ack+json",
+                                 response.headers.get_content_type())
+                self.assertEqual(b'{"result":"APPLIED"}', response.read())
+            self.assertEqual(b'{"event":"test"}', adapter.received)
+        finally:
+            console.stop()
+            runtime._temp.cleanup()
+
     def test_identity_challenge_is_nonce_bound_and_does_not_require_bearer(self):
         nonce = "abcdefghijklmnopqrstuvwx"
         with _urlopen(self.url + "api/auth/challenge?nonce=" + nonce, timeout=3) as response:
