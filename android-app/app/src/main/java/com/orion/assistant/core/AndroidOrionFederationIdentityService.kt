@@ -105,6 +105,16 @@ class AndroidOrionFederationIdentityService(context: Context) {
         }
     }
 
+    /** Retry disk cleanup only when a permanent trust tombstone already exists. */
+    fun retryRevokedPeerCleanup(deviceId: String): Boolean {
+        val tombstoned = runCatching {
+            peerTrustStore.listTrustedPeers().singleOrNull {
+                it.device.deviceId == deviceId
+            }?.expiresAtEpochSeconds == 0L
+        }.getOrDefault(false)
+        return tombstoned && cleanupRevokedPeer(deviceId)
+    }
+
     private fun cleanupRevokedPeer(deviceId: String): Boolean = runCatching {
         val cleanup = durableSyncOutbox.purgeRevokedPeer(deviceId)
         cleanup.result == OrionSyncJournalResult.OK &&
