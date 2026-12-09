@@ -318,6 +318,7 @@ class FederationProtocolTest {
         assertFalse(base.copy(targetSigningKeyId = "bad").isStructurallyValid())
         assertFalse(base.copy(registryVersion = 0L).isStructurallyValid())
         assertFalse(base.copy(eventId = "not-a-uuid").isStructurallyValid())
+        assertFalse(base.copy(eventId = "00000000-0000-4000-8000-00000000000A").isStructurallyValid())
         assertFalse(base.copy(signature = ByteArray(63)).isStructurallyValid())
         assertFalse(base.copy(targetDeviceId = issuer.deviceId,
             targetSigningKeyId = issuer.signingKeyId).isStructurallyValid())
