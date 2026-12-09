@@ -26,7 +26,7 @@ class AndroidKeystoreSyncOutboxPayloadStoreTest {
         val digest = MessageDigest.getInstance("SHA-256").digest(envelope)
             .joinToString("") { "%02x".format(it) }
         val batchDigest = "b".repeat(64)
-        val payload = OrionSyncOutboxPayload(id, batchDigest, digest, envelope)
+        val payload = OrionSyncOutboxPayload(id, batchDigest, digest, "session-000000001", 3L, "KNOWLEDGE", envelope)
 
         val first = AndroidKeystoreSyncOutboxPayloadStore(context)
         assertTrue(first.put(payload))
@@ -42,13 +42,16 @@ class AndroidKeystoreSyncOutboxPayloadStoreTest {
         assertNotNull(recovered)
         assertEquals(batchDigest, recovered!!.batchDigest)
         assertEquals(digest, recovered.envelopeSha256)
+        assertEquals("session-000000001", recovered.sessionId)
+        assertEquals(3L, recovered.sequence)
+        assertEquals("KNOWLEDGE", recovered.domain)
         assertArrayEquals(envelope, recovered.envelope)
         assertTrue(id in restored.listIds())
 
         val replacement = "different-envelope".toByteArray(Charsets.UTF_8)
         val replacementDigest = MessageDigest.getInstance("SHA-256").digest(replacement)
             .joinToString("") { "%02x".format(it) }
-        assertFalse(restored.put(OrionSyncOutboxPayload(id, batchDigest, replacementDigest, replacement)))
+        assertFalse(restored.put(OrionSyncOutboxPayload(id, batchDigest, replacementDigest, "session-000000001", 3L, "KNOWLEDGE", replacement)))
 
         assertTrue(restored.remove(id))
         assertNull(restored.get(id))
