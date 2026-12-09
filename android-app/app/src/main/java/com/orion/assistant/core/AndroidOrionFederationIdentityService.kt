@@ -136,6 +136,12 @@ class AndroidOrionFederationIdentityService(context: Context) {
         require(explicitlyApproved) { "Une approbation explicite est requise pour révoquer un pair." }
         require(targetDeviceId.matches(Regex("[A-Za-z0-9._-]{8,80}")))
         require(targetSigningKeyId.matches(Regex("[a-f0-9]{64}")))
+        require(nextRegistryVersion > 0L && issuedAtEpochSeconds > 0L)
+        val target = peerTrustStore.listTrustedPeers().singleOrNull {
+            it.device.deviceId == targetDeviceId &&
+                it.device.signingKeyId == targetSigningKeyId &&
+                it.expiresAtEpochSeconds > System.currentTimeMillis() / 1000L
+        } ?: throw SecurityException("La cible ne correspond pas à un pair actuellement approuvé.")
         val local = existingIdentity()
             ?: throw IllegalStateException("Identité fédérée locale absente.")
         val unsigned = OrionFederationRevocation(
