@@ -26,14 +26,19 @@ import javax.crypto.spec.GCMParameterSpec
  */
 class AndroidKeystoreFederationRevocationOutboxStore(
     context: Context,
-    private val maxEntries: Int = OrionFederationRevocationOutbox.DEFAULT_CAPACITY
+    private val maxEntries: Int = OrionFederationRevocationOutbox.DEFAULT_CAPACITY,
+    storageDirectory: java.io.File? = null,
+    keyAlias: String = KEY_ALIAS
 ) : OrionFederationRevocationOutboxStore {
     private val appContext = context.applicationContext
-    private val file = AtomicFile(java.io.File(appContext.noBackupFilesDir, FILE_NAME))
-    private val archiveFile = AtomicFile(java.io.File(appContext.noBackupFilesDir, ARCHIVE_FILE_NAME))
+    private val storageDir = storageDirectory ?: appContext.noBackupFilesDir
+    private val storeKeyAlias = keyAlias
+    private val file = AtomicFile(java.io.File(storageDir, FILE_NAME))
+    private val archiveFile = AtomicFile(java.io.File(storageDir, ARCHIVE_FILE_NAME))
 
     init {
         require(maxEntries in 1..OrionFederationRevocationOutbox.MAX_CAPACITY)
+        require(storageDir.isDirectory || storageDir.mkdirs())
     }
 
     @Synchronized
@@ -433,13 +438,13 @@ class AndroidKeystoreFederationRevocationOutboxStore(
 
     private fun existingKey(): SecretKey? {
         val store = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        return store.getKey(KEY_ALIAS, null) as? SecretKey
+        return store.getKey(storeKeyAlias, null) as? SecretKey
     }
 
     private fun getOrCreateKey(): SecretKey {
         existingKey()?.let { return it }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
-        generator.init(KeyGenParameterSpec.Builder(KEY_ALIAS,
+        generator.init(KeyGenParameterSpec.Builder(storeKeyAlias,
             KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
