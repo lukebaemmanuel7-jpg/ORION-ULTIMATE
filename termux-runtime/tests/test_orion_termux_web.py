@@ -513,6 +513,37 @@ class OrionWebConsoleTests(unittest.TestCase):
             console.stop()
 
 
+    def test_concurrent_start_calls_create_exactly_one_listener(self):
+        console = OrionWebConsole(FakeRuntime(), port=0)
+        barrier = threading.Barrier(3)
+        outcomes = []
+        outcomes_lock = threading.Lock()
+
+        def start_console():
+            barrier.wait()
+            try:
+                outcome = ("started", console.start(open_browser=False))
+            except RuntimeError:
+                outcome = ("rejected", None)
+            with outcomes_lock:
+                outcomes.append(outcome)
+
+        workers = [threading.Thread(target=start_console) for _ in range(2)]
+        for worker in workers:
+            worker.start()
+        barrier.wait()
+        try:
+            for worker in workers:
+                worker.join(3)
+                self.assertFalse(worker.is_alive())
+            self.assertEqual(1, sum(kind == "started" for kind, _ in outcomes))
+            self.assertEqual(1, sum(kind == "rejected" for kind, _ in outcomes))
+            started_url = next(url for kind, url in outcomes if kind == "started")
+            with urlopen(started_url, timeout=3) as response:
+                self.assertEqual(200, response.status)
+        finally:
+            console.stop()
+
     def test_console_shutdown_waits_for_inflight_request_to_finish(self):
         entered = threading.Event()
         class SlowRuntime(FakeRuntime):
