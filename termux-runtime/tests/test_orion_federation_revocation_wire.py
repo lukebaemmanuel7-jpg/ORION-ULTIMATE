@@ -1,4 +1,6 @@
 import hashlib
+import json
+from pathlib import Path
 import uuid
 
 import pytest
@@ -63,3 +65,27 @@ def test_revocation_wire_apply_delegates_only_decoded_signed_fields():
             issuer == event.issuer and payload == event.signing_payload() and signature == event.signature,
         now_seconds=event.issued_at,
     ) == "APPLIED"
+
+
+def test_shared_kotlin_termux_golden_vector_matches_exact_wire_transcript_and_digest():
+    repository_root = Path(__file__).resolve().parents[2]
+    fixture_path = repository_root / "orion-core" / "src" / "test" / "resources" / "federation" / "revocation-v1-golden.json"
+    fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
+    public = b"orion-cross-platform-vector-public-key"
+    issuer = FederatedDevice("android-issuer-0001", "ORION Électronique", public)
+    event = FederationRevocationWire(
+        issuer=issuer,
+        target_device_id="termux-target-0001",
+        target_signing_key_id="a" * 64,
+        event_id="123e4567-e89b-12d3-a456-426614174000",
+        registry_version=7,
+        issued_at=1_800_000_000,
+        signature=bytes(range(64)),
+    )
+    raw = encode_revocation(event)
+    assert fixture["protocol"] == "ORION-FEDERATION-REVOCATION-V1"
+    assert raw.decode("utf-8") == fixture["canonical_json"]
+    assert event.signing_payload().decode("utf-8") == fixture["signing_transcript"]
+    assert hashlib.sha256(raw).hexdigest() == fixture["sha256"]
+    restored = decode_revocation(fixture["canonical_json"].encode("utf-8"))
+    assert restored == event
