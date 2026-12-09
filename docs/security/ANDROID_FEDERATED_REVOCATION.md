@@ -334,6 +334,29 @@ worker, UI approval screen, live TLS transport, or device-to-device test is
 claimed complete.
 
 
+## Termux ACK signing bound to the persistent device identity
+
+The Termux runtime exposes
+`configure_federation_revocation_handler_with_local_identity(...)`. It loads
+the existing installation identity from
+`data/security/federation` and signs ACK transcripts through
+`TermuxFederationKeyStore.sign`. The private P-256 key remains encrypted in
+the Termux software keystore; it is not passed to the HTTP handler or exported.
+The identity is stable across runtime restarts and the signer is bound to the
+public key advertised by that identity.
+
+This factory deliberately does **not** grant administrative authority. The
+caller must still inject an independent `verify_issuer_authority` policy,
+signature verification, and request-authentication callback. Ordinary peer
+trust or synchronization permissions are not sufficient to authorize
+revocations. The handler remains unconfigured/closed until deployment code
+supplies those dependencies.
+
+A Termux unit test now constructs the handler with the persistent identity,
+verifies the ACK's P-256 signature against its advertised public key, reloads
+the identity service, and checks that the device ID and key fingerprint remain
+stable. The test has been added but not executed here.
+
 ## Android HTTPS transport adapter (provisioning required)
 
 Android now has `AndroidOrionFederationRevocationHttpsTransport`, which implements
