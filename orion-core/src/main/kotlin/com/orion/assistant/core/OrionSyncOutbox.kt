@@ -204,6 +204,20 @@ class OrionSyncOutbox(
             }
             removed++
         }
+        // Session IDs are globally keyed in the replay ledger. Do not erase a
+        // session still referenced by another peer's queued outbox entry.
+        val stillReferenced = linkedSetOf<String>()
+        for (remaining in journal.snapshot()) {
+            val remainingPayload = try {
+                payloads.get(remaining.id)
+            } catch (_: Exception) {
+                return OrionSyncRevocationCleanupResult(
+                    OrionSyncJournalResult.STORE_ERROR, sessions, removed
+                )
+            }
+            remainingPayload?.sessionId?.let(stillReferenced::add)
+        }
+        sessions.removeAll(stillReferenced)
         return OrionSyncRevocationCleanupResult(OrionSyncJournalResult.OK, sessions, removed)
     }
 
