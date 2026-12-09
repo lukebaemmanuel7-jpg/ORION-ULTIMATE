@@ -110,9 +110,14 @@ class SyncRuntimeTrustIntegrationTests(unittest.TestCase):
             tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             tls.verify_mode = ssl.CERT_REQUIRED
             tls.minimum_version = ssl.TLSVersion.TLSv1_2
+            class Inbox:
+                def stage(self, *_args, **_kwargs):
+                    return None
+                def get_or_create_ack(self, *, create_ack, **_kwargs):
+                    return create_ack()
             server = self.runtime.create_encrypted_https_server(
                 host="127.0.0.1", port=0, ssl_context=tls,
-                inbox=object(), local_device=local,
+                inbox=Inbox(), local_device=local,
                 signer=lambda _message: b"s" * 64,
                 verifier=lambda *_args: True,
                 replay_guard=replay, wire_cipher=cipher,
