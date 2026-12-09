@@ -492,6 +492,85 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
     }
 
     @Test
+    fun legacyV1ExhaustedSnapshotRetainsTerminalRetryMetadataDuringV2Migration() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val issuer = device("android-issuer-v1-exhausted", byteArrayOf(101, 102, 103))
+        val responder = device("termux-peer-v1-exhausted", byteArrayOf(104, 105, 106))
+        val event = OrionFederationRevocation(
+            issuer, "target-device-v1-exhausted", "e".repeat(64),
+            UUID.randomUUID().toString(), 31L, 1500L, ByteArray(64) { 111 }
+        )
+        val raw = OrionFederationRevocationJsonCodec.encode(event)
+        val store = newStore(context)
+        val outbox = OrionFederationRevocationOutbox(store)
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.enqueue(raw, issuer, responder, true, 1600L))
+        val pending = outbox.snapshot().single()
+        val exhausted = pending.copy(
+            updatedAtEpochSeconds = 1700L,
+            nextAttemptAtEpochSeconds = 1700L,
+            attempts = OrionFederationRevocationOutboxEntry.MAX_ATTEMPTS,
+            state = OrionFederationRevocationDeliveryState.EXHAUSTED,
+            lastErrorCode = "RETRY_LIMIT_REACHED",
+            ackBytes = null,
+            leaseId = null
+        )
+        assertTrue(exhausted.hasValidPayload())
+
+        val clear = ByteArrayOutputStream()
+        DataOutputStream(clear).use { output ->
+            output.writeInt(1)
+            output.writeInt(1)
+            fun text(value: String) {
+                val bytes = value.toByteArray(Charsets.UTF_8)
+                output.writeInt(bytes.size)
+                output.write(bytes)
+            }
+            text(exhausted.eventId)
+            text(exhausted.targetDeviceId)
+            text(exhausted.targetSigningKeyId)
+            text(exhausted.responderDeviceId)
+            output.writeLong(exhausted.registryVersion)
+            output.writeLong(exhausted.createdAtEpochSeconds)
+            output.writeLong(exhausted.updatedAtEpochSeconds)
+            output.writeLong(exhausted.nextAttemptAtEpochSeconds)
+            output.writeInt(exhausted.attempts)
+            text(exhausted.state.name)
+            output.writeInt(exhausted.eventBytes.size)
+            output.write(exhausted.eventBytes)
+            text(exhausted.eventSha256)
+            output.writeBoolean(exhausted.lastErrorCode != null)
+            exhausted.lastErrorCode?.let(::text)
+            output.writeBoolean(false)
+        }
+
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val key = keyStore.getKey(testKeyAlias, null) as javax.crypto.SecretKey
+        val nonce = ByteArray(12).also(SecureRandom()::nextBytes)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, nonce))
+        val aad = "ORION-FEDERATION-REVOCATION-OUTBOX-AEAD-V1".toByteArray(Charsets.US_ASCII)
+        cipher.updateAAD(aad)
+        val encrypted = aad + nonce + cipher.doFinal(clear.toByteArray())
+        File(testStorageDirectory, "orion-federation-revocation-outbox.enc").writeBytes(encrypted)
+
+        val migrated = OrionFederationRevocationOutbox(newStore(context)).snapshot().single()
+        assertEquals(OrionFederationRevocationDeliveryState.EXHAUSTED, migrated.state)
+        assertEquals(OrionFederationRevocationOutboxEntry.MAX_ATTEMPTS, migrated.attempts)
+        assertEquals("RETRY_LIMIT_REACHED", migrated.lastErrorCode)
+        assertEquals(1700L, migrated.updatedAtEpochSeconds)
+        assertEquals(1700L, migrated.nextAttemptAtEpochSeconds)
+        assertNull(migrated.ackBytes)
+        assertNull(migrated.leaseId)
+        assertArrayEquals(raw, migrated.eventBytes)
+
+        val restored = OrionFederationRevocationOutbox(newStore(context)).snapshot().single()
+        assertEquals(OrionFederationRevocationDeliveryState.EXHAUSTED, restored.state)
+        assertEquals(migrated.attempts, restored.attempts)
+        assertArrayEquals(raw, restored.eventBytes)
+    }
+
+    @Test
     fun truncatedLegacyV1SnapshotFailsClosedWithoutRewritingIt() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val store = newStore(context) // provisions only the isolated instrumentation key
