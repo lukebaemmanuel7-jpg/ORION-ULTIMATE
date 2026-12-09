@@ -436,6 +436,49 @@ class OrionFederationRevocationOutboxTest {
     }
 
 
+    @Test fun expiredLeaseCannotCommitLateAckBeforeAnotherWorkerReclaimsIt() {
+        val (raw, issuer, responder) = fixture()
+        val outbox = OrionFederationRevocationOutbox(MemoryStore())
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.enqueue(raw, issuer, responder, true, 2000L))
+        val event = OrionFederationRevocationJsonCodec.decode(raw)
+        val claim = outbox.claimDelivery(event.eventId, 2000L)!!
+        val verifierCalls = AtomicInteger(0)
+        val verifier = OrionFederationRevocationAckVerifier { _, _, _, _, _ ->
+            verifierCalls.incrementAndGet()
+            null
+        }
+
+        // At the exact expiry boundary, the original worker is fenced even
+        // though no replacement worker has yet acquired a new lease.
+        assertEquals(OrionFederationRevocationOutboxResult.CONFLICT,
+            outbox.acceptAck(event.eventId, byteArrayOf(1), responder, issuer.deviceId,
+                verifier, 2090L, claim.leaseId))
+        assertEquals(0, verifierCalls.get())
+        val current = outbox.snapshot().single()
+        assertEquals(OrionFederationRevocationDeliveryState.IN_FLIGHT, current.state)
+        assertEquals(claim.leaseId, current.leaseId)
+        assertNull(current.ackBytes)
+    }
+
+    @Test fun expiredLeaseCannotBeConvertedIntoRetryByLateWorker() {
+        val (raw, issuer, responder) = fixture()
+        val outbox = OrionFederationRevocationOutbox(MemoryStore())
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.enqueue(raw, issuer, responder, true, 2000L))
+        val eventId = OrionFederationRevocationJsonCodec.decode(raw).eventId
+        val claim = outbox.claimDelivery(eventId, 2000L)!!
+
+        assertEquals(OrionFederationRevocationOutboxResult.CONFLICT,
+            outbox.scheduleRetryWithBackoff(eventId, 2090L, 60L,
+                "LATE_TRANSPORT_FAILURE", claim.leaseId))
+        val current = outbox.snapshot().single()
+        assertEquals(OrionFederationRevocationDeliveryState.IN_FLIGHT, current.state)
+        assertEquals(claim.leaseId, current.leaseId)
+        assertEquals(0, current.attempts)
+        assertEquals(2000L, current.updatedAtEpochSeconds)
+    }
+
     @Test fun wallClockRollbackCannotReclaimOrCompleteAnActiveLease() {
         val (raw, issuer, responder) = fixture()
         val outbox = OrionFederationRevocationOutbox(MemoryStore())
