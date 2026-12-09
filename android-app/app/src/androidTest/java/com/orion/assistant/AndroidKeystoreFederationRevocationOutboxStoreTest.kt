@@ -136,6 +136,39 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
         assertEquals(OrionFederationRevocationDeliveryState.REJECTED, quarantined.state)
         assertEquals("ACK_VERIFICATION_FAILED", quarantined.lastErrorCode)
         assertArrayEquals(malformedAck, quarantined.ackBytes)
+
+        // Also preserve a parseable ACK whose signed context points at a
+        // different event; it is still untrusted for this outbox row.
+        val thirdEvent = OrionFederationRevocation(
+            issuer, "target-device-0003", "c".repeat(64),
+            UUID.randomUUID().toString(), 6L, 902L, ByteArray(64) { 10 }
+        )
+        val thirdRaw = OrionFederationRevocationJsonCodec.encode(thirdEvent)
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            restored.enqueue(thirdRaw, issuer, responder, true, 1050L))
+        assertArrayEquals(thirdRaw, restored.claimForDelivery(thirdEvent.eventId, 1050L))
+        val wrongContextAck = OrionFederationRevocationAck(
+            UUID.randomUUID().toString(), UUID.randomUUID().toString(),
+            MessageDigest.getInstance("SHA-256").digest(thirdRaw)
+                .joinToString("") { "%02x".format(it) },
+            issuer.deviceId, thirdEvent.targetDeviceId, thirdEvent.targetSigningKeyId,
+            responder.deviceId, responder.signingKeyId, thirdEvent.registryVersion,
+            "APPLIED", 1051L, ByteArray(64) { 11 }
+        )
+        val wrongContextBytes = encodeAck(wrongContextAck)
+        val wrongContextVerifier = object : OrionFederationRevocationAckVerifier {
+            override fun verify(rawAck: ByteArray, rawEvent: ByteArray,
+                event: OrionFederationRevocation, expectedResponder: OrionFederatedDevice,
+                nowEpochSeconds: Long) = wrongContextAck
+        }
+        assertEquals(OrionFederationRevocationOutboxResult.ACK_REJECTED,
+            restored.acceptAck(thirdEvent.eventId, wrongContextBytes, responder,
+                issuer.deviceId, wrongContextVerifier, 1051L))
+        val contextQuarantine = OrionFederationRevocationOutbox(
+            AndroidKeystoreFederationRevocationOutboxStore(context)
+        ).snapshot().first { it.eventId == thirdEvent.eventId }
+        assertEquals("ACK_CONTEXT_MISMATCH", contextQuarantine.lastErrorCode)
+        assertArrayEquals(wrongContextBytes, contextQuarantine.ackBytes)
         assertTrue(restoredStore.remove(event.eventId))
     }
 }
