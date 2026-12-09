@@ -29,7 +29,7 @@ class PersistentPeerTrustStoreTests(unittest.TestCase):
         self.assertEqual(self.device, restored)
 
     def test_revocation_persists_and_unknown_key_is_not_trusted(self):
-        self.store.trust(self.device)
+        self.store.pin(self.device)
         self.assertTrue(self.store.revoke(
             self.device.device_id, explicitly_approved=True
         ))
