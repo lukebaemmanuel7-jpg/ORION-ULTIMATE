@@ -12,8 +12,13 @@ import com.orion.assistant.core.OrionFederationRevocationOutboxResult
 import com.orion.assistant.core.OrionFederationRevocationAck
 import com.orion.assistant.core.OrionFederationRevocationAckVerifier
 import java.io.File
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
 import java.security.KeyStore
 import java.security.MessageDigest
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
 import java.util.Base64
 import java.util.UUID
 import org.junit.Assert.*
@@ -249,6 +254,80 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
         assertEquals(1090L, restored.updatedAtEpochSeconds)
         assertEquals(reclaimedLease.leaseId, restored.leaseId)
         assertArrayEquals(raw, restored.eventBytes)
+    }
+
+    @Test
+    fun legacyV1InFlightSnapshotIsRequeuedAndAtomicallyMigratedToV2() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val issuer = device("android-issuer-migrate", byteArrayOf(41, 42, 43))
+        val responder = device("termux-peer-migrate", byteArrayOf(44, 45, 46))
+        val event = OrionFederationRevocation(
+            issuer, "target-device-migrate", "b".repeat(64),
+            UUID.randomUUID().toString(), 19L, 990L, ByteArray(64) { 51 }
+        )
+        val raw = OrionFederationRevocationJsonCodec.encode(event)
+        val store = newStore(context)
+        val outbox = OrionFederationRevocationOutbox(store)
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.enqueue(raw, issuer, responder, true, 1200L))
+        val originalClaim = outbox.claimDelivery(event.eventId, 1200L)!!
+        val inFlight = outbox.snapshot().single()
+
+        // Recreate the exact legacy VERSION=1 plaintext layout, deliberately
+        // omitting the new lease field, then encrypt it with the test Keystore key.
+        val clear = ByteArrayOutputStream()
+        DataOutputStream(clear).use { output ->
+            output.writeInt(1)
+            output.writeInt(1)
+            fun text(value: String) {
+                val bytes = value.toByteArray(Charsets.UTF_8)
+                output.writeInt(bytes.size)
+                output.write(bytes)
+            }
+            text(inFlight.eventId)
+            text(inFlight.targetDeviceId)
+            text(inFlight.targetSigningKeyId)
+            text(inFlight.responderDeviceId)
+            output.writeLong(inFlight.registryVersion)
+            output.writeLong(inFlight.createdAtEpochSeconds)
+            output.writeLong(inFlight.updatedAtEpochSeconds)
+            output.writeLong(inFlight.nextAttemptAtEpochSeconds)
+            output.writeInt(inFlight.attempts)
+            text(inFlight.state.name)
+            output.writeInt(inFlight.eventBytes.size)
+            output.write(inFlight.eventBytes)
+            text(inFlight.eventSha256)
+            output.writeBoolean(inFlight.lastErrorCode != null)
+            inFlight.lastErrorCode?.let(::text)
+            output.writeBoolean(inFlight.ackBytes != null)
+            inFlight.ackBytes?.let {
+                output.writeInt(it.size)
+                output.write(it)
+            }
+        }
+
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val key = keyStore.getKey(testKeyAlias, null) as javax.crypto.SecretKey
+        val nonce = ByteArray(12).also(SecureRandom()::nextBytes)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, nonce))
+        val aad = "ORION-FEDERATION-REVOCATION-OUTBOX-AEAD-V1".toByteArray(Charsets.US_ASCII)
+        cipher.updateAAD(aad)
+        val encrypted = aad + nonce + cipher.doFinal(clear.toByteArray())
+        File(testStorageDirectory, "orion-federation-revocation-outbox.enc").writeBytes(encrypted)
+
+        val migratedStore = newStore(context)
+        val migratedOutbox = OrionFederationRevocationOutbox(migratedStore)
+        val migrated = migratedOutbox.snapshot().single()
+        assertEquals(OrionFederationRevocationDeliveryState.PENDING, migrated.state)
+        assertNull(migrated.leaseId)
+        assertEquals("LEGACY_LEASE_REISSUE_REQUIRED", migrated.lastErrorCode)
+        assertEquals(migrated.updatedAtEpochSeconds, migrated.nextAttemptAtEpochSeconds)
+        val replacementClaim = migratedOutbox.claimDelivery(event.eventId, 1200L)!!
+        assertNotEquals(originalClaim.leaseId, replacementClaim.leaseId)
+        assertArrayEquals(raw, replacementClaim.exactEventBytes)
+        assertEquals(replacementClaim.leaseId,
+            OrionFederationRevocationOutbox(migratedStore).snapshot().single().leaseId)
     }
 
     @Test
