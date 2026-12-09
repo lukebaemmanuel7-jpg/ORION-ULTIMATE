@@ -92,3 +92,101 @@ class OrionFederationAuthorityPolicy:
     @property
     def authority_device_ids(self) -> tuple[str, ...]:
         return tuple(sorted(self._authorities))
+
+
+
+MAX_AUTHORITY_MANIFEST_BYTES = 64 * 1024
+MAX_PINNED_AUTHORITIES = 32
+
+
+def _reject_duplicate_json_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Clé JSON dupliquée dans le manifeste d'autorité.")
+        result[key] = value
+    return result
+
+
+def decode_signed_authority_manifest(
+    raw_manifest: bytes,
+    *,
+    verify_root_signature: Callable[[bytes, bytes], bool],
+    now_seconds: Callable[[], int] | None = None,
+) -> OrionFederationAuthorityPolicy:
+    """Load a root-signed authority allowlist; the root key is supplied out of band.
+
+    Envelope: {"payload": <object>, "signature_base64": <base64>}.
+    The signature covers canonical UTF-8 JSON of payload, not the envelope.
+    The manifest cannot introduce its own root key or grant capabilities other
+    than federation:revoke. Duplicate JSON keys and unknown fields are rejected.
+    """
+    import base64
+    import binascii
+    import json
+
+    if (not isinstance(raw_manifest, bytes) or not raw_manifest
+        or len(raw_manifest) > MAX_AUTHORITY_MANIFEST_BYTES
+        or not callable(verify_root_signature)):
+        raise ValueError("Manifeste d'autorité absent, trop volumineux ou vérificateur invalide.")
+
+    try:
+        envelope = json.loads(
+            raw_manifest.decode("utf-8"),
+            object_pairs_hook=_reject_duplicate_json_keys,
+            parse_constant=lambda _value: (_ for _ in ()).throw(ValueError("Constante JSON interdite.")),
+        )
+    except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
+        raise ValueError("Manifeste d'autorité JSON invalide.") from None
+
+    if not isinstance(envelope, dict) or set(envelope) != {"payload", "signature_base64"}:
+        raise ValueError("Enveloppe du manifeste d'autorité invalide.")
+    payload = envelope["payload"]
+    encoded_signature = envelope["signature_base64"]
+    if not isinstance(payload, dict) or not isinstance(encoded_signature, str):
+        raise ValueError("Contenu signé du manifeste invalide.")
+
+    try:
+        signature = base64.b64decode(encoded_signature, validate=True)
+    except (ValueError, binascii.Error):
+        raise ValueError("Signature du manifeste mal encodée.") from None
+    if not 32 <= len(signature) <= 512:
+        raise ValueError("Taille de signature du manifeste invalide.")
+
+    if set(payload) != {"schema_version", "authorities"} or type(payload["schema_version"]) is not int or payload["schema_version"] != 1:
+        raise ValueError("Version ou champs du manifeste d'autorité non pris en charge.")
+    entries = payload["authorities"]
+    if not isinstance(entries, list) or len(entries) > MAX_PINNED_AUTHORITIES:
+        raise ValueError("Liste des autorités absente ou trop volumineuse.")
+
+    canonical_payload = __import__("json").dumps(
+        payload, ensure_ascii=False, sort_keys=True,
+        separators=(",", ":"), allow_nan=False,
+    ).encode("utf-8")
+    try:
+        verified = verify_root_signature(canonical_payload, signature)
+    except Exception:
+        verified = False
+    if verified is not True:
+        raise PermissionError("Signature de la racine d'autorité invalide.")
+
+    records = []
+    expected_fields = {
+        "device_id", "signing_key_id", "public_key_sha256",
+        "capabilities", "not_before", "expires_at",
+    }
+    for entry in entries:
+        if not isinstance(entry, dict) or set(entry) != expected_fields:
+            raise ValueError("Enregistrement d'autorité incomplet ou contenant des champs inconnus.")
+        capabilities = entry["capabilities"]
+        if not isinstance(capabilities, list) or any(not isinstance(item, str) for item in capabilities):
+            raise ValueError("Capacités d'autorité invalides.")
+        records.append(PinnedFederationAuthority(
+            device_id=entry["device_id"],
+            signing_key_id=entry["signing_key_id"],
+            public_key_sha256=entry["public_key_sha256"],
+            capabilities=frozenset(capabilities),
+            not_before=entry["not_before"],
+            expires_at=entry["expires_at"],
+        ))
+    return OrionFederationAuthorityPolicy(records, now_seconds=now_seconds)
