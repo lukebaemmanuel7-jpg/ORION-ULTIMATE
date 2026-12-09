@@ -15,8 +15,10 @@ import javax.crypto.spec.SecretKeySpec
  * Routing/session metadata is visible but authenticated as GCM associated data.
  *
  * Keys are injected by a protected peer-scoped resolver and must be distinct from
- * signing keys and bridge credentials. The caller verifies the inner signature and
- * applies durable replay protection after decrypting.
+ * signing keys and bridge credentials. The resolver transfers ownership of a fresh,
+ * disposable 32-byte array; this cipher zeroes that array and its working copy.
+ * The caller verifies the inner signature and applies durable replay protection
+ * after decrypting.
  */
 class OrionSyncWireCipher(
     private val activeKeyVersion: (peerDeviceId: String) -> Int,
