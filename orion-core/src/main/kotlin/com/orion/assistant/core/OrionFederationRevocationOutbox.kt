@@ -72,6 +72,10 @@ interface OrionFederationRevocationOutboxStore {
     /** Must atomically persist the complete immutable event and mutable delivery metadata. */
     fun loadAll(): List<OrionFederationRevocationOutboxEntry>
     fun put(entry: OrionFederationRevocationOutboxEntry): Boolean
+    /** Persist exact authenticated ACK evidence before its outbox row can be removed. */
+    fun archiveAcknowledged(entry: OrionFederationRevocationOutboxEntry): Boolean
+    /** Confirm the exact ACK bytes are durably present in the archive. */
+    fun hasArchivedAcknowledgement(entry: OrionFederationRevocationOutboxEntry): Boolean
     fun remove(eventId: String): Boolean
 }
 
@@ -351,6 +355,12 @@ class OrionFederationRevocationOutbox(
         val current = entries[eventId] ?: return OrionFederationRevocationOutboxResult.NOT_FOUND
         if (current.state != OrionFederationRevocationDeliveryState.ACKNOWLEDGED ||
             current.ackBytes == null) return OrionFederationRevocationOutboxResult.CONFLICT
+        // Archive first. If the process dies after archive commit but before
+        // outbox deletion, the duplicate is harmless and the next cleanup is idempotent.
+        if (!runCatching { store.archiveAcknowledged(current.detachedCopy()) }.getOrDefault(false))
+            return OrionFederationRevocationOutboxResult.STORE_ERROR
+        if (!runCatching { store.hasArchivedAcknowledgement(current.detachedCopy()) }.getOrDefault(false))
+            return OrionFederationRevocationOutboxResult.STORE_ERROR
         if (!runCatching { store.remove(eventId) }.getOrDefault(false))
             return OrionFederationRevocationOutboxResult.STORE_ERROR
         entries.remove(eventId)
