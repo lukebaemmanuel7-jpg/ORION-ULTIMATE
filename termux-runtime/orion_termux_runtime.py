@@ -278,8 +278,9 @@ class OrionTermuxRuntime:
         )
 
     def configure_federation_revocation_handler_from_persistent_manifest(
-        self, *, registry, verify_root_signature, verify_signature,
-        authenticate_request, signed_manifest: bytes | None = None,
+        self, *, registry, verify_signature, authenticate_request,
+        root_fingerprint_sha256: str | None = None,
+        verify_root_signature=None, signed_manifest: bytes | None = None,
         display_name="ORION Termux", now_seconds=None,
     ):
         """Load the persisted authority policy, optionally installing a newer signed version.
@@ -289,6 +290,13 @@ class OrionTermuxRuntime:
         is silently created when the store is empty or invalid.
         """
         from orion_federation_authority_policy import OrionFederationAuthorityManifestStore
+        if verify_root_signature is None:
+            if not isinstance(root_fingerprint_sha256, str):
+                raise PermissionError("Empreinte racine indépendante obligatoire.")
+            from orion_federation_root_verifier import load_persisted_root_verifier
+            verify_root_signature, _root_fingerprint = load_persisted_root_verifier(
+                self.data_root, root_fingerprint_sha256
+            )
 
         # Fail closed while replacing the active authority policy. If loading,
         # verification, or identity initialization fails, no stale handler remains.
