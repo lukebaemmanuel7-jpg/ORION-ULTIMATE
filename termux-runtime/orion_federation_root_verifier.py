@@ -137,11 +137,10 @@ def persist_root_key_once(data_root: str | os.PathLike[str], pem: bytes, fingerp
         raise ValueError("Empreinte racine invalide.")
     root = Path(data_root).expanduser()
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
-    if root.is_symlink() or not root.is_dir():
-        raise PermissionError("Racine de données non sûre.")
-    security = root / "data" / "security" / "federation"
-    security.mkdir(parents=True, exist_ok=True, mode=0o700)
-    for directory in (root / "data", root / "data" / "security", security):
+    directories = (root, root / "data", root / "data" / "security",
+                   root / "data" / "security" / "federation")
+    for directory in directories:
+        directory.mkdir(exist_ok=True, mode=0o700)
         if directory.is_symlink() or not directory.is_dir():
             raise PermissionError("Répertoire de confiance non sûr.")
         info = directory.stat()
@@ -149,6 +148,7 @@ def persist_root_key_once(data_root: str | os.PathLike[str], pem: bytes, fingerp
             raise PermissionError("Répertoire de confiance appartenant à un autre utilisateur.")
         if info.st_mode & 0o077:
             raise PermissionError("Répertoire de confiance non privé.")
+    security = directories[-1]
     target = security / "authority-root-public.pem"
     if target.exists() or target.is_symlink():
         existing = _read_private_file(target)
