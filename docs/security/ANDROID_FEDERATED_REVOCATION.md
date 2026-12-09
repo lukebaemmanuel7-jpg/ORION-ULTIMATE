@@ -321,9 +321,11 @@ The CORE now exposes `OrionFederationRevocationDeliveryCoordinator` and the narr
 The transport implementation remains an explicit platform responsibility. It
 must enforce TLS hostname verification and the configured trust policy; the
 CORE interface does not itself establish a TLS connection or provide a remote
-Termux endpoint. Invalid signed ACKs remain in `IN_FLIGHT` for operator review
-rather than being silently treated as success. Negative, correctly verified
-ACKs are persisted as `REJECTED` or `CONFLICT`.
+Termux endpoint. An ACK that fails authentication, canonical decoding, replay, freshness, or
+request-binding verification is quarantined as `REJECTED` with its bounded raw
+response and `ACK_VERIFICATION_FAILED`; it is not automatically resent as if
+nothing happened. Negative, correctly verified ACKs are persisted as
+`REJECTED` or `CONFLICT`.
 
 Tests have been added for exact-byte delivery, HTTPS-only endpoint validation,
 and retry behavior. They have not been executed in this environment. No Android
@@ -355,3 +357,30 @@ mutually authenticated tunnel is designed, provisioned, and tested. Do not bind
 the existing console to a public interface as a workaround. WorkManager,
 user-facing approval UI, certificate provisioning/rotation, and device tests
 remain outstanding.
+
+
+## Durcissement de la livraison : bail atomique et quarantaine ACK
+
+Le CORE utilise maintenant `claimForDelivery` : le passage à `IN_FLIGHT` et
+la lecture des octets immuables sont effectués dans une même section
+synchronisée et persistée. Une seconde invocation sur la même outbox ne peut
+donc pas lancer simultanément le même POST. Un bail de 90 secondes permet de
+reprendre un envoi abandonné après arrêt brutal; sa durée dépasse le timeout
+maximal de 30 secondes du transport Android. Cette garantie est limitée aux
+instances partageant le même objet outbox dans le processus. Une coordination
+multi-processus nécessiterait un verrou/claim transactionnel fourni par le
+stockage.
+
+Le CORE refuse désormais les endpoints HTTPS dont le chemin n'est pas
+exactement `/api/federation/revocations`, ou qui contiennent une query ou un
+fragment. Les tests couvrent le chemin canonique et les variantes refusées.
+
+Un ACK non authentifié ou invalide est enregistré comme réponse quarantinée
+(`REJECTED`, `ACK_VERIFICATION_FAILED`) avec sa taille bornée. Il ne peut pas
+être confondu avec un ACK positif ni provoquer une boucle de renvoi automatique.
+Le token bridge Android est validé selon le format réellement généré par
+Termux : 32 octets aléatoires encodés Base64 URL-safe sans padding (43
+caractères `[A-Za-z0-9_-]`).
+
+Ces changements ont des tests source ajoutés, mais ceux-ci n'ont pas été
+exécutés et aucune compilation Android/CORE n'a été réalisée.
