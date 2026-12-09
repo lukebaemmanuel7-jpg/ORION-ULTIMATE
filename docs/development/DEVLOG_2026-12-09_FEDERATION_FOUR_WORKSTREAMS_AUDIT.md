@@ -697,3 +697,13 @@ La matrice V1 couvre désormais les six états du modèle : IN_FLIGHT, PENDING, 
 - Priorité de remédiation : consolider d'abord les contrats portables redéclarés (choisir une définition canonique et aligner les signatures), puis corriger les erreurs Kotlin restantes par fichier, relancer :orion-core:compileKotlin, les tests unitaires Android et enfin le workflow APK.
 - Les correctifs JARVIS Termux (nettoyage après échec de démarrage du thread, ouverture navigateur non bloquante et tests de régression associés) sont maintenant intégrés à main via fast-forward au commit 276cc0ce80d77bb6a57eee39c79fed6f55925da4.
 - Statut : inventaire établi depuis les logs du run cité ; aucune correction Kotlin ni aucun nouveau test Android n'est déclaré comme exécuté ou validé dans cette entrée.
+
+
+## Audit tests Termux — résultats CI et correctifs en cours (2026-12-09)
+
+- Run 48284934529 : la syntaxe des scripts shell passe ; l'ancienne découverte unittest exécute 529 tests mais termine avec 5 échecs et 30 erreurs. Causes relevées : dérive entre FederatedDevice et les champs utilisés par le registre, fixture du test concurrent sans initialisation, dépendance pytest absente, tests de compatibilité obsolètes et attentes de tests désalignées des contrats actuels.
+- Le workflow a été ajusté pour installer pytest et découvrir aussi les tests fonctionnels pytest, qui étaient auparavant ignorés par unittest.
+- Run 48285837604 : 525 tests passent, 10 échouent et 2 erreurs persistent. Les corrections correspondantes sont en cours sur la branche integration/kotlin-compile-fixes-20261209 : champs du registre alignés sur display_name/signing_public_key, tests de confiance et anti-rejeu actualisés, fixtures de transport corrigées, et helpers de journal renommés pour éviter leur découverte comme tests.
+- Run 48286704420 : en attente au moment de cette mise à jour. Les corrections les plus récentes n'ont donc pas encore de résultat CI vérifié.
+- La branche de correction comprend aussi des correctifs Kotlin identifiés à partir du run APK 48279345759 et un test de propriété des fichiers restaurés depuis snapshot. La validation Android a été sautée dans les runs qui se sont arrêtés sur les tests Termux ; aucune compilation Kotlin n'est encore confirmée pour cette branche.
+- **Règle d'intégration :** ne pas fusionner cette branche de réparation dans main avant un run vert couvrant Termux et la compilation/tests JVM Android. Les trois correctifs JARVIS Termux déjà validés statiquement restent sur main ; leur exécution unitaire et leur validation sur l'Infinix restent à confirmer.
