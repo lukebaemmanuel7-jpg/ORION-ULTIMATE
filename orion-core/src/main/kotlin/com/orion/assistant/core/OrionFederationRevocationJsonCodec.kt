@@ -64,6 +64,7 @@ object OrionFederationRevocationJsonCodec {
         val issuer = OrionFederatedDevice(
             node.requiredText("device_id"),
             node.requiredText("display_name"),
+            node.requiredText("signing_key_id"),
             decodeBase64(node.requiredText("signing_public_key_base64"), 1..512),
             node.requiredLong("protocol_version").toInt().also { require(it in 1..2) },
             decodeBase64(node.requiredText("key_agreement_public_key_base64"), 0..256)
