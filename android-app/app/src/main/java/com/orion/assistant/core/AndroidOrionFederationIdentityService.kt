@@ -164,6 +164,10 @@ class AndroidOrionFederationIdentityService(context: Context) {
     fun syncAckVerifier(): OrionSyncAckVerifier =
         AndroidOrionSyncAckVerifier(appContext, this)
 
+    /** Verifies signed Termux revocation ACKs against pinned peer identity and durable replay state. */
+    fun federationRevocationAckVerifier(): AndroidOrionFederationRevocationAckVerifier =
+        AndroidOrionFederationRevocationAckVerifier(appContext, this)
+
     /** Construct the durable payload/journal coordinator for the Android sync worker. */
     fun syncOutbox(): OrionSyncOutbox = durableSyncOutbox
 
