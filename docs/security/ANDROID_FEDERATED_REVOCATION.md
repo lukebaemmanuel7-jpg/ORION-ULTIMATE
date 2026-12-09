@@ -470,3 +470,22 @@ politique à l'identité persistante du répondant Termux.
   les doublons JSON, les champs inconnus, l'expiration, la taille et l'encodage.
   Ils sont ajoutés mais non exécutés. Aucun test d'intégration ni test appareil
   n'est revendiqué.
+
+
+## Reprises de livraison : backoff exponentiel borné (2026-12-09)
+
+Le coordinateur CORE applique désormais un délai exponentiel aux erreurs de
+transport et aux réponses HTTP non conformes : 60 s, 120 s, 240 s, puis double
+à chaque tentative. Le délai est plafonné à sept jours et le calcul du prochain
+horodatage sature à `Long.MAX_VALUE` au lieu de déborder. Après huit tentatives,
+l'entrée passe à `EXHAUSTED` et nécessite une reprise explicite.
+
+Les retries réutilisent toujours les octets signés immuables de l'outbox. Une
+réponse ACK invalide reste mise en quarantaine et n'est pas traitée comme une
+erreur réseau réessayable. Un test CORE couvre les deux premiers délais
+(60 puis 120 secondes); il a été ajouté mais n'a pas été exécuté.
+
+Cela ne fournit pas encore un ordonnanceur Android : aucun WorkManager,
+service persistant ou déclencheur au redémarrage n'est raccordé à ce
+coordinateur. L'orchestration en arrière-plan et les essais sur appareil
+restent à réaliser après provisionnement TLS et de la racine de confiance.
