@@ -442,3 +442,9 @@ Renforcements intégrés :
 - les transitions PENDING → IN_FLIGHT, IN_FLIGHT → PENDING, vers un état ACK terminal ou vers EXHAUSTED vérifient maintenant les compteurs, échéances et preuves attendus.
 
 Tests ajoutés : rejet d'une falsification de métadonnées dans le même état IN_FLIGHT, reprise de bail avec compteur et code persistés après recréation du magasin, ainsi que gestion par le coordinateur d'une exception transport et d'une réponse ACK trop volumineuse. Ces tests sont ajoutés et les fichiers ont été relus sur la branche; ils n'ont pas été exécutés dans cet environnement. Aucune compilation Android, exécution instrumentée ou validation sur appareil n'est revendiquée.
+
+### Addendum — CORE transition enforcement independent of storage adapter
+
+- Centralized the revocation outbox transition policy in `OrionFederationRevocationOutbox.persist()`, above the storage interface. The CORE state machine now checks immutable event identity/bytes, monotonic timestamps, queued/terminal immutability, lease-recovery attempt accounting, retry scheduling, and terminal ACK/exhaustion metadata before calling any store adapter.
+- This prevents custom, in-memory, or future storage adapters from weakening the transition contract merely because they do not implement the Android Keystore store's own persistence checks. The Android adapter retains its independent validation as defense in depth.
+- GitHub source update was fetched back and verified. Kotlin tests, Android instrumentation, device execution, and APK build were not run in this environment.
