@@ -330,6 +330,27 @@ class OrionTermuxRuntime:
         self._federation_authority_manifest_version = policy.manifest_version
         return handler
 
+    def federation_authority_manifest_bundle(self) -> dict:
+        """Expose only the persisted signed manifest and public root to the authenticated local bridge."""
+        import base64
+        import hashlib
+        from orion_federation_authority_policy import OrionFederationAuthorityManifestStore
+        from orion_federation_root_verifier import load_persisted_root_public_key_x509
+
+        store = OrionFederationAuthorityManifestStore(
+            self.data_root / "data" / "security" / "federation" / "authority-manifest.json"
+        )
+        signed_manifest = store.read_raw()
+        if signed_manifest is None:
+            raise PermissionError("Aucun manifeste d'autorité provisionné.")
+        root_public_key = load_persisted_root_public_key_x509(self.data_root)
+        return {
+            "protocol": "ORION-AUTHORITY-MANIFEST-BUNDLE-V1",
+            "root_public_key_x509_base64": base64.b64encode(root_public_key).decode("ascii"),
+            "root_fingerprint_sha256": hashlib.sha256(root_public_key).hexdigest(),
+            "signed_manifest_base64": base64.b64encode(signed_manifest).decode("ascii"),
+        }
+
     def status(self) -> dict:
         try:
             self.reminders.deliver_due()
