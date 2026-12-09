@@ -42,20 +42,36 @@ tombstone, but has no federation event ID or registry version.
 - The process lock is intra-process. This implementation assumes the Android
   application uses one process for the trust registry; multi-process access
   needs an OS-level file lock or a single-owner service.
+- The Android delivery coordinator now executes each bounded HTTPS exchange
+  inside `withPeerAuthorizationForSync()`, which holds the same trust-registry
+  lock used by revocation and consent changes. A revocation therefore waits for
+  an already-started exchange to finish, and once the revocation commits no new
+  exchange can start under the old consent. The transport must retain strict
+  connect/read timeouts: this lock intentionally serializes revocation against
+  the network operation. It cannot recall bytes already transmitted before the
+  revocation request began.
 - The authority-policy callback must be backed by an independently provisioned
   administrator/authority policy. It must not grant authority merely because a
   peer has `sync:read` or `sync:write`.
 - The signed event application path is connected locally, but network transport
   and delivery/retry of revocation events between Android and Termux are not
   yet integrated.
-- Existing sync outbox entries and replay sessions for a revoked peer still
-  need coordinated invalidation.
+- Existing encrypted outbox payloads and replay fingerprints are not yet
+  physically purged on revocation. They remain non-deliverable through the
+  Android coordinator because every exchange is re-authorized under the shared
+  lock; same-device re-pairing is blocked by the permanent tombstone. A later
+  cleanup job should purge the revoked peer's queued payloads and replay state,
+  but cleanup is not part of the security boundary.
+- Revocation-event network transport, retry, and authenticated ACK between
+  Android and Termux remain unimplemented.
 - Instrumentation tests have been added but have not yet been executed. No
   Android build or physical-device validation is claimed.
 
 ## Test coverage added
 
-The Android instrumentation test covers signature-verified application,
-permission removal, strict registry-version progression, future-timestamp rejection, exact replay,
-same-event-ID/different-content rejection, reload persistence, and refusal to
-re-pair the revoked identity.
+The Android instrumentation tests cover signature-verified application,
+permission removal, strict registry-version progression, future-timestamp
+rejection, exact replay, same-event-ID/different-content rejection, reload
+persistence, refusal to re-pair the revoked identity, and serialization of an
+authorized transport section against concurrent revocation. Tests are added,
+not executed.
