@@ -349,7 +349,7 @@ class OrionTermuxRuntime:
             # replacement between signature verification and handler publication.
             confirmed_manifest = store.read_raw()
             if (not isinstance(confirmed_manifest, bytes) or
-                not hashlib.sha256(confirmed_manifest).hexdigest() == verified_digest):
+                hashlib.sha256(confirmed_manifest).hexdigest() != verified_digest):
                 raise PermissionError("Le manifeste d'autorité a changé pendant son activation.")
 
             self.federation_revocation_handler = handler
