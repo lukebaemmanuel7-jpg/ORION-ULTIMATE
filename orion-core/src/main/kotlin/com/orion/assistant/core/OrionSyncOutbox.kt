@@ -56,15 +56,21 @@ class OrionSyncOutbox(
         verifier: OrionSyncAckVerifier,
         nowEpochSeconds: Long
     ): OrionSyncJournalResult {
-        if (!expectation.isValid() || !expectedPeer.isValid() ||
-            expectedPeer.deviceId !in journal.snapshot().map { it.peerDeviceId }) {
+        if (!expectation.isValid() || !expectedPeer.isValid()) {
             return OrionSyncJournalResult.INVALID
         }
         val entry = journal.snapshot().singleOrNull { it.id == expectation.batchId }
             ?: return OrionSyncJournalResult.NOT_FOUND
+        if (entry.peerDeviceId != expectedPeer.deviceId ||
+            entry.batchDigest != expectation.batchDigest) return OrionSyncJournalResult.CONFLICT
+        if (entry.state == OrionSyncJournalState.ACKNOWLEDGED) {
+            // Recovery path: the verified ACK was committed before a crash during cleanup.
+            if (payloads.get(entry.id) != null && !payloads.remove(entry.id)) {
+                return OrionSyncJournalResult.STORE_ERROR
+            }
+            return journal.removeAcknowledged(entry.id)
+        }
         if (entry.state != OrionSyncJournalState.IN_FLIGHT ||
-            entry.peerDeviceId != expectedPeer.deviceId ||
-            entry.batchDigest != expectation.batchDigest ||
             loadForDelivery(entry.id) == null) return OrionSyncJournalResult.CONFLICT
         val accepted = runCatching {
             verifier.verify(rawAck, expectedPeer, localDeviceId, expectation)
@@ -80,7 +86,7 @@ class OrionSyncOutbox(
      * binding, authorization, and replay checks have all succeeded.
      */
     @Synchronized
-    fun acknowledgeVerified(
+    internal fun acknowledgeVerified(
         entryId: String,
         peerDeviceId: String,
         batchDigest: String,
