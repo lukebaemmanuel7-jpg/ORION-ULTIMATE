@@ -41,14 +41,14 @@ class PortableDataSnapshotRestoreBatch internal constructor(
         if (!file.targetPath.startsWith("data/")) return false
         val parsed = PortableDataPathPolicy.parse(file.targetPath.removePrefix("data/"))
             ?: return false
-        if (parsed.normalizedPath != file.targetPath.removePrefix("data/")) return false
+        if (parsed.normalizedPath != file.targetPath) return false
         return runCatching {
             val session = sessionDirectory.toRealPath()
             val payloadRoot = session.resolve("payload").toRealPath()
             if (Files.isSymbolicLink(sessionDirectory) ||
                 Files.isSymbolicLink(session.resolve("payload")) ||
                 !payloadRoot.startsWith(session)) return@runCatching false
-            val expected = payloadRoot.resolve(parsed.relativePath).normalize()
+            val expected = payloadRoot.resolve(file.targetPath.removePrefix("data/")).normalize()
             val candidate = file.stagedPath.toAbsolutePath().normalize()
             if (candidate != expected.toAbsolutePath().normalize() ||
                 !candidate.startsWith(payloadRoot)) return@runCatching false
