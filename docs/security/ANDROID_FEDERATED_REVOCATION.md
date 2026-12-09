@@ -408,3 +408,29 @@ caractères `[A-Za-z0-9_-]`).
 
 Ces changements ont des tests source ajoutés, mais ceux-ci n'ont pas été
 exécutés et aucune compilation Android/CORE n'a été réalisée.
+
+
+### Politique d'autorité explicite côté Termux (2026-12-09)
+
+Le module `orion_federation_authority_policy.py` ajoute une politique fail-closed
+réutilisable comme callback `verify_issuer_authority` du registre et du handler.
+Chaque autorité est épinglée par les quatre éléments suivants : identifiant
+d'appareil, identifiant de clé de signature, SHA-256 des octets exacts de la
+clé publique et fenêtre de validité. La seule capacité actuellement admise
+est `federation:revoke`. Les capacités inconnues, les doublons, les clés
+différentes sous un même identifiant, les autorités expirées et les autorités
+pas encore valides sont refusés. Les permissions `sync:read` et
+`sync:write` ne sont jamais consultées.
+
+Le module n'effectue aucune découverte, aucun enrôlement automatique et
+n'accorde aucun rôle à partir du nom d'un appareil. Il fournit une politique
+en mémoire et un callback; il ne constitue PAS encore un magasin persistant
+de racines d'autorité. Le déploiement doit encore charger les pins depuis un
+canal administratif indépendant et authentifié. Il faut ajouter ensuite un
+format de provisionnement signé, une protection anti-retour-arrière et une
+rotation/révocation de clés d'autorité avant toute activation réelle.
+
+Sept tests unitaires ciblent l'autorisation exacte, le refus des capacités
+inconnues, l'expiration, la date de début, la substitution de clé, les
+identifiants dupliqués et les enregistrements invalides. Ils sont ajoutés
+mais non exécutés. Aucun test, build ou essai sur appareil n'est revendiqué.
