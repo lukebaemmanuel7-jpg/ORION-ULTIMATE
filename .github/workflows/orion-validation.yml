@@ -71,7 +71,7 @@ jobs:
       - name: Run Android Keystore instrumentation tests on API 35 emulator
         if: steps.scope.outputs.android == 'true'
         uses: reactivecircus/android-emulator-runner@v2
-        timeout-minutes: 45
+        timeout-minutes: 35
         env:
           ANDROID_I_WANT_MY_TCG: 'yes'
         with:
@@ -79,14 +79,16 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          emulator-boot-timeout: 1800
+          emulator-boot-timeout: 1200
           disable-linux-hw-accel: true
           emulator-options: -no-window -gpu swiftshader_indirect -memory 3072 -no-snapshot -wipe-data -noaudio -no-boot-anim -camera-back none -camera-front none -no-metrics
-          disable-animations: false
+          disable-animations: true
           cores: 4
           script: |
             set +e
-            gradle --no-daemon --stacktrace :android-app:app:connectedDebugAndroidTest
+            adb wait-for-device
+            adb shell 'until [ "$(getprop sys.boot_completed)" = "1" ]; do sleep 2; done'
+            timeout --signal=TERM --kill-after=30s 20m gradle --no-daemon --stacktrace :android-app:app:connectedDebugAndroidTest
             test_exit=$?
             if [ "$test_exit" -ne 0 ]; then
               mkdir -p android-app/app/build/diagnostics
@@ -107,6 +109,8 @@ jobs:
           path: |
             android-app/app/build/reports/tests/testDebugUnitTest/
             android-app/app/build/test-results/testDebugUnitTest/
+            android-app/app/build/reports/androidTests/connected/
+            android-app/app/build/outputs/androidTest-results/connected/
             android-app/app/build/outputs/apk/debug/*.apk
             android-app/app/build/outputs/apk/androidTest/debug/*.apk
             android-app/app/build/diagnostics/
