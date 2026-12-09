@@ -8,6 +8,7 @@ import com.orion.assistant.core.OrionFederationRevocation
 import com.orion.assistant.core.OrionFederationRevocationDeliveryState
 import com.orion.assistant.core.OrionFederationRevocationJsonCodec
 import com.orion.assistant.core.OrionFederationRevocationOutbox
+import com.orion.assistant.core.OrionFederationRevocationOutboxEntry
 import com.orion.assistant.core.OrionFederationRevocationOutboxResult
 import com.orion.assistant.core.OrionFederationRevocationAck
 import com.orion.assistant.core.OrionFederationRevocationAckVerifier
@@ -711,7 +712,8 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
         cipher.updateAAD(aad)
         val encrypted = aad + nonce + cipher.doFinal(clear)
         val snapshot = File(testStorageDirectory, "orion-federation-revocation-outbox.enc")
-        assertTrue(snapshot.writeBytes(encrypted) > 0)
+        snapshot.writeBytes(encrypted)
+        assertTrue(snapshot.length() > 0)
 
         // The header declares one entry, but the entry body is absent.
         assertTrue(runCatching { store.loadAll() }.isFailure)
@@ -850,7 +852,8 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
         cipher.updateAAD(aad)
         val encrypted = aad + nonce + cipher.doFinal(clear)
         val snapshot = File(testStorageDirectory, "orion-federation-revocation-outbox.enc")
-        assertTrue(snapshot.writeBytes(encrypted) > 0)
+        snapshot.writeBytes(encrypted)
+        assertTrue(snapshot.length() > 0)
 
         // The GCM tag is valid, but the authenticated payload has bytes after
         // the declared empty V1 snapshot. The strict decoder must reject it.
