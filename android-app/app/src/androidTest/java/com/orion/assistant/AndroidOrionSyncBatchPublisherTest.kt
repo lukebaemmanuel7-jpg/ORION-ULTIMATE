@@ -51,7 +51,7 @@ class AndroidOrionSyncBatchPublisherTest {
         assertEquals("PAIRED", identities.verifyAndPair(invitation, challenge, true).status.name)
         assertTrue(identities.grantPeerSyncAccess(
             remote.deviceId, remote.signingKeyId,
-            setOf("sync:write"), setOf("KNOWLEDGE"), true
+            setOf("sync:read"), setOf("KNOWLEDGE"), true
         ))
 
         val recordId = "c".repeat(32)
