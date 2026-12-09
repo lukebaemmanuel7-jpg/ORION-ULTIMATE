@@ -263,6 +263,21 @@ class OrionFederationRevocationOutboxTest {
         assertEquals(reclaimed.leaseId, outbox.snapshot().single().leaseId)
     }
 
+    @Test fun persistedLeaseMustBeAnRfc4122UuidV4() {
+        val (raw, issuer, responder) = fixture()
+        val outbox = OrionFederationRevocationOutbox(MemoryStore())
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.enqueue(raw, issuer, responder, true, 1000L))
+        val eventId = OrionFederationRevocationJsonCodec.decode(raw).eventId
+        val claim = outbox.claimDelivery(eventId, 1000L)!!
+        val entry = outbox.snapshot().single()
+
+        assertTrue(entry.copy(leaseId = claim.leaseId).hasValidPayload())
+        assertFalse(entry.copy(leaseId = "123e4567-e89b-12d3-a456-426614174000").hasValidPayload())
+        assertFalse(entry.copy(leaseId = "123e4567-e89b-42d3-a456-42661417400g").hasValidPayload())
+        assertFalse(entry.copy(leaseId = null).hasValidPayload())
+    }
+
     @Test fun retryBackoffUsesCurrentPersistedAttemptCountAtomically() {
         val (raw, issuer, responder) = fixture()
         val store = MemoryStore()
