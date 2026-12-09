@@ -46,6 +46,47 @@ class OrionSyncOutbox(
         return payload
     }
 
+    /** Reconstruct the exact ACK expectation from encrypted persisted metadata. */
+    @Synchronized
+    fun expectationForDelivery(entryId: String): OrionSyncAckExpectation? {
+        val payload = loadForDelivery(entryId) ?: return null
+        return OrionSyncAckExpectation(
+            sessionId = payload.sessionId,
+            sequence = payload.sequence,
+            batchId = payload.entryId,
+            batchDigest = payload.batchDigest,
+            domain = payload.domain
+        ).takeIf { it.isValid() }
+    }
+
+    /** Start a pending delivery or resume the same already in-flight immutable envelope. */
+    @Synchronized
+    fun prepareForDelivery(entryId: String, nowEpochSeconds: Long): OrionSyncJournalResult {
+        val entry = journal.snapshot().singleOrNull { it.id == entryId }
+            ?: return OrionSyncJournalResult.NOT_FOUND
+        if (loadForDelivery(entryId) == null) return OrionSyncJournalResult.STORE_ERROR
+        return when (entry.state) {
+            OrionSyncJournalState.PENDING -> journal.markInFlight(entryId, nowEpochSeconds)
+            OrionSyncJournalState.IN_FLIGHT -> OrionSyncJournalResult.OK
+            else -> OrionSyncJournalResult.CONFLICT
+        }
+    }
+
+    @Synchronized
+    fun scheduleRetry(
+        entryId: String,
+        nowEpochSeconds: Long,
+        delaySeconds: Long,
+        errorCode: String
+    ): OrionSyncJournalResult {
+        if (delaySeconds !in 1L..OrionSyncJournal.MAX_RETRY_DELAY_SECONDS) {
+            return OrionSyncJournalResult.INVALID
+        }
+        return journal.scheduleRetry(
+            entryId, nowEpochSeconds, nowEpochSeconds + delaySeconds, errorCode
+        )
+    }
+
     @Synchronized
     fun markInFlight(entryId: String, nowEpochSeconds: Long): OrionSyncJournalResult {
         // Never transition metadata to IN_FLIGHT if the exact envelope is missing.
