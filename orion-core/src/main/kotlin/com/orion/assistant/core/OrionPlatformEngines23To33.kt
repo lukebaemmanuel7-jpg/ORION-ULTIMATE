@@ -233,8 +233,11 @@ class OrionApiGateway(routes: List<OrionApiRoute>, private val maxRequestsPerMin
         val normalizedMethod = method.uppercase()
         if (normalizedMethod !in setOf("GET","POST","PUT","DELETE") || path.length !in 2..256 || !path.startsWith("/") || path.contains("..")) return OrionApiDecision.ROUTE_NOT_FOUND
         val route = routeMap[normalizedMethod + " " + path]
-            ?: if (routeMap.keys.any { it.substringAfter(' ') == path }) OrionApiDecision.METHOD_NOT_ALLOWED else OrionApiDecision.ROUTE_NOT_FOUND
-        if (route == null) return OrionApiDecision.ROUTE_NOT_FOUND
+            ?: return if (routeMap.values.any { it.path == path }) {
+                OrionApiDecision.METHOD_NOT_ALLOWED
+            } else {
+                OrionApiDecision.ROUTE_NOT_FOUND
+            }
         if (!route.enabled) return OrionApiDecision.DISABLED
         if (bodyBytes < 0 || bodyBytes > route.maxBodyBytes) return OrionApiDecision.BODY_TOO_LARGE
         if (identity == null) return OrionApiDecision.AUTH_REQUIRED
