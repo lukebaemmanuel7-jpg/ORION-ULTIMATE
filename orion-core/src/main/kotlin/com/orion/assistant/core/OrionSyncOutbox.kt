@@ -46,6 +46,21 @@ class OrionSyncOutbox(
         return payload
     }
 
+    @Synchronized
+    fun isQueuedForPeer(entryId: String, peerDeviceId: String): Boolean =
+        journal.snapshot().singleOrNull { it.id == entryId }?.peerDeviceId == peerDeviceId
+
+    /** Complete cleanup after a previously durable ACK without resending the transfer. */
+    @Synchronized
+    fun finalizeAcknowledged(entryId: String): OrionSyncJournalResult? {
+        val entry = journal.snapshot().singleOrNull { it.id == entryId } ?: return null
+        if (entry.state != OrionSyncJournalState.ACKNOWLEDGED) return null
+        if (payloads.get(entryId) != null && !payloads.remove(entryId)) {
+            return OrionSyncJournalResult.STORE_ERROR
+        }
+        return journal.removeAcknowledged(entryId)
+    }
+
     /** Reconstruct the exact ACK expectation from encrypted persisted metadata. */
     @Synchronized
     fun expectationForDelivery(entryId: String): OrionSyncAckExpectation? {
