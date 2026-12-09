@@ -10,9 +10,11 @@ import com.orion.assistant.core.OrionPairingInvitation
 import com.orion.assistant.core.OrionPairingProtocol
 import com.orion.assistant.core.OrionSyncAckExpectation
 import com.orion.assistant.core.OrionSyncV1JsonCodec
+import com.orion.assistant.core.OrionSyncWireCipher
 import java.security.SecureRandom
 import java.time.Instant
 import java.util.UUID
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -78,9 +80,30 @@ class AndroidOrionSyncAckVerifierTest {
             batchDigest = digest,
             domain = "KNOWLEDGE"
         )
+
+        val remoteToLocalKey = identities.deriveSyncKey(
+            local, remote, remote.deviceId, local.deviceId, 1
+        )
+        val remoteEncryptor = OrionSyncWireCipher(
+            activeKeyVersion = { 1 },
+            keyResolver = { _, _, _, _ -> remoteToLocalKey.copyOf() }
+        )
+        val encryptedAck = remoteEncryptor.encrypt(
+            rawAck, remote.deviceId, local.deviceId, session, 1L
+        )
+        val localDecryptor = OrionSyncWireCipher(
+            activeKeyVersion = { 1 },
+            keyResolver = { _, version, sender, recipient ->
+                identities.deriveSyncKey(local, remote, sender, recipient, version)
+            }
+        )
+        val decryptedAck = localDecryptor.decrypt(
+            encryptedAck, remote.deviceId, local.deviceId, session, 1L
+        )
+        assertArrayEquals(rawAck, decryptedAck)
         val verifier = identities.syncAckVerifier()
-        assertTrue(verifier.verify(rawAck, remote, local.deviceId, expectation))
-        assertTrue(verifier.verify(rawAck, remote, local.deviceId, expectation))
+        assertTrue(verifier.verify(decryptedAck, remote, local.deviceId, expectation))
+        assertTrue(verifier.verify(decryptedAck, remote, local.deviceId, expectation))
         assertTrue(!verifier.verify(
             rawAck, remote, local.deviceId, expectation.copy(batchDigest = "e".repeat(64))
         ))
