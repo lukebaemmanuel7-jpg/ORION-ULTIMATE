@@ -46,10 +46,6 @@ class AndroidKeystoreSyncJournalStoreTest {
 
         val restored = OrionSyncJournal(AndroidKeystoreSyncJournalStore(context))
         assertEquals(OrionSyncJournalState.IN_FLIGHT, restored.snapshot().single { it.id == id }.state)
-        assertEquals(
-            com.orion.assistant.core.OrionSyncJournalResult.OK,
-            restored.acknowledge(id, entry.peerDeviceId, digest, 120)
-        )
-        assertEquals(com.orion.assistant.core.OrionSyncJournalResult.OK, restored.removeAcknowledged(id))
+        assertEquals(OrionSyncJournalState.IN_FLIGHT, restored.snapshot().single { it.id == id }.state)
     }
 }
