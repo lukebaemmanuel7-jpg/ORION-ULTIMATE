@@ -370,3 +370,26 @@ dans cet environnement. Cette vérification complète les cas déjà présents
 (changement d'horodatage, retransmission identique, signature/autorité invalides,
 version obsolète et horodatage futur). Elle ne constitue pas une preuve
 d'interopérabilité Android–Termux ni un test de charge du registre.
+
+
+## Addendum — quarantaine des ACK valides mais hors contexte
+
+L'audit de la machine d'état de l'outbox de révocation a identifié un cas limite :
+un vérificateur peut retourner un ACK cryptographiquement valide dont l'identifiant
+d'événement ne correspond pas à la ligne traitée, ou dont l'émetteur local attendu
+ne correspond pas à l'identité locale fournie. Le chemin précédent retournait
+`CONFLICT` sans fermer l'état `IN_FLIGHT`; après expiration du bail, le même
+événement pouvait être renvoyé indéfiniment.
+
+Correction : ce cas est désormais persisté comme `REJECTED`, avec le code
+`ACK_CONTEXT_MISMATCH` et les octets de l'ACK conservés pour diagnostic.
+L'ACK n'est jamais considéré comme positif et le traitement ne repart pas
+automatiquement en boucle.
+
+Un test Kotlin supplémentaire construit un ACK valide du point de vue du
+vérificateur mais lié à un autre identifiant d'événement. Il vérifie la
+quarantaine persistante, le code d'erreur et la conservation des octets reçus.
+
+**État de validation :** code et test enregistrés puis relus sur la branche.
+Les tests Kotlin/JUnit n'ont pas été exécutés; aucune compilation Android ni
+validation sur appareil n'est revendiquée.
