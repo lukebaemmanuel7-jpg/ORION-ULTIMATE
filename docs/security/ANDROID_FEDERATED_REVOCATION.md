@@ -489,3 +489,40 @@ Cela ne fournit pas encore un ordonnanceur Android : aucun WorkManager,
 service persistant ou déclencheur au redémarrage n'est raccordé à ce
 coordinateur. L'orchestration en arrière-plan et les essais sur appareil
 restent à réaliser après provisionnement TLS et de la racine de confiance.
+
+
+## Manifeste d'autorités persistant et version monotone (2026-12-09)
+
+Le manifeste signé accepte désormais un schéma v2 contenant `manifest_version`
+et `issued_at` dans le payload couvert par la signature racine. Le schéma v1
+reste lisible pour compatibilité, mais il est explicitement refusé pour toute
+installation persistante : il ne possède pas de compteur anti-retour-arrière.
+
+`OrionFederationAuthorityManifestStore` conserve le manifeste exact dans
+`data/security/federation/authority-manifest.json`. L'installation est
+sérialisée par un verrou de fichier, écrit un fichier temporaire privé, force
+les données sur disque, remplace atomiquement l'ancien fichier et synchronise
+le répertoire. Le store vérifie les permissions et propriétaire, refuse les
+liens symboliques, les manifestes trop volumineux, les versions identiques ou
+inférieures et les dates d'émission qui reculent ou sont anormalement futures.
+Au redémarrage, le runtime peut recharger le manifeste déjà installé sans
+réinstaller une version identique. L'état expose la version chargée et indique
+si le handler de révocation est configuré.
+
+### Limite de sécurité à ne pas masquer
+
+Ce mécanisme protège contre les écritures partielles, les erreurs de
+déploiement, les installations concurrentes et les retours arrière ordinaires
+par rapport au fichier conservé. Il ne peut pas empêcher un attaquant capable
+de restaurer ensemble une ancienne copie complète du répertoire privé Termux
+et de ses fichiers de verrouillage. Le stockage Termux utilisé ici n'est pas
+un compteur matériel anti-rollback. Une garantie contre la restauration
+malveillante exige un ancrage monotone hors de ce répertoire (par exemple un
+service Android protégé par Keystore ou une autorité externe) et une procédure
+de récupération indépendante.
+
+Le runtime ne crée toujours aucune racine de confiance. La clé/vérificateur
+racine doit être injecté hors bande par l'opérateur. La rotation de cette
+racine, la révocation d'urgence et l'ancrage matériel ne sont pas encore
+intégrés. Les tests de persistance, de redémarrage et de refus de rollback ont
+été ajoutés mais n'ont pas été exécutés.
