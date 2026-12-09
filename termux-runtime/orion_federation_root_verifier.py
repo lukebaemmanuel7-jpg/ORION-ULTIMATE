@@ -94,6 +94,39 @@ def load_p256_root_verifier(
     return verify, canonical_pem, fingerprint
 
 
+
+def read_signed_manifest_file(path: str | os.PathLike[str]) -> bytes:
+    """Read a bounded owner-only manifest without following symlinks."""
+    target = Path(path).expanduser()
+    flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        fd = os.open(str(target), flags)
+    except OSError as error:
+        if error.errno == errno.ELOOP:
+            raise PermissionError("Le manifeste ne peut pas être un lien symbolique.") from None
+        raise
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise PermissionError("Le manifeste doit être un fichier régulier.")
+        if hasattr(os, "getuid") and info.st_uid != os.getuid():
+            raise PermissionError("Le manifeste appartient à un autre utilisateur.")
+        if info.st_mode & 0o077:
+            raise PermissionError("Le manifeste doit être privé (0600).")
+        if not 1 <= info.st_size <= 64 * 1024:
+            raise ValueError("Taille du manifeste invalide.")
+        chunks = bytearray()
+        while len(chunks) <= 64 * 1024:
+            block = os.read(fd, min(8192, 64 * 1024 + 1 - len(chunks)))
+            if not block:
+                break
+            chunks.extend(block)
+        if len(chunks) != info.st_size or len(chunks) > 64 * 1024:
+            raise ValueError("Lecture du manifeste incohérente.")
+        return bytes(chunks)
+    finally:
+        os.close(fd)
+
 def persist_root_key_once(data_root: str | os.PathLike[str], pem: bytes, fingerprint: str) -> Path:
     """Persist a root key once; replacement requires a separate rotation ceremony."""
     import re
