@@ -45,7 +45,7 @@ class AndroidOrionSyncAckVerifierTest {
         assertTrue(identities.grantPeerSyncAccess(
             deviceId = remote.deviceId,
             signingKeyId = remote.signingKeyId,
-            permissions = setOf("sync:write"),
+            permissions = setOf("sync:read"),
             allowedDomains = setOf("KNOWLEDGE"),
             explicitlyApproved = true
         ))
