@@ -12,13 +12,17 @@ import java.security.MessageDigest
  */
 data class OrionSyncOutboxPayload(
     val entryId: String,
-    val sha256: String,
+    /** SHA-256 of the BATCH payload acknowledged by the remote peer. */
+    val batchDigest: String,
+    /** SHA-256 of the exact persisted signed/encrypted envelope bytes. */
+    val envelopeSha256: String,
     val envelope: ByteArray
 ) {
     fun hasValidDigest(): Boolean =
-        sha256.matches(Regex("[a-f0-9]{64}")) &&
+        batchDigest.matches(Regex("[a-f0-9]{64}")) &&
+            envelopeSha256.matches(Regex("[a-f0-9]{64}")) &&
             MessageDigest.getInstance("SHA-256").digest(envelope)
-                .joinToString("") { "%02x".format(it) } == sha256
+                .joinToString("") { "%02x".format(it) } == envelopeSha256
 
     fun detachedCopy(): OrionSyncOutboxPayload =
         copy(envelope = envelope.copyOf())
