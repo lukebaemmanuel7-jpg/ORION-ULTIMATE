@@ -38,10 +38,13 @@ pas « testé sur appareil » ni « déployé ».
 ## Travaux restants avant activation
 
 ### P0 — Consentement utilisateur et provisioning réel
-- [ ] Ajouter un écran Android de vérification de l'empreinte racine, avec
-      affichage complet et moyen de comparaison hors bande.
-- [ ] Ajouter une confirmation explicite distincte pour le premier épinglage
-      et pour chaque mise à jour de manifeste.
+- [x] Ajouter un composant Android de vérification de l'empreinte racine,
+      avec saisie de l'empreinte complète obtenue hors bande et affichage de
+      l'ancre actuelle.
+- [x] Ajouter une confirmation explicite avant le premier épinglage et chaque
+      synchronisation/avance de manifeste.
+- [ ] Brancher ce composant dans un écran ou une action visible de MainActivity;
+      le composant existe mais n'est pas encore invoqué par l'application.
 - [ ] Provisionner une vraie clé publique racine et un manifeste signé via une
       procédure administrée; aucune clé d'autorité ne doit être générée
       automatiquement par l'application.
@@ -109,6 +112,28 @@ pas « testé sur appareil » ni « déployé ».
 - `android-app/app/src/main/java/com/orion/assistant/core/AndroidKeystoreAuthorityManifestAnchor.kt`
 - `android-app/app/src/main/java/com/orion/assistant/core/AndroidOrionFederationIdentityService.kt`
 - `android-app/app/src/main/java/com/orion/assistant/TermuxRuntimeCoordinator.kt`
+- `android-app/app/src/main/java/com/orion/assistant/OrionFederationAuthorityConsentUi.kt`
 - `android-app/app/src/androidTest/java/com/orion/assistant/AndroidKeystoreAuthorityManifestAnchorTest.kt`
 - `termux-runtime/tests/test_orion_federation_root_verifier.py`
 - `termux-runtime/tests/test_orion_termux_web.py`
+
+
+## Vague du 9 décembre 2026 — composant de consentement Android
+
+Le composant `OrionFederationAuthorityConsentUi` a été ajouté. Il :
+- exige une empreinte SHA-256 de 64 caractères fournie par l'utilisateur depuis
+  un canal indépendant de Termux;
+- affiche l'ancre actuellement épinglée (racine, version et digest) lorsqu'elle
+  existe;
+- présente une seconde boîte de confirmation nommant précisément l'empreinte
+  à approuver;
+- appelle `synchronizeAuthorityManifestAnchor` uniquement après approbation;
+- exécute le réseau et la vérification cryptographique sur un exécuteur
+  d'arrière-plan et renvoie le résultat sur le thread UI;
+- ne crée aucune clé racine et n'active pas la révocation à lui seul.
+
+**Limite d'intégration :** ce composant n'est pas encore instancié depuis
+`MainActivity`. Il constitue une porte de consentement réutilisable, pas une
+fonctionnalité visible déjà livrée. L'action UI qui l'invoquera, la création
+d'instance persistante de l'ancre et la gestion de l'état de confiance restent
+à relier. Les tests de compilation et d'instrumentation ne sont pas exécutés.
