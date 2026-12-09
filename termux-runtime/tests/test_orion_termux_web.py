@@ -92,7 +92,8 @@ class FakeRuntime:
     def status(self):
         return {"runtime": "ready", "model_local": True,
                 "memory_records": 3, "voice_microphone_enabled": self.voice_enabled}
-\n    def federation_authority_manifest_bundle(self):
+
+    def federation_authority_manifest_bundle(self):
         if getattr(self, "authority_bundle_missing", False):
             raise PermissionError("not provisioned")
         return {
