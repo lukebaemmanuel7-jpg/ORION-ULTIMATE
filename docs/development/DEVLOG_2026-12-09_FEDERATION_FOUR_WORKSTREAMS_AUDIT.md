@@ -563,7 +563,7 @@ Le fencing temporel des révocations a été remplacé dans le chemin de livrais
 
 Un test JVM supplémentaire, `simultaneousWorkersCannotAcquireTheSameActiveDeliveryLease`, lance deux threads synchronisés derrière une barrière et leur fait réclamer le même événement au même instant logique. L'invariant vérifié est qu'un seul worker obtient un `DeliveryClaim`, que la ligne persistée reste IN_FLIGHT et que son token reste valide. Ce test complète les scénarios séquentiels déjà présents (reprise, ACK tardif et retry périmé).
 
-**Statut :** test ajouté et relu sur GitHub. Il n'a pas été exécuté ; il ne constitue donc pas encore une preuve de concurrence à l'exécution. Les tests Android V1 couvrent actuellement la migration IN_FLIGHT ; les variantes V1 PENDING/terminales et les snapshots tronqués restent à couvrir avant déploiement.
+**Statut :** test ajouté et relu sur GitHub. Il n'a pas été exécuté ; il ne constitue donc pas encore une preuve de concurrence à l'exécution. Les tests Android V1 couvrent désormais IN_FLIGHT, PENDING avec normalisation d'un `nextAttemptAtEpochSeconds` antérieur à `updatedAtEpochSeconds`, ainsi que le rejet d'un snapshot tronqué. Les variantes terminales V1 (ACKNOWLEDGED/REJECTED/CONFLICT/EXHAUSTED) restent à couvrir avant déploiement.
 
 ### Addendum — validation stricte de l'identifiant de bail et migration V1 tronquée
 
@@ -572,3 +572,10 @@ Le test `persistedLeaseMustBeAnRfc4122UuidV4` vérifie désormais la version UUI
 Le test instrumenté Android `truncatedLegacyV1SnapshotFailsClosedWithoutRewritingIt` construit un snapshot V1 authentifié AES-GCM dont l'en-tête annonce une entrée sans fournir son contenu. Il vérifie que le chargement échoue et que le fichier chiffré d'origine n'est pas réécrit. Cela protège contre une migration partielle qui masquerait une corruption en remplaçant les données historiques.
 
 **Statut :** modifications enregistrées et relues sur la branche de convergence. Les tests restent non exécutés : aucune compilation Kotlin, aucun test JVM/instrumenté, aucun test Termux et aucun E2E n'a été lancé. Ne pas déployer avant ces validations.
+
+
+### Addendum — migration V1 PENDING avec horodatage de retry ancien
+
+Ajout du test instrumenté Android `legacyV1PendingSnapshotWithStaleRetryTimeIsNormalizedAndPersistedAsV2`. Il fabrique un snapshot V1 authentifié dans lequel une entrée PENDING possède un `nextAttemptAtEpochSeconds` antérieur à `updatedAtEpochSeconds`, cas historique que le format V2 strict refuse. Le chargement doit normaliser le prochain retry à l'horodatage de mise à jour, préserver l'événement signé, le nombre de tentatives et le code d'erreur, puis réécrire le snapshot au format courant. Une seconde instance du store relit le résultat pour vérifier la persistance et non une simple normalisation en mémoire.
+
+**Statut :** test ajouté et relu au commit `29bbe8d50513aa0e9a1d33af2f871b5c9c434de9`. Il n'a pas été compilé ni exécuté. Les états terminaux V1 restent le prochain complément de migration ; aucune activation sur appareil n'est autorisée sur la seule base de ces tests statiques.
