@@ -2,6 +2,7 @@ import json
 import tempfile
 import types
 import unittest
+from unittest.mock import patch
 import threading
 import socket
 import time
@@ -222,7 +223,7 @@ class OrionWebConsoleTests(unittest.TestCase):
             return original_start(thread)
 
         try:
-            with unittest.mock.patch.object(threading.Thread, "start", new=fail_only_console_thread):
+            with patch.object(threading.Thread, "start", new=fail_only_console_thread):
                 with self.assertRaisesRegex(RuntimeError, "simulated thread startup failure"):
                     console.start(open_browser=False)
             self.assertIsNone(console._server)
