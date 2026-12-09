@@ -89,6 +89,9 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore, Ori
         verifier: OrionSignatureVerifier,
         issuerHasRevocationAuthority: (OrionFederatedDevice) -> Boolean
     ): OrionRevocationApplyResult = synchronized(PROCESS_LOCK) {
+        if (!event.isStructurallyValid() || event.issuedAtEpochSeconds > nowSeconds()) {
+            return@synchronized OrionRevocationApplyResult.REJECTED
+        }
         OrionFederationRevocationProtocol.verifyAndApply(
             event,
             verifier,
