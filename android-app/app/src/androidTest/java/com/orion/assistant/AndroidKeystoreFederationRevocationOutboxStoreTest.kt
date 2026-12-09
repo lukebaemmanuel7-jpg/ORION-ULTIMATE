@@ -223,4 +223,53 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
         assertArrayEquals(raw, restored.eventBytes)
     }
 
+    @Test
+    fun acknowledgedEvidenceIsEncryptedAndArchivedBeforeOutboxRemoval() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val issuer = device("android-issuer-archive", byteArrayOf(21, 22, 23))
+        val responder = device("termux-peer-archive", byteArrayOf(24, 25, 26))
+        val event = OrionFederationRevocation(
+            issuer, "target-device-archive", "f".repeat(64),
+            UUID.randomUUID().toString(), 11L, 990L, ByteArray(64) { 31 }
+        )
+        val raw = OrionFederationRevocationJsonCodec.encode(event)
+        val store = AndroidKeystoreFederationRevocationOutboxStore(context)
+        val outbox = OrionFederationRevocationOutbox(store)
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.enqueue(raw, issuer, responder, true, 1100L))
+        assertArrayEquals(raw, outbox.claimForDelivery(event.eventId, 1100L))
+
+        val ack = OrionFederationRevocationAck(
+            UUID.randomUUID().toString(), event.eventId,
+            MessageDigest.getInstance("SHA-256").digest(raw)
+                .joinToString("") { "%02x".format(it) },
+            issuer.deviceId, event.targetDeviceId, event.targetSigningKeyId,
+            responder.deviceId, responder.signingKeyId, event.registryVersion,
+            "APPLIED", 1101L, ByteArray(64) { 32 }
+        )
+        val ackBytes = encodeAck(ack)
+        val verifier = OrionFederationRevocationAckVerifier { _, _, _, _, _ -> ack }
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.acceptAck(event.eventId, ackBytes, responder, issuer.deviceId,
+                verifier, 1101L, 1100L))
+        val acknowledged = outbox.snapshot().single()
+        assertEquals(OrionFederationRevocationDeliveryState.ACKNOWLEDGED, acknowledged.state)
+
+        // The storage adapter must refuse direct deletion until the exact
+        // signed ACK evidence has been committed to the separate archive.
+        assertFalse(store.remove(event.eventId))
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.removeAcknowledged(event.eventId))
+        assertTrue(outbox.snapshot().isEmpty())
+
+        val archive = File(context.noBackupFilesDir,
+            "orion-federation-revocation-ack-archive.enc")
+        assertTrue(archive.isFile)
+        assertFalse(archive.readBytes().toString(Charsets.ISO_8859_1)
+            .contains(ackBytes.toString(Charsets.ISO_8859_1)))
+        val restoredStore = AndroidKeystoreFederationRevocationOutboxStore(context)
+        assertTrue(restoredStore.hasArchivedAcknowledgement(acknowledged))
+        assertTrue(restoredStore.loadAll().none { it.eventId == event.eventId })
+    }
+
 }
