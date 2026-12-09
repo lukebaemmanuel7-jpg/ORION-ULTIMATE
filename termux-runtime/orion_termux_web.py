@@ -91,12 +91,18 @@ class OrionWebConsole:
         self.port = int(port)
         self._server = None
         self._thread = None
+        self._lifecycle_lock = threading.RLock()
         self._chat_lock = threading.Lock()
         self._document_lock = threading.Lock()
         # Optional security adapter; absent configuration keeps the route closed.
         self.revocation_handler = revocation_handler
 
     def start(self, *, open_browser: bool = True) -> str:
+        """Serialize listener creation against concurrent start/stop calls."""
+        with self._lifecycle_lock:
+            return self._start_locked(open_browser=open_browser)
+
+    def _start_locked(self, *, open_browser: bool = True) -> str:
         if self._server is not None:
             raise RuntimeError("La console ORION est déjà démarrée.")
         owner = self
@@ -486,6 +492,11 @@ class OrionWebConsole:
         return url
 
     def stop(self):
+        """Serialize listener shutdown against concurrent lifecycle operations."""
+        with self._lifecycle_lock:
+            self._stop_locked()
+
+    def _stop_locked(self):
         # Keep the instance marked as running until the socket is closed, so a
         # concurrent start cannot race a still-shutting-down listener.
         server = self._server
