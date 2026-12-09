@@ -458,5 +458,47 @@ class AuthenticatedTrustRegistryTests(unittest.TestCase):
         self.assertTrue(self.registry.is_trusted(self.device.device_id, self.device.signing_key_id))
 
 
+    def test_revocation_event_id_cannot_be_rebound_to_another_authority_after_restart(self):
+        self.enroll(now=1_800_000_000)
+        event_id = "00000000-0000-4000-8000-000000000077"
+        issuer_a = FederatedDevice("admin-node-01", "Authority A", b"authority-a-public-key-material")
+        issuer_b = FederatedDevice("admin-node-02", "Authority B", b"authority-b-public-key-material")
+
+        def signed_event(issuer):
+            payload = "\\n".join((
+                "ORION-FEDERATION-REVOCATION-V1",
+                issuer.device_id, issuer.signing_key_id,
+                self.device.device_id, self.device.signing_key_id,
+                event_id, "2", "1800000010",
+            )).encode("utf-8")
+            return dict(
+                issuer=issuer, target_device_id=self.device.device_id,
+                target_key_id=self.device.signing_key_id, event_id=event_id,
+                registry_version=2, issued_at=1_800_000_010,
+                signature=signature(_ADMIN_KEY, payload) * 2,
+                verify_issuer_authority=lambda candidate: candidate in (issuer_a, issuer_b),
+                verify_signature=lambda _, body, proof: hmac.compare_digest(
+                    signature(_ADMIN_KEY, body) * 2, proof
+                ),
+            )
+
+        self.assertEqual("APPLIED", self.registry.apply_signed_revocation(
+            **signed_event(issuer_a), now_seconds=1_800_000_010
+        ))
+        self.registry.close()
+        self.registry = self.make_registry()
+
+        # A distinct, independently-authorized issuer cannot reuse the event ID,
+        # even when it targets the same peer and the registry version is unchanged.
+        self.assertEqual("REJECTED", self.registry.apply_signed_revocation(
+            **signed_event(issuer_b), now_seconds=1_800_000_010
+        ))
+        self.assertEqual(2, self.registry.version)
+        self.assertFalse(self.registry.is_trusted(
+            self.device.device_id, self.device.signing_key_id
+        ))
+        self.assertTrue(self.registry.verify_integrity())
+
+
 if __name__ == "__main__":
     unittest.main()
