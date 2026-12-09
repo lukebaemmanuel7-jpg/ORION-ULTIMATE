@@ -250,11 +250,14 @@ class OrionFederationRevocationOutbox(
             return OrionFederationRevocationOutboxResult.INVALID
         val attempts = current.attempts + 1
         val terminal = attempts >= OrionFederationRevocationOutboxEntry.MAX_ATTEMPTS
+        val nextAttempt = if (terminal) nowEpochSeconds
+            else if (nowEpochSeconds > Long.MAX_VALUE - delaySeconds) Long.MAX_VALUE
+            else nowEpochSeconds + delaySeconds
         return persist(current.copy(
             state = if (terminal) OrionFederationRevocationDeliveryState.EXHAUSTED
                 else OrionFederationRevocationDeliveryState.PENDING,
             attempts = attempts, updatedAtEpochSeconds = nowEpochSeconds,
-            nextAttemptAtEpochSeconds = if (terminal) nowEpochSeconds else nowEpochSeconds + delaySeconds,
+            nextAttemptAtEpochSeconds = nextAttempt,
             lastErrorCode = errorCode
         ))
     }
