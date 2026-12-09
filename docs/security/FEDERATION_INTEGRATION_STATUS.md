@@ -1,0 +1,114 @@
+# ORION — État d'intégration de la confiance fédérée
+
+Dernière mise à jour : 2026-12-09  
+Branche de travail : `convergence/orion-unified-20261208`
+
+Ce document distingue les composants présents dans le dépôt des intégrations
+encore nécessaires avant toute activation réelle. « Implémenté » ne signifie
+pas « testé sur appareil » ni « déployé ».
+
+## Composants présents
+
+| Domaine | Implémentation | Validation |
+|---|---|---|
+| Manifeste d'autorités v2 | Signature racine P-256, schéma strict, version et date monotones | Tests Python ajoutés, non exécutés |
+| Racine Termux | Empreinte DER SHA-256 indépendante, stockage privé write-once | Tests Python ajoutés, non exécutés |
+| Reprise Termux | Lecture persistante du manifeste et vérificateur racine épinglé | API runtime disponible, pas encore appelée automatiquement au démarrage |
+| Ancre Android | AES-256-GCM, clé Android Keystore non exportable, version, date, digest et clé racine | Tests instrumentés ajoutés, non exécutés |
+| Bundle local | Route GET protégée par Bearer, limitée à localhost, exporte uniquement la clé publique et le manifeste signé | Tests web Python ajoutés, non exécutés |
+| Synchronisation Android | Challenge HMAC du runtime, lecture locale sans redirection, vérification indépendante de la signature et approbation explicite | Méthode CORE ajoutée, non reliée à un écran UI |
+| Révocation fédérée | Registre, tombstones, anti-rejeu, ACK signé et outbox | Tests antérieurs ajoutés, exécution globale non confirmée |
+
+## Protocole actuellement disponible
+
+1. La clé publique racine P-256 est provisionnée côté Termux depuis un fichier
+   indépendant, avec une empreinte fournie hors bande.
+2. Le manifeste v2 signé est vérifié et installé dans le stockage privé Termux.
+3. Le bridge localhost peut remettre à Android la clé publique DER et les octets
+   exacts de l'enveloppe signée.
+4. Android authentifie d'abord l'identité du runtime via challenge HMAC.
+5. Android vérifie l'empreinte de la racine par rapport à la valeur indépendante,
+   reconstruit le JSON canonique, vérifie le schéma v2 et contrôle lui-même la
+   signature ECDSA P-256.
+6. Après approbation explicite, Android conserve la racine, la version, la date
+   et le digest dans un fichier AEAD chiffré par une clé Android Keystore.
+7. Les versions inférieures, les mêmes versions avec un autre digest, les dates
+   qui reculent et les changements silencieux de racine sont refusés.
+
+## Travaux restants avant activation
+
+### P0 — Consentement utilisateur et provisioning réel
+- [ ] Ajouter un écran Android de vérification de l'empreinte racine, avec
+      affichage complet et moyen de comparaison hors bande.
+- [ ] Ajouter une confirmation explicite distincte pour le premier épinglage
+      et pour chaque mise à jour de manifeste.
+- [ ] Provisionner une vraie clé publique racine et un manifeste signé via une
+      procédure administrée; aucune clé d'autorité ne doit être générée
+      automatiquement par l'application.
+- [ ] Relier l'écran à
+      `TermuxRuntimeCoordinator.synchronizeAuthorityManifestAnchor`.
+
+### P0 — Démarrage CORE fail-closed
+- [ ] Injecter au démarrage le registre fédéré, le vérificateur de signature
+      des pairs et l'authentificateur bridge.
+- [ ] Recharger le manifeste persistant avec l'empreinte indépendante.
+- [ ] Comparer la version et le digest Android avec la politique Termux.
+- [ ] Ne publier le handler de révocation qu'après accord de toutes les
+      vérifications.
+- [ ] Exposer des états explicites : non provisionné, vérifié, ancre absente,
+      divergence, racine inconnue, révocation désactivée.
+- [ ] Ajouter les tests de redémarrage et de refus de divergence.
+
+### P1 — Rotation de racine
+- [ ] Définir un format de transition signé par l'ancienne et la nouvelle racine.
+- [ ] Lier la transition au digest du nouveau manifeste et à une version future.
+- [ ] Ajouter une approbation utilisateur et un état de transition atomique.
+- [ ] Tester les transitions interrompues et les anciennes racines révoquées.
+
+### P1 — Résistance au rollback
+- [ ] Évaluer sur l'appareil si une API anti-rollback matérielle est réellement
+      disponible et accessible à l'application.
+- [ ] Si aucune API adéquate n'existe, documenter et adopter un témoin externe
+      indépendant ou accepter explicitement la limite de restauration complète.
+- [ ] Ne pas qualifier le fichier AtomicFile chiffré de compteur matériel.
+
+### P1 — Validation complète
+- [ ] Exécuter les tests Python ciblés sur Termux.
+- [ ] Exécuter les tests instrumentés Android sur émulateur compatible puis sur
+      appareil.
+- [ ] Ajouter un test E2E Android ↔ Termux du bundle, de l'approbation et du
+      refus de rollback.
+- [ ] Tester absence de clé, manifeste corrompu, racine changée, réponse HTTP
+      redirigée, bridge non authentifié, restauration d'ancienne sauvegarde.
+- [ ] Vérifier que le bridge reste lié à localhost et n'est jamais exposé sur
+      Internet.
+- [ ] Produire des preuves de tests et les consigner ici.
+
+## Limites de sécurité connues
+
+- Android Keystore rend la clé AES non exportable, mais ne fournit pas à lui
+  seul un compteur monotone matériel.
+- Un ancien fichier AEAD valide restauré avec la même clé Keystore peut
+  restaurer une ancienne version de l'ancre. La protection contre ce scénario
+  exige une ancre externe ou un service matériel anti-rollback vérifié.
+- La clé privée racine n'est jamais requise dans Termux ni dans Android.
+- Le bundle contient seulement la clé publique et le manifeste signé; il est
+  protégé par le jeton bridge et l'écoute localhost.
+- Le chargement persistant du manifeste n'est pas encore activé automatiquement
+  par le launcher.
+- Les tests listés ne sont pas considérés exécutés tant qu'une sortie de test
+  réelle n'a pas été enregistrée.
+
+## Fichiers principaux
+
+- `termux-runtime/orion_federation_root_verifier.py`
+- `termux-runtime/orion_federation_authority_policy.py`
+- `termux-runtime/orion_termux_runtime.py`
+- `termux-runtime/orion_termux_web.py`
+- `termux-runtime/start_orion_termux.py`
+- `android-app/app/src/main/java/com/orion/assistant/core/AndroidKeystoreAuthorityManifestAnchor.kt`
+- `android-app/app/src/main/java/com/orion/assistant/core/AndroidOrionFederationIdentityService.kt`
+- `android-app/app/src/main/java/com/orion/assistant/TermuxRuntimeCoordinator.kt`
+- `android-app/app/src/androidTest/java/com/orion/assistant/AndroidKeystoreAuthorityManifestAnchorTest.kt`
+- `termux-runtime/tests/test_orion_federation_root_verifier.py`
+- `termux-runtime/tests/test_orion_termux_web.py`
