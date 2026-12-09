@@ -217,3 +217,31 @@ authentifié doit être une couche séparée et explicitement configurée.
 
 L'outbox Android dédiée aux révocations, le vérificateur Android de l'ACK
 spécifique, l'anti-rejeu durable des ACK et le transport E2E restent à faire.
+
+
+## Provisionnement explicite par le runtime (2026-12-09)
+
+Le runtime expose maintenant
+`OrionTermuxRuntime.configure_federation_revocation_handler(...)`.
+Cette méthode construit le gestionnaire HTTP uniquement si le déploiement
+fournit explicitement le registre, le résolveur d'autorité administrative,
+le vérificateur de signature, l'authentificateur bridge et le signataire ACK.
+Le launcher transmet ensuite ce gestionnaire à `OrionWebConsole`.
+
+Par défaut, `federation_revocation_handler` reste `None` : la route retourne
+503. C'est intentionnel. Le registre `OrionAuthenticatedTrustRegistry`
+nécessite des vérificateurs d'approbation administrative et de preuve de
+possession qui ne peuvent pas être déduits du simple `JsonPeerTrustStore`.
+Aucun pair de synchronisation ne devient donc administrateur par défaut.
+
+Les tests runtime vérifient l'état fermé par défaut, le rejet d'un adaptateur
+incomplet et la construction avec des dépendances explicitement fournies.
+Ils ne valident pas encore une véritable autorité, une clé privée persistante,
+ni un aller-retour cryptographique Android–Termux.
+
+**Blocage de sécurité restant avant activation :** définir et persister une
+racine d'autorité administrative épinglée, un vérificateur d'autorité qui
+résout l'émetteur contre cette racine, et un signataire ACK Termux utilisant
+l'identité fédérée locale déjà provisionnée. Cette configuration doit être
+administrativement approuvée et révocable. Ne pas activer la route en
+production avant ces éléments et les tests de bout en bout.
