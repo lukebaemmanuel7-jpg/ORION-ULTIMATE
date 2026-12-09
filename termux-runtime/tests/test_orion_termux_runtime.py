@@ -14,6 +14,32 @@ class FakeModel:
 
 
 class RuntimeIntegrationTests(unittest.TestCase):
+    def test_federation_revocation_handler_requires_explicit_trust_and_signing_adapters(self):
+        with tempfile.TemporaryDirectory() as root:
+            runtime = OrionTermuxRuntime(root, model=FakeModel(),
+                search_provider=type("P", (), {"search": lambda *_: []})())
+            try:
+                self.assertIsNone(runtime.federation_revocation_handler)
+                with self.assertRaises(ValueError):
+                    runtime.configure_federation_revocation_handler(
+                        registry=object(), verify_issuer_authority=None,
+                        verify_signature=lambda *_: True,
+                        authenticate_request=lambda: True,
+                        ack_signer=lambda _payload: b"x" * 64,
+                    )
+                handler = runtime.configure_federation_revocation_handler(
+                    registry=object(),
+                    verify_issuer_authority=lambda _issuer: False,
+                    verify_signature=lambda *_: False,
+                    authenticate_request=lambda: True,
+                    ack_signer=lambda _payload: b"x" * 64,
+                )
+                self.assertIs(runtime.federation_revocation_handler, handler)
+                self.assertEqual("OrionFederationRevocationHttpsHandler",
+                                 type(handler).__name__)
+            finally:
+                runtime.close()
+
     def test_runtime_initializes_without_daemon_or_microphone(self):
         with tempfile.TemporaryDirectory() as root:
             model = FakeModel()
