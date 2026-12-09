@@ -62,6 +62,34 @@ class FederationStartupSnapshotTests(unittest.TestCase):
         self.assertEqual(result["activation_requires"], [])
         self.assertFalse(result["signature_rechecked_by_diagnostic"])
 
+    def test_same_size_manifest_replacement_is_detected_against_verified_digest(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as root:
+            self._provision_placeholders(Path(root))
+            manifest = Path(root) / "data/security/federation/authority-manifest.json"
+            expected = hashlib.sha256(manifest.read_bytes()).hexdigest()
+            manifest.write_bytes(b'{"placeholder":"tampered data"}')
+            os.chmod(manifest, 0o600)
+            result = federation_startup_snapshot(
+                root, handler_configured=True, verified_manifest_version=7,
+                verified_manifest_sha256=expected,
+            )
+        self.assertEqual("MANIFEST_CHANGED_SINCE_VERIFICATION", result["state"])
+        self.assertEqual("CHANGED_SINCE_VERIFICATION", result["manifest_digest_state"])
+
+    def test_unchanged_manifest_bytes_match_verified_digest(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as root:
+            self._provision_placeholders(Path(root))
+            manifest = Path(root) / "data/security/federation/authority-manifest.json"
+            expected = hashlib.sha256(manifest.read_bytes()).hexdigest()
+            result = federation_startup_snapshot(
+                root, handler_configured=True, verified_manifest_version=7,
+                verified_manifest_sha256=expected,
+            )
+        self.assertEqual("ACTIVE_POLICY_VERIFIED", result["state"])
+        self.assertEqual("MATCHES_VERIFIED_BYTES", result["manifest_digest_state"])
+
     def test_configured_handler_without_verified_version_is_explicitly_unverified(self):
         with tempfile.TemporaryDirectory() as root:
             self._provision_placeholders(Path(root))
