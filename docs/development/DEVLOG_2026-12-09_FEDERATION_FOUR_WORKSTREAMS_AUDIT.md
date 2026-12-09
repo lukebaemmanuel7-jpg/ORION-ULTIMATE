@@ -255,3 +255,23 @@ La chaîne de production → enveloppe signée → AEAD → outbox → coordinat
 - Le registre `TrustRegistry.authorize` de Termux est utilisé automatiquement lorsqu'il est fourni ; les autres adaptateurs doivent injecter explicitement `authorize_peer`. L'absence d'un vérificateur d'autorisation fait échouer la construction de la porte.
 - Si le consentement manque, aucun staging ni ACK n'est produit. La séquence a déjà été authentifiée ; le garde durable autorise uniquement la retransmission exacte, ce qui permet de réessayer après approbation sans accepter un autre message à la même séquence.
 - Les tests du receiver ont été adaptés à SQLiteReplayGuard et couvrent maintenant le refus d'un pair sans permission d'écriture. Ils sont ajoutés, non exécutés.
+
+
+### C6 — ACK chiffré de bout en bout et retransmission stable
+
+- Le coordinateur Android ne transmet plus directement la réponse HTTP au vérificateur JSON : il exige maintenant l'enveloppe `ORION-SYNC-AEAD`, la déchiffre avec la clé directionnelle ECDH/HKDF du pair et le contexte session/séquence attendu, puis vérifie le ACK signé. Une réponse HTTP 200 ou un ACK en clair ne suffit pas.
+- Le handler HTTPS chiffré Termux utilisait déjà le chiffrement AEAD pour ses réponses, mais il régénérait auparavant une nouvelle signature ACK à chaque retransmission. Comme ECDSA peut produire des signatures différentes pour le même transcript, cela pouvait être rejeté comme réutilisation de séquence avec empreinte différente côté Android.
+- `SQLiteSyncInboxStore` possède maintenant une table `sync_acknowledgements` et une méthode `get_or_create_ack`. L'ACK signé exact est chiffré au repos, lié au pair, à la clé, à la session, à la séquence, au batch et à son digest. Une retransmission retrouve les mêmes octets signés ; seul le conteneur AEAD externe est recréé avec un nouveau nonce.
+- Le handler Termux utilise désormais `accept_authenticated` avec SHA-256 du WIRE signé, après validation de la permission `sync:write`. Une retransmission exacte est acceptée ; un autre WIRE réutilisant la même séquence est rejeté.
+- Le cache ACK est borné à 2048 entrées et échoue fermé lorsqu'il est plein. Le stockage de l'ACK est fait après staging durable de l'inbox ; si le processus s'interrompt entre ces étapes, la retransmission exacte reprend le staging idempotent et crée ensuite l'ACK.
+- Tests ajoutés : cache ACK chiffré après redémarrage, refus de réutilisation de séquence pour un autre batch, retransmission qui reproduit exactement les octets ACK signés, et aller-retour AEAD Android avec clé directionnelle.
+
+Fichiers C6 :
+- `termux-runtime/orion_sync_inbox.py`
+- `termux-runtime/orion_sync_encrypted_https_handler.py`
+- `termux-runtime/tests/test_orion_sync_inbox.py`
+- `termux-runtime/tests/test_orion_sync_encrypted_https_handler.py`
+- `android-app/app/src/main/java/com/orion/assistant/AndroidOrionSyncDeliveryCoordinator.kt`
+- `android-app/app/src/androidTest/java/com/orion/assistant/AndroidOrionSyncAckVerifierTest.kt`
+
+Cette intégration rapproche maintenant le protocole Android/Termux : BATCH signé, enveloppe AEAD, staging Termux autorisé et chiffré, ACK signé mis en cache puis enveloppé AEAD, déchiffrement Android, vérification de signature et replay, clôture durable de l'outbox. Aucun test n'a été exécuté ; l'interopérabilité reste à confirmer par les suites locales puis un E2E contrôlé.
