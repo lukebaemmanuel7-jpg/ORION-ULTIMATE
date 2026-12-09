@@ -1528,13 +1528,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             showTermuxBridgePairing()
         }
 
+        val authorityStorageStatus = authorityManifestAnchor.storageStatus()
         val authoritySnapshot = authorityManifestAnchor.snapshot()
+        val authorityDetail = when (authorityStorageStatus) {
+            AndroidKeystoreAuthorityManifestAnchor.StorageStatus.NOT_PROVISIONED ->
+                "Aucune racine d’autorité provisionnée. La révocation fédérée reste désactivée."
+            AndroidKeystoreAuthorityManifestAnchor.StorageStatus.INVALID ->
+                "Ancre existante illisible ou incohérente. État bloqué par sécurité; aucune réinitialisation automatique."
+            AndroidKeystoreAuthorityManifestAnchor.StorageStatus.VALID ->
+                authoritySnapshot?.let {
+                    "Racine épinglée : ${it.rootFingerprintSha256}\\nManifeste v${it.manifestVersion} — ${it.manifestDigestSha256}"
+                } ?: "Ancre annoncée valide mais état indisponible. Révocation désactivée."
+        }
         addCard(
             "CONFIANCE FÉDÉRÉE — RACINE D’AUTORITÉ",
-            authoritySnapshot?.let {
-                "Racine épinglée : ${it.rootFingerprintSha256}\nManifeste v${it.manifestVersion} — ${it.manifestDigestSha256}"
-            } ?: "Aucune racine d’autorité n’est encore épinglée. La révocation fédérée reste désactivée."
-        ) {
+            authorityDetail        ) {
             showFederationAuthorityConsent()
         }
 
