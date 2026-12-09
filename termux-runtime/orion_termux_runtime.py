@@ -276,6 +276,46 @@ class OrionTermuxRuntime:
             now_seconds=now_seconds,
         )
 
+    def configure_federation_revocation_handler_from_persistent_manifest(
+        self, *, registry, verify_root_signature, verify_signature,
+        authenticate_request, signed_manifest: bytes | None = None,
+        display_name="ORION Termux", now_seconds=None,
+    ):
+        """Load the persisted authority policy, optionally installing a newer signed version.
+
+        The root verifier remains an out-of-band dependency. Omitting a manifest
+        loads the already installed policy for restart recovery. No trust policy
+        is silently created when the store is empty or invalid.
+        """
+        from orion_federation_authority_policy import OrionFederationAuthorityManifestStore
+
+        store = OrionFederationAuthorityManifestStore(
+            self.data_root / "data" / "security" / "federation" / "authority-manifest.json"
+        )
+        if signed_manifest is not None:
+            policy = store.install(
+                signed_manifest,
+                verify_root_signature=verify_root_signature,
+                now_seconds=now_seconds,
+            )
+        else:
+            policy = store.load(
+                verify_root_signature=verify_root_signature,
+                now_seconds=now_seconds,
+            )
+            if policy is None:
+                raise PermissionError("Aucun manifeste d'autorité provisionné.")
+        handler = self.configure_federation_revocation_handler_with_local_identity(
+            registry=registry,
+            verify_issuer_authority=policy.verify_revocation_issuer,
+            verify_signature=verify_signature,
+            authenticate_request=authenticate_request,
+            display_name=display_name,
+            now_seconds=now_seconds,
+        )
+        self._federation_authority_manifest_version = policy.manifest_version
+        return handler
+
     def status(self) -> dict:
         try:
             self.reminders.deliver_due()
