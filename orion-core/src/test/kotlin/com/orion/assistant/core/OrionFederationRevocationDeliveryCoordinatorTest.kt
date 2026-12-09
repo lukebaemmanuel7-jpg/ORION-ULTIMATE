@@ -75,6 +75,30 @@ class OrionFederationRevocationDeliveryCoordinatorTest {
         assertEquals(OrionFederationRevocationDeliveryState.ACKNOWLEDGED, outbox.snapshot().single().state)
     }
 
+    @Test fun rejectsHttpsEndpointOutsideTheRevocationRoute() {
+        val (raw, issuer, responder) = fixture()
+        val outbox = OrionFederationRevocationOutbox(Store())
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.enqueue(raw, issuer, responder, true, 1000L))
+        val coordinator = OrionFederationRevocationDeliveryCoordinator(
+            outbox,
+            OrionFederationRevocationTransport { _, _ ->
+                fail("Transport must not be called for a non-canonical route")
+                OrionFederationRevocationTransportResponse(200, "", byteArrayOf())
+            },
+            verifier(), issuer.deviceId
+        )
+        val id = OrionFederationRevocationJsonCodec.decode(raw).eventId
+        assertEquals(OrionFederationRevocationDeliveryResult.INVALID_ENDPOINT,
+            coordinator.deliver(id, responder, "https://peer.example/revoke", 1000L))
+        assertEquals(OrionFederationRevocationDeliveryResult.INVALID_ENDPOINT,
+            coordinator.deliver(
+                id, responder,
+                "https://peer.example/api/federation/revocations?redirect=1", 1000L
+            ))
+        assertEquals(OrionFederationRevocationDeliveryState.PENDING, outbox.snapshot().single().state)
+    }
+
     @Test fun deliveryClaimPreventsConcurrentDuplicateAndRecoversExpiredLease() {
         val (raw, issuer, responder) = fixture()
         val outbox = OrionFederationRevocationOutbox(Store())
