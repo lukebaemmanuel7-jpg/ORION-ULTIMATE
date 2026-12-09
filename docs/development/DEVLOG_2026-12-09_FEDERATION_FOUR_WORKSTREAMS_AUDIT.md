@@ -428,3 +428,17 @@ Correction dans le CORE :
 - les livraisons PENDING initiales ne sont pas pénalisées, et la limite existante continue de compter les échecs réseau/protocole enregistrés par scheduleRetry().
 
 Un test Kotlin couvre l'absence de reprise avant 90 secondes, la reprise à expiration, la persistance du compteur après rechargement et l'épuisement après des abandons successifs. Le code et le test ont été écrits sur la branche; le test n'a pas été exécuté ici. L'exécution Android/Termux et le scénario de panne réelle restent non vérifiés.
+
+
+## Addendum — invariants d'état et transitions monotones de l'outbox Android
+
+La revue complémentaire du magasin chiffré a identifié que la validation du contenu et la validation des transitions étaient insuffisamment séparées : une écriture répétée dans le même état pouvait modifier certaines métadonnées, même si les octets signés de l'événement restaient immuables.
+
+Renforcements intégrés :
+- le CORE valide désormais les métadonnées propres à chaque état : une ligne PENDING attend son échéance et ne contient pas d'ACK; IN_FLIGHT ne contient pas d'ACK et reste sous la limite d'essais; ACKNOWLEDGED/REJECTED/CONFLICT exigent une preuve ACK; EXHAUSTED exige exactement la limite d'essais, sans ACK et avec un code d'erreur;
+- le magasin Android compare désormais l'événement immuable et vérifie les transitions à partir des lignes complètes, pas uniquement des noms d'état;
+- les réécritures terminales ou PENDING dans le même état ne peuvent plus modifier les métadonnées ou les preuves;
+- la seule mise à jour IN_FLIGHT → IN_FLIGHT admise est la reprise d'un bail expiré, avec horodatage strictement croissant, compteur augmenté d'une unité et code DELIVERY_LEASE_EXPIRED;
+- les transitions PENDING → IN_FLIGHT, IN_FLIGHT → PENDING, vers un état ACK terminal ou vers EXHAUSTED vérifient maintenant les compteurs, échéances et preuves attendus.
+
+Tests ajoutés : rejet d'une falsification de métadonnées dans le même état IN_FLIGHT, reprise de bail avec compteur et code persistés après recréation du magasin, ainsi que gestion par le coordinateur d'une exception transport et d'une réponse ACK trop volumineuse. Ces tests sont ajoutés et les fichiers ont été relus sur la branche; ils n'ont pas été exécutés dans cet environnement. Aucune compilation Android, exécution instrumentée ou validation sur appareil n'est revendiquée.
