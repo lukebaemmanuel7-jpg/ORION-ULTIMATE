@@ -9,6 +9,8 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.nio.charset.StandardCharsets
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
 import java.nio.file.Files
 import java.security.KeyFactory
 import java.security.KeyStore
@@ -20,6 +22,8 @@ import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Android-side high-water mark for Termux authority manifests.
@@ -72,8 +76,10 @@ class AndroidKeystoreAuthorityManifestAnchor(
         explicitlyApproved: Boolean
     ): Result = synchronized(LOCK) {
         if (!explicitlyApproved) return@synchronized Result.APPROVAL_REQUIRED
-        if (readStateOrNull() != null) {
-            val state = runCatching { readState() }.getOrElse { return@synchronized Result.STORAGE_FAILURE }
+        val existingState = runCatching { readStateOrNull() }
+            .getOrElse { return@synchronized Result.STORAGE_FAILURE }
+        if (existingState != null) {
+            val state = existingState
             val fingerprint = sha256Hex(rootPublicKeyX509)
             if (fingerprint != state.rootFingerprintSha256) return@synchronized Result.ROOT_MISMATCH
             return@synchronized acceptAgainstState(
@@ -163,7 +169,8 @@ class AndroidKeystoreAuthorityManifestAnchor(
     ): String? {
         if (payload.isEmpty() || payload.size > MAX_PAYLOAD_BYTES ||
             signature.size !in 8..MAX_SIGNATURE_BYTES ||
-            version <= 0L || issuedAt <= 0L || issuedAt > nowEpochSeconds() + MAX_FUTURE_SKEW_SECONDS) {
+            version <= 0L || issuedAt <= 0L || issuedAt > nowEpochSeconds() + MAX_FUTURE_SKEW_SECONDS ||
+            !payloadMetadataMatches(payload, version, issuedAt)) {
             return null
         }
         val valid = runCatching {
@@ -174,6 +181,67 @@ class AndroidKeystoreAuthorityManifestAnchor(
             }
         }.getOrDefault(false)
         return if (valid) sha256Hex(payload) else null
+    }
+
+    /**
+     * Enforce the exact v2 payload contract before accepting the signed version
+     * supplied by the caller. Canonical re-encoding also rejects duplicate keys.
+     */
+    private fun payloadMetadataMatches(payload: ByteArray, version: Long, issuedAt: Long): Boolean =
+        runCatching {
+            val text = StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(payload)).toString()
+            val json = JSONObject(text)
+            require(json.keys().asSequence().toSet() ==
+                setOf("schema_version", "manifest_version", "issued_at", "authorities"))
+            require(json.get("schema_version") is Int && json.getInt("schema_version") == 2)
+            require(json.get("manifest_version").toString() == version.toString())
+            require(json.get("issued_at").toString() == issuedAt.toString())
+            val authorities = json.get("authorities") as? JSONArray ?: error("Liste d'autorités absente.")
+            require(authorities.length() <= MAX_AUTHORITIES)
+            val expected = setOf(
+                "device_id", "signing_key_id", "public_key_sha256",
+                "capabilities", "not_before", "expires_at"
+            )
+            val ids = mutableSetOf<String>()
+            val keys = mutableSetOf<String>()
+            for (index in 0 until authorities.length()) {
+                val entry = authorities.getJSONObject(index)
+                require(entry.keys().asSequence().toSet() == expected)
+                val id = entry.getString("device_id")
+                val keyId = entry.getString("signing_key_id")
+                require(ids.add(id) && keys.add(keyId))
+                require(HEX_256.matches(entry.getString("public_key_sha256")))
+                val capabilities = entry.getJSONArray("capabilities")
+                require(capabilities.length() in 1..MAX_CAPABILITIES)
+                val seenCapabilities = mutableSetOf<String>()
+                for (capabilityIndex in 0 until capabilities.length()) {
+                    require(seenCapabilities.add(capabilities.getString(capabilityIndex)))
+                }
+                require(entry.get("not_before").toString().matches(Regex("[0-9]+")))
+                require(entry.get("expires_at").toString().matches(Regex("[0-9]+")))
+                require(entry.getLong("not_before") > 0L &&
+                    entry.getLong("expires_at") > entry.getLong("not_before"))
+            }
+            canonicalJson(json) == text
+        }.getOrDefault(false)
+
+    private fun canonicalJson(value: Any?): String = when (value) {
+        is JSONObject -> value.keys().asSequence().toList().sorted().joinToString(",", "{", "}") { key ->
+            JSONObject.quote(key) + ":" + canonicalJson(value.get(key))
+        }
+        is JSONArray -> (0 until value.length()).joinToString(",", "[", "]") { index ->
+            canonicalJson(value.get(index))
+        }
+        is String -> JSONObject.quote(value)
+        is Number -> value.toString().also {
+            require(it.matches(Regex("-?(0|[1-9][0-9]*)")))
+        }
+        is Boolean -> value.toString()
+        JSONObject.NULL -> "null"
+        else -> error("Type JSON non pris en charge.")
     }
 
     private fun parseP256Root(encoded: ByteArray): ECPublicKey? = runCatching {
@@ -313,6 +381,8 @@ class AndroidKeystoreAuthorityManifestAnchor(
         private const val MAX_PAYLOAD_BYTES = 64 * 1024
         private const val MAX_SIGNATURE_BYTES = 80
         private const val MAX_FUTURE_SKEW_SECONDS = 300L
+        private const val MAX_AUTHORITIES = 128
+        private const val MAX_CAPABILITIES = 8
         private const val MAX_CLEAR_BYTES = 96 * 1024
         private const val MAX_FILE_BYTES = MAX_CLEAR_BYTES + MAGIC.size + NONCE_BYTES + TAG_BYTES
         private val HEX_256 = Regex("[0-9a-f]{64}")
