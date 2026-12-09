@@ -37,7 +37,7 @@ class AndroidOrionFederationRevocationHttpsTransport(
             "Événement de révocation vide ou trop volumineux."
         }
         val token = bridgeTokenProvider()
-        require(token.matches(Regex("[A-Za-z0-9._~-]{32,512}"))) {
+        require(token.matches(Regex("[A-Za-z0-9_-]{43}"))) {
             "Jeton bridge absent ou invalide."
         }
         val uri = validateEndpoint(endpoint)
@@ -73,7 +73,7 @@ class AndroidOrionFederationRevocationHttpsTransport(
             val declaredLength = connection.getHeaderFieldLong("Content-Length", -1L)
             if (declaredLength > MAX_ACK_BYTES)
                 throw IOException("ACK de révocation trop volumineux.")
-            val stream = if (status in 200..399) connection.inputStream
+            val stream = if (status == HttpsURLConnection.HTTP_OK) connection.inputStream
                 else connection.errorStream
             val body = stream?.use { readBounded(it, MAX_ACK_BYTES) } ?: ByteArray(0)
             return OrionFederationRevocationTransportResponse(status, contentType, body)
