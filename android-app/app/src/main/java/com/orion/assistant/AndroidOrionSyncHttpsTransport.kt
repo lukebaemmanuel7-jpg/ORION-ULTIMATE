@@ -68,10 +68,10 @@ class AndroidOrionSyncHttpsTransport(
                 throw IOException("ORION sync response uses an unsupported content encoding")
             }
             val declaredLength = connection.contentLengthLong
-            if (declaredLength == 0L || declaredLength > MAX_ACK_BYTES) {
+            if (declaredLength == 0L || declaredLength > MAX_ACK_ENVELOPE_BYTES) {
                 throw IOException("ORION sync response is empty or exceeds the size limit")
             }
-            val response = connection.inputStream.use { readBounded(it, MAX_ACK_BYTES) }
+            val response = connection.inputStream.use { readBounded(it, MAX_ACK_ENVELOPE_BYTES) }
             if (response.isEmpty()) {
                 throw IOException("ORION sync peer returned an empty response")
             }
@@ -122,7 +122,7 @@ class AndroidOrionSyncHttpsTransport(
     companion object {
         const val SYNC_PATH = "/v1/sync"
         const val MAX_ENVELOPE_BYTES = 6 * 1024 * 1024
-        const val MAX_ACK_BYTES = 16 * 1024
+        const val MAX_ACK_ENVELOPE_BYTES = 16 * 1024 + 256
         const val DEFAULT_TIMEOUT_MILLIS = 10_000
         const val MAX_TIMEOUT_MILLIS = 30_000
     }
