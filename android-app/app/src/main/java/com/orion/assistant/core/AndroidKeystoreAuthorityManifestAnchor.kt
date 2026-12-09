@@ -460,7 +460,7 @@ class AndroidKeystoreAuthorityManifestAnchor(
         private const val MAX_AUTHORITIES = 128
         private const val MAX_CAPABILITIES = 8
         private const val MAX_CLEAR_BYTES = 96 * 1024
-        private const val MAX_FILE_BYTES = MAX_CLEAR_BYTES + MAGIC.size + NONCE_BYTES + TAG_BYTES
+        private val MAX_FILE_BYTES = MAX_CLEAR_BYTES + MAGIC.size + NONCE_BYTES + TAG_BYTES
         private val HEX_256 = Regex("[0-9a-f]{64}")
 
         private fun sha256Hex(bytes: ByteArray): String =
