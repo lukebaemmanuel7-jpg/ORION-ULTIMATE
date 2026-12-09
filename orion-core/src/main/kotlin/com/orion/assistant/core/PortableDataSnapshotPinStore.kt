@@ -282,6 +282,7 @@ class PortableDataSnapshotPinStore(rootDirectory: Path) {
         const val HEADER = "ORION-SNAPSHOT-PINS"
         const val VERSION = "1"
         const val MAX_PINS = 10_000
+        const val MAX_HISTORY = 10_000
         const val MAX_PIN_FILE_BYTES = 256 * 1024
         const val MAX_MANIFEST_BYTES = 1_048_576
         const val BUFFER_SIZE = 32 * 1024
