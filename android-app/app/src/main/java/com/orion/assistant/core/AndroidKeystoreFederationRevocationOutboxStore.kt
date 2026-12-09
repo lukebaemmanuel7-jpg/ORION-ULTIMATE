@@ -95,16 +95,13 @@ class AndroidKeystoreFederationRevocationOutboxStore(
                 entry.ackBytes != null)
             val current = loadAll().firstOrNull { it.eventId == entry.eventId }
                 ?: error("ACK entry absent from outbox")
-            require(current.state == OrionFederationRevocationDeliveryState.ACKNOWLEDGED &&
-                current.eventBytes.contentEquals(entry.eventBytes) &&
-                current.ackBytes?.contentEquals(entry.ackBytes) == true) {
+            require(sameAcknowledgedSnapshot(current, entry)) {
                 "ACK evidence differs from the durable outbox row."
             }
             val archived = loadArchivedAcknowledgements().associateBy { it.eventId }.toMutableMap()
             val previous = archived[entry.eventId]
             if (previous != null) {
-                require(previous.eventBytes.contentEquals(entry.eventBytes) &&
-                    previous.ackBytes?.contentEquals(entry.ackBytes) == true) {
+                require(sameAcknowledgedSnapshot(previous, entry)) {
                     "Archived ACK identity cannot be rebound."
                 }
             } else {
@@ -125,9 +122,7 @@ class AndroidKeystoreFederationRevocationOutboxStore(
                 else {
                     val archived = loadArchivedAcknowledgements()
                         .firstOrNull { it.eventId == entry.eventId }
-                    archived != null &&
-                        archived.eventBytes.contentEquals(entry.eventBytes) &&
-                        archived.ackBytes?.contentEquals(entry.ackBytes) == true
+                    archived != null && sameAcknowledgedSnapshot(archived, entry)
                 }
             }.getOrDefault(false)
         }
@@ -288,6 +283,27 @@ class AndroidKeystoreFederationRevocationOutboxStore(
         require(input.available() == 0 && entries.map { it.eventId }.distinct().size == entries.size)
         return entries
     }
+
+    private fun sameAcknowledgedSnapshot(
+        left: OrionFederationRevocationOutboxEntry,
+        right: OrionFederationRevocationOutboxEntry
+    ): Boolean =
+        left.state == OrionFederationRevocationDeliveryState.ACKNOWLEDGED &&
+            right.state == OrionFederationRevocationDeliveryState.ACKNOWLEDGED &&
+            left.eventId == right.eventId &&
+            left.targetDeviceId == right.targetDeviceId &&
+            left.targetSigningKeyId == right.targetSigningKeyId &&
+            left.responderDeviceId == right.responderDeviceId &&
+            left.registryVersion == right.registryVersion &&
+            left.createdAtEpochSeconds == right.createdAtEpochSeconds &&
+            left.updatedAtEpochSeconds == right.updatedAtEpochSeconds &&
+            left.nextAttemptAtEpochSeconds == right.nextAttemptAtEpochSeconds &&
+            left.attempts == right.attempts &&
+            left.lastErrorCode == right.lastErrorCode &&
+            left.eventSha256 == right.eventSha256 &&
+            left.eventBytes.contentEquals(right.eventBytes) &&
+            left.ackBytes != null && right.ackBytes != null &&
+            left.ackBytes.contentEquals(right.ackBytes)
 
     private fun validEntry(entry: OrionFederationRevocationOutboxEntry): Boolean {
         if (!entry.hasValidPayload()) return false
