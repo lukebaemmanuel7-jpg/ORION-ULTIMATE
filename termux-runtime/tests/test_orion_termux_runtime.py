@@ -26,6 +26,9 @@ class RuntimeIntegrationTests(unittest.TestCase):
                         verify_signature=lambda *_: True,
                         authenticate_request=lambda: True,
                         ack_signer=lambda _payload: b"x" * 64,
+                        ack_signer_device=__import__("orion_federation").FederatedDevice(
+                            "termux-device", "ORION Termux", b"termux-public-key"
+                        ),
                     )
                 handler = runtime.configure_federation_revocation_handler(
                     registry=object(),
