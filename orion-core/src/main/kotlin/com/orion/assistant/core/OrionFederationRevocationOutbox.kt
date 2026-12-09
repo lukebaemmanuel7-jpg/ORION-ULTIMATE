@@ -161,6 +161,25 @@ class OrionFederationRevocationOutbox(
             OrionFederationRevocationDeliveryState.PENDING -> Unit
             OrionFederationRevocationDeliveryState.IN_FLIGHT -> {
                 if (nowEpochSeconds - current.updatedAtEpochSeconds < DELIVERY_LEASE_SECONDS) return null
+                // A lease that expires without a persisted outcome represents an
+                // abandoned attempt (typically process death). Count it before
+                // reclaiming so repeated crashes cannot bypass MAX_ATTEMPTS.
+                val abandonedAttempts = current.attempts + 1
+                if (abandonedAttempts >= OrionFederationRevocationOutboxEntry.MAX_ATTEMPTS) {
+                    val exhausted = current.copy(
+                        state = OrionFederationRevocationDeliveryState.EXHAUSTED,
+                        attempts = abandonedAttempts,
+                        updatedAtEpochSeconds = nowEpochSeconds,
+                        nextAttemptAtEpochSeconds = nowEpochSeconds,
+                        lastErrorCode = "DELIVERY_LEASE_EXPIRED"
+                    )
+                    persist(exhausted)
+                    return null
+                }
+                current.copy(
+                    attempts = abandonedAttempts,
+                    lastErrorCode = "DELIVERY_LEASE_EXPIRED"
+                )
             }
             else -> return null
         }
