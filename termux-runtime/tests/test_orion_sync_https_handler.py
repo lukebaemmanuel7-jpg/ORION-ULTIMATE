@@ -126,10 +126,10 @@ class HttpsReceiveHandlerTests(unittest.TestCase):
         self.assertTrue(self.handler(self.wire))
         self.assertEqual(1, len(self.inbox.list_pending()))
 
-    def test_duplicate_replay_is_rejected(self):
-        self.handler(self.wire)
-        with self.assertRaises(PermissionError):
-            self.handler(self.wire)
+    def test_exact_retransmission_reuses_durable_ack_without_duplicate_staging(self):
+        first_ack = self.handler(self.wire)
+        retransmitted_ack = self.handler(self.wire)
+        self.assertEqual(first_ack, retransmitted_ack)
         self.assertEqual(1, len(self.inbox.list_pending()))
 
 
