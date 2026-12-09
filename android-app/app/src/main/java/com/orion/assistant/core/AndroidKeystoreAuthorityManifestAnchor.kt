@@ -1,0 +1,324 @@
+package com.orion.assistant.core
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.AtomicFile
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.nio.charset.StandardCharsets
+import java.nio.file.Files
+import java.security.KeyFactory
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.Signature
+import java.security.interfaces.ECPublicKey
+import java.security.spec.X509EncodedKeySpec
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/**
+ * Android-side high-water mark for Termux authority manifests.
+ *
+ * Android independently verifies the P-256 root signature before advancing
+ * the encrypted version/digest anchor. The Keystore key is non-exportable.
+ * AtomicFile + AEAD protect integrity and interrupted writes, but this is not
+ * a hardware monotonic counter: restoring an older valid encrypted snapshot
+ * together with the app data can roll the high-water mark back.
+ */
+class AndroidKeystoreAuthorityManifestAnchor(
+    context: Context,
+    namespace: String = "default",
+    private val nowEpochSeconds: () -> Long = { System.currentTimeMillis() / 1000L }
+) {
+    private val appContext = context.applicationContext
+    private val file: AtomicFile
+    private val keyAlias: String
+
+    init {
+        require(namespace.matches(Regex("[A-Za-z0-9_-]{1,40}")))
+        file = AtomicFile(java.io.File(
+            appContext.noBackupFilesDir, "orion-authority-anchor-$namespace.enc"
+        ))
+        keyAlias = "orion.authority-anchor.$namespace.aes256.v1"
+    }
+
+    enum class Result {
+        ACCEPTED, ALREADY_CURRENT, APPROVAL_REQUIRED, NO_PINNED_ROOT,
+        ROLLBACK_REJECTED, INVALID_SIGNATURE, ROOT_MISMATCH,
+        INVALID_MANIFEST, STORAGE_FAILURE
+    }
+
+    data class Snapshot(
+        val rootFingerprintSha256: String,
+        val manifestVersion: Long,
+        val issuedAtEpochSeconds: Long,
+        val manifestDigestSha256: String
+    )
+
+    /** First-time root pinning is an explicit user-approved trust decision. */
+    @Synchronized
+    fun pinRootAndAcceptManifest(
+        rootPublicKeyX509: ByteArray,
+        expectedRootFingerprintSha256: String,
+        canonicalManifestPayload: ByteArray,
+        rootSignatureDer: ByteArray,
+        manifestVersion: Long,
+        issuedAtEpochSeconds: Long,
+        explicitlyApproved: Boolean
+    ): Result = synchronized(LOCK) {
+        if (!explicitlyApproved) return@synchronized Result.APPROVAL_REQUIRED
+        if (readStateOrNull() != null) {
+            val state = runCatching { readState() }.getOrElse { return@synchronized Result.STORAGE_FAILURE }
+            val fingerprint = sha256Hex(rootPublicKeyX509)
+            if (fingerprint != state.rootFingerprintSha256) return@synchronized Result.ROOT_MISMATCH
+            return@synchronized acceptAgainstState(
+                state, canonicalManifestPayload, rootSignatureDer,
+                manifestVersion, issuedAtEpochSeconds
+            )
+        }
+        if (existingKey() != null) return@synchronized Result.STORAGE_FAILURE
+        val root = parseP256Root(rootPublicKeyX509) ?: return@synchronized Result.INVALID_MANIFEST
+        val fingerprint = sha256Hex(root.encoded)
+        if (!HEX_256.matches(expectedRootFingerprintSha256) ||
+            !MessageDigest.isEqual(
+                fingerprint.toByteArray(StandardCharsets.US_ASCII),
+                expectedRootFingerprintSha256.toByteArray(StandardCharsets.US_ASCII)
+            )) return@synchronized Result.ROOT_MISMATCH
+        val verified = verifyManifest(root, canonicalManifestPayload, rootSignatureDer,
+            manifestVersion, issuedAtEpochSeconds)
+        if (verified == null) return@synchronized Result.INVALID_SIGNATURE
+        val state = State(
+            root.encoded.copyOf(), fingerprint, manifestVersion,
+            issuedAtEpochSeconds, verified
+        )
+        return@synchronized try {
+            writeState(state)
+            Result.ACCEPTED
+        } catch (_: Exception) {
+            Result.STORAGE_FAILURE
+        }
+    }
+
+    /** Accept only a newer, independently root-verified manifest under the pinned root. */
+    @Synchronized
+    fun acceptManifest(
+        canonicalManifestPayload: ByteArray,
+        rootSignatureDer: ByteArray,
+        manifestVersion: Long,
+        issuedAtEpochSeconds: Long
+    ): Result = synchronized(LOCK) {
+        val state = try { readState() } catch (_: Exception) {
+            return@synchronized if (!file.baseFile.exists()) Result.NO_PINNED_ROOT
+                else Result.STORAGE_FAILURE
+        }
+        acceptAgainstState(state, canonicalManifestPayload, rootSignatureDer,
+            manifestVersion, issuedAtEpochSeconds)
+    }
+
+    @Synchronized
+    fun snapshot(): Snapshot? = synchronized(LOCK) {
+        runCatching {
+            readState().let {
+                Snapshot(it.rootFingerprintSha256, it.version, it.issuedAt, it.digest)
+            }
+        }.getOrNull()
+    }
+
+    private fun acceptAgainstState(
+        state: State,
+        payload: ByteArray,
+        signature: ByteArray,
+        version: Long,
+        issuedAt: Long
+    ): Result {
+        val root = parseP256Root(state.rootPublicKeyX509)
+            ?: return Result.STORAGE_FAILURE
+        val digest = verifyManifest(root, payload, signature, version, issuedAt)
+            ?: return Result.INVALID_SIGNATURE
+        if (version < state.version) return Result.ROLLBACK_REJECTED
+        if (version == state.version) {
+            return if (digest == state.digest && issuedAt == state.issuedAt)
+                Result.ALREADY_CURRENT else Result.ROLLBACK_REJECTED
+        }
+        if (issuedAt < state.issuedAt) return Result.ROLLBACK_REJECTED
+        return try {
+            writeState(state.copy(version = version, issuedAt = issuedAt, digest = digest))
+            Result.ACCEPTED
+        } catch (_: Exception) {
+            Result.STORAGE_FAILURE
+        }
+    }
+
+    private fun verifyManifest(
+        root: ECPublicKey,
+        payload: ByteArray,
+        signature: ByteArray,
+        version: Long,
+        issuedAt: Long
+    ): String? {
+        if (payload.isEmpty() || payload.size > MAX_PAYLOAD_BYTES ||
+            signature.size !in 8..MAX_SIGNATURE_BYTES ||
+            version <= 0L || issuedAt <= 0L || issuedAt > nowEpochSeconds() + MAX_FUTURE_SKEW_SECONDS) {
+            return null
+        }
+        val valid = runCatching {
+            Signature.getInstance("SHA256withECDSA").run {
+                initVerify(root)
+                update(payload)
+                verify(signature)
+            }
+        }.getOrDefault(false)
+        return if (valid) sha256Hex(payload) else null
+    }
+
+    private fun parseP256Root(encoded: ByteArray): ECPublicKey? = runCatching {
+        require(encoded.isNotEmpty() && encoded.size <= MAX_ROOT_BYTES)
+        (KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(encoded)) as ECPublicKey)
+            .also { require(it.params.curve.field.fieldSize == 256) }
+    }.getOrNull()
+
+    private fun readStateOrNull(): State? {
+        if (!file.baseFile.exists() && !java.io.File(file.baseFile.absolutePath + ".bak").exists()) {
+            return null
+        }
+        return readState()
+    }
+
+    private fun readState(): State {
+        val base = file.baseFile
+        val backup = java.io.File(base.absolutePath + ".bak")
+        require((!base.exists() || base.isFile) && !Files.isSymbolicLink(base.toPath()) &&
+            (!backup.exists() || backup.isFile) && !Files.isSymbolicLink(backup.toPath()))
+        val encrypted = file.openRead().use { it.readBytes() }
+        require(encrypted.size in (MAGIC.size + NONCE_BYTES + TAG_BYTES + 16)..MAX_FILE_BYTES)
+        require(encrypted.copyOfRange(0, MAGIC.size).contentEquals(MAGIC))
+        val nonce = encrypted.copyOfRange(MAGIC.size, MAGIC.size + NONCE_BYTES)
+        val clear = Cipher.getInstance("AES/GCM/NoPadding").run {
+            init(Cipher.DECRYPT_MODE,
+                existingKey() ?: error("Clé Keystore de l'ancre absente."),
+                GCMParameterSpec(TAG_BITS, nonce))
+            updateAAD(MAGIC)
+            doFinal(encrypted.copyOfRange(MAGIC.size + NONCE_BYTES, encrypted.size))
+        }
+        return try { decode(clear) } finally { clear.fill(0) }
+    }
+
+    private fun writeState(state: State) {
+        val clear = encode(state)
+        try {
+            require(clear.size <= MAX_CLEAR_BYTES)
+            val nonce = ByteArray(NONCE_BYTES).also(random::nextBytes)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
+            cipher.updateAAD(MAGIC)
+            val encrypted = MAGIC + nonce + cipher.doFinal(clear)
+            val stream = file.startWrite()
+            try {
+                stream.write(encrypted)
+                stream.fd.sync()
+                file.finishWrite(stream)
+            } catch (failure: Exception) {
+                file.failWrite(stream)
+                throw failure
+            }
+        } finally {
+            clear.fill(0)
+        }
+    }
+
+    private fun encode(state: State): ByteArray = ByteArrayOutputStream().also { buffer ->
+        DataOutputStream(buffer).use { out ->
+            out.writeInt(FORMAT_VERSION)
+            out.writeSized(state.rootPublicKeyX509, MAX_ROOT_BYTES)
+            out.writeText(state.rootFingerprintSha256, 64)
+            out.writeLong(state.version)
+            out.writeLong(state.issuedAt)
+            out.writeText(state.digest, 64)
+        }
+    }.toByteArray()
+
+    private fun decode(clear: ByteArray): State {
+        require(clear.size in 16..MAX_CLEAR_BYTES)
+        val input = DataInputStream(ByteArrayInputStream(clear))
+        require(input.readInt() == FORMAT_VERSION)
+        val root = input.readSized(MAX_ROOT_BYTES)
+        val fingerprint = input.readText(64)
+        val version = input.readLong()
+        val issuedAt = input.readLong()
+        val digest = input.readText(64)
+        require(input.available() == 0 && root.isNotEmpty() &&
+            HEX_256.matches(fingerprint) && HEX_256.matches(digest) &&
+            version > 0L && issuedAt > 0L)
+        val parsed = parseP256Root(root) ?: error("Racine persistée invalide.")
+        require(sha256Hex(parsed.encoded) == fingerprint)
+        return State(root, fingerprint, version, issuedAt, digest)
+    }
+
+    private fun DataOutputStream.writeSized(bytes: ByteArray, max: Int) {
+        require(bytes.isNotEmpty() && bytes.size <= max)
+        writeInt(bytes.size); write(bytes)
+    }
+
+    private fun DataInputStream.readSized(max: Int): ByteArray {
+        val size = readInt()
+        require(size in 1..max && size <= available())
+        return ByteArray(size).also(::readFully)
+    }
+
+    private fun DataOutputStream.writeText(value: String, max: Int) =
+        writeSized(value.toByteArray(StandardCharsets.US_ASCII), max)
+
+    private fun DataInputStream.readText(max: Int): String =
+        String(readSized(max), StandardCharsets.US_ASCII)
+
+    private fun existingKey(): SecretKey? {
+        val store = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        return store.getKey(keyAlias, null) as? SecretKey
+    }
+
+    private fun getOrCreateKey(): SecretKey {
+        existingKey()?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+        generator.init(KeyGenParameterSpec.Builder(keyAlias,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256).setRandomizedEncryptionRequired(true).build())
+        return generator.generateKey()
+    }
+
+    private data class State(
+        val rootPublicKeyX509: ByteArray,
+        val rootFingerprintSha256: String,
+        val version: Long,
+        val issuedAt: Long,
+        val digest: String
+    )
+
+    companion object {
+        private val LOCK = Any()
+        private val random = java.security.SecureRandom()
+        private val MAGIC = "ORION-AUTHORITY-ANCHOR-AEAD-V1".toByteArray(StandardCharsets.US_ASCII)
+        private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        private const val FORMAT_VERSION = 1
+        private const val NONCE_BYTES = 12
+        private const val TAG_BITS = 128
+        private const val TAG_BYTES = 16
+        private const val MAX_ROOT_BYTES = 16 * 1024
+        private const val MAX_PAYLOAD_BYTES = 64 * 1024
+        private const val MAX_SIGNATURE_BYTES = 80
+        private const val MAX_FUTURE_SKEW_SECONDS = 300L
+        private const val MAX_CLEAR_BYTES = 96 * 1024
+        private const val MAX_FILE_BYTES = MAX_CLEAR_BYTES + MAGIC.size + NONCE_BYTES + TAG_BYTES
+        private val HEX_256 = Regex("[0-9a-f]{64}")
+
+        private fun sha256Hex(bytes: ByteArray): String =
+            MessageDigest.getInstance("SHA-256").digest(bytes)
+                .joinToString("") { "%02x".format(it) }
+    }
+}
