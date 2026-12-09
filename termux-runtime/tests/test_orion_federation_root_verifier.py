@@ -11,6 +11,7 @@ from orion_federation_root_verifier import (
     load_p256_root_verifier,
     persist_root_key_once,
     read_signed_manifest_file,
+    load_persisted_root_verifier,
 )
 
 
@@ -74,6 +75,17 @@ class FederationRootVerifierTests(unittest.TestCase):
         )
         with self.assertRaises(PermissionError):
             persist_root_key_once(data_root, replacement, "1" * 64)
+
+    def test_persisted_root_requires_the_out_of_band_fingerprint(self):
+        data_root = self.root / "ORION_DATA"
+        persist_root_key_once(data_root, self.pem, self.fingerprint)
+        verifier, fingerprint = load_persisted_root_verifier(data_root, self.fingerprint)
+        payload = b"persisted-root-check"
+        signature = self.private.sign(payload, ec.ECDSA(hashes.SHA256()))
+        self.assertTrue(verifier(payload, signature))
+        self.assertEqual(fingerprint, self.fingerprint)
+        with self.assertRaises(PermissionError):
+            load_persisted_root_verifier(data_root, "f" * 64)
 
     def test_root_and_manifest_symlinks_are_rejected(self):
         linked_key = self.root / "linked-root.pem"
