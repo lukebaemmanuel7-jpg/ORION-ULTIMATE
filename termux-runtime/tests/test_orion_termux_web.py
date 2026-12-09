@@ -187,6 +187,30 @@ class OrionWebConsoleTests(unittest.TestCase):
         self.assertEqual("ok", payload["status"])
         self.assertEqual("orion-termux-runtime", payload["service"])
 
+    def test_bind_failure_leaves_console_restartable_after_port_is_released(self):
+        occupied = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        occupied.bind(("127.0.0.1", 0))
+        occupied.listen(1)
+        port = occupied.getsockname()[1]
+        runtime = FakeRuntime()
+        console = OrionWebConsole(runtime, host="127.0.0.1", port=port)
+        try:
+            with self.assertRaises(OSError):
+                console.start(open_browser=False)
+            self.assertIsNone(console._server)
+            self.assertIsNone(console._thread)
+            occupied.close()
+            url = console.start(open_browser=False)
+            request = Request(url + "health", headers={
+                "Authorization": "Bearer " + console.authenticator.pairing_token
+            })
+            with _urlopen(request, timeout=3) as response:
+                self.assertEqual(200, response.status)
+        finally:
+            occupied.close()
+            console.stop()
+            runtime._temp.cleanup()
+
     def test_port_conflict_fails_closed_without_fallback(self):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as occupied:
             occupied.bind(("127.0.0.1", 0))
