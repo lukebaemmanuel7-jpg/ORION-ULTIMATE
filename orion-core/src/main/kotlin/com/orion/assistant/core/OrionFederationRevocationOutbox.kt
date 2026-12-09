@@ -1,6 +1,7 @@
 package com.orion.assistant.core
 
 import java.security.MessageDigest
+import java.util.UUID
 
 enum class OrionFederationRevocationDeliveryState {
     PENDING, IN_FLIGHT, ACKNOWLEDGED, REJECTED, CONFLICT, EXHAUSTED
@@ -20,7 +21,8 @@ data class OrionFederationRevocationOutboxEntry(
     val eventBytes: ByteArray,
     val eventSha256: String,
     val lastErrorCode: String? = null,
-    val ackBytes: ByteArray? = null
+    val ackBytes: ByteArray? = null,
+    val leaseId: String? = null
 ) {
     fun hasValidPayload(): Boolean =
         eventId.matches(Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")) &&
@@ -45,27 +47,37 @@ data class OrionFederationRevocationOutboxEntry(
 
     private fun stateMetadataIsValid(): Boolean = when (state) {
         OrionFederationRevocationDeliveryState.PENDING ->
-            ackBytes == null && attempts < MAX_ATTEMPTS &&
+            ackBytes == null && leaseId == null && attempts < MAX_ATTEMPTS &&
                 nextAttemptAtEpochSeconds >= updatedAtEpochSeconds
         OrionFederationRevocationDeliveryState.IN_FLIGHT ->
-            ackBytes == null && attempts < MAX_ATTEMPTS &&
+            ackBytes == null && leaseId?.matches(LEASE_ID_PATTERN) == true &&
+                attempts < MAX_ATTEMPTS &&
                 nextAttemptAtEpochSeconds <= updatedAtEpochSeconds
         OrionFederationRevocationDeliveryState.ACKNOWLEDGED ->
-            ackBytes != null
+            ackBytes != null && leaseId == null
         OrionFederationRevocationDeliveryState.REJECTED,
         OrionFederationRevocationDeliveryState.CONFLICT ->
-            ackBytes != null && lastErrorCode != null
+            ackBytes != null && leaseId == null && lastErrorCode != null
         OrionFederationRevocationDeliveryState.EXHAUSTED ->
-            ackBytes == null && attempts == MAX_ATTEMPTS && lastErrorCode != null
+            ackBytes == null && leaseId == null && attempts == MAX_ATTEMPTS && lastErrorCode != null
     }
 
     fun detachedCopy() = copy(eventBytes = eventBytes.copyOf(), ackBytes = ackBytes?.copyOf())
 
     companion object {
         const val MAX_ATTEMPTS = 8
+        private val LEASE_ID_PATTERN = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}")
         private fun sha256(bytes: ByteArray): String =
             MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
     }
+}
+
+data class OrionFederationRevocationDeliveryClaim(
+    val eventId: String,
+    val exactEventBytes: ByteArray,
+    val leaseId: String
+) {
+    fun detachedCopy() = copy(exactEventBytes = exactEventBytes.copyOf())
 }
 
 interface OrionFederationRevocationOutboxStore {
@@ -161,7 +173,7 @@ class OrionFederationRevocationOutbox(
     fun loadForDelivery(eventId: String, nowEpochSeconds: Long): ByteArray? {
         val entry = entries[eventId] ?: return null
         // This read-only accessor must never expose a payload while a
-        // delivery lease is active. Actual delivery must use claimForDelivery(),
+        // delivery lease is active. Actual delivery must use claimDelivery(),
         // which atomically acquires/reclaims the lease before returning bytes.
         if (entry.state != OrionFederationRevocationDeliveryState.PENDING ||
             nowEpochSeconds < entry.nextAttemptAtEpochSeconds || !entry.hasValidPayload()) return null
@@ -175,7 +187,7 @@ class OrionFederationRevocationOutbox(
      * maximum timeout. All callers sharing this outbox instance serialize here.
      */
     @Synchronized
-    fun claimForDelivery(eventId: String, nowEpochSeconds: Long): ByteArray? {
+    fun claimDelivery(eventId: String, nowEpochSeconds: Long): OrionFederationRevocationDeliveryClaim? {
         if (nowEpochSeconds <= 0L) return null
         val current = entries[eventId] ?: return null
         if (!current.hasValidPayload() || nowEpochSeconds < current.nextAttemptAtEpochSeconds ||
@@ -194,7 +206,8 @@ class OrionFederationRevocationOutbox(
                         attempts = abandonedAttempts,
                         updatedAtEpochSeconds = nowEpochSeconds,
                         nextAttemptAtEpochSeconds = nowEpochSeconds,
-                        lastErrorCode = "DELIVERY_LEASE_EXPIRED"
+                        lastErrorCode = "DELIVERY_LEASE_EXPIRED",
+                        leaseId = null
                     )
                     persist(exhausted)
                     return null
@@ -210,8 +223,11 @@ class OrionFederationRevocationOutbox(
             state = OrionFederationRevocationDeliveryState.IN_FLIGHT,
             updatedAtEpochSeconds = nowEpochSeconds
         )
-        if (persist(claimed) != OrionFederationRevocationOutboxResult.OK) return null
-        return claimed.eventBytes.copyOf()
+        val tokenized = claimed.copy(leaseId = UUID.randomUUID().toString())
+        if (persist(tokenized) != OrionFederationRevocationOutboxResult.OK) return null
+        return OrionFederationRevocationDeliveryClaim(
+            tokenized.eventId, tokenized.eventBytes.copyOf(), tokenized.leaseId!!
+        )
     }
 
     /** Legacy state transition retained for callers that explicitly manage attempts. */
@@ -221,8 +237,9 @@ class OrionFederationRevocationOutbox(
         if (current.state != OrionFederationRevocationDeliveryState.PENDING ||
             nowEpochSeconds < current.nextAttemptAtEpochSeconds ||
             nowEpochSeconds < current.updatedAtEpochSeconds) return OrionFederationRevocationOutboxResult.NOT_DUE
-        return persist(current.copy(state = OrionFederationRevocationDeliveryState.IN_FLIGHT,
-            updatedAtEpochSeconds = nowEpochSeconds))
+        val tokenized = current.copy(state = OrionFederationRevocationDeliveryState.IN_FLIGHT,
+            updatedAtEpochSeconds = nowEpochSeconds, leaseId = UUID.randomUUID().toString())
+        return persist(tokenized)
     }
 
     @Synchronized
@@ -233,11 +250,11 @@ class OrionFederationRevocationOutbox(
         localDeviceId: String,
         verifier: OrionFederationRevocationAckVerifier,
         nowEpochSeconds: Long,
-        expectedLeaseUpdatedAtEpochSeconds: Long
+        expectedLeaseId: String
     ): OrionFederationRevocationOutboxResult {
         val current = entries[eventId] ?: return OrionFederationRevocationOutboxResult.NOT_FOUND
         if (current.state != OrionFederationRevocationDeliveryState.IN_FLIGHT ||
-            current.updatedAtEpochSeconds != expectedLeaseUpdatedAtEpochSeconds ||
+            current.leaseId != expectedLeaseId ||
             responder.deviceId != current.responderDeviceId || !current.hasValidPayload())
             return OrionFederationRevocationOutboxResult.CONFLICT
         if (nowEpochSeconds < current.updatedAtEpochSeconds ||
@@ -255,7 +272,8 @@ class OrionFederationRevocationOutbox(
                 state = OrionFederationRevocationDeliveryState.REJECTED,
                 updatedAtEpochSeconds = nowEpochSeconds,
                 ackBytes = rawAck.copyOf(),
-                lastErrorCode = "ACK_VERIFICATION_FAILED"
+                lastErrorCode = "ACK_VERIFICATION_FAILED",
+                leaseId = null
             ))
             return if (quarantined == OrionFederationRevocationOutboxResult.OK)
                 OrionFederationRevocationOutboxResult.ACK_REJECTED else quarantined
@@ -268,7 +286,8 @@ class OrionFederationRevocationOutbox(
                 state = OrionFederationRevocationDeliveryState.REJECTED,
                 updatedAtEpochSeconds = nowEpochSeconds,
                 ackBytes = rawAck.copyOf(),
-                lastErrorCode = "ACK_CONTEXT_MISMATCH"
+                lastErrorCode = "ACK_CONTEXT_MISMATCH",
+                leaseId = null
             ))
             return if (quarantined == OrionFederationRevocationOutboxResult.OK)
                 OrionFederationRevocationOutboxResult.ACK_REJECTED else quarantined
@@ -279,7 +298,7 @@ class OrionFederationRevocationOutbox(
             else OrionFederationRevocationDeliveryState.REJECTED
             val saved = persist(current.copy(state = rejectedState,
                 updatedAtEpochSeconds = nowEpochSeconds, ackBytes = rawAck.copyOf(),
-                lastErrorCode = ack.result))
+                lastErrorCode = ack.result, leaseId = null))
             if (saved == OrionFederationRevocationOutboxResult.OK) {
                 runCatching { verifier.onAckPersisted(ack) }
                 return OrionFederationRevocationOutboxResult.ACK_REJECTED
@@ -287,7 +306,7 @@ class OrionFederationRevocationOutbox(
             return saved
         }
         val saved = persist(current.copy(state = OrionFederationRevocationDeliveryState.ACKNOWLEDGED,
-            updatedAtEpochSeconds = nowEpochSeconds, ackBytes = rawAck.copyOf()))
+            updatedAtEpochSeconds = nowEpochSeconds, ackBytes = rawAck.copyOf(), leaseId = null))
         if (saved == OrionFederationRevocationOutboxResult.OK) {
             runCatching { verifier.onAckPersisted(ack) }
         }
@@ -345,7 +364,8 @@ class OrionFederationRevocationOutbox(
                 else OrionFederationRevocationDeliveryState.PENDING,
             attempts = attempts, updatedAtEpochSeconds = nowEpochSeconds,
             nextAttemptAtEpochSeconds = nextAttempt,
-            lastErrorCode = errorCode
+            lastErrorCode = errorCode,
+            leaseId = null
         ))
     }
 
