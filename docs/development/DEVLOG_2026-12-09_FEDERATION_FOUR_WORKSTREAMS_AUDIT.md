@@ -349,3 +349,24 @@ Correction intégrée :
 - toute exception remet le handler, la version et le digest à `None`.
 
 Un test Termux ajouté injecte un échec de lecture avant et après la construction du candidat et vérifie que le handler n'est jamais publié, y compris au moment de la seconde lecture. Ce test est ajouté mais **non exécuté** dans cette phase. Le garde détecte les erreurs et remplacements entre les lectures; il ne constitue pas une primitive anti-rollback matérielle et ne remplace pas la validation cryptographique du manifeste.
+
+
+## Addendum — anti-réutilisation d'identifiant de révocation entre autorités
+
+L'audit du registre SQLite confirme que l'idempotence d'une révocation est liée
+à l'empreinte du transcript signé (payload canonique + signature), et non au seul
+UUID de l'événement. Un renvoi strictement identique retourne
+`ALREADY_APPLIED`; la réutilisation du même UUID avec un transcript différent
+retourne `REJECTED`, même si l'événement initial a déjà été persisté et que le
+registre a redémarré.
+
+Un test complémentaire couvre désormais le changement d'autorité émettrice
+avec conservation du même UUID, de la cible et de la version, après fermeture
+et réouverture de la base SQLite. Il vérifie le rejet du second transcript,
+l'absence de réactivation du pair et l'intégrité de la chaîne d'audit.
+
+**État :** test ajouté et fichier poussé sur la branche; il n'a pas été exécuté
+dans cet environnement. Cette vérification complète les cas déjà présents
+(changement d'horodatage, retransmission identique, signature/autorité invalides,
+version obsolète et horodatage futur). Elle ne constitue pas une preuve
+d'interopérabilité Android–Termux ni un test de charge du registre.
