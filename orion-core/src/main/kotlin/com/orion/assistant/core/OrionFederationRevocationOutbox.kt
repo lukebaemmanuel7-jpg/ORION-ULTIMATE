@@ -40,7 +40,24 @@ data class OrionFederationRevocationOutboxEntry(
             }.getOrDefault(false) &&
             (ackBytes == null || (ackBytes.isNotEmpty() &&
                 ackBytes.size <= OrionFederationRevocationAckJsonCodec.MAX_BYTES)) &&
-            (lastErrorCode == null || lastErrorCode.matches(Regex("[A-Z][A-Z0-9_]{1,63}")))
+            (lastErrorCode == null || lastErrorCode.matches(Regex("[A-Z][A-Z0-9_]{1,63}"))) &&
+            stateMetadataIsValid()
+
+    private fun stateMetadataIsValid(): Boolean = when (state) {
+        OrionFederationRevocationDeliveryState.PENDING ->
+            ackBytes == null && attempts < MAX_ATTEMPTS &&
+                nextAttemptAtEpochSeconds >= updatedAtEpochSeconds
+        OrionFederationRevocationDeliveryState.IN_FLIGHT ->
+            ackBytes == null && attempts < MAX_ATTEMPTS &&
+                nextAttemptAtEpochSeconds <= updatedAtEpochSeconds
+        OrionFederationRevocationDeliveryState.ACKNOWLEDGED ->
+            ackBytes != null
+        OrionFederationRevocationDeliveryState.REJECTED,
+        OrionFederationRevocationDeliveryState.CONFLICT ->
+            ackBytes != null && lastErrorCode != null
+        OrionFederationRevocationDeliveryState.EXHAUSTED ->
+            ackBytes == null && attempts == MAX_ATTEMPTS && lastErrorCode != null
+    }
 
     fun detachedCopy() = copy(eventBytes = eventBytes.copyOf(), ackBytes = ackBytes?.copyOf())
 
