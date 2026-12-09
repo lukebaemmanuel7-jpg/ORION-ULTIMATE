@@ -16,6 +16,7 @@ import secrets
 import sqlite3
 import threading
 import time
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
@@ -28,6 +29,13 @@ MAX_AUTHORIZATION_TTL_SECONDS = 60 * 60 * 24 * 365
 DEFAULT_AUTHORIZATION_TTL_SECONDS = 60 * 60 * 24 * 90
 ALLOWED_SYNC_PERMISSIONS = frozenset({"sync:read", "sync:write"})
 ALLOWED_SYNC_DOMAINS = frozenset({"KNOWLEDGE", "DOCUMENT", "TASK"})
+
+
+def _is_canonical_uuid(value: str) -> bool:
+    try:
+        return str(uuid.UUID(value)) == value
+    except (ValueError, AttributeError, TypeError):
+        return False
 
 
 def _canonical(value: dict) -> bytes:
@@ -514,12 +522,13 @@ class OrionAuthenticatedTrustRegistry:
             or not isinstance(target_key_id, str)
             or not re.fullmatch(r"[a-f0-9]{64}", target_key_id)
             or not isinstance(event_id, str)
-            or not re.fullmatch(r"[a-f0-9-]{36}", event_id)
+            or not _is_canonical_uuid(event_id)
             or type(registry_version) is not int or registry_version <= 0
             or type(issued_at) is not int or issued_at <= 0
             or not isinstance(signature, bytes) or len(signature) != 64
             or (issuer.device_id == target_device_id and issuer.signing_key_id == target_key_id)
-            or not callable(verify_issuer_authority) or not callable(verify_signature)):
+            or not callable(verify_issuer_authority) or not callable(verify_signature)
+            or (now_seconds is not None and type(now_seconds) is not int)):
             raise ValueError("Événement de révocation fédérée invalide.")
         payload = "\n".join((
             "ORION-FEDERATION-REVOCATION-V1",
@@ -527,18 +536,30 @@ class OrionAuthenticatedTrustRegistry:
             target_device_id, target_key_id, event_id,
             str(registry_version), str(issued_at),
         )).encode("utf-8")
-        if not verify_issuer_authority(issuer):
+        try:
+            authorized = verify_issuer_authority(issuer)
+        except Exception as exc:
+            raise PermissionError("Vérification de l'autorité de révocation indisponible.") from exc
+        if authorized is not True:
             raise PermissionError("Émetteur sans autorité de révocation indépendante.")
-        if not verify_signature(issuer, payload, signature):
+        try:
+            valid_signature = verify_signature(issuer, payload, signature)
+        except Exception as exc:
+            raise PermissionError("Vérification de signature de révocation indisponible.") from exc
+        if valid_signature is not True:
             raise PermissionError("Signature de révocation invalide.")
         now = int(time.time()) if now_seconds is None else now_seconds
+        if now <= 0:
+            raise ValueError("Horodatage local invalide.")
         if now < issued_at:
             raise PermissionError("Événement de révocation daté dans le futur.")
+        event_fingerprint = hashlib.sha256(payload + signature).hexdigest()
         with self._lock:
             self._db.execute("BEGIN IMMEDIATE")
             try:
                 _, current, previous_hash, _ = self._meta()
-                # Event IDs are globally single-use; exact retransmission is idempotent.
+                # Event IDs are globally single-use. Only byte-identical signed
+                # retransmissions are idempotent; ID reuse with changed content is rejected.
                 rows = self._db.execute(
                     "SELECT details_json FROM trust_events WHERE event_type='revoked'"
                 ).fetchall()
@@ -546,7 +567,9 @@ class OrionAuthenticatedTrustRegistry:
                     details = json.loads(details_json)
                     if details.get("event_id") == event_id:
                         self._db.rollback()
-                        return "ALREADY_APPLIED"
+                        return ("ALREADY_APPLIED" if hmac.compare_digest(
+                            details.get("event_fingerprint", ""), event_fingerprint
+                        ) else "REJECTED")
                 if registry_version != current + 1:
                     self._db.rollback()
                     return "STALE_REGISTRY_VERSION"
@@ -577,7 +600,8 @@ class OrionAuthenticatedTrustRegistry:
                     record_version=?, mac=? WHERE device_id=? AND key_id=?""",
                     (next_version, self._mac(_canonical(record)), target_device_id, target_key_id))
                 self._append_event(next_version, "revoked", target_device_id, target_key_id,
-                    now, {"event_id": event_id, "issuer_device_id": issuer.device_id,
+                    now, {"event_id": event_id, "event_fingerprint": event_fingerprint,
+                          "issuer_device_id": issuer.device_id,
                           "issuer_key_id": issuer.signing_key_id,
                           "issued_at": issued_at, "registry_version": registry_version,
                           "permissions": list(old.permissions),
