@@ -231,33 +231,19 @@ class AndroidKeystoreFederationRevocationOutboxStore(
         old: OrionFederationRevocationOutboxEntry,
         new: OrionFederationRevocationOutboxEntry
     ): Boolean {
+        if (!sameEvent(old, new) || new.updatedAtEpochSeconds < old.updatedAtEpochSeconds)
+            return false
         if (old.state == new.state) {
             if (old.state != OrionFederationRevocationDeliveryState.IN_FLIGHT) {
                 // Terminal and queued snapshots are immutable within a state.
-                return old.eventId == new.eventId &&
-                    old.targetDeviceId == new.targetDeviceId &&
-                    old.targetSigningKeyId == new.targetSigningKeyId &&
-                    old.responderDeviceId == new.responderDeviceId &&
-                    old.registryVersion == new.registryVersion &&
-                    old.createdAtEpochSeconds == new.createdAtEpochSeconds &&
-                    old.updatedAtEpochSeconds == new.updatedAtEpochSeconds &&
+                return old.updatedAtEpochSeconds == new.updatedAtEpochSeconds &&
                     old.nextAttemptAtEpochSeconds == new.nextAttemptAtEpochSeconds &&
                     old.attempts == new.attempts && old.lastErrorCode == new.lastErrorCode &&
-                    old.eventSha256 == new.eventSha256 &&
-                    old.eventBytes.contentEquals(new.eventBytes) &&
                     nullableBytesEqual(old.ackBytes, new.ackBytes)
             }
             // The only same-state update is a lease reclamation after process
             // death: monotonic timestamp/attempt count and a fixed audit code.
-            return old.eventBytes.contentEquals(new.eventBytes) &&
-                old.eventSha256 == new.eventSha256 &&
-                old.eventId == new.eventId &&
-                old.targetDeviceId == new.targetDeviceId &&
-                old.targetSigningKeyId == new.targetSigningKeyId &&
-                old.responderDeviceId == new.responderDeviceId &&
-                old.registryVersion == new.registryVersion &&
-                old.createdAtEpochSeconds == new.createdAtEpochSeconds &&
-                new.updatedAtEpochSeconds > old.updatedAtEpochSeconds &&
+            return new.updatedAtEpochSeconds > old.updatedAtEpochSeconds &&
                 new.attempts == old.attempts + 1 &&
                 new.lastErrorCode == "DELIVERY_LEASE_EXPIRED" &&
                 new.nextAttemptAtEpochSeconds == old.nextAttemptAtEpochSeconds &&
@@ -265,14 +251,28 @@ class AndroidKeystoreFederationRevocationOutboxStore(
         }
         return when (old.state) {
             OrionFederationRevocationDeliveryState.PENDING ->
-                new.state in setOf(OrionFederationRevocationDeliveryState.IN_FLIGHT,
-                    OrionFederationRevocationDeliveryState.EXHAUSTED)
-            OrionFederationRevocationDeliveryState.IN_FLIGHT ->
-                new.state in setOf(OrionFederationRevocationDeliveryState.PENDING,
-                    OrionFederationRevocationDeliveryState.ACKNOWLEDGED,
-                    OrionFederationRevocationDeliveryState.REJECTED,
-                    OrionFederationRevocationDeliveryState.CONFLICT,
-                    OrionFederationRevocationDeliveryState.EXHAUSTED)
+                new.state == OrionFederationRevocationDeliveryState.IN_FLIGHT &&
+                    new.attempts == old.attempts &&
+                    new.nextAttemptAtEpochSeconds == old.nextAttemptAtEpochSeconds &&
+                    new.lastErrorCode == old.lastErrorCode &&
+                    new.ackBytes == null
+            OrionFederationRevocationDeliveryState.IN_FLIGHT -> when (new.state) {
+                OrionFederationRevocationDeliveryState.PENDING ->
+                    new.attempts == old.attempts + 1 &&
+                        new.nextAttemptAtEpochSeconds > new.updatedAtEpochSeconds &&
+                        new.lastErrorCode != null && new.ackBytes == null
+                OrionFederationRevocationDeliveryState.ACKNOWLEDGED,
+                OrionFederationRevocationDeliveryState.REJECTED,
+                OrionFederationRevocationDeliveryState.CONFLICT ->
+                    new.attempts == old.attempts &&
+                        new.nextAttemptAtEpochSeconds == old.nextAttemptAtEpochSeconds &&
+                        new.ackBytes != null
+                OrionFederationRevocationDeliveryState.EXHAUSTED ->
+                    new.attempts == OrionFederationRevocationOutboxEntry.MAX_ATTEMPTS &&
+                        new.nextAttemptAtEpochSeconds == new.updatedAtEpochSeconds &&
+                        new.lastErrorCode != null && new.ackBytes == null
+                else -> false
+            }
             OrionFederationRevocationDeliveryState.ACKNOWLEDGED,
             OrionFederationRevocationDeliveryState.REJECTED,
             OrionFederationRevocationDeliveryState.CONFLICT,
@@ -280,6 +280,17 @@ class AndroidKeystoreFederationRevocationOutboxStore(
         }
     }
 
+    private fun sameEvent(
+        old: OrionFederationRevocationOutboxEntry,
+        new: OrionFederationRevocationOutboxEntry
+    ): Boolean = old.eventId == new.eventId &&
+        old.targetDeviceId == new.targetDeviceId &&
+        old.targetSigningKeyId == new.targetSigningKeyId &&
+        old.responderDeviceId == new.responderDeviceId &&
+        old.registryVersion == new.registryVersion &&
+        old.createdAtEpochSeconds == new.createdAtEpochSeconds &&
+        old.eventSha256 == new.eventSha256 &&
+        old.eventBytes.contentEquals(new.eventBytes)
     private fun nullableBytesEqual(left: ByteArray?, right: ByteArray?): Boolean =
         if (left == null || right == null) left == null && right == null
         else left.contentEquals(right)
