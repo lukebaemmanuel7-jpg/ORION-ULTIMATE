@@ -737,4 +737,40 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
         assertTrue(restoredStore.loadAll().none { it.eventId == event.eventId })
     }
 
+
+    @Test
+    fun authenticatedLegacySnapshotWithTrailingBytesFailsClosedWithoutRewritingIt() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = newStore(context)
+        val issuer = device("android-issuer-trailing", byteArrayOf(41, 42, 43))
+        val responder = device("termux-peer-trailing", byteArrayOf(44, 45, 46))
+        val event = OrionFederationRevocation(
+            issuer, "target-device-trailing", "a".repeat(64),
+            UUID.randomUUID().toString(), 3L, 2100L, ByteArray(64) { 47 }
+        )
+        val outbox = OrionFederationRevocationOutbox(store)
+        val raw = OrionFederationRevocationJsonCodec.encode(event)
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.enqueue(raw, issuer, responder, true, 2101L))
+
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val key = keyStore.getKey(testKeyAlias, null) as javax.crypto.SecretKey
+        val clear = java.nio.ByteBuffer.allocate(9)
+            .putInt(1).putInt(0).put(0x55.toByte()).array()
+        val nonce = ByteArray(12).also(SecureRandom()::nextBytes)
+        val aad = "ORION-FEDERATION-REVOCATION-OUTBOX-AEAD-V1"
+            .toByteArray(Charsets.US_ASCII)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, nonce))
+        cipher.updateAAD(aad)
+        val encrypted = aad + nonce + cipher.doFinal(clear)
+        val snapshot = File(testStorageDirectory, "orion-federation-revocation-outbox.enc")
+        assertTrue(snapshot.writeBytes(encrypted) > 0)
+
+        // The GCM tag is valid, but the authenticated payload has bytes after
+        // the declared empty V1 snapshot. The strict decoder must reject it.
+        assertTrue(runCatching { store.loadAll() }.isFailure)
+        assertArrayEquals(encrypted, snapshot.readBytes())
+    }
+
 }
