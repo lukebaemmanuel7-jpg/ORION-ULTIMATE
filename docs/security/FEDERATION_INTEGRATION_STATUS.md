@@ -194,10 +194,16 @@ la commande locale `/status`. Le diagnostic est en lecture seule et distingue :
 - `NOT_PROVISIONED` : aucun manifeste lisible n'est installé ;
 - `MANIFEST_PRESENT_HANDLER_DISABLED` : des octets de manifeste sont présents,
   mais le runtime ne prétend pas que leur signature a été vérifiée ;
-- `STORAGE_BLOCKED` / `STORAGE_INVALID` : lecture refusée ou stockage
-  incohérent ;
-- `ACTIVE_POLICY_VERIFIED` : le handler est installé et une version de
-  manifeste a été vérifiée par la procédure de configuration du runtime.
+- `STORAGE_BLOCKED` / `STORAGE_INVALID` : stockage non privé, lien
+  symbolique, fichier non régulier ou incohérence détectée ;
+- `ROOT_KEY_NOT_PINNED` : manifeste présent, mais fichier de clé racine
+  absent ; aucune vérification d'autorité n'est possible ;
+- `MANIFEST_PRESENT_HANDLER_DISABLED` : manifeste et fichier de racine
+  présents, mais leur vérification n'est pas attestée par le runtime ;
+- `HANDLER_CONFIGURED_UNVERIFIED` : un handler a été injecté, mais aucune
+  version de manifeste persistante vérifiée n'est associée à cette activation ;
+- `ACTIVE_POLICY_VERIFIED` : handler installé et version positive d'un
+  manifeste validé par la procédure persistante.
 
 Le champ `activation_requires` énumère les dépendances nécessaires lorsque
 l'activation n'est pas confirmée. Aucun secret, clé privée, jeton bridge,
@@ -217,3 +223,25 @@ handler au démarrage. Le launcher reste volontairement fermé tant que les
 dépendances de confiance ne sont pas fournies explicitement. Le diagnostic
 n'est pas une preuve de comparaison des registres Android et Termux, ni un
 contrôle anti-rollback matériel. Le bridge web reste lié à localhost.
+
+
+### Durcissement du diagnostic — lecture strictement passive
+
+Le module `orion_federation_startup.py` ne fait plus appel au magasin de
+manifestes pour lire l'état : cette API prépare les répertoires et n'était donc
+pas strictement en lecture seule. Le diagnostic utilise désormais `lstat()`
+sur les composants attendus, refuse les liens symboliques, vérifie le type,
+le propriétaire et les permissions, et ne crée aucun répertoire ni fichier.
+Il ne lit ni n'exporte les octets du manifeste ou de la clé.
+
+Les tests ajoutés couvrent maintenant six scénarios : stockage absent sans
+création de répertoires, manifeste non vérifié, racine absente, activation
+confirmée, handler sans version vérifiée et répertoire fédéré symbolique.
+Deux tests supplémentaires du runtime vérifient l'exposition de l'état et
+l'absence d'activation après échec de chargement du manifeste.
+
+Ces tests restent **non exécutés**. La présence d'un fichier de clé racine
+n'établit pas à elle seule que son empreinte a été comparée à une valeur
+indépendante ; seul le chemin de configuration persistante qui vérifie cette
+empreinte peut autoriser l'activation. Le diagnostic est indicatif, pas un
+audit cryptographique.
