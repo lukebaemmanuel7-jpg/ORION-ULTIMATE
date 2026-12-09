@@ -17,8 +17,10 @@ class OrionSyncOutbox(
     fun enqueue(entry: OrionSyncJournalEntry, envelope: ByteArray): OrionSyncJournalResult {
         val immutableEnvelope = envelope.copyOf()
         if (entry.state != OrionSyncJournalState.PENDING || entry.attempts != 0 ||
-            entry.batchDigest != sha256(immutableEnvelope)) return OrionSyncJournalResult.INVALID
-        val payload = OrionSyncOutboxPayload(entry.id, entry.batchDigest, immutableEnvelope)
+            !entry.batchDigest.matches(Regex("[a-f0-9]{64}"))) return OrionSyncJournalResult.INVALID
+        val payload = OrionSyncOutboxPayload(
+            entry.id, entry.batchDigest, sha256(immutableEnvelope), immutableEnvelope
+        )
         if (!payload.hasValidDigest() || !payloads.put(payload)) return OrionSyncJournalResult.STORE_ERROR
         // Payload is durable before metadata becomes visible to the delivery worker.
         return journal.enqueue(entry)
@@ -31,7 +33,7 @@ class OrionSyncOutbox(
         if (entry.state != OrionSyncJournalState.PENDING &&
             entry.state != OrionSyncJournalState.IN_FLIGHT) return null
         val payload = payloads.get(entryId) ?: return null
-        require(payload.sha256 == entry.batchDigest && payload.hasValidDigest()) {
+        require(payload.batchDigest == entry.batchDigest && payload.hasValidDigest()) {
             "Persisted sync envelope differs from its journal digest"
         }
         return payload
