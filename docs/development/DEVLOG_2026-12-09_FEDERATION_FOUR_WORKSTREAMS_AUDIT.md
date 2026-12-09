@@ -516,3 +516,14 @@ L'audit du cycle de vie des preuves a montré que le contrat documentaire de `re
 
 
 - Isolation des tests instrumentés : le magasin Android accepte désormais un répertoire et un alias Keystore dédiés, avec les valeurs de production inchangées par défaut. Les tests utilisent un sous-répertoire de cache et un alias `orion.test.*`; leur préparation ne supprime plus le fichier outbox, l'archive ou la clé Keystore de l'application réelle. Cela évite qu'un test exécuté sur un téléphone contenant des données ORION efface des preuves de révocation utilisateur.
+
+
+### Addendum — vecteurs de référence communs Kotlin / Termux (événement et ACK)
+
+Ajout de deux fixtures de protocole stables dans `orion-core/src/test/resources/federation/` :
+- `revocation-v1-golden.json` fixe les octets JSON canoniques (y compris le nom d'affichage Unicode), le transcript signé séparé par LF et le SHA-256 exact de l'enveloppe.
+- `revocation-ack-v1-golden.json` fixe les champs de l'ACK et le transcript signé exact, également séparé par LF.
+
+Les tests Kotlin du codec de révocation et du protocole ACK lisent les fixtures via les ressources de test. Les tests Termux lisent les mêmes fichiers depuis la racine du dépôt et vérifient que les fonctions Python produisent exactement les mêmes octets de transcript et le même JSON/digest. Ces vecteurs détectent les dérives de tri JSON, d'encodage UTF-8, de Base64, d'identifiants, de version, de timestamp ou de séparateur de ligne entre les deux plateformes.
+
+Les signatures des vecteurs sont des octets déterministes de test; elles ne représentent pas une clé privée réelle et ne doivent jamais servir à authentifier une révocation en production. Les tests ont été ajoutés et les fichiers relus via GitHub, mais aucun test Kotlin/Gradle ni test pytest n'a été exécuté dans cette session.
