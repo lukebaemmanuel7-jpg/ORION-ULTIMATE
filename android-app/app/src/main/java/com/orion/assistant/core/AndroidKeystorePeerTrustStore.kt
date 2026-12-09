@@ -41,6 +41,9 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore {
             require(existing.device.signingKeyId == device.signingKeyId) {
                 "Un autre fingerprint est déjà épinglé pour cet appareil; révocation requise."
             }
+            require(existing.expiresAtEpochSeconds != REVOKED_TOMBSTONE) {
+                "Cette identité est révoquée; un nouvel identifiant d'appareil est requis."
+            }
             if (existing.expiresAtEpochSeconds > now) return@synchronized false
             state.remove(device.deviceId)
         }
@@ -62,7 +65,15 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore {
         if (explicitlyApproved != true || !DEVICE_ID.matches(deviceId)) return false
         synchronized(PROCESS_LOCK) {
             val state = readState()
-            if (state.remove(deviceId) == null) return false
+            val existing = state[deviceId] ?: return false
+            if (existing.expiresAtEpochSeconds == REVOKED_TOMBSTONE) return false
+            // Keep the identity fingerprint as an encrypted tombstone. Removing the
+            // row would allow a later pairing to silently resurrect the same identity.
+            state[deviceId] = existing.copy(
+                expiresAtEpochSeconds = REVOKED_TOMBSTONE,
+                permissions = emptySet(),
+                allowedDomains = emptySet()
+            )
             writeState(state)
             return true
         }
@@ -295,6 +306,7 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore {
         private const val DEFAULT_AUTHORIZATION_TTL_SECONDS = 90L * 24L * 60L * 60L
         private const val MAX_AUTHORIZATION_TTL_SECONDS = 365L * 24L * 60L * 60L
         private const val MAX_FILE_BYTES = 512 * 1024
+        private const val REVOKED_TOMBSTONE = 0L
     }
 }
 
