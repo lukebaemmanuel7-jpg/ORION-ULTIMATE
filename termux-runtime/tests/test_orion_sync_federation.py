@@ -42,8 +42,7 @@ class PersistentPeerTrustStoreTests(unittest.TestCase):
 
     def test_invalid_device_cannot_be_pinned(self):
         invalid = FederatedDevice("peer", "bad", b"short")
-        with self.assertRaises(ValueError):
-            self.store.pin(invalid)
+        self.assertFalse(self.store.pin(invalid))
 
 
 if __name__ == "__main__":
