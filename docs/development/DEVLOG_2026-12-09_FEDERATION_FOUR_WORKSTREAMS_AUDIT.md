@@ -527,3 +527,6 @@ Ajout de deux fixtures de protocole stables dans `orion-core/src/test/resources/
 Les tests Kotlin du codec de révocation et du protocole ACK lisent les fixtures via les ressources de test. Les tests Termux lisent les mêmes fichiers depuis la racine du dépôt et vérifient que les fonctions Python produisent exactement les mêmes octets de transcript et le même JSON/digest. Ces vecteurs détectent les dérives de tri JSON, d'encodage UTF-8, de Base64, d'identifiants, de version, de timestamp ou de séparateur de ligne entre les deux plateformes.
 
 Les signatures des vecteurs sont des octets déterministes de test; elles ne représentent pas une clé privée réelle et ne doivent jamais servir à authentifier une révocation en production. Les tests ont été ajoutés et les fichiers relus via GitHub, mais aucun test Kotlin/Gradle ni test pytest n'a été exécuté dans cette session.
+
+
+- Alignement des magasins mémoire de test : ils comparent maintenant le snapshot ACK complet (métadonnées de livraison, empreinte et octets) au lieu de ne comparer que les octets de l'événement et de l'ACK. Un test CORE vérifie explicitement qu'un snapshot avec métadonnées modifiées ne peut ni être considéré comme archivé ni être réarchivé sous le même identifiant.
