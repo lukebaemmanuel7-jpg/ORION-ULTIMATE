@@ -47,6 +47,14 @@ class OrionSyncOutbox(
     }
 
     @Synchronized
+    fun stateOf(entryId: String): OrionSyncJournalState? =
+        journal.snapshot().singleOrNull { it.id == entryId }?.state
+
+    @Synchronized
+    fun nextAttemptAt(entryId: String): Long? =
+        journal.snapshot().singleOrNull { it.id == entryId }?.nextAttemptAtEpochSeconds
+
+    @Synchronized
     fun isQueuedForPeer(entryId: String, peerDeviceId: String): Boolean =
         journal.snapshot().singleOrNull { it.id == entryId }?.peerDeviceId == peerDeviceId
 
