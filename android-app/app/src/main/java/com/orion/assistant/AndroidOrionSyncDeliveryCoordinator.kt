@@ -62,7 +62,7 @@ class AndroidOrionSyncDeliveryCoordinator(
             ?: return Result.OUTBOX_ERROR
 
         if (!identities.isPeerAuthorizedForSync(
-                expectedPeer, SYNC_WRITE_PERMISSION, payload.domain
+                expectedPeer, SYNC_READ_PERMISSION, payload.domain
             )) return Result.AUTHORIZATION_DENIED
 
         if (outbox.stateOf(entryId) == com.orion.assistant.core.OrionSyncJournalState.PENDING &&
@@ -73,7 +73,7 @@ class AndroidOrionSyncDeliveryCoordinator(
 
         // Consent may have been revoked while the row was being prepared.
         if (!identities.isPeerAuthorizedForSync(
-                expectedPeer, SYNC_WRITE_PERMISSION, payload.domain
+                expectedPeer, SYNC_READ_PERMISSION, payload.domain
             )) return Result.AUTHORIZATION_DENIED
 
         val rawAck = try {
@@ -92,7 +92,7 @@ class AndroidOrionSyncDeliveryCoordinator(
         }
 
         if (!identities.isPeerAuthorizedForSync(
-                expectedPeer, SYNC_WRITE_PERMISSION, payload.domain
+                expectedPeer, SYNC_READ_PERMISSION, payload.domain
             )) return Result.AUTHORIZATION_DENIED
 
         val acknowledged = runCatching {
@@ -114,7 +114,7 @@ class AndroidOrionSyncDeliveryCoordinator(
     }
 
     companion object {
-        private const val SYNC_WRITE_PERMISSION = "sync:write"
+        private const val SYNC_READ_PERMISSION = "sync:read"
         private const val NETWORK_RETRY_SECONDS = 60L
         private const val NETWORK_ERROR_CODE = "NETWORK_ERROR"
     }
