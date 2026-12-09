@@ -246,3 +246,12 @@ La chaîne de production → enveloppe signée → AEAD → outbox → coordinat
 - Pour un transfert sortant, le pair distant reçoit une copie de données locales : l'autorisation locale pertinente est donc `sync:read` (le pair est autorisé à lire ce domaine local).
 - `sync:write` sera exigé côté réception avant qu'un pair puisse ajouter/modifier des données dans le stockage local. Le producteur Android, le coordinateur d'envoi et le vérificateur d'ACK utilisent maintenant `sync:read`.
 - Cette séparation évite d'interpréter une permission d'écriture distante comme une autorisation de divulguer des données locales.
+
+
+### C5 — Autorisation entrante Termux avant staging
+
+- `OrionSyncReceiveGate` exige désormais un anti-rejeu durable qui sait reconnaître une retransmission strictement identique ; le simple garde en mémoire n'est plus accepté par cette porte de réception.
+- Après vérification de l'identité, de la signature et du WIRE, la porte extrait les domaines du BATCH authentifié et exige `sync:write` pour chacun avant d'appeler l'inbox chiffrée.
+- Le registre `TrustRegistry.authorize` de Termux est utilisé automatiquement lorsqu'il est fourni ; les autres adaptateurs doivent injecter explicitement `authorize_peer`. L'absence d'un vérificateur d'autorisation fait échouer la construction de la porte.
+- Si le consentement manque, aucun staging ni ACK n'est produit. La séquence a déjà été authentifiée ; le garde durable autorise uniquement la retransmission exacte, ce qui permet de réessayer après approbation sans accepter un autre message à la même séquence.
+- Les tests du receiver ont été adaptés à SQLiteReplayGuard et couvrent maintenant le refus d'un pair sans permission d'écriture. Ils sont ajoutés, non exécutés.
