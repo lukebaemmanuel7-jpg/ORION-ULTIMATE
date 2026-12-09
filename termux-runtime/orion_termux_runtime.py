@@ -198,6 +198,28 @@ class OrionTermuxRuntime:
         self._sync_store = None
         self._sync_keyring = None
         self._peer_trust_store = None
+        self.federation_revocation_handler = None
+
+    def configure_federation_revocation_handler(
+        self, *, registry, verify_issuer_authority, verify_signature,
+        authenticate_request, ack_signer, now_seconds=None,
+    ):
+        """Install an explicitly provisioned revocation handler.
+
+        Trust roots and signing capabilities are injected by the deployment;
+        this method never promotes an ordinary sync peer to an administrator.
+        """
+        from orion_federation_revocation_https_handler import OrionFederationRevocationHttpsHandler
+        handler = OrionFederationRevocationHttpsHandler(
+            registry=registry,
+            verify_issuer_authority=verify_issuer_authority,
+            verify_signature=verify_signature,
+            authenticate_request=authenticate_request,
+            ack_signer=ack_signer,
+            now_seconds=now_seconds,
+        )
+        self.federation_revocation_handler = handler
+        return handler
 
     def status(self) -> dict:
         try:
