@@ -290,3 +290,24 @@ dans les Paramètres de `MainActivity` et appelle
 provisionnement réel de la racine et du manifeste demeure une opération
 administrative hors bande. Cette synchronisation n'active pas le handler de
 révocation et ne prouve pas l'égalité des registres Android et Termux.
+
+
+## Liaison du diagnostic à l'empreinte du manifeste vérifié
+
+Le runtime conserve désormais en mémoire le SHA-256 exact des octets du
+manifeste qu'il a chargé et validé au moment de la configuration. Le diagnostic
+relit le fichier avec un descripteur non-suiveur de lien symbolique, contrôle
+son type, propriétaire, permissions et taille, puis compare son empreinte
+à celle qui a été vérifiée. Un remplacement ou une modification du manifeste
+après configuration apparaît comme `MANIFEST_CHANGED_SINCE_VERIFICATION` ;
+le diagnostic ne rapporte alors plus `ACTIVE_POLICY_VERIFIED`.
+
+Cette comparaison d'empreinte n'est pas une nouvelle validation de signature
+et ne vérifie pas l'état interne du registre, des adaptateurs ni de la clé
+racine. Le handler configuré continue d'utiliser la politique validée en
+mémoire ; l'état signale une divergence entre la copie persistée et celle
+chargée. Toute réinitialisation doit recharger et revérifier le manifeste
+avant de publier un nouveau handler.
+
+Deux tests supplémentaires couvrent le manifeste inchangé et le remplacement
+de contenu de même longueur. Ils sont ajoutés mais non exécutés.
