@@ -717,3 +717,11 @@ La matrice V1 couvre désormais les six états du modèle : IN_FLIGHT, PENDING, 
 - Run `48289245400` : suite Termux passée, tests JVM passés, assemblage APK et APK de tests passé. La compilation des tests instrumentés a ensuite révélé une importation manquante et deux assertions erronées sur le retour de `File.writeBytes`. Ces défauts de test ont été corrigés sur la branche de réparation.
 - Run `48290222948` : suite Termux, tests JVM et assemblage APK réussis ; tests instrumentés API 35 toujours en cours au moment de cette note. Aucun résultat instrumenté final ni validation sur téléphone n'est encore revendiqué.
 - Le correctif reste proposé dans la PR brouillon #14 ; `main` n'a pas reçu ces réparations non encore validées de bout en bout.
+
+
+## Échec d'infrastructure de l'émulateur API 35 et relance (2026-12-09)
+
+- Run `48290222948` : les 535 tests Termux et les 85 tests JVM sont passés ; les APK debug et APK de tests instrumentés ont été assemblés. La phase instrumentée n'a exécuté **aucun test (0/0)** : l'émulateur a rencontré des erreurs ADB répétées, une erreur ColorBuffer/texture et un crash du processus d'instrumentation. Ce résultat ne constitue pas un échec fonctionnel des tests ORION, mais ne valide pas non plus le comportement instrumenté.
+- Le workflow a été ajusté pour utiliser un profil Pixel 2 et le rendu logiciel `swiftshader` au lieu de `swiftshader_indirect`, afin de réduire le risque de crash graphique de l'émulateur.
+- Une nouvelle exécution est en cours : run `48294664304`. Son résultat instrumenté reste à obtenir.
+- Décision : conserver la PR #14 en brouillon et ne pas fusionner dans `main` avant une exécution instrumentée réellement terminée avec succès.
