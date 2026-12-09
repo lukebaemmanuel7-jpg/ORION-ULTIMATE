@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from orion_federation import FederatedDevice, JsonPeerTrustStore
+from orion_federation import FederatedDevice, JsonPeerTrustStore, ReplayGuard
 from orion_sync_replay import SQLiteReplayGuard
 from orion_memory import encode_record, make_record
 from orion_sync_aead import AesGcmSyncCipher
