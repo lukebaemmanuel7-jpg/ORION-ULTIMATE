@@ -106,6 +106,17 @@ class AndroidOrionFederationIdentityService(context: Context) {
         authorizationTtlSeconds
     )
 
+    /**
+     * Execute one bounded transport operation while holding the trust-registry
+     * authorization lock, so revocation and consent changes are serialized with sends.
+     */
+    fun <T> withPeerAuthorizationForSync(
+        peerIdentity: OrionFederatedDevice,
+        permission: String,
+        domain: String,
+        operation: () -> T
+    ): T? = peerTrustStore.withAuthorizedPeer(peerIdentity, permission, domain, operation)
+
     /** Re-checks the pinned key material and scoped consent immediately before a sync operation. */
     fun isPeerAuthorizedForSync(
         peerIdentity: OrionFederatedDevice,
