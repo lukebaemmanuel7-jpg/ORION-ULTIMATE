@@ -200,6 +200,7 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore, Ori
             require(count in 0..MAX_PEERS)
             val result = linkedMapOf<String, TrustedPeerRecord>()
             val keyIds = mutableSetOf<String>()
+            val revocationVersions = mutableSetOf<Long>()
             repeat(count) {
                 val deviceId = readString(data, 80)
                 val displayName = readString(data, 320)
@@ -234,10 +235,12 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore, Ori
                     (eventId != null && UUID_PATTERN.matches(eventId) &&
                      fingerprint != null && HASH_PATTERN.matches(fingerprint) && registryVersion > 0L))
                 require(if (hasRevocation) {
-                    expiresAt == REVOKED_TOMBSTONE && permissions.isEmpty() && domains.isEmpty()
+                    expiresAt == REVOKED_TOMBSTONE && permissions.isEmpty() && domains.isEmpty() &&
+                        revocationVersions.add(registryVersion)
                 } else {
                     eventId == null && fingerprint == null && registryVersion == 0L &&
-                        (expiresAt == REVOKED_TOMBSTONE || expiresAt > pinnedAt)
+                        (expiresAt == REVOKED_TOMBSTONE || expiresAt > pinnedAt) &&
+                        (expiresAt != REVOKED_TOMBSTONE || (permissions.isEmpty() && domains.isEmpty()))
                 })
                 result[deviceId] = TrustedPeerRecord(
                     device, pinnedAt, expiresAt, permissions, domains,
@@ -278,6 +281,14 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore, Ori
                 val hasRevocation = record.revocationEventId != null
                 require((record.revocationFingerprint != null) == hasRevocation &&
                     ((record.revocationRegistryVersion > 0L) == hasRevocation))
+                if (hasRevocation) {
+                    require(record.expiresAtEpochSeconds == REVOKED_TOMBSTONE &&
+                        record.permissions.isEmpty() && record.allowedDomains.isEmpty() &&
+                        UUID_PATTERN.matches(requireNotNull(record.revocationEventId)) &&
+                        HASH_PATTERN.matches(requireNotNull(record.revocationFingerprint)))
+                } else {
+                    require(record.revocationRegistryVersion == 0L)
+                }
                 data.writeBoolean(hasRevocation)
                 if (hasRevocation) {
                     writeString(data, requireNotNull(record.revocationEventId), 36)
