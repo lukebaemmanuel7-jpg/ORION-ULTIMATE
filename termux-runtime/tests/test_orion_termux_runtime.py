@@ -101,9 +101,12 @@ class RuntimeIntegrationTests(unittest.TestCase):
                     root, model=FakeModel(),
                     search_provider=type("P", (), {"search": lambda *_: []})()
                 )
+                stores = []
                 class Store:
                     def __init__(self, *_args, **_kwargs):
                         self.read_count = 0
+                        self.handler_during_confirmation = "not-read"
+                        stores.append(self)
                     def load(self, **_kwargs):
                         return SimpleNamespace(
                             manifest_version=1,
@@ -112,12 +115,15 @@ class RuntimeIntegrationTests(unittest.TestCase):
                     def read_raw(self):
                         self.read_count += 1
                         if self.read_count == fail_on_read:
+                            self.handler_during_confirmation = runtime.federation_revocation_handler
                             raise OSError("simulated manifest storage failure")
                         return b"verified-signed-manifest"
 
-                def publish_handler(**_kwargs):
-                    runtime.federation_revocation_handler = object()
-                    return runtime.federation_revocation_handler
+                def build_handler(**kwargs):
+                    handler = object()
+                    if kwargs.get("publish", True):
+                        runtime.federation_revocation_handler = handler
+                    return handler
 
                 try:
                     with patch(
@@ -125,7 +131,7 @@ class RuntimeIntegrationTests(unittest.TestCase):
                         Store,
                     ), patch.object(
                         runtime, "configure_federation_revocation_handler_with_local_identity",
-                        side_effect=publish_handler,
+                        side_effect=build_handler,
                     ) as configure:
                         with self.assertRaises(OSError):
                             runtime.configure_federation_revocation_handler_from_persistent_manifest(
@@ -138,6 +144,7 @@ class RuntimeIntegrationTests(unittest.TestCase):
                             configure.assert_not_called()
                         else:
                             configure.assert_called_once()
+                            self.assertIsNone(stores[0].handler_during_confirmation)
                     self.assertIsNone(runtime.federation_revocation_handler)
                     self.assertIsNone(runtime._federation_authority_manifest_version)
                     self.assertIsNone(runtime._federation_authority_manifest_sha256)
