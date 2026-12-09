@@ -23,6 +23,8 @@ class AndroidOrionSyncDeliveryCoordinator(
     enum class Result {
         ACKNOWLEDGED,
         RETRY_SCHEDULED,
+        RETRY_NOT_DUE,
+        RETRY_EXHAUSTED,
         AUTHORIZATION_DENIED,
         INVALID_ACK,
         OUTBOX_ERROR,
@@ -59,6 +61,8 @@ class AndroidOrionSyncDeliveryCoordinator(
                 expectedPeer, SYNC_WRITE_PERMISSION, payload.domain
             )) return Result.AUTHORIZATION_DENIED
 
+        if (outbox.stateOf(entryId) == com.orion.assistant.core.OrionSyncJournalState.PENDING &&
+            (outbox.nextAttemptAt(entryId) ?: 0L) > now) return Result.RETRY_NOT_DUE
         val prepared = outbox.prepareForDelivery(entryId, now)
         if (prepared != OrionSyncJournalResult.OK) return Result.OUTBOX_ERROR
 
@@ -74,9 +78,17 @@ class AndroidOrionSyncDeliveryCoordinator(
                 entryId, System.currentTimeMillis() / 1000L,
                 NETWORK_RETRY_SECONDS, NETWORK_ERROR_CODE
             )
-            return if (retry == OrionSyncJournalResult.OK) Result.RETRY_SCHEDULED
-            else Result.OUTBOX_ERROR
+            if (retry != OrionSyncJournalResult.OK) return Result.OUTBOX_ERROR
+            return when (outbox.stateOf(entryId)) {
+                com.orion.assistant.core.OrionSyncJournalState.PENDING -> Result.RETRY_SCHEDULED
+                com.orion.assistant.core.OrionSyncJournalState.FAILED -> Result.RETRY_EXHAUSTED
+                else -> Result.OUTBOX_ERROR
+            }
         }
+
+        if (!identities.isPeerAuthorizedForSync(
+                expectedPeer, SYNC_WRITE_PERMISSION, payload.domain
+            )) return Result.AUTHORIZATION_DENIED
 
         val acknowledged = outbox.verifyAndAcknowledge(
             rawAck = rawAck,
