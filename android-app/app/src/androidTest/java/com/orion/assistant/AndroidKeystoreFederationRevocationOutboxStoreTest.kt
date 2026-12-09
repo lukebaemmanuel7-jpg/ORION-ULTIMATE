@@ -113,6 +113,29 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
         ).snapshot().single()
         assertEquals(OrionFederationRevocationDeliveryState.CONFLICT, terminal.state)
         assertArrayEquals(negativeAckBytes, terminal.ackBytes)
+
+        // A malformed/unverifiable response must also be durably quarantined.
+        // It is forensic evidence, not a valid ACK, so storage must preserve
+        // bounded bytes without trying to decode them as the ACK protocol.
+        val secondEvent = OrionFederationRevocation(
+            issuer, "target-device-0002", "b".repeat(64),
+            UUID.randomUUID().toString(), 5L, 901L, ByteArray(64) { 9 }
+        )
+        val secondRaw = OrionFederationRevocationJsonCodec.encode(secondEvent)
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            restored.enqueue(secondRaw, issuer, responder, true, 1040L))
+        assertArrayEquals(secondRaw, restored.claimForDelivery(secondEvent.eventId, 1040L))
+        val malformedAck = byteArrayOf(0x7f, 0x00, 0x01)
+        val invalidVerifier = OrionFederationRevocationAckVerifier { _, _, _, _, _ -> null }
+        assertEquals(OrionFederationRevocationOutboxResult.ACK_REJECTED,
+            restored.acceptAck(secondEvent.eventId, malformedAck, responder,
+                issuer.deviceId, invalidVerifier, 1041L))
+        val quarantined = OrionFederationRevocationOutbox(
+            AndroidKeystoreFederationRevocationOutboxStore(context)
+        ).snapshot().first { it.eventId == secondEvent.eventId }
+        assertEquals(OrionFederationRevocationDeliveryState.REJECTED, quarantined.state)
+        assertEquals("ACK_VERIFICATION_FAILED", quarantined.lastErrorCode)
+        assertArrayEquals(malformedAck, quarantined.ackBytes)
         assertTrue(restoredStore.remove(event.eventId))
     }
 }
