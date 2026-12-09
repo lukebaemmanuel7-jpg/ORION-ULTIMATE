@@ -1,7 +1,7 @@
 # ORION — conception du bail opaque de livraison des révocations
 
 Date : 2026-12-09  
-Statut : conception validée statiquement, implémentation non commencée.
+Statut : implémentation initiale intégrée sur la branche de convergence ; validation d'exécution encore requise.
 
 ## Pourquoi remplacer le fencing temporel
 
@@ -89,3 +89,20 @@ Coordinateur :
 ## Limites
 
 Ce document ne constitue pas une implémentation ni une preuve de correction. Tant que les six étapes ne sont pas terminées et testées, le fencing temporel existant reste le mécanisme effectif. Ne pas annoncer la livraison comme « opaque-token fenced » avant migration, lecture après redémarrage et tests de concurrence.
+
+
+## État d'implémentation — 2026-12-09
+
+Une première implémentation du contrat a été intégrée sur `convergence/orion-unified-20261208` :
+
+- CORE : champ `leaseId` optionnel mais obligatoire et UUID v4 valide exactement lorsque l'état est `IN_FLIGHT` ; nul pour PENDING et tous les états terminaux.
+- CORE : nouvelle API `claimDelivery()` renvoyant un `OrionFederationRevocationDeliveryClaim` avec copie des octets et token opaque ; chaque acquisition et chaque reprise génère un nouvel UUID.
+- CORE : `acceptAck` et `scheduleRetryWithBackoff` exigent le token, et non plus le timestamp ; token obsolète ou incorrect => `CONFLICT`.
+- CORE : toute transition hors de IN_FLIGHT efface le token ; le contrôle de transition exige un token différent lors d'une reprise IN_FLIGHT → IN_FLIGHT.
+- Coordinateur : capture le claim une fois et conserve son token localement jusqu'à l'ACK ou au retry ; le token n'est pas transmis au transport.
+- Android : format binaire chiffré VERSION=2, token inclus dans le snapshot ; décodage explicite de VERSION=1. Les anciennes lignes IN_FLIGHT sont réémises en PENDING avec `LEGACY_LEASE_REISSUE_REQUIRED`, sans réutiliser l'ancien bail, puis réécrites atomiquement en V2.
+- Tests ajoutés/ajustés : unicité et rejet des tokens périmés, ACK tardif après reprise, persistance du token après redémarrage, migration d'un snapshot V1 chiffré.
+
+L'ancien accesseur `claimForDelivery()` est conservé comme compatibilité de lecture des octets, mais il ne fournit pas de voie de validation : ACK et retry exigent toujours un `leaseId`. Les nouveaux appels doivent utiliser `claimDelivery()`.
+
+**État de preuve :** les modifications ont été relues sur GitHub. Les tests JVM et instrumentés sont écrits mais n'ont pas été exécutés dans cette session. La migration V1/V2 et la concurrence restent donc à valider par exécution avant déploiement.
