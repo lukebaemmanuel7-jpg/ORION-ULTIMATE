@@ -30,6 +30,7 @@ class AndroidKeystoreFederationRevocationOutboxStore(
 ) : OrionFederationRevocationOutboxStore {
     private val appContext = context.applicationContext
     private val file = AtomicFile(java.io.File(appContext.noBackupFilesDir, FILE_NAME))
+    private val archiveFile = AtomicFile(java.io.File(appContext.noBackupFilesDir, ARCHIVE_FILE_NAME))
 
     init {
         require(maxEntries in 1..OrionFederationRevocationOutbox.MAX_CAPACITY)
@@ -87,14 +88,55 @@ class AndroidKeystoreFederationRevocationOutboxStore(
         }.isSuccess }
 
     @Synchronized
+    override fun archiveAcknowledged(entry: OrionFederationRevocationOutboxEntry): Boolean =
+        synchronized(LOCK) { runCatching {
+            require(validEntry(entry) &&
+                entry.state == OrionFederationRevocationDeliveryState.ACKNOWLEDGED &&
+                entry.ackBytes != null)
+            val current = loadAll().firstOrNull { it.eventId == entry.eventId }
+                ?: error("ACK entry absent from outbox")
+            require(current.state == OrionFederationRevocationDeliveryState.ACKNOWLEDGED &&
+                current.eventBytes.contentEquals(entry.eventBytes) &&
+                current.ackBytes?.contentEquals(entry.ackBytes) == true) {
+                "ACK evidence differs from the durable outbox row."
+            }
+            val archived = loadArchivedAcknowledgements().associateBy { it.eventId }.toMutableMap()
+            val previous = archived[entry.eventId]
+            if (previous != null) {
+                require(previous.eventBytes.contentEquals(entry.eventBytes) &&
+                    previous.ackBytes?.contentEquals(entry.ackBytes) == true) {
+                    "Archived ACK identity cannot be rebound."
+                }
+            } else {
+                require(archived.size < MAX_ARCHIVE_ENTRIES)
+                archived[entry.eventId] = entry.detachedCopy()
+                writeEncryptedSnapshot(archiveFile, ARCHIVE_MAGIC,
+                    archived.values.sortedBy { it.eventId },
+                    MAX_ARCHIVE_CLEAR_BYTES, MAX_ARCHIVE_FILE_BYTES)
+            }
+        }.isSuccess }
+
+    @Synchronized
+    override fun hasArchivedAcknowledgement(entry: OrionFederationRevocationOutboxEntry): Boolean =
+        synchronized(LOCK) { runCatching {
+            if (entry.state != OrionFederationRevocationDeliveryState.ACKNOWLEDGED ||
+                entry.ackBytes == null) return@synchronized false
+            val archived = loadArchivedAcknowledgements().firstOrNull { it.eventId == entry.eventId }
+                ?: return@synchronized false
+            archived.eventBytes.contentEquals(entry.eventBytes) &&
+                archived.ackBytes?.contentEquals(entry.ackBytes) == true
+        }.getOrDefault(false) }
+
+    @Synchronized
     override fun remove(eventId: String): Boolean = synchronized(LOCK) {
         runCatching {
             require(EVENT_ID.matches(eventId))
             val current = loadAll().associateBy { it.eventId }.toMutableMap()
             val existing = current[eventId] ?: return@synchronized true
             require(existing.state == OrionFederationRevocationDeliveryState.ACKNOWLEDGED &&
-                existing.ackBytes != null) {
-                "Seule une révocation acquittée peut être supprimée de l'outbox."
+                existing.ackBytes != null &&
+                hasArchivedAcknowledgement(existing)) {
+                "Une preuve ACK doit être archivée durablement avant suppression."
             }
             current.remove(eventId)
             writeSnapshot(current.values.sortedBy { it.eventId })
@@ -104,22 +146,70 @@ class AndroidKeystoreFederationRevocationOutboxStore(
 
     private fun writeSnapshot(entries: List<OrionFederationRevocationOutboxEntry>) {
         require(entries.size <= maxEntries && entries.all(::validEntry))
+        writeEncryptedSnapshot(file, MAGIC, entries, MAX_CLEAR_BYTES, MAX_FILE_BYTES)
+    }
+
+    private fun loadArchivedAcknowledgements(): List<OrionFederationRevocationOutboxEntry> =
+        readEncryptedSnapshot(archiveFile, ARCHIVE_MAGIC, MAX_ARCHIVE_CLEAR_BYTES,
+            MAX_ARCHIVE_FILE_BYTES, MAX_ARCHIVE_ENTRIES)
+            .also { require(it.all { entry ->
+                entry.state == OrionFederationRevocationDeliveryState.ACKNOWLEDGED &&
+                    entry.ackBytes != null && validEntry(entry)
+            }) }
+
+    private fun readEncryptedSnapshot(
+        target: AtomicFile,
+        aad: ByteArray,
+        maxClearBytes: Int,
+        maxFileBytes: Int,
+        maxCount: Int
+    ): List<OrionFederationRevocationOutboxEntry> {
+        val base = target.baseFile
+        val backup = java.io.File(base.absolutePath + ".bak")
+        if (!base.exists() && !backup.exists()) return emptyList()
+        require((!base.exists() || base.isFile) && !Files.isSymbolicLink(base.toPath()) &&
+            (!backup.exists() || backup.isFile) && !Files.isSymbolicLink(backup.toPath()))
+        val encrypted = target.openRead().use { it.readBytes() }
+        require(encrypted.size in (aad.size + NONCE_BYTES + TAG_BYTES + 8)..maxFileBytes)
+        require(encrypted.copyOfRange(0, aad.size).contentEquals(aad))
+        val nonce = encrypted.copyOfRange(aad.size, aad.size + NONCE_BYTES)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, existingKey()
+            ?: error("Clé de l'outbox de révocation absente; récupération requise."),
+            GCMParameterSpec(TAG_BITS, nonce))
+        cipher.updateAAD(aad)
+        val clear = cipher.doFinal(encrypted.copyOfRange(aad.size + NONCE_BYTES, encrypted.size))
+        try {
+            require(clear.size <= maxClearBytes)
+            decode(clear, maxCount).also { require(it.size <= maxCount) }
+        } finally {
+            clear.fill(0)
+        }
+    }
+
+    private fun writeEncryptedSnapshot(
+        target: AtomicFile,
+        aad: ByteArray,
+        entries: List<OrionFederationRevocationOutboxEntry>,
+        maxClearBytes: Int,
+        maxFileBytes: Int
+    ) {
         val clear = encode(entries)
         try {
-            require(clear.size <= MAX_CLEAR_BYTES)
+            require(clear.size <= maxClearBytes)
             val nonce = ByteArray(NONCE_BYTES).also(random::nextBytes)
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
-            cipher.updateAAD(MAGIC)
-            val encrypted = MAGIC + nonce + cipher.doFinal(clear)
-            require(encrypted.size <= MAX_FILE_BYTES)
-            val stream = file.startWrite()
+            cipher.updateAAD(aad)
+            val encrypted = aad + nonce + cipher.doFinal(clear)
+            require(encrypted.size <= maxFileBytes)
+            val stream = target.startWrite()
             try {
                 stream.write(encrypted)
                 stream.fd.sync()
-                file.finishWrite(stream)
+                target.finishWrite(stream)
             } catch (failure: Exception) {
-                file.failWrite(stream)
+                target.failWrite(stream)
                 throw failure
             }
         } finally {
@@ -154,12 +244,12 @@ class AndroidKeystoreFederationRevocationOutboxStore(
         return buffer.toByteArray()
     }
 
-    private fun decode(clear: ByteArray): List<OrionFederationRevocationOutboxEntry> {
+    private fun decode(clear: ByteArray, maxCount: Int = maxEntries): List<OrionFederationRevocationOutboxEntry> {
         require(clear.size in 8..MAX_CLEAR_BYTES)
         val input = DataInputStream(ByteArrayInputStream(clear))
         require(input.readInt() == VERSION)
         val count = input.readInt()
-        require(count in 0..maxEntries)
+        require(count in 0..maxCount)
         val entries = ArrayList<OrionFederationRevocationOutboxEntry>(count)
         repeat(count) {
             val id = input.readText(36)
@@ -337,6 +427,11 @@ class AndroidKeystoreFederationRevocationOutboxStore(
         private val random = SecureRandom()
         private val MAGIC = "ORION-FEDERATION-REVOCATION-OUTBOX-AEAD-V1".toByteArray(StandardCharsets.US_ASCII)
         private const val FILE_NAME = "orion-federation-revocation-outbox.enc"
+        private const val ARCHIVE_FILE_NAME = "orion-federation-revocation-ack-archive.enc"
+        private val ARCHIVE_MAGIC = "ORION-FEDERATION-REVOCATION-ACK-ARCHIVE-AEAD-V1".toByteArray(StandardCharsets.US_ASCII)
+        private const val MAX_ARCHIVE_ENTRIES = 512
+        private const val MAX_ARCHIVE_CLEAR_BYTES = 16 * 1024 * 1024
+        private const val MAX_ARCHIVE_FILE_BYTES = MAX_ARCHIVE_CLEAR_BYTES + 256
         private const val KEY_ALIAS = "orion.federation-revocation-outbox.aes256.v1"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val VERSION = 1
