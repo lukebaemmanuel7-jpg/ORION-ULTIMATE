@@ -261,3 +261,32 @@ cryptographique continu et ne détecte pas une modification du contenu qui
 préserve taille et permissions. Le chemin d'initialisation doit désactiver le
 handler dès qu'un rechargement ou une vérification échoue. Aucun statut
 diagnostique ne remplace cette vérification d'autorité.
+
+
+## Vague suivante — diagnostic CLI passif (9 décembre 2026)
+
+La commande locale suivante est disponible :
+
+    python start_orion_termux.py --federation-authority-status --data "$HOME/ORION_DATA"
+
+Elle inspecte uniquement les métadonnées de stockage fédéré et affiche un
+snapshot explicitement marqué `DISK_ONLY_PASSIVE`. Elle force
+`handler_configured=false` et `verified_manifest_version=null`, indique que
+la signature cryptographique n'a pas été revérifiée et ne démarre ni runtime,
+ni serveur, ni handler. Cette commande est un outil de diagnostic, pas une
+commande d'activation ou une preuve de validité cryptographique.
+
+Un test de contrat du launcher vérifie la présence de ces garde-fous. Il est
+ajouté mais non exécuté. La vérification cryptographique réelle reste la
+commande distincte `--verify-federation-authority`, qui exige l'empreinte
+indépendante de la racine.
+
+### État corrigé du chantier de consentement Android
+
+Les sections historiques de ce document décrivent plusieurs étapes successives.
+L'état le plus récent prévaut : l'action de consentement est déjà raccordée
+dans les Paramètres de `MainActivity` et appelle
+`TermuxRuntimeCoordinator.synchronizeAuthorityManifestAnchor`. Le
+provisionnement réel de la racine et du manifeste demeure une opération
+administrative hors bande. Cette synchronisation n'active pas le handler de
+révocation et ne prouve pas l'égalité des registres Android et Termux.
