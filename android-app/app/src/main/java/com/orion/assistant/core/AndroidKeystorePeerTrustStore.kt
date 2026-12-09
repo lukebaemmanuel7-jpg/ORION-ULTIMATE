@@ -176,7 +176,7 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore {
                 val device = OrionFederatedDevice(
                     deviceId, displayName, keyId, signingKey, protocolVersion, agreementKey
                 )
-                require(device.isValid() && pinnedAt > 0L && expiresAt > pinnedAt)
+                require(device.isValid() && pinnedAt > 0L && (expiresAt > pinnedAt || expiresAt == REVOKED_TOMBSTONE))
                 require(deviceId !in result && keyIds.add(keyId))
                 result[deviceId] = TrustedPeerRecord(device, pinnedAt, expiresAt, permissions, domains)
             }
