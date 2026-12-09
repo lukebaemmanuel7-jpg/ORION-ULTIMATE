@@ -644,3 +644,13 @@ La matrice V1 couvre désormais les six états du modèle : IN_FLIGHT, PENDING, 
 - Une instance fraîche ne récupère le travail qu'à la frontière des 90 secondes ; le test vérifie la rotation du leaseId et l'incrément du compteur d'essais.
 - Cette couverture complète le test de concurrence multi-thread CORE : elle vérifie l'arbitrage du verrou partagé et la validation de transition du store Android entre instances distinctes.
 - Test écrit, commit et présence relus ; instrumentation non exécutée et compilation Android non effectuée.
+
+
+### C1 — Idempotence de l’archive ACK entre instances Android indépendantes
+
+- Ajout d’un test d’instrumentation qui construit deux adaptateurs de stockage distincts sur le même répertoire chiffré et la même clé Android Keystore.
+- Après création et validation d’un ACK, la première instance écrit l’archive et la seconde répète l’opération : la répétition doit réussir sans dupliquer ni modifier la preuve.
+- Une seconde instance tente ensuite de réutiliser le même identifiant d’événement avec des octets ACK altérés : l’écriture et la confirmation de cette preuve doivent échouer, tandis que l’archive originale et la ligne ACK de l’outbox restent intactes.
+- Ce test complète la couverture précédente du scénario archive-écrite / suppression différée et de la détection de rebind de preuve.
+- **Statut :** test ajouté et relu sur la branche ; non compilé et non exécuté faute de runner Android disponible. Il valide plusieurs instances dans un même processus, pas une concurrence multi-processus.
+
