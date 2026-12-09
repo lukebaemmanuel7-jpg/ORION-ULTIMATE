@@ -301,3 +301,31 @@ Le service d'identité expose désormais `federationRevocationOutbox()` et `enqu
 ### Récupération du registre anti-rejeu ACK
 
 Le vérificateur Android libère désormais le slot anti-rejeu d'un ACK uniquement après que l'outbox a durablement enregistré l'état terminal et les octets de l'ACK. Lors de sa reconstruction, il recense les ACK déjà persistés dans l'outbox et nettoie les éventuels slots restés après un arrêt brutal. Cela évite que les identifiants d'ACK terminés saturent progressivement le nombre maximal de sessions du registre. Cette récupération reste dépendante de la présence intacte de l'outbox et de sa clé Keystore.
+
+
+## CORE delivery coordinator (transport still injected)
+
+The CORE now exposes `OrionFederationRevocationDeliveryCoordinator` and the narrow
+`OrionFederationRevocationTransport` contract. The coordinator:
+- accepts only an HTTPS endpoint (no user-info, query, or fragment);
+- resolves the expected responder from the caller's pinned identity and checks it
+  against the responder stored in the outbox;
+- sends the exact immutable event bytes already persisted by the outbox;
+- accepts only HTTP 200 with the exact revocation-ACK media type and a bounded,
+  non-empty response body;
+- delegates all ACK authenticity, request binding, freshness and replay checks
+  to the injected ACK verifier; HTTP success alone is never a confirmation;
+- persists bounded retries for transport/protocol failures and can resume an
+  interrupted `IN_FLIGHT` row after process restart.
+
+The transport implementation remains an explicit platform responsibility. It
+must enforce TLS hostname verification and the configured trust policy; the
+CORE interface does not itself establish a TLS connection or provide a remote
+Termux endpoint. Invalid signed ACKs remain in `IN_FLIGHT` for operator review
+rather than being silently treated as success. Negative, correctly verified
+ACKs are persisted as `REJECTED` or `CONFLICT`.
+
+Tests have been added for exact-byte delivery, HTTPS-only endpoint validation,
+and retry behavior. They have not been executed in this environment. No Android
+worker, UI approval screen, live TLS transport, or device-to-device test is
+claimed complete.
