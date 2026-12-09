@@ -253,6 +253,22 @@ object OrionSyncV1JsonCodec {
         return raw
     }
 
+    /** Canonical unsigned ACK transcript used by the P-256 signature verifier. */
+    @JvmStatic
+    fun ackSigningPayload(ack: Ack): ByteArray {
+        val root = mapper.createObjectNode()
+        root.put("format", "ORION-SYNC-ACK")
+        root.put("version", 1)
+        root.put("sender_device_id", ack.senderDeviceId)
+        root.put("sender_key_id", ack.senderKeyId)
+        root.put("recipient_device_id", ack.recipientDeviceId)
+        root.put("session_id", ack.sessionId)
+        root.put("sequence", ack.sequence)
+        root.put("batch_id", ack.batchId)
+        root.put("batch_digest", ack.batchDigest)
+        return canonicalBytes(root)
+    }
+
     /** Canonical UTF-8 JSON for a caller-supplied JSON object. */
     @JvmStatic
     fun canonicalizeObject(raw: ByteArray): ByteArray {
