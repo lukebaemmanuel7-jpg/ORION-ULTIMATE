@@ -26,6 +26,9 @@ class AndroidOrionFederationIdentityService(context: Context) {
     private val durableSyncOutbox by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         OrionSyncOutbox(durableSyncJournal, AndroidKeystoreSyncOutboxPayloadStore(appContext))
     }
+    private val durableFederationRevocationOutbox by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        OrionFederationRevocationOutbox(AndroidKeystoreFederationRevocationOutboxStore(appContext))
+    }
 
     fun loadOrCreateIdentity(displayName: String): OrionFederatedDevice =
         synchronized(PROCESS_LOCK) {
@@ -167,6 +170,30 @@ class AndroidOrionFederationIdentityService(context: Context) {
     /** Verifies signed Termux revocation ACKs against pinned peer identity and durable replay state. */
     fun federationRevocationAckVerifier(): AndroidOrionFederationRevocationAckVerifier =
         AndroidOrionFederationRevocationAckVerifier(appContext, this)
+
+    /** Dedicated encrypted outbox for explicitly approved signed peer-revocation events. */
+    fun federationRevocationOutbox(): OrionFederationRevocationOutbox =
+        durableFederationRevocationOutbox
+
+    /** Persist an approved event without sending it or creating any new identity material. */
+    fun enqueueFederationRevocation(
+        rawEvent: ByteArray,
+        expectedResponder: OrionFederatedDevice,
+        explicitlyApproved: Boolean,
+        nowEpochSeconds: Long = Instant.now().epochSecond
+    ): OrionFederationRevocationOutboxResult {
+        val local = existingIdentity()
+            ?: return OrionFederationRevocationOutboxResult.INVALID
+        val pinned = peerTrustStore.listTrustedPeers().singleOrNull {
+            it.device.deviceId == expectedResponder.deviceId &&
+                it.expiresAtEpochSeconds > nowEpochSeconds &&
+                it.device.signingKeyId == expectedResponder.signingKeyId &&
+                it.device.signingPublicKey.contentEquals(expectedResponder.signingPublicKey)
+        }?.device ?: return OrionFederationRevocationOutboxResult.INVALID
+        return durableFederationRevocationOutbox.enqueue(
+            rawEvent, local, pinned, explicitlyApproved, nowEpochSeconds
+        )
+    }
 
     /** Construct the durable payload/journal coordinator for the Android sync worker. */
     fun syncOutbox(): OrionSyncOutbox = durableSyncOutbox
