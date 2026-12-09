@@ -166,6 +166,12 @@ class AndroidOrionFederationIdentityService(context: Context) {
     fun agreementKeyHardwareBacked(identity: OrionFederatedDevice): Boolean =
         keyStore.agreementKeyHardwareBacked(identity.deviceId)
 
+    /** Loads existing local identity keys without creating or rotating any identity material. */
+    fun existingIdentity(): OrionFederatedDevice? = runCatching {
+        val deviceId = existingDeviceId() ?: return@runCatching null
+        keyStore.loadIdentity(deviceId, "ORION")
+    }.getOrNull()
+
     /** Returns the provisioned local device ID without creating or rotating identity material. */
     fun existingDeviceId(): String? = synchronized(PROCESS_LOCK) {
         if (!hasExistingIdentityFile()) return@synchronized null
