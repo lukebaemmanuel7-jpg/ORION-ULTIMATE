@@ -33,7 +33,7 @@ class OrionFederationRevocationAckTest {
         val responder = device("termux-responder-01", byteArrayOf(4, 5, 6))
         val event = OrionFederationRevocation(issuer, "target-device-0001", "a".repeat(64),
             "123e4567-e89b-12d3-a456-426614174000", 2L, 900L, ByteArray(64) { 7 })
-        val rawEvent = "exact-request-envelope".toByteArray()
+        val rawEvent = OrionFederationRevocationJsonCodec.encode(event)
         val ackId = "123e4567-e89b-12d3-a456-426614174001"
         var calls = 0
         val replay = OrionAuthenticatedReplayStore { session, seq, hash ->
@@ -54,7 +54,7 @@ class OrionFederationRevocationAckTest {
         val impostor = device("termux-impostor-01", byteArrayOf(7, 8, 9))
         val event = OrionFederationRevocation(issuer, "target-device-0001", "a".repeat(64),
             "123e4567-e89b-12d3-a456-426614174000", 2L, 900L, ByteArray(64) { 7 })
-        val rawEvent = "exact-request-envelope".toByteArray()
+        val rawEvent = OrionFederationRevocationJsonCodec.encode(event)
         val ack = ackJson("123e4567-e89b-12d3-a456-426614174001", event, rawEvent, responder)
         var replayCalls = 0
         val replay = OrionAuthenticatedReplayStore { _, _, _ -> replayCalls++; true }
@@ -73,7 +73,7 @@ class OrionFederationRevocationAckTest {
         val responder = device("termux-responder-01", byteArrayOf(4, 5, 6))
         val event = OrionFederationRevocation(issuer, "target-device-0001", "a".repeat(64),
             "123e4567-e89b-12d3-a456-426614174000", 2L, 900L, ByteArray(64) { 7 })
-        val raw = ackJson("123e4567-e89b-12d3-a456-426614174001", event, "request".toByteArray(), responder)
+        val raw = ackJson("123e4567-e89b-12d3-a456-426614174001", event, OrionFederationRevocationJsonCodec.encode(event), responder)
         assertNull(runCatching { OrionFederationRevocationAckJsonCodec.decode(raw + byteArrayOf(0x20)) }.getOrNull())
     }
 }
