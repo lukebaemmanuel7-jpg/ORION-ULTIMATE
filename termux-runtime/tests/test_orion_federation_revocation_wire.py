@@ -6,6 +6,7 @@ import uuid
 import pytest
 
 from orion_federation import FederatedDevice
+from orion_federation_revocation_https_handler import revocation_ack_payload
 from orion_federation_revocation_wire import (
     FederationRevocationWire, decode_revocation, encode_revocation,
     apply_revocation_wire,
@@ -89,3 +90,24 @@ def test_shared_kotlin_termux_golden_vector_matches_exact_wire_transcript_and_di
     assert hashlib.sha256(raw).hexdigest() == fixture["sha256"]
     restored = decode_revocation(fixture["canonical_json"].encode("utf-8"))
     assert restored == event
+
+
+def test_shared_kotlin_termux_ack_golden_vector_matches_exact_signature_transcript():
+    repository_root = Path(__file__).resolve().parents[2]
+    fixture_path = repository_root / "orion-core" / "src" / "test" / "resources" / "federation" / "revocation-ack-v1-golden.json"
+    fixture = json.loads(fixture_path.read_text(encoding="utf-8"))
+    transcript = revocation_ack_payload(
+        ack_id=fixture["ack_id"],
+        event_id=fixture["event_id"],
+        event_fingerprint=fixture["event_fingerprint"],
+        issuer_device_id=fixture["issuer_device_id"],
+        target_device_id=fixture["target_device_id"],
+        target_key_id=fixture["target_signing_key_id"],
+        responder_device_id=fixture["responder_device_id"],
+        responder_key_id=fixture["responder_signing_key_id"],
+        registry_version=fixture["registry_version"],
+        result=fixture["result"],
+        issued_at=fixture["issued_at"],
+    )
+    assert fixture["protocol"] == "ORION-FEDERATION-REVOCATION-ACK-V1"
+    assert transcript.decode("utf-8") == fixture["signing_transcript"]
