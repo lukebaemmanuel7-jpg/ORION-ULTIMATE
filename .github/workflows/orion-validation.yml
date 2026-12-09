@@ -88,15 +88,22 @@ jobs:
             set +e
             adb wait-for-device
             adb shell 'until [ "$(getprop sys.boot_completed)" = "1" ]; do sleep 2; done'
+            mkdir -p android-app/app/build/diagnostics
+            adb devices -l > android-app/app/build/diagnostics/adb-devices-before.txt 2>&1 || true
+            adb logcat -c || true
+            adb logcat -b all -v threadtime > android-app/app/build/diagnostics/emulator-logcat-live.txt 2>&1 &
+            logcat_pid=$!
             timeout --signal=TERM --kill-after=30s 20m gradle --no-daemon --stacktrace :android-app:app:connectedDebugAndroidTest
             test_exit=$?
             if [ "$test_exit" -ne 0 ]; then
-              mkdir -p android-app/app/build/diagnostics
-              adb devices -l > android-app/app/build/diagnostics/adb-devices.txt 2>&1 || true
-              adb logcat -d -b all -v threadtime > android-app/app/build/diagnostics/emulator-logcat.txt 2>&1 || true
+              adb devices -l > android-app/app/build/diagnostics/adb-devices-after.txt 2>&1 || true
               adb shell dumpsys activity processes > android-app/app/build/diagnostics/activity-processes.txt 2>&1 || true
+              adb shell dumpsys package com.orion.assistant > android-app/app/build/diagnostics/app-package.txt 2>&1 || true
+              adb shell ps -A > android-app/app/build/diagnostics/device-processes.txt 2>&1 || true
               adb shell df -h > android-app/app/build/diagnostics/device-storage.txt 2>&1 || true
             fi
+            kill "$logcat_pid" 2>/dev/null || true
+            wait "$logcat_pid" 2>/dev/null || true
             exit "$test_exit"
       - name: Verify APK
         if: steps.scope.outputs.android == 'true'
