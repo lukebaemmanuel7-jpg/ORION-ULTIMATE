@@ -29,6 +29,23 @@ class AndroidKeystoreAuthenticatedReplayStoreTest {
     }
 
     @Test
+    fun revokedPeerCleanupRemovesOnlyItsKnownReplaySessions() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val store = AndroidKeystoreAuthenticatedReplayStore(context)
+        val revokedSession = "session-revoked-001"
+        val retainedSession = "session-retained-01"
+        assertTrue(store.acceptAuthenticated(revokedSession, 3L, "a".repeat(64)))
+        assertTrue(store.acceptAuthenticated(retainedSession, 3L, "b".repeat(64)))
+
+        assertTrue(store.invalidateSessions(setOf(revokedSession)))
+        val afterRestart = AndroidKeystoreAuthenticatedReplayStore(context)
+        // A removed session can be initialized afresh; the unrelated peer session remains.
+        assertTrue(afterRestart.acceptAuthenticated(revokedSession, 3L, "c".repeat(64)))
+        assertFalse(afterRestart.acceptAuthenticated(retainedSession, 3L, "c".repeat(64)))
+        assertTrue(afterRestart.acceptAuthenticated(retainedSession, 4L, "d".repeat(64)))
+    }
+
+    @Test
     fun rejectsMalformedSessionSequenceAndFingerprint() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val store = AndroidKeystoreAuthenticatedReplayStore(context)
