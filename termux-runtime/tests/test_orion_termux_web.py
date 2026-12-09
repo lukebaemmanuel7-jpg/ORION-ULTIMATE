@@ -170,6 +170,22 @@ class OrionWebConsoleTests(unittest.TestCase):
             request = Request(request, headers=headers)
         return urlopen(request, *args, **kwargs)
 
+    def test_browser_open_failure_does_not_abort_console_start(self):
+        runtime = FakeRuntime()
+        console = OrionWebConsole(runtime, host="127.0.0.1", port=0)
+        try:
+            with patch("orion_termux_web.shutil.which", return_value=None), \
+                 patch("orion_termux_web.webbrowser.open", side_effect=RuntimeError("browser unavailable")):
+                url = console.start(open_browser=True)
+            request = Request(url + "health", headers={
+                "Authorization": "Bearer " + console.authenticator.pairing_token
+            })
+            with _urlopen(request, timeout=3) as response:
+                self.assertEqual(200, response.status)
+        finally:
+            console.stop()
+            runtime._temp.cleanup()
+
     def test_default_api_port_is_8002(self):
         console = OrionWebConsole(FakeRuntime())
         try:
