@@ -2,7 +2,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from orion_federation import FederatedDevice
 from orion_sync_protocol import build_signed_sync_message
 from orion_sync_receiver import OrionSyncReceiveGate
 from orion_sync_replay import SQLiteReplayGuard
