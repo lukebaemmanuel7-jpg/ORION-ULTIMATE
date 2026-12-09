@@ -21,6 +21,14 @@ class CleanupResourcesTests(unittest.TestCase):
         self.assertIn('--model-url "http://127.0.0.1:\\${ORION_QWEN_PORT:-8080}"', source)
         self.assertIn('--manage-model', source)
 
+    def test_passive_federation_status_cli_never_claims_runtime_activation(self):
+        source = Path(__file__).resolve().parents[1] / "start_orion_termux.py"
+        source_text = source.read_text(encoding="utf-8")
+        self.assertIn('"--federation-authority-status"', source_text)
+        self.assertIn('federation_startup_snapshot(', source_text)
+        self.assertIn('"cryptographic_signature_checked": False', source_text)
+        self.assertIn('"handler_configured": False', source_text)
+
     def test_model_url_defaults_to_configured_qwen_port(self):
         source = Path(__file__).resolve().parents[1] / "start_orion_termux.py"
         source_text = source.read_text(encoding="utf-8")
