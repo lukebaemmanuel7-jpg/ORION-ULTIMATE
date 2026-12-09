@@ -623,3 +623,11 @@ La matrice V1 couvre désormais les six états du modèle : IN_FLIGHT, PENDING, 
 - CORE JVM : ajout de `wallClockRollbackCannotReclaimOrCompleteAnActiveLease`. Une horloge reculée ne peut ni reprendre un bail actif ni programmer un retry ; le token et l'état IN_FLIGHT restent inchangés. Une reprise n'est permise qu'après expiration selon le temps fourni et génère un nouveau token.
 - Avec l'ajout précédent sur les crashs répétés, ces scénarios renforcent trois frontières : budget d'essais après crash, monotonie temporelle des baux et validation stricte du format persistant.
 - Statut : tests ajoutés et relus depuis les blobs GitHub ; aucune compilation ni exécution JVM/Android n'a été réalisée dans cette phase.
+
+### C1 — Expiration stricte des leases, même avant réclamation
+
+- Le fencing précédent rejetait un ancien worker après qu'un autre worker avait réclamé la livraison, mais laissait une fenêtre entre l'expiration du bail (90 s) et cette nouvelle réclamation.
+- acceptAck refuse désormais un ACK à partir de la frontière exacte d'expiration du bail, même si le token est encore celui stocké. Le vérificateur ACK n'est pas appelé dans ce cas.
+- scheduleRetryWithBackoff refuse également une transition tardive : seul le prochain claimant peut récupérer et comptabiliser l'essai abandonné.
+- Deux tests CORE couvrent cette fenêtre sans exiger qu'un second worker ait déjà réclamé l'événement.
+- Les tests sont ajoutés mais non exécutés ; compilation et validation runtime restent à faire.
