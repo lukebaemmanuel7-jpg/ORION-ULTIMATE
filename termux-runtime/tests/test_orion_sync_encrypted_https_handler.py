@@ -49,10 +49,20 @@ class Trust:
 class Inbox:
     def __init__(self):
         self.items = []
+        self.acks = {}
 
     def stage(self, raw, **kwargs):
         self.items.append((raw, kwargs))
         return "pending"
+
+    def get_or_create_ack(self, **kwargs):
+        key = (
+            kwargs["sender_device_id"], kwargs["sender_key_id"],
+            kwargs["session_id"], kwargs["sequence"],
+        )
+        if key not in self.acks:
+            self.acks[key] = kwargs["create_ack"]()
+        return self.acks[key]
 
 
 class EncryptedHttpsReceiveTests(unittest.TestCase):
@@ -142,6 +152,28 @@ class EncryptedHttpsReceiveTests(unittest.TestCase):
             replay_guard=ReplayGuard(),
         )
         self.assertEqual("batch-" + "a" * 32, verified_ack.batch_id)
+
+
+    def test_exact_retry_returns_the_same_signed_ack_bytes(self):
+        envelope = build_encrypted_signed_sync_message(
+            self._batch_payload(), sender=self.a, recipient_device_id=self.b.device_id,
+            session_id=self.session, sequence=self.sequence,
+            signer=self.signer_a, cipher=self.cipher,
+        )
+        first = self.handler(envelope)
+        second = self.handler(envelope)
+        first_signed_ack = self.cipher.decrypt(
+            first, sender_device_id=self.b.device_id,
+            recipient_device_id=self.a.device_id,
+            session_id=self.session, sequence=self.sequence,
+        )
+        second_signed_ack = self.cipher.decrypt(
+            second, sender_device_id=self.b.device_id,
+            recipient_device_id=self.a.device_id,
+            session_id=self.session, sequence=self.sequence,
+        )
+        self.assertEqual(first_signed_ack, second_signed_ack)
+        self.assertEqual(2, len(self.inbox.items))
 
     def test_domain_without_explicit_consent_is_not_staged(self):
         self.trust.allowed_domains = set()
