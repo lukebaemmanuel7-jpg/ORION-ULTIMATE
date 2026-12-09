@@ -513,3 +513,6 @@ L'audit du cycle de vie des preuves a montré que le contrat documentaire de `re
 
 
 - Complément de durcissement de l'archive : la vérification compare maintenant l'intégralité du snapshot acquitté (identifiants, cible, répondant, version, horodatages, tentatives, code d'erreur, digest, octets exacts de l'événement et octets exacts de l'ACK), et pas seulement les deux blobs. Un événement/ACK identique ne peut donc pas être réutilisé pour archiver un snapshot aux métadonnées différentes. Le test Android couvre aussi le refus de réassociation du même event ID à des octets ACK modifiés.
+
+
+- Isolation des tests instrumentés : le magasin Android accepte désormais un répertoire et un alias Keystore dédiés, avec les valeurs de production inchangées par défaut. Les tests utilisent un sous-répertoire de cache et un alias `orion.test.*`; leur préparation ne supprime plus le fichier outbox, l'archive ou la clé Keystore de l'application réelle. Cela évite qu'un test exécuté sur un téléphone contenant des données ORION efface des preuves de révocation utilisateur.
