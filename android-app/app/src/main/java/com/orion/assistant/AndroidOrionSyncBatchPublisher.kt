@@ -1,7 +1,6 @@
 package com.orion.assistant
 
 import com.orion.assistant.core.AndroidOrionFederationIdentityService
-import com.orion.assistant.core.MemoryRecord
 import com.orion.assistant.core.OrionFederatedDevice
 import com.orion.assistant.core.OrionSyncAckExpectation
 import com.orion.assistant.core.OrionSyncJournalEntry
@@ -34,8 +33,8 @@ class AndroidOrionSyncBatchPublisher(
         peerIdentity: OrionFederatedDevice,
         records: List<OrionSyncV1JsonCodec.BatchRecord>,
         batchIndex: Int,
-        sessionId: String,
-        sequence: Long,
+        sessionId: String = "session-" + UUID.randomUUID().toString().replace("-", ""),
+        sequence: Long = 0L,
         nowEpochSeconds: Long = System.currentTimeMillis() / 1000L
     ): PreparedBatch? = runCatching {
         require(localIdentity.isValid() && localIdentity.protocolVersion == 2)
@@ -82,8 +81,8 @@ class AndroidOrionSyncBatchPublisher(
 
         val cipher = OrionSyncWireCipher(
             activeKeyVersion = { 1 },
-            keyResolver = { _, version, sender, recipient ->
-                require(version == ACTIVE_KEY_VERSION)
+            keyResolver = { keyPeerId, version, sender, recipient ->
+                require(keyPeerId == recipient && version == ACTIVE_KEY_VERSION)
                 identities.deriveSyncKey(
                     localIdentity, peerIdentity, sender, recipient, version
                 )
@@ -115,6 +114,9 @@ class AndroidOrionSyncBatchPublisher(
             updatedAtEpochSeconds = nowEpochSeconds,
             nextAttemptAtEpochSeconds = nowEpochSeconds
         )
+        require(identities.isPeerAuthorizedForSync(peerIdentity, SYNC_WRITE, domain)) {
+            "Peer authorization changed while preparing the batch."
+        }
         val result = identities.syncOutbox().enqueue(entry, envelope, expectation)
         PreparedBatch(batchId, batchDigest, result)
     }.getOrNull()
