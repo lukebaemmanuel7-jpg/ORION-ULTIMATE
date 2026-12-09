@@ -102,8 +102,9 @@ object PortableDataEncryptedZipBundleArchive {
             runCatching { Files.size(archive) }.getOrDefault(Long.MAX_VALUE) !in 1..MAX_ARCHIVE_BYTES) {
             return PortableDataImportResult.Rejected(PortableDataImportResult.Reason.ARCHIVE_POLICY_REJECTED)
         }
-        val parent = archive.toAbsolutePath().normalize().parent ?: return
-            PortableDataImportResult.Rejected(PortableDataImportResult.Reason.ARCHIVE_POLICY_REJECTED)
+        if (archive.toAbsolutePath().normalize().parent == null) {
+            return PortableDataImportResult.Rejected(PortableDataImportResult.Reason.ARCHIVE_POLICY_REJECTED)
+        }
         val plainZip = Files.createTempFile(".orion-decrypted-", ".zip.part")
         val salt = ByteArray(PortableDataPassphraseKeyDerivation.SALT_BYTES)
         return try {
