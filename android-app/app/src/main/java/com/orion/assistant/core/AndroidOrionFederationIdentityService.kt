@@ -64,24 +64,9 @@ class AndroidOrionFederationIdentityService(context: Context) {
     fun applyFederationRevocation(
         event: OrionFederationRevocation,
         issuerHasRevocationAuthority: (OrionFederatedDevice) -> Boolean
-    ): OrionRevocationApplyResult {
-        val activePinnedIssuer: (OrionFederatedDevice) -> Boolean = { issuer ->
-            val pinned = peerTrustStore.listTrustedPeers().singleOrNull {
-                it.device.deviceId == issuer.deviceId
-            }
-            val trusted = pinned?.device
-            pinned != null && trusted != null &&
-                pinned.expiresAtEpochSeconds > System.currentTimeMillis() / 1000L &&
-                trusted.signingKeyId == issuer.signingKeyId &&
-                trusted.signingPublicKey.contentEquals(issuer.signingPublicKey) &&
-                trusted.protocolVersion == issuer.protocolVersion &&
-                trusted.keyAgreementPublicKey.contentEquals(issuer.keyAgreementPublicKey) &&
-                issuerHasRevocationAuthority(issuer)
-        }
-        return OrionFederationRevocationProtocol.verifyAndApply(
-            event, signatureVerifier(), activePinnedIssuer, peerTrustStore
-        )
-    }
+    ): OrionRevocationApplyResult = peerTrustStore.verifyAndApplyFederationRevocation(
+        event, signatureVerifier(), issuerHasRevocationAuthority
+    )
 
     /** Application-scoped durable outbox backed by an encrypted Android Keystore store. */
     fun syncJournal(): OrionSyncJournal = durableSyncJournal
