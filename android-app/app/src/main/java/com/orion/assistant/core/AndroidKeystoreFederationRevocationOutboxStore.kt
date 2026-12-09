@@ -181,7 +181,7 @@ class AndroidKeystoreFederationRevocationOutboxStore(
         val clear = cipher.doFinal(encrypted.copyOfRange(aad.size + NONCE_BYTES, encrypted.size))
         try {
             require(clear.size <= maxClearBytes)
-            decode(clear, maxCount).also { require(it.size <= maxCount) }
+            decode(clear, maxCount, maxClearBytes).also { require(it.size <= maxCount) }
         } finally {
             clear.fill(0)
         }
@@ -244,8 +244,12 @@ class AndroidKeystoreFederationRevocationOutboxStore(
         return buffer.toByteArray()
     }
 
-    private fun decode(clear: ByteArray, maxCount: Int = maxEntries): List<OrionFederationRevocationOutboxEntry> {
-        require(clear.size in 8..MAX_CLEAR_BYTES)
+    private fun decode(
+        clear: ByteArray,
+        maxCount: Int = maxEntries,
+        maxClearBytes: Int = MAX_CLEAR_BYTES
+    ): List<OrionFederationRevocationOutboxEntry> {
+        require(clear.size in 8..maxClearBytes)
         val input = DataInputStream(ByteArrayInputStream(clear))
         require(input.readInt() == VERSION)
         val count = input.readInt()
