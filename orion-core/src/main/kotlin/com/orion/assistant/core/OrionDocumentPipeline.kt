@@ -90,6 +90,7 @@ class OrionDocumentProcessor(
         }
         var clean = normalizeText(extracted)
         val warnings = mutableListOf<String>()
+        // Snapshot the optional collaborator before the branch so Kotlin can safely smart-cast it.
         val configuredOcr = ocrExtractor
         if (clean.isBlank() && allowOcr && configuredOcr != null) {
             clean = runCatching { normalizeText(configuredOcr.extract(input, maxCharacters)) }.getOrElse {
