@@ -66,7 +66,7 @@ class OrionFederationRevocationOutboxTest {
                     nowEpochSeconds, ByteArray(64))
         }
         assertEquals(OrionFederationRevocationOutboxResult.ACK_REJECTED,
-            outbox.acceptAck(event.eventId, byteArrayOf(1), responder, issuer.deviceId, negative, 1001L))
+            outbox.acceptAck(event.eventId, byteArrayOf(1), responder, issuer.deviceId, negative, 1001L, 1000L))
         assertEquals(OrionFederationRevocationDeliveryState.CONFLICT, outbox.snapshot().single().state)
         assertArrayEquals(byteArrayOf(1), outbox.snapshot().single().ackBytes)
         val positive = object : OrionFederationRevocationAckVerifier {
@@ -76,7 +76,7 @@ class OrionFederationRevocationOutboxTest {
                     .copy(result = "APPLIED")
         }
         assertEquals(OrionFederationRevocationOutboxResult.OK,
-            outbox.acceptAck(event.eventId, byteArrayOf(2), responder, issuer.deviceId, positive, 1002L))
+            outbox.acceptAck(event.eventId, byteArrayOf(2), responder, issuer.deviceId, positive, 1002L, 1000L))
         assertEquals(OrionFederationRevocationDeliveryState.ACKNOWLEDGED, outbox.snapshot().single().state)
         assertArrayEquals(byteArrayOf(2), outbox.snapshot().single().ackBytes)
         assertEquals(OrionFederationRevocationOutboxResult.OK, outbox.removeAcknowledged(event.eventId))
@@ -189,6 +189,24 @@ class OrionFederationRevocationOutboxTest {
         assertEquals(2, entry.attempts)
         assertEquals(1182L, entry.nextAttemptAtEpochSeconds)
         assertEquals("NETWORK_ERROR", entry.lastErrorCode)
+    }
+
+    @Test fun staleLeaseOwnerCannotScheduleRetryAfterAnotherWorkerReclaimsDelivery() {
+        val (raw, issuer, responder) = fixture()
+        val store = MemoryStore()
+        val outbox = OrionFederationRevocationOutbox(store)
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.enqueue(raw, issuer, responder, true, 1000L))
+        val eventId = OrionFederationRevocationJsonCodec.decode(raw).eventId
+
+        assertArrayEquals(raw, outbox.claimForDelivery(eventId, 1000L))
+        assertArrayEquals(raw, outbox.claimForDelivery(eventId, 1090L))
+        assertEquals(OrionFederationRevocationOutboxResult.CONFLICT,
+            outbox.scheduleRetryWithBackoff(eventId, 1091L, 60L, "TRANSPORT_ERROR", 1000L))
+        val current = outbox.snapshot().single()
+        assertEquals(OrionFederationRevocationDeliveryState.IN_FLIGHT, current.state)
+        assertEquals(1090L, current.updatedAtEpochSeconds)
+        assertEquals(1, current.attempts)
     }
 
 }
