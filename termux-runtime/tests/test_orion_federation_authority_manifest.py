@@ -109,6 +109,32 @@ class SignedAuthorityManifestTests(unittest.TestCase):
                 store.install(future_raw, verify_root_signature=future_verifier,
                               now_seconds=lambda: self.now)
 
+    def test_manifest_rejects_boolean_schema_version(self):
+        payload = {"schema_version": True, "authorities": [self.entry]}
+        canonical = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+        raw = json.dumps({
+            "payload": payload,
+            "signature_base64": base64.b64encode(self.signature).decode("ascii"),
+        }).encode()
+        with self.assertRaises(ValueError):
+            decode_signed_authority_manifest(
+                raw, verify_root_signature=lambda data, sig: data == canonical and sig == self.signature,
+                now_seconds=lambda: self.now,
+            )
+
+    def test_persistent_manifest_rejects_symlinked_state(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = os.path.join(directory, "target.json")
+            with open(target, "wb") as stream:
+                stream.write(b"not a manifest")
+            os.chmod(target, 0o600)
+            path = os.path.join(directory, "authority-manifest.json")
+            os.symlink(target, path)
+            store = OrionFederationAuthorityManifestStore(path)
+            with self.assertRaises(PermissionError):
+                store.load(verify_root_signature=lambda _data, _sig: True,
+                           now_seconds=lambda: self.now)
+
     def test_persistent_manifest_rejects_legacy_non_monotonic_schema(self):
         with tempfile.TemporaryDirectory() as directory:
             store = OrionFederationAuthorityManifestStore(
