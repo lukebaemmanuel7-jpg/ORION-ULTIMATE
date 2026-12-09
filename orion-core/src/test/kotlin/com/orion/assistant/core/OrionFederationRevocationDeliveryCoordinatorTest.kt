@@ -1,0 +1,101 @@
+package com.orion.assistant.core
+
+import java.security.MessageDigest
+import org.junit.Assert.*
+import org.junit.Test
+
+class OrionFederationRevocationDeliveryCoordinatorTest {
+    private class Store : OrionFederationRevocationOutboxStore {
+        private val rows = linkedMapOf<String, OrionFederationRevocationOutboxEntry>()
+        override fun loadAll() = rows.values.map { it.detachedCopy() }
+        override fun put(entry: OrionFederationRevocationOutboxEntry): Boolean {
+            rows[entry.eventId] = entry.detachedCopy()
+            return true
+        }
+        override fun remove(eventId: String) = rows.remove(eventId) != null
+    }
+
+    private fun device(id: String, key: ByteArray): OrionFederatedDevice {
+        val hash = MessageDigest.getInstance("SHA-256").digest(key)
+            .joinToString("") { "%02x".format(it) }
+        return OrionFederatedDevice(id, id, hash, key)
+    }
+
+    private fun fixture(): Triple<ByteArray, OrionFederatedDevice, OrionFederatedDevice> {
+        val issuer = device("android-issuer-0001", byteArrayOf(1, 2, 3))
+        val responder = device("termux-peer-000001", byteArrayOf(4, 5, 6))
+        val event = OrionFederationRevocation(
+            issuer, "target-device-0001", "a".repeat(64),
+            "123e4567-e89b-12d3-a456-426614174000", 4L, 900L, ByteArray(64) { 7 }
+        )
+        return Triple(OrionFederationRevocationJsonCodec.encode(event), issuer, responder)
+    }
+
+    private fun verifier(result: String = "APPLIED") =
+        object : OrionFederationRevocationAckVerifier {
+            override fun verify(
+                rawAck: ByteArray,
+                rawEvent: ByteArray,
+                event: OrionFederationRevocation,
+                expectedResponder: OrionFederatedDevice,
+                nowEpochSeconds: Long
+            ): OrionFederationRevocationAck {
+                val digest = MessageDigest.getInstance("SHA-256").digest(rawEvent)
+                    .joinToString("") { "%02x".format(it) }
+                return OrionFederationRevocationAck(
+                    "123e4567-e89b-12d3-a456-426614174001", event.eventId, digest,
+                    event.issuer.deviceId, event.targetDeviceId, event.targetSigningKeyId,
+                    expectedResponder.deviceId, expectedResponder.signingKeyId,
+                    event.registryVersion, result, nowEpochSeconds, ByteArray(64)
+                )
+            }
+        }
+
+    @Test fun sendsExactPersistedBytesAndRequiresVerifiedAck() {
+        val (raw, issuer, responder) = fixture()
+        val outbox = OrionFederationRevocationOutbox(Store())
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.enqueue(raw, issuer, responder, true, 1000L))
+        var sent: ByteArray? = null
+        val coordinator = OrionFederationRevocationDeliveryCoordinator(
+            outbox,
+            OrionFederationRevocationTransport { endpoint, bytes ->
+                assertEquals("https://peer.example/revoke", endpoint)
+                sent = bytes.copyOf()
+                OrionFederationRevocationTransportResponse(
+                    200, "application/orion-revocation-ack+json", byteArrayOf(9)
+                )
+            },
+            verifier(), issuer.deviceId
+        )
+        val id = OrionFederationRevocationJsonCodec.decode(raw).eventId
+        assertEquals(OrionFederationRevocationDeliveryResult.ACKNOWLEDGED,
+            coordinator.deliver(id, responder, "https://peer.example/revoke", 1000L))
+        assertArrayEquals(raw, sent)
+        assertEquals(OrionFederationRevocationDeliveryState.ACKNOWLEDGED, outbox.snapshot().single().state)
+    }
+
+    @Test fun rejectsPlainHttpAndSchedulesRetryForNonSuccessResponse() {
+        val (raw, issuer, responder) = fixture()
+        val outbox = OrionFederationRevocationOutbox(Store())
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.enqueue(raw, issuer, responder, true, 1000L))
+        var called = false
+        val coordinator = OrionFederationRevocationDeliveryCoordinator(
+            outbox,
+            OrionFederationRevocationTransport { _, _ ->
+                called = true
+                OrionFederationRevocationTransportResponse(503, "application/octet-stream", byteArrayOf())
+            },
+            verifier(), issuer.deviceId
+        )
+        val id = OrionFederationRevocationJsonCodec.decode(raw).eventId
+        assertEquals(OrionFederationRevocationDeliveryResult.INVALID_ENDPOINT,
+            coordinator.deliver(id, responder, "http://peer.example/revoke", 1000L))
+        assertFalse(called)
+        assertEquals(OrionFederationRevocationDeliveryResult.RETRY_SCHEDULED,
+            coordinator.deliver(id, responder, "https://peer.example/revoke", 1000L))
+        assertEquals(OrionFederationRevocationDeliveryState.PENDING, outbox.snapshot().single().state)
+        assertEquals(1, outbox.snapshot().single().attempts)
+    }
+}
