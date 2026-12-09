@@ -192,7 +192,7 @@ class AndroidKeystoreFederationRevocationOutboxStore(
             GCMParameterSpec(TAG_BITS, nonce))
         cipher.updateAAD(aad)
         val clear = cipher.doFinal(encrypted.copyOfRange(aad.size + NONCE_BYTES, encrypted.size))
-        try {
+        return try {
             require(clear.size <= maxClearBytes)
             decode(clear, maxCount, maxClearBytes).also { require(it.size <= maxCount) }
         } finally {
@@ -365,7 +365,7 @@ class AndroidKeystoreFederationRevocationOutboxStore(
             ack.targetSigningKeyId != entry.targetSigningKeyId ||
             ack.responderDeviceId != entry.responderDeviceId ||
             ack.registryVersion != entry.registryVersion) return false
-        when (entry.state) {
+        return when (entry.state) {
             OrionFederationRevocationDeliveryState.ACKNOWLEDGED ->
                 ack.result in OrionFederationRevocationOutbox.POSITIVE_RESULTS
             OrionFederationRevocationDeliveryState.CONFLICT ->
@@ -496,7 +496,7 @@ class AndroidKeystoreFederationRevocationOutboxStore(
         private const val TAG_BITS = 128
         private const val TAG_BYTES = 16
         private const val MAX_CLEAR_BYTES = 4 * 1024 * 1024
-        private const val MAX_FILE_BYTES = MAX_CLEAR_BYTES + MAGIC.size + NONCE_BYTES + TAG_BYTES
+        private val MAX_FILE_BYTES = MAX_CLEAR_BYTES + MAGIC.size + NONCE_BYTES + TAG_BYTES
         private val EVENT_ID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
     }
 }
