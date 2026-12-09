@@ -315,8 +315,9 @@ The CORE now exposes `OrionFederationRevocationDeliveryCoordinator` and the narr
   non-empty response body;
 - delegates all ACK authenticity, request binding, freshness and replay checks
   to the injected ACK verifier; HTTP success alone is never a confirmation;
-- persists bounded retries for transport/protocol failures and can resume an
-  interrupted `IN_FLIGHT` row after process restart.
+- persists bounded retries for transport/protocol failures and atomically
+  claims attempts with a 90-second lease. An abandoned `IN_FLIGHT` row becomes
+  eligible for recovery only after that lease expires.
 
 The transport implementation remains an explicit platform responsibility. It
 must enforce TLS hostname verification and the configured trust policy; the
