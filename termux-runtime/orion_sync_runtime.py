@@ -82,10 +82,10 @@ class OrionSyncTrustRuntime:
         replay_guard: ReplayGuard,
     ) -> OrionSyncHttpsReceiveHandler:
         from orion_sync_replay import SQLiteReplayGuard
-        if not isinstance(replay_guard, SQLiteReplayGuard):
-            raise TypeError("Le runtime réseau Termux exige un garde anti-rejeu SQLite durable.")
         if not self.registry.verify_integrity():
             raise RuntimeError("Registre de confiance altéré; synchronisation arrêtée.")
+        if not isinstance(replay_guard, SQLiteReplayGuard):
+            raise TypeError("Le runtime réseau Termux exige un garde anti-rejeu SQLite durable.")
         if not isinstance(local_device, FederatedDevice) or local_device.protocol_version != 1:
             raise ValueError("Le récepteur JSON historique est réservé aux identités v1.")
         return OrionSyncHttpsReceiveHandler(
@@ -105,10 +105,10 @@ class OrionSyncTrustRuntime:
         """Create the AEAD-only receive path after revalidating the trust registry."""
         from orion_sync_encrypted_https_handler import OrionEncryptedSyncHttpsReceiveHandler
         from orion_sync_replay import SQLiteReplayGuard
-        if not isinstance(replay_guard, SQLiteReplayGuard):
-            raise TypeError("Le runtime réseau Termux exige un garde anti-rejeu SQLite durable.")
         if not self.registry.verify_integrity():
             raise RuntimeError("Registre de confiance altéré; synchronisation arrêtée.")
+        if not isinstance(replay_guard, SQLiteReplayGuard):
+            raise TypeError("Le runtime réseau Termux exige un garde anti-rejeu SQLite durable.")
         if (not isinstance(local_device, FederatedDevice) or not local_device.valid()
             or local_device.protocol_version != 2):
             raise ValueError("Une identité locale de protocole v2 est obligatoire.")
