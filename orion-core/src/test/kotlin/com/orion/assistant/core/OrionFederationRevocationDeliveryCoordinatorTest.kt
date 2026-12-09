@@ -193,4 +193,42 @@ class OrionFederationRevocationDeliveryCoordinatorTest {
         assertEquals(OrionFederationRevocationDeliveryState.PENDING, outbox.snapshot().single().state)
         assertEquals(1, outbox.snapshot().single().attempts)
     }
+    @Test fun transportExceptionAndOversizedAckAreRetriedWithAuditCodes() {
+        val (raw, issuer, responder) = fixture()
+        val outbox = OrionFederationRevocationOutbox(Store())
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.enqueue(raw, issuer, responder, true, 1000L))
+        var mode = 0
+        val coordinator = OrionFederationRevocationDeliveryCoordinator(
+            outbox,
+            OrionFederationRevocationTransport { _, _ ->
+                when (mode) {
+                    0 -> throw IllegalStateException("simulated connection interruption")
+                    else -> OrionFederationRevocationTransportResponse(
+                        200, "application/orion-revocation-ack+json",
+                        ByteArray(OrionFederationRevocationAckJsonCodec.MAX_BYTES + 1)
+                    )
+                }
+            },
+            verifier(), issuer.deviceId
+        )
+        val id = OrionFederationRevocationJsonCodec.decode(raw).eventId
+        val endpoint = "https://peer.example/api/federation/revocations"
+
+        assertEquals(OrionFederationRevocationDeliveryResult.RETRY_SCHEDULED,
+            coordinator.deliver(id, responder, endpoint, 1000L))
+        val afterTransportFailure = outbox.snapshot().single()
+        assertEquals("TRANSPORT_ERROR", afterTransportFailure.lastErrorCode)
+        assertEquals(1, afterTransportFailure.attempts)
+        assertEquals(1060L, afterTransportFailure.nextAttemptAtEpochSeconds)
+
+        mode = 1
+        assertEquals(OrionFederationRevocationDeliveryResult.RETRY_SCHEDULED,
+            coordinator.deliver(id, responder, endpoint, 1060L))
+        val afterOversizedAck = outbox.snapshot().single()
+        assertEquals("RESPONSE_TOO_LARGE", afterOversizedAck.lastErrorCode)
+        assertEquals(2, afterOversizedAck.attempts)
+        assertEquals(1180L, afterOversizedAck.nextAttemptAtEpochSeconds)
+    }
+
 }
