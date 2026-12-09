@@ -26,7 +26,7 @@ class AndroidOrionSyncAckVerifier(
 
         // Revalidate the exact pinned identity and current consent at ACK time.
         require(identities.isPeerAuthorizedForSync(
-            expectedPeer, SYNC_WRITE_PERMISSION, expectation.domain
+            expectedPeer, SYNC_READ_PERMISSION, expectation.domain
         )) { "Peer is no longer trusted or authorized for this sync domain." }
 
         val ack = OrionSyncV1JsonCodec.decodeAck(
@@ -56,7 +56,7 @@ class AndroidOrionSyncAckVerifier(
     }.getOrDefault(false)
 
     companion object {
-        private const val SYNC_WRITE_PERMISSION = "sync:write"
+        private const val SYNC_READ_PERMISSION = "sync:read"
         private val DEVICE_ID = Regex("[A-Za-z0-9._-]{8,80}")
     }
 }
