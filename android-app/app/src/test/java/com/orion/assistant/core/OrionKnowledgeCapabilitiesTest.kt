@@ -17,12 +17,16 @@ class OrionKnowledgeCapabilitiesTest {
         }
     }
 
-    private fun registry(repository: OrionKnowledgeRepository): OrionCapabilityRegistry {
+    private fun registry(
+        repository: OrionKnowledgeRepository,
+        confirmationVerifier: OrionActionConfirmationVerifier = OrionActionConfirmationVerifier { _, _, _ -> false }
+    ): OrionCapabilityRegistry {
         val registry = OrionCapabilityRegistry(
             permissionChecker = OrionCapabilityPermissionChecker { permission ->
                 permission == OrionCapabilityPermission.READ_MEMORY ||
                     permission == OrionCapabilityPermission.WRITE_MEMORY
-            }
+            },
+            confirmationVerifier = confirmationVerifier
         )
         val registered = OrionKnowledgeCapabilities.register(registry, repository)
         assertTrue(registered.first)
@@ -57,10 +61,11 @@ class OrionKnowledgeCapabilitiesTest {
     @Test
     fun persistentKnowledgeWriteRequiresConfirmationAndPersists() {
         val repository = MemoryKnowledgeRepository()
+        val confirmationAuthority = OrionActionConfirmationAuthority()
         val core = OrionCore(
             modelGateway = UnavailableOrionModelGateway,
             knowledgeRepository = repository,
-            capabilityRegistry = registry(repository)
+            capabilityRegistry = registry(repository, confirmationAuthority)
         )
         val request = OrionCapabilityRequest(
             OrionKnowledgeCapabilities.SAVE_ID,
@@ -73,7 +78,10 @@ class OrionKnowledgeCapabilitiesTest {
         )
         assertTrue(repository.items.isEmpty())
 
-        val confirmed = core.executeCapability(request.copy(confirmed = true))
+        val token = confirmationAuthority.issueAfterUserApproval(
+            OrionKnowledgeCapabilities.SAVE_ID, request.arguments
+        )
+        val confirmed = core.executeCapability(request.copy(confirmationToken = token))
         assertEquals(OrionCapabilityStatus.SUCCESS, confirmed.status)
         assertEquals(1, repository.items.size)
         assertEquals("Référence ORION", repository.items.single().title)
