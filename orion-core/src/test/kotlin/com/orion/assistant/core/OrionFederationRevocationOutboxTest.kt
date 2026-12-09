@@ -2,6 +2,8 @@ package com.orion.assistant.core
 
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -357,6 +359,44 @@ class OrionFederationRevocationOutboxTest {
         assertEquals(OrionFederationRevocationDeliveryState.IN_FLIGHT, current.state)
         assertEquals(1090L, current.updatedAtEpochSeconds)
         assertNull(current.ackBytes)
+    }
+
+
+    @Test fun simultaneousWorkersCannotAcquireTheSameActiveDeliveryLease() {
+        val (raw, issuer, responder) = fixture()
+        val store = MemoryStore()
+        val outbox = OrionFederationRevocationOutbox(store)
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.enqueue(raw, issuer, responder, true, 1000L))
+        val eventId = OrionFederationRevocationJsonCodec.decode(raw).eventId
+        val ready = CountDownLatch(2)
+        val start = CountDownLatch(1)
+        val successfulClaims = AtomicInteger(0)
+        val failures = java.util.concurrent.ConcurrentLinkedQueue<Throwable>()
+        val workers = List(2) {
+            Thread {
+                try {
+                    ready.countDown()
+                    check(start.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                    if (outbox.claimDelivery(eventId, 1000L) != null) {
+                        successfulClaims.incrementAndGet()
+                    }
+                } catch (failure: Throwable) {
+                    failures.add(failure)
+                }
+            }.apply { start() }
+        }
+
+        assertTrue("Workers did not become ready", ready.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        start.countDown()
+        workers.forEach { it.join(5000L) }
+        assertTrue("A worker did not finish", workers.none { it.isAlive })
+        assertTrue("Worker failed: ${failures.peek()}", failures.isEmpty())
+        assertEquals(1, successfulClaims.get())
+        val persisted = outbox.snapshot().single()
+        assertEquals(OrionFederationRevocationDeliveryState.IN_FLIGHT, persisted.state)
+        assertTrue(persisted.hasValidPayload())
+        assertNotNull(persisted.leaseId)
     }
 
 }
