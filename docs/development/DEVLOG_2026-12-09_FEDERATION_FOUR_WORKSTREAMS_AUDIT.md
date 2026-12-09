@@ -578,7 +578,7 @@ Le test instrumenté Android `truncatedLegacyV1SnapshotFailsClosedWithoutRewriti
 
 Ajout du test instrumenté Android `legacyV1PendingSnapshotWithStaleRetryTimeIsNormalizedAndPersistedAsV2`. Il fabrique un snapshot V1 authentifié dans lequel une entrée PENDING possède un `nextAttemptAtEpochSeconds` antérieur à `updatedAtEpochSeconds`, cas historique que le format V2 strict refuse. Le chargement doit normaliser le prochain retry à l'horodatage de mise à jour, préserver l'événement signé, le nombre de tentatives et le code d'erreur, puis réécrire le snapshot au format courant. Une seconde instance du store relit le résultat pour vérifier la persistance et non une simple normalisation en mémoire.
 
-**Statut :** test ajouté et relu au commit `29bbe8d50513aa0e9a1d33af2f871b5c9c434de9`. Il n'a pas été compilé ni exécuté. Les états terminaux V1 REJECTED/CONFLICT restent à couvrir ; EXHAUSTED est désormais couvert par un test dédié. Aucune activation sur appareil n'est autorisée sur la seule base de ces tests statiques.
+**Statut :** test ajouté et relu au commit `29bbe8d50513aa0e9a1d33af2f871b5c9c434de9`. Il n'a pas été compilé ni exécuté. Les états terminaux V1 REJECTED/CONFLICT/EXHAUSTED sont désormais couverts par des tests dédiés. Aucune activation sur appareil n'est autorisée sur la seule base de ces tests statiques.
 
 
 ### Addendum — conservation des ACK terminaux V1
@@ -597,3 +597,12 @@ Ajout du test instrumenté Android `legacyV1ExhaustedSnapshotRetainsTerminalRetr
 La matrice de migration V1 couvre maintenant IN_FLIGHT, PENDING (y compris retry antérieur à updatedAt), ACKNOWLEDGED, EXHAUSTED et le rejet d'un snapshot tronqué. REJECTED et CONFLICT restent à tester.
 
 **Statut :** test ajouté et relu au commit `af96079fff0c5fdc1e972e93c36a4d723635adb4`. Pas de compilation ni d'exécution Android à ce stade.
+
+
+### Addendum — matrice complète des états V1 terminaux
+
+Ajout du test instrumenté Android `legacyV1RejectedAndConflictSnapshotsRetainExactAckEvidenceDuringV2Migration`. Il fabrique successivement deux snapshots V1 authentifiés : un état REJECTED avec ACK négatif `REJECTED`, puis un état CONFLICT avec ACK `STALE_REGISTRY_VERSION`. Pour chaque cas, le test vérifie la cohérence structurelle de l'entrée, la conservation de l'état terminal, du code d'erreur, des octets exacts de l'événement et de l'ACK, ainsi que la relecture durable par une seconde instance du store.
+
+La matrice V1 couvre désormais les six états du modèle : IN_FLIGHT, PENDING, ACKNOWLEDGED, REJECTED, CONFLICT et EXHAUSTED. Le scénario de snapshot tronqué vérifie en parallèle le comportement fail-closed.
+
+**Statut :** test ajouté et relu au commit `1b160cf106d8a8524da66f4f61b9dc3c25080742`. Couverture statique du code seulement : aucune compilation, aucun test Android instrumenté et aucun test sur appareil n'ont été exécutés.
