@@ -185,3 +185,37 @@ Fichiers ajoutés :
 Commits C1 : 44332c1 (contrat payload CORE), 70d82ce (stockage Android initial), 69f2cb6 (digest authentifié en AAD), 7c9ebc6 (échec fermé sur clé/payload corrompu), be9a0ee (test instrumenté), e42fe8a (coordination outbox), 99f7fae (test CORE).
 
 Limites restantes : aucun orchestrateur réseau Android complet n'est encore raccordé ; la conversion/validation de signature P-256 ACK, le replay ACK côté Android, l'application de lots avec autorisation revalidée juste avant chaque écriture et la configuration mTLS restent à intégrer. Les tests ajoutés ne sont pas exécutés ; aucun build Gradle, test instrumenté ou E2E n'est revendiqué.
+
+
+### C2 — ACK authentifié, anti-rejeu durable et premier orchestrateur Android
+
+- Le codec CORE expose maintenant `ackSigningPayload`, qui reconstruit exactement le transcript JSON canonique non signé attendu par le protocole Python. La signature n'est pas calculée sur le JSON qui contient son propre champ de signature.
+- `OrionSyncAckExpectation` lie un ACK à un transfert précis : session, séquence, batch ID, digest du batch et domaine.
+- `AndroidOrionSyncAckVerifier` refuse tout ACK dont le pair n'est pas toujours approuvé, dont le consentement `sync:write` pour le domaine a expiré/été révoqué, dont l'identité/key ID ne correspond pas, ou dont destinataire, session, séquence, batch ID ou digest diffèrent du contexte persistant.
+- La signature P-256 passe par le vérificateur Keystore existant : signature raw r||s de 64 octets, conversion DER stricte, validation de plage et rejet des signatures high-S.
+- `OrionAuthenticatedReplayStore` et `AndroidKeystoreAuthenticatedReplayStore` ajoutent un registre anti-rejeu chiffré Android. Il persiste les empreintes SHA-256 des ACK par session/séquence. Une retransmission strictement identique est idempotente ; une signature différente réutilisant la même séquence est refusée. La fenêtre est bornée (64 séquences par session, 4096 sessions, 8192 empreintes au total). Une clé Keystore manquante avec fichier présent provoque un échec fermé.
+- Le modèle de payload distingue désormais le digest du BATCH, qui doit correspondre à l'ACK, du digest SHA-256 de l'enveloppe signée/chiffrée exacte. Cette distinction évite de confondre le hash du JSON/WIRE ou du conteneur AEAD avec celui du lot ORION-MEMORY.
+- Le contexte ACK (session, séquence, domaine) est stocké dans la même charge chiffrée que l'enveloppe. Il peut être restauré après redémarrage sans régénérer la signature ou le message.
+- `OrionSyncOutbox.verifyAndAcknowledge` exige maintenant un vérificateur avant de faire évoluer le journal. La reprise après crash entre l'écriture ACKNOWLEDGED et le nettoyage payload/journal est prévue ; les opérations de nettoyage peuvent être rejouées sans retransmettre le lot.
+- `AndroidOrionSyncDeliveryCoordinator` fournit le premier flux d'envoi Android : vérifie le pair et son autorisation, récupère les octets persistés, marque IN_FLIGHT, revalide le consentement juste avant l'envoi, transmet via `OrionSyncPeerTransport`, puis vérifie le ACK avant toute clôture. Une erreur réseau programme une nouvelle tentative après 60 secondes ; les tentatives restent bornées par le journal. Un ACK invalide n'est pas accepté ni automatiquement retenté.
+- `AndroidOrionFederationIdentityService` expose désormais une instance partagée du journal/outbox et un accès en lecture seule à l'identifiant local provisionné ; cette lecture ne crée pas une identité absente.
+
+Fichiers majeurs ajoutés ou étendus :
+- `orion-core/.../OrionAuthenticatedReplayStore.kt`
+- `orion-core/.../OrionSyncAckVerifier.kt`
+- `orion-core/.../OrionSyncOutbox.kt`
+- `orion-core/.../OrionSyncOutboxPayloadStore.kt`
+- `orion-core/.../OrionSyncV1JsonCodec.kt`
+- `android-app/.../AndroidKeystoreAuthenticatedReplayStore.kt`
+- `android-app/.../AndroidOrionSyncAckVerifier.kt`
+- `android-app/.../AndroidOrionSyncDeliveryCoordinator.kt`
+- `android-app/.../AndroidKeystoreSyncOutboxPayloadStore.kt`
+- Tests CORE et instrumentés ajoutés pour le transcript ACK, le replay exact, le stockage des métadonnées et la reprise du nettoyage après ACK.
+
+Limites restantes :
+- Le coordinateur est un composant bloquant destiné à un worker de fond ; son déclenchement WorkManager/UI n'est pas encore raccordé.
+- Le `SSLSocketFactory` reste fourni par l'appelant : la configuration réelle des certificats clients mTLS, leur émission/rotation/révocation et le pinning du certificat serveur ne sont pas achevés.
+- L'intégration d'enqueue depuis le producteur de lots vers `OrionSyncOutbox.enqueue(entry, envelope, expectation)` doit encore être raccordée au flux de préparation des batches.
+- La réception, l'approbation explicite et l'application durable des lots distants restent séparées ; ce coordinateur n'importe aucune donnée.
+- Les verrous de ces stockages sont intra-processus ; le runtime Android doit rester mono-processus pour ces composants jusqu'à l'ajout d'un verrou interprocessus.
+- Aucun build Gradle, test JVM, test instrumenté, test E2E ni test sur Infinix n'a été exécuté. Les tests ajoutés ne sont pas déclarés verts.
