@@ -96,9 +96,27 @@ def load_p256_root_verifier(
 
 
 
+def _validate_persisted_federation_directories(data_root: str | os.PathLike[str]) -> Path:
+    root = Path(data_root).expanduser()
+    directories = (
+        root, root / "data", root / "data" / "security",
+        root / "data" / "security" / "federation",
+    )
+    for directory in directories:
+        if directory.is_symlink() or not directory.is_dir():
+            raise PermissionError("Répertoire de confiance absent ou non sûr.")
+        metadata = directory.stat()
+        if hasattr(os, "getuid") and metadata.st_uid != os.getuid():
+            raise PermissionError("Répertoire de confiance appartenant à un autre utilisateur.")
+        if metadata.st_mode & 0o077:
+            raise PermissionError("Répertoire de confiance non privé (0700).")
+    return directories[-1]
+
+
 def load_persisted_root_public_key_x509(data_root: str | os.PathLike[str]) -> bytes:
     """Return the canonical DER public root key for the authenticated local bridge."""
-    key_path = Path(data_root).expanduser() / "data" / "security" / "federation" / "authority-root-public.pem"
+    directory = _validate_persisted_federation_directories(data_root)
+    key_path = directory / "authority-root-public.pem"
     raw = _read_private_file(key_path)
     try:
         key = serialization.load_pem_public_key(raw)
@@ -116,8 +134,8 @@ def load_persisted_root_verifier(
     data_root: str | os.PathLike[str], expected_sha256: str
 ):
     """Reload the write-once root key while requiring its independently pinned fingerprint."""
-    root = Path(data_root).expanduser()
-    key_path = root / "data" / "security" / "federation" / "authority-root-public.pem"
+    directory = _validate_persisted_federation_directories(data_root)
+    key_path = directory / "authority-root-public.pem"
     verifier, _canonical_pem, fingerprint = load_p256_root_verifier(
         key_path, expected_sha256
     )
