@@ -494,6 +494,101 @@ class OrionAuthenticatedTrustRegistry:
                 self._db.rollback()
                 raise
 
+    def apply_signed_revocation(
+        self, *, issuer: FederatedDevice, target_device_id: str,
+        target_key_id: str, event_id: str, registry_version: int,
+        issued_at: int, signature: bytes,
+        verify_issuer_authority: Callable[[FederatedDevice], bool],
+        verify_signature: Callable[[FederatedDevice, bytes, bytes], bool],
+        now_seconds: int | None = None,
+    ) -> str:
+        """Apply an authenticated federation revocation as one durable transaction.
+
+        The caller must resolve issuer against an independently pinned authority
+        registry. Sync permissions never imply revocation authority. The signed
+        transcript is byte-for-byte compatible with ORION-FEDERATION-REVOCATION-V1.
+        """
+        if (not isinstance(issuer, FederatedDevice) or not issuer.valid()
+            or not isinstance(target_device_id, str)
+            or not re.fullmatch(r"[A-Za-z0-9._-]{8,80}", target_device_id)
+            or not isinstance(target_key_id, str)
+            or not re.fullmatch(r"[a-f0-9]{64}", target_key_id)
+            or not isinstance(event_id, str)
+            or not re.fullmatch(r"[a-f0-9-]{36}", event_id)
+            or type(registry_version) is not int or registry_version <= 0
+            or type(issued_at) is not int or issued_at <= 0
+            or not isinstance(signature, bytes) or len(signature) != 64
+            or (issuer.device_id == target_device_id and issuer.signing_key_id == target_key_id)
+            or not callable(verify_issuer_authority) or not callable(verify_signature)):
+            raise ValueError("Événement de révocation fédérée invalide.")
+        payload = "\\n".join((
+            "ORION-FEDERATION-REVOCATION-V1",
+            issuer.device_id, issuer.signing_key_id,
+            target_device_id, target_key_id, event_id,
+            str(registry_version), str(issued_at),
+        )).encode("utf-8")
+        if not verify_issuer_authority(issuer):
+            raise PermissionError("Émetteur sans autorité de révocation indépendante.")
+        if not verify_signature(issuer, payload, signature):
+            raise PermissionError("Signature de révocation invalide.")
+        now = int(time.time()) if now_seconds is None else now_seconds
+        if now < issued_at:
+            raise PermissionError("Événement de révocation daté dans le futur.")
+        with self._lock:
+            self._db.execute("BEGIN IMMEDIATE")
+            try:
+                _, current, previous_hash, _ = self._meta()
+                # Event IDs are globally single-use; exact retransmission is idempotent.
+                rows = self._db.execute(
+                    "SELECT details_json FROM trust_events WHERE event_type='revoked'"
+                ).fetchall()
+                for (details_json,) in rows:
+                    details = json.loads(details_json)
+                    if details.get("event_id") == event_id:
+                        self._db.rollback()
+                        return "ALREADY_APPLIED"
+                if registry_version != current + 1:
+                    self._db.rollback()
+                    return "STALE_REGISTRY_VERSION"
+                row = self._db.execute("""SELECT device_id,key_id,name,public_key,protocol_version,
+                    key_agreement_public_key,state,permissions_json,allowed_domains_json,
+                    created_at,expires_at,record_version,mac
+                    FROM trusted_devices WHERE device_id=? AND key_id=?""",
+                    (target_device_id, target_key_id)).fetchone()
+                if row is None:
+                    self._db.rollback()
+                    return "NOT_FOUND"
+                old = self._record_from_row(row)
+                if old.state == "revoked":
+                    self._db.rollback()
+                    return "ALREADY_REVOKED"
+                next_version = current + 1
+                record = {
+                    "device_id": target_device_id, "key_id": target_key_id,
+                    "name": old.device.name, "public_key": old.device.public_key.hex(),
+                    "protocol_version": old.device.protocol_version,
+                    "key_agreement_public_key": old.device.key_agreement_public_key.hex(),
+                    "state": "revoked", "permissions": list(old.permissions),
+                    "allowed_domains": list(old.allowed_domains),
+                    "created_at": old.created_at, "expires_at": old.expires_at,
+                    "record_version": next_version,
+                }
+                self._db.execute("""UPDATE trusted_devices SET state='revoked',
+                    record_version=?, mac=? WHERE device_id=? AND key_id=?""",
+                    (next_version, self._mac(_canonical(record)), target_device_id, target_key_id))
+                self._append_event(next_version, "revoked", target_device_id, target_key_id,
+                    now, {"event_id": event_id, "issuer_device_id": issuer.device_id,
+                          "issuer_key_id": issuer.signing_key_id,
+                          "issued_at": issued_at, "registry_version": registry_version,
+                          "permissions": list(old.permissions),
+                          "allowed_domains": list(old.allowed_domains)}, previous_hash)
+                self._write_meta(next_version, self._last_event_hash())
+                self._db.commit()
+                return "APPLIED"
+            except Exception:
+                self._db.rollback()
+                raise
+
     def _append_event(self, version: int, kind: str, device_id: str,
                       key_id: str, now: int, details: dict, previous_hash: str) -> None:
         event = {"version": version, "kind": kind, "device_id": device_id,
