@@ -36,11 +36,15 @@ class OrionSyncWireCipher(
         val key = resolveKey(recipientDeviceId, version, senderDeviceId, recipientDeviceId)
         val nonce = ByteArray(NONCE_BYTES).also(random::nextBytes)
         val header = buildHeader(senderDeviceId, recipientDeviceId, sessionId, sequence, version, nonce)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(TAG_BITS, nonce))
-        cipher.updateAAD(header)
-        val ciphertext = cipher.doFinal(plaintext)
-        return (header + ciphertext).also { require(it.size <= MAX_ENVELOPE_BYTES) }
+        try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(TAG_BITS, nonce))
+            cipher.updateAAD(header)
+            val ciphertext = cipher.doFinal(plaintext)
+            return (header + ciphertext).also { require(it.size <= MAX_ENVELOPE_BYTES) }
+        } finally {
+            key.fill(0)
+        }
     }
 
     fun decrypt(
@@ -72,21 +76,30 @@ class OrionSyncWireCipher(
         val header = envelope.copyOfRange(0, headerSize)
         val ciphertext = ByteArray(input.remaining()).also(input::get)
         val key = resolveKey(expectedSenderDeviceId, version, expectedSenderDeviceId, expectedRecipientDeviceId)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(TAG_BITS, nonce))
-        cipher.updateAAD(header)
-        return try {
-            cipher.doFinal(ciphertext)
-        } catch (failure: AEADBadTagException) {
-            throw SecurityException("Authentification AEAD échouée : clé ou métadonnées incorrectes.", failure)
+        try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(TAG_BITS, nonce))
+            cipher.updateAAD(header)
+            return try {
+                cipher.doFinal(ciphertext)
+            } catch (failure: AEADBadTagException) {
+                throw SecurityException("Authentification AEAD échouée : clé ou métadonnées incorrectes.", failure)
+            }
+        } finally {
+            key.fill(0)
         }
     }
 
     private fun resolveKey(peer: String, version: Int, sender: String, recipient: String): ByteArray {
         require(DEVICE.matches(peer) && version > 0)
-        val key = keyResolver(peer, version, sender, recipient)
-        require(key.size == KEY_BYTES) { "Un résolveur protégé doit fournir une clé AES-256." }
-        return key.copyOf()
+        val resolved = keyResolver(peer, version, sender, recipient)
+        try {
+            require(resolved.size == KEY_BYTES) { "Un résolveur protégé doit fournir une clé AES-256." }
+            return resolved.copyOf()
+        } finally {
+            // The resolver transfers ownership of this ephemeral key material.
+            resolved.fill(0)
+        }
     }
 
     private fun validateContext(sender: String, recipient: String, session: String, sequence: Long) {
