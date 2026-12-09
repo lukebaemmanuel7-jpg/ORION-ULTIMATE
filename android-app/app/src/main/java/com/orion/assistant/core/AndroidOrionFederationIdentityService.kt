@@ -193,7 +193,8 @@ class AndroidOrionFederationIdentityService(context: Context) {
         }
         val targetStillPinned = peerTrustStore.listTrustedPeers().any {
             it.device.deviceId == event.targetDeviceId &&
-                it.device.signingKeyId == event.targetSigningKeyId
+                it.device.signingKeyId == event.targetSigningKeyId &&
+                it.expiresAtEpochSeconds > nowEpochSeconds
         }
         if (!targetStillPinned) return OrionFederationRevocationOutboxResult.INVALID
         val pinned = peerTrustStore.listTrustedPeers().singleOrNull {
