@@ -34,7 +34,8 @@ class OrionMemoryServiceTests(unittest.TestCase):
         self.assertTrue(service.save_conversation_turn("assistant", "Réponse", now_epoch_ms=100))
         self.assertTrue(service.save_conversation_turn("user", "Question", now_epoch_ms=100))
         history = service.recent_conversations(10)
-        self.assertEqual(["user", "assistant"], [record.tags[-1] for record in history])
+        roles = [next(tag for tag in record.tags if tag in {"user", "assistant"}) for record in history]
+        self.assertEqual(["user", "assistant"], roles)
 
     def test_oversized_conversation_turn_is_rejected_without_truncation(self):
         service = OrionMemoryService(self.root)
