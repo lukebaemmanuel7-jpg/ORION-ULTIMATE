@@ -92,6 +92,16 @@ class FakeRuntime:
     def status(self):
         return {"runtime": "ready", "model_local": True,
                 "memory_records": 3, "voice_microphone_enabled": self.voice_enabled}
+\n    def federation_authority_manifest_bundle(self):
+        if getattr(self, "authority_bundle_missing", False):
+            raise PermissionError("not provisioned")
+        return {
+            "protocol": "ORION-AUTHORITY-MANIFEST-BUNDLE-V1",
+            "root_public_key_x509_base64": "AQID",
+            "root_fingerprint_sha256": "a" * 64,
+            "signed_manifest_base64": "BAUG",
+        }
+
 
     def respond(self, message):
         return "Réponse : " + message
@@ -194,6 +204,21 @@ class OrionWebConsoleTests(unittest.TestCase):
             data = json.loads(response.read())
         self.assertTrue(data["model_local"])
         self.assertEqual(3, data["memory_records"])
+
+    def test_authority_manifest_bundle_requires_bridge_authentication(self):
+        with self.assertRaises(HTTPError) as denied:
+            _urlopen(self.url + "api/federation/authority-manifest", timeout=3)
+        self.assertEqual(401, denied.exception.code)
+        with self.open(self.url + "api/federation/authority-manifest", timeout=3) as response:
+            payload = json.loads(response.read())
+        self.assertEqual("ORION-AUTHORITY-MANIFEST-BUNDLE-V1", payload["protocol"])
+        self.assertEqual("a" * 64, payload["root_fingerprint_sha256"])
+
+    def test_authority_manifest_bundle_returns_not_found_when_unprovisioned(self):
+        self.console.runtime.authority_bundle_missing = True
+        with self.assertRaises(HTTPError) as caught:
+            self.open(self.url + "api/federation/authority-manifest", timeout=3)
+        self.assertEqual(404, caught.exception.code)
 
     def test_history_endpoint_returns_bounded_messages(self):
         with urlopen(self.url + "api/history?limit=2", timeout=3) as response:
