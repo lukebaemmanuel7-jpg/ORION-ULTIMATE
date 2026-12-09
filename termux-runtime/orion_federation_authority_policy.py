@@ -253,20 +253,37 @@ class OrionFederationAuthorityManifestStore:
             raise PermissionError("Le répertoire du manifeste doit être privé (0700).")
 
     def _read_raw(self) -> bytes | None:
-        if self.path.is_symlink():
-            raise PermissionError("Le fichier du manifeste ne peut pas être un lien symbolique.")
-        if not self.path.exists():
+        flags = os.O_RDONLY
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        try:
+            fd = os.open(str(self.path), flags)
+        except FileNotFoundError:
             return None
-        if not self.path.is_file():
-            raise PermissionError("Le fichier du manifeste n'est pas un fichier régulier sûr.")
-        metadata = self.path.stat()
-        if hasattr(os, "getuid") and metadata.st_uid != os.getuid():
-            raise PermissionError("Le fichier du manifeste appartient à un autre utilisateur.")
-        if metadata.st_mode & 0o077:
-            raise PermissionError("Le fichier du manifeste doit être privé (0600).")
-        if metadata.st_size <= 0 or metadata.st_size > MAX_AUTHORITY_MANIFEST_BYTES:
-            raise ValueError("Taille du manifeste persistant invalide.")
-        return self.path.read_bytes()
+        try:
+            metadata = os.fstat(fd)
+            if not stat.S_ISREG(metadata.st_mode):
+                raise PermissionError("Le fichier du manifeste n'est pas un fichier régulier.")
+            if hasattr(os, "getuid") and metadata.st_uid != os.getuid():
+                raise PermissionError("Le fichier du manifeste appartient à un autre utilisateur.")
+            if metadata.st_mode & 0o077:
+                raise PermissionError("Le fichier du manifeste doit être privé (0600).")
+            if metadata.st_size <= 0 or metadata.st_size > MAX_AUTHORITY_MANIFEST_BYTES:
+                raise ValueError("Taille du manifeste persistant invalide.")
+            chunks = []
+            remaining = MAX_AUTHORITY_MANIFEST_BYTES + 1
+            while remaining > 0:
+                chunk = os.read(fd, min(8192, remaining))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                remaining -= len(chunk)
+            raw = b"".join(chunks)
+            if len(raw) > MAX_AUTHORITY_MANIFEST_BYTES or len(raw) != metadata.st_size:
+                raise ValueError("Lecture du manifeste persisté incohérente ou trop volumineuse.")
+            return raw
+        finally:
+            os.close(fd)
 
     def load(
         self, *, verify_root_signature: Callable[[bytes, bytes], bool],
