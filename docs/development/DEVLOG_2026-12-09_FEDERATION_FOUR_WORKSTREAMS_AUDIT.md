@@ -723,7 +723,7 @@ La matrice V1 couvre désormais les six états du modèle : IN_FLIGHT, PENDING, 
 
 - Run `48290222948` : les 535 tests Termux et les 85 tests JVM sont passés ; les APK debug et APK de tests instrumentés ont été assemblés. La phase instrumentée n'a exécuté **aucun test (0/0)** : l'émulateur a rencontré des erreurs ADB répétées, une erreur ColorBuffer/texture et un crash du processus d'instrumentation. Ce résultat ne constitue pas un échec fonctionnel des tests ORION, mais ne valide pas non plus le comportement instrumenté.
 - Le workflow a été ajusté pour utiliser un profil Pixel 2 et le rendu logiciel `swiftshader` au lieu de `swiftshader_indirect`, afin de réduire le risque de crash graphique de l'émulateur.
-- Une nouvelle exécution est en cours : run `48294664304`. Son résultat instrumenté reste à obtenir.
+- Run `48294664304` s'est terminé avec succès, mais a validé uniquement la suite Termux : les étapes Android ont été ignorées car le commit ne contenait pas de modification source Android.
 - Décision : conserver la PR #14 en brouillon et ne pas fusionner dans `main` avant une exécution instrumentée réellement terminée avec succès.
 
 
@@ -734,3 +734,10 @@ La matrice V1 couvre désormais les six états du modèle : IN_FLIGHT, PENDING, 
 - Le rapport et les APK ont été archivés dans l'artefact `ORION-validation-506` (run `48298188234`). Le log disponible ne contient pas de logcat de l'appareil au moment du crash, ce qui empêche d'isoler la cause.
 - Le workflow a été renforcé : profil Pixel 6, mémoire émulateur explicitement portée à 3072 MiB, rendu logiciel SwiftShader et collecte automatique de `adb devices`, `logcat`, processus Android et espace disque lorsque les tests instrumentés échouent.
 - La suite Termux et les tests JVM restent verts ; les tests instrumentés API 35 et la validation sur Infinix restent **non vérifiés**. La PR #14 demeure en brouillon et aucun correctif non validé n'est fusionné dans `main`.
+
+
+## Correctif de détection CI sur commit de fusion — 2026-12-09
+
+- Après synchronisation de la branche de réparation avec `main` par un commit à deux parents, le run `48302114089` a détecté à tort `android=false` : `git diff-tree` sans option de fusion ne listait pas les chemins du commit de fusion.
+- Le run `48302114089` n'a donc exécuté que les validations shell et Termux ; il ne compte pas comme validation JVM/Android.
+- Le détecteur utilise désormais `git diff-tree -m` afin d'examiner les différences par rapport à chaque parent d'un commit de fusion. La prochaine exécution doit vérifier explicitement que les tâches Java/SDK/Gradle et les tests Android sont activés.

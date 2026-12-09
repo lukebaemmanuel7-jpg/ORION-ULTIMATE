@@ -33,7 +33,7 @@ jobs:
         run: |
           if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
             echo "android=true" >> "$GITHUB_OUTPUT"
-          elif git diff-tree --no-commit-id --name-only -r "${{ github.sha }}" | grep -Eq '^(android-app/|orion-core/|build.gradle.kts$|settings.gradle.kts$|gradle.properties$|\.github/workflows/orion-validation\.yml$)'; then
+          elif git diff-tree --no-commit-id --name-only -r -m "${{ github.sha }}" | grep -Eq '^(android-app/|orion-core/|build.gradle.kts$|settings.gradle.kts$|gradle.properties$|\.github/workflows/orion-validation\.yml$)'; then
             echo "android=true" >> "$GITHUB_OUTPUT"
           else
             echo "android=false" >> "$GITHUB_OUTPUT"
