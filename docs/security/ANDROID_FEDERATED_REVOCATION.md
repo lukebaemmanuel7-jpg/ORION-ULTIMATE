@@ -61,6 +61,9 @@ tombstone, but has no federation event ID or registry version.
   removes each corresponding journal row second. If cleanup stops between
   those writes, the remaining row has no payload and `loadForDelivery()` fails
   closed. Reapplying the same signed revocation retries cleanup.
+- ACK verification now runs under the same peer-authorization lock as
+  delivery and revocation. A peer revoked while a response is in flight cannot
+  commit a new ACK replay fingerprint or advance the local outbox afterward.
 - The cleanup collects replay session IDs from the revoked peer's payloads and
   removes those windows from the encrypted ACK replay ledger. Before deleting a
   replay window it checks remaining queued entries and preserves any session ID
