@@ -434,3 +434,39 @@ Sept tests unitaires ciblent l'autorisation exacte, le refus des capacités
 inconnues, l'expiration, la date de début, la substitution de clé, les
 identifiants dupliqués et les enregistrements invalides. Ils sont ajoutés
 mais non exécutés. Aucun test, build ou essai sur appareil n'est revendiqué.
+
+
+## Autorité administrative Termux — manifeste signé (2026-12-09)
+
+Le module `orion_federation_authority_policy.py` ajoute une politique d'autorisation
+distincte de l'authentification du bridge et des permissions de synchronisation.
+Une autorité n'est acceptée que si son identifiant d'appareil, son identifiant de
+clé de signature et l'empreinte SHA-256 de ses octets de clé publique correspondent
+exactement à un enregistrement épinglé. La capacité admise est limitée à
+`federation:revoke`; les enregistrements expirés, pas encore valides, dupliqués
+ou non provisionnés sont refusés.
+
+Le décodeur de manifeste signé impose une enveloppe et un schéma versionnés,
+rejette les clés JSON dupliquées et les champs inconnus, borne le manifeste à
+64 Kio et limite la liste à 32 autorités. La signature racine porte sur le JSON
+UTF-8 canonique du payload. Le vérificateur et la clé racine sont fournis hors
+bande par le déploiement : le manifeste ne peut pas déclarer sa propre racine.
+`configure_federation_revocation_handler_from_signed_manifest()` relie cette
+politique à l'identité persistante du répondant Termux.
+
+### Limites opérationnelles
+
+- La politique est chargée en mémoire au démarrage/configuration ; elle n'est pas
+  un service de gestion de clés ni un registre de rotation persistant.
+- La persistance et la distribution du manifeste, la protection de la clé racine,
+  la révocation/rotation de cette racine et la procédure de récupération doivent
+  être définies par le déploiement hors bande.
+- Le bootstrap standard ne charge pas automatiquement de manifeste. Sans appel
+  explicite à la méthode de configuration, le gestionnaire reste absent et la
+  route de révocation demeure fermée.
+- Aucun fichier de manifeste ni clé racine n'est créé automatiquement. Il n'y a
+  ni TOFU, ni promotion d'un pair de synchronisation.
+- Les tests couvrent l'autorisation par clé exacte, la signature racine invalide,
+  les doublons JSON, les champs inconnus, l'expiration, la taille et l'encodage.
+  Ils sont ajoutés mais non exécutés. Aucun test d'intégration ni test appareil
+  n'est revendiqué.
