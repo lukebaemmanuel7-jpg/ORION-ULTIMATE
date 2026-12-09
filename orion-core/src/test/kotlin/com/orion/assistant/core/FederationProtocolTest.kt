@@ -322,7 +322,7 @@ class FederationProtocolTest {
         assertFalse(base.copy(targetDeviceId = issuer.deviceId,
             targetSigningKeyId = issuer.signingKeyId).isStructurallyValid())
         assertTrue(base.signingPayload().toString(Charsets.UTF_8)
-            .startsWith("ORION-FEDERATION-REVOCATION-V1\\n"))
+            .startsWith("ORION-FEDERATION-REVOCATION-V1\n"))
     }
 
 }
