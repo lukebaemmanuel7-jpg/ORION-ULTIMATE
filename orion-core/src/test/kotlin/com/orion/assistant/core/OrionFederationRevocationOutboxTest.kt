@@ -33,9 +33,9 @@ class OrionFederationRevocationOutboxTest {
         val store = MemoryStore()
         val outbox = OrionFederationRevocationOutbox(store)
         assertEquals(OrionFederationRevocationOutboxResult.INVALID,
-            outbox.enqueue(raw, responder, false, 1000L))
+            outbox.enqueue(raw, issuer, responder, false, 1000L))
         assertEquals(OrionFederationRevocationOutboxResult.OK,
-            outbox.enqueue(raw, responder, true, 1000L))
+            outbox.enqueue(raw, issuer, responder, true, 1000L))
         val id = OrionFederationRevocationJsonCodec.decode(raw).eventId
         assertEquals(OrionFederationRevocationOutboxResult.OK, outbox.markInFlight(id, 1000L))
         assertArrayEquals(raw, outbox.loadForDelivery(id, 1001L))
@@ -51,7 +51,7 @@ class OrionFederationRevocationOutboxTest {
         val store = MemoryStore()
         val outbox = OrionFederationRevocationOutbox(store)
         assertEquals(OrionFederationRevocationOutboxResult.OK,
-            outbox.enqueue(raw, responder, true, 1000L))
+            outbox.enqueue(raw, issuer, responder, true, 1000L))
         val event = OrionFederationRevocationJsonCodec.decode(raw)
         assertEquals(OrionFederationRevocationOutboxResult.OK,
             outbox.markInFlight(event.eventId, 1000L))
