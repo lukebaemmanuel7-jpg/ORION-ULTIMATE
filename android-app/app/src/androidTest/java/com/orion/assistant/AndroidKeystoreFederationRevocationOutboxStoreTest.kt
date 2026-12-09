@@ -46,7 +46,14 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         if (keyStore.containsAlias(testKeyAlias)) keyStore.deleteEntry(testKeyAlias)
 
-        // Compatibility-only fixture key: legacy V1 tests need caller-selected IVs.
+    }
+
+    private fun installLegacyFixtureKey() {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        if (keyStore.containsAlias(testKeyAlias)) keyStore.deleteEntry(testKeyAlias)
+        File(testStorageDirectory, "orion-federation-revocation-outbox.enc").delete()
+        File(testStorageDirectory, "orion-federation-revocation-outbox.enc.bak").delete()
+        // Compatibility-only test key for constructing authenticated V1 fixtures.
         // Production aliases continue to require randomized encryption.
         KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
             init(
@@ -362,6 +369,7 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
             }
         }
 
+        installLegacyFixtureKey()
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val key = keyStore.getKey(testKeyAlias, null) as javax.crypto.SecretKey
         val nonce = ByteArray(12).also(SecureRandom()::nextBytes)
@@ -438,6 +446,7 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
             }
         }
 
+        installLegacyFixtureKey()
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val key = keyStore.getKey(testKeyAlias, null) as javax.crypto.SecretKey
         val nonce = ByteArray(12).also(SecureRandom()::nextBytes)
@@ -527,6 +536,7 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
             output.write(ackBytes)
         }
 
+        installLegacyFixtureKey()
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val key = keyStore.getKey(testKeyAlias, null) as javax.crypto.SecretKey
         val nonce = ByteArray(12).also(SecureRandom()::nextBytes)
@@ -600,6 +610,7 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
             output.writeBoolean(false)
         }
 
+        installLegacyFixtureKey()
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val key = keyStore.getKey(testKeyAlias, null) as javax.crypto.SecretKey
         val nonce = ByteArray(12).also(SecureRandom()::nextBytes)
@@ -632,6 +643,7 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
         val issuer = device("android-issuer-v1-terminal", byteArrayOf(121, 122, 123))
         val responder = device("termux-peer-v1-terminal", byteArrayOf(124, 125, 126))
         val store = newStore(context)
+        installLegacyFixtureKey()
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val key = keyStore.getKey(testKeyAlias, null) as javax.crypto.SecretKey
         val aad = "ORION-FEDERATION-REVOCATION-OUTBOX-AEAD-V1".toByteArray(Charsets.US_ASCII)
@@ -720,6 +732,7 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
     fun truncatedLegacyV1SnapshotFailsClosedWithoutRewritingIt() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val store = newStore(context) // provisions only the isolated instrumentation key
+        installLegacyFixtureKey()
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val key = keyStore.getKey(testKeyAlias, null) as javax.crypto.SecretKey
         val clear = java.nio.ByteBuffer.allocate(8).putInt(1).putInt(1).array()
@@ -858,6 +871,7 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
         assertEquals(OrionFederationRevocationOutboxResult.OK,
             outbox.enqueue(raw, issuer, responder, true, 2101L))
 
+        installLegacyFixtureKey()
         val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val key = keyStore.getKey(testKeyAlias, null) as javax.crypto.SecretKey
         val clear = java.nio.ByteBuffer.allocate(9)
