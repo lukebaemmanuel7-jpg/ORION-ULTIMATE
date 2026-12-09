@@ -289,6 +289,10 @@ class OrionTermuxRuntime:
         loads the already installed policy for restart recovery. No trust policy
         is silently created when the store is empty or invalid.
         """
+        # Fail closed before even loading the external root fingerprint: a
+        # failed reconfiguration must never leave a previously active handler.
+        self.federation_revocation_handler = None
+        self._federation_authority_manifest_version = None
         from orion_federation_authority_policy import OrionFederationAuthorityManifestStore
         if verify_root_signature is None:
             if not isinstance(root_fingerprint_sha256, str):
@@ -298,10 +302,7 @@ class OrionTermuxRuntime:
                 self.data_root, root_fingerprint_sha256
             )
 
-        # Fail closed while replacing the active authority policy. If loading,
-        # verification, or identity initialization fails, no stale handler remains.
-        self.federation_revocation_handler = None
-        self._federation_authority_manifest_version = None
+        # No handler is published until every policy and identity check succeeds.
         store = OrionFederationAuthorityManifestStore(
             self.data_root / "data" / "security" / "federation" / "authority-manifest.json"
         )
