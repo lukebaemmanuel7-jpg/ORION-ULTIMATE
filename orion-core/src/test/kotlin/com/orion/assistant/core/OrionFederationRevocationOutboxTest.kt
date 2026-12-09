@@ -1,6 +1,7 @@
 package com.orion.assistant.core
 
 import java.security.MessageDigest
+import java.util.UUID
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -223,6 +224,39 @@ class OrionFederationRevocationOutboxTest {
         assertNull(outbox.claimForDelivery(eventId, now + 10_000L))
         assertEquals(OrionFederationRevocationDeliveryState.EXHAUSTED,
             OrionFederationRevocationOutbox(store).snapshot().single().state)
+    }
+
+    @Test fun opaqueLeaseIsUniqueAndRequiredForEveryOutcome() {
+        val (raw, issuer, responder) = fixture()
+        val store = MemoryStore()
+        val outbox = OrionFederationRevocationOutbox(store)
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.enqueue(raw, issuer, responder, true, 1000L))
+        val eventId = OrionFederationRevocationJsonCodec.decode(raw).eventId
+
+        val first = outbox.claimDelivery(eventId, 1000L)!!
+        assertTrue(first.leaseId.matches(Regex("[0-9a-f-]{36}")))
+        assertArrayEquals(raw, first.exactEventBytes)
+        first.exactEventBytes.fill(0)
+        assertArrayEquals(raw, outbox.snapshot().single().eventBytes)
+        assertEquals(first.leaseId, outbox.snapshot().single().leaseId)
+
+        assertEquals(OrionFederationRevocationOutboxResult.CONFLICT,
+            outbox.scheduleRetryWithBackoff(eventId, 1001L, 60L, "NETWORK_ERROR", ""))
+        assertEquals(OrionFederationRevocationOutboxResult.CONFLICT,
+            outbox.scheduleRetryWithBackoff(eventId, 1001L, 60L, "NETWORK_ERROR",
+                UUID.randomUUID().toString()))
+
+        val reclaimed = outbox.claimDelivery(
+            eventId, 1000L + OrionFederationRevocationOutbox.DELIVERY_LEASE_SECONDS
+        )!!
+        assertNotEquals(first.leaseId, reclaimed.leaseId)
+        assertEquals(reclaimed.leaseId, outbox.snapshot().single().leaseId)
+        assertEquals(OrionFederationRevocationOutboxResult.CONFLICT,
+            outbox.scheduleRetryWithBackoff(eventId, 1091L, 60L, "NETWORK_ERROR", first.leaseId))
+        assertEquals(OrionFederationRevocationDeliveryState.IN_FLIGHT,
+            outbox.snapshot().single().state)
+        assertEquals(reclaimed.leaseId, outbox.snapshot().single().leaseId)
     }
 
     @Test fun retryBackoffUsesCurrentPersistedAttemptCountAtomically() {
