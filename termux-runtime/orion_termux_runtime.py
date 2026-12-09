@@ -200,6 +200,7 @@ class OrionTermuxRuntime:
         self._peer_trust_store = None
         self.federation_revocation_handler = None
         self._federation_authority_manifest_version = None
+        self._federation_authority_manifest_sha256 = None
 
     def configure_federation_revocation_handler(
         self, *, registry, verify_issuer_authority, verify_signature,
@@ -293,6 +294,7 @@ class OrionTermuxRuntime:
         # failed reconfiguration must never leave a previously active handler.
         self.federation_revocation_handler = None
         self._federation_authority_manifest_version = None
+        self._federation_authority_manifest_sha256 = None
         from orion_federation_authority_policy import OrionFederationAuthorityManifestStore
         if verify_root_signature is None:
             if not isinstance(root_fingerprint_sha256, str):
@@ -327,6 +329,13 @@ class OrionTermuxRuntime:
             display_name=display_name,
             now_seconds=now_seconds,
         )
+        import hashlib
+        persisted_manifest = store.read_raw()
+        if not isinstance(persisted_manifest, bytes):
+            self.federation_revocation_handler = None
+            self._federation_authority_manifest_version = None
+            raise PermissionError("Le manifeste vérifié n'est plus disponible dans le stockage.")
+        self._federation_authority_manifest_sha256 = hashlib.sha256(persisted_manifest).hexdigest()
         self._federation_authority_manifest_version = policy.manifest_version
         return handler
 
@@ -422,6 +431,7 @@ class OrionTermuxRuntime:
                 self.data_root,
                 handler_configured=self.federation_revocation_handler is not None,
                 verified_manifest_version=self._federation_authority_manifest_version,
+                verified_manifest_sha256=self._federation_authority_manifest_sha256,
             ),
             "reminders_active": active_reminders,
             "reminders_due": due_reminders,
