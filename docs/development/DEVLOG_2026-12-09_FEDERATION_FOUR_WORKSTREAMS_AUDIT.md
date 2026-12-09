@@ -293,3 +293,14 @@ Une anomalie d'initialisation a été corrigée : auparavant, `AndroidOrionFeder
 Conséquence produit : sur Android 8–11, les fonctions ORION locales non fédérées peuvent rester disponibles, mais l'initialisation du pairage/synchronisation fédérée est indisponible et doit afficher une incompatibilité explicite. Aucune migration automatique ni génération de clés de remplacement n'est autorisée. La validation sur API 26–30 et API 31+ reste à exécuter en tests instrumentés.
 
 **Preuve du changement :** commit `82c7d48842df92e378889408c3aa09fde5f11da9`, fichier `AndroidOrionFederationIdentityService.kt`. Changement statique uniquement; aucun build/test exécuté.
+
+
+## Addendum — renouvellement explicite du consentement de synchronisation
+
+L'audit du registre Android a révélé que `grantSyncAccess()` utilisait `minOf(expiration_existante, maintenant + TTL)`. Cette logique permettait de raccourcir une autorisation, mais empêchait de prolonger une autorisation courte même après une nouvelle approbation explicite. Le problème touchait les renouvellements légitimes et pouvait conduire à des expirations inattendues.
+
+Correction : un appel accepté à `grantSyncAccess()` exige toujours `explicitlyApproved = true` et remplace maintenant l'expiration par `now + authorizationTtlSeconds`. Il s'agit donc d'un renouvellement explicite, pas d'une extension silencieuse. Les permissions et domaines restent remplacés par les scopes expressément approuvés dans le même appel. L'expiration reste bornée par le TTL maximal du registre.
+
+Un test instrumenté a été renforcé : il accorde d'abord un TTL de 60 secondes, puis renouvelle avec un TTL de 120 secondes et vérifie que l'expiration augmente uniquement après le second consentement explicite.
+
+**Preuves :** commits `5bef2e6d1079d26bde597422911314be006505be` (correction) et `b02242c1b1abb376069a6b838afb94de25816249` (test). Test ajouté mais non exécuté; aucun build Android effectué.
