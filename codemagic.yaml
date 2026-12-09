@@ -27,7 +27,7 @@ workflows:
             exit 1
           fi
           echo "sdk.dir=$ANDROID_HOME" > local.properties
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses
+          printf "y\\ny\\ny\\ny\\ny\\ny\\ny\\ny\\ny\\ny\\n" | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install \
             "platforms;android-35" \
             "build-tools;35.0.0"
