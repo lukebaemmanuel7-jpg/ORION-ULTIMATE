@@ -1,6 +1,8 @@
 import base64
 import hashlib
 import json
+import os
+import tempfile
 import unittest
 
 from orion_federation import FederatedDevice
@@ -8,6 +10,7 @@ from orion_federation_authority_policy import (
     AUTHORITY_REVOCATION,
     MAX_AUTHORITY_MANIFEST_BYTES,
     decode_signed_authority_manifest,
+    OrionFederationAuthorityManifestStore,
 )
 
 
@@ -50,6 +53,70 @@ class SignedAuthorityManifestTests(unittest.TestCase):
             ),
             now_seconds=lambda: self.now,
         )
+
+    def versioned_manifest(self, version, issued_at=None):
+        payload = {
+            "schema_version": 2,
+            "manifest_version": version,
+            "issued_at": self.now if issued_at is None else issued_at,
+            "authorities": [self.entry],
+        }
+        canonical = json.dumps(
+            payload, ensure_ascii=False, sort_keys=True,
+            separators=(",", ":"), allow_nan=False,
+        ).encode("utf-8")
+        raw = json.dumps({
+            "payload": payload,
+            "signature_base64": base64.b64encode(self.signature).decode("ascii"),
+        }, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        verifier = lambda data, signature: data == canonical and signature == self.signature
+        return raw, verifier
+
+    def test_persistent_manifest_survives_reload_and_rejects_rollback(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "security", "authority-manifest.json")
+            store = OrionFederationAuthorityManifestStore(path)
+            raw_v2, verifier = self.versioned_manifest(2)
+            policy = store.install(raw_v2, verify_root_signature=verifier,
+                                   now_seconds=lambda: self.now)
+            self.assertEqual(2, policy.manifest_version)
+            restored = OrionFederationAuthorityManifestStore(path).load(
+                verify_root_signature=verifier, now_seconds=lambda: self.now
+            )
+            self.assertEqual(2, restored.manifest_version)
+            self.assertTrue(restored.verify_revocation_issuer(self.device))
+            raw_v1, verifier_v1 = self.versioned_manifest(1)
+            with self.assertRaises(PermissionError):
+                store.install(raw_v1, verify_root_signature=verifier_v1,
+                              now_seconds=lambda: self.now)
+            self.assertEqual(2, store.load(
+                verify_root_signature=verifier, now_seconds=lambda: self.now
+            ).manifest_version)
+
+    def test_persistent_manifest_rejects_same_version_and_future_issued_at(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = OrionFederationAuthorityManifestStore(
+                os.path.join(directory, "authority-manifest.json")
+            )
+            raw, verifier = self.versioned_manifest(4)
+            store.install(raw, verify_root_signature=verifier,
+                          now_seconds=lambda: self.now)
+            with self.assertRaises(PermissionError):
+                store.install(raw, verify_root_signature=verifier,
+                              now_seconds=lambda: self.now)
+            future_raw, future_verifier = self.versioned_manifest(5, self.now + 600)
+            with self.assertRaises(ValueError):
+                store.install(future_raw, verify_root_signature=future_verifier,
+                              now_seconds=lambda: self.now)
+
+    def test_persistent_manifest_rejects_legacy_non_monotonic_schema(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = OrionFederationAuthorityManifestStore(
+                os.path.join(directory, "authority-manifest.json")
+            )
+            with self.assertRaises(ValueError):
+                store.install(self.encode(), verify_root_signature=lambda _data, _sig: True,
+                              now_seconds=lambda: self.now)
 
     def test_valid_root_signed_manifest_authorizes_exact_key(self):
         policy = self.decode()
