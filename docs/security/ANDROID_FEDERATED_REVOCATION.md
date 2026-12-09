@@ -14,7 +14,7 @@ The trust registry performs the following checks before committing:
   authority; ordinary sync permissions are not sufficient.
 - CORE validates the event structure and verifies its P-256 signature.
 - The target device ID and signing-key ID must match the pinned target.
-- The registry version must be exactly the next version.
+- Future-dated events are rejected, and the registry version must be exactly the next version.
 - An event ID is idempotent only when its stored SHA-256 fingerprint matches
   the complete signed event. Reuse with different content is rejected.
 
@@ -56,6 +56,6 @@ tombstone, but has no federation event ID or registry version.
 ## Test coverage added
 
 The Android instrumentation test covers signature-verified application,
-permission removal, strict registry-version progression, exact replay,
+permission removal, strict registry-version progression, future-timestamp rejection, exact replay,
 same-event-ID/different-content rejection, reload persistence, and refusal to
 re-pair the revoked identity.
