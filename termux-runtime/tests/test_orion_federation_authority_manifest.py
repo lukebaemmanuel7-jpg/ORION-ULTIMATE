@@ -110,6 +110,28 @@ class SignedAuthorityManifestTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.decode(raw)
 
+    def test_noncanonical_base64_signature_is_rejected(self):
+        raw = json.dumps({
+            "payload": self.payload,
+            "signature_base64": base64.b64encode(self.signature).decode("ascii").rstrip("="),
+        }).encode()
+        with self.assertRaises(ValueError):
+            self.decode(raw)
+
+    def test_duplicate_capability_entries_are_rejected(self):
+        duplicate = dict(self.entry, capabilities=[AUTHORITY_REVOCATION, AUTHORITY_REVOCATION])
+        payload = {"schema_version": 1, "authorities": [duplicate]}
+        canonical = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+        raw = json.dumps({
+            "payload": payload,
+            "signature_base64": base64.b64encode(self.signature).decode("ascii"),
+        }).encode()
+        with self.assertRaises(ValueError):
+            decode_signed_authority_manifest(
+                raw, verify_root_signature=lambda data, sig: data == canonical and sig == self.signature,
+                now_seconds=lambda: self.now,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
