@@ -228,10 +228,12 @@ class OrionFederationRevocationOutbox(
         responder: OrionFederatedDevice,
         localDeviceId: String,
         verifier: OrionFederationRevocationAckVerifier,
-        nowEpochSeconds: Long
+        nowEpochSeconds: Long,
+        expectedLeaseUpdatedAtEpochSeconds: Long
     ): OrionFederationRevocationOutboxResult {
         val current = entries[eventId] ?: return OrionFederationRevocationOutboxResult.NOT_FOUND
         if (current.state != OrionFederationRevocationDeliveryState.IN_FLIGHT ||
+            current.updatedAtEpochSeconds != expectedLeaseUpdatedAtEpochSeconds ||
             responder.deviceId != current.responderDeviceId || !current.hasValidPayload())
             return OrionFederationRevocationOutboxResult.CONFLICT
         if (nowEpochSeconds < current.updatedAtEpochSeconds ||
@@ -298,12 +300,14 @@ class OrionFederationRevocationOutbox(
         eventId: String,
         nowEpochSeconds: Long,
         baseDelaySeconds: Long,
-        errorCode: String
+        errorCode: String,
+        expectedLeaseUpdatedAtEpochSeconds: Long
     ): OrionFederationRevocationOutboxResult {
         if (baseDelaySeconds !in 1L..MAX_RETRY_DELAY_SECONDS)
             return OrionFederationRevocationOutboxResult.INVALID
         val current = entries[eventId] ?: return OrionFederationRevocationOutboxResult.NOT_FOUND
         if (current.state != OrionFederationRevocationDeliveryState.IN_FLIGHT ||
+            current.updatedAtEpochSeconds != expectedLeaseUpdatedAtEpochSeconds ||
             nowEpochSeconds < current.updatedAtEpochSeconds ||
             !errorCode.matches(Regex("[A-Z][A-Z0-9_]{1,63}")))
             return OrionFederationRevocationOutboxResult.INVALID
