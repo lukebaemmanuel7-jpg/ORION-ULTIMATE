@@ -16,6 +16,7 @@ from orion_federation_root_verifier import (
     persist_root_key_once,
     read_signed_manifest_file,
     load_persisted_root_verifier,
+    load_persisted_root_public_key_x509,
 )
 
 
@@ -130,6 +131,22 @@ class FederationRootVerifierTests(unittest.TestCase):
         self.assertEqual(fingerprint, self.fingerprint)
         with self.assertRaises(PermissionError):
             load_persisted_root_verifier(data_root, "f" * 64)
+
+    def test_persisted_root_der_export_and_signed_manifest_readback(self):
+        data_root = self.root / "ORION_DATA"
+        persist_root_key_once(data_root, self.pem, self.fingerprint)
+        self.assertEqual(
+            load_persisted_root_public_key_x509(data_root),
+            self.private.public_key().public_bytes(
+                serialization.Encoding.DER,
+                serialization.PublicFormat.SubjectPublicKeyInfo,
+            ),
+        )
+        from orion_federation_authority_policy import OrionFederationAuthorityManifestStore
+        store = OrionFederationAuthorityManifestStore(
+            data_root / "data" / "security" / "federation" / "authority-manifest.json"
+        )
+        self.assertIsNone(store.read_raw())
 
     def test_root_and_manifest_symlinks_are_rejected(self):
         linked_key = self.root / "linked-root.pem"
