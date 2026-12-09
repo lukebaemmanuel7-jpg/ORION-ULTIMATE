@@ -275,3 +275,10 @@ Fichiers C6 :
 - `android-app/app/src/androidTest/java/com/orion/assistant/AndroidOrionSyncAckVerifierTest.kt`
 
 Cette intégration rapproche maintenant le protocole Android/Termux : BATCH signé, enveloppe AEAD, staging Termux autorisé et chiffré, ACK signé mis en cache puis enveloppé AEAD, déchiffrement Android, vérification de signature et replay, clôture durable de l'outbox. Aucun test n'a été exécuté ; l'interopérabilité reste à confirmer par les suites locales puis un E2E contrôlé.
+
+
+### C7 — Consentement read-only cohérent côté Termux
+
+- L'audit du registre Termux a révélé qu'il refusait une autorisation par domaine si le pair ne possédait pas aussi `sync:write`. Cela empêchait de donner uniquement `sync:read`, pourtant nécessaire pour autoriser un appareil distant à lire les données locales.
+- Le registre accepte maintenant les domaines avec toute permission de synchronisation valide, y compris `sync:read` seul. La validation reste stricte : domaines et permissions sont bornés, signés dans le challenge d'enrôlement et protégés par le MAC du registre.
+- Un test de registre a été ajouté : read-only KNOWLEDGE autorisé, écriture KNOWLEDGE refusée.
