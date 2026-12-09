@@ -615,3 +615,11 @@ La matrice V1 couvre désormais les six états du modèle : IN_FLIGHT, PENDING, 
 - À la huitième tentative abandonnée, le test exige l'état terminal `EXHAUSTED`, le code `DELIVERY_LEASE_EXPIRED`, l'absence de lease actif et la validité du payload conservé.
 - Cette couverture ferme le risque de boucle de redémarrages/crashs qui contournerait le plafond de tentatives sans jamais enregistrer un échec réseau.
 - Statut : test ajouté et relu sur la branche ; **non compilé et non exécuté**. Aucun test JVM, Android instrumenté, Python, build ou E2E n'a été lancé dans cette phase.
+
+
+## Addendum — durcissement des frontières de persistance et de temps
+
+- Android instrumenté : ajout de `authenticatedLegacySnapshotWithTrailingBytesFailsClosedWithoutRewritingIt`. Le test construit un snapshot V1 authentifié AES-GCM dont l'en-tête annonce zéro entrée mais dont le plaintext contient des octets surnuméraires ; le chargeur doit échouer fermé et laisser les octets chiffrés intacts.
+- CORE JVM : ajout de `wallClockRollbackCannotReclaimOrCompleteAnActiveLease`. Une horloge reculée ne peut ni reprendre un bail actif ni programmer un retry ; le token et l'état IN_FLIGHT restent inchangés. Une reprise n'est permise qu'après expiration selon le temps fourni et génère un nouveau token.
+- Avec l'ajout précédent sur les crashs répétés, ces scénarios renforcent trois frontières : budget d'essais après crash, monotonie temporelle des baux et validation stricte du format persistant.
+- Statut : tests ajoutés et relus depuis les blobs GitHub ; aucune compilation ni exécution JVM/Android n'a été réalisée dans cette phase.
