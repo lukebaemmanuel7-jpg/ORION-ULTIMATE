@@ -14,6 +14,10 @@ class AndroidOrionSyncAckVerifier(
 ) : OrionSyncAckVerifier {
     private val replay = AndroidKeystoreAuthenticatedReplayStore(context.applicationContext)
 
+    /** Remove durable replay windows after their owning peer has been revoked. */
+    fun invalidateSessions(sessionIds: Set<String>): Boolean =
+        replay.invalidateSessions(sessionIds)
+
     override fun verify(
         rawAck: ByteArray,
         expectedPeer: OrionFederatedDevice,
