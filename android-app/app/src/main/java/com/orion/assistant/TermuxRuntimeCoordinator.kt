@@ -105,11 +105,11 @@ class TermuxRuntimeCoordinator(
             val memory = payload.optJSONObject("memory")
             val conversation = payload.optJSONObject("conversation")
             isOperationalBridgePayload(
-                apiVersion = payload.optString("api_version", null),
-                service = payload.optString("service", null),
-                runtimeState = payload.optString("runtime_state", null),
+                apiVersion = payload.optString("api_version"),
+                service = payload.optString("service"),
+                runtimeState = payload.optString("runtime_state"),
                 ready = payload.optBoolean("ready", false),
-                memoryHealth = memory?.optString("health", null),
+                memoryHealth = memory?.optString("health"),
                 modelAvailable = modelStatus?.optBoolean("available", false) == true,
                 memoryAvailable = memory?.optBoolean("available", false) == true,
                 historyStatePresent = conversation != null &&
