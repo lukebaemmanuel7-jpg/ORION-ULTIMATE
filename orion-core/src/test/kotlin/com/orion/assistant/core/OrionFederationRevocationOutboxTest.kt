@@ -1,0 +1,81 @@
+package com.orion.assistant.core
+
+import java.security.MessageDigest
+import org.junit.Assert.*
+import org.junit.Test
+
+class OrionFederationRevocationOutboxTest {
+    private class MemoryStore : OrionFederationRevocationOutboxStore {
+        val rows = linkedMapOf<String, OrionFederationRevocationOutboxEntry>()
+        override fun loadAll() = rows.values.map { it.detachedCopy() }
+        override fun put(entry: OrionFederationRevocationOutboxEntry): Boolean {
+            rows[entry.eventId] = entry.detachedCopy()
+            return true
+        }
+        override fun remove(eventId: String) = rows.remove(eventId) != null
+    }
+
+    private fun device(id: String, key: ByteArray): OrionFederatedDevice {
+        val hash = MessageDigest.getInstance("SHA-256").digest(key).joinToString("") { "%02x".format(it) }
+        return OrionFederatedDevice(id, id, hash, key)
+    }
+
+    private fun fixture(): Triple<ByteArray, OrionFederatedDevice, OrionFederatedDevice> {
+        val issuer = device("android-issuer-0001", byteArrayOf(1, 2, 3))
+        val responder = device("termux-peer-000001", byteArrayOf(4, 5, 6))
+        val event = OrionFederationRevocation(issuer, "target-device-0001", "a".repeat(64),
+            "123e4567-e89b-12d3-a456-426614174000", 4L, 900L, ByteArray(64) { 7 })
+        return Triple(OrionFederationRevocationJsonCodec.encode(event), issuer, responder)
+    }
+
+    @Test fun enqueueRequiresApprovalAndRetriesExactCanonicalBytes() {
+        val (raw, _, responder) = fixture()
+        val store = MemoryStore()
+        val outbox = OrionFederationRevocationOutbox(store)
+        assertEquals(OrionFederationRevocationOutboxResult.INVALID,
+            outbox.enqueue(raw, responder, false, 1000L))
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.enqueue(raw, responder, true, 1000L))
+        val id = OrionFederationRevocationJsonCodec.decode(raw).eventId
+        assertEquals(OrionFederationRevocationOutboxResult.OK, outbox.markInFlight(id, 1000L))
+        assertArrayEquals(raw, outbox.loadForDelivery(id, 1001L))
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.scheduleRetry(id, 1001L, 60L, "NETWORK_ERROR"))
+        assertNull(outbox.loadForDelivery(id, 1050L))
+        assertArrayEquals(raw, outbox.loadForDelivery(id, 1061L))
+        assertArrayEquals(raw, OrionFederationRevocationOutbox(store).loadForDelivery(id, 1061L))
+    }
+
+    @Test fun onlyVerifiedPositiveAckCanCompleteDelivery() {
+        val (raw, issuer, responder) = fixture()
+        val store = MemoryStore()
+        val outbox = OrionFederationRevocationOutbox(store)
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.enqueue(raw, responder, true, 1000L))
+        val event = OrionFederationRevocationJsonCodec.decode(raw)
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.markInFlight(event.eventId, 1000L))
+        val negative = object : OrionFederationRevocationAckVerifier {
+            override fun verify(rawAck: ByteArray, rawEvent: ByteArray, event: OrionFederationRevocation,
+                expectedResponder: OrionFederatedDevice, nowEpochSeconds: Long) =
+                OrionFederationRevocationAck("123e4567-e89b-12d3-a456-426614174001",
+                    event.eventId, MessageDigest.getInstance("SHA-256").digest(rawEvent)
+                        .joinToString("") { "%02x".format(it) }, event.issuer.deviceId,
+                    event.targetDeviceId, event.targetSigningKeyId, expectedResponder.deviceId,
+                    expectedResponder.signingKeyId, event.registryVersion, "STALE_REGISTRY_VERSION",
+                    nowEpochSeconds, ByteArray(64))
+        }
+        assertEquals(OrionFederationRevocationOutboxResult.ACK_REJECTED,
+            outbox.acceptAck(event.eventId, byteArrayOf(1), responder, issuer.deviceId, negative, 1001L))
+        assertEquals(OrionFederationRevocationDeliveryState.IN_FLIGHT, outbox.snapshot().single().state)
+        val positive = object : OrionFederationRevocationAckVerifier {
+            override fun verify(rawAck: ByteArray, rawEvent: ByteArray, event: OrionFederationRevocation,
+                expectedResponder: OrionFederatedDevice, nowEpochSeconds: Long) =
+                negative.verify(rawAck, rawEvent, event, expectedResponder, nowEpochSeconds)!!
+                    .copy(result = "APPLIED")
+        }
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.acceptAck(event.eventId, byteArrayOf(2), responder, issuer.deviceId, positive, 1002L))
+        assertEquals(OrionFederationRevocationDeliveryState.ACKNOWLEDGED, outbox.snapshot().single().state)
+    }
+}
