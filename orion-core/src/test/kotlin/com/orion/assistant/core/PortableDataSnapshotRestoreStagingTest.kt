@@ -36,6 +36,7 @@ class PortableDataSnapshotRestoreStagingTest {
             val staged = batch.stagedFiles.single()
             assertEquals("data/memory/profile.json", staged.targetPath)
             assertEquals("trusted snapshot", Files.readString(staged.stagedPath))
+            assertTrue(batch.ownsStagedFile(staged))
             assertEquals("live version", Files.readString(root.resolve("data/memory/profile.json")))
             assertEquals(manifest.snapshotId, batch.snapshotId)
         } finally { batch.close() }
