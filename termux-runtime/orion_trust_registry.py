@@ -521,7 +521,7 @@ class OrionAuthenticatedTrustRegistry:
             or (issuer.device_id == target_device_id and issuer.signing_key_id == target_key_id)
             or not callable(verify_issuer_authority) or not callable(verify_signature)):
             raise ValueError("Événement de révocation fédérée invalide.")
-        payload = "\\n".join((
+        payload = "\n".join((
             "ORION-FEDERATION-REVOCATION-V1",
             issuer.device_id, issuer.signing_key_id,
             target_device_id, target_key_id, event_id,
