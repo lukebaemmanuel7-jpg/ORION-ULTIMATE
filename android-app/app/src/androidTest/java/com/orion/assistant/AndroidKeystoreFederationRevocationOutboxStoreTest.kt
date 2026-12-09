@@ -776,6 +776,54 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
 
 
     @Test
+    fun independentStoresArchiveTheSameAcknowledgementIdempotentlyAndRejectRebinding() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val issuer = device("android-issuer-archive-race", byteArrayOf(51, 52, 53))
+        val responder = device("termux-peer-archive-race", byteArrayOf(54, 55, 56))
+        val event = OrionFederationRevocation(
+            issuer, "target-device-archive-race", "e".repeat(64),
+            UUID.randomUUID().toString(), 13L, 3100L, ByteArray(64) { 57 }
+        )
+        val raw = OrionFederationRevocationJsonCodec.encode(event)
+        val firstStore = newStore(context)
+        val secondStore = newStore(context)
+        val outbox = OrionFederationRevocationOutbox(firstStore)
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.enqueue(raw, issuer, responder, true, 3200L))
+        val claim = outbox.claimDelivery(event.eventId, 3200L)!!
+        val ack = OrionFederationRevocationAck(
+            UUID.randomUUID().toString(), event.eventId,
+            MessageDigest.getInstance("SHA-256").digest(raw)
+                .joinToString("") { "%02x".format(it) },
+            issuer.deviceId, event.targetDeviceId, event.targetSigningKeyId,
+            responder.deviceId, responder.signingKeyId, event.registryVersion,
+            "APPLIED", 3201L, ByteArray(64) { 58 }
+        )
+        val ackBytes = encodeAck(ack)
+        val verifier = OrionFederationRevocationAckVerifier { _, _, _, _, _ -> ack }
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.acceptAck(event.eventId, ackBytes, responder, issuer.deviceId,
+                verifier, 3201L, claim.leaseId))
+        val acknowledged = outbox.snapshot().single()
+
+        // Two separately constructed adapters must converge on the same durable
+        // archive entry; the second write is an idempotent confirmation.
+        assertTrue(firstStore.archiveAcknowledged(acknowledged))
+        assertTrue(secondStore.archiveAcknowledged(acknowledged))
+        assertTrue(secondStore.hasArchivedAcknowledgement(acknowledged))
+
+        val rebound = acknowledged.copy(
+            ackBytes = ackBytes.copyOf().also {
+                it[it.lastIndex] = (it.last().toInt() xor 1).toByte()
+            }
+        )
+        assertFalse(secondStore.archiveAcknowledged(rebound))
+        assertFalse(secondStore.hasArchivedAcknowledgement(rebound))
+        assertTrue(firstStore.hasArchivedAcknowledgement(acknowledged))
+        assertEquals(event.eventId, secondStore.loadAll().single().eventId)
+    }
+
+    @Test
     fun authenticatedLegacySnapshotWithTrailingBytesFailsClosedWithoutRewritingIt() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val store = newStore(context)
