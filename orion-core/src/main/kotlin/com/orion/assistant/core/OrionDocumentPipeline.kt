@@ -90,8 +90,9 @@ class OrionDocumentProcessor(
         }
         var clean = normalizeText(extracted)
         val warnings = mutableListOf<String>()
-        if (clean.isBlank() && allowOcr && ocrExtractor != null) {
-            clean = runCatching { normalizeText(ocrExtractor.extract(input, maxCharacters)) }.getOrElse {
+        val configuredOcr = ocrExtractor
+        if (clean.isBlank() && allowOcr && configuredOcr != null) {
+            clean = runCatching { normalizeText(configuredOcr.extract(input, maxCharacters)) }.getOrElse {
                 warnings += "L'extraction OCR a échoué."
                 ""
             }
