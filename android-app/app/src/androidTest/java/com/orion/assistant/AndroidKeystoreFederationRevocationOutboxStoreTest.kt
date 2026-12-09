@@ -77,6 +77,43 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
     }
 
     @Test
+    fun independentOutboxInstancesCannotClaimTheSamePersistedLease() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val issuer = device("android-issuer-0001", byteArrayOf(1, 2, 3))
+        val responder = device("termux-peer-000001", byteArrayOf(4, 5, 6))
+        val event = OrionFederationRevocation(
+            issuer, "target-device-0099", "f".repeat(64),
+            UUID.randomUUID().toString(), 9L, 1900L, ByteArray(64) { 12 }
+        )
+        val raw = OrionFederationRevocationJsonCodec.encode(event)
+        val initial = OrionFederationRevocationOutbox(newStore(context))
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            initial.enqueue(raw, issuer, responder, true, 2000L))
+
+        // These independent instances load the same PENDING snapshot. Their
+        // in-memory monitors are distinct; the encrypted store's process lock
+        // and transition validator must arbitrate the actual durable claim.
+        val workerA = OrionFederationRevocationOutbox(newStore(context))
+        val workerB = OrionFederationRevocationOutbox(newStore(context))
+        val first = workerA.claimDelivery(event.eventId, 2000L)!!
+        assertNull(workerB.claimDelivery(event.eventId, 2000L))
+
+        val persisted = OrionFederationRevocationOutbox(newStore(context)).snapshot().single()
+        assertEquals(OrionFederationRevocationDeliveryState.IN_FLIGHT, persisted.state)
+        assertEquals(first.leaseId, persisted.leaseId)
+
+        // A newly opened worker observes the durable lease and may recover it
+        // only at expiry, rotating the opaque fence.
+        val recoveredWorker = OrionFederationRevocationOutbox(newStore(context))
+        assertNull(recoveredWorker.claimDelivery(event.eventId, 2089L))
+        val recovered = recoveredWorker.claimDelivery(event.eventId, 2090L)!!
+        assertNotEquals(first.leaseId, recovered.leaseId)
+        val afterRecovery = OrionFederationRevocationOutbox(newStore(context)).snapshot().single()
+        assertEquals(1, afterRecovery.attempts)
+        assertEquals(recovered.leaseId, afterRecovery.leaseId)
+    }
+
+    @Test
     fun encryptedSnapshotSurvivesRestartAndPreservesExactEventBytes() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val issuer = device("android-issuer-0001", byteArrayOf(1, 2, 3))
