@@ -18,6 +18,7 @@ import java.security.MessageDigest
 import java.security.Signature
 import java.security.interfaces.ECPublicKey
 import java.security.spec.X509EncodedKeySpec
+import java.util.Base64
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -63,6 +64,45 @@ class AndroidKeystoreAuthorityManifestAnchor(
         val issuedAtEpochSeconds: Long,
         val manifestDigestSha256: String
     )
+
+    /**
+     * Decode the Termux-supplied signed envelope, canonicalize its payload locally,
+     * and verify it against the Android-pinned root before advancing the anchor.
+     */
+    @Synchronized
+    fun acceptSignedEnvelope(
+        rootPublicKeyX509: ByteArray,
+        expectedRootFingerprintSha256: String,
+        signedEnvelope: ByteArray,
+        explicitlyApproved: Boolean
+    ): Result = synchronized(LOCK) {
+        if (!explicitlyApproved) return@synchronized Result.APPROVAL_REQUIRED
+        if (signedEnvelope.isEmpty() || signedEnvelope.size > MAX_ENVELOPE_BYTES) {
+            return@synchronized Result.INVALID_MANIFEST
+        }
+        val decoded = runCatching {
+            val text = StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(signedEnvelope)).toString()
+            val envelope = JSONObject(text)
+            require(envelope.keys().asSequence().toSet() == setOf("payload", "signature_base64"))
+            require(canonicalJson(envelope) == text)
+            val payloadObject = envelope.getJSONObject("payload")
+            val payload = canonicalJson(payloadObject).toByteArray(StandardCharsets.UTF_8)
+            val signatureText = envelope.getString("signature_base64")
+            val signature = Base64.getDecoder().decode(signatureText)
+            require(Base64.getEncoder().encodeToString(signature) == signatureText)
+            val version = payloadObject.getLong("manifest_version")
+            val issuedAt = payloadObject.getLong("issued_at")
+            Triple(payload, signature, version to issuedAt)
+        }.getOrElse { return@synchronized Result.INVALID_MANIFEST }
+        return@synchronized pinRootAndAcceptManifest(
+            rootPublicKeyX509, expectedRootFingerprintSha256,
+            decoded.first, decoded.second, decoded.third.first, decoded.third.second,
+            explicitlyApproved = true
+        )
+    }
 
     /** First-time root pinning is an explicit user-approved trust decision. */
     @Synchronized
@@ -379,6 +419,7 @@ class AndroidKeystoreAuthorityManifestAnchor(
         private const val TAG_BYTES = 16
         private const val MAX_ROOT_BYTES = 16 * 1024
         private const val MAX_PAYLOAD_BYTES = 64 * 1024
+        private const val MAX_ENVELOPE_BYTES = 80 * 1024
         private const val MAX_SIGNATURE_BYTES = 80
         private const val MAX_FUTURE_SKEW_SECONDS = 300L
         private const val MAX_AUTHORITIES = 128
