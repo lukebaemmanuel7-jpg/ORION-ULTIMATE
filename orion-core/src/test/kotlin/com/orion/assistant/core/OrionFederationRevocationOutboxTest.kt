@@ -105,10 +105,14 @@ class OrionFederationRevocationOutboxTest {
                 positive, 1002L, 1000L))
         assertEquals(OrionFederationRevocationDeliveryState.ACKNOWLEDGED,
             positiveOutbox.snapshot().single().state)
-        assertArrayEquals(byteArrayOf(2), positiveOutbox.snapshot().single().ackBytes)
+        val acknowledged = positiveOutbox.snapshot().single()
+        assertArrayEquals(byteArrayOf(2), acknowledged.ackBytes)
+        assertFalse(positiveStore.remove(event.eventId))
         assertEquals(OrionFederationRevocationOutboxResult.OK,
             positiveOutbox.removeAcknowledged(event.eventId))
         assertTrue(positiveOutbox.snapshot().isEmpty())
+        assertTrue(positiveStore.hasArchivedAcknowledgement(acknowledged))
+        assertTrue(positiveStore.remove(event.eventId))
     }
 
     @Test fun cryptographicallyValidAckForAnotherEventIsQuarantined() {
