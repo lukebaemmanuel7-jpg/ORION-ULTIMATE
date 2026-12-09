@@ -68,6 +68,14 @@ jobs:
       - name: Assemble debug APK and Android instrumentation tests
         if: steps.scope.outputs.android == 'true'
         run: gradle --no-daemon --stacktrace :android-app:app:assembleDebug :android-app:app:assembleDebugAndroidTest
+      - name: Enable KVM for Android emulator
+        if: steps.scope.outputs.android == 'true'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -e /dev/kvm
+          ls -l /dev/kvm
       - name: Run Android Keystore instrumentation tests on API 35 emulator
         if: steps.scope.outputs.android == 'true'
         uses: reactivecircus/android-emulator-runner@v2
@@ -80,7 +88,7 @@ jobs:
           arch: x86_64
           profile: pixel_2
           emulator-boot-timeout: 1200
-          disable-linux-hw-accel: true
+          disable-linux-hw-accel: false
           emulator-options: -no-window -gpu swiftshader_indirect -memory 3072 -no-snapshot -wipe-data -noaudio -no-boot-anim -camera-back none -camera-front none -no-metrics
           disable-animations: true
           cores: 4
