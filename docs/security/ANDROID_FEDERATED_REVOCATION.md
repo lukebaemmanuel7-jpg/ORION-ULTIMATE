@@ -329,3 +329,29 @@ Tests have been added for exact-byte delivery, HTTPS-only endpoint validation,
 and retry behavior. They have not been executed in this environment. No Android
 worker, UI approval screen, live TLS transport, or device-to-device test is
 claimed complete.
+
+
+## Android HTTPS transport adapter (provisioning required)
+
+Android now has `AndroidOrionFederationRevocationHttpsTransport`, which implements
+the CORE transport contract. It posts the exact persisted event bytes to
+`/api/federation/revocations`, sends the Termux bridge Bearer token, requires
+HTTPS, retains platform hostname verification, disables redirects, bounds
+request/response sizes, and rejects unsupported content encodings. Its TLS
+socket factory and bridge-token provider are injected; no trust-all TLS mode
+or hard-coded secret is provided.
+
+`AndroidOrionFederationIdentityService.federationRevocationDeliveryCoordinator`
+now composes the durable outbox, local installation identity, pinned-peer ACK
+verifier, and supplied transport. The caller still has to obtain the expected
+responder from the trusted-peer registry and invoke delivery on a background
+executor.
+
+**Important deployment blocker:** the current Termux web console deliberately
+binds only to loopback and serves its route over local HTTP. It is not reachable
+as a remote HTTPS endpoint. Therefore this Android adapter cannot yet complete
+a phone-to-Termux remote delivery until a separately secured TLS ingress or
+mutually authenticated tunnel is designed, provisioned, and tested. Do not bind
+the existing console to a public interface as a workaround. WorkManager,
+user-facing approval UI, certificate provisioning/rotation, and device tests
+remain outstanding.
