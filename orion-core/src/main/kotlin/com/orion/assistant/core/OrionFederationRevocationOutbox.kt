@@ -70,6 +70,9 @@ fun interface OrionFederationRevocationAckVerifier {
         expectedResponder: OrionFederatedDevice,
         nowEpochSeconds: Long
     ): OrionFederationRevocationAck?
+
+    /** Called only after the outbox has durably committed the ACK and terminal state. */
+    fun onAckPersisted(ack: OrionFederationRevocationAck) {}
 }
 
 /**
@@ -179,11 +182,18 @@ class OrionFederationRevocationOutbox(
             val saved = persist(current.copy(state = rejectedState,
                 updatedAtEpochSeconds = nowEpochSeconds, ackBytes = rawAck.copyOf(),
                 lastErrorCode = ack.result))
-            return if (saved == OrionFederationRevocationOutboxResult.OK)
-                OrionFederationRevocationOutboxResult.ACK_REJECTED else saved
+            if (saved == OrionFederationRevocationOutboxResult.OK) {
+                runCatching { verifier.onAckPersisted(ack) }
+                return OrionFederationRevocationOutboxResult.ACK_REJECTED
+            }
+            return saved
         }
-        return persist(current.copy(state = OrionFederationRevocationDeliveryState.ACKNOWLEDGED,
+        val saved = persist(current.copy(state = OrionFederationRevocationDeliveryState.ACKNOWLEDGED,
             updatedAtEpochSeconds = nowEpochSeconds, ackBytes = rawAck.copyOf()))
+        if (saved == OrionFederationRevocationOutboxResult.OK) {
+            runCatching { verifier.onAckPersisted(ack) }
+        }
+        return saved
     }
 
     @Synchronized
