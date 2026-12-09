@@ -30,6 +30,18 @@ class RuntimeIntegrationTests(unittest.TestCase):
                             "termux-device", "ORION Termux", b"termux-public-key"
                         ),
                     )
+                candidate = runtime.configure_federation_revocation_handler(
+                    registry=object(),
+                    verify_issuer_authority=lambda _issuer: False,
+                    verify_signature=lambda *_: False,
+                    authenticate_request=lambda: True,
+                    ack_signer=lambda _payload: b"x" * 64,
+                    ack_signer_device=__import__("orion_federation").FederatedDevice(
+                        "termux-device", "ORION Termux", b"termux-public-key"
+                    ),
+                    publish=False,
+                )
+                self.assertIsNone(runtime.federation_revocation_handler)
                 handler = runtime.configure_federation_revocation_handler(
                     registry=object(),
                     verify_issuer_authority=lambda _issuer: False,
@@ -40,6 +52,7 @@ class RuntimeIntegrationTests(unittest.TestCase):
                         "termux-device", "ORION Termux", b"termux-public-key"
                     ),
                 )
+                self.assertIsNotNone(candidate)
                 self.assertIs(runtime.federation_revocation_handler, handler)
                 self.assertEqual("OrionFederationRevocationHttpsHandler",
                                  type(handler).__name__)
