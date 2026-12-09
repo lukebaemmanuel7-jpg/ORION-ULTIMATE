@@ -225,16 +225,16 @@ class OrionFederationRevocationDeliveryCoordinatorTest {
             outbox.enqueue(raw, issuer, responder, true, 1000L))
         val id = OrionFederationRevocationJsonCodec.decode(raw).eventId
 
-        assertArrayEquals(raw, outbox.claimForDelivery(id, 1000L))
-        assertNull(outbox.claimForDelivery(id, 1001L))
+        assertArrayEquals(raw, outbox.claimDelivery(id, 1000L)?.exactEventBytes)
+        assertNull(outbox.claimDelivery(id, 1001L)?.exactEventBytes)
         assertArrayEquals(
             raw,
-            outbox.claimForDelivery(
+            outbox.claimDelivery(
                 id,
                 1000L + OrionFederationRevocationOutbox.DELIVERY_LEASE_SECONDS
             )
         )
-        assertNull(outbox.claimForDelivery(
+        assertNull(outbox.claimDelivery(
             id,
             1001L + OrionFederationRevocationOutbox.DELIVERY_LEASE_SECONDS
         ))
