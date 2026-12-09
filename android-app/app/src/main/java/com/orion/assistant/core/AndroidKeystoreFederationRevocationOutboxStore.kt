@@ -64,7 +64,15 @@ class AndroidKeystoreFederationRevocationOutboxStore(
             cipher.updateAAD(MAGIC)
             val clear = cipher.doFinal(encrypted.copyOfRange(MAGIC.size + NONCE_BYTES, encrypted.size))
             try {
-                decode(clear).also { require(it.size <= maxEntries && it.all(::validEntry)) }
+                val storedVersion = DataInputStream(ByteArrayInputStream(clear)).readInt()
+                val decoded = decode(clear).also {
+                    require(it.size <= maxEntries && it.all(::validEntry))
+                }
+                // V1 leases were timestamp-fenced and cannot safely survive a
+                // process upgrade. Requeue them immediately, then atomically
+                // persist the normalized V2 snapshot before exposing it.
+                if (storedVersion == LEGACY_VERSION) writeSnapshot(decoded)
+                decoded
             } finally {
                 clear.fill(0)
             }
@@ -244,6 +252,8 @@ class AndroidKeystoreFederationRevocationOutboxStore(
                 e.lastErrorCode?.let { out.writeText(it, 64) }
                 out.writeBoolean(e.ackBytes != null)
                 e.ackBytes?.let { out.writeInt(it.size); out.write(it) }
+                out.writeBoolean(e.leaseId != null)
+                e.leaseId?.let { out.writeText(it, 36) }
             }
         }
         return buffer.toByteArray()
@@ -256,7 +266,8 @@ class AndroidKeystoreFederationRevocationOutboxStore(
     ): List<OrionFederationRevocationOutboxEntry> {
         require(clear.size in 8..maxClearBytes)
         val input = DataInputStream(ByteArrayInputStream(clear))
-        require(input.readInt() == VERSION)
+        val storedVersion = input.readInt()
+        require(storedVersion == LEGACY_VERSION || storedVersion == VERSION)
         val count = input.readInt()
         require(count in 0..maxCount)
         val entries = ArrayList<OrionFederationRevocationOutboxEntry>(count)
@@ -282,8 +293,20 @@ class AndroidKeystoreFederationRevocationOutboxStore(
                 require(size in 1..OrionFederationRevocationAckJsonCodec.MAX_BYTES && size <= input.available())
                 ByteArray(size).also(input::readFully)
             } else null
+            val leaseId = if (storedVersion >= VERSION && input.readBoolean())
+                input.readText(36) else null
+            val normalizedState = if (storedVersion == LEGACY_VERSION &&
+                state == OrionFederationRevocationDeliveryState.IN_FLIGHT)
+                OrionFederationRevocationDeliveryState.PENDING else state
+            val normalizedNextAttempt = if (normalizedState == OrionFederationRevocationDeliveryState.PENDING)
+                maxOf(next, updated) else next
+            val normalizedError = if (storedVersion == LEGACY_VERSION &&
+                state == OrionFederationRevocationDeliveryState.IN_FLIGHT)
+                "LEGACY_LEASE_REISSUE_REQUIRED" else error
             entries += OrionFederationRevocationOutboxEntry(id, target, targetKey, responder,
-                registryVersion, created, updated, next, attempts, state, eventBytes, digest, error, ack)
+                registryVersion, created, updated, normalizedNextAttempt, attempts,
+                normalizedState, eventBytes, digest, normalizedError, ack,
+                if (storedVersion >= VERSION) leaseId else null)
         }
         require(input.available() == 0 && entries.map { it.eventId }.distinct().size == entries.size)
         return entries
@@ -305,6 +328,7 @@ class AndroidKeystoreFederationRevocationOutboxStore(
             left.nextAttemptAtEpochSeconds == right.nextAttemptAtEpochSeconds &&
             left.attempts == right.attempts &&
             left.lastErrorCode == right.lastErrorCode &&
+            left.leaseId == null && right.leaseId == null &&
             left.eventSha256 == right.eventSha256 &&
             left.eventBytes.contentEquals(right.eventBytes) &&
             left.ackBytes != null && right.ackBytes != null &&
@@ -369,6 +393,7 @@ class AndroidKeystoreFederationRevocationOutboxStore(
             // The only same-state update is a lease reclamation after process
             // death: monotonic timestamp/attempt count and a fixed audit code.
             return new.updatedAtEpochSeconds > old.updatedAtEpochSeconds &&
+                new.leaseId != old.leaseId &&
                 new.attempts == old.attempts + 1 &&
                 new.lastErrorCode == "DELIVERY_LEASE_EXPIRED" &&
                 new.nextAttemptAtEpochSeconds == old.nextAttemptAtEpochSeconds &&
@@ -464,7 +489,8 @@ class AndroidKeystoreFederationRevocationOutboxStore(
         private const val MAX_ARCHIVE_FILE_BYTES = MAX_ARCHIVE_CLEAR_BYTES + 256
         private const val KEY_ALIAS = "orion.federation-revocation-outbox.aes256.v1"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
-        private const val VERSION = 1
+        private const val LEGACY_VERSION = 1
+        private const val VERSION = 2
         private const val NONCE_BYTES = 12
         private const val TAG_BITS = 128
         private const val TAG_BYTES = 16
