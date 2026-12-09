@@ -77,18 +77,17 @@ class AndroidOrionSyncBatchPublisherTest {
             records = listOf(record),
             batchIndex = 0
         )
-        assertNotNull(prepared)
-        assertEquals(OrionSyncJournalResult.OK, prepared!!.journalResult)
+        val batch = requireNotNull(prepared)
+        assertEquals(OrionSyncJournalResult.OK, batch.journalResult)
 
         val outbox = identities.syncOutbox()
-        val payload = outbox.loadForDelivery(prepared.batchId)
-        assertNotNull(payload)
-        assertEquals(prepared.batchDigest, payload!!.batchDigest)
+        val payload = requireNotNull(outbox.loadForDelivery(batch.batchId))
+        assertEquals(batch.batchDigest, payload.batchDigest)
         assertEquals("KNOWLEDGE", payload.domain)
         assertEquals(0L, payload.sequence)
         assertTrue(payload.sessionId.startsWith("session-"))
         assertTrue(payload.envelope.copyOfRange(0, "ORION-SYNC-AEAD".length)
             .contentEquals("ORION-SYNC-AEAD".toByteArray(Charsets.US_ASCII)))
-        assertNotNull(outbox.expectationForDelivery(prepared.batchId))
+        assertNotNull(outbox.expectationForDelivery(batch.batchId))
     }
 }
