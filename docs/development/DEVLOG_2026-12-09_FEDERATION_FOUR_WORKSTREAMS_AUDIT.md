@@ -631,3 +631,9 @@ La matrice V1 couvre désormais les six états du modèle : IN_FLIGHT, PENDING, 
 - scheduleRetryWithBackoff refuse également une transition tardive : seul le prochain claimant peut récupérer et comptabiliser l'essai abandonné.
 - Deux tests CORE couvrent cette fenêtre sans exiger qu'un second worker ait déjà réclamé l'événement.
 - Les tests sont ajoutés mais non exécutés ; compilation et validation runtime restent à faire.
+### C1 — Reprise après panne entre archivage ACK et suppression outbox
+
+- Le test CORE positif simule maintenant un échec de suppression après que l'archive ACK a été durablement écrite.
+- Le premier nettoyage retourne STORE_ERROR et conserve l'entrée ACKNOWLEDGED ; le second répète l'archivage de façon idempotente, confirme la même preuve, puis supprime l'entrée.
+- Le test vérifie que l'archive n'est pas réécrite avec une preuve ou des métadonnées différentes.
+- Couverture écrite et relue sur la branche ; aucun test JVM n'a été exécuté.
