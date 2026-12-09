@@ -5,7 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from orion_federation import FederatedDevice, JsonPeerTrustStore, ReplayGuard
+from orion_federation import FederatedDevice, JsonPeerTrustStore
+from orion_sync_replay import SQLiteReplayGuard
 from orion_memory import encode_record, make_record
 from orion_sync_aead import AesGcmSyncCipher
 from orion_sync_https_handler import OrionSyncHttpsReceiveHandler
@@ -68,7 +69,8 @@ class HttpsReceiveHandlerTests(unittest.TestCase):
         )
         self.handler = OrionSyncHttpsReceiveHandler(
             inbox=self.inbox, trust_store=self.trust, local_device=self.local,
-            signer=signer, verifier=verifier, replay_guard=ReplayGuard(),
+            signer=signer, verifier=verifier,
+            replay_guard=SQLiteReplayGuard(root / "replay.db"),
         )
         record = make_record(
             "KNOWLEDGE", "sync-test", "Receive handler", "Staged only.",
@@ -92,6 +94,7 @@ class HttpsReceiveHandlerTests(unittest.TestCase):
 
     def tearDown(self):
         self.inbox.close()
+        self.handler.replay_guard.close()
         self.temp.cleanup()
 
     def test_persists_before_returning_bound_signed_ack(self):
