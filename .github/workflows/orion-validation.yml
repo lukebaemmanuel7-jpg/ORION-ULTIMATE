@@ -78,9 +78,10 @@ jobs:
           api-level: 35
           target: google_apis
           arch: x86_64
-          profile: pixel_6
+          profile: pixel_2
           emulator-boot-timeout: 900
-          emulator-options: -no-window -gpu swiftshader -memory 3072 -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -no-metrics
+          disable-linux-hw-accel: true
+          emulator-options: -no-window -gpu swiftshader_indirect -memory 2048 -no-snapshot -wipe-data -noaudio -no-boot-anim -camera-back none -camera-front none -no-metrics
           disable-animations: true
           script: |
             set +e
