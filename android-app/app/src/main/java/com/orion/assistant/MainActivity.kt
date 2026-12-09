@@ -39,6 +39,7 @@ import com.orion.assistant.core.UniversalMemoryCoordinator
 import com.orion.assistant.core.OrionOfficeDocumentParser
 import com.orion.assistant.core.OrionMasterAgent
 import com.orion.assistant.core.OrionBuiltInSpecialists
+import com.orion.assistant.core.AndroidKeystoreAuthorityManifestAnchor
 import java.util.concurrent.Executors
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
@@ -72,6 +73,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var orionSearchEngine: OrionUnifiedSearchEngine
     private lateinit var runtimeProbe: AndroidOrionRuntimeProbe
     private lateinit var termuxRuntimeCoordinator: TermuxRuntimeCoordinator
+    private lateinit var authorityManifestAnchor: AndroidKeystoreAuthorityManifestAnchor
     private lateinit var documentOcr: AndroidDocumentOcr
     private val responseExecutor = Executors.newSingleThreadExecutor()
     private val runtimeExecutor = Executors.newSingleThreadExecutor()
@@ -135,6 +137,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 securePrefs.putString("termux_runtime_id", runtimeId)
             }
         )
+        authorityManifestAnchor = AndroidKeystoreAuthorityManifestAnchor(applicationContext)
         documentOcr = AndroidDocumentOcr(applicationContext)
         orionSearchEngine = OrionUnifiedSearchEngine(
             listOf(WikipediaSearchProvider(), DuckDuckGoInstantAnswerProvider(), BingRssSearchProvider())
@@ -1525,6 +1528,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             showTermuxBridgePairing()
         }
 
+        val authoritySnapshot = authorityManifestAnchor.snapshot()
+        addCard(
+            "CONFIANCE FÉDÉRÉE — RACINE D’AUTORITÉ",
+            authoritySnapshot?.let {
+                "Racine épinglée : ${it.rootFingerprintSha256}\nManifeste v${it.manifestVersion} — ${it.manifestDigestSha256}"
+            } ?: "Aucune racine d’autorité n’est encore épinglée. La révocation fédérée reste désactivée."
+        ) {
+            showFederationAuthorityConsent()
+        }
+
         addCard(
             "DISSOCIER CET APPAREIL",
             "Effacer le jeton et l'identité épinglée sur Android. Pour invalider aussi le secret côté Termux, effectuer ensuite sa rotation depuis Termux."
@@ -1592,6 +1605,32 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
 
+    private fun showFederationAuthorityConsent() {
+        val bridgeToken = securePrefs.getString("termux_bridge_token", null)
+        if (bridgeToken.isNullOrBlank()) {
+            AlertDialog.Builder(this)
+                .setTitle("Appairage requis")
+                .setMessage("Appaire d’abord le runtime Termux dans la section Android–Termux. Aucun manifeste ne sera accepté sans bridge authentifié.")
+                .setPositiveButton("OK", null)
+                .show()
+            return
+        }
+        OrionFederationAuthorityConsentUi(
+            activity = this,
+            coordinator = termuxRuntimeCoordinator,
+            anchor = authorityManifestAnchor,
+            backgroundExecutor = runtimeExecutor
+        ) { result ->
+            result.onSuccess { snapshot ->
+                Toast.makeText(
+                    this,
+                    "Racine vérifiée — manifeste v${snapshot.manifestVersion}. La révocation n’est pas automatiquement activée.",
+                    Toast.LENGTH_LONG
+                ).show()
+                if (page == "PARAMÈTRES") showSettings()
+            }
+        }.show()
+    }
     private fun showTermuxBridgePairing() {
         val field = EditText(this).apply {
             hint = "Jeton de 32 octets (Base64 URL-safe)"
