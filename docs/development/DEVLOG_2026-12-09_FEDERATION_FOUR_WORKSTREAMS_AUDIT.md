@@ -557,3 +557,10 @@ Le fencing temporel des révocations a été remplacé dans le chemin de livrais
 **Validation réellement effectuée :** relecture des six fichiers Kotlin modifiés sur le commit de branche et contrôles statiques de présence/absence des anciens paramètres temporels dans les signatures actives. Aucun Gradle/JUnit/instrumentation test n'a été exécuté ; aucun build Android ni test Termux/E2E n'a été lancé. Les anciens wrappers `claimForDelivery()` et `markInFlight()` ont été supprimés pour empêcher toute acquisition sans conservation du token. Les callsites internes ont été migrés vers `claimDelivery()`.
 
 **Risque/étape suivante :** exécuter les tests JVM et Android instrumentés, puis auditer les appels externes à `claimForDelivery` et retirer le wrapper après migration complète. Vérifier également les snapshots V1 réels sauvegardés avant activation sur appareil.
+
+
+### Addendum — concurrence réelle sur l'acquisition d'un bail
+
+Un test JVM supplémentaire, `simultaneousWorkersCannotAcquireTheSameActiveDeliveryLease`, lance deux threads synchronisés derrière une barrière et leur fait réclamer le même événement au même instant logique. L'invariant vérifié est qu'un seul worker obtient un `DeliveryClaim`, que la ligne persistée reste IN_FLIGHT et que son token reste valide. Ce test complète les scénarios séquentiels déjà présents (reprise, ACK tardif et retry périmé).
+
+**Statut :** test ajouté et relu sur GitHub. Il n'a pas été exécuté ; il ne constitue donc pas encore une preuve de concurrence à l'exécution. Les tests Android V1 couvrent actuellement la migration IN_FLIGHT ; les variantes V1 PENDING/terminales et les snapshots tronqués restent à couvrir avant déploiement.
