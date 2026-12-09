@@ -410,6 +410,88 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
     }
 
     @Test
+    fun legacyV1AcknowledgedSnapshotRetainsExactAckEvidenceDuringV2Migration() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val issuer = device("android-issuer-v1-acked", byteArrayOf(81, 82, 83))
+        val responder = device("termux-peer-v1-acked", byteArrayOf(84, 85, 86))
+        val event = OrionFederationRevocation(
+            issuer, "target-device-v1-acked", "d".repeat(64),
+            UUID.randomUUID().toString(), 29L, 1300L, ByteArray(64) { 91 }
+        )
+        val raw = OrionFederationRevocationJsonCodec.encode(event)
+        val store = newStore(context)
+        val outbox = OrionFederationRevocationOutbox(store)
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.enqueue(raw, issuer, responder, true, 1400L))
+        val claim = outbox.claimDelivery(event.eventId, 1400L)!!
+        val ack = OrionFederationRevocationAck(
+            UUID.randomUUID().toString(), event.eventId,
+            MessageDigest.getInstance("SHA-256").digest(raw)
+                .joinToString("") { "%02x".format(it) },
+            issuer.deviceId, event.targetDeviceId, event.targetSigningKeyId,
+            responder.deviceId, responder.signingKeyId, event.registryVersion,
+            "APPLIED", 1401L, ByteArray(64) { 92 }
+        )
+        val ackBytes = encodeAck(ack)
+        val verifier = OrionFederationRevocationAckVerifier { _, _, _, _, _ -> ack }
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            outbox.acceptAck(event.eventId, ackBytes, responder, issuer.deviceId,
+                verifier, 1401L, claim.leaseId))
+        val acknowledged = outbox.snapshot().single()
+        assertEquals(OrionFederationRevocationDeliveryState.ACKNOWLEDGED, acknowledged.state)
+
+        // VERSION=1 had no lease field; terminal ACK evidence must survive
+        // migration byte-for-byte rather than being reissued or discarded.
+        val clear = ByteArrayOutputStream()
+        DataOutputStream(clear).use { output ->
+            output.writeInt(1)
+            output.writeInt(1)
+            fun text(value: String) {
+                val bytes = value.toByteArray(Charsets.UTF_8)
+                output.writeInt(bytes.size)
+                output.write(bytes)
+            }
+            text(acknowledged.eventId)
+            text(acknowledged.targetDeviceId)
+            text(acknowledged.targetSigningKeyId)
+            text(acknowledged.responderDeviceId)
+            output.writeLong(acknowledged.registryVersion)
+            output.writeLong(acknowledged.createdAtEpochSeconds)
+            output.writeLong(acknowledged.updatedAtEpochSeconds)
+            output.writeLong(acknowledged.nextAttemptAtEpochSeconds)
+            output.writeInt(acknowledged.attempts)
+            text(acknowledged.state.name)
+            output.writeInt(acknowledged.eventBytes.size)
+            output.write(acknowledged.eventBytes)
+            text(acknowledged.eventSha256)
+            output.writeBoolean(acknowledged.lastErrorCode != null)
+            acknowledged.lastErrorCode?.let(::text)
+            output.writeBoolean(true)
+            output.writeInt(ackBytes.size)
+            output.write(ackBytes)
+        }
+
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val key = keyStore.getKey(testKeyAlias, null) as javax.crypto.SecretKey
+        val nonce = ByteArray(12).also(SecureRandom()::nextBytes)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, nonce))
+        val aad = "ORION-FEDERATION-REVOCATION-OUTBOX-AEAD-V1".toByteArray(Charsets.US_ASCII)
+        cipher.updateAAD(aad)
+        val encrypted = aad + nonce + cipher.doFinal(clear.toByteArray())
+        File(testStorageDirectory, "orion-federation-revocation-outbox.enc").writeBytes(encrypted)
+
+        val migrated = OrionFederationRevocationOutbox(newStore(context)).snapshot().single()
+        assertEquals(OrionFederationRevocationDeliveryState.ACKNOWLEDGED, migrated.state)
+        assertNull(migrated.leaseId)
+        assertArrayEquals(raw, migrated.eventBytes)
+        assertArrayEquals(ackBytes, migrated.ackBytes)
+        val restored = OrionFederationRevocationOutbox(newStore(context)).snapshot().single()
+        assertEquals(OrionFederationRevocationDeliveryState.ACKNOWLEDGED, restored.state)
+        assertArrayEquals(ackBytes, restored.ackBytes)
+    }
+
+    @Test
     fun truncatedLegacyV1SnapshotFailsClosedWithoutRewritingIt() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val store = newStore(context) // provisions only the isolated instrumentation key
