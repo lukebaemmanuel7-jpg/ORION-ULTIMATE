@@ -86,4 +86,28 @@ class OrionFederationRevocationAckTest {
         val raw = ackJson("123e4567-e89b-12d3-a456-426614174001", event, OrionFederationRevocationJsonCodec.encode(event), responder)
         assertNull(runCatching { OrionFederationRevocationAckJsonCodec.decode(raw + byteArrayOf(0x20)) }.getOrNull())
     }
+    @Test fun sharedGoldenVectorMatchesAckTranscriptAcrossPlatforms() {
+        val fixture = requireNotNull(javaClass.getResourceAsStream(
+            "/federation/revocation-ack-v1-golden.json"
+        )).bufferedReader(Charsets.UTF_8).use {
+            com.fasterxml.jackson.databind.ObjectMapper().readTree(it.readText())
+        }
+        fun field(name: String) = fixture.requiredText(name)
+        val ack = OrionFederationRevocationAck(
+            field("ack_id"), field("event_id"), field("event_fingerprint"),
+            field("issuer_device_id"), field("target_device_id"),
+            field("target_signing_key_id"), field("responder_device_id"),
+            field("responder_signing_key_id"), fixture.get("registry_version").longValue(),
+            field("result"), fixture.get("issued_at").longValue(), ByteArray(64) { it.toByte() }
+        )
+        assertEquals(field("protocol"), OrionFederationRevocationAck.DOMAIN)
+        assertEquals(field("signing_transcript"), ack.signingPayload().toString(Charsets.UTF_8))
+    }
+
+    private fun com.fasterxml.jackson.databind.JsonNode.requiredText(name: String): String {
+        val value = get(name)
+        require(value != null && value.isTextual)
+        return value.textValue()
+    }
+
 }
