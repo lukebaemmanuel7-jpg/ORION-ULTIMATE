@@ -9,6 +9,8 @@ import com.orion.assistant.core.OrionFederationRevocationDeliveryState
 import com.orion.assistant.core.OrionFederationRevocationJsonCodec
 import com.orion.assistant.core.OrionFederationRevocationOutbox
 import com.orion.assistant.core.OrionFederationRevocationOutboxResult
+import com.orion.assistant.core.OrionFederationRevocationAck
+import com.orion.assistant.core.OrionFederationRevocationAckVerifier
 import java.io.File
 import java.security.MessageDigest
 import java.util.UUID
@@ -63,5 +65,30 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
         ).snapshot().single()
         assertEquals(OrionFederationRevocationDeliveryState.PENDING, afterRetry.state)
         assertArrayEquals(raw, afterRetry.eventBytes)
+
+        assertEquals(OrionFederationRevocationOutboxResult.OK,
+            restored.markInFlight(event.eventId, 1031L))
+        val negativeVerifier = object : OrionFederationRevocationAckVerifier {
+            override fun verify(rawAck: ByteArray, rawEvent: ByteArray,
+                event: OrionFederationRevocation, expectedResponder: OrionFederatedDevice,
+                nowEpochSeconds: Long) = OrionFederationRevocationAck(
+                    UUID.randomUUID().toString(), event.eventId,
+                    MessageDigest.getInstance("SHA-256").digest(rawEvent)
+                        .joinToString("") { "%02x".format(it) },
+                    event.issuer.deviceId, event.targetDeviceId, event.targetSigningKeyId,
+                    expectedResponder.deviceId, expectedResponder.signingKeyId,
+                    event.registryVersion, "STALE_REGISTRY_VERSION", nowEpochSeconds, ByteArray(64)
+                )
+        }
+        val negativeAckBytes = "{\\"result\\":\\"STALE_REGISTRY_VERSION\\"}".toByteArray()
+        assertEquals(OrionFederationRevocationOutboxResult.ACK_REJECTED,
+            restored.acceptAck(event.eventId, negativeAckBytes, responder, issuer.deviceId,
+                negativeVerifier, 1032L))
+        val terminal = OrionFederationRevocationOutbox(
+            AndroidKeystoreFederationRevocationOutboxStore(context)
+        ).snapshot().single()
+        assertEquals(OrionFederationRevocationDeliveryState.CONFLICT, terminal.state)
+        assertArrayEquals(negativeAckBytes, terminal.ackBytes)
+        assertTrue(restoredStore.remove(event.eventId))
     }
 }
