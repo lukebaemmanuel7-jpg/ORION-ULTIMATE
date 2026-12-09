@@ -251,9 +251,11 @@ class OrionFederationAuthorityManifestStore:
             raise PermissionError("Le répertoire du manifeste doit être privé (0700).")
 
     def _read_raw(self) -> bytes | None:
+        if self.path.is_symlink():
+            raise PermissionError("Le fichier du manifeste ne peut pas être un lien symbolique.")
         if not self.path.exists():
             return None
-        if self.path.is_symlink() or not self.path.is_file():
+        if not self.path.is_file():
             raise PermissionError("Le fichier du manifeste n'est pas un fichier régulier sûr.")
         metadata = self.path.stat()
         if hasattr(os, "getuid") and metadata.st_uid != os.getuid():
