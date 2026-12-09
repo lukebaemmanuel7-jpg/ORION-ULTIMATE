@@ -687,3 +687,13 @@ La matrice V1 couvre désormais les six états du modèle : IN_FLIGHT, PENDING, 
 - L'ouverture de l'interface via `termux-open-url` ou le navigateur système est désormais facultative : une erreur de lancement du navigateur ne transforme plus un serveur local déjà démarré en échec apparent.
 - Un test de régression simule l'absence de navigateur et une exception d'ouverture, puis vérifie que le endpoint authentifié reste disponible.
 - Test ajouté, non exécuté dans cet environnement.
+
+
+## Audit CI — compilation Kotlin bloquante (2026-12-09)
+
+- Le workflow Android « Construire ORION APK » a échoué sur le commit 88a34c891af0bce58e7b9557729307f885985d4d (run GitHub Actions 48279345759). L'échec intervient dans :orion-core:compileKotlin, avant la vérification et la publication de l'APK.
+- Les erreurs du compilateur comprennent : accès non sécurisé à des dépendances nullable dans OrionDocumentPipeline.kt ; appels/arguments incompatibles dans OrionFederationRevocationAck.kt et OrionFederationRevocationJsonCodec.kt ; propriétés et horloge non résolues dans OrionPlatformEngines23To33.kt ; redéclarations de contrats portables entre PortableDataImportCoordinator.kt, PortableDataStagingContracts.kt, PortableDataBundleVerifier.kt et les fichiers de politique de chemins ; type de retour incorrect dans PortableDataEncryptedZipBundleArchive.kt ; constante MAX_HISTORY manquante dans PortableDataSnapshotPinStore.kt ; fonction deleteTree non résolue dans PortableDataSnapshotRestoreStaging.kt ; séquence d'échappement invalide dans PortableModelArchivePolicy.kt.
+- Il s'agit de blocages de compilation Kotlin, pas d'échecs des nouveaux tests JARVIS Termux. Le workflow concerné est le pipeline APK ; il n'exécute pas la suite Python Termux.
+- Priorité de remédiation : consolider d'abord les contrats portables redéclarés (choisir une définition canonique et aligner les signatures), puis corriger les erreurs Kotlin restantes par fichier, relancer :orion-core:compileKotlin, les tests unitaires Android et enfin le workflow APK.
+- Les correctifs JARVIS Termux (nettoyage après échec de démarrage du thread, ouverture navigateur non bloquante et tests de régression associés) sont maintenant intégrés à main via fast-forward au commit 276cc0ce80d77bb6a57eee39c79fed6f55925da4.
+- Statut : inventaire établi depuis les logs du run cité ; aucune correction Kotlin ni aucun nouveau test Android n'est déclaré comme exécuté ou validé dans cette entrée.
