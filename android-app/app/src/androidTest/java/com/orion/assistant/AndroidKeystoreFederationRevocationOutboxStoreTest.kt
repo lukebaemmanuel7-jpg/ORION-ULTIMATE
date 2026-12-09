@@ -89,7 +89,7 @@ class AndroidKeystoreFederationRevocationOutboxStoreTest {
         val changed = raw.copyOf().also { it[it.lastIndex] = (it.last().toInt() xor 1).toByte() }
         assertFalse(restoredStore.put(entry.copy(eventBytes = changed)))
         assertEquals(OrionFederationRevocationOutboxResult.OK,
-            restored.scheduleRetry(event.eventId, 1001L, 30L, "NETWORK_ERROR"))
+            restored.scheduleRetryWithBackoff(event.eventId, 1001L, 30L, "NETWORK_ERROR", 1000L))
         val afterRetry = OrionFederationRevocationOutbox(
             AndroidKeystoreFederationRevocationOutboxStore(context)
         ).snapshot().single()
