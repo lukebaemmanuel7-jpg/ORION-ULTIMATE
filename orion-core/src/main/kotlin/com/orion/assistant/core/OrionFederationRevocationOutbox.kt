@@ -324,7 +324,7 @@ class OrionFederationRevocationOutbox(
         nowEpochSeconds: Long,
         baseDelaySeconds: Long,
         errorCode: String,
-        expectedLeaseUpdatedAtEpochSeconds: Long
+        expectedLeaseId: String
     ): OrionFederationRevocationOutboxResult {
         if (baseDelaySeconds !in 1L..MAX_RETRY_DELAY_SECONDS)
             return OrionFederationRevocationOutboxResult.INVALID
@@ -334,7 +334,7 @@ class OrionFederationRevocationOutbox(
             !errorCode.matches(Regex("[A-Z][A-Z0-9_]{1,63}")))
             return OrionFederationRevocationOutboxResult.INVALID
         if (current.state != OrionFederationRevocationDeliveryState.IN_FLIGHT ||
-            current.updatedAtEpochSeconds != expectedLeaseUpdatedAtEpochSeconds)
+            current.leaseId != expectedLeaseId)
             return OrionFederationRevocationOutboxResult.CONFLICT
         if (nowEpochSeconds < current.updatedAtEpochSeconds)
             return OrionFederationRevocationOutboxResult.INVALID
