@@ -138,4 +138,21 @@ class OrionSyncV1JsonCodecTest {
         )
     }
 
+    @Test
+    fun ackSignatureTranscriptExcludesSignatureAndUsesCanonicalFieldOrder() {
+        val ack = OrionSyncV1JsonCodec.Ack(
+            senderDeviceId = sender,
+            senderKeyId = keyId,
+            recipientDeviceId = recipient,
+            sessionId = session,
+            sequence = 4L,
+            batchId = "batch-0123456789abcdef0123456789abcdef",
+            batchDigest = "d".repeat(64),
+            signature = ByteArray(64),
+            canonicalBytes = byteArrayOf()
+        )
+        val expected = """{"batch_digest":"${"d".repeat(64)}","batch_id":"batch-0123456789abcdef0123456789abcdef","format":"ORION-SYNC-ACK","recipient_device_id":"${recipient}","sender_device_id":"${sender}","sender_key_id":"${keyId}","sequence":4,"session_id":"${session}","version":1}"""
+        assertEquals(expected, OrionSyncV1JsonCodec.ackSigningPayload(ack).decodeToString())
+    }
+
 }
