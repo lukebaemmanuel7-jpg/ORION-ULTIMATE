@@ -222,6 +222,34 @@ class OrionTermuxRuntime:
         self.federation_revocation_handler = handler
         return handler
 
+    def configure_federation_revocation_handler_with_local_identity(
+        self, *, registry, verify_issuer_authority, verify_signature,
+        authenticate_request, display_name="ORION Termux", now_seconds=None,
+    ):
+        """Configure ACK signing with this installation's persistent federation key.
+
+        The private key remains inside the Termux keystore and is never exported.
+        Administrative issuer authority remains a separate, mandatory injected
+        policy; a local device identity does not make it a federation admin.
+        """
+        from orion_termux_federation_keystore import TermuxFederationIdentityService
+
+        private_directory = (
+            self.data_root / "data" / "security" / "federation"
+        )
+        identity_service = TermuxFederationIdentityService(private_directory)
+        identity = identity_service.load_or_create_identity(display_name)
+        signer = lambda payload: identity_service.store.sign(identity.device_id, payload)
+        return self.configure_federation_revocation_handler(
+            registry=registry,
+            verify_issuer_authority=verify_issuer_authority,
+            verify_signature=verify_signature,
+            authenticate_request=authenticate_request,
+            ack_signer=signer,
+            ack_signer_device=identity,
+            now_seconds=now_seconds,
+        )
+
     def status(self) -> dict:
         try:
             self.reminders.deliver_due()
