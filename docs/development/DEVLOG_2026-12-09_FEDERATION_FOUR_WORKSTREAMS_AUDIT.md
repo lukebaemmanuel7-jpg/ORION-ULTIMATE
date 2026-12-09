@@ -664,3 +664,11 @@ La matrice V1 couvre désormais les six états du modèle : IN_FLIGHT, PENDING, 
 - **Portée :** ce changement ferme une course de concurrence dans le cycle de vie du serveur web. Il ne démontre pas la cause du processus Termux qui disparaît sur l'Infinix et ne remplace pas un test sur l'appareil.
 - **Statut :** fichiers modifiés et relus sur la branche ; tests Python non exécutés dans cette session, aucun accès shell Termux actif.
 
+
+
+### T2 — Récupération après échec de bind du serveur JARVIS
+
+- Ajout d'un test qui réserve temporairement le port localhost, vérifie que le démarrage ORION échoue sans publier de référence serveur/thread, libère le port, puis redémarre la même instance et valide `/health`.
+- Ce scénario vérifie la récupération après conflit de port sans fallback silencieux vers un autre port, ce qui est important puisque le client Android attend le port configuré.
+- Le test garantit aussi le nettoyage de la ressource de test et l'arrêt du serveur après succès.
+- **Statut :** test ajouté et relu sur la branche `brain` ; non exécuté dans cette session. Il ne démontre pas encore la stabilité du processus Termux sous pression mémoire ou en arrière-plan Android.
