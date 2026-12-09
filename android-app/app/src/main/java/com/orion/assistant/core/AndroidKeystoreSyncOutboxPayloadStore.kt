@@ -4,6 +4,10 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
 import java.io.File
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -50,7 +54,7 @@ class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxP
                 return@synchronized true
             }
             val nonce = ByteArray(NONCE_BYTES).also(random::nextBytes)
-            val clear = snapshot.envelope.copyOf()
+            val clear = encodeClear(snapshot)
             try {
                 val cipher = Cipher.getInstance("AES/GCM/NoPadding")
                 cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
@@ -109,9 +113,7 @@ class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxP
         cipher.updateAAD(aad(entryId, batchDigest, envelopeSha256))
         val clear = cipher.doFinal(cipherText)
         try {
-            val result = OrionSyncOutboxPayload(
-                entryId, batchDigest, envelopeSha256, clear.copyOf()
-            )
+            val result = decodeClear(entryId, batchDigest, envelopeSha256, clear)
             requireValid(result)
             return result
         } finally {
@@ -168,6 +170,39 @@ class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxP
         return File(directory, id + SUFFIX)
     }
 
+    private fun encodeClear(payload: OrionSyncOutboxPayload): ByteArray {
+        val buffer = ByteArrayOutputStream()
+        DataOutputStream(buffer).use { out ->
+            out.writeInt(CLEAR_VERSION)
+            out.writeUTF(payload.sessionId)
+            out.writeLong(payload.sequence)
+            out.writeUTF(payload.domain)
+            out.writeInt(payload.envelope.size)
+            out.write(payload.envelope)
+        }
+        return buffer.toByteArray()
+    }
+
+    private fun decodeClear(
+        entryId: String,
+        batchDigest: String,
+        envelopeSha256: String,
+        clear: ByteArray
+    ): OrionSyncOutboxPayload {
+        val input = DataInputStream(ByteArrayInputStream(clear))
+        require(input.readInt() == CLEAR_VERSION)
+        val sessionId = input.readUTF()
+        val sequence = input.readLong()
+        val domain = input.readUTF()
+        val size = input.readInt()
+        require(size in 1..MAX_ENVELOPE_BYTES && size == input.available())
+        val envelope = ByteArray(size).also(input::readFully)
+        require(input.available() == 0)
+        return OrionSyncOutboxPayload(
+            entryId, batchDigest, envelopeSha256, sessionId, sequence, domain, envelope
+        )
+    }
+
     private fun requireValid(payload: OrionSyncOutboxPayload) {
         requireValidId(payload.entryId)
         require(payload.envelope.isNotEmpty() && payload.envelope.size <= MAX_ENVELOPE_BYTES)
@@ -215,7 +250,9 @@ class AndroidKeystoreSyncOutboxPayloadStore(context: Context) : OrionSyncOutboxP
         private const val DIGEST_BYTES = 64
         private const val HEADER_BYTES = DIGEST_BYTES * 2
         private const val MAX_ENVELOPE_BYTES = 6 * 1024 * 1024
-        private const val MAX_FILE_BYTES = MAX_ENVELOPE_BYTES + HEADER_BYTES + MAGIC.size + NONCE_BYTES + TAG_BYTES
+        private const val CLEAR_VERSION = 1
+        private const val MAX_METADATA_BYTES = 128
+        private const val MAX_FILE_BYTES = MAX_ENVELOPE_BYTES + MAX_METADATA_BYTES + HEADER_BYTES + MAGIC.size + NONCE_BYTES + TAG_BYTES
         private val ID_PATTERN = Regex("[A-Za-z0-9_.:-]{8,120}")
     }
 }
