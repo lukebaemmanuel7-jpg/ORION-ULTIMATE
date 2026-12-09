@@ -157,3 +157,32 @@ adapter, not a completed end-to-end revocation transport.
 Kotlin/JVM and Python codec tests have been added but not executed. No Android
 build, Python test suite, device test or Android-Termux end-to-end test has
 been run.
+
+
+## Termux revocation HTTPS adapter (first transport boundary)
+
+`OrionFederationRevocationHttpsHandler` is now an isolated, bounded
+request adapter. It accepts only a non-empty body up to 16 KiB, requires an
+injected bridge-authentication callback before parsing, delegates issuer
+authority/signature verification and the durable state transition to
+`apply_revocation_wire`, and returns no exception details to callers.
+It does not equate a successful HTTP response with a successful revocation.
+
+On an authenticated request it creates a signed ACK transcript in the
+`ORION-FEDERATION-REVOCATION-ACK-V1` domain. The ACK binds a fresh ACK UUID,
+the exact SHA-256 fingerprint of the submitted envelope, event UUID, issuer,
+target device/key, registry version, apply result and issue time. Only known
+registry outcomes are emitted. The ACK signer is injected and must be backed
+by the Termux identity key; its public key must be independently pinned by
+Android.
+
+This is deliberately an adapter boundary, not yet a production endpoint:
+the existing Termux HTTPS server has not been wired to this handler, and the
+Android sender does not yet persist a revocation-specific outbox or parse and
+verify this ACK format. The ACK UUID is not yet backed by a durable receiver
+nonce ledger, so clients must not treat the ACK as replay-safe until that
+verification/persistence path is implemented. The host must enforce TLS,
+request framing/content-type policy and the injected bridge authentication.
+Authority resolution remains separate from bridge authentication and sync
+permissions. Tests have been added for auth-before-apply, request size bounds,
+ACK field binding and signature invocation; they have not been executed.
