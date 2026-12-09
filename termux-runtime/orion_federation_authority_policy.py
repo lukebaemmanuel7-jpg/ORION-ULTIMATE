@@ -169,6 +169,8 @@ def decode_signed_authority_manifest(
         raise ValueError("Signature du manifeste non canonique.")
 
     schema_version = payload.get("schema_version")
+    if type(schema_version) is not int:
+        raise ValueError("Version du schéma de manifeste invalide.")
     if schema_version == 1:
         if set(payload) != {"schema_version", "authorities"}:
             raise ValueError("Champs du manifeste d'autorité non pris en charge.")
@@ -281,6 +283,9 @@ class OrionFederationAuthorityManifestStore:
             )
             if policy.manifest_version <= 0:
                 raise ValueError("Le manifeste persistant doit utiliser le schéma monotone v2.")
+            now = (now_seconds or (lambda: int(time.time())))()
+            if (type(now) is not int or policy.manifest_issued_at > now + 300):
+                raise ValueError("Le manifeste persistant porte une date d'émission future.")
             return policy
 
     def install(
