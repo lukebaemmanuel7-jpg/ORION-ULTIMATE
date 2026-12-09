@@ -93,8 +93,9 @@ class AndroidKeystorePeerTrustStore(context: Context) : OrionPeerTrustStore, Ori
             event,
             verifier,
             { issuer ->
-                val pinned = readState()[issuer.deviceId] ?: return@verifyAndApply false
-                pinned.expiresAtEpochSeconds > nowSeconds() &&
+                val pinned = readState()[issuer.deviceId]
+                pinned != null &&
+                    pinned.expiresAtEpochSeconds > nowSeconds() &&
                     pinned.device.signingKeyId == issuer.signingKeyId &&
                     pinned.device.signingPublicKey.contentEquals(issuer.signingPublicKey) &&
                     pinned.device.protocolVersion == issuer.protocolVersion &&
