@@ -207,6 +207,20 @@ class AndroidOrionFederationIdentityService(context: Context) {
         )
     }
 
+    /** Build the CORE revocation delivery coordinator using this installation's pinned identity. */
+    fun federationRevocationDeliveryCoordinator(
+        transport: OrionFederationRevocationTransport
+    ): OrionFederationRevocationDeliveryCoordinator {
+        val local = existingIdentity()
+            ?: throw IllegalStateException("Identité fédérée locale absente.")
+        return OrionFederationRevocationDeliveryCoordinator(
+            outbox = durableFederationRevocationOutbox,
+            transport = transport,
+            ackVerifier = federationRevocationAckVerifier(),
+            localDeviceId = local.deviceId
+        )
+    }
+
     /** Construct the durable payload/journal coordinator for the Android sync worker. */
     fun syncOutbox(): OrionSyncOutbox = durableSyncOutbox
 
