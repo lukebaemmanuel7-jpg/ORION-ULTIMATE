@@ -79,7 +79,7 @@ class PortableDataFileSystemStoreTest {
         )
         assertEquals(PortableDataImportResult.Reason.COMMIT_FAILED,
             assertIs<PortableDataImportResult.Rejected>(result).reason)
-        assertEquals(listOf(9), read(root, "data/memory/profile.txt").toList())
+        assertEquals(byteArrayOf(9).toList(), read(root, "data/memory/profile.txt").toList())
     }
 
     @Test fun replacePolicyPublishesNewFileAndPreservesNoStagingResidue() {
@@ -113,7 +113,7 @@ class PortableDataFileSystemStoreTest {
             allowUnsignedLegacy = true
         )
         assertEquals(0, assertIs<PortableDataImportResult.Imported>(result).filesPublished)
-        assertEquals(listOf(7), read(root, "data/memory/profile.txt").toList())
+        assertEquals(byteArrayOf(7).toList(), read(root, "data/memory/profile.txt").toList())
     }
 
     @Test fun symlinkedDestinationDirectoryIsRejected() {
@@ -264,7 +264,7 @@ class PortableDataFileSystemStoreTest {
 
         PortableDataFileSystemStore(root)
 
-        assertEquals(listOf(1), read(root, "data/memory/retry.txt").toList())
+        assertEquals(byteArrayOf(1).toList(), read(root, "data/memory/retry.txt").toList())
         assertTrue(!Files.exists(session))
     }
 
@@ -285,7 +285,7 @@ class PortableDataFileSystemStoreTest {
             PortableDataFileSystemStore(root)
         }
         assertTrue(Files.exists(session))
-        assertEquals(listOf(8), read(root, "data/memory/profile.txt").toList())
+        assertEquals(byteArrayOf(8).toList(), read(root, "data/memory/profile.txt").toList())
     }
 
 
@@ -447,7 +447,7 @@ class PortableDataFileSystemStoreTest {
         session.rollback()
 
         assertTrue(Files.exists(sentinel))
-        assertEquals(listOf(42), Files.readAllBytes(sentinel).toList())
+        assertEquals(byteArrayOf(42).toList(), Files.readAllBytes(sentinel).toList())
         assertTrue(!Files.exists(link, java.nio.file.LinkOption.NOFOLLOW_LINKS))
     }
 
@@ -548,7 +548,7 @@ class PortableDataFileSystemStoreTest {
 
         assertTrue(Files.exists(session))
         assertTrue(!Files.exists(root.resolve("data/memory/profile.bin")))
-        assertEquals(listOf(81, 82), read(root, ".orion-staging/${"f".repeat(32)}-missing-original/payload/memory/profile.bin").toList())
+        assertEquals(byteArrayOf(81, 82).toList(), read(root, ".orion-staging/${"f".repeat(32)}-missing-original/payload/memory/profile.bin").toList())
     }
 
 
