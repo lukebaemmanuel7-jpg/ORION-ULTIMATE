@@ -582,7 +582,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val orb = OrionOrbView(this)
         visualArea.addView(orb, android.widget.FrameLayout.LayoutParams(-1, -1))
 
-        fun metric(id: Int, label: String, gravity: Int, top: Int, bottom: Int = 0): TextView {
+        fun metric(id: Int, label: String, placementGravity: Int, top: Int, bottom: Int = 0): TextView {
             return TextView(this).apply {
                 this.id = id
                 text = label
@@ -591,7 +591,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 gravity = Gravity.CENTER
                 setTextColor(Color.rgb(210, 225, 232))
                 visualArea.addView(this, android.widget.FrameLayout.LayoutParams(
-                    -2, dp(30f), gravity
+                    -2, dp(30f), placementGravity
                 ).apply {
                     topMargin = dp(top.toFloat())
                     bottomMargin = dp(bottom.toFloat())
