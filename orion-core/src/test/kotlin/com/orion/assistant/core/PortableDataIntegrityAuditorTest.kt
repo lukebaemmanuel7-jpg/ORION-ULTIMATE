@@ -55,7 +55,7 @@ class PortableDataIntegrityAuditorTest {
 
         assertTrue(report.findings.any { it.code == PortableDataIntegrityCode.INVALID_RELATIVE_PATH })
         assertTrue(Files.exists(file))
-        assertEquals(listOf(9), Files.readAllBytes(file).toList())
+        assertEquals(byteArrayOf(9).toList(), Files.readAllBytes(file).toList())
     }
 
     @Test fun symbolicLinkIsReportedAndTargetIsUntouched() {
@@ -73,7 +73,7 @@ class PortableDataIntegrityAuditorTest {
         val report = PortableDataIntegrityAuditor().audit(root)
 
         assertTrue(report.findings.any { it.code == PortableDataIntegrityCode.SYMBOLIC_LINK_REJECTED })
-        assertEquals(listOf(77), Files.readAllBytes(sentinel).toList())
+        assertEquals(byteArrayOf(77).toList(), Files.readAllBytes(sentinel).toList())
     }
 
 
