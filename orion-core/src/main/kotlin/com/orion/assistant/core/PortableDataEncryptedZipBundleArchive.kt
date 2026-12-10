@@ -25,7 +25,7 @@ import javax.crypto.SecretKey
 object PortableDataEncryptedZipBundleArchive {
     private val magic = "ORION-ENCRYPTED-DATA-ZIP\n1\n".toByteArray(Charsets.US_ASCII)
     private const val ITERATIONS = PortableDataPassphraseKeyDerivation.DEFAULT_ITERATIONS
-    private const val MAX_ARCHIVE_BYTES = PortableDataPathPolicy.MAX_BUNDLE_BYTES + 8L * 1024L * 1024L
+    private const val MAX_ARCHIVE_BYTES = PortableDataPathPolicy.MAX_BUNDLE_BYTES
 
     data class ExportResult(
         val bundleId: String,
