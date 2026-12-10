@@ -438,7 +438,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val idleDelta = idle - cpuPreviousIdle
         cpuPreviousTotal = total
         cpuPreviousIdle = idle
-        if (totalDelta <= 0L) null else ((100L * (totalDelta - idleDelta) / totalDelta).toInt()).coerceIn(0, 100)
+        if (totalDelta <= 0L || cpuPreviousTotal == total) null
+        else ((100L * (totalDelta - idleDelta) / totalDelta).toInt()).coerceIn(0, 100)
     }.getOrNull()
 
     private fun updateHomeStats() {
@@ -1942,8 +1943,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
 
-        // Stop both background queues with the Activity lifecycle. In
-        // particular, runtime polling may be sleeping between bounded probes.
+        // Stop UI polling and both background queues with the Activity lifecycle.
+        homeStatsHandler.removeCallbacks(homeStatsUpdater)
         responseExecutor.shutdownNow()
         runtimeExecutor.shutdownNow()
         if (::orionSearchEngine.isInitialized) orionSearchEngine.close()
