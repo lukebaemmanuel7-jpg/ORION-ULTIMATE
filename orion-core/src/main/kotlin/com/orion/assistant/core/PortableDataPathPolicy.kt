@@ -36,7 +36,7 @@ data class PortableDataPath(
 
 object PortableDataPathPolicy {
     const val MAX_PATH_LENGTH = 240
-    const val MAX_SEGMENTS = 12
+    const val MAX_SEGMENTS = 11
     const val MAX_BUNDLE_BYTES = 4L * 1024L * 1024L * 1024L
     private val segmentPattern = Regex("[A-Za-z0-9][A-Za-z0-9._ -]{0,99}")
 
