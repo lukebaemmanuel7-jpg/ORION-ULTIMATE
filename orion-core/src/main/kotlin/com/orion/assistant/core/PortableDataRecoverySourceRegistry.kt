@@ -27,7 +27,7 @@ class PortableDataRecoverySourceRegistry {
         val parsed = if (targetPath.startsWith("data/")) {
             PortableDataPathPolicy.parse(relative)
         } else null
-        require(parsed != null && parsed.normalizedPath == relative) {
+        require(parsed != null && parsed.normalizedPath == targetPath) {
             "Recovery target path is not canonical."
         }
         require(expected.sizeBytes >= 0L && expected.sizeBytes <= parsed.area.maxEntryBytes) {
