@@ -104,6 +104,6 @@ internal object PortableDataTransactionJournalCodec {
     private fun isCanonicalDataPath(path: String): Boolean {
         if (!path.startsWith("data/")) return false
         val parsed = PortableDataPathPolicy.parse(path.removePrefix("data/")) ?: return false
-        return parsed.normalizedPath == path.removePrefix("data/")
+        return parsed.normalizedPath == path
     }
 }
