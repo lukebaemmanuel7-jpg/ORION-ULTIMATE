@@ -255,8 +255,8 @@ class OrionFederationRevocationOutboxTest {
 
         val first = outbox.claimDelivery(eventId, 1000L)!!
         val generatedLeaseUuid = UUID.fromString(first.leaseId)
-        assertEquals(4, generatedLeaseUuid.version)
-        assertEquals(2, generatedLeaseUuid.variant)
+        assertEquals(4, generatedLeaseUuid.version())
+        assertEquals(2, generatedLeaseUuid.variant())
         assertArrayEquals(raw, first.exactEventBytes)
         first.exactEventBytes.fill(0)
         assertArrayEquals(raw, outbox.snapshot().single().eventBytes)
