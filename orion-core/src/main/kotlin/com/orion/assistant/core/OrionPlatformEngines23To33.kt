@@ -144,7 +144,7 @@ class OrionNotificationEngine(private val now: () -> Long = System::currentTimeM
         queue[n.id] = n
         return true
     }
-    @Synchronized fun drain(limit: Int = 32): List<OrionNotification> {
+    @Synchronized fun drain(limit: Int = minOf(32, capacity)): List<OrionNotification> {
         require(limit in 1..capacity); purge()
         val result = queue.values.sortedWith(compareByDescending<OrionNotification> { it.priority.ordinal }.thenBy { it.createdAt }).take(limit)
         result.forEach { queue.remove(it.id) }
@@ -167,7 +167,7 @@ class OrionEventEngine(private val capacity: Int = 512) {
         events.addLast(event.copy(attributes = event.attributes.toMap()))
         return true
     }
-    @Synchronized fun poll(limit: Int = 64): List<OrionEvent> {
+    @Synchronized fun poll(limit: Int = minOf(64, capacity)): List<OrionEvent> {
         require(limit in 1..capacity)
         return buildList { repeat(minOf(limit, events.size)) { add(events.removeFirst()) } }
     }
