@@ -35,10 +35,10 @@ class PortableDataPassphraseKeyDerivationTest {
         assertFailsWith<IllegalArgumentException> {
             PortableDataPassphraseKeyDerivation.deriveAes256("short".toCharArray(), ByteArray(16), 210_000)
         }
-        assertThrows(IllegalArgumentException::class.java) {
+        assertFailsWith<IllegalArgumentException> {
             PortableDataPassphraseKeyDerivation.deriveAes256("long enough passphrase".toCharArray(), ByteArray(8), 210_000)
         }
-        assertThrows(IllegalArgumentException::class.java) {
+        assertFailsWith<IllegalArgumentException> {
             PortableDataPassphraseKeyDerivation.deriveAes256("long enough passphrase".toCharArray(), ByteArray(16), 10_000)
         }
     }
