@@ -12,24 +12,24 @@ class PortableDataEncryptedZipBundleArchiveTest {
         val root = Files.createTempDirectory("orion-encrypted-source")
         val archive = Files.createTempFile("orion-encrypted", ".orionzip")
         val target = Files.createTempDirectory("orion-encrypted-target")
-        val secret = "ORION_PRIVATE_MARKER_9a31"
+        val fixtureContent = "Sample ORION test data"
         val passphrase = "portable-passphrase-2026".toCharArray()
         val pair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair()
         try {
             Files.createDirectories(root.resolve("memory"))
-            Files.writeString(root.resolve("memory/profile.txt"), secret)
+            Files.writeString(root.resolve("memory/profile.txt"), fixtureContent)
             val exported = PortableDataEncryptedZipBundleArchive.export(
                 root, archive, pair.private, pair.public, passphrase, 1_800_000_000_000L
             )
             assertEquals(1, exported.files)
             val bytes = Files.readAllBytes(archive)
-            assertTrue(!String(bytes, Charsets.ISO_8859_1).contains(secret))
+            assertTrue(!String(bytes, Charsets.ISO_8859_1).contains(fixtureContent))
             val imported = PortableDataEncryptedZipBundleArchive.import(
                 archive, PortableDataFileSystemStore(target), pair.public,
                 "portable-passphrase-2026".toCharArray()
             )
             assertIs<PortableDataImportResult.Imported>(imported)
-            assertEquals(secret, Files.readString(target.resolve("data/memory/profile.txt")))
+            assertEquals(fixtureContent, Files.readString(target.resolve("data/memory/profile.txt")))
         } finally {
             passphrase.fill(0.toChar())
             root.toFile().deleteRecursively()

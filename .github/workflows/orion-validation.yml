@@ -5,7 +5,6 @@ on:
     branches: ['audit/**', 'integration/**']
     paths:
       - 'android-app/**'
-      - 'orion-core/**'
       - 'termux-runtime/**'
       - 'docs/coordination/**'
       - 'docs/android/**'
@@ -13,6 +12,7 @@ on:
       - 'settings.gradle.kts'
       - 'gradle.properties'
       - '.github/workflows/orion-validation.yml'
+
 permissions:
   contents: read
 concurrency:
@@ -33,7 +33,7 @@ jobs:
         run: |
           if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
             echo "android=true" >> "$GITHUB_OUTPUT"
-          elif git diff-tree --no-commit-id --name-only -r -m "${{ github.sha }}" | grep -Eq '^(android-app/|orion-core/|build.gradle.kts$|settings.gradle.kts$|gradle.properties$|\.github/workflows/orion-validation\.yml$)'; then
+          elif git diff-tree --no-commit-id --name-only -r -m "${{ github.sha }}" | grep -Eq '^(android-app/|build.gradle.kts$|settings.gradle.kts$|gradle.properties$)'; then
             echo "android=true" >> "$GITHUB_OUTPUT"
           else
             echo "android=false" >> "$GITHUB_OUTPUT"

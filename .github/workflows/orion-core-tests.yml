@@ -1,0 +1,52 @@
+name: ORION CORE — Tests JVM
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'integration/**'
+      - 'audit/**'
+    paths:
+      - 'orion-core/**'
+      - 'build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle.properties'
+      - '.github/workflows/orion-core-tests.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  core-tests:
+    name: Tests Kotlin JVM
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Tests ORION CORE
+        run: gradle --no-daemon --configure-on-demand --stacktrace :orion-core:test
+
+      - name: Rapports de tests
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ORION-CORE-JVM-TEST-REPORTS
+          path: |
+            orion-core/build/reports/tests/test/
+            orion-core/build/test-results/test/
+          if-no-files-found: warn
+          retention-days: 14
