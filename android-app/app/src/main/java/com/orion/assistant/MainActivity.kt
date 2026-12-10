@@ -434,12 +434,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val values = fields.drop(1).take(8).map { it.toLong() }
         val idle = values[3] + (values.getOrNull(4) ?: 0L)
         val total = values.sum()
-        val totalDelta = total - cpuPreviousTotal
-        val idleDelta = idle - cpuPreviousIdle
+        val previousTotal = cpuPreviousTotal
+        val previousIdle = cpuPreviousIdle
         cpuPreviousTotal = total
         cpuPreviousIdle = idle
-        if (totalDelta <= 0L || cpuPreviousTotal == total) null
-        else ((100L * (totalDelta - idleDelta) / totalDelta).toInt()).coerceIn(0, 100)
+        if (previousTotal == 0L) null else {
+            val totalDelta = total - previousTotal
+            val idleDelta = idle - previousIdle
+            if (totalDelta <= 0L) null
+            else ((100L * (totalDelta - idleDelta) / totalDelta).toInt()).coerceIn(0, 100)
+        }
     }.getOrNull()
 
     private fun updateHomeStats() {
