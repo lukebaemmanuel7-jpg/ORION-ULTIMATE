@@ -197,7 +197,7 @@ class PortableDataFileSystemStoreTest {
 
         PortableDataFileSystemStore(root)
 
-        assertEquals(listOf(1, 2), read(root, "data/memory/profile.txt").toList())
+        assertEquals(byteArrayOf(1, 2).toList(), read(root, "data/memory/profile.txt").toList())
         assertTrue(!Files.exists(session))
     }
 
@@ -217,7 +217,7 @@ class PortableDataFileSystemStoreTest {
 
         PortableDataFileSystemStore(root)
 
-        assertEquals(listOf(5, 6), read(root, "data/memory/profile.txt").toList())
+        assertEquals(byteArrayOf(5, 6).toList(), read(root, "data/memory/profile.txt").toList())
         assertTrue(!Files.exists(session))
     }
 
@@ -245,7 +245,7 @@ class PortableDataFileSystemStoreTest {
 
         PortableDataFileSystemStore(root)
 
-        assertEquals(listOf(6, 7), read(root, "data/memory/committed.txt").toList())
+        assertEquals(byteArrayOf(6, 7).toList(), read(root, "data/memory/committed.txt").toList())
         assertTrue(!Files.exists(session))
     }
 
