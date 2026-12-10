@@ -508,16 +508,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             line.strokeWidth = dp(2.2f).toFloat()
             line.color = Color.argb(210, 205, 230, 245)
             val orbit = android.graphics.RectF(cx-radius*0.9f, cy-radius*0.62f, cx+radius*0.9f, cy+radius*0.62f)
+            val rotation = (android.os.SystemClock.uptimeMillis() / 90L % 360L).toFloat()
             canvas.save()
-            canvas.rotate(-32f, cx, cy)
+            canvas.rotate(-32f + rotation, cx, cy)
             canvas.drawOval(orbit, line)
             canvas.restore()
             canvas.save()
-            canvas.rotate(54f, cx, cy)
+            canvas.rotate(54f - rotation * 0.72f, cx, cy)
             canvas.drawOval(orbit, line)
             canvas.restore()
             canvas.save()
-            canvas.rotate(105f, cx, cy)
+            canvas.rotate(105f + rotation * 0.42f, cx, cy)
             canvas.drawOval(orbit, line)
             canvas.restore()
 
@@ -531,6 +532,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             line.strokeWidth = dp(2f).toFloat()
             line.color = Color.argb(180, 105, 225, 245)
             canvas.drawCircle(cx, cy, radius * 0.62f, line)
+            postInvalidateDelayed(50L)
         }
     }
 
@@ -1693,21 +1695,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page = "PARAMÈTRES"
         createBase("PARAMÈTRES")
 
-        addTitle("APPARENCE")
-
+        addTitle("CONFIGURATION ORION")
         addCard(
-            "CHOISIR UNE INTERFACE",
-            "JARVIS, FUTURISTE, MINIMALISTE ou PERSONNALISÉE."
-        ) {
-            chooseTheme()
-        }
-
-        addCard(
-            "INTERFACE ACTUELLE",
-            theme
-        ) {
-            chooseTheme()
-        }
+            "INTERFACE PRINCIPALE",
+            "Interface ORION sombre et minimaliste. Les espaces fonctionnels sont accessibles par les gestes et les raccourcis."
+        ) {}
 
         addTitle("LIAISON ANDROID–TERMUX")
 
