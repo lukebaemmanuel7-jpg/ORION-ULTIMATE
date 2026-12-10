@@ -415,83 +415,270 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // HOME
     // ------------------------------------------------
 
+    private var cpuPreviousTotal = 0L
+    private var cpuPreviousIdle = 0L
+    private val homeStatsHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val homeStatsUpdater = object : Runnable {
+        override fun run() {
+            if (page != "ACCUEIL" || isFinishing || isDestroyed) return
+            updateHomeStats()
+            homeStatsHandler.postDelayed(this, 2_000L)
+        }
+    }
+
+    private fun dp(value: Float): Int =
+        (value * resources.displayMetrics.density).toInt()
+
+    private fun readCpuUsage(): Int? = runCatching {
+        val fields = java.io.File("/proc/stat").bufferedReader().use { it.readLine().trim().split(Regex("\\s+")) }
+        val values = fields.drop(1).take(8).map { it.toLong() }
+        val idle = values[3] + (values.getOrNull(4) ?: 0L)
+        val total = values.sum()
+        val totalDelta = total - cpuPreviousTotal
+        val idleDelta = idle - cpuPreviousIdle
+        cpuPreviousTotal = total
+        cpuPreviousIdle = idle
+        if (totalDelta <= 0L) null else ((100L * (totalDelta - idleDelta) / totalDelta).toInt()).coerceIn(0, 100)
+    }.getOrNull()
+
+    private fun updateHomeStats() {
+        val cpu = readCpuUsage()
+        val memory = android.app.ActivityManager.MemoryInfo()
+        (getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(memory)
+        val ramUsed = if (memory.totalMem > 0L) {
+            (100L * (memory.totalMem - memory.availMem) / memory.totalMem).toInt().coerceIn(0, 100)
+        } else null
+        val battery = (getSystemService(BATTERY_SERVICE) as android.os.BatteryManager)
+            .getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            .takeIf { it in 0..100 }
+
+        findViewById<TextView>(1001)?.text = "CPU ${cpu?.let { "$it%" } ?: "—"}"
+        findViewById<TextView>(1002)?.text = "RAM ${ramUsed?.let { "$it%" } ?: "—"}"
+        findViewById<TextView>(1003)?.text = "Battery ${battery?.let { "$it%" } ?: "—"}"
+
+        val active = termuxRuntimeStatus.contains("ready", true) ||
+            termuxRuntimeStatus.contains("prêt", true) ||
+            termuxRuntimeStatus.contains("actif", true) ||
+            termuxRuntimeStatus.contains("connected", true) ||
+            termuxRuntimeStatus.contains("connecté", true)
+        findViewById<TextView>(1004)?.apply {
+            text = if (active) "●  Termux Actif" else "●  Termux · état à vérifier"
+            setTextColor(if (active) Color.rgb(100, 245, 190) else Color.rgb(160, 160, 170))
+        }
+    }
+
+    private inner class OrionOrbView(context: android.content.Context) : View(context) {
+        private val line = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            style = android.graphics.Paint.Style.STROKE
+            strokeCap = android.graphics.Paint.Cap.ROUND
+        }
+        private val fill = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+        private val cyan = Color.rgb(112, 231, 244)
+
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            super.onDraw(canvas)
+            val cx = width / 2f
+            val cy = height / 2f
+            val radius = minOf(width, height) * 0.39f
+            line.strokeWidth = dp(1f).toFloat()
+            line.color = Color.argb(45, 180, 220, 235)
+            canvas.drawCircle(cx, cy, radius * 1.55f, line)
+
+            line.strokeWidth = dp(2f).toFloat()
+            line.color = cyan
+            canvas.drawArc(cx-radius*1.55f, cy-radius*1.55f, cx+radius*1.55f, cy+radius*1.55f, 205f, 72f, false, line)
+            line.color = Color.rgb(190, 150, 240)
+            canvas.drawArc(cx-radius*1.55f, cy-radius*1.55f, cx+radius*1.55f, cy+radius*1.55f, 35f, 54f, false, line)
+
+            val glow = android.graphics.RadialGradient(
+                cx, cy, radius * 1.18f,
+                intArrayOf(Color.argb(85, 70, 205, 235), Color.argb(18, 50, 150, 190), Color.TRANSPARENT),
+                floatArrayOf(0f, 0.62f, 1f),
+                android.graphics.Shader.TileMode.CLAMP
+            )
+            fill.shader = glow
+            canvas.drawCircle(cx, cy, radius * 1.18f, fill)
+            fill.shader = null
+
+            line.strokeWidth = dp(2.2f).toFloat()
+            line.color = Color.argb(210, 205, 230, 245)
+            val orbit = android.graphics.RectF(cx-radius*0.9f, cy-radius*0.62f, cx+radius*0.9f, cy+radius*0.62f)
+            canvas.save()
+            canvas.rotate(-32f, cx, cy)
+            canvas.drawOval(orbit, line)
+            canvas.restore()
+            canvas.save()
+            canvas.rotate(54f, cx, cy)
+            canvas.drawOval(orbit, line)
+            canvas.restore()
+            canvas.save()
+            canvas.rotate(105f, cx, cy)
+            canvas.drawOval(orbit, line)
+            canvas.restore()
+
+            fill.shader = android.graphics.RadialGradient(
+                cx, cy, radius * 0.72f,
+                intArrayOf(Color.rgb(22, 58, 72), Color.rgb(5, 14, 22), Color.BLACK),
+                null, android.graphics.Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(cx, cy, radius * 0.62f, fill)
+            fill.shader = null
+            line.strokeWidth = dp(2f).toFloat()
+            line.color = Color.argb(180, 105, 225, 245)
+            canvas.drawCircle(cx, cy, radius * 0.62f, line)
+        }
+    }
+
     private fun showHome() {
-
         page = "ACCUEIL"
-        createBase("CENTRE DE COMMANDE")
-
-        val orb = TextView(this).apply {
-            text = "◉\nORION"
-            gravity = Gravity.CENTER
-            textSize = 29f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(accent)
-            setPadding(20, 35, 20, 35)
-            background = rounded(panel, 100)
-            elevation = 10f
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.BLACK)
+            setPadding(dp(24f), dp(18f), dp(24f), dp(16f))
         }
 
-        orb.setOnClickListener {
-            speak("ORION est opérationnel. En attente de vos instructions.")
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
+        val clockColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val clock = android.widget.TextClock(this).apply {
+            format12Hour = "HH:mm"
+            format24Hour = "HH:mm"
+            textSize = 43f
+            typeface = Typeface.create("sans-serif-thin", Typeface.NORMAL)
+            setTextColor(Color.WHITE)
+        }
+        val date = TextView(this).apply {
+            text = java.text.SimpleDateFormat("EEEE d MMM", Locale.FRANCE).format(java.util.Date())
+                .replaceFirstChar { it.uppercase(Locale.FRANCE) }
+            textSize = 15f
+            typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+            setTextColor(Color.LTGRAY)
+        }
+        clockColumn.addView(clock)
+        clockColumn.addView(date)
+        header.addView(clockColumn, LinearLayout.LayoutParams(0, -2, 1f))
+        val logo = TextView(this).apply {
+            text = "O R I O N"
+            textSize = 27f
+            letterSpacing = 0.12f
+            typeface = Typeface.create("sans-serif-thin", Typeface.NORMAL)
+            setTextColor(Color.WHITE)
+        }
+        header.addView(logo)
+        root.addView(header, LinearLayout.LayoutParams(-1, dp(92f)))
 
-        content.addView(
-            orb,
-            LinearLayout.LayoutParams(-1, 230).apply {
-                setMargins(0, 10, 0, 20)
+        val visualArea = android.widget.FrameLayout(this)
+        val orb = OrionOrbView(this)
+        visualArea.addView(orb, android.widget.FrameLayout.LayoutParams(-1, -1))
+
+        fun metric(id: Int, label: String, gravity: Int, top: Int, bottom: Int = 0): TextView {
+            return TextView(this).apply {
+                this.id = id
+                text = label
+                textSize = 13f
+                letterSpacing = 0.04f
+                gravity = Gravity.CENTER
+                setTextColor(Color.rgb(210, 225, 232))
+                visualArea.addView(this, android.widget.FrameLayout.LayoutParams(
+                    -2, dp(30f), gravity
+                ).apply {
+                    topMargin = dp(top.toFloat())
+                    bottomMargin = dp(bottom.toFloat())
+                })
             }
-        )
-
-        addTitle("CENTRE DE COMMANDE")
-
-        addCard(
-            "◉ ENVIRONNEMENT D'EXÉCUTION",
-            termuxRuntimeStatus,
-        ) {
-            showRuntimeControls()
         }
+        metric(1001, "CPU —", Gravity.TOP or Gravity.CENTER_HORIZONTAL, 12)
+            .setTextColor(Color.rgb(150, 238, 240))
+        metric(1002, "RAM —", Gravity.CENTER, 90)
+        metric(1003, "Battery —", Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, 0, 10)
+        metric(1004, "●  Termux · vérification", Gravity.CENTER_VERTICAL or Gravity.START, 0)
 
-        addCard(
-            "💬 MESSAGERIE",
-            "Communiquer avec ORION",
-        ) {
-            showChat()
-        }
+        visualArea.setOnTouchListener(object : View.OnTouchListener {
+            private var downX = 0f
+            private var downY = 0f
+            override fun onTouch(v: View, event: android.view.MotionEvent): Boolean {
+                when (event.action) {
+                    android.view.MotionEvent.ACTION_DOWN -> {
+                        downX = event.x
+                        downY = event.y
+                        return true
+                    }
+                    android.view.MotionEvent.ACTION_UP -> {
+                        val dx = event.x - downX
+                        val dy = event.y - downY
+                        if (kotlin.math.abs(dx) > dp(55f) && kotlin.math.abs(dx) > kotlin.math.abs(dy)) {
+                            if (dx < 0) showModules() else showChat()
+                            return true
+                        }
+                        if (kotlin.math.abs(dx) < dp(12f) && kotlin.math.abs(dy) < dp(12f)) {
+                            speak("ORION est disponible. En attente de vos instructions.")
+                        }
+                        return true
+                    }
+                }
+                return true
+            }
+        })
+        root.addView(visualArea, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        addCard(
-            "🎙 ASSISTANT VOCAL",
-            "Reconnaissance et synthèse vocale",
-        ) {
-            showVoice()
+        val talk = TextView(this).apply {
+            text = "♩   Parlez à ORION"
+            textSize = 20f
+            letterSpacing = 0.08f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.rgb(58, 63, 74), Color.rgb(20, 23, 31), Color.rgb(65, 70, 82))
+            ).apply {
+                cornerRadius = dp(48f).toFloat()
+                setStroke(dp(1f), Color.rgb(150, 165, 180))
+            }
+            elevation = dp(8f).toFloat()
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { startListening() }
         }
+        root.addView(talk, LinearLayout.LayoutParams(-1, dp(76f)).apply {
+            setMargins(dp(18f), dp(8f), dp(18f), dp(22f))
+        })
 
-        addCard(
-            "🧠 INTELLIGENCE",
-            "État du moteur IA et informations",
-        ) {
-            showIntelligence()
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
         }
+        fun actionButton(symbol: String, label: String, action: () -> Unit) {
+            val button = TextView(this).apply {
+                text = symbol
+                contentDescription = label
+                textSize = 27f
+                gravity = Gravity.CENTER
+                setTextColor(Color.rgb(135, 235, 245))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.rgb(5, 8, 13))
+                    setStroke(dp(1f), Color.rgb(40, 48, 60))
+                }
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { action() }
+            }
+            actions.addView(button, LinearLayout.LayoutParams(dp(78f), dp(78f)).apply {
+                setMargins(dp(12f), 0, dp(12f), 0)
+            })
+        }
+        actionButton("♩", "Microphone") { startListening() }
+        actionButton("▣", "Caméra et documents") { openDocumentPicker() }
+        actionButton("□", "Modules") { showModules() }
+        actionButton("⚙", "Paramètres") { showSettings() }
+        root.addView(actions, LinearLayout.LayoutParams(-1, dp(86f)))
 
-        addCard(
-            "📚 MÉMOIRE",
-            "Historique local des conversations",
-        ) {
-            showMemory()
-        }
-
-        addCard(
-            "🧩 MODULES",
-            "Accéder aux différents modules",
-        ) {
-            showModules()
-        }
-
-        addCard(
-            "⚙ PARAMÈTRES",
-            "Personnalisation et configuration",
-        ) {
-            showSettings()
-        }
+        setContentView(root)
+        updateHomeStats()
+        homeStatsHandler.removeCallbacks(homeStatsUpdater)
+        homeStatsHandler.postDelayed(homeStatsUpdater, 2_000L)
     }
 
     // ------------------------------------------------
