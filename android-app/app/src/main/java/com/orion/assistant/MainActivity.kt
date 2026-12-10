@@ -576,7 +576,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         header.addView(logo)
         root.addView(header, LinearLayout.LayoutParams(-1, dp(92f)))
 
-        val visualArea = android.widget.FrameLayout(this)
+        val visualArea = android.widget.FrameLayout(this).apply {
+            contentDescription = "Noyau ORION. Glisser vers la gauche pour les modules, vers la droite pour les conversations."
+        }
         val orb = OrionOrbView(this)
         visualArea.addView(orb, android.widget.FrameLayout.LayoutParams(-1, -1))
 
