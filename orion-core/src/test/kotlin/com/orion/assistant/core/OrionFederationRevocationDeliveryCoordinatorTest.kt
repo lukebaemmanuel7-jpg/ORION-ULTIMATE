@@ -232,7 +232,7 @@ class OrionFederationRevocationDeliveryCoordinatorTest {
             outbox.claimDelivery(
                 id,
                 1000L + OrionFederationRevocationOutbox.DELIVERY_LEASE_SECONDS
-            )
+            )?.exactEventBytes
         )
         assertNull(outbox.claimDelivery(
             id,
