@@ -102,7 +102,7 @@ class PortableDataImportCoordinatorTest {
         )
         assertEquals(PortableDataImportResult.Reason.COMMIT_FAILED,
             assertIs<PortableDataImportResult.Rejected>(result).reason)
-        assertEquals(listOf(9), store.live.getValue("data/memory/a.bin")!!.toList())
+        assertEquals(byteArrayOf(9).toList(), store.live.getValue("data/memory/a.bin")!!.toList())
         assertTrue(store.rolledBack)
     }
 
@@ -114,7 +114,7 @@ class PortableDataImportCoordinatorTest {
             store, PortableDataConflictPolicy.KEEP_EXISTING, allowUnsignedLegacy = true
         )
         assertEquals(0, assertIs<PortableDataImportResult.Imported>(result).filesPublished)
-        assertEquals(listOf(9), store.live.getValue("data/memory/a.bin")!!.toList())
+        assertEquals(byteArrayOf(9).toList(), store.live.getValue("data/memory/a.bin")!!.toList())
     }
 
     @Test fun failedCommitTriggersRollbackAndKeepsLiveData() {
