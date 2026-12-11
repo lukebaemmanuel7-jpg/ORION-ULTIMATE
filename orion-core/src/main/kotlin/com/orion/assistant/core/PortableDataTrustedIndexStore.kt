@@ -70,7 +70,7 @@ class PortableDataTrustedIndexStore(rootDirectory: Path) {
         ) ?: return null
 
         return rootLock.acquire().use {
-            ensureSafeMetadataPath()
+            if (runCatching { ensureSafeMetadataPath() }.isFailure) return@use null
             if (Files.exists(envelopeFile, LinkOption.NOFOLLOW_LINKS)) {
                 val currentBytes = readBounded() ?: return@use null
                 val current = PortableDataTrustedIndexEnvelope.decodeAndVerify(
@@ -90,7 +90,7 @@ class PortableDataTrustedIndexStore(rootDirectory: Path) {
     ): PortableDataTrustedIndexSnapshot? {
         if (minimumGeneration < 0L) return null
         return rootLock.acquire().use {
-            ensureSafeMetadataPath()
+            if (runCatching { ensureSafeMetadataPath() }.isFailure) return@use null
             val bytes = readBounded() ?: return@use null
             PortableDataTrustedIndexEnvelope.decodeAndVerify(
                 bytes, trustedPublicKey, minimumGeneration

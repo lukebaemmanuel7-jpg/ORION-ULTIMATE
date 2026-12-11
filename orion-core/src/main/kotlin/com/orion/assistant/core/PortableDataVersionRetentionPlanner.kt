@@ -47,7 +47,7 @@ object PortableDataVersionRetentionPlanner {
             PortableDataRetentionStatus.INVALID_POLICY, emptyList(), emptyList(),
             0L, 0, "Retention policy is outside supported bounds."
         )
-        if (maxSnapshots !in 1..256 || keepLatest !in 0..maxSnapshots ||
+        if (maxSnapshots !in 1..256 || keepLatest !in 0..256 ||
             maxRetainedBytes !in 0..PortableDataPathPolicy.MAX_BUNDLE_BYTES) return invalid
         if (snapshots.any {
                 !idPattern.matches(it.snapshotId) || it.generation <= 0L ||

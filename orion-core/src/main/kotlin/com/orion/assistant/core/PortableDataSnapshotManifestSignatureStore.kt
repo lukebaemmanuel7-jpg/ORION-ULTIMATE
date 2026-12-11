@@ -242,7 +242,7 @@ class PortableDataSnapshotManifestSignatureStore(
     }
 
     private fun verifyDirectories() {
-        require(safeDirectory(root, snapshotRoot) &&
+        require(safeDirectory(snapshotRoot, root) &&
             safeDirectory(snapshotRoot, manifestsRoot) &&
             safeDirectory(snapshotRoot, signaturesRoot))
     }

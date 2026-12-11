@@ -37,7 +37,7 @@ class PortableDataVersionManifestCodecTest {
 
     @Test fun rejectsNonCanonicalAndTamperedBytes() {
         val encoded = PortableDataVersionManifestCodec.encode(manifest())!!
-        val tampered = encoded.copyOf().also { it[it.lastIndex - 2] = '0'.code.toByte() }
+        val tampered = encoded.copyOf().also { it[it.lastIndex - 2] = 'Z'.code.toByte() }
         assertNull(PortableDataVersionManifestCodec.decode(tampered))
         assertNull(PortableDataVersionManifestCodec.decode(encoded + byteArrayOf(0)))
     }

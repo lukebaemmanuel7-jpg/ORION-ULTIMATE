@@ -612,9 +612,9 @@ class PortableDataSnapshotGcService(
     }
 
     private fun verifyStore() {
-        require(safeDirectory(root, snapshotRoot) &&
-            safeDirectory(snapshotRoot, objectsRoot) &&
-            safeDirectory(snapshotRoot, manifestsRoot))
+        require(safeDirectory(snapshotRoot, root) &&
+            safeDirectory(objectsRoot, snapshotRoot) &&
+            safeDirectory(manifestsRoot, snapshotRoot))
     }
 
     private fun hasPendingTransactions(): Boolean =
