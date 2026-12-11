@@ -54,7 +54,7 @@ class PortableDataSnapshotRestorePublisher(
             val path = operation.targetPath
             val parsed = if (path.startsWith("data/"))
                 PortableDataPathPolicy.parse(path.removePrefix("data/")) else null
-            if (parsed == null || parsed.normalizedPath != path.removePrefix("data/") ||
+            if (parsed == null || parsed.normalizedPath != path ||
                 operation.snapshotFile.sizeBytes < 0L ||
                 !hashPattern.matches(operation.snapshotFile.sha256)
             ) return rejected("PLAN_CONTAINS_INVALID_TARGET_OR_SNAPSHOT_FINGERPRINT")

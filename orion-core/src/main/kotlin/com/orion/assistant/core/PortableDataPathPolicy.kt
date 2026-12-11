@@ -62,7 +62,7 @@ object PortableDataPathPolicy {
         }) return null
 
         val area = PortableDataArea.fromDirectory(parts.first()) ?: return null
-        val relative = parts.drop(1).joinToString("/")
+        val relative = parts.joinToString("/")
         return PortableDataPath(
             normalizedPath = "data/${area.directory}/$relative",
             area = area,
