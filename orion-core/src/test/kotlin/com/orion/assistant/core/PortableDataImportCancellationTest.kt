@@ -41,7 +41,9 @@ class PortableDataImportCancellationTest {
         }
 
         assertFalse(Files.exists(root.resolve("data/memory/cancel.txt")))
-        val remaining = Files.list(root.resolve(".orion-staging")).use { it.count() }
+        val remaining = Files.list(root.resolve(".orion-staging")).use { stream ->
+            stream.filter { it.fileName.toString() != ".root.lock" }.count()
+        }
         assertFalse(remaining > 0L)
     }
 }

@@ -78,9 +78,9 @@ class OrionMultiDeviceEngineTest {
 
     @Test fun syncPlanRequiresPairedPeerAndDomainConsent() {
         val (engine, trust, peer) = setup()
-        val item = item("memory-1", OrionSyncDomain.MEMORY, 100)
-        val request = OrionSyncRequest(peer.deviceId, peer.signingKeyId, setOf(OrionSyncDomain.MEMORY))
-        val consent = OrionSyncConsent(setOf(OrionSyncDomain.MEMORY), 100, 200)
+        val item = item("memory-1", OrionSyncDomain.KNOWLEDGE, 100)
+        val request = OrionSyncRequest(peer.deviceId, peer.signingKeyId, setOf(OrionSyncDomain.KNOWLEDGE))
+        val consent = OrionSyncConsent(setOf(OrionSyncDomain.KNOWLEDGE), 100, 200)
         assertEquals(OrionMultiDeviceStatus.DENIED,
             engine.planSync(request, consent, listOf(item), emptyMap(), 150).status)
         trust.pin(peer)
@@ -96,11 +96,11 @@ class OrionMultiDeviceEngineTest {
         val (engine, trust, peer) = setup()
         trust.pin(peer)
         engine.observe(OrionPeerObservation(peer, 150))
-        val remote = item("record-1", OrionSyncDomain.MEMORY, 128)
+        val remote = item("record-1", OrionSyncDomain.KNOWLEDGE, 128)
         val local = OrionSyncRecordVersion("record-1", "b".repeat(64),
             OrionVectorClock(mapOf("device-A-0001" to 1)))
-        val consent = OrionSyncConsent(setOf(OrionSyncDomain.MEMORY), 100, 200)
-        val request = OrionSyncRequest(peer.deviceId, peer.signingKeyId, setOf(OrionSyncDomain.MEMORY))
+        val consent = OrionSyncConsent(setOf(OrionSyncDomain.KNOWLEDGE), 100, 200)
+        val request = OrionSyncRequest(peer.deviceId, peer.signingKeyId, setOf(OrionSyncDomain.KNOWLEDGE))
         val result = engine.planSync(request, consent, listOf(remote),
             mapOf("record-1" to local), 150)
         assertEquals(OrionMultiDeviceStatus.APPROVAL_REQUIRED, result.status)
@@ -111,9 +111,9 @@ class OrionMultiDeviceEngineTest {
         val (engine, trust, peer) = setup()
         trust.pin(peer)
         engine.observe(OrionPeerObservation(peer, 150))
-        val items = (1..70).map { item("record-$it", OrionSyncDomain.MEMORY, 1024) }
-        val consent = OrionSyncConsent(setOf(OrionSyncDomain.MEMORY), 100, 200)
-        val request = OrionSyncRequest(peer.deviceId, peer.signingKeyId, setOf(OrionSyncDomain.MEMORY))
+        val items = (1..70).map { item("record-$it", OrionSyncDomain.KNOWLEDGE, 1024) }
+        val consent = OrionSyncConsent(setOf(OrionSyncDomain.KNOWLEDGE), 100, 200)
+        val request = OrionSyncRequest(peer.deviceId, peer.signingKeyId, setOf(OrionSyncDomain.KNOWLEDGE))
         val result = engine.planSync(request, consent, items, emptyMap(), 150)
         assertEquals(OrionMultiDeviceStatus.READY, result.status)
         assertEquals(listOf(64, 6), result.batches.map { it.items.size })
@@ -126,12 +126,12 @@ class OrionMultiDeviceEngineTest {
         engine.observe(OrionPeerObservation(peer, 150))
         val hash = "a".repeat(64)
         val tombstone = OrionSyncItemMetadata(
-            OrionSyncDomain.MEMORY, "record-delete", hash, 64,
+            OrionSyncDomain.KNOWLEDGE, "record-delete", hash, 64,
             OrionSyncRecordVersion("record-delete", hash,
                 OrionVectorClock(mapOf("device-B-0001" to 2)), tombstone = true)
         )
-        val consent = OrionSyncConsent(setOf(OrionSyncDomain.MEMORY), 100, 200)
-        val request = OrionSyncRequest(peer.deviceId, peer.signingKeyId, setOf(OrionSyncDomain.MEMORY))
+        val consent = OrionSyncConsent(setOf(OrionSyncDomain.KNOWLEDGE), 100, 200)
+        val request = OrionSyncRequest(peer.deviceId, peer.signingKeyId, setOf(OrionSyncDomain.KNOWLEDGE))
         assertEquals(OrionMultiDeviceStatus.DENIED,
             engine.planSync(request, consent, listOf(tombstone), emptyMap(), 150).status)
         val approved = consent.copy(allowDeletes = true)
@@ -144,9 +144,9 @@ class OrionMultiDeviceEngineTest {
         val (engine, trust, peer) = setup()
         trust.pin(peer)
         engine.observe(OrionPeerObservation(peer, 150))
-        val consent = OrionSyncConsent(setOf(OrionSyncDomain.MEMORY), 100, 200)
-        val request = OrionSyncRequest(peer.deviceId, peer.signingKeyId, setOf(OrionSyncDomain.MEMORY))
-        val bad = item("record-1", OrionSyncDomain.MEMORY, OrionMultiDeviceEngine.MAX_ITEM_BYTES + 1)
+        val consent = OrionSyncConsent(setOf(OrionSyncDomain.KNOWLEDGE), 100, 200)
+        val request = OrionSyncRequest(peer.deviceId, peer.signingKeyId, setOf(OrionSyncDomain.KNOWLEDGE))
+        val bad = item("record-1", OrionSyncDomain.KNOWLEDGE, OrionMultiDeviceEngine.MAX_ITEM_BYTES + 1)
         assertEquals(OrionMultiDeviceStatus.DENIED,
             engine.planSync(request, consent, listOf(bad), emptyMap(), 150).status)
         assertEquals(OrionMultiDeviceStatus.DENIED,

@@ -57,8 +57,8 @@ class OrionSyncOutboxTest {
             assertEquals(OrionSyncJournalResult.OK,
                 outbox.enqueue(entry, "envelope-$id".toByteArray(), expectation))
         }
-        enqueue("batch-revoked-0001", "device-revoked", "session-revoked-001")
-        enqueue("batch-kept-000001", "device-kept", "session-kept-0001")
+        enqueue("batch-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "device-revoked", "session-revoked-001")
+        enqueue("batch-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "device-kept", "session-kept-0001")
 
         val result = outbox.purgeRevokedPeer("device-revoked")
         assertEquals(OrionSyncJournalResult.OK, result.result)
@@ -66,9 +66,9 @@ class OrionSyncOutboxTest {
         assertEquals(1, result.removedEntries)
         assertTrue(journal.snapshot().none { it.peerDeviceId == "device-revoked" })
         assertTrue(journal.snapshot().single().peerDeviceId == "device-kept")
-        assertTrue(payloads.listIds().none { it == "batch-revoked-0001" })
-        assertTrue(payloads.listIds().contains("batch-kept-000001"))
-        assertEquals(null, outbox.loadForDelivery("batch-revoked-0001"))
+        assertTrue(payloads.listIds().none { it == "batch-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" })
+        assertTrue(payloads.listIds().contains("batch-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"))
+        assertEquals(null, outbox.loadForDelivery("batch-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"))
     }
 
     @Test

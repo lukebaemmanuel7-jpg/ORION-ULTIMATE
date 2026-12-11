@@ -225,7 +225,7 @@ class FederationProtocolTest {
         val key = ByteArray(32) { 7 }
         val cipher = OrionSyncWireCipher(
             activeKeyVersion = { 1 },
-            keyResolver = { _, version, _, _ -> require(version == 1); key }
+            keyResolver = { _, version, _, _ -> require(version == 1); key.copyOf() }
         )
         val encrypted = cipher.encrypt(
             "signed-wire-message".toByteArray(),

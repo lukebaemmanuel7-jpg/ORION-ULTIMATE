@@ -195,7 +195,7 @@ class PortableDataSnapshotGcServiceTest {
         val quarantined = payload.resolve("$hash.blob")
         Files.move(original, quarantined)
         Files.writeString(transaction.resolve("journal.orion"),
-            "ORION-SNAPSHOT-GC\\n1\\n$transactionId\\n1\\n$hash\\t${bytes.size}\\t$hash\\n")
+            "ORION-SNAPSHOT-GC\n1\n$transactionId\n1\n$hash\t${bytes.size}\t$hash\n")
 
         val recovered = PortableDataSnapshotGcService(root).recoverPendingTransactions()
         assertEquals(PortableDataSnapshotGcStatus.RECOVERY_COMPLETED, recovered.status)
@@ -216,8 +216,8 @@ class PortableDataSnapshotGcServiceTest {
         Files.createDirectories(payload)
         Files.move(original, payload.resolve("$hash.blob"))
         Files.writeString(transaction.resolve("journal.orion"),
-            "ORION-SNAPSHOT-GC\\n1\\n$transactionId\\n1\\n$hash\\t${bytes.size}\\t$hash\\n")
-        Files.writeString(transaction.resolve("COMMITTED"), "ORION-GC-COMMITTED\\n")
+            "ORION-SNAPSHOT-GC\n1\n$transactionId\n1\n$hash\t${bytes.size}\t$hash\n")
+        Files.writeString(transaction.resolve("COMMITTED"), "ORION-GC-COMMITTED\n")
 
         val recovered = PortableDataSnapshotGcService(root).recoverPendingTransactions()
         assertEquals(PortableDataSnapshotGcStatus.RECOVERY_COMPLETED, recovered.status)

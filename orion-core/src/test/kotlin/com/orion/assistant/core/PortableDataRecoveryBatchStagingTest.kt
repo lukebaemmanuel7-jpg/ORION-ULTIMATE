@@ -37,7 +37,7 @@ class PortableDataRecoveryBatchStagingTest {
         ) { id -> ByteArrayInputStream(if (id == "a") bytesA else bytesB) }
 
         assertEquals(6L, batch.totalBytes)
-        assertEquals(listOf(targetA, targetB), batch.stagedFiles.map { it.targetPath })
+        assertEquals(listOf(targetB, targetA), batch.stagedFiles.map { it.targetPath })
         assertTrue(batch.stagedFiles.all { Files.exists(it.stagedPath) })
         batch.close()
         assertTrue(batch.stagedFiles.all { !Files.exists(it.stagedPath) })

@@ -96,7 +96,9 @@ class PortableDataFileSystemStoreTest {
         )
         assertIs<PortableDataImportResult.Imported>(result)
         assertEquals(bytes.toList(), read(root, "data/memory/profile.txt").toList())
-        val stagingItems = Files.list(root.resolve(".orion-staging")).use { it.count() }
+        val stagingItems = Files.list(root.resolve(".orion-staging")).use { stream ->
+            stream.filter { it.fileName.toString() != ".root.lock" }.count()
+        }
         assertEquals(0L, stagingItems)
     }
 

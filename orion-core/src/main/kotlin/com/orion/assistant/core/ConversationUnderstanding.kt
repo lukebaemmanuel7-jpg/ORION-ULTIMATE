@@ -84,7 +84,7 @@ object ConversationUnderstanding {
         val followUp = value in followUps || isShortReference(value)
         val resolved = if (followUp && !previousUserText.isNullOrBlank()) {
             when (value) {
-                "pourquoi", "et pourquoi", "why", "and why" -> "Explique pourquoi, en tenant compte de la demande précédente : $previousUserText"
+                "pourquoi", "et pourquoi", "why", "and why" -> "Explique pourquoi, en tenant compte de la demande précédente : $previousUserText. Dernière réponse : ${previousAssistantText.orEmpty().take(800)}"
                 "continue", "et ensuite", "go on" -> "Continue la réponse précédente sur : $previousUserText"
                 "developpe ta reponse", "explique ta reponse", "what did you mean" ->
                     "Développe la dernière réponse ORION sur la demande : $previousUserText. Dernière réponse : ${previousAssistantText.orEmpty().take(800)}"
@@ -108,7 +108,7 @@ object ConversationUnderstanding {
             hasAny(value, "resume", "resumer", "synthese", "summarize", "summary") -> ConversationIntent.SUMMARIZATION
             hasAny(value, "ecris du code", "ecris une fonction", "fonction", "function", "programme", "debug", "corrige ce code", "write code", "debug this", "kotlin", "python", "javascript") -> ConversationIntent.CODING
             hasAny(value, "compare", "comparaison", "difference entre", "compare") -> ConversationIntent.COMPARISON
-            hasAny(value, "planifie", "organise", "prepare un plan", "make a plan", "plan my") -> ConversationIntent.PLANNING
+            hasAny(value, "planifie", "prepare un plan", "make a plan", "plan my", "organise ma journee", "organise mon agenda", "organise mon emploi du temps") -> ConversationIntent.PLANNING
             hasAny(value, "etat du systeme", "diagnostic", "status", "system status") -> ConversationIntent.STATUS
             followUp -> ConversationIntent.FOLLOW_UP
             hasAny(value, "raisonne", "raisonnement", "preuve", "demontrer", "etape par etape", "reason step by step", "why") -> ConversationIntent.REASONING

@@ -75,9 +75,9 @@ class LocalModelInventoryTest {
     @Test fun capsNumberOfScannedModelsAndReportsTruncation() {
         val dir = createTempDir(prefix = "orion-inventory-cap-")
         try {
-            gguf(dir, "a.gguf")
-            gguf(dir, "b.gguf")
-            gguf(dir, "c.gguf")
+            gguf(dir, "a.gguf", "model-a")
+            gguf(dir, "b.gguf", "model-b")
+            gguf(dir, "c.gguf", "model-c")
             val result = LocalModelInventory.scan(dir, "arm64-v8a", maxModels = 2)
             assertEquals(2, result.entries.size)
             assertTrue(result.truncated)

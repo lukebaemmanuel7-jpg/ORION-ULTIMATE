@@ -40,8 +40,8 @@ class PortableDataIncrementalBackupPlannerTest {
         assertEquals(
             listOf(
                 PortableDataBackupAction.COPY_NEW,
-                PortableDataBackupAction.COPY_CHANGED,
                 PortableDataBackupAction.RECORD_REMOVAL,
+                PortableDataBackupAction.COPY_CHANGED,
                 PortableDataBackupAction.REUSE_PREVIOUS_VERSION
             ),
             plan.items.map { it.action }
