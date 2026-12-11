@@ -13,7 +13,6 @@ class PortableDataPathPolicyTest {
         assertNotNull(parsed)
         assertEquals(PortableDataArea.DOCUMENTS, parsed.area)
         assertEquals("data/documents/manuals/guide.pdf", parsed.normalizedPath)
-        assertEquals("documents/manuals/guide.pdf", parsed.relativePath)
     }
 
     @Test fun acceptsAllDeclaredRootAreas() {

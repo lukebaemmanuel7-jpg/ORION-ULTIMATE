@@ -104,7 +104,7 @@ class PortableDataFileSystemStore private constructor(
             require(!staged.containsKey(path)) { "Duplicate staged path." }
             require(staged.size < MAX_STAGED_ENTRIES) { "Too many staged files." }
 
-            val destination = resolveUnder(payloadDirectory, parsed.relativePath)
+            val destination = resolveUnder(payloadDirectory, "${parsed.area.directory}/${parsed.relativePath}")
             createSafeParents(payloadDirectory, destination.parent)
             val temporary = destination.resolveSibling(destination.fileName.toString() + ".part")
             var count = 0L
@@ -153,7 +153,7 @@ class PortableDataFileSystemStore private constructor(
             check(!finished) { "Import session is already closed." }
             val destinations = staged.keys.associateWith { key ->
                 val parsed = parseStoredPath(key) ?: error("Staged path became invalid.")
-                resolveUnder(dataRoot, parsed.relativePath)
+                resolveUnder(dataRoot, "${parsed.area.directory}/${parsed.relativePath}")
             }
 
             // Preflight every destination before the first live-tree mutation.
@@ -367,9 +367,9 @@ class PortableDataFileSystemStore private constructor(
 
         journal.entries.asReversed().forEach { entry ->
             val parsed = parseStoredPath(entry.path) ?: error("Unsafe journal destination.")
-            val destination = resolveUnder(dataRoot, parsed.relativePath)
-            val staged = resolveUnder(payloadRoot, parsed.relativePath)
-            val backup = resolveUnder(backupRoot, parsed.relativePath)
+            val destination = resolveUnder(dataRoot, "${parsed.area.directory}/${parsed.relativePath}")
+            val staged = resolveUnder(payloadRoot, "${parsed.area.directory}/${parsed.relativePath}")
+            val backup = resolveUnder(backupRoot, "${parsed.area.directory}/${parsed.relativePath}")
             verifyNoSymlinkComponents(dataRoot, destination)
             verifyNoSymlinkComponents(payloadRoot, staged)
             verifyNoSymlinkComponents(backupRoot, backup)
