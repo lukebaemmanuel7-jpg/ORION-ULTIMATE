@@ -164,3 +164,36 @@ class OrionSeshatKnowledgeService(
         else "content:" + item.title.trim().lowercase() + "|" + item.content.trim().lowercase().take(1_000)
     }
 }
+
+/**
+ * Immediate, evidence-backed knowledge request port for specialists blocked
+ * by a real mission gap. Calling it always triggers local-first SESHAT acquisition.
+ */
+class OrionUrgentKnowledgeRequestRouter(
+    private val service: OrionSeshatKnowledgeService
+) {
+    fun request(
+        requesterAgentId: String,
+        missionId: String,
+        query: String,
+        domain: String,
+        reason: String,
+        recipients: Set<String> = setOf(requesterAgentId),
+        critical: Boolean = false,
+        maxResults: Int = 5
+    ): OrionKnowledgeAcquisitionResult {
+        require(missionId.isNotBlank() && missionId.length <= 128) { "Identifiant de mission invalide." }
+        require(reason.isNotBlank() && reason.length <= 500) { "Une justification réelle est obligatoire." }
+        return service.acquire(
+            OrionKnowledgeRequest(
+                requesterAgentId = requesterAgentId,
+                query = query,
+                domain = domain,
+                need = "Demande urgente pour la mission $missionId : $reason",
+                priority = if (critical) OrionKnowledgePriority.CRITICAL else OrionKnowledgePriority.HIGH,
+                recipients = recipients,
+                maxResults = maxResults
+            )
+        )
+    }
+}
