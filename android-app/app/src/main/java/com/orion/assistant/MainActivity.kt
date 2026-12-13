@@ -106,6 +106,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var orionSearchEngine: OrionUnifiedSearchEngine
     private lateinit var runtimeProbe: AndroidOrionRuntimeProbe
     private lateinit var termuxRuntimeCoordinator: TermuxRuntimeCoordinator
+    private lateinit var nativeGgufModelGateway: NativeGgufModelGateway
     private lateinit var authorityManifestAnchor: AndroidKeystoreAuthorityManifestAnchor
     private lateinit var documentOcr: AndroidDocumentOcr
     private val responseExecutor = Executors.newSingleThreadExecutor()
@@ -201,8 +202,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val localModelGateway = TermuxQwenModelGateway(
             bridgeTokenProvider = { securePrefs.getString("termux_bridge_token", null) }
         )
+        nativeGgufModelGateway = NativeGgufModelGateway(applicationContext)
         val modelRouter = OrionModelGatewayRouter(
             candidates = listOf(
+                OrionModelCandidate(
+                    id = "android-native-gguf",
+                    gateway = nativeGgufModelGateway,
+                    requirements = OrionModelRequirements(
+                        minimumAvailableRamBytes = NativeGgufModelGateway.MIN_AVAILABLE_RAM_BYTES,
+                        minimumCpuCores = 4,
+                        requiredAbi = "arm64-v8a",
+                        localOnly = true,
+                        preferred = true
+                    )
+                ),
                 OrionModelCandidate(
                     id = "termux-qwen-local",
                     gateway = localModelGateway,
@@ -211,7 +224,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         minimumCpuCores = 4,
                         requiredAbi = "arm64-v8a",
                         localOnly = true,
-                        preferred = true
+                        preferred = false
                     )
                 )
             ),
@@ -2743,6 +2756,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "Interface ORION sombre et minimaliste. Les espaces fonctionnels sont accessibles par les gestes et les raccourcis."
         ) {}
 
+        addTitle("MOTEUR IA LOCAL — GGUF")
+        addCard(
+            "GÉRER LE MODÈLE GGUF NATIF",
+            "Moteur llama.cpp intégré à l’APK. Modèle actuel : " +
+                (if (::nativeGgufModelGateway.isInitialized) nativeGgufModelGateway.modelDescription() else "initialisation…") +
+                ". Importer un fichier GGUF pour activer l’inférence locale sans Termux."
+        ) {
+            startActivity(Intent(this, GgufModelManagerActivity::class.java))
+        }
+
         addTitle("LIAISON ANDROID–TERMUX")
 
         addCard(
@@ -2994,6 +3017,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         responseExecutor.shutdownNow()
         runtimeExecutor.shutdownNow()
         if (::orionSearchEngine.isInitialized) orionSearchEngine.close()
+        if (::nativeGgufModelGateway.isInitialized) nativeGgufModelGateway.unload()
         speechRecognizer?.destroy()
         speechRecognizer = null
 
