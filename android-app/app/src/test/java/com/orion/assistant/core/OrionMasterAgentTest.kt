@@ -122,6 +122,26 @@ class OrionMasterAgentTest {
     }
 
     @Test
+    fun specialistExecutionIsBoundedByTimeout() {
+        val master = OrionMasterAgent(
+            mapOf("slow" to OrionSpecialistAgent {
+                Thread.sleep(2_000)
+                OrionAgentTaskOutcome(true, "too late")
+            }),
+            maxTaskDurationMillis = 100L
+        )
+
+        val result = master.execute(
+            "bounded request",
+            OrionAgentPlan(listOf(OrionAgentTask("slow-task", "slow", "slow work")))
+        )
+
+        assertFalse(result.success)
+        assertEquals("agent_execution_timeout", result.taskResults["slow-task"]?.errorCode)
+        assertEquals(OrionAgentTaskState.FAILED, result.taskResults["slow-task"]?.state)
+    }
+
+    @Test
     fun cyclicPlanIsRejectedBeforeAnyAgentExecutes() {
         var calls = 0
         val master = OrionMasterAgent(
