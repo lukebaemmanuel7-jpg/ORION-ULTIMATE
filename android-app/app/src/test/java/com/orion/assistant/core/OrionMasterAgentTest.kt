@@ -447,6 +447,48 @@ class OrionMasterAgentTest {
     }
 
     @Test
+    fun nonRetryableFailureCannotBeReplayedByMissionResume() {
+        var calls = 0
+        val master = OrionMasterAgent(
+            mapOf("agent" to OrionSpecialistAgent {
+                calls++
+                OrionAgentTaskOutcome(true, "must not run")
+            })
+        )
+        val now = System.currentTimeMillis()
+        val plan = OrionAgentPlan(listOf(OrionAgentTask("task", "agent", "Do not replay")))
+        val checkpoint = OrionMissionCheckpoint(
+            missionId = "mission_non_retryable",
+            objective = "Non-retryable mission",
+            state = OrionMissionState.FAILED,
+            tasks = listOf(
+                OrionMissionTaskCheckpoint(
+                    taskId = "task",
+                    agentId = "agent",
+                    state = OrionMissionTaskState.FAILED,
+                    attempts = 1,
+                    errorCode = "invalid_agent_output",
+                    retryable = false,
+                    updatedAtEpochMillis = now,
+                    instruction = "Do not replay"
+                )
+            ),
+            createdAtEpochMillis = now,
+            updatedAtEpochMillis = now
+        )
+
+        val rejected = master.execute(
+            originalRequest = checkpoint.objective,
+            plan = plan,
+            missionId = checkpoint.missionId,
+            resumeFrom = checkpoint,
+            confirmedTaskIds = setOf("task")
+        )
+        assertEquals("mission_checkpoint_mismatch", rejected.errorCode)
+        assertEquals(0, calls)
+    }
+
+    @Test
     fun durableMissionsUseOneAttemptPerCheckpointAndResumeWithinRetryBudget() {
         var calls = 0
         val master = OrionMasterAgent(
