@@ -98,7 +98,8 @@ class OrionCore(
     private val capabilityRegistry: OrionCapabilityRegistry = OrionCapabilityRegistry(),
     private val masterAgent: OrionMasterAgent? = null,
     private val automationEngine: OrionAutomationEngine = OrionAutomationEngine(),
-    private val automationExecutor: OrionAutomationExecutor? = null
+    private val automationExecutor: OrionAutomationExecutor? = null,
+    private val skillFactory: OrionSkillFactory = OrionSkillFactory()
 ) {
     init {
         require(maxHistoryMessages > 0)
@@ -106,6 +107,7 @@ class OrionCore(
         require(maxContextCharacters > 0)
         require(retrievalLimit > 0)
         OrionAutomationCapabilities.register(capabilityRegistry, automationEngine, automationExecutor)
+        OrionSkillFactoryCapabilities.register(capabilityRegistry, skillFactory)
     }
 
     /** All optional tools are invoked through this CORE-owned permission gate. */
