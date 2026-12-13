@@ -261,6 +261,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         refreshTermuxRuntime()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getStringExtra("orion_open_section") == "watchtower") {
+            showWatchtower()
+        }
+    }
+
     // ------------------------------------------------
     // THEMES
     // ------------------------------------------------
