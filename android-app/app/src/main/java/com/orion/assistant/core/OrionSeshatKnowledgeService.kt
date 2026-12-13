@@ -312,7 +312,7 @@ class OrionUrgentKnowledgeRequestRouter(
                 if (now - iterator.next().value.second > 10L * 60 * 1_000L) iterator.remove()
             }
             val current = missionBudget[budgetKey]
-            require((current?.first ?: 0) < maxRequestsPerMission) {
+            check((current?.first ?: 0) < maxRequestsPerMission) {
                 "Budget de demandes urgentes SESHAT épuisé pour cette mission."
             }
             missionBudget.remove(budgetKey)
