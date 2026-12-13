@@ -26,7 +26,7 @@ object OrionThothScientificEngine {
                 listOf("La demande dépasse le périmètre d'assistance scientifique autorisé.")
             )
         }
-        return convertUnits(request) ?: solveOhmsLaw(request) ?: solveMolarMass(request) ?: evaluateArithmetic(request)
+        return convertUnits(request) ?: solveOhmsLaw(request) ?: solveKinematics(request) ?: solveMolarMass(request) ?: evaluateArithmetic(request)
     }
 
     private data class UnitSpec(val dimension: String, val factor: BigDecimal, val offset: BigDecimal = BigDecimal.ZERO)
@@ -100,6 +100,69 @@ object OrionThothScientificEngine {
             listOf("Données : ${values.entries.joinToString { "${it.key} = ${format(it.value)}" }}.",
                 "Application de la loi d'Ohm et de la relation de puissance.",
                 "Résultat : ${format(solved.second)}."))
+    }
+
+    /** Basic uniform-motion relations; all values are converted to SI before calculation. */
+    private fun solveKinematics(request: String): Solution? {
+        val values = linkedMapOf<String, BigDecimal>()
+        val pattern = Regex(
+            """\\b([vdt])\\s*=\\s*([+-]?\\d+(?:[.,]\\d+)?)\\s*(m/s|km/h|km|m|sec|min|s|h)?"""
+        )
+        pattern.findAll(request).forEach { match ->
+            val variable = match.groupValues[1]
+            if (variable in values) return null
+            val number = decimal(match.groupValues[2]) ?: return null
+            val unit = match.groupValues[3]
+            val base = when (variable) {
+                "d" -> when (unit) {
+                    "", "m" -> number
+                    "km" -> number.multiply(BigDecimal("1000"), mc)
+                    else -> return null
+                }
+                "t" -> when (unit) {
+                    "", "s", "sec" -> number
+                    "min" -> number.multiply(BigDecimal("60"), mc)
+                    "h" -> number.multiply(BigDecimal("3600"), mc)
+                    else -> return null
+                }
+                "v" -> when (unit) {
+                    "", "m/s" -> number
+                    "km/h" -> number.multiply(BigDecimal("1000"), mc).divide(BigDecimal("3600"), mc)
+                    else -> return null
+                }
+                else -> return null
+            }
+            if (base.compareTo(BigDecimal.ZERO) < 0) return null
+            values[variable] = base
+        }
+        if (values.size != 2) return null
+        val distance = values["d"]
+        val duration = values["t"]
+        val speed = values["v"]
+        val solved: Pair<String, BigDecimal> = when {
+            distance != null && duration != null && duration.compareTo(BigDecimal.ZERO) > 0 ->
+                "v (vitesse), m/s" to distance.divide(duration, mc)
+            distance != null && speed != null && speed.compareTo(BigDecimal.ZERO) > 0 ->
+                "t (durée), s" to distance.divide(speed, mc)
+            duration != null && speed != null ->
+                "d (distance), m" to speed.multiply(duration, mc)
+            else -> return null
+        }
+        val formula = when {
+            distance != null && duration != null -> "v = d / t"
+            distance != null && speed != null -> "t = d / v"
+            else -> "d = v × t"
+        }
+        return Solution(
+            "physics-kinematics",
+            "${solved.first} = ${format(solved.second)}",
+            formula,
+            listOf(
+                "Données SI : ${values.entries.joinToString { "${it.key} = ${format(it.value)}" }}.",
+                "On applique la relation du mouvement uniforme.",
+                "Résultat : ${format(solved.second)} dans l'unité SI indiquée."
+            )
+        )
     }
 
     private fun solveMolarMass(request: String): Solution? {
