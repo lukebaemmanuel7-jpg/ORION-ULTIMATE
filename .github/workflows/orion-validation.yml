@@ -2,7 +2,7 @@ name: ORION — tests JVM et validation Android
 on:
   workflow_dispatch:
   push:
-    branches: ['audit/**', 'integration/**']
+    branches: ['audit/**', 'integration/**', 'feature/**']
     paths:
       - 'android-app/**'
       - 'termux-runtime/**'
@@ -48,7 +48,7 @@ jobs:
         if: steps.scope.outputs.android == 'true'
         uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018 cmake;3.22.1'
           accept-android-sdk-licenses: 'true'
           log-accepted-android-sdk-licenses: 'false'
       - name: Gradle 8.9
