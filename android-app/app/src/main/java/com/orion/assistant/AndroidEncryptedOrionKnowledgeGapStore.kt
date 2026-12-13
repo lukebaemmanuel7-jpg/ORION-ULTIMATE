@@ -87,6 +87,13 @@ class AndroidEncryptedOrionKnowledgeGapStore(
                     requests.getJSONObject(it).optString("requestId") == request.requestId
                 }
             ) return@synchronized
+            while (requests.length() >= maxRequests) {
+                val fulfilledIndex = (0 until requests.length()).firstOrNull { index ->
+                    requests.getJSONObject(index).optString("status") ==
+                        OrionKnowledgeGapRequestStatus.FULFILLED.name
+                } ?: break
+                requests.remove(fulfilledIndex)
+            }
             require(requests.length() < maxRequests) { "La file de demandes SESHAT est pleine." }
             requests.put(encodeRequest(request))
             state.put(REQUESTS_KEY, requests)
