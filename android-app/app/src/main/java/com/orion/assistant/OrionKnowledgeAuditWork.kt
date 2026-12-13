@@ -1,0 +1,114 @@
+package com.orion.assistant
+
+import android.content.Context
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequest
+import androidx.work.WorkManager
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import com.orion.assistant.core.OrionAgentPersonaCatalog
+import com.orion.assistant.core.OrionKnowledgeGapStore
+import com.orion.assistant.core.OrionKnowledgeRequest
+import com.orion.assistant.core.OrionRepositoryKnowledgeInbox
+import com.orion.assistant.core.OrionSeshatKnowledgeService
+import com.orion.assistant.core.OrionUnifiedSearchEngine
+import com.orion.assistant.core.OrionWeeklyKnowledgeAuditor
+import java.io.File
+import java.util.concurrent.TimeUnit
+
+/** Weekly audit is local/evidence-only unless real pending requests exist. */
+object OrionKnowledgeAuditScheduler {
+    const val UNIQUE_WORK_NAME = "orion.seshat.weekly-knowledge-audit.v1"
+    const val PERIOD_DAYS = 7L
+
+    fun ensureScheduled(context: Context) {
+        val request = PeriodicWorkRequest.Builder(
+            OrionKnowledgeAuditWorker::class.java,
+            PERIOD_DAYS,
+            TimeUnit.DAYS
+        )
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build()
+            )
+            .build()
+        WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
+            UNIQUE_WORK_NAME,
+            ExistingPeriodicWorkPolicy.KEEP,
+            request
+        )
+    }
+}
+
+class OrionKnowledgeAuditWorker(
+    context: Context,
+    parameters: WorkerParameters
+) : Worker(context, parameters) {
+    override fun doWork(): Result {
+        val preferences = AndroidEncryptedOrionPreferences(
+            File(applicationContext.filesDir, "data/preferences/settings.enc")
+        )
+        val gapStore: OrionKnowledgeGapStore = AndroidEncryptedOrionKnowledgeGapStore(preferences)
+
+        return try {
+            val executableAndCataloguedAgents = OrionAgentPersonaCatalog.all()
+                .filterNot { it.isMaster }
+                .mapTo(mutableSetOf()) { it.id }
+            // No evidence means no request, no search-engine construction and no network calls.
+            OrionWeeklyKnowledgeAuditor(gapStore).audit(executableAndCataloguedAgents)
+            val pending = gapStore.pendingRequests(limit = 10)
+            if (pending.isEmpty()) return Result.success()
+
+            val dataDirectory = File(applicationContext.filesDir, "data")
+            val repository = AndroidEncryptedOrionDataRepository(
+                knowledgeJournal = File(dataDirectory, "knowledge/knowledge.enc"),
+                historyJournal = File(dataDirectory, "conversations/history.enc"),
+                legacyKnowledgeJournal = File(dataDirectory, "knowledge/knowledge.tsv"),
+                legacyHistoryJournal = File(dataDirectory, "conversations/history.tsv")
+            )
+            val search = OrionUnifiedSearchEngine(
+                listOf(
+                    WikipediaSearchProvider(),
+                    DuckDuckGoInstantAnswerProvider(),
+                    BingRssSearchProvider()
+                )
+            )
+            try {
+                val service = OrionSeshatKnowledgeService(
+                    repository = repository,
+                    searchProvider = search,
+                    deliveryPort = OrionRepositoryKnowledgeInbox(repository)
+                )
+                pending.forEach { request ->
+                    val result = service.acquire(
+                        OrionKnowledgeRequest(
+                            requesterAgentId = request.agentId,
+                            query = request.query,
+                            domain = request.domain,
+                            need = request.need,
+                            priority = request.priority,
+                            recipients = setOf(request.agentId),
+                            maxResults = 5
+                        )
+                    )
+                    if (result.items.isNotEmpty() &&
+                        (result.deliveredTo[request.agentId] ?: 0) > 0
+                    ) {
+                        gapStore.markFulfilled(request.requestId)
+                    }
+                }
+            } finally {
+                search.close()
+            }
+            Result.success()
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            Result.retry()
+        } catch (_: Exception) {
+            Result.retry()
+        }
+    }
+}
