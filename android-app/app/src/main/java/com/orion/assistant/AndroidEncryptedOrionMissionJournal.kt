@@ -168,6 +168,11 @@ class AndroidEncryptedOrionMissionJournal(
             task.taskId.matches(TASK_ID) && task.agentId.matches(AGENT_ID) &&
                 task.attempts in 0..5 &&
                 (task.state != OrionMissionTaskState.SUCCESS || !task.retryable) &&
+                (!task.retryable || task.state in setOf(
+                    OrionMissionTaskState.RUNNING,
+                    OrionMissionTaskState.FAILED,
+                    OrionMissionTaskState.NEEDS_CONFIRMATION
+                )) &&
                 (task.result == null || (task.result.isNotBlank() && task.result.length <= MAX_TEXT)) &&
                 (task.errorCode == null || task.errorCode.length <= 128) &&
                 task.instruction.isNotBlank() && task.instruction.length <= MAX_TEXT &&
