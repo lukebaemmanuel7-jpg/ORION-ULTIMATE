@@ -181,7 +181,8 @@ class OrionCore(
                             else OrionAgentTaskState.SKIPPED,
                         content = task.result.orEmpty(),
                         attempts = task.attempts,
-                        errorCode = task.errorCode
+                        errorCode = task.errorCode,
+                        artifacts = task.artifacts
                     )
                 },
                 executionOrder = checkpoint.tasks.filter { it.state == OrionMissionTaskState.SUCCESS }.map { it.taskId },
