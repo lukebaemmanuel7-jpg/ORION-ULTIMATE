@@ -1559,7 +1559,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             Toast.LENGTH_LONG
                         ).show()
                     } else {
-                        learningStore.saveDeck(generated)
+                        learningStore.upsertDeck(generated)
                         Toast.makeText(this@MainActivity, "${generated.size} fiches créées à partir de DATA.", Toast.LENGTH_SHORT).show()
                         showLearning()
                     }
