@@ -46,6 +46,7 @@ class OrionSkillFactoryTest {
         assertTrue(ids.contains(OrionSkillFactoryCapabilities.LIST_ID))
         assertTrue(ids.contains(OrionSkillFactoryCapabilities.ACTIVATE_ID))
         assertTrue(ids.contains(OrionSkillFactoryCapabilities.DISABLE_ID))
+        assertTrue(ids.contains(OrionSkillFactoryCapabilities.ROLLBACK_ID))
         assertTrue(ids.contains(OrionSkillFactoryCapabilities.RUN_ID))
     }
 
