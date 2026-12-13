@@ -305,8 +305,22 @@ class OrionMasterAgent(
                 pending.clear()
                 break
             }
-            val ready = pending.filter { task -> task.dependsOn.all { it in results } }
-            if (ready.isEmpty()) return rejected("cyclic_or_unresolvable_dependencies")
+            val readyCandidates = pending.filter { task -> task.dependsOn.all { it in results } }
+            if (readyCandidates.isEmpty()) return rejected("cyclic_or_unresolvable_dependencies")
+
+            // HARMONIA is the synthesis coordinator. When it is independently
+            // ready alongside other specialists, defer it to the next layer so
+            // their completed RESULT messages are available before its inbox is
+            // read. Explicit dependencies still govern plans where HARMONIA is
+            // intentionally an upstream prerequisite.
+            val ready = if (
+                readyCandidates.any { it.agentId == "harmonia" } &&
+                readyCandidates.any { it.agentId != "harmonia" }
+            ) {
+                readyCandidates.filterNot { it.agentId == "harmonia" }
+            } else {
+                readyCandidates
+            }
             pending.removeAll(ready.toSet())
 
             val executable = mutableListOf<Pair<OrionAgentTask, Map<String, OrionAgentTaskResult>>>()
