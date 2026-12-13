@@ -305,12 +305,19 @@ class OrionUrgentKnowledgeRequestRouter(
         )
         reserveMissionRequest(missionId)
         val result = service.acquire(request)
+        val additionalNotes = mutableListOf<String>()
         if (result.items.isEmpty()) {
-            evidenceRecorder?.record(
-                requesterAgentId,
-                missionId,
-                OrionKnowledgeGapSignal(query, domain, reason, blocking = true)
-            )
+            val recorded = runCatching {
+                evidenceRecorder?.record(
+                    requesterAgentId,
+                    missionId,
+                    OrionKnowledgeGapSignal(query, domain, reason, blocking = true)
+                )
+                evidenceRecorder != null
+            }.getOrDefault(false)
+            if (evidenceRecorder != null && !recorded) {
+                additionalNotes += "urgent_gap_evidence_persistence_failed"
+            }
         }
         if (result.status != OrionKnowledgeAcquisitionStatus.DELIVERED) {
             val requestId = MessageDigest.getInstance("SHA-256")
@@ -332,9 +339,10 @@ class OrionUrgentKnowledgeRequestRouter(
                 )
                 true
             }.getOrDefault(false)
-            if (!queued) notes += "urgent_request_queue_unavailable"
+            if (!queued) additionalNotes += "urgent_request_queue_unavailable"
         }
-        return result
+        return if (additionalNotes.isEmpty()) result
+        else result.copy(notes = (result.notes + additionalNotes).distinct())
     }
 }
 
