@@ -286,7 +286,11 @@ class OrionAgentPlanBuilderTest {
 
     @Test
     fun hephaestusCreatesOnlyAnInactiveDeclarativeDiagnosticSkillDraft() {
-        val registry = OrionCapabilityRegistry()
+        val registry = OrionCapabilityRegistry(
+            permissionChecker = OrionCapabilityPermissionChecker {
+                it == OrionCapabilityPermission.WRITE_MEMORY
+            }
+        )
         registry.register(OrionCapabilityDescriptor("runtime.profile", "Profil matériel")) { emptyMap() }
         registry.register(OrionCapabilityDescriptor("models.router.health", "Santé du routeur")) { emptyMap() }
         val factory = OrionSkillFactory(InMemoryOrionSkillStore())
