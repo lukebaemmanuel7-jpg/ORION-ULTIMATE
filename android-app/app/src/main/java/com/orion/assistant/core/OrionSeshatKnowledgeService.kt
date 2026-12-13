@@ -79,12 +79,21 @@ fun interface OrionKnowledgeDeliveryPort {
     fun deliver(agentId: String, item: OrionKnowledgeItem): Boolean
 }
 
+fun interface OrionKnowledgeInboxReader {
+    fun read(agentId: String, query: String, limit: Int = 10): List<OrionKnowledgeItem>
+}
+
 object NoOpOrionKnowledgeDeliveryPort : OrionKnowledgeDeliveryPort {
     override fun deliver(agentId: String, item: OrionKnowledgeItem): Boolean = false
 }
 
-/** Persists a separate encrypted inbox entry for each intended agent. */
-class OrionRepositoryKnowledgeInbox(private val repository: OrionKnowledgeRepository) : OrionKnowledgeDeliveryPort {
+object NoOpOrionKnowledgeInboxReader : OrionKnowledgeInboxReader {
+    override fun read(agentId: String, query: String, limit: Int): List<OrionKnowledgeItem> = emptyList()
+}
+
+/** Persists and reads a separate encrypted inbox entry for each intended agent. */
+class OrionRepositoryKnowledgeInbox(private val repository: OrionKnowledgeRepository) :
+    OrionKnowledgeDeliveryPort, OrionKnowledgeInboxReader {
     override fun deliver(agentId: String, item: OrionKnowledgeItem): Boolean {
         val inboxItem = item.copy(
             title = "[Inbox:$agentId] ${item.title}",
@@ -96,9 +105,10 @@ class OrionRepositoryKnowledgeInbox(private val repository: OrionKnowledgeReposi
         return alreadyDelivered || repository.save(inboxItem)
     }
 
-    fun read(agentId: String, query: String, limit: Int = 10): List<OrionKnowledgeItem> =
-        repository.search(query, limit.coerceIn(1, 50))
+    override fun read(agentId: String, query: String, limit: Int): List<OrionKnowledgeItem> =
+        repository.search(query, (limit.coerceIn(1, 10) * 5).coerceAtMost(50))
             .filter { it.source?.startsWith("orion://inbox/$agentId/") == true }
+            .take(limit.coerceIn(1, 10))
             .map { it.copy(title = it.title.removePrefix("[Inbox:$agentId] ")) }
 }
 
