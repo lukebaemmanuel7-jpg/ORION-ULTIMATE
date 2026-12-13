@@ -315,7 +315,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             watchtowerEngine = watchtowerEngine,
             automationEngine = automationEngine,
             automationExecutor = automationExecutor,
-            knowledgeGapRecorder = knowledgeGapStore
+            knowledgeGapRecorder = knowledgeGapStore,
+            learningProgressRepository = learningStore
         )
 
         theme = securePrefs.getString("interface", "JARVIS") ?: "JARVIS"
