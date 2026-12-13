@@ -175,10 +175,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             listOf(WikipediaSearchProvider(), DuckDuckGoInstantAnswerProvider(), BingRssSearchProvider())
         )
         val capabilityPermissionChecker = AndroidOrionCapabilityPermissionChecker(applicationContext)
+        val seshatKnowledgeInbox = OrionRepositoryKnowledgeInbox(encryptedDataRepository)
         val seshatKnowledgeService = OrionSeshatKnowledgeService(
             repository = encryptedDataRepository,
             searchProvider = orionSearchEngine,
-            deliveryPort = OrionRepositoryKnowledgeInbox(encryptedDataRepository),
+            deliveryPort = seshatKnowledgeInbox,
             onlineSearchAllowed = {
                 capabilityPermissionChecker.isGranted(OrionCapabilityPermission.NETWORK)
             }
@@ -280,7 +281,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             searchProvider = orionSearchEngine,
             capabilityRegistry = capabilityRegistry,
             knowledgeRepository = encryptedDataRepository,
-            knowledgeDeliveryPort = OrionRepositoryKnowledgeInbox(encryptedDataRepository),
+            knowledgeDeliveryPort = seshatKnowledgeInbox,
             knowledgeAcquisitionService = seshatKnowledgeService,
             urgentKnowledgeRequestRouter = urgentKnowledgeRequestRouter,
             reviewCycleFactory = { knowledge ->
@@ -293,7 +294,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
         val masterAgent = OrionMasterAgent(
             specialists = builtInSpecialists,
-            urgentKnowledgeRequestRouter = urgentKnowledgeRequestRouter
+            urgentKnowledgeRequestRouter = urgentKnowledgeRequestRouter,
+            knowledgeInboxReader = seshatKnowledgeInbox
         )
         orionCore = OrionCore(
             modelGateway = modelRouter,
