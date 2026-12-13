@@ -46,6 +46,10 @@ object OrionAgentPlanBuilder {
         }
 
         val finalAgent = when {
+            ENGINEERING_INTENT.any(normalized::contains) -> "hephaestus"
+            STRATEGY_INTENT.any(normalized::contains) -> "athena"
+            COORDINATION_INTENT.any(normalized::contains) -> "harmonia"
+            CONVERSATION_INTENT.any(normalized::contains) -> "bes"
             THOTH_SOLVE_INTENT.any(normalized::contains) -> OrionBuiltInSpecialists.THOTH
             TEACHING_INTENT.any(normalized::contains) -> OrionBuiltInSpecialists.PEDAGOGY
             THOTH_EXERCISE_INTENT.any(normalized::contains) -> OrionBuiltInSpecialists.THOTH
@@ -68,6 +72,28 @@ object OrionAgentPlanBuilder {
             .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
             .trim()
             .replace(Regex("\\s+"), " ")
+
+    private val ENGINEERING_INTENT = listOf(
+        "code", "programme", "programmer", "developpe", "developper", "developpement logiciel",
+        "corrige ce code", "corriger ce code", "bug", "erreur kotlin", "erreur python",
+        "architecture logicielle", "implementation android", "api kotlin", "script python"
+    )
+
+    private val STRATEGY_INTENT = listOf(
+        "strategie", "strategique", "aide moi a choisir", "aide a choisir",
+        "compare les options", "avantages et inconvenients", "prise de decision",
+        "analyse decisionnelle", "plan d action", "orientation strategique"
+    )
+
+    private val COORDINATION_INTENT = listOf(
+        "coordonne les agents", "coordination des agents", "repartis les taches",
+        "harmonise les resultats", "coordonne cette mission", "synchronise les agents"
+    )
+
+    private val CONVERSATION_INTENT = listOf(
+        "discutons", "parlons", "conversation libre", "raconte moi une blague",
+        "bes discute", "bes parle"
+    )
 
     private val MEMORY_INTENT = listOf(
         "souviens", "rappelle", "memoire", "historique", "notes", "deja dit",
