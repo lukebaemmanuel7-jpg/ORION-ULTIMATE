@@ -24,7 +24,7 @@ import javax.crypto.spec.GCMParameterSpec
  * data fails closed instead of silently returning defaults.
  */
 class AndroidEncryptedOrionPreferences(private val file: File) {
-    private val lock = Any()
+    private val lock = GLOBAL_LOCK
     private val random = SecureRandom()
 
     fun getString(name: String, defaultValue: String? = null): String? = synchronized(lock) {
@@ -137,6 +137,7 @@ class AndroidEncryptedOrionPreferences(private val file: File) {
     }
 
     private companion object {
+        val GLOBAL_LOCK = Any()
         const val KEY_ALIAS = "orion.preferences.aes256.v1"
         const val BOOLEAN_TRUE = "@orion:boolean:true"
         const val BOOLEAN_FALSE = "@orion:boolean:false"
