@@ -102,7 +102,9 @@ class OrionRepositoryKnowledgeInbox(private val repository: OrionKnowledgeReposi
     override fun deliver(agentId: String, item: OrionKnowledgeItem): Boolean {
         val inboxItem = item.copy(
             title = "[Inbox:$agentId] ${item.title}",
-            source = "orion://inbox/$agentId/" + stableId(item.source ?: item.title)
+            source = "orion://inbox/$agentId/" + stableId(
+                "${item.source.orEmpty()}|${item.title.trim()}|${item.content.trim()}"
+            )
         )
         val alreadyDelivered = runCatching {
             repository.search(inboxItem.title, 50).any { it.source == inboxItem.source }
