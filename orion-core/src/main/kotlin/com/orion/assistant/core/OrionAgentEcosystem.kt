@@ -177,14 +177,16 @@ object OrionAgentEcosystem {
         installedVoices: List<OrionAvailableVoice>
     ): OrionResolvedVoice? {
         val profile = find(agentId)?.voice ?: return null
-        val matching = installedVoices.firstOrNull { candidate ->
-            candidate.languageTag.equals(profile.languageTag, ignoreCase = true) &&
-                profile.preferredVoiceNameFragments.any {
-                    candidate.name.contains(it, ignoreCase = true)
-                }
-        } ?: installedVoices.firstOrNull { candidate ->
-            profile.preferredVoiceNameFragments.any {
-                candidate.name.contains(it, ignoreCase = true)
+        // Only an agent-specific voice name is considered a true voice match.
+        // Generic labels such as "male" or "female" would make several agents
+        // silently share one voice and suppress their individual fallback profile.
+        val agentVoiceToken = profile.preferredVoiceNameFragments.firstOrNull()
+        val matching = agentVoiceToken?.let { token ->
+            installedVoices.firstOrNull { candidate ->
+                candidate.languageTag.equals(profile.languageTag, ignoreCase = true) &&
+                    candidate.name.contains(token, ignoreCase = true)
+            } ?: installedVoices.firstOrNull { candidate ->
+                candidate.name.contains(token, ignoreCase = true)
             }
         }
         return OrionResolvedVoice(profile, matching?.name, usesEngineDefault = matching == null)
