@@ -132,7 +132,9 @@ class OrionSkillFactory(
         require(approvedByUser) { "Une approbation explicite est requise pour restaurer une version." }
         val target = store.find(id, targetVersion)
             ?: throw IllegalArgumentException("Version de restauration inconnue.")
-        val nextVersion = (store.latest(id)?.version ?: targetVersion) + 1
+        val latestVersion = store.latest(id)?.version ?: targetVersion
+        require(targetVersion < latestVersion) { "La version demandée est déjà la plus récente." }
+        val nextVersion = latestVersion + 1
         return target.copy(
             version = nextVersion,
             state = OrionSkillState.ACTIVE,
@@ -179,6 +181,7 @@ object OrionSkillFactoryCapabilities {
     const val PROPOSE_ID = "skills.propose"
     const val ACTIVATE_ID = "skills.activate"
     const val DISABLE_ID = "skills.disable"
+    const val ROLLBACK_ID = "skills.rollback"
     const val RUN_ID = "skills.run"
 
     fun register(
@@ -244,6 +247,21 @@ object OrionSkillFactoryCapabilities {
             val skill = factory.disable(
                 required(args, "id"),
                 required(args, "version").toInt(),
+                approvedByUser = true
+            )
+            mapOf("id" to skill.id, "version" to skill.version.toString(), "state" to skill.state.name)
+        },
+        ROLLBACK_ID to registry.register(
+            OrionCapabilityDescriptor(
+                ROLLBACK_ID,
+                "Restaurer une ancienne version de compétence",
+                requiredPermissions = setOf(OrionCapabilityPermission.WRITE_MEMORY),
+                destructive = true
+            )
+        ) { args ->
+            val skill = factory.rollback(
+                required(args, "id"),
+                required(args, "target_version").toInt(),
                 approvedByUser = true
             )
             mapOf("id" to skill.id, "version" to skill.version.toString(), "state" to skill.state.name)
