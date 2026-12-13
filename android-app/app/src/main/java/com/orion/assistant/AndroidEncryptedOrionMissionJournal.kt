@@ -18,26 +18,7 @@ class AndroidEncryptedOrionMissionJournal(
     private fun missionPreferences(missionId: String) =
         AndroidEncryptedOrionPreferences(File(directory, "mission-$missionId.enc"))
     override fun save(checkpoint: OrionMissionCheckpoint): Boolean = runCatching {
-        require(validId(checkpoint.missionId))
-        require(checkpoint.objective.isNotBlank() && checkpoint.objective.length <= MAX_TEXT)
-        require(checkpoint.tasks.size <= MAX_TASKS)
-        require(checkpoint.createdAtEpochMillis > 0L)
-        require(checkpoint.updatedAtEpochMillis >= checkpoint.createdAtEpochMillis)
-        require(checkpoint.tasks.all { task ->
-            task.taskId.matches(TASK_ID) && task.agentId.matches(AGENT_ID) &&
-                task.attempts in 0..5 &&
-                (task.result == null || task.result.length <= MAX_TEXT) &&
-                (task.errorCode == null || task.errorCode.length <= 128) &&
-                task.instruction.length <= MAX_TEXT &&
-                task.dependsOn.size <= MAX_TASKS &&
-                task.dependsOn.all { it.matches(TASK_ID) } &&
-                task.artifacts.size <= MAX_ARTIFACTS &&
-                task.artifacts.all { artifact ->
-                    artifact.title.isNotBlank() && artifact.title.length <= MAX_TEXT &&
-                        artifact.content.isNotBlank() && artifact.content.length <= MAX_TEXT &&
-                        (artifact.source == null || artifact.source.length <= MAX_TEXT)
-                }
-        })
+        validateCheckpoint(checkpoint)
         val json = encode(checkpoint)
         require(json.length <= MAX_RECORD_CHARS)
         val recordPreferences = missionPreferences(checkpoint.missionId)
@@ -166,21 +147,48 @@ class AndroidEncryptedOrionMissionJournal(
             createdAtEpochMillis = json.getLong("created"),
             updatedAtEpochMillis = json.getLong("updated"),
             lastErrorCode = json.optString("error").takeUnless { it == "null" }
-        ).also {
-            require(it.objective.isNotBlank() && it.objective.length <= MAX_TEXT)
-            require(it.updatedAtEpochMillis >= it.createdAtEpochMillis)
-            require(it.tasks.all { task ->
-                task.taskId.matches(TASK_ID) && task.agentId.matches(AGENT_ID) &&
-                    task.instruction.length <= MAX_TEXT &&
-                    task.dependsOn.size <= MAX_TASKS &&
-                    task.dependsOn.all { dependency -> dependency.matches(TASK_ID) } &&
-                    task.artifacts.size <= MAX_ARTIFACTS &&
-                    task.artifacts.all { artifact ->
-                        artifact.title.isNotBlank() && artifact.title.length <= MAX_TEXT &&
-                            artifact.content.isNotBlank() && artifact.content.length <= MAX_TEXT &&
-                            (artifact.source == null || artifact.source.length <= MAX_TEXT)
-                    }
-            })
+        ).also(::validateCheckpoint)
+    }
+
+    private fun validateCheckpoint(value: OrionMissionCheckpoint) {
+        require(validId(value.missionId))
+        require(value.objective.isNotBlank() && value.objective.length <= MAX_TEXT)
+        require(value.tasks.size in 1..MAX_TASKS)
+        require(value.createdAtEpochMillis > 0L)
+        require(value.updatedAtEpochMillis >= value.createdAtEpochMillis)
+        require(value.lastErrorCode == null || value.lastErrorCode.length <= 128)
+        val ids = value.tasks.map { it.taskId }
+        require(ids.distinct().size == ids.size)
+        val idSet = ids.toSet()
+        require(value.tasks.all { task ->
+            task.taskId.matches(TASK_ID) && task.agentId.matches(AGENT_ID) &&
+                task.attempts in 0..5 &&
+                (task.result == null || (task.result.isNotBlank() && task.result.length <= MAX_TEXT)) &&
+                (task.errorCode == null || task.errorCode.length <= 128) &&
+                task.instruction.isNotBlank() && task.instruction.length <= MAX_TEXT &&
+                task.updatedAtEpochMillis in value.createdAtEpochMillis..value.updatedAtEpochMillis &&
+                task.dependsOn.size <= MAX_TASKS &&
+                task.taskId !in task.dependsOn &&
+                task.dependsOn.all { it in idSet } &&
+                task.artifacts.size <= MAX_ARTIFACTS &&
+                task.artifacts.all { artifact ->
+                    artifact.title.isNotBlank() && artifact.title.length <= MAX_TEXT &&
+                        artifact.content.isNotBlank() && artifact.content.length <= MAX_TEXT &&
+                        (artifact.source == null || artifact.source.length <= MAX_TEXT)
+                }
+        })
+        val unresolved = value.tasks.toMutableList()
+        val resolved = mutableSetOf<String>()
+        while (unresolved.isNotEmpty()) {
+            val ready = unresolved.filter { task -> task.dependsOn.all { it in resolved } }
+            require(ready.isNotEmpty()) { "Mission dependency graph contains a cycle." }
+            ready.forEach { task ->
+                resolved += task.taskId
+                unresolved.remove(task)
+            }
+        }
+        if (value.state == OrionMissionState.COMPLETED) {
+            require(value.tasks.all { it.state == OrionMissionTaskState.SUCCESS })
         }
     }
 
