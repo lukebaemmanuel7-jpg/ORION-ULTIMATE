@@ -67,6 +67,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var skillFactory: OrionSkillFactory
     private lateinit var pedagogyEngine: OrionPedagogyEngine
     private lateinit var learningStore: AndroidEncryptedOrionLearningStore
+    private lateinit var knowledgeGapStore: AndroidEncryptedOrionKnowledgeGapStore
     private lateinit var capabilityRegistryForSkills: OrionCapabilityRegistry
     private lateinit var actionConfirmationAuthority: OrionActionConfirmationAuthority
 
@@ -118,6 +119,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         skillFactory = OrionSkillFactory(AndroidEncryptedOrionSkillStore(securePrefs))
         pedagogyEngine = OrionPedagogyEngine()
         learningStore = AndroidEncryptedOrionLearningStore(securePrefs)
+        knowledgeGapStore = AndroidEncryptedOrionKnowledgeGapStore(securePrefs)
         // One-time migration of the appearance setting. Keep the legacy value
         // until the encrypted write can be read back successfully.
         if (securePrefs.getString("interface") == null && prefs.contains("interface")) {
@@ -267,6 +269,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 capabilityRegistry = capabilityRegistry,
                 knowledgeRepository = encryptedDataRepository,
                 knowledgeDeliveryPort = OrionRepositoryKnowledgeInbox(encryptedDataRepository),
+                knowledgeGapRecorder = knowledgeGapStore,
                 reviewCycleFactory = { knowledge ->
                     OrionModelGatewayReviewCycleFactory.create(
                         modelGateway = modelRouter,
@@ -286,7 +289,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             skillFactory = skillFactory,
             watchtowerEngine = watchtowerEngine,
             automationEngine = automationEngine,
-            automationExecutor = automationExecutor
+            automationExecutor = automationExecutor,
+            knowledgeGapRecorder = knowledgeGapStore
         )
 
         theme = securePrefs.getString("interface", "JARVIS") ?: "JARVIS"
