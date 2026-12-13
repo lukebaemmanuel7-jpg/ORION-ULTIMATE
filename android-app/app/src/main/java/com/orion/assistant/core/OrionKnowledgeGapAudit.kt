@@ -1,0 +1,215 @@
+package com.orion.assistant.core
+
+import java.security.MessageDigest
+import java.text.Normalizer
+
+data class OrionKnowledgeGapSignal(
+    val query: String,
+    val domain: String,
+    val reason: String,
+    val blocking: Boolean = false
+) {
+    init {
+        require(query.isNotBlank() && query.length <= 4_000)
+        require(domain.isNotBlank() && domain.length <= 120)
+        require(reason.isNotBlank() && reason.length <= 500)
+    }
+}
+
+data class OrionKnowledgeGapEvidence(
+    val agentId: String,
+    val missionId: String,
+    val signal: OrionKnowledgeGapSignal,
+    val observedAtMillis: Long
+) {
+    init {
+        require(agentId.matches(Regex("[a-z][a-z0-9_.-]{1,47}")))
+        require(missionId.isNotBlank() && missionId.length <= 128)
+        require(observedAtMillis >= 0L)
+    }
+}
+
+enum class OrionKnowledgeGapRequestStatus { PENDING, FULFILLED }
+
+data class OrionKnowledgeGapRequestRecord(
+    val requestId: String,
+    val agentId: String,
+    val query: String,
+    val domain: String,
+    val need: String,
+    val priority: OrionKnowledgePriority,
+    val missionIds: Set<String>,
+    val createdAtMillis: Long,
+    val status: OrionKnowledgeGapRequestStatus = OrionKnowledgeGapRequestStatus.PENDING
+) {
+    init {
+        require(requestId.matches(Regex("[a-f0-9]{64}")))
+        require(agentId.matches(Regex("[a-z][a-z0-9_.-]{1,47}")))
+        require(query.isNotBlank() && query.length <= 4_000)
+        require(domain.isNotBlank() && domain.length <= 120)
+        require(need.isNotBlank() && need.length <= 500)
+        require(missionIds.isNotEmpty() && missionIds.size <= 32)
+        require(missionIds.all { it.isNotBlank() && it.length <= 128 })
+        require(createdAtMillis >= 0L)
+    }
+}
+
+/** Host persistence port; evidence is recorded only when a specialist reports a real gap. */
+interface OrionKnowledgeGapStore : OrionKnowledgeGapRecorder {
+    fun evidenceSince(cutoffMillis: Long): List<OrionKnowledgeGapEvidence>
+    fun listRequests(): List<OrionKnowledgeGapRequestRecord>
+    fun saveRequest(request: OrionKnowledgeGapRequestRecord)
+    fun markFulfilled(requestId: String): Boolean
+    fun pendingRequests(limit: Int = 20): List<OrionKnowledgeGapRequestRecord>
+}
+
+fun interface OrionKnowledgeGapRecorder {
+    fun record(
+        agentId: String,
+        missionId: String,
+        signal: OrionKnowledgeGapSignal,
+        observedAtMillis: Long = System.currentTimeMillis()
+    )
+}
+
+class InMemoryOrionKnowledgeGapStore(
+    private val maxEvidence: Int = 500,
+    private val maxRequests: Int = 100
+) : OrionKnowledgeGapStore {
+    private val evidence = mutableListOf<OrionKnowledgeGapEvidence>()
+    private val requests = linkedMapOf<String, OrionKnowledgeGapRequestRecord>()
+
+    init {
+        require(maxEvidence in 1..5_000)
+        require(maxRequests in 1..1_000)
+    }
+
+    override fun record(agentId: String, missionId: String, signal: OrionKnowledgeGapSignal, observedAtMillis: Long) {
+        val entry = OrionKnowledgeGapEvidence(agentId, missionId, signal, observedAtMillis)
+        synchronized(this) {
+            val key = evidenceKey(entry)
+            if (evidence.none { evidenceKey(it) == key }) {
+                evidence += entry
+                while (evidence.size > maxEvidence) evidence.removeAt(0)
+            }
+        }
+    }
+
+    override fun evidenceSince(cutoffMillis: Long): List<OrionKnowledgeGapEvidence> =
+        synchronized(this) { evidence.filter { it.observedAtMillis >= cutoffMillis }.toList() }
+
+    override fun listRequests(): List<OrionKnowledgeGapRequestRecord> =
+        synchronized(this) { requests.values.toList() }
+
+    override fun saveRequest(request: OrionKnowledgeGapRequestRecord) {
+        synchronized(this) {
+            if (request.requestId !in requests) {
+                require(requests.size < maxRequests) { "La file de demandes de connaissances est pleine." }
+                requests[request.requestId] = request
+            }
+        }
+    }
+
+    override fun markFulfilled(requestId: String): Boolean = synchronized(this) {
+        val current = requests[requestId] ?: return@synchronized false
+        requests[requestId] = current.copy(status = OrionKnowledgeGapRequestStatus.FULFILLED)
+        true
+    }
+
+    override fun pendingRequests(limit: Int): List<OrionKnowledgeGapRequestRecord> =
+        synchronized(this) {
+            if (limit <= 0) emptyList()
+            else requests.values.filter { it.status == OrionKnowledgeGapRequestStatus.PENDING }.take(limit)
+        }
+
+    private fun evidenceKey(item: OrionKnowledgeGapEvidence): String =
+        item.agentId + "|" + item.missionId + "|" + normalize(item.signal.query)
+}
+
+/**
+ * Weekly audit is evidence-driven: one isolated gap never creates a request.
+ * Two distinct missions must show the same gap before a normal request is queued.
+ */
+class OrionWeeklyKnowledgeAuditor(
+    private val store: OrionKnowledgeGapStore,
+    private val lookbackMillis: Long = 7L * 24 * 60 * 60 * 1_000L,
+    private val minDistinctMissions: Int = 2,
+    private val maxRequestsPerAgent: Int = 2,
+    private val maxRequestsPerAudit: Int = 20
+) {
+    init {
+        require(lookbackMillis in 24L * 60 * 60 * 1_000L..30L * 24 * 60 * 60 * 1_000L)
+        require(minDistinctMissions in 2..10)
+        require(maxRequestsPerAgent in 1..10)
+        require(maxRequestsPerAudit in 1..100)
+    }
+
+    fun audit(
+        agentIds: Set<String>,
+        nowMillis: Long = System.currentTimeMillis()
+    ): List<OrionKnowledgeGapRequestRecord> {
+        if (agentIds.isEmpty()) return emptyList()
+        require(agentIds.all { it.matches(Regex("[a-z][a-z0-9_.-]{1,47}")) })
+        val cutoff = (nowMillis - lookbackMillis).coerceAtLeast(0L)
+        val evidence = store.evidenceSince(cutoff)
+            .filter { it.agentId in agentIds && it.signal.query.isNotBlank() }
+        if (evidence.isEmpty()) return emptyList()
+
+        val existing = store.listRequests()
+            .filter {
+                it.status == OrionKnowledgeGapRequestStatus.PENDING ||
+                    it.createdAtMillis >= cutoff
+            }
+            .mapTo(mutableSetOf()) { it.agentId + "|" + normalize(it.query) }
+
+        val perAgent = mutableMapOf<String, Int>()
+        val created = mutableListOf<OrionKnowledgeGapRequestRecord>()
+        val groups = evidence.groupBy {
+            it.agentId + "|" + normalize(it.signal.query)
+        }.toSortedMap()
+
+        for ((key, group) in groups) {
+            if (created.size >= maxRequestsPerAudit) break
+            val agentId = group.first().agentId
+            if (perAgent.getOrDefault(agentId, 0) >= maxRequestsPerAgent) continue
+            val missions = group.map { it.missionId }.distinct().toSortedSet()
+            if (missions.size < minDistinctMissions || key in existing) continue
+
+            val first = group.maxBy { it.observedAtMillis }
+            val priority = if (group.any { it.signal.blocking }) {
+                OrionKnowledgePriority.HIGH
+            } else {
+                OrionKnowledgePriority.NORMAL
+            }
+            val request = OrionKnowledgeGapRequestRecord(
+                requestId = requestId(agentId, key, nowMillis / lookbackMillis),
+                agentId = agentId,
+                query = first.signal.query.trim().take(4_000),
+                domain = first.signal.domain.trim().take(120),
+                need = group.map { it.signal.reason }.distinct().take(3).joinToString("; ").take(500),
+                priority = priority,
+                missionIds = missions.take(32).toSet(),
+                createdAtMillis = nowMillis
+            )
+            store.saveRequest(request)
+            created += request
+            existing += key
+            perAgent[agentId] = perAgent.getOrDefault(agentId, 0) + 1
+        }
+        return created.toList()
+    }
+
+    private fun requestId(agentId: String, key: String, bucket: Long): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest("$agentId|$key|$bucket".toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+    private companion object {
+        fun normalize(value: String): String =
+            Normalizer.normalize(value.lowercase(), Normalizer.Form.NFD)
+                .replace(Regex("\\p{Mn}+"), "")
+                .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+                .trim()
+                .replace(Regex("\\s+"), " ")
+    }
+}
