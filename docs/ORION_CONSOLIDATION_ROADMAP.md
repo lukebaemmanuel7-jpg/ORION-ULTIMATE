@@ -109,6 +109,7 @@ No label may be inferred from class names, comments, sample output or a successf
 - Added `OrionModelGatewayReviewCycleFactory`: draft generation and critique both use the existing injected `OrionModelGateway`; no provider, model process or parallel runtime is created.
 - Added an opt-in `reviewCycleFactory` hook to `OrionBuiltInSpecialists.create`. When configured, the conversation specialist publishes only an explicitly approved draft; ambiguous verdicts, unavailable providers and exhausted revisions fail closed.
 - Added JVM unit tests for gateway routing, critique protocol, revision limit and specialist integration/rejection.
-- Android validation workflow triggered for this change. APK build, JVM tests and emulator instrumentation remain **pending** until the workflow reports completion.
+- The ORION CORE JVM workflow completed **successfully** on the consolidation branch after the bounded review primitive was added. This validates the shared core module, not the Android adapter.
+- Android validation workflow triggered for the adapter and specialist integration. APK build, Android unit tests and emulator instrumentation remain **pending** until that workflow reports completion.
 - Review is intentionally opt-in: enabling critique multiplies model calls and latency. The app composition root must explicitly configure it after product latency/resource policy is decided.
 
