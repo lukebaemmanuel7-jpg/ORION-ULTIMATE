@@ -1,0 +1,43 @@
+package com.orion.assistant
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.orion.assistant.core.OrionAnswerAssessment
+import com.orion.assistant.core.OrionFlashcard
+import com.orion.assistant.core.OrionPedagogyEngine
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+
+@RunWith(AndroidJUnit4::class)
+class AndroidEncryptedOrionLearningStoreTest {
+    private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @Test
+    fun revisionDeckAndAssessmentsSurviveRecreationEncrypted() {
+        val file = File(context.cacheDir, "orion-learning-test/settings.enc")
+        file.parentFile?.deleteRecursively()
+        try {
+            val first = AndroidEncryptedOrionLearningStore(AndroidEncryptedOrionPreferences(file))
+            val cards = listOf(
+                OrionFlashcard("ohm-1", "Énonce la loi d'Ohm.", "La tension dépend de la résistance et du courant.", "cours://ohm"),
+                OrionFlashcard("power-1", "Unité de puissance ?", "Le watt est l'unité SI de puissance.")
+            )
+            first.saveDeck(cards)
+            first.saveAssessment(
+                "ohm-1",
+                OrionAnswerAssessment(80, listOf("tension", "resistance"), listOf("courant"), "Bonne réponse.")
+            )
+
+            val reloaded = AndroidEncryptedOrionLearningStore(AndroidEncryptedOrionPreferences(file))
+            assertEquals(cards, reloaded.loadDeck())
+            assertEquals(80, reloaded.loadAssessments().getValue("ohm-1").scorePercent)
+            assertEquals(2, reloaded.progress(OrionPedagogyEngine()).totalCards)
+            assertTrue(!String(file.readBytes(), Charsets.UTF_8).contains("ohm-1"))
+        } finally {
+            file.parentFile?.deleteRecursively()
+        }
+    }
+}
