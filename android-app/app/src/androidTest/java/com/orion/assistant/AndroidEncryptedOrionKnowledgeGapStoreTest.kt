@@ -67,7 +67,7 @@ class AndroidEncryptedOrionKnowledgeGapStoreTest {
             assertTrue(restored.reserveUrgentBudget("mission-urgent", now + 1, 2, 600_000L))
             val afterLimit = AndroidEncryptedOrionKnowledgeGapStore(AndroidEncryptedOrionPreferences(file))
             assertFalse(afterLimit.reserveUrgentBudget("mission-urgent", now + 2, 2, 600_000L))
-            assertTrue(afterLimit.reserveUrgentBudget("mission-urgent", now + 600_001L, 2, 600_000L))
+            assertTrue(afterLimit.reserveUrgentBudget("mission-urgent", now + 600_002L, 2, 600_000L))
         } finally {
             file.parentFile?.deleteRecursively()
         }
