@@ -839,49 +839,33 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         metric(1003, "Battery —", Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, 0, 10)
         metric(1004, "●  Termux · vérification", Gravity.CENTER_VERTICAL or Gravity.START, 0)
 
-        visualArea.setOnTouchListener(object : View.OnTouchListener {
+        orb.setOnTouchListener(object : View.OnTouchListener {
             private var downX = 0f
             private var downY = 0f
             override fun onTouch(v: View, event: android.view.MotionEvent): Boolean {
                 when (event.action) {
                     android.view.MotionEvent.ACTION_DOWN -> {
-                        downX = event.x
-                        downY = event.y
+                        downX = event.rawX
+                        downY = event.rawY
                         return true
                     }
                     android.view.MotionEvent.ACTION_UP -> {
-                        val dx = event.x - downX
-                        val dy = event.y - downY
+                        val dx = event.rawX - downX
+                        val dy = event.rawY - downY
                         if (kotlin.math.abs(dx) > dp(55f) && kotlin.math.abs(dx) > kotlin.math.abs(dy)) {
                             if (dx < 0) showModules() else showChat()
-                            return true
+                        } else if (kotlin.math.abs(dx) < dp(12f) && kotlin.math.abs(dy) < dp(12f)) {
+                            startListening()
                         }
                         return true
                     }
+                    android.view.MotionEvent.ACTION_CANCEL -> return true
                 }
                 return true
             }
         })
         root.addView(visualArea, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        val talk = TextView(this).apply {
-            text = "♩   Parlez à ORION"
-            textSize = 20f
-            letterSpacing = 0.08f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.rgb(58, 63, 74), Color.rgb(20, 23, 31), Color.rgb(65, 70, 82))
-            ).apply {
-                cornerRadius = dp(48f).toFloat()
-                setStroke(dp(1f), Color.rgb(150, 165, 180))
-            }
-            elevation = dp(8f).toFloat()
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { startListening() }
-        }
         // Voice input is available only from the central ORION nucleus.
 
         val actions = LinearLayout(this).apply {
