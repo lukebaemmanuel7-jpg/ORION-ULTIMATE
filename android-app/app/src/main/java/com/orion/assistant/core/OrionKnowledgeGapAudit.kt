@@ -154,6 +154,7 @@ class InMemoryOrionKnowledgeGapStore(
 
     override fun reserveUrgentBudget(
         missionId: String,
+        agentId: String,
         nowMillis: Long,
         maxRequests: Int,
         windowMillis: Long
