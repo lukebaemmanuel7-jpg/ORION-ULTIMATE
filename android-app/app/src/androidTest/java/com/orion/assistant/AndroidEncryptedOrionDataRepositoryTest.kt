@@ -244,6 +244,41 @@ class AndroidEncryptedOrionDataRepositoryTest {
         }
     }
 
+    @Test
+    fun separateRepositoryInstancesRefreshSharedJournalsBeforeReadModifyWrite() {
+        val root = File(context.cacheDir, "orion-data-multi-instance-${System.nanoTime()}")
+        val knowledge = File(root, "knowledge.enc")
+        val history = File(root, "history.enc")
+        try {
+            val uiRepository = AndroidEncryptedOrionDataRepository(knowledge, history)
+            val workerRepository = AndroidEncryptedOrionDataRepository(knowledge, history)
+
+            assertTrue(uiRepository.save(OrionKnowledgeItem("Alpha", "Connaissance Alpha")))
+            assertTrue(workerRepository.save(OrionKnowledgeItem("Beta", "Connaissance Beta")))
+            assertTrue(uiRepository.save(OrionKnowledgeItem("Gamma", "Connaissance Gamma")))
+
+            assertTrue(uiRepository.saveConversationHistory("session_ui", listOf("UI: première entrée")))
+            assertTrue(workerRepository.saveConversationHistory("session_worker", listOf("Worker: résultat SESHAT")))
+            assertTrue(uiRepository.saveConversationHistory("session_ui", listOf(
+                "UI: première entrée", "UI: seconde entrée"
+            )))
+
+            val restored = AndroidEncryptedOrionDataRepository(knowledge, history)
+            assertEquals(setOf("Alpha", "Beta", "Gamma"), restored.listKnowledge().map { it.title }.toSet())
+            assertEquals(setOf("session_ui", "session_worker"), restored.listConversationIds().toSet())
+            assertEquals(
+                listOf("Worker: résultat SESHAT"),
+                restored.loadConversationHistory("session_worker")
+            )
+            assertEquals(
+                listOf("UI: première entrée", "UI: seconde entrée"),
+                restored.loadConversationHistory("session_ui")
+            )
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     private fun encode(value: String): String =
         Base64.getUrlEncoder().withoutPadding().encodeToString(value.toByteArray(Charsets.UTF_8))
 }
