@@ -68,12 +68,12 @@ object OrionBuiltInSpecialists {
                     append(" ; recherche en ligne : ").append(acquired.searchedOnline).append(". ")
                     append("Distribution : ").append(acquired.deliveredTo)
                     if (acquired.notes.isNotEmpty()) {
-                        append("\\nNotes : ").append(acquired.notes.joinToString(", "))
+                        append("\nNotes : ").append(acquired.notes.joinToString(", "))
                     }
                     acquired.items.forEachIndexed { index, item ->
-                        append("\\n\\n[").append(index + 1).append("] ").append(item.title)
-                        append("\\n").append(item.content.take(2_000))
-                        item.source?.let { append("\\nSource : ").append(it) }
+                        append("\n\n[").append(index + 1).append("] ").append(item.title)
+                        append("\n").append(item.content.take(2_000))
+                        item.source?.let { append("\nSource : ").append(it) }
                     }
                 }
             }
@@ -191,10 +191,10 @@ object OrionBuiltInSpecialists {
             if (solution != null) {
                 val explanation = buildString {
                     append(solution.answer)
-                    append("\\n\\nFormule : ").append(solution.formula)
-                    append("\\nDémonstration :")
+                    append("\n\nFormule : ").append(solution.formula)
+                    append("\nDémonstration :")
                     solution.steps.forEachIndexed { index, step ->
-                        append("\\n").append(index + 1).append(". ").append(step)
+                        append("\n").append(index + 1).append(". ").append(step)
                     }
                 }
                 OrionAgentTaskOutcome(
@@ -240,15 +240,15 @@ object OrionBuiltInSpecialists {
                             retryable = false
                         )
                     } else {
-                        val sources = urgent.items.joinToString("\\n\\n") { item ->
+                        val sources = urgent.items.joinToString("\n\n") { item ->
                             buildString {
-                                append(item.title).append("\\n").append(item.content.take(2_000))
-                                item.source?.let { append("\\nSource : ").append(it) }
+                                append(item.title).append("\n").append(item.content.take(2_000))
+                                item.source?.let { append("\nSource : ").append(it) }
                             }
                         }
                         OrionAgentTaskOutcome(
                             success = true,
-                            content = "THOTH n'a pas pu résoudre automatiquement cette méthode. SESHAT a lancé une recherche urgente et fourni les références suivantes :\\n\\n$sources",
+                            content = "THOTH n'a pas pu résoudre automatiquement cette méthode. SESHAT a lancé une recherche urgente et fourni les références suivantes :\n\n$sources",
                             artifacts = urgent.items
                         )
                     }
