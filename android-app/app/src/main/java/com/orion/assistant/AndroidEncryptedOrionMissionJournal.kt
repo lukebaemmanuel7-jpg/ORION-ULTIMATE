@@ -114,9 +114,9 @@ class AndroidEncryptedOrionMissionJournal(
                 errorCode = item.optString("error").takeUnless { it == "null" },
                 updatedAtEpochMillis = item.getLong("updated"),
                 instruction = item.optString("instruction"),
-                dependsOn = (0 until item.optJSONArray("dependsOn").length()).map {
-                    item.getJSONArray("dependsOn").getString(it)
-                }.toSet()
+                dependsOn = (item.optJSONArray("dependsOn") ?: JSONArray()).let { dependencies ->
+                    (0 until dependencies.length()).map { dependencies.getString(it) }.toSet()
+                }
             )
         }
         return OrionMissionCheckpoint(
@@ -141,7 +141,6 @@ class AndroidEncryptedOrionMissionJournal(
 
     private fun key(id: String) = "mission.v1.$id"
     private fun validId(id: String) = id.matches(MISSION_ID)
-    private fun validIndexId(id: String) = validId(id)
 
     private companion object {
         const val FORMAT_VERSION = 1
