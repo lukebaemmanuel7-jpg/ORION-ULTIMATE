@@ -204,6 +204,38 @@ class OrionMasterAgentTest {
     }
 
     @Test
+    fun masterAgentInjectsPersistentLearningRepositoryIntoSOPHIAContext() {
+        val persisted = mutableListOf<OrionFlashcard>()
+        val learningRepository = object : OrionLearningProgressRepository {
+            override fun upsertDeck(cards: List<OrionFlashcard>) { persisted += cards }
+            override fun saveAssessment(cardId: String, assessment: OrionAnswerAssessment) = Unit
+            override fun loadDeck(): List<OrionFlashcard> = persisted.toList()
+            override fun loadAssessments(): Map<String, OrionAnswerAssessment> = emptyMap()
+        }
+        val card = OrionFlashcard("card-1", "Question", "Réponse")
+        val master = OrionMasterAgent(
+            specialists = mapOf(
+                "sophia" to OrionSpecialistAgent { context ->
+                    context.learningProgressRepository?.upsertDeck(listOf(card))
+                    OrionAgentTaskOutcome(
+                        success = context.learningProgressRepository != null,
+                        content = "Fiche persistée."
+                    )
+                }
+            ),
+            learningProgressRepository = learningRepository
+        )
+
+        val result = master.execute(
+            "Créer une fiche",
+            OrionAgentPlan(listOf(OrionAgentTask("lesson", "sophia", "Créer une fiche")))
+        )
+
+        assertTrue(result.success)
+        assertEquals(listOf(card), persisted)
+    }
+
+    @Test
     fun specialistExecutionIsBoundedByTimeout() {
         val master = OrionMasterAgent(
             mapOf("slow" to OrionSpecialistAgent {
