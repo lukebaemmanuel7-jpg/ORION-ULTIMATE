@@ -109,6 +109,27 @@ class OrionAgentPlanBuilderTest {
     }
 
     @Test
+    fun coreReplyPreservesTheSelectedSpecialistForVocalDelivery() {
+        val specialists = OrionBuiltInSpecialists.create(
+            modelGateway = object : OrionModelGateway {
+                override fun generate(request: OrionModelRequest) =
+                    OrionModelResult("Comparaison stratégique.", "test-model")
+            },
+            memoryRepository = EmptyOrionMemoryRepository,
+            searchProvider = EmptyOrionSearchProvider
+        )
+        val core = OrionCore(
+            modelGateway = UnavailableOrionModelGateway,
+            masterAgent = OrionMasterAgent(specialists)
+        )
+
+        val reply = core.respond("Compare les options et aide-moi à choisir une stratégie.", emptyList())
+
+        assertEquals("athena", reply.speakerAgentId)
+        assertEquals("Comparaison stratégique.", reply.text)
+    }
+
+    @Test
     fun primarySpecialistAdaptersAreRegisteredAndUseTheirPersonaProfiles() {
         val prompts = mutableMapOf<String, String>()
         val specialists = OrionBuiltInSpecialists.create(
