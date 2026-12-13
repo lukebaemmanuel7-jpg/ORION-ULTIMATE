@@ -72,14 +72,6 @@ class OrionKnowledgeAuditWorker(
         val gapStore: OrionKnowledgeGapStore = AndroidEncryptedOrionKnowledgeGapStore(preferences)
 
         return try {
-            val executableAndCataloguedAgents = OrionAgentPersonaCatalog.all()
-                .filterNot { it.isMaster }
-                .mapTo(mutableSetOf()) { it.id }
-            // No evidence means no request, no search-engine construction and no network calls.
-            OrionWeeklyKnowledgeAuditor(gapStore).audit(executableAndCataloguedAgents)
-            val pending = gapStore.pendingRequests(limit = 10)
-            if (pending.isEmpty()) return Result.success()
-
             val dataDirectory = File(applicationContext.filesDir, "data")
             val repository = AndroidEncryptedOrionDataRepository(
                 knowledgeJournal = File(dataDirectory, "knowledge/knowledge.enc"),
@@ -87,6 +79,25 @@ class OrionKnowledgeAuditWorker(
                 legacyKnowledgeJournal = File(dataDirectory, "knowledge/knowledge.tsv"),
                 legacyHistoryJournal = File(dataDirectory, "conversations/history.tsv")
             )
+            val inbox = OrionRepositoryKnowledgeInbox(repository)
+            val executableAndCataloguedAgents = OrionAgentPersonaCatalog.all()
+                .filterNot { it.isMaster }
+                .mapTo(mutableSetOf()) { it.id }
+            // No evidence means no request, no search-engine construction and no network calls.
+            OrionWeeklyKnowledgeAuditor(
+                gapStore,
+                knowledgeAlreadyInInbox = { agentId, query ->
+                    inbox.read(agentId, query, limit = 5).isNotEmpty()
+                }
+            ).audit(executableAndCataloguedAgents)
+            val pending = gapStore.pendingRequests(limit = 10).filter { request ->
+                if (inbox.read(request.agentId, request.query, limit = 5).isNotEmpty()) {
+                    gapStore.markFulfilled(request.requestId)
+                    false
+                } else true
+            }
+            if (pending.isEmpty()) return Result.success()
+
             val search = OrionUnifiedSearchEngine(
                 listOf(
                     WikipediaSearchProvider(),
@@ -98,7 +109,7 @@ class OrionKnowledgeAuditWorker(
                 val service = OrionSeshatKnowledgeService(
                     repository = repository,
                     searchProvider = search,
-                    deliveryPort = OrionRepositoryKnowledgeInbox(repository),
+                    deliveryPort = inbox,
                     onlineSearchAllowed = {
                         AndroidOrionCapabilityPermissionChecker(applicationContext)
                             .isGranted(OrionCapabilityPermission.NETWORK)
