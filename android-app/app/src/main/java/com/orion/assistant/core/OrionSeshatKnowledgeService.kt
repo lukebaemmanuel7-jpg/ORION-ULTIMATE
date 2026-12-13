@@ -22,7 +22,7 @@ data class OrionKnowledgeRequest(
     companion object {
         fun encode(request: OrionKnowledgeRequest): String {
             fun field(value: String, limit: Int): String =
-                value.replace("|", " ").replace("\\n", " ").replace("\\r", " ").take(limit)
+                value.replace("|", " ").replace("\n", " ").replace("\r", " ").take(limit)
             return listOf(
                 "SESHAT_REQUEST",
                 "requester=" + request.requesterAgentId,
@@ -32,7 +32,7 @@ data class OrionKnowledgeRequest(
                 "recipients=" + request.recipients.sorted().joinToString(","),
                 "limit=" + request.maxResults,
                 "query=" + field(request.query, 4_000)
-            ).joinToString("\\n")
+            ).joinToString("\n")
         }
 
         fun decode(value: String, fallbackRequester: String = "orion"): OrionKnowledgeRequest {
