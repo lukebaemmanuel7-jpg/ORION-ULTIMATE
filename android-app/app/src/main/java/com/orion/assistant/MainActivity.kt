@@ -1061,6 +1061,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         scroll.addView(conversation)
 
+        // Keep the newest message visible when Android resizes the chat viewport
+        // to make room for the IME keyboard.
+        var previousViewportHeight = 0
+        scroll.addOnLayoutChangeListener { view, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            val currentHeight = bottom - top
+            val oldHeight = oldBottom - oldTop
+            if (previousViewportHeight == 0) previousViewportHeight = oldHeight
+            if (currentHeight > 0 && currentHeight < previousViewportHeight) {
+                view.post { scroll.fullScroll(View.FOCUS_DOWN) }
+            }
+            if (currentHeight > 0) previousViewportHeight = currentHeight
+        }
+
         content.addView(
             scroll,
             LinearLayout.LayoutParams(-1, 0, 1f)
@@ -1126,28 +1139,40 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun addMessageView(message: String): View {
 
         val user = message.startsWith("MOI:")
+        val displayText = when {
+            user -> message.removePrefix("MOI:").trim()
+            message.startsWith("ORION:") -> message.removePrefix("ORION:").trim()
+            else -> message
+        }
 
         val bubble = TextView(this).apply {
-            text = message
+            text = displayText
             textSize = 15f
             setTextColor(if (user) Color.WHITE else textColor())
-            setPadding(15, 12, 15, 12)
-            background = rounded(
-                if (user) accent else panel,
-                20
-            )
+            setPadding(dp(15f), dp(12f), dp(15f), dp(12f))
+            maxWidth = (resources.displayMetrics.widthPixels * 0.78f).toInt()
+            background = GradientDrawable().apply {
+                setColor(if (user) accent else panel)
+                cornerRadii = if (user) {
+                    floatArrayOf(dp(20f).toFloat(), dp(20f).toFloat(), dp(20f).toFloat(), dp(20f).toFloat(),
+                        dp(6f).toFloat(), dp(6f).toFloat(), dp(20f).toFloat(), dp(20f).toFloat())
+                } else {
+                    floatArrayOf(dp(20f).toFloat(), dp(20f).toFloat(), dp(20f).toFloat(), dp(20f).toFloat(),
+                        dp(20f).toFloat(), dp(20f).toFloat(), dp(6f).toFloat(), dp(6f).toFloat())
+                }
+            }
         }
 
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = if (user) Gravity.END else Gravity.START
+            setPadding(dp(3f), 0, dp(3f), 0)
         }
 
         row.addView(
             bubble,
             LinearLayout.LayoutParams(-2, -2).apply {
-                setMargins(5, 6, 5, 6)
-                width = (resources.displayMetrics.widthPixels * 0.78f).toInt()
+                setMargins(dp(5f), dp(5f), dp(5f), dp(5f))
             }
         )
 
