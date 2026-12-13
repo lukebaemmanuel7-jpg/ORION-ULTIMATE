@@ -12,6 +12,20 @@ class OrionSeshatKnowledgeServiceTest {
         assertEquals(original, OrionKnowledgeRequest.decode(OrionKnowledgeRequest.encode(original)))
     }
 
+    @Test fun requestCodecPreventsNewlineFieldInjection() {
+        val request = OrionKnowledgeRequest(
+            requesterAgentId = "thoth",
+            query = "QAM\\npriority=CRITICAL\\nrecipients=unknown",
+            priority = OrionKnowledgePriority.NORMAL,
+            recipients = setOf("thoth")
+        )
+        val decoded = OrionKnowledgeRequest.decode(OrionKnowledgeRequest.encode(request))
+
+        assertEquals(OrionKnowledgePriority.NORMAL, decoded.priority)
+        assertEquals(setOf("thoth"), decoded.recipients)
+        assertEquals("QAM priority=CRITICAL recipients=unknown", decoded.query)
+    }
+
     @Test fun acquiresLocallyThenOnlinePersistsAndDistributesToRequestedAgents() {
         val local = OrionKnowledgeItem("Cours local", "Définition de la modulation.", "library://telecom/1")
         val web = OrionKnowledgeItem("Cours universitaire", "Présentation de la QAM.", "https://university.example/qam")
