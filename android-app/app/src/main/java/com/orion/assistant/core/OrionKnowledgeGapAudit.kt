@@ -145,7 +145,8 @@ class OrionWeeklyKnowledgeAuditor(
     private val lookbackMillis: Long = 7L * 24 * 60 * 60 * 1_000L,
     private val minDistinctMissions: Int = 2,
     private val maxRequestsPerAgent: Int = 2,
-    private val maxRequestsPerAudit: Int = 20
+    private val maxRequestsPerAudit: Int = 20,
+    private val knowledgeAlreadyInInbox: (agentId: String, query: String) -> Boolean = { _, _ -> false }
 ) {
     init {
         require(lookbackMillis in 24L * 60 * 60 * 1_000L..30L * 24 * 60 * 60 * 1_000L)
@@ -186,6 +187,9 @@ class OrionWeeklyKnowledgeAuditor(
             if (missions.size < minDistinctMissions || key in existing) continue
 
             val first = group.maxBy { it.observedAtMillis }
+            if (runCatching { knowledgeAlreadyInInbox(agentId, first.signal.query) }.getOrDefault(false)) {
+                continue
+            }
             val priority = if (group.any { it.signal.blocking }) {
                 OrionKnowledgePriority.HIGH
             } else {
