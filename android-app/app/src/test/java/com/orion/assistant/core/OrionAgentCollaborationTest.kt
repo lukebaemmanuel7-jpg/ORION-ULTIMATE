@@ -98,6 +98,8 @@ class OrionAgentCollaborationTest {
         )
 
         assertEquals("Private result", firstMission.receive("seshat", 5).single().content)
+        assertTrue(firstMission.receive("seshat", 5).isEmpty())
+        assertEquals(1, firstMission.messageCount())
         assertTrue(secondMission.receive("seshat", 5).isEmpty())
         assertNotNull(firstMission.missionId)
         assertTrue(firstMission.missionId != secondMission.missionId)
