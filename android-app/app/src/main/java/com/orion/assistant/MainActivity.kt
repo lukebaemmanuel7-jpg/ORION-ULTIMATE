@@ -22,6 +22,7 @@ import android.graphics.drawable.GradientDrawable
 import java.util.Locale
 import org.json.JSONArray
 import com.orion.assistant.core.OrionCore
+import com.orion.assistant.core.OrionAgentPersonaCatalog
 import com.orion.assistant.core.OrionActionConfirmationAuthority
 import com.orion.assistant.core.OrionAutomationEngine
 import com.orion.assistant.core.OrionAutomationExecutor
