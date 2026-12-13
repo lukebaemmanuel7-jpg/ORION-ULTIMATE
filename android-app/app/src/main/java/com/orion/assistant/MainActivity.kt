@@ -1371,7 +1371,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         addCard(
             "🧠 INTELLIGENCE ARTIFICIELLE",
-            "Moteur IA local : intégration à réaliser.",
+            "Routeur de modèles local Qwen connecté au runtime Termux ; disponibilité liée à l’état du moteur.",
         ) {
             showIntelligence()
         }
@@ -1405,8 +1405,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         addCard(
+            "🧠 SESHAT / AUDIT HEBDOMADAIRE",
+            "Contrôle des lacunes documentées. Aucune demande n'est créée sans répétition du besoin sur plusieurs missions.",
+        ) {
+            showKnowledgeGaps()
+        }
+
+        addCard(
             "🔭 WATCHTOWER",
-            "Liste de veille persistante et chiffrée. Les comparaisons de changements seront activées par le planificateur réseau.",
+            "Veille périodique WorkManager, récupération HTTPS bornée et notifications Android sur autorisation.",
         ) {
             showWatchtower()
         }
@@ -1440,9 +1447,65 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun showKnowledgeGaps() {
+        page = "SESHAT"
+        createBase("SESHAT / CONNAISSANCES")
+        addTitle("AUDIT HEBDOMADAIRE DES BESOINS")
+
+        val cutoff = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1_000L
+        val recentEvidence = knowledgeGapStore.evidenceSince(cutoff)
+        val requests = knowledgeGapStore.listRequests()
+            .sortedByDescending { it.createdAtMillis }
+            .take(30)
+        val pending = requests.filter {
+            it.status == com.orion.assistant.core.OrionKnowledgeGapRequestStatus.PENDING
+        }
+
+        addCard(
+            "CONTRÔLE",
+            "Indices réels sur 7 jours : ${recentEvidence.size}\nDemandes en attente : ${pending.size}\nDemandes enregistrées : ${requests.size}\n\nSeuil normal : au moins deux missions distinctes pour le même agent et le même besoin. Les lacunes bloquantes peuvent déclencher une demande urgente."
+        ) {}
+
+        content.addView(makeButton("EXÉCUTER L'AUDIT MAINTENANT").apply {
+            setOnClickListener {
+                OrionKnowledgeAuditScheduler.enqueueImmediate(this@MainActivity)
+                Toast.makeText(
+                    this@MainActivity,
+                    "Audit SESHAT planifié. Sans preuve suffisante, aucune demande ne sera créée.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        })
+
+        if (pending.isEmpty()) {
+            addCard("AUCUNE DEMANDE EN ATTENTE", "SESHAT ne crée pas de demandes artificielles. Les besoins sont enregistrés uniquement à partir de lacunes signalées par les agents.") {}
+        } else {
+            addTitle("DEMANDES EN ATTENTE")
+            pending.forEach { request ->
+                addCard(
+                    "${request.agentId.uppercase()} — ${request.query}",
+                    "Domaine : ${request.domain}\nPriorité : ${request.priority}\nMissions concernées : ${request.missionIds.size}\nBesoin : ${request.need}"
+                ) {}
+            }
+        }
+
+        val fulfilled = requests.filter {
+            it.status == com.orion.assistant.core.OrionKnowledgeGapRequestStatus.FULFILLED
+        }.take(5)
+        if (fulfilled.isNotEmpty()) {
+            addTitle("DERNIÈRES DEMANDES TRAITÉES")
+            fulfilled.forEach { request ->
+                addCard(
+                    "${request.agentId.uppercase()} — ${request.query}",
+                    "Traité par SESHAT · ${request.missionIds.size} missions à l'origine de la demande."
+                ) {}
+            }
+        }
+    }
+
     private fun showLearning() {
         page = "APPRENTISSAGE"
-        createBase("THOTH / APPRENTISSAGE")
+        createBase("SOPHIA / APPRENTISSAGE")
         addTitle("RÉVISION ET PROGRESSION")
 
         val cards = learningStore.loadDeck()
