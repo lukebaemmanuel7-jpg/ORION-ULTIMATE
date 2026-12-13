@@ -157,4 +157,51 @@ class OrionAgentCollaborationTest {
         assertEquals("invalid_message_content", oversized.errorCode)
         assertEquals(0, session.messageCount())
     }
+
+    @Test
+    fun harmoniaRunsAfterAllIndependentlyReadyPeersHavePublishedResults() {
+        var synthesizedMessages: Set<String> = emptySet()
+        val master = OrionMasterAgent(
+            specialists = mapOf(
+                "researcher" to OrionSpecialistAgent {
+                    OrionAgentTaskOutcome(true, "Research finding A")
+                },
+                "analyst" to OrionSpecialistAgent {
+                    OrionAgentTaskOutcome(true, "Analysis finding B")
+                },
+                "harmonia" to OrionSpecialistAgent { context ->
+                    synthesizedMessages = context.inboxKnowledge
+                        .filter { it.source?.startsWith("orion://iacs/") == true }
+                        .map { it.content.substringAfter("\\n") }
+                        .toSet()
+                    OrionAgentTaskOutcome(
+                        synthesizedMessages.containsAll(
+                            setOf("Research finding A", "Analysis finding B")
+                        ),
+                        "Synthesis complete"
+                    )
+                }
+            )
+        )
+
+        val result = master.execute(
+            "Coordinate parallel specialist work",
+            OrionAgentPlan(
+                listOf(
+                    OrionAgentTask("research", "researcher", "Research the subject"),
+                    OrionAgentTask("analysis", "analyst", "Analyse the subject"),
+                    OrionAgentTask("synthesis", "harmonia", "Synthesize all findings")
+                )
+            )
+        )
+
+        assertTrue(result.success)
+        assertTrue(synthesizedMessages.contains("Research finding A"))
+        assertTrue(synthesizedMessages.contains("Analysis finding B"))
+        assertEquals(2, result.collaborationAudit.count {
+            it.toAgentId == "harmonia" &&
+                it.kind == OrionAgentMessageKind.RESULT &&
+                it.accepted
+        })
+    }
 }
