@@ -126,7 +126,10 @@ class InMemoryOrionKnowledgeGapStore(
     override fun pendingRequests(limit: Int): List<OrionKnowledgeGapRequestRecord> =
         synchronized(this) {
             if (limit <= 0) emptyList()
-            else requests.values.filter { it.status == OrionKnowledgeGapRequestStatus.PENDING }.take(limit)
+            else requests.values
+                .filter { it.status == OrionKnowledgeGapRequestStatus.PENDING }
+                .sortedWith(compareByDescending<OrionKnowledgeGapRequestRecord> { it.priority.ordinal }.thenBy { it.createdAtMillis })
+                .take(limit)
         }
 
     private fun evidenceKey(item: OrionKnowledgeGapEvidence): String =
