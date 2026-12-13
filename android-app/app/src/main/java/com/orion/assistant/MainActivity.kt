@@ -52,6 +52,7 @@ import com.orion.assistant.core.OrionSkillDefinition
 import com.orion.assistant.core.OrionSkillStep
 import com.orion.assistant.core.OrionPedagogyEngine
 import com.orion.assistant.core.OrionFlashcard
+import com.orion.assistant.core.OrionRepositoryKnowledgeInbox
 import com.orion.assistant.core.AndroidKeystoreAuthorityManifestAnchor
 import java.util.concurrent.Executors
 
@@ -264,6 +265,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 memoryRepository = structuredMemoryRepository,
                 searchProvider = orionSearchEngine,
                 capabilityRegistry = capabilityRegistry,
+                knowledgeRepository = encryptedDataRepository,
+                knowledgeDeliveryPort = OrionRepositoryKnowledgeInbox(encryptedDataRepository),
                 reviewCycleFactory = { knowledge ->
                     OrionModelGatewayReviewCycleFactory.create(
                         modelGateway = modelRouter,
