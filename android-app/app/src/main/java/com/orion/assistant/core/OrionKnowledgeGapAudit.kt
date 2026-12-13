@@ -158,10 +158,14 @@ class InMemoryOrionKnowledgeGapStore(
         windowMillis: Long
     ): Boolean = synchronized(this) {
         require(missionId.matches(Regex("[A-Za-z0-9_-]{1,64}")))
+        require(nowMillis >= 0L)
         require(maxRequests in 1..5 && windowMillis in 1_000L..86_400_000L)
         urgentBudgets.entries.removeAll { nowMillis - it.value.second > windowMillis }
-        val current = urgentBudgets[missionId]
-        if ((current?.first ?: 0) >= maxRequests) return@synchronized false
+        val current = urgentBudgets.remove(missionId)
+        if ((current?.first ?: 0) >= maxRequests) {
+            if (current != null) urgentBudgets[missionId] = current
+            return@synchronized false
+        }
         urgentBudgets[missionId] = ((current?.first ?: 0) + 1) to nowMillis
         while (urgentBudgets.size > 1_000) {
             urgentBudgets.remove(urgentBudgets.keys.first())
