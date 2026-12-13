@@ -23,8 +23,7 @@ object OrionBuiltInSpecialists {
         reviewCycleFactory: ((List<OrionKnowledgeItem>) -> OrionBoundedReviewCycle)? = null,
         capabilityRegistry: OrionCapabilityRegistry? = null,
         knowledgeRepository: OrionKnowledgeRepository = EmptyOrionKnowledgeRepository,
-        knowledgeDeliveryPort: OrionKnowledgeDeliveryPort? = null,
-        knowledgeGapRecorder: OrionKnowledgeGapRecorder? = null
+        knowledgeDeliveryPort: OrionKnowledgeDeliveryPort? = null
     ): Map<String, OrionSpecialistAgent> {
         require(retrievalLimit > 0)
 
@@ -51,10 +50,7 @@ object OrionBuiltInSpecialists {
             searchProvider = searchProvider,
             deliveryPort = knowledgeDeliveryPort ?: OrionRepositoryKnowledgeInbox(knowledgeRepository)
         )
-        val urgentKnowledgeRouter = OrionUrgentKnowledgeRequestRouter(
-            seshatService,
-            evidenceRecorder = knowledgeGapRecorder
-        )
+        val urgentKnowledgeRouter = OrionUrgentKnowledgeRequestRouter(seshatService)
         val seshatAgent = OrionSpecialistAgent { context ->
             val request = runCatching {
                 OrionKnowledgeRequest.decode(context.task.instruction, fallbackRequester = "orion")
