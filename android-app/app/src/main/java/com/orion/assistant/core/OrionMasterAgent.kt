@@ -30,7 +30,8 @@ data class OrionAgentTaskContext(
     val missionId: String = task.id,
     val urgentKnowledgeRequestRouter: OrionUrgentKnowledgeRequestRouter? = null,
     val inboxKnowledge: List<OrionKnowledgeItem> = emptyList(),
-    val learningProgressRepository: OrionLearningProgressRepository? = null
+    val learningProgressRepository: OrionLearningProgressRepository? = null,
+    val conversation: List<OrionConversationTurn> = emptyList()
 ) {
     /** Any specialist can ask SESHAT immediately when a concrete mission gap blocks it. */
     fun requestKnowledgeUrgently(
@@ -112,7 +113,11 @@ class OrionMasterAgent(
         require(maxPlanDurationMillis in 1_000L..600_000L)
     }
 
-    fun execute(originalRequest: String, plan: OrionAgentPlan): OrionMasterAgentResult {
+    fun execute(
+        originalRequest: String,
+        plan: OrionAgentPlan,
+        conversation: List<OrionConversationTurn> = emptyList()
+    ): OrionMasterAgentResult {
         if (originalRequest.isBlank() || originalRequest.length > maxInstructionCharacters) {
             return rejected("invalid_original_request")
         }
@@ -191,7 +196,7 @@ class OrionMasterAgent(
             try {
                 val futures = executable.map { (task, dependencies) ->
                     pool.submit(Callable {
-                        executeTask(originalRequest, task, dependencies, collaborationSession)
+                        executeTask(originalRequest, task, dependencies, collaborationSession, conversation.takeLast(12))
                     })
                 }
                 futures.forEachIndexed { index, future ->
@@ -271,7 +276,8 @@ class OrionMasterAgent(
         originalRequest: String,
         task: OrionAgentTask,
         dependencyResults: Map<String, OrionAgentTaskResult>,
-        collaborationSession: OrionAgentCollaborationSession
+        collaborationSession: OrionAgentCollaborationSession,
+        conversation: List<OrionConversationTurn>
     ): OrionAgentTaskResult {
         val agent = specialists.getValue(task.agentId)
         var attempts = 0
@@ -299,7 +305,8 @@ class OrionMasterAgent(
                         missionId = collaborationSession.missionId,
                         urgentKnowledgeRequestRouter = urgentKnowledgeRequestRouter,
                         inboxKnowledge = (inboxKnowledge + collaborationKnowledge).take(16),
-                        learningProgressRepository = learningProgressRepository
+                        learningProgressRepository = learningProgressRepository,
+                        conversation = conversation
                     )
                 )
             } catch (_: InterruptedException) {
