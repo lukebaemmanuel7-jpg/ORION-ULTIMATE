@@ -1383,7 +1383,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         addCard(
-            "📐 THOTH / APPRENTISSAGE",
+            "📐 SOPHIA / APPRENTISSAGE",
             "Fiches de révision issues des connaissances enregistrées, évaluations indicatives et progression chiffrée.",
         ) {
             showLearning()
