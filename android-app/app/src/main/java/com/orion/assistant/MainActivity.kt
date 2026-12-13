@@ -1181,17 +1181,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         while (history.size > 200) history.removeAt(0)
         // Texte et voix écrivent dans le même historique persistant DATA.
         encryptedDataRepository.saveConversationHistory(history, 200)
-        if (knowledgeGapStore.pendingRequests(limit = 1).isNotEmpty()) {
-            OrionKnowledgeAuditScheduler.enqueueImmediate(this)
+        runCatching {
+            if (knowledgeGapStore.pendingRequests(limit = 1).isNotEmpty()) {
+                OrionKnowledgeAuditScheduler.enqueueImmediate(this)
+            }
         }
     }
 
     override fun onResume() {
         super.onResume()
-        if (::knowledgeGapStore.isInitialized &&
-            knowledgeGapStore.pendingRequests(limit = 1).isNotEmpty()
-        ) {
-            OrionKnowledgeAuditScheduler.enqueueImmediate(this)
+        if (::knowledgeGapStore.isInitialized) {
+            runCatching {
+                if (knowledgeGapStore.pendingRequests(limit = 1).isNotEmpty()) {
+                    OrionKnowledgeAuditScheduler.enqueueImmediate(this)
+                }
+            }
         }
     }
 
