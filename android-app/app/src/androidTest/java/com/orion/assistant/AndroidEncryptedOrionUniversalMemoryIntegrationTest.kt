@@ -257,4 +257,47 @@ class AndroidEncryptedOrionUniversalMemoryIntegrationTest {
         }
     }
 
+
+    @Test
+    fun explicitMemoryClearSurvivesRepositoryRecreation() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(context.cacheDir, "orion-memory-clear-test").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val journal = File(directory, "facts.enc")
+        try {
+            val repository = AndroidEncryptedOrionMemoryRepository(
+                encryptedJournal = journal,
+                legacyPlainJournal = null,
+                legacySimpleMemoryJournal = null
+            )
+            val coordinator = UniversalMemoryCoordinator(repository) { true }
+            val stored = coordinator.remember(
+                com.orion.assistant.core.MemoryWriteRequest(
+                    domain = MemoryDomain.PERSONAL,
+                    category = "preference",
+                    subject = "Langue",
+                    content = "Français",
+                    source = "explicit-user-memory",
+                    nowEpochMillis = 20
+                )
+            )
+            assertTrue(stored is com.orion.assistant.core.MemoryWriteResult.Stored)
+            assertEquals(1L, repository.count(MemoryDomain.PERSONAL))
+            assertTrue(repository.clear())
+            assertEquals(0L, repository.count())
+
+            val restored = AndroidEncryptedOrionMemoryRepository(
+                encryptedJournal = journal,
+                legacyPlainJournal = null,
+                legacySimpleMemoryJournal = null
+            )
+            assertEquals(0L, restored.count())
+            assertTrue(restored.snapshot().isEmpty())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
 }
