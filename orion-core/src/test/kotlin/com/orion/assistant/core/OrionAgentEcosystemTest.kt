@@ -11,6 +11,7 @@ class OrionAgentEcosystemTest {
     @Test
     fun everyPersonaHasBothCommunicationModesAndAUniqueVoiceProfile() {
         val profiles = OrionAgentEcosystem.allProfiles()
+        assertEquals(21, profiles.size)
         assertEquals(OrionAgentPersonaCatalog.all().map { it.id }.toSet(), profiles.map { it.persona.id }.toSet())
         assertTrue(profiles.all {
             it.communicationModes == setOf(
@@ -28,6 +29,7 @@ class OrionAgentEcosystemTest {
         val primary = OrionAgentEcosystem.primaryAgents()
         val secondary = OrionAgentEcosystem.secondaryAgents()
         assertEquals(7, primary.size)
+        assertEquals(14, secondary.size)
         assertTrue(primary.any { it.persona.id == "orion" })
         assertTrue(primary.any { it.persona.id == "athena" })
         assertTrue(primary.any { it.persona.id == "thoth" })
