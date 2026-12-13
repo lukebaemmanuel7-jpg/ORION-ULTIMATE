@@ -195,7 +195,43 @@ object OrionBuiltInSpecialists {
                     )
                 )
                 if (result == null || result.answer.isBlank()) {
-                    OrionAgentTaskOutcome(false, "", retryable = false)
+                    if (sourceKnowledge.isEmpty()) {
+                        val urgent = context.requestKnowledgeUrgently(
+                            query = context.task.instruction,
+                            domain = "education",
+                            reason = "SOPHIA ne dispose d'aucune ressource locale pertinente et le modèle pédagogique n'a pas répondu.",
+                            recipients = setOf(SOPHIA),
+                            critical = false
+                        )
+                        if (urgent?.items?.isNotEmpty() == true) {
+                            val sources = urgent.items.joinToString("\n\n") { item ->
+                                buildString {
+                                    append(item.title).append("\n").append(item.content.take(1_500))
+                                    item.source?.let { append("\nSource : ").append(it) }
+                                }
+                            }
+                            OrionAgentTaskOutcome(
+                                success = true,
+                                content = "SOPHIA n'a pas pu composer le cours automatiquement. SESHAT a récupéré ces ressources pédagogiques :\n\n$sources",
+                                artifacts = urgent.items
+                            )
+                        } else {
+                            OrionAgentTaskOutcome(
+                                success = false,
+                                content = "SOPHIA est bloquée : modèle indisponible et aucune ressource pédagogique exploitable trouvée.",
+                                retryable = false,
+                                knowledgeGap = if (urgent?.notes?.isEmpty() == true) {
+                                    OrionKnowledgeGapSignal(
+                                        query = context.task.instruction,
+                                        domain = "education",
+                                        reason = "Aucune ressource locale ou source publique exploitable pour préparer ce cours."
+                                    )
+                                } else null
+                            )
+                        }
+                    } else {
+                        OrionAgentTaskOutcome(false, "", retryable = false)
+                    }
                 } else {
                     OrionAgentTaskOutcome(true, result.answer.trim(), artifacts = sourceKnowledge)
                 }
