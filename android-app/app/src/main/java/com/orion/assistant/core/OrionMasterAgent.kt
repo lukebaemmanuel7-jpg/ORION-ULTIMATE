@@ -282,15 +282,23 @@ class OrionMasterAgent(
                 val inboxKnowledge = runCatching {
                     knowledgeInboxReader.read(task.agentId, task.instruction, limit = 8)
                 }.getOrDefault(emptyList()).take(8)
+                val collaborationContext = collaborationSession.contextFor(task.agentId)
+                val collaborationKnowledge = collaborationContext?.receive(limit = 8).orEmpty().map { message ->
+                    OrionKnowledgeItem(
+                        title = "Message ${message.kind.name} de ${message.fromAgentId}",
+                        content = "Objet : ${message.purpose}\\n${message.content}",
+                        source = "orion://iacs/${message.missionId}/${message.id}"
+                    )
+                }
                 agent.execute(
                     OrionAgentTaskContext(
                         originalRequest = originalRequest,
                         task = task,
                         dependencyResults = dependencyResults,
-                        collaboration = collaborationSession.contextFor(task.agentId),
+                        collaboration = collaborationContext,
                         missionId = collaborationSession.missionId,
                         urgentKnowledgeRequestRouter = urgentKnowledgeRequestRouter,
-                        inboxKnowledge = inboxKnowledge,
+                        inboxKnowledge = (inboxKnowledge + collaborationKnowledge).take(16),
                         learningProgressRepository = learningProgressRepository
                     )
                 )
@@ -314,6 +322,22 @@ class OrionMasterAgent(
                 (artifact.source == null || artifact.source.length <= maxResultCharacters)
         }
         val success = outcome?.success == true && validOutput != null && validArtifacts
+        if (success) {
+            val peers = collaborationSession.participantIds() - task.agentId
+            val receiver = when {
+                "harmonia" in peers -> "harmonia"
+                "conversation" in peers -> "conversation"
+                else -> null
+            }
+            if (receiver != null) {
+                collaborationSession.contextFor(task.agentId)?.send(
+                    toAgentId = receiver,
+                    kind = OrionAgentMessageKind.RESULT,
+                    purpose = "completed-specialist-result",
+                    content = validOutput.orEmpty().take(1_500)
+                )
+            }
+        }
         return OrionAgentTaskResult(
             taskId = task.id,
             agentId = task.agentId,
