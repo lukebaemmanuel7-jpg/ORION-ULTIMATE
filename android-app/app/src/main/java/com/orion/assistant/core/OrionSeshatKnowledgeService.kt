@@ -1,5 +1,7 @@
 package com.orion.assistant.core
 
+import java.security.MessageDigest
+
 data class OrionKnowledgeRequest(
     val requesterAgentId: String,
     val query: String,
@@ -201,7 +203,8 @@ class OrionSeshatKnowledgeService(
 class OrionUrgentKnowledgeRequestRouter(
     private val service: OrionSeshatKnowledgeService,
     private val evidenceRecorder: OrionKnowledgeGapRecorder? = null,
-    private val maxRequestsPerMission: Int = 3
+    private val maxRequestsPerMission: Int = 3,
+    private val requestStore: OrionKnowledgeGapStore? = evidenceRecorder as? OrionKnowledgeGapStore
 ) {
     private val missionBudget = LinkedHashMap<String, Pair<Int, Long>>()
 
@@ -257,6 +260,25 @@ class OrionUrgentKnowledgeRequestRouter(
                 missionId,
                 OrionKnowledgeGapSignal(query, domain, reason, blocking = true)
             )
+        }
+        if (result.status != OrionKnowledgeAcquisitionStatus.DELIVERED) {
+            val requestId = MessageDigest.getInstance("SHA-256")
+                .digest("$requesterAgentId|$missionId|${query.trim().lowercase()}".toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            runCatching {
+                requestStore?.saveRequest(
+                    OrionKnowledgeGapRequestRecord(
+                        requestId = requestId,
+                        agentId = requesterAgentId,
+                        query = query.trim().take(4_000),
+                        domain = domain.trim().take(120),
+                        need = reason.trim().take(500),
+                        priority = if (critical) OrionKnowledgePriority.CRITICAL else OrionKnowledgePriority.HIGH,
+                        missionIds = setOf(missionId),
+                        createdAtMillis = System.currentTimeMillis()
+                    )
+                )
+            }
         }
         return result
     }
