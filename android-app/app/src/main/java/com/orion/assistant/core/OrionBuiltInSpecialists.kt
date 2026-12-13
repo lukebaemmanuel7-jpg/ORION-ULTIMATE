@@ -394,12 +394,12 @@ object OrionBuiltInSpecialists {
                     append("sépare faits, hypothèses et propositions; ne prétends jamais avoir exécuté une action. ")
                     append("Demande : ").append(context.task.instruction.take(6_000))
                     if (knowledge.isNotEmpty()) {
-                        append("\\n\\nCONTEXTE FOURNI PAR LES AGENTS ET LA MÉMOIRE :")
+                        append("\n\nCONTEXTE FOURNI PAR LES AGENTS ET LA MÉMOIRE :")
                         knowledge.forEachIndexed { index, item ->
-                            append("\\n[").append(index + 1).append("] ")
-                                .append(item.title.take(160)).append("\\n")
+                            append("\n[").append(index + 1).append("] ")
+                                .append(item.title.take(160)).append("\n")
                                 .append(item.content.take(1_500))
-                            item.source?.let { append("\\nSource : ").append(it.take(400)) }
+                            item.source?.let { append("\nSource : ").append(it.take(400)) }
                         }
                     }
                 }
