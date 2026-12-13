@@ -68,7 +68,38 @@ object OrionBuiltInSpecialists {
                     )
                 }
             }
-            val reviewCycle = reviewCycleFactory?.invoke(dependencyKnowledge)
+            val hasMemoryDependency = context.dependencyResults.values.any { it.agentId == MEMORY }
+            val hasResearchDependency = context.dependencyResults.values.any { it.agentId == RESEARCH }
+            val collaborativeKnowledge = mutableListOf<OrionKnowledgeItem>()
+
+            if (!hasMemoryDependency && requiresMemoryContext(context.task.instruction)) {
+                val assistance = context.communication?.request(
+                    MEMORY,
+                    context.task.instruction,
+                    OrionAgentMessagePriority.HIGH
+                )
+                if (assistance?.success == true) {
+                    collaborativeKnowledge += assistance.artifacts.ifEmpty {
+                        listOf(OrionKnowledgeItem("Retour de MNEMOSYNE", assistance.content))
+                    }
+                }
+            }
+
+            if (!hasResearchDependency && requiresExternalResearch(context.task.instruction)) {
+                val assistance = context.communication?.request(
+                    RESEARCH,
+                    context.task.instruction,
+                    OrionAgentMessagePriority.HIGH
+                )
+                if (assistance?.success == true) {
+                    collaborativeKnowledge += assistance.artifacts.ifEmpty {
+                        listOf(OrionKnowledgeItem("Retour de recherche", assistance.content))
+                    }
+                }
+            }
+
+            val completeKnowledge = dependencyKnowledge + collaborativeKnowledge
+            val reviewCycle = reviewCycleFactory?.invoke(completeKnowledge)
             if (reviewCycle != null) {
                 val reviewed = reviewCycle.run(context.task.instruction)
                 val approvedDraft = reviewed.finalDraft
@@ -87,7 +118,7 @@ object OrionBuiltInSpecialists {
                         userMessage = context.task.instruction,
                         conversation = emptyList(),
                         memories = emptyList(),
-                        knowledge = dependencyKnowledge
+                        knowledge = completeKnowledge
                     )
                 )
                 if (result == null || result.answer.isBlank()) {
@@ -107,5 +138,25 @@ object OrionBuiltInSpecialists {
             MEMORY to memoryAgent,
             RESEARCH to researchAgent
         )
+    }
+
+    private val RESEARCH_REQUIRED_INTENT = listOf(
+        "recherche sur le web", "sur internet", "en ligne", "source récente",
+        "sources récentes", "actualité", "actualités", "compare les sources"
+    )
+
+    private val MEMORY_REQUIRED_INTENT = listOf(
+        "souviens", "rappelle-moi", "mémoire", "historique", "ce que je t'ai dit",
+        "mes préférences", "ce que tu sais de moi"
+    )
+
+    private fun requiresExternalResearch(instruction: String): Boolean {
+        val normalized = instruction.lowercase()
+        return RESEARCH_REQUIRED_INTENT.any(normalized::contains)
+    }
+
+    private fun requiresMemoryContext(instruction: String): Boolean {
+        val normalized = instruction.lowercase()
+        return MEMORY_REQUIRED_INTENT.any(normalized::contains)
     }
 }
