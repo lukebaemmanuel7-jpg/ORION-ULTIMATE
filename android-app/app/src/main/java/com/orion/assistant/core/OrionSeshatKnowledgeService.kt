@@ -252,12 +252,13 @@ class OrionUrgentKnowledgeRequestRouter(
         require(maxRequestsPerMission in 1..5)
     }
 
-    private fun reserveMissionRequest(missionId: String) {
+    private fun reserveMissionRequest(missionId: String, agentId: String) {
         val now = System.currentTimeMillis()
         val persistentStore = requestStore
         if (persistentStore != null) {
             val reserved = persistentStore.reserveUrgentBudget(
                 missionId = missionId,
+                agentId = agentId,
                 nowMillis = now,
                 maxRequests = maxRequestsPerMission,
                 windowMillis = 10L * 60 * 1_000L
@@ -267,17 +268,18 @@ class OrionUrgentKnowledgeRequestRouter(
                 return
             }
         }
+        val budgetKey = "$missionId|$agentId"
         synchronized(missionBudget) {
             val iterator = missionBudget.entries.iterator()
             while (iterator.hasNext()) {
                 if (now - iterator.next().value.second > 10L * 60 * 1_000L) iterator.remove()
             }
-            val current = missionBudget[missionId]
+            val current = missionBudget[budgetKey]
             require((current?.first ?: 0) < maxRequestsPerMission) {
                 "Budget de demandes urgentes SESHAT épuisé pour cette mission."
             }
-            missionBudget.remove(missionId)
-            missionBudget[missionId] = ((current?.first ?: 0) + 1) to now
+            missionBudget.remove(budgetKey)
+            missionBudget[budgetKey] = ((current?.first ?: 0) + 1) to now
             while (missionBudget.size > 1_000) {
                 val oldest = missionBudget.keys.firstOrNull() ?: break
                 missionBudget.remove(oldest)
@@ -305,7 +307,7 @@ class OrionUrgentKnowledgeRequestRouter(
             recipients = recipients,
             maxResults = maxResults
         )
-        reserveMissionRequest(missionId)
+        reserveMissionRequest(missionId, requesterAgentId)
         val result = service.acquire(request)
         val additionalNotes = mutableListOf<String>()
         if (result.items.isEmpty()) {
