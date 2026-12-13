@@ -9,6 +9,8 @@ import org.json.JSONObject
  * Encrypted, app-private Watchtower persistence backed by the existing
  * Android Keystore AES-GCM preferences file. Corrupt data fails closed.
  */
+private object AndroidOrionWatchStoreLock { val lock = Any() }
+
 class AndroidEncryptedOrionWatchStore(
     private val preferences: AndroidEncryptedOrionPreferences,
     private val preferenceKey: String = "watchtower.entries.v1",
@@ -19,19 +21,17 @@ class AndroidEncryptedOrionWatchStore(
         require(maxEntries in 1..1_000)
     }
 
-    @Synchronized
-    override fun findById(id: String): OrionWatchEntry? =
+    override fun findById(id: String): OrionWatchEntry? = synchronized(AndroidOrionWatchStoreLock.lock) {
         readEntries().firstOrNull { it.id == id }
+    }
 
-    @Synchronized
-    override fun findByUrl(url: String): OrionWatchEntry? =
+    override fun findByUrl(url: String): OrionWatchEntry? = synchronized(AndroidOrionWatchStoreLock.lock) {
         readEntries().firstOrNull { it.url == url }
+    }
 
-    @Synchronized
-    override fun list(): List<OrionWatchEntry> = readEntries()
+    override fun list(): List<OrionWatchEntry> = synchronized(AndroidOrionWatchStoreLock.lock) { readEntries() }
 
-    @Synchronized
-    override fun save(entry: OrionWatchEntry) {
+    override fun save(entry: OrionWatchEntry) = synchronized(AndroidOrionWatchStoreLock.lock) {
         val entries = readEntries().toMutableList()
         val index = entries.indexOfFirst { it.id == entry.id }
         if (index >= 0) {
@@ -46,8 +46,7 @@ class AndroidEncryptedOrionWatchStore(
         writeEntries(entries)
     }
 
-    @Synchronized
-    override fun remove(id: String): Boolean {
+    override fun remove(id: String): Boolean = synchronized(AndroidOrionWatchStoreLock.lock) {
         val entries = readEntries().toMutableList()
         val removed = entries.removeAll { it.id == id }
         if (removed) writeEntries(entries)
