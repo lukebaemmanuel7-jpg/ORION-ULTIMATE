@@ -26,6 +26,19 @@ class OrionThothScientificEngineTest {
         val result = OrionThothScientificEngine.solve("En électricité, U=12 V et R=6 ohm, calcule I")
         assertNotNull(result); assertEquals("I (courant), A = 2", result!!.answer)
     }
+    @Test fun normalizesElectricalUnitsBeforeApplyingOhmsLaw() {
+        val result = OrionThothScientificEngine.solve(
+            "En électricité, U=12000 mV et R=6 kohm, calcule I"
+        )
+        assertNotNull(result)
+        assertEquals("I (courant), A = 0.002", result!!.answer)
+    }
+
+    @Test fun rejectsMismatchedElectricalUnitsAndConflictingDuplicateMeasurements() {
+        assertNull(OrionThothScientificEngine.solve("U=12 A et R=6 ohm, calcule I"))
+        assertNull(OrionThothScientificEngine.solve("U=12 V et U=24 V et R=6 ohm, calcule I"))
+    }
+
     @Test fun rejectsContradictoryOhmsLawMeasurements() {
         assertNull(
             OrionThothScientificEngine.solve(
