@@ -209,9 +209,9 @@ class OrionMasterAgent(
                     val result = results[task.id]
                     val taskState = when {
                         result?.state == OrionAgentTaskState.SUCCESS -> OrionMissionTaskState.SUCCESS
+                        result?.errorCode == "confirmation_required" -> OrionMissionTaskState.NEEDS_CONFIRMATION
                         result?.state == OrionAgentTaskState.FAILED -> OrionMissionTaskState.FAILED
                         result?.state == OrionAgentTaskState.SKIPPED -> OrionMissionTaskState.SKIPPED
-                        result?.errorCode == "confirmation_required" -> OrionMissionTaskState.NEEDS_CONFIRMATION
                         task.id in runningTaskIds -> OrionMissionTaskState.RUNNING
                         else -> OrionMissionTaskState.PENDING
                     }
@@ -376,11 +376,16 @@ class OrionMasterAgent(
             if (allSucceeded && checkpointHealthy) null else if (!checkpointHealthy)
                 "mission_checkpoint_persistence_failed" else "one_or_more_tasks_failed"
         )
+        val missionSucceeded = allSucceeded && checkpointHealthy
         return OrionMasterAgentResult(
-            success = allSucceeded,
+            success = missionSucceeded,
             taskResults = results.toMap(),
             executionOrder = executionOrder.toList(),
-            errorCode = if (allSucceeded) null else "one_or_more_tasks_failed",
+            errorCode = when {
+                missionSucceeded -> null
+                !checkpointHealthy -> "mission_checkpoint_persistence_failed"
+                else -> "one_or_more_tasks_failed"
+            },
             collaborationAudit = collaborationSession.auditSnapshot(),
             missionId = collaborationSession.missionId
         )
