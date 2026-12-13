@@ -48,7 +48,7 @@ class AndroidEncryptedOrionMissionJournalTest {
             val other = mission.copy(
                 missionId = "mission_beta",
                 objective = "Autre mission",
-                tasks = emptyList(),
+                tasks = mission.tasks,
                 updatedAtEpochMillis = now + 1
             )
 
