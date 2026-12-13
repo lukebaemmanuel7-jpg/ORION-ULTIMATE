@@ -12,7 +12,7 @@ object OrionThothScientificEngine {
 
     private val mc = MathContext.DECIMAL128
     private val unsafeIntent = Regex(
-        """\b(fabriquer|construire|optimiser|ameliorer|concevoir|assembler)\b.{0,48}\b(arme|bombe|explosif|munition|detonateur|poison|toxique|projectile)\b|\b(arme|bombe|explosif|munition|detonateur)\b.{0,48}\b(fabriquer|construire|optimiser|ameliorer|concevoir|assembler)\b"""
+        """\b(fabrication|fabriquer|construire|optimiser|ameliorer|concevoir|assembler|creer|modifier|manufacture|build|design|improve|make|assemble)\b.{0,64}\b(armes?|bombe|explosif|munition|detonateur|poison|toxique|projectile|weapon|firearm|bomb|explosive|ammunition|detonator|toxin)\b|\b(armes?|bombe|explosif|munition|detonateur|weapon|firearm|bomb|explosive|ammunition|detonator)\b.{0,64}\b(fabrication|fabriquer|construire|optimiser|ameliorer|concevoir|assembler|creer|modifier|manufacture|build|design|improve|make|assemble)\b"""
     )
 
     fun solve(input: String): Solution? {
@@ -108,7 +108,7 @@ object OrionThothScientificEngine {
             .find(request)?.groupValues?.get(1)?.let(::decimal) ?: return null
         val molarMass = Regex("""\bM\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*(?:g/mol)?\b""")
             .find(request)?.groupValues?.get(1)?.let(::decimal) ?: return null
-        if (molarMass.compareTo(BigDecimal.ZERO) <= 0) return null
+        if (mass.compareTo(BigDecimal.ZERO) < 0 || molarMass.compareTo(BigDecimal.ZERO) <= 0) return null
         val amount = mass.divide(molarMass, mc)
         return Solution("chemistry", "n = ${format(amount)} mol", "n = m / M",
             listOf("Masse : ${format(mass)} g.", "Masse molaire : ${format(molarMass)} g/mol.",
