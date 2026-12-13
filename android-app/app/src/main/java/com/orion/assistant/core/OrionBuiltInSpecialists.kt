@@ -10,6 +10,7 @@ object OrionBuiltInSpecialists {
     const val MEMORY = "memory"
     const val RESEARCH = "research"
     const val PEDAGOGY = "pedagogy"
+    const val THOTH = "thoth"
     const val WATCHTOWER = "watchtower"
 
     fun create(
@@ -159,6 +160,59 @@ object OrionBuiltInSpecialists {
             }
         }
 
+        val thothAgent = OrionSpecialistAgent { context ->
+            val solution = OrionThothScientificEngine.solve(context.task.instruction)
+            if (solution != null) {
+                val explanation = buildString {
+                    append(solution.answer)
+                    append("\\n\\nFormule : ").append(solution.formula)
+                    append("\\nDémonstration :")
+                    solution.steps.forEachIndexed { index, step ->
+                        append("\\n").append(index + 1).append(". ").append(step)
+                    }
+                }
+                OrionAgentTaskOutcome(
+                    success = true,
+                    content = explanation,
+                    artifacts = listOf(
+                        OrionKnowledgeItem(
+                            title = "Résultat THOTH — ${solution.domain}",
+                            content = explanation,
+                            source = "orion://thoth/${solution.domain}"
+                        )
+                    )
+                )
+            } else {
+                val dependencyKnowledge = context.dependencyResults.values
+                    .flatMap { it.artifacts }
+                    .filter { it.title.isNotBlank() && it.content.isNotBlank() }
+                    .take(12)
+                val result = runCatching {
+                    modelGateway.generate(
+                        OrionModelRequest(
+                            userMessage = context.task.instruction,
+                            conversation = emptyList(),
+                            memories = emptyList(),
+                            knowledge = dependencyKnowledge
+                        )
+                    )
+                }.getOrNull()
+                if (result == null || result.answer.isBlank()) {
+                    OrionAgentTaskOutcome(
+                        success = false,
+                        content = "",
+                        retryable = false
+                    )
+                } else {
+                    OrionAgentTaskOutcome(
+                        success = true,
+                        content = result.answer.trim(),
+                        artifacts = dependencyKnowledge
+                    )
+                }
+            }
+        }
+
         val watchtowerAgent = OrionSpecialistAgent { context ->
             val registry = capabilityRegistry
             if (registry == null) {
@@ -211,6 +265,7 @@ object OrionBuiltInSpecialists {
             MEMORY to memoryAgent,
             RESEARCH to researchAgent,
             PEDAGOGY to pedagogyAgent,
+            THOTH to thothAgent,
             WATCHTOWER to watchtowerAgent
         )
     }
