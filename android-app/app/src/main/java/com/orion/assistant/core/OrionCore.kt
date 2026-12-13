@@ -170,6 +170,7 @@ class OrionCore(
         val journal = missionJournal ?: return null
         val checkpoint = journal.load(missionId) ?: return null
         if (checkpoint.state == OrionMissionState.COMPLETED) {
+            if (checkpoint.tasks.any { it.state != OrionMissionTaskState.SUCCESS }) return null
             return OrionMasterAgentResult(
                 success = true,
                 taskResults = checkpoint.tasks.associate { task ->
