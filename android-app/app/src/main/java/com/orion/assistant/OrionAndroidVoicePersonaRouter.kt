@@ -42,7 +42,15 @@ class OrionAndroidVoicePersonaRouter(
     )
 
     fun apply(agentId: String): OrionVoiceSelection {
-        val persona = OrionAgentPersonaCatalog.find(agentId)
+        val catalogId = when (agentId) {
+            "memory" -> "mnemosyne"
+            "conversation" -> "orion"
+            "research" -> "seshat"
+            "pedagogy" -> "sophia"
+            "watchtower" -> "argus"
+            else -> agentId
+        }
+        val persona = OrionAgentPersonaCatalog.find(catalogId)
         val resolvedId = persona?.id ?: "orion"
         val profile = delivery[resolvedId] ?: Delivery(1.00f, 1.00f)
         textToSpeech.language = Locale.FRANCE
@@ -62,7 +70,7 @@ class OrionAndroidVoicePersonaRouter(
             availableFrenchVoices = frenchVoices.size,
             speechRate = profile.rate,
             pitch = profile.pitch,
-            distinctInstalledVoice = frenchVoices.size > 1 && selected != null
+            distinctInstalledVoice = voiceIndex < frenchVoices.size && selected != null
         )
     }
 }
