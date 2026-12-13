@@ -37,6 +37,44 @@ class OrionSkillFactoryTest {
         assertEquals(1, executions)
     }
 
+    @Test
+    fun coreRegistersSkillFactoryCapabilities() {
+        val core = OrionCore(modelGateway = UnavailableOrionModelGateway)
+        val ids = core.availableCapabilities().map { it.id }.toSet()
+
+        assertTrue(ids.contains(OrionSkillFactoryCapabilities.PROPOSE_ID))
+        assertTrue(ids.contains(OrionSkillFactoryCapabilities.LIST_ID))
+        assertTrue(ids.contains(OrionSkillFactoryCapabilities.ACTIVATE_ID))
+        assertTrue(ids.contains(OrionSkillFactoryCapabilities.DISABLE_ID))
+        assertTrue(ids.contains(OrionSkillFactoryCapabilities.RUN_ID))
+    }
+
+    @Test
+    fun proposalCapabilityCreatesDraftFromInstalledSafeCapabilities() {
+        val registry = OrionCapabilityRegistry()
+        registry.register(OrionCapabilityDescriptor("diagnostic.sample", "Diagnostic local")) {
+            mapOf("status" to "ok")
+        }
+        val factory = OrionSkillFactory()
+        OrionSkillFactoryCapabilities.register(registry, factory)
+        val result = registry.execute(
+            OrionCapabilityRequest(
+                capabilityId = OrionSkillFactoryCapabilities.PROPOSE_ID,
+                arguments = mapOf(
+                    "id" to "daily-check",
+                    "version" to "1",
+                    "title" to "Contrôle quotidien",
+                    "description" to "Diagnostic local.",
+                    "step_count" to "1",
+                    "step_0_capability" to "diagnostic.sample"
+                )
+            )
+        )
+
+        assertEquals(OrionCapabilityStatus.SUCCESS, result.status)
+        assertEquals(OrionSkillState.DRAFT, factory.list().single().state)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun destructiveCapabilitiesCannotBeEmbeddedInSkills() {
         OrionSkillFactory().propose(
