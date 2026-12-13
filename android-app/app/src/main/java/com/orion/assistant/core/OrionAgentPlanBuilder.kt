@@ -122,7 +122,9 @@ object OrionAgentPlanBuilder {
         "developpe logiciel", "developper logiciel", "developpement logiciel",
         "corrige ce code", "corriger ce code", "bug", "erreur kotlin", "erreur python",
         "architecture logicielle", "implementation android", "api kotlin", "script python",
-        "classe kotlin", "fonction kotlin", "application android"
+        "classe kotlin", "fonction kotlin", "application android",
+        "buildozer", "gradle", "compiler", "compilation android", "build apk",
+        "construire apk", "apk android", "developpe orion", "developpement orion"
     )
 
     private val SECURITY_INTENT = listOf(
