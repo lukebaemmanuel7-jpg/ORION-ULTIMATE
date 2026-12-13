@@ -379,7 +379,7 @@ object OrionBuiltInSpecialists {
             }
         }
 
-        fun proposeDiagnosticSkill(context: OrionAgentTaskContext): OrionAgentTaskOutcome? {
+        fun proposeSafeSkill(context: OrionAgentTaskContext): OrionAgentTaskOutcome? {
             val normalized = context.task.instruction.lowercase()
             val explicitSkillRequest = listOf(
                 "crée une compétence", "cree une competence", "créer une compétence",
@@ -387,36 +387,53 @@ object OrionBuiltInSpecialists {
                 "créer une skill", "creer une skill", "propose une compétence", "propose une competence"
             ).any(normalized::contains)
             if (!explicitSkillRequest) return null
-            val diagnosticRequest = listOf("diagnostic", "diagnostics", "état du système", "etat du systeme")
-                .any(normalized::contains)
-            if (!diagnosticRequest) {
-                return OrionAgentTaskOutcome(
+
+            val template = when {
+                listOf("diagnostic", "diagnostics", "état du système", "etat du systeme")
+                    .any(normalized::contains) -> Triple(
+                    "hephaestus_diagnostic",
+                    "Diagnostic local ORION",
+                    "Consulte le profil matériel et l'état du routeur de modèles sans modifier le système.",
+                    listOf("runtime.profile", "models.router.health")
+                )
+                listOf("veille", "watchtower", "surveillance web", "actualités suivies", "actualites suivies")
+                    .any(normalized::contains) -> Triple(
+                    "hephaestus_watch_refresh",
+                    "Actualiser les veilles ORION",
+                    "Consulte les sources enregistrées puis demande une vérification ponctuelle via le planificateur protégé.",
+                    listOf("watch.list", "automation.refresh_watchlist")
+                )
+                else -> return OrionAgentTaskOutcome(
                     success = false,
-                    content = "HEPHAESTUS peut proposer pour le moment une compétence déclarative de diagnostic local; aucune compétence générique n'a été inventée.",
+                    content = "HEPHAESTUS ne crée que des compétences déclaratives à partir de modèles sûrs et de capacités déjà installées. Modèles disponibles : diagnostic local et actualisation Watchtower.",
                     retryable = false
                 )
             }
+
             val registry = capabilityRegistry ?: return OrionAgentTaskOutcome(
                 false, "Le registre CORE n'est pas connecté; aucun brouillon n'a été créé.", retryable = false
             )
             val factory = skillFactory ?: return OrionAgentTaskOutcome(
                 false, "Le stockage de compétences n'est pas connecté; aucun brouillon n'a été créé.", retryable = false
             )
-            val steps = listOf("runtime.profile", "models.router.health")
+            val (id, title, description, steps) = template
             val available = registry.available().associateBy { it.id }
-            if (steps.any { id -> available[id] == null || available[id]?.destructive == true }) {
+            if (steps.any { capabilityId ->
+                    available[capabilityId] == null || available[capabilityId]?.destructive == true
+                }
+            ) {
                 return OrionAgentTaskOutcome(
-                    false, "Les capacités de diagnostic nécessaires ne sont pas toutes installées; aucun brouillon n'a été créé.",
+                    false,
+                    "Les capacités nécessaires au modèle « $title » ne sont pas toutes installées ou autorisées; aucun brouillon n'a été créé.",
                     retryable = false
                 )
             }
-            val id = "hephaestus_diagnostic"
             val version = (factory.list().filter { it.id == id }.maxOfOrNull { it.version } ?: 0) + 1
             val arguments = buildMap {
                 put("id", id)
                 put("version", version.toString())
-                put("title", "Diagnostic local ORION")
-                put("description", "Consulte le profil matériel et l'état du routeur de modèles sans modifier le système.")
+                put("title", title)
+                put("description", description)
                 put("step_count", steps.size.toString())
                 steps.forEachIndexed { index, capability ->
                     put("step_${index}_capability", capability)
@@ -429,7 +446,7 @@ object OrionBuiltInSpecialists {
                     content = "HEPHAESTUS a créé le brouillon ${result.data["id"]}@${result.data["version"]}. Il reste inactif jusqu'à ton approbation explicite dans COMPÉTENCES.",
                     artifacts = listOf(
                         OrionKnowledgeItem(
-                            title = "Brouillon de compétence : diagnostic local",
+                            title = "Brouillon de compétence : $title",
                             content = "Version ${result.data["version"]}; étapes : ${steps.joinToString(" → ")}. Brouillon inactif, approbation requise.",
                             source = "orion://skills/${result.data["id"]}/${result.data["version"]}"
                         )
@@ -447,7 +464,7 @@ object OrionBuiltInSpecialists {
         fun modelBackedSpecialist(agentId: String, role: String): OrionSpecialistAgent =
             OrionSpecialistAgent { context ->
                 if (agentId == "hephaestus") {
-                    val skillProposal = proposeDiagnosticSkill(context)
+                    val skillProposal = proposeSafeSkill(context)
                     if (skillProposal != null) return@OrionSpecialistAgent skillProposal
                 }
                 val persona = OrionAgentPersonaCatalog.find(agentId)
