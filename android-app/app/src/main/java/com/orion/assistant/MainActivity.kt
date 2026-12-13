@@ -1245,7 +1245,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         addCard(
             "INFORMATIONS",
-            "Reconnaissance française et synthèse vocale Android.",
+            "Reconnaissance française et synthèse vocale Android. Les réponses des spécialistes utilisent leur profil vocal; les voix réellement distinctes dépendent des voix françaises installées sur l'appareil.",
         ) {
             speak("Le système vocal est prêt.")
         }
