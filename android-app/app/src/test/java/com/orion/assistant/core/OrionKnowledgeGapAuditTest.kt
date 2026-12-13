@@ -105,6 +105,38 @@ class OrionKnowledgeGapAuditTest {
     }
 
     @Test
+    fun urgentRequestsForSameAgentAndNeedMergeAcrossMissions() {
+        val store = InMemoryOrionKnowledgeGapStore()
+        val first = OrionKnowledgeGapRequestRecord(
+            requestId = "a".repeat(64),
+            agentId = "thoth",
+            query = "Équations différentielles",
+            domain = "mathematics",
+            need = "Méthode indisponible.",
+            priority = OrionKnowledgePriority.HIGH,
+            missionIds = setOf("mission-1"),
+            createdAtMillis = 100L
+        )
+        val second = first.copy(
+            requestId = "b".repeat(64),
+            query = "equations differentielles",
+            need = "Résolution numérique requise.",
+            priority = OrionKnowledgePriority.CRITICAL,
+            missionIds = setOf("mission-2"),
+            createdAtMillis = 200L
+        )
+
+        store.saveRequest(first)
+        store.saveRequest(second)
+
+        val pending = store.pendingRequests()
+        assertEquals(1, pending.size)
+        assertEquals(OrionKnowledgePriority.CRITICAL, pending.single().priority)
+        assertEquals(setOf("mission-1", "mission-2"), pending.single().missionIds)
+        assertTrue(pending.single().need.contains("Résolution numérique requise."))
+    }
+
+    @Test
     fun requestQueueCanBeMarkedFulfilled() {
         val store = InMemoryOrionKnowledgeGapStore()
         val now = 40_000_000L
