@@ -1153,13 +1153,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             maxWidth = (resources.displayMetrics.widthPixels * 0.78f).toInt()
             background = GradientDrawable().apply {
                 setColor(if (user) accent else panel)
-                cornerRadii = if (user) {
+                setCornerRadii(if (user) {
                     floatArrayOf(dp(20f).toFloat(), dp(20f).toFloat(), dp(20f).toFloat(), dp(20f).toFloat(),
                         dp(6f).toFloat(), dp(6f).toFloat(), dp(20f).toFloat(), dp(20f).toFloat())
                 } else {
                     floatArrayOf(dp(20f).toFloat(), dp(20f).toFloat(), dp(20f).toFloat(), dp(20f).toFloat(),
                         dp(20f).toFloat(), dp(20f).toFloat(), dp(6f).toFloat(), dp(6f).toFloat())
-                }
+                })
             }
         }
 
