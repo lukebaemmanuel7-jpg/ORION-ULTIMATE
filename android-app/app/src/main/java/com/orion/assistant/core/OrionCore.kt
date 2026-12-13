@@ -104,7 +104,8 @@ class OrionCore(
     private val watchtowerEngine: OrionWatchtowerEngine? = null,
     private val knowledgeGapRecorder: OrionKnowledgeGapRecorder? = null,
     private val learningProgressRepository: OrionLearningProgressRepository? = null,
-    private val missionJournal: OrionMissionJournal? = null
+    private val missionJournal: OrionMissionJournal? = null,
+    private val onlineSearchAllowed: () -> Boolean = { false }
 ) {
     init {
         require(maxHistoryMessages > 0)
@@ -312,9 +313,10 @@ class OrionCore(
                         }
                         .take(retrievalLimit)
 
-                    val onlineKnowledge = if (
-                        localKnowledge.size < retrievalLimit && shouldSearchOnline(normalized)
-                    ) {
+                    val networkAllowed = localKnowledge.size < retrievalLimit &&
+                        shouldSearchOnline(normalized) &&
+                        runCatching { onlineSearchAllowed() }.getOrDefault(false)
+                    val onlineKnowledge = if (networkAllowed) {
                         runCatching {
                             searchProvider.search(normalized, retrievalLimit - localKnowledge.size)
                         }.getOrDefault(emptyList())
