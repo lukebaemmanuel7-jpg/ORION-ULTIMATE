@@ -231,6 +231,25 @@ class OrionSeshatKnowledgeServiceTest {
         }
     }
 
+    @Test
+    fun onlineAcquisitionIsDeniedByDefaultWithoutAnExplicitHostGrant() {
+        var providerCalls = 0
+        val service = OrionSeshatKnowledgeService(
+            EmptyOrionKnowledgeRepository,
+            object : OrionSearchProvider {
+                override fun search(query: String, limit: Int): List<OrionKnowledgeItem> {
+                    providerCalls++
+                    return emptyList()
+                }
+            }
+        )
+        val result = service.acquire(OrionKnowledgeRequest("seshat", "Recherche distante"))
+
+        assertEquals(0, providerCalls)
+        assertTrue(!result.searchedOnline)
+        assertTrue(result.notes.contains("online_search_not_permitted"))
+    }
+
     @Test fun onlineAcquisitionRespectsNetworkPermissionAndDoesNotCreateGapEvidence() {
         var providerCalls = 0
         val service = OrionSeshatKnowledgeService(
