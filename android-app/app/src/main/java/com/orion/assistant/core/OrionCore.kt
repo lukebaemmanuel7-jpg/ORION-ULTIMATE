@@ -103,7 +103,8 @@ class OrionCore(
     private val skillFactory: OrionSkillFactory = OrionSkillFactory(),
     private val watchtowerEngine: OrionWatchtowerEngine? = null,
     private val knowledgeGapRecorder: OrionKnowledgeGapRecorder? = null,
-    private val learningProgressRepository: OrionLearningProgressRepository? = null
+    private val learningProgressRepository: OrionLearningProgressRepository? = null,
+    private val missionJournal: OrionMissionJournal? = null
 ) {
     init {
         require(maxHistoryMessages > 0)
@@ -135,13 +136,74 @@ class OrionCore(
     fun orchestrate(
         originalRequest: String,
         plan: OrionAgentPlan
-    ): OrionMasterAgentResult? = masterAgent?.execute(originalRequest, plan)
+    ): OrionMasterAgentResult? = masterAgent?.execute(
+        originalRequest = originalRequest,
+        plan = plan,
+        checkpointListener = ::persistMissionCheckpoint
+    )
 
     /** Build a conservative specialist plan from a natural-language request. */
     fun orchestrateRequest(originalRequest: String): OrionMasterAgentResult? {
         val configuredAgent = masterAgent ?: return null
         val plan = OrionAgentPlanBuilder.build(originalRequest)
-        return configuredAgent.execute(originalRequest.trim(), plan).also { execution ->
+        return configuredAgent.execute(
+            originalRequest = originalRequest.trim(),
+            plan = plan,
+            checkpointListener = ::persistMissionCheckpoint
+        ).also { execution ->
+            if (!execution.success) recordKnowledgeGapSignals(execution)
+        }
+    }
+
+    private fun persistMissionCheckpoint(checkpoint: OrionMissionCheckpoint) {
+        // A persistence failure must be visible to diagnostics; execution remains bounded,
+        // but callers must not mistake a non-durable mission for a recoverable one.
+        missionJournal?.save(checkpoint)
+    }
+
+    /** Rebuild a validated plan from its durable checkpoint and resume only safe pending work. */
+    fun resumeMission(
+        missionId: String,
+        confirmedTaskIds: Set<String> = emptySet()
+    ): OrionMasterAgentResult? {
+        val configuredAgent = masterAgent ?: return null
+        val journal = missionJournal ?: return null
+        val checkpoint = journal.load(missionId) ?: return null
+        if (checkpoint.state == OrionMissionState.COMPLETED) {
+            return OrionMasterAgentResult(
+                success = true,
+                taskResults = checkpoint.tasks.associate { task ->
+                    task.taskId to OrionAgentTaskResult(
+                        taskId = task.taskId,
+                        agentId = task.agentId,
+                        state = if (task.state == OrionMissionTaskState.SUCCESS) OrionAgentTaskState.SUCCESS
+                            else OrionAgentTaskState.SKIPPED,
+                        content = task.result.orEmpty(),
+                        attempts = task.attempts,
+                        errorCode = task.errorCode
+                    )
+                },
+                executionOrder = checkpoint.tasks.filter { it.state == OrionMissionTaskState.SUCCESS }.map { it.taskId },
+                missionId = checkpoint.missionId
+            )
+        }
+        if (checkpoint.tasks.any { it.instruction.isBlank() }) return null
+        val plan = OrionAgentPlan(checkpoint.tasks.map { task ->
+            OrionAgentTask(
+                id = task.taskId,
+                agentId = task.agentId,
+                instruction = task.instruction,
+                dependsOn = task.dependsOn
+            )
+        })
+        return configuredAgent.execute(
+            originalRequest = checkpoint.objective,
+            plan = plan,
+            missionId = checkpoint.missionId,
+            checkpointListener = ::persistMissionCheckpoint,
+            resumeFrom = checkpoint,
+            confirmedTaskIds = confirmedTaskIds
+        ).also { execution ->
             if (!execution.success) recordKnowledgeGapSignals(execution)
         }
     }
@@ -186,7 +248,8 @@ class OrionCore(
                 configuredMasterAgent.execute(
                     normalized,
                     specialistPlan,
-                    conversation = boundConversation(previousConversation)
+                    conversation = boundConversation(previousConversation),
+                    checkpointListener = ::persistMissionCheckpoint
                 )
             }.getOrNull()
             if (specialistResult?.success == false) {
