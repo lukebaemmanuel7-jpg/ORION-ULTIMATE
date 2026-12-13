@@ -101,6 +101,46 @@ class OrionAgentPlanBuilderTest {
     }
 
     @Test
+    fun strategyEngineeringCoordinationAndCasualRequestsRouteToTheirPrimaryAgents() {
+        assertEquals("athena", OrionAgentPlanBuilder.build("Compare les options et aide-moi à choisir une stratégie.").tasks.single().agentId)
+        assertEquals("hephaestus", OrionAgentPlanBuilder.build("Corrige ce code Kotlin et propose les tests.").tasks.single().agentId)
+        assertEquals("harmonia", OrionAgentPlanBuilder.build("Coordonne les agents et répartis les tâches.").tasks.single().agentId)
+        assertEquals("bes", OrionAgentPlanBuilder.build("Bes, racontes-moi une blague.").tasks.single().agentId)
+    }
+
+    @Test
+    fun primarySpecialistAdaptersAreRegisteredAndUseTheirPersonaProfiles() {
+        val prompts = mutableMapOf<String, String>()
+        val specialists = OrionBuiltInSpecialists.create(
+            modelGateway = object : OrionModelGateway {
+                override fun generate(request: OrionModelRequest): OrionModelResult? {
+                    prompts[request.userMessage.substringAfter("Tu es ").substringBefore(", spécialiste ORION.")] =
+                        request.userMessage
+                    return OrionModelResult("Analyse terminée.", "test-model")
+                }
+            },
+            memoryRepository = EmptyOrionMemoryRepository,
+            searchProvider = EmptyOrionSearchProvider
+        )
+        listOf("athena", "hephaestus", "harmonia", "bes").forEach { id ->
+            val specialist = specialists[id]
+            assertNotNull("Adaptateur manquant : $id", specialist)
+            val outcome = specialist!!.execute(
+                OrionAgentTaskContext(
+                    originalRequest = "Test $id",
+                    task = OrionAgentTask("test-$id", id, "Analyse cette demande."),
+                    dependencyResults = emptyMap()
+                )
+            )
+            assertTrue("L'adaptateur $id n'a pas répondu.", outcome.success)
+            assertEquals("Analyse terminée.", outcome.content)
+        }
+        assertEquals(setOf("ATHENA", "HEPHAESTUS", "HARMONIA", "BES"), prompts.keys)
+        assertTrue(prompts.getValue("HEPHAESTUS").contains("ingénieur logiciel senior"))
+        assertTrue(prompts.getValue("ATHENA").contains("Analyse les options"))
+    }
+
+    @Test
     fun ordinaryConversationDoesNotInventRetrievalTasks() {
         val plan = OrionAgentPlanBuilder.build("Explique-moi la différence entre un fait et une opinion.")
         assertEquals(1, plan.tasks.size)
