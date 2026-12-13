@@ -198,6 +198,38 @@ class OrionAgentPlanBuilderTest {
     }
 
     @Test
+    fun allCataloguedSecondaryPersonasHaveExecutableAdapters() {
+        val specialists = OrionBuiltInSpecialists.create(
+            modelGateway = object : OrionModelGateway {
+                override fun generate(request: OrionModelRequest) =
+                    OrionModelResult("Réponse spécialisée.", "test-model")
+            },
+            memoryRepository = EmptyOrionMemoryRepository,
+            searchProvider = EmptyOrionSearchProvider
+        )
+        val missing = OrionAgentPersonaCatalog.all()
+            .filterNot { it.isMaster }
+            .map { it.id }
+            .filterNot { it in specialists }
+        assertTrue("Adaptateurs absents : $missing", missing.isEmpty())
+    }
+
+    @Test
+    fun secondaryDomainRequestsRouteToTheirCanonicalSpecialists() {
+        assertEquals("argus", OrionAgentPlanBuilder.build("Fais un audit de sécurité Android.").tasks.single().agentId)
+        assertEquals("hygieia", OrionAgentPlanBuilder.build("Prépare les tests unitaires de ce module.").tasks.single().agentId)
+        assertEquals("horus", OrionAgentPlanBuilder.build("Compare les architectures techniques possibles.").tasks.single().agentId)
+        assertEquals("apollo", OrionAgentPlanBuilder.build("Aide-moi pour mon orientation universitaire.").tasks.single().agentId)
+        assertEquals("hermes", OrionAgentPlanBuilder.build("Organise mes tâches et prépare un compte rendu.").tasks.single().agentId)
+        assertEquals("iris", OrionAgentPlanBuilder.build("Reformule ce message pour une réponse professionnelle.").tasks.single().agentId)
+        assertEquals("maat", OrionAgentPlanBuilder.build("Vérifie la conformité et les autorisations.").tasks.single().agentId)
+        assertEquals("isis", OrionAgentPlanBuilder.build("Propose un concept visuel créatif.").tasks.single().agentId)
+        assertEquals("kronos", OrionAgentPlanBuilder.build("Aide-moi à planifier mon calendrier.").tasks.single().agentId)
+        assertEquals("demeter", OrionAgentPlanBuilder.build("Analyse mon budget et les ressources.").tasks.single().agentId)
+        assertEquals("talos", OrionAgentPlanBuilder.build("Fais un diagnostic de l'infrastructure du téléphone.").tasks.single().agentId)
+    }
+
+    @Test
     fun ordinaryConversationDoesNotInventRetrievalTasks() {
         val plan = OrionAgentPlanBuilder.build("Explique-moi la différence entre un fait et une opinion.")
         assertEquals(1, plan.tasks.size)
