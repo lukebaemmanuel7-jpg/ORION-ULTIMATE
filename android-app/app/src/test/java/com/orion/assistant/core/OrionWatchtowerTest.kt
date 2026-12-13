@@ -143,6 +143,44 @@ class OrionWatchtowerTest {
         assertEquals(OrionCapabilityStatus.CONFIRMATION_REQUIRED, removal.status)
     }
 
+    @Test
+    fun coordinatorEmitsChangeEventsOnlyAfterBaselineAndDueInterval() {
+        val engine = OrionWatchtowerEngine(InMemoryOrionWatchStore())
+        val watch = engine.addWatch(
+            "https://example.org/scholarship",
+            "Bourses",
+            intervalMillis = 15 * 60 * 1_000L,
+            nowMillis = 1_000L
+        )
+        var content = "Date limite : 30 juin."
+        val provider = OrionWatchtowerSnapshotProvider { entry ->
+            OrionWatchSnapshot(entry.url, "Bourses", content)
+        }
+        val coordinator = OrionWatchtowerCheckCoordinator(engine)
+
+        val first = coordinator.checkDue(provider, nowMillis = 2_000L)
+        assertTrue(first.changed.isEmpty())
+        assertEquals(1, first.checked.size)
+
+        content = "Date limite : 15 juillet."
+        val second = coordinator.checkDue(provider, nowMillis = 902_000L)
+        assertEquals(1, second.changed.size)
+        assertEquals(OrionWatchCheckState.CHANGED, second.changed.single().state)
+    }
+
+    @Test
+    fun coordinatorReportsFetchFailuresWithoutClaimingAChange() {
+        val engine = OrionWatchtowerEngine(InMemoryOrionWatchStore())
+        val watch = engine.addWatch("https://example.org/notice", "Avis")
+        val result = OrionWatchtowerCheckCoordinator(engine).checkDue(
+            OrionWatchtowerSnapshotProvider { throw IllegalStateException("source unavailable") },
+            nowMillis = 10_000L
+        )
+
+        assertTrue(result.checked.isEmpty())
+        assertEquals("source unavailable", result.failures[watch.id])
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun nonHttpsSourceIsRejected() {
         OrionWatchtowerEngine(InMemoryOrionWatchStore())
