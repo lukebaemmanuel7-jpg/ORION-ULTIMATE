@@ -62,7 +62,7 @@ class OrionSkillFactory(
     private val maxArgumentCharacters: Int = 2_048
 ) {
     init {
-        require(maxSteps in 1..32)
+        require(maxSteps in 1..12)
         require(maxArgumentsPerStep in 1..32)
         require(maxArgumentCharacters in 128..8_192)
     }
