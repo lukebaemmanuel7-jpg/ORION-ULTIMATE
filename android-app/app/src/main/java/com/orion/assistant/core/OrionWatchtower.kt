@@ -236,7 +236,11 @@ fun register(
     engine: OrionWatchtowerEngine
 ): Map<String, Boolean> = mapOf(
     LIST_ID to registry.register(
-        OrionCapabilityDescriptor(LIST_ID, "Lister les sources suivies par Watchtower")
+        OrionCapabilityDescriptor(
+            LIST_ID,
+            "Lister les sources suivies par Watchtower",
+            requiredPermissions = setOf(OrionCapabilityPermission.READ_MEMORY)
+        )
     ) {
         val entries = engine.listWatches()
         val returned = entries.take(7)
@@ -281,7 +285,11 @@ fun register(
         mapOf("removed" to "true", "id" to id)
     },
     DUE_ID to registry.register(
-        OrionCapabilityDescriptor(DUE_ID, "Lister les sources dont la vérification est échue")
+        OrionCapabilityDescriptor(
+            DUE_ID,
+            "Lister les sources dont la vérification est échue",
+            requiredPermissions = setOf(OrionCapabilityPermission.READ_MEMORY)
+        )
     ) {
         val due = engine.dueWatches()
         mapOf(
