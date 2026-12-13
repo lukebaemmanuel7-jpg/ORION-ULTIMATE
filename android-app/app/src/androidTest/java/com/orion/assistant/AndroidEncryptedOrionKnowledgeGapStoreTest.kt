@@ -61,13 +61,13 @@ class AndroidEncryptedOrionKnowledgeGapStoreTest {
         try {
             val now = System.currentTimeMillis()
             val first = AndroidEncryptedOrionKnowledgeGapStore(AndroidEncryptedOrionPreferences(file))
-            assertTrue(first.reserveUrgentBudget("mission-urgent", now, 2, 600_000L))
+            assertTrue(first.reserveUrgentBudget("mission-urgent", "thoth", now, 2, 600_000L))
 
             val restored = AndroidEncryptedOrionKnowledgeGapStore(AndroidEncryptedOrionPreferences(file))
-            assertTrue(restored.reserveUrgentBudget("mission-urgent", now + 1, 2, 600_000L))
+            assertTrue(restored.reserveUrgentBudget("mission-urgent", "thoth", now + 1, 2, 600_000L))
             val afterLimit = AndroidEncryptedOrionKnowledgeGapStore(AndroidEncryptedOrionPreferences(file))
-            assertFalse(afterLimit.reserveUrgentBudget("mission-urgent", now + 2, 2, 600_000L))
-            assertTrue(afterLimit.reserveUrgentBudget("mission-urgent", now + 600_002L, 2, 600_000L))
+            assertFalse(afterLimit.reserveUrgentBudget("mission-urgent", "thoth", now + 2, 2, 600_000L))
+            assertTrue(afterLimit.reserveUrgentBudget("mission-urgent", "thoth", now + 600_002L, 2, 600_000L))
         } finally {
             file.parentFile?.deleteRecursively()
         }
