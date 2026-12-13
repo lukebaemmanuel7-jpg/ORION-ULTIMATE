@@ -27,7 +27,7 @@ data class OrionAgentTaskContext(
     val task: OrionAgentTask,
     val dependencyResults: Map<String, OrionAgentTaskResult>,
     val collaboration: OrionAgentCollaborationContext? = null,
-    val missionId: String = collaboration?.let { task.id } ?: task.id
+    val missionId: String = task.id
 )
 
 data class OrionAgentTaskOutcome(
