@@ -4,9 +4,9 @@ import java.text.Normalizer
 
 /**
  * Conservative, deterministic intent-to-plan adapter for the installed
- * specialist set. It only adds retrieval tasks when the wording clearly asks
- * for remembered information or external research; the final specialist always
- * synthesizes the result. This is not an LLM planner and never invents agents.
+ * specialist set. It adds bounded memory/research tasks, routes explicit learning
+ * requests to the pedagogy specialist, and registers Watchtower sources only for
+ * clear monitoring requests. This is not an LLM planner and never invents agents.
  */
 object OrionAgentPlanBuilder {
     fun build(request: String): OrionAgentPlan {
