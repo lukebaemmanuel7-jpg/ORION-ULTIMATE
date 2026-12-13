@@ -113,6 +113,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val runtimeExecutor = Executors.newSingleThreadExecutor()
     private var termuxRuntimeStatus = "Vérification en cours…"
     private var runtimeStartAttemptedThisSession = false
+    // Voice recognition can only be initiated by tapping the home-screen nucleus.
+    private var voiceActivationRequestedFromNucleus = false
 
     private val documentImportRequestCode = 202
     private val dataBackupExportRequestCode = 203
@@ -470,7 +472,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // BASE UI
     // ------------------------------------------------
 
-    private fun createBase(title: String) {
+    private fun createBase(title: String, scrollContent: Boolean = false) {
 
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -518,10 +520,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(16, 16, 16, 16)
         }
 
-        root.addView(
-            content,
-            LinearLayout.LayoutParams(-1, 0, 1f)
-        )
+        if (scrollContent) {
+            val pageScroll = ScrollView(this).apply {
+                isFillViewport = true
+                clipToPadding = false
+                setVerticalScrollBarEnabled(false)
+                addView(content, ScrollView.LayoutParams(-1, -2))
+            }
+            root.addView(pageScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        } else {
+            root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
+        }
 
         setContentView(root)
     }
@@ -813,7 +822,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             isClickable = true
             isFocusable = true
             contentDescription = "Noyau ORION — appuyer au centre pour activer la reconnaissance vocale"
-            setOnClickListener { startListening() }
+            setOnClickListener {
+                voiceActivationRequestedFromNucleus = true
+                startListening()
+            }
         }
         visualArea.addView(orb, android.widget.FrameLayout.LayoutParams(-1, -1))
 
@@ -1377,7 +1389,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun startListening() {
 
+        if (!voiceActivationRequestedFromNucleus || page != "ACCUEIL") return
+
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            voiceActivationRequestedFromNucleus = false
             Toast.makeText(
                 this,
                 "Reconnaissance vocale indisponible",
@@ -1395,6 +1410,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             )
             return
         }
+
+        voiceActivationRequestedFromNucleus = false
 
         if (speechRecognizer == null) {
 
@@ -1535,7 +1552,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun showModules() {
 
         page = "MODULES"
-        createBase("MODULES")
+        createBase("MODULES", scrollContent = true)
 
         addTitle("ARCHITECTURE ORION")
 
@@ -2824,7 +2841,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun showSettings() {
 
         page = "PARAMÈTRES"
-        createBase("PARAMÈTRES")
+        createBase("PARAMÈTRES", scrollContent = true)
 
         addTitle("CONFIGURATION ORION")
         addCard(
@@ -3053,11 +3070,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         } else if (requestCode == 101 &&
             grantResults.isNotEmpty() &&
-            grantResults[0] == PackageManager.PERMISSION_GRANTED
+            grantResults[0] == PackageManager.PERMISSION_GRANTED &&
+            voiceActivationRequestedFromNucleus && page == "ACCUEIL"
         ) {
             startListening()
 
         } else if (requestCode == 101) {
+            voiceActivationRequestedFromNucleus = false
 
             Toast.makeText(
                 this,
