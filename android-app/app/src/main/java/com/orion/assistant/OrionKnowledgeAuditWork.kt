@@ -86,6 +86,7 @@ class OrionKnowledgeAuditWorker(
                     inbox.read(agentId, query, limit = 5).isNotEmpty()
                 }
             ).audit(executableAndCataloguedAgents)
+            val hasMorePending = gapStore.pendingRequests(limit = 11).size > 10
             val pending = gapStore.pendingRequests(limit = 10).filter { request ->
                 if (inbox.read(request.agentId, request.query, limit = 5).isNotEmpty()) {
                     gapStore.markFulfilled(request.requestId)
@@ -145,6 +146,7 @@ class OrionKnowledgeAuditWorker(
                     }
                 }
                 if (retryNeeded) return Result.retry()
+                if (hasMorePending) OrionKnowledgeAuditScheduler.enqueueImmediate(applicationContext)
             } finally {
                 search.close()
             }
