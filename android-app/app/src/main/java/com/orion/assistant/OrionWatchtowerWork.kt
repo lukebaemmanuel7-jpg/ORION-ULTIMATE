@@ -90,12 +90,9 @@ class OrionWatchtowerWorker(
             if (!forceCheck && !preferences.getBoolean("watchtower_auto_enabled", false)) {
                 return Result.success()
             }
-            if (!notificationsAvailable()) {
-                // A periodic check can wait for its next cycle. A manual request
-                // must be retried rather than reported as completed and discarded.
-                return if (forceCheck) Result.retry() else Result.success()
-            }
-
+            // Notification permission controls only alert delivery, never the
+            // monitoring itself. Keep snapshots current even when notifications
+            // are disabled; postChangeNotification() checks the OS grant again.
             val batch = OrionWatchtowerCheckCoordinator(engine, maxChecksPerRun = 20)
                 .checkDue(
                     provider = OrionHttpsWatchtowerSnapshotProvider(),
