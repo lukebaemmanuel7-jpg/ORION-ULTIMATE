@@ -90,7 +90,10 @@ class OrionRepositoryKnowledgeInbox(private val repository: OrionKnowledgeReposi
             title = "[Inbox:$agentId] ${item.title}",
             source = "orion://inbox/$agentId/" + (item.source ?: item.title).hashCode().toUInt().toString(16)
         )
-        return repository.save(inboxItem)
+        val alreadyDelivered = runCatching {
+            repository.search(inboxItem.title, 50).any { it.source == inboxItem.source }
+        }.getOrDefault(false)
+        return alreadyDelivered || repository.save(inboxItem)
     }
 
     fun read(agentId: String, query: String, limit: Int = 10): List<OrionKnowledgeItem> =
