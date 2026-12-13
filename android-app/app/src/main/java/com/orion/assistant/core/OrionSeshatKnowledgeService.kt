@@ -178,8 +178,33 @@ class OrionSeshatKnowledgeService(
  */
 class OrionUrgentKnowledgeRequestRouter(
     private val service: OrionSeshatKnowledgeService,
-    private val evidenceRecorder: OrionKnowledgeGapRecorder? = null
+    private val evidenceRecorder: OrionKnowledgeGapRecorder? = null,
+    private val maxRequestsPerMission: Int = 3
 ) {
+    private val missionBudget = LinkedHashMap<String, Pair<Int, Long>>()
+
+    init {
+        require(maxRequestsPerMission in 1..5)
+    }
+
+    private fun reserveMissionRequest(missionId: String) {
+        synchronized(missionBudget) {
+            val now = System.currentTimeMillis()
+            val iterator = missionBudget.entries.iterator()
+            while (iterator.hasNext()) {
+                if (now - iterator.next().value.second > 10L * 60 * 1_000L) iterator.remove()
+            }
+            val current = missionBudget[missionId]
+            require((current?.first ?: 0) < maxRequestsPerMission) {
+                "Budget de demandes urgentes SESHAT épuisé pour cette mission."
+            }
+            missionBudget[missionId] = ((current?.first ?: 0) + 1) to now
+            while (missionBudget.size > 1_000) {
+                val oldest = missionBudget.keys.firstOrNull() ?: break
+                missionBudget.remove(oldest)
+            }
+        }
+    }
     fun request(
         requesterAgentId: String,
         missionId: String,
@@ -192,6 +217,7 @@ class OrionUrgentKnowledgeRequestRouter(
     ): OrionKnowledgeAcquisitionResult {
         require(missionId.isNotBlank() && missionId.length <= 128) { "Identifiant de mission invalide." }
         require(reason.isNotBlank() && reason.length <= 500) { "Une justification réelle est obligatoire." }
+        reserveMissionRequest(missionId)
         val result = service.acquire(
             OrionKnowledgeRequest(
                 requesterAgentId = requesterAgentId,
