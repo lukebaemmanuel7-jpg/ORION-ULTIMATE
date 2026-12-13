@@ -53,6 +53,8 @@ import com.orion.assistant.core.OrionSkillStep
 import com.orion.assistant.core.OrionPedagogyEngine
 import com.orion.assistant.core.OrionFlashcard
 import com.orion.assistant.core.OrionRepositoryKnowledgeInbox
+import com.orion.assistant.core.OrionSeshatKnowledgeService
+import com.orion.assistant.core.OrionUrgentKnowledgeRequestRouter
 import com.orion.assistant.core.AndroidKeystoreAuthorityManifestAnchor
 import java.util.concurrent.Executors
 
@@ -171,6 +173,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         orionSearchEngine = OrionUnifiedSearchEngine(
             listOf(WikipediaSearchProvider(), DuckDuckGoInstantAnswerProvider(), BingRssSearchProvider())
         )
+        val seshatKnowledgeService = OrionSeshatKnowledgeService(
+            repository = encryptedDataRepository,
+            searchProvider = orionSearchEngine,
+            deliveryPort = OrionRepositoryKnowledgeInbox(encryptedDataRepository)
+        )
+        val urgentKnowledgeRequestRouter = OrionUrgentKnowledgeRequestRouter(seshatKnowledgeService)
         val localModelGateway = TermuxQwenModelGateway(
             bridgeTokenProvider = { securePrefs.getString("termux_bridge_token", null) }
         )
@@ -261,23 +269,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
 
+        val builtInSpecialists = OrionBuiltInSpecialists.create(
+            modelGateway = modelRouter,
+            memoryRepository = structuredMemoryRepository,
+            searchProvider = orionSearchEngine,
+            capabilityRegistry = capabilityRegistry,
+            knowledgeRepository = encryptedDataRepository,
+            knowledgeDeliveryPort = OrionRepositoryKnowledgeInbox(encryptedDataRepository),
+            knowledgeGapRecorder = knowledgeGapStore,
+            knowledgeAcquisitionService = seshatKnowledgeService,
+            reviewCycleFactory = { knowledge ->
+                OrionModelGatewayReviewCycleFactory.create(
+                    modelGateway = modelRouter,
+                    knowledge = knowledge,
+                    maxAttempts = 2
+                )
+            }
+        )
         val masterAgent = OrionMasterAgent(
-            OrionBuiltInSpecialists.create(
-                modelGateway = modelRouter,
-                memoryRepository = structuredMemoryRepository,
-                searchProvider = orionSearchEngine,
-                capabilityRegistry = capabilityRegistry,
-                knowledgeRepository = encryptedDataRepository,
-                knowledgeDeliveryPort = OrionRepositoryKnowledgeInbox(encryptedDataRepository),
-                knowledgeGapRecorder = knowledgeGapStore,
-                reviewCycleFactory = { knowledge ->
-                    OrionModelGatewayReviewCycleFactory.create(
-                        modelGateway = modelRouter,
-                        knowledge = knowledge,
-                        maxAttempts = 2
-                    )
-                }
-            )
+            specialists = builtInSpecialists,
+            urgentKnowledgeRequestRouter = urgentKnowledgeRequestRouter
         )
         orionCore = OrionCore(
             modelGateway = modelRouter,
