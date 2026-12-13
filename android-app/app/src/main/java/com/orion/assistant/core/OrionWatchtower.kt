@@ -170,7 +170,11 @@ class OrionWatchtowerEngine(
 }
 
 fun interface OrionWatchtowerSnapshotProvider {
-    /** Fetch one registered public source and return its normalized readable content. */
+    /**
+     * Fetch one registered public source and return its normalized readable content.
+     * Host adapters must enforce time/size limits and revalidate DNS plus every
+     * redirect to prevent access to loopback, private or link-local destinations.
+     */
     fun fetch(entry: OrionWatchEntry): OrionWatchSnapshot
 }
 
@@ -201,6 +205,9 @@ class OrionWatchtowerCheckCoordinator(
             try {
                 val snapshot = provider.fetch(entry)
                 checked += engine.recordSnapshot(entry.id, snapshot, nowMillis)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                throw IllegalStateException("La vérification Watchtower a été interrompue.")
             } catch (error: Exception) {
                 failures[entry.id] = error.message?.take(240) ?: "watch_fetch_failed"
             }
