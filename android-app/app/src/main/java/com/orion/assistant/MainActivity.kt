@@ -297,6 +297,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             knowledgeAcquisitionService = seshatKnowledgeService,
             urgentKnowledgeRequestRouter = urgentKnowledgeRequestRouter,
             skillFactory = skillFactory,
+            onlineSearchAllowed = {
+                capabilityPermissionChecker.isGranted(OrionCapabilityPermission.NETWORK)
+            },
             reviewCycleFactory = { knowledge ->
                 OrionModelGatewayReviewCycleFactory.create(
                     modelGateway = modelRouter,
