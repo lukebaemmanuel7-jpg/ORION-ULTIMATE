@@ -1503,7 +1503,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         }
                     })
                 }
-                com.orion.assistant.core.OrionSkillState.DISABLED -> Unit
+                com.orion.assistant.core.OrionSkillState.DISABLED -> {
+                    val hasNewerVersion = skills.any { it.id == skill.id && it.version > skill.version }
+                    if (hasNewerVersion) {
+                        content.addView(makeButton("RESTAURER CETTE VERSION").apply {
+                            setOnClickListener {
+                                AlertDialog.Builder(this@MainActivity)
+                                    .setTitle("Restaurer la version ${skill.version} ?")
+                                    .setMessage("Une nouvelle version active sera créée. L'historique existant sera conservé.")
+                                    .setNegativeButton("Annuler", null)
+                                    .setPositiveButton("Restaurer") { _, _ ->
+                                        runCatching {
+                                            skillFactory.rollback(skill.id, skill.version, approvedByUser = true)
+                                        }.onSuccess { showSkills() }
+                                            .onFailure { Toast.makeText(this@MainActivity, it.message, Toast.LENGTH_LONG).show() }
+                                    }
+                                    .show()
+                            }
+                        })
+                    }
+                }
             }
         }
     }
