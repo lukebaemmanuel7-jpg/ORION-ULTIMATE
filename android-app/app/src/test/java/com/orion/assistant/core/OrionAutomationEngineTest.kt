@@ -101,6 +101,56 @@ class OrionAutomationEngineTest {
     }
 
     @Test
+    fun coreConnectsTypedAutomationAndConsumesExplicitApprovalOnce() {
+        val authority = OrionActionConfirmationAuthority()
+        val registry = OrionCapabilityRegistry(
+            permissionChecker = OrionCapabilityPermissionChecker {
+                it == OrionCapabilityPermission.WRITE_MEMORY ||
+                    it == OrionCapabilityPermission.DEVICE_ACTION
+            },
+            confirmationVerifier = authority
+        )
+        var calls = 0
+        val core = OrionCore(
+            modelGateway = UnavailableOrionModelGateway,
+            capabilityRegistry = registry,
+            automationExecutor = OrionAutomationExecutor { plan ->
+                calls++
+                OrionAutomationResult(true, "Action exécutée.", mapOf("action" to plan.action.name))
+            }
+        )
+        val arguments = mapOf("target" to "watchtower")
+        val missingApproval = core.executeCapability(
+            OrionCapabilityRequest(OrionAutomationCapabilities.OPEN_SECTION_ID, arguments)
+        )
+        assertEquals(OrionCapabilityStatus.CONFIRMATION_REQUIRED, missingApproval.status)
+        assertEquals(0, calls)
+
+        val token = authority.issueAfterUserApproval(
+            OrionAutomationCapabilities.OPEN_SECTION_ID,
+            arguments
+        )
+        val approved = core.executeCapability(
+            OrionCapabilityRequest(
+                OrionAutomationCapabilities.OPEN_SECTION_ID,
+                arguments,
+                confirmationToken = token
+            )
+        )
+        val replay = core.executeCapability(
+            OrionCapabilityRequest(
+                OrionAutomationCapabilities.OPEN_SECTION_ID,
+                arguments,
+                confirmationToken = token
+            )
+        )
+
+        assertEquals(OrionCapabilityStatus.SUCCESS, approved.status)
+        assertEquals(OrionCapabilityStatus.CONFIRMATION_REQUIRED, replay.status)
+        assertEquals(1, calls)
+    }
+
+    @Test
     fun missingPermissionPreventsAutomationExecutorFromRunning() {
         val registry = OrionCapabilityRegistry()
         var executed = false
