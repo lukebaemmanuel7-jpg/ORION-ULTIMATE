@@ -414,7 +414,11 @@ class OrionAgentPlanBuilderTest {
 
     @Test
     fun hephaestusCanProposeAnInactiveWatchtowerRefreshSkill() {
-        val registry = OrionCapabilityRegistry()
+        val registry = OrionCapabilityRegistry(
+            permissionChecker = OrionCapabilityPermissionChecker {
+                it == OrionCapabilityPermission.WRITE_MEMORY
+            }
+        )
         registry.register(OrionCapabilityDescriptor("watch.list", "Lister les veilles")) { emptyMap() }
         registry.register(
             OrionCapabilityDescriptor(
