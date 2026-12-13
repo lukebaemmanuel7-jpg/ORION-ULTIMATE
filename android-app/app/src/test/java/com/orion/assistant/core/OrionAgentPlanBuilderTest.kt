@@ -516,7 +516,8 @@ class OrionAgentPlanBuilderTest {
             memoryRepository = EmptyOrionMemoryRepository,
             searchProvider = object : OrionSearchProvider {
                 override fun search(query: String, limit: Int) = listOf(source).take(limit)
-            }
+            },
+            onlineSearchAllowed = { true }
         ).getValue(OrionBuiltInSpecialists.THOTH)
 
         val outcome = specialist.execute(
