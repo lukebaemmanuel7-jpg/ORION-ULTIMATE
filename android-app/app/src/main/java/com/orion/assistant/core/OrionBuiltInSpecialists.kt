@@ -475,6 +475,7 @@ object OrionBuiltInSpecialists {
                     .take(12)
                 val prompt = buildString {
                     append("Tu es ").append(persona.displayName).append(", spécialiste ORION. ")
+                    append("Domaine : ").append(persona.domain).append(". ")
                     append("Mission : ").append(persona.mission).append(" ")
                     append("Style : ").append(persona.conversationalStyle).append(" ")
                     append(role).append(" ")
