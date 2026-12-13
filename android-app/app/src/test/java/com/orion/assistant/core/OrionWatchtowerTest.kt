@@ -111,6 +111,41 @@ class OrionWatchtowerTest {
     }
 
     @Test
+    fun watchtowerSpecialistDoesNotSearchWhenNetworkPermissionIsDenied() {
+        val store = InMemoryOrionWatchStore()
+        val registry = OrionCapabilityRegistry(
+            permissionChecker = OrionCapabilityPermissionChecker {
+                it == OrionCapabilityPermission.WRITE_MEMORY
+            }
+        )
+        var searches = 0
+        val specialist = OrionBuiltInSpecialists.create(
+            modelGateway = UnavailableOrionModelGateway,
+            memoryRepository = EmptyOrionMemoryRepository,
+            searchProvider = object : OrionSearchProvider {
+                override fun search(query: String, limit: Int): List<OrionKnowledgeItem> {
+                    searches++
+                    return listOf(OrionKnowledgeItem("Source", "Contenu", "https://example.org"))
+                }
+            },
+            capabilityRegistry = registry,
+            onlineSearchAllowed = { false }
+        ).getValue(OrionBuiltInSpecialists.WATCHTOWER)
+
+        val outcome = specialist.execute(
+            OrionAgentTaskContext(
+                originalRequest = "Surveille cette source.",
+                task = OrionAgentTask("watch", OrionBuiltInSpecialists.WATCHTOWER, "Recherche des sources."),
+                dependencyResults = emptyMap()
+            )
+        )
+
+        assertFalse(outcome.success)
+        assertEquals(0, searches)
+        assertTrue(store.list().isEmpty())
+    }
+
+    @Test
     fun coreExposesPermissionGatedWatchlistCapabilities() {
         val store = InMemoryOrionWatchStore()
         val engine = OrionWatchtowerEngine(store)
