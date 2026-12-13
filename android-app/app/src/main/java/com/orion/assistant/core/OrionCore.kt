@@ -260,12 +260,12 @@ class OrionCore(
                     // a second time merely because it was seen during local search.
                     val mergedSources = mutableSetOf<String>()
                     knowledge = (localKnowledge + onlineKnowledge)
-                        .mapNotNull(::boundContextItem)
                         .filter { item ->
-                            // Online results must carry a structurally valid HTTPS source.
-                            (item !in onlineKnowledge || isValidHttpsSource(item.source)) &&
-                                mergedSources.add(knowledgeIdentity(item))
+                            // Validate online provenance before transforming the item.
+                            item !in onlineKnowledge || isValidHttpsSource(item.source)
                         }
+                        .mapNotNull(::boundContextItem)
+                        .filter { item -> mergedSources.add(knowledgeIdentity(item)) }
                         .take(retrievalLimit)
 
                     // Persist only validated online hits that survive deduplication.
