@@ -145,6 +145,44 @@ class AndroidEncryptedOrionKnowledgeGapStore(
             .sortedWith(compareByDescending<OrionKnowledgeGapRequestRecord> { it.priority.ordinal }.thenBy { it.createdAtMillis })
             .take(limit)
 
+    override fun reserveUrgentBudget(
+        missionId: String,
+        nowMillis: Long,
+        maxRequests: Int,
+        windowMillis: Long
+    ): Boolean = synchronized(AndroidOrionKnowledgeGapStoreLock.lock) {
+        runCatching {
+            require(missionId.matches(Regex("[A-Za-z0-9_-]{1,64}")))
+            require(maxRequests in 1..5 && windowMillis in 1_000L..86_400_000L)
+            val state = readState()
+            val stored = state.optJSONArray(URGENT_BUDGETS_KEY) ?: JSONArray()
+            val active = JSONArray()
+            for (index in 0 until stored.length()) {
+                val item = stored.getJSONObject(index)
+                val updatedAt = item.optLong("updatedAt", 0L)
+                val age = nowMillis - updatedAt
+                if (age in 0L..windowMillis) active.put(item)
+            }
+            val existingIndex = (0 until active.length()).firstOrNull {
+                active.getJSONObject(it).optString("missionId") == missionId
+            }
+            val currentCount = existingIndex?.let {
+                active.getJSONObject(it).optInt("count", 0)
+            } ?: 0
+            if (currentCount >= maxRequests) return@synchronized false
+            val entry = JSONObject()
+                .put("missionId", missionId)
+                .put("count", currentCount + 1)
+                .put("updatedAt", nowMillis)
+            if (existingIndex == null) active.put(entry)
+            else active.put(existingIndex, entry)
+            while (active.length() > MAX_URGENT_BUDGETS) active.remove(0)
+            state.put(URGENT_BUDGETS_KEY, active)
+            writeState(state)
+            true
+        }.getOrDefault(false)
+    }
+
     private fun readState(): JSONObject =
         JSONObject(preferences.getString(STATE_KEY, "{}") ?: "{}")
 
@@ -194,5 +232,7 @@ class AndroidEncryptedOrionKnowledgeGapStore(
         const val STATE_KEY = "seshat.knowledge.gaps.v1"
         const val EVIDENCE_KEY = "evidence"
         const val REQUESTS_KEY = "requests"
+        const val URGENT_BUDGETS_KEY = "urgentBudgets"
+        const val MAX_URGENT_BUDGETS = 1_000
     }
 }
