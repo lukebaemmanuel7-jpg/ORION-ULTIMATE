@@ -40,6 +40,8 @@ import com.orion.assistant.core.OrionOfficeDocumentParser
 import com.orion.assistant.core.OrionMasterAgent
 import com.orion.assistant.core.OrionBuiltInSpecialists
 import com.orion.assistant.core.AndroidKeystoreAuthorityManifestAnchor
+import com.orion.assistant.core.OrionAgentEcosystem
+import com.orion.assistant.core.OrionAvailableVoice
 import java.util.concurrent.Executors
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
@@ -1213,18 +1215,36 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun speak(message: String) {
+    private fun speak(message: String) = speakAsAgent("orion", message)
 
-        if (tts?.isSpeaking == true) {
-            tts?.stop()
+    /**
+     * Select the voice identity belonging to the speaking agent.
+     * A real installed voice is preferred; pitch/rate are only a disclosed
+     * fallback when the device does not expose a matching TTS voice.
+     */
+    private fun speakAsAgent(agentId: String, message: String) {
+        val engine = tts ?: return
+        val interaction = OrionAgentEcosystem.find(agentId) ?: return
+        val availableVoices = engine.voices.orEmpty().map { voice ->
+            OrionAvailableVoice(voice.name, voice.locale.toLanguageTag())
+        }
+        val resolved = OrionAgentEcosystem.resolveVoice(agentId, availableVoices) ?: return
+        val selectedVoice = resolved.installedVoiceName?.let { name ->
+            engine.voices?.firstOrNull { it.name == name }
         }
 
-        tts?.speak(
-            message,
-            TextToSpeech.QUEUE_FLUSH,
-            null,
-            "ORION_SPEECH"
-        )
+        if (selectedVoice != null) {
+            engine.setVoice(selectedVoice)
+            engine.setPitch(1.0f)
+            engine.setSpeechRate(1.0f)
+        } else {
+            engine.setLanguage(Locale.forLanguageTag(interaction.voice.languageTag))
+            engine.setPitch(interaction.voice.fallbackPitch)
+            engine.setSpeechRate(interaction.voice.fallbackSpeechRate)
+        }
+
+        if (engine.isSpeaking) engine.stop()
+        engine.speak(message, TextToSpeech.QUEUE_FLUSH, null, "ORION_${agentId.uppercase()}_SPEECH")
     }
 
     override fun onInit(status: Int) {
