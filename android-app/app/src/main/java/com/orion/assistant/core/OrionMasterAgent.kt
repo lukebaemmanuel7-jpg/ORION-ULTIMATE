@@ -166,7 +166,13 @@ class OrionMasterAgent(
                         stored.instruction != task.instruction ||
                         stored.dependsOn != task.dependsOn
                 } ||
-                confirmedTaskIds.any { it !in storedTasks.keys }
+                confirmedTaskIds.any { id ->
+                    storedTasks[id]?.state !in setOf(
+                        OrionMissionTaskState.RUNNING,
+                        OrionMissionTaskState.FAILED,
+                        OrionMissionTaskState.NEEDS_CONFIRMATION
+                    )
+                }
             ) return rejected("mission_checkpoint_mismatch")
         }
         val collaborationSession = collaborationHub.openMission(tasks.map { it.agentId }.toSet(), stableMissionId)
