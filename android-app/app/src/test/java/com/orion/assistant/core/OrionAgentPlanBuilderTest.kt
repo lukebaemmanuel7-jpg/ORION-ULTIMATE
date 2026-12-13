@@ -480,7 +480,8 @@ class OrionAgentPlanBuilderTest {
             },
             searchProvider = object : OrionSearchProvider {
                 override fun search(query: String, limit: Int) = listOf(webItem).take(limit)
-            }
+            },
+            onlineSearchAllowed = { true }
         )
         val core = OrionCore(
             modelGateway = UnavailableOrionModelGateway,
