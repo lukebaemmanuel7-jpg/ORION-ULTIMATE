@@ -546,6 +546,15 @@ object OrionBuiltInSpecialists {
                                 reason = fields[2].take(500),
                                 critical = false,
                                 maxResults = 5
+                            ) ?: activeUrgentKnowledgeRouter.request(
+                                requesterAgentId = agentId,
+                                missionId = context.missionId,
+                                query = fields[1].take(4_000),
+                                domain = fields[0].take(120),
+                                reason = fields[2].take(500),
+                                recipients = setOf(agentId),
+                                critical = false,
+                                maxResults = 5
                             )
                             if (acquired == null || acquired.items.isEmpty()) {
                                 OrionAgentTaskOutcome(
