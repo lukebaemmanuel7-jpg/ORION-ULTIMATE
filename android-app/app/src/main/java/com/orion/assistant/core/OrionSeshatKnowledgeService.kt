@@ -113,7 +113,8 @@ class OrionSeshatKnowledgeService(
         val local = runCatching { repository.search(request.query, request.maxResults) }
             .onFailure { notes += "local_repository_unavailable" }
             .getOrDefault(emptyList())
-            .filter(::isUsable).distinctBy(::identity).take(request.maxResults)
+            .filter { isUsable(it) && it.source?.startsWith("orion://inbox/") != true }
+            .distinctBy(::identity).take(request.maxResults)
 
         val needsOnline = local.size < request.maxResults
         val online = if (needsOnline) {
