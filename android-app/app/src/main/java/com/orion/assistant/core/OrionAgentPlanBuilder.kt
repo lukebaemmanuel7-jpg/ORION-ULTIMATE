@@ -30,7 +30,7 @@ object OrionAgentPlanBuilder {
         val tasks = mutableListOf<OrionAgentTask>()
         val dependencies = linkedSetOf<String>()
 
-        if (explicitlyRequestedAgent != "mnemosyne" && MEMORY_INTENT.any(normalized::contains)) {
+        if (explicitlyRequestedAgent != "mnemosyne" && MEMORY_INTENT.any { matchesIntent(normalized, it) }) {
             tasks += OrionAgentTask(
                 id = "retrieve-memory",
                 agentId = OrionBuiltInSpecialists.MNEMOSYNE,
@@ -39,7 +39,7 @@ object OrionAgentPlanBuilder {
             dependencies += "retrieve-memory"
         }
 
-        if (explicitlyRequestedAgent != "seshat" && RESEARCH_INTENT.any(normalized::contains)) {
+        if (explicitlyRequestedAgent != "seshat" && RESEARCH_INTENT.any { matchesIntent(normalized, it) }) {
             tasks += OrionAgentTask(
                 id = "research-web",
                 agentId = OrionBuiltInSpecialists.RESEARCH,
@@ -48,7 +48,7 @@ object OrionAgentPlanBuilder {
             dependencies += "research-web"
         }
 
-        if (WATCH_INTENT.any(normalized::contains)) {
+        if (WATCH_INTENT.any { matchesIntent(normalized, it) }) {
             tasks += OrionAgentTask(
                 id = "register-watches",
                 agentId = OrionBuiltInSpecialists.WATCHTOWER,
@@ -82,28 +82,28 @@ object OrionAgentPlanBuilder {
         }
 
         val finalAgent = explicitlyRequestedAgent ?: when {
-            SKILL_INTENT.any(normalized::contains) -> "hephaestus"
-            ENGINEERING_INTENT.any(normalized::contains) -> "hephaestus"
-            SECURITY_INTENT.any(normalized::contains) -> "argus"
-            QUALITY_INTENT.any(normalized::contains) -> "hygieia"
-            ARCHITECTURE_INTENT.any(normalized::contains) -> "horus"
-            SYSTEMS_INTENT.any(normalized::contains) -> "ptah"
-            STRATEGY_INTENT.any(normalized::contains) -> "athena"
-            COORDINATION_INTENT.any(normalized::contains) -> "harmonia"
-            EDUCATION_INTENT.any(normalized::contains) -> "apollo"
-            SECRETARIAL_INTENT.any(normalized::contains) -> "hermes"
-            COMMUNICATION_INTENT.any(normalized::contains) -> "iris"
-            GOVERNANCE_INTENT.any(normalized::contains) -> "maat"
-            CREATIVE_INTENT.any(normalized::contains) -> "isis"
-            SCHEDULING_INTENT.any(normalized::contains) -> "kronos"
-            RESOURCE_INTENT.any(normalized::contains) -> "demeter"
-            INFRASTRUCTURE_INTENT.any(normalized::contains) -> "talos"
-            CONVERSATION_INTENT.any(normalized::contains) -> "bes"
-            THOTH_SOLVE_INTENT.any(normalized::contains) -> OrionBuiltInSpecialists.THOTH
-            TEACHING_INTENT.any(normalized::contains) -> OrionBuiltInSpecialists.PEDAGOGY
-            THOTH_EXERCISE_INTENT.any(normalized::contains) -> OrionBuiltInSpecialists.THOTH
-            THOTH_DOMAIN_INTENT.any(normalized::contains) -> OrionBuiltInSpecialists.THOTH
-            PEDAGOGY_INTENT.any(normalized::contains) -> OrionBuiltInSpecialists.PEDAGOGY
+            SKILL_INTENT.any { matchesIntent(normalized, it) } -> "hephaestus"
+            ENGINEERING_INTENT.any { matchesIntent(normalized, it) } -> "hephaestus"
+            SECURITY_INTENT.any { matchesIntent(normalized, it) } -> "argus"
+            QUALITY_INTENT.any { matchesIntent(normalized, it) } -> "hygieia"
+            ARCHITECTURE_INTENT.any { matchesIntent(normalized, it) } -> "horus"
+            SYSTEMS_INTENT.any { matchesIntent(normalized, it) } -> "ptah"
+            STRATEGY_INTENT.any { matchesIntent(normalized, it) } -> "athena"
+            COORDINATION_INTENT.any { matchesIntent(normalized, it) } -> "harmonia"
+            EDUCATION_INTENT.any { matchesIntent(normalized, it) } -> "apollo"
+            SECRETARIAL_INTENT.any { matchesIntent(normalized, it) } -> "hermes"
+            COMMUNICATION_INTENT.any { matchesIntent(normalized, it) } -> "iris"
+            GOVERNANCE_INTENT.any { matchesIntent(normalized, it) } -> "maat"
+            CREATIVE_INTENT.any { matchesIntent(normalized, it) } -> "isis"
+            SCHEDULING_INTENT.any { matchesIntent(normalized, it) } -> "kronos"
+            RESOURCE_INTENT.any { matchesIntent(normalized, it) } -> "demeter"
+            INFRASTRUCTURE_INTENT.any { matchesIntent(normalized, it) } -> "talos"
+            CONVERSATION_INTENT.any { matchesIntent(normalized, it) } -> "bes"
+            THOTH_SOLVE_INTENT.any { matchesIntent(normalized, it) } -> OrionBuiltInSpecialists.THOTH
+            TEACHING_INTENT.any { matchesIntent(normalized, it) } -> OrionBuiltInSpecialists.PEDAGOGY
+            THOTH_EXERCISE_INTENT.any { matchesIntent(normalized, it) } -> OrionBuiltInSpecialists.THOTH
+            THOTH_DOMAIN_INTENT.any { matchesIntent(normalized, it) } -> OrionBuiltInSpecialists.THOTH
+            PEDAGOGY_INTENT.any { matchesIntent(normalized, it) } -> OrionBuiltInSpecialists.PEDAGOGY
             else -> OrionBuiltInSpecialists.CONVERSATION
         }
         tasks += OrionAgentTask(
@@ -113,6 +113,11 @@ object OrionAgentPlanBuilder {
             dependsOn = dependencies
         )
         return OrionAgentPlan(tasks)
+    }
+
+    private fun matchesIntent(normalized: String, intent: String): Boolean {
+        if (intent.contains(' ')) return normalized.contains(intent)
+        return Regex("(^| )${Regex.escape(intent)}($| )").containsMatchIn(normalized)
     }
 
     private fun normalize(value: String): String =

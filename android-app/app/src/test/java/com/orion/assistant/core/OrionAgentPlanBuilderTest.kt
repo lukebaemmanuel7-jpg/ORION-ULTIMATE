@@ -392,6 +392,10 @@ class OrionAgentPlanBuilderTest {
         assertEquals("isis", OrionAgentPlanBuilder.build("Propose un concept visuel créatif.").tasks.single().agentId)
         assertEquals("kronos", OrionAgentPlanBuilder.build("Aide-moi à planifier mon calendrier.").tasks.single().agentId)
         assertEquals("demeter", OrionAgentPlanBuilder.build("Analyse mon budget et les ressources.").tasks.single().agentId)
+        val budgetPlan = OrionAgentPlanBuilder.build("Aide-moi à établir mon budget et à comparer les ressources disponibles.")
+        assertEquals(listOf("demeter"), budgetPlan.tasks.map { it.agentId })
+        val researchPlan = OrionAgentPlanBuilder.build("Recherche des sources fiables sur les bourses universitaires.")
+        assertEquals(listOf(OrionBuiltInSpecialists.RESEARCH, OrionBuiltInSpecialists.CONVERSATION), researchPlan.tasks.map { it.agentId })
         assertEquals("talos", OrionAgentPlanBuilder.build("Fais un diagnostic de l'infrastructure du téléphone.").tasks.single().agentId)
     }
 

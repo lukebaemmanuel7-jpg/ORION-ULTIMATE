@@ -268,7 +268,7 @@ class OrionCore(
                         modelGateway.generate(
                             OrionModelRequest(
                                 userMessage = normalized +
-                                    "\\n\\nSESHAT n'a pas récupéré de source exploitable. " +
+                                    "\n\nSESHAT n'a pas récupéré de source exploitable. " +
                                     "Si tu peux répondre de manière générale, fais-le en signalant explicitement " +
                                     "que la réponse n'est pas sourcée. N'invente aucune référence et ne prétends " +
                                     "pas qu'une recherche a abouti.",
@@ -281,7 +281,7 @@ class OrionCore(
                     val fallbackResult = fallback.getOrNull()
                     if (fallbackResult != null && fallbackResult.answer.isNotBlank()) {
                         return OrionAssistantReply(
-                            text = "Je n'ai pas pu récupérer de source vérifiable. Voici une réponse générale non sourcée :\\n\\n" +
+                            text = "Je n'ai pas pu récupérer de source vérifiable. Voici une réponse générale non sourcée :\n\n" +
                                 fallbackResult.answer.trim().take(12_000),
                             state = OrionReplyState.MODEL_ANSWER,
                             provider = fallbackResult.provider,
