@@ -149,8 +149,11 @@ class OrionSeshatKnowledgeService(
             .distinctBy(::identity).take(request.maxResults)
 
         val needsOnline = local.size < request.maxResults
-        val searchedOnline = needsOnline && onlineSearchAllowed()
-        if (needsOnline && !searchedOnline) notes += "online_search_not_permitted"
+        val networkAllowed = runCatching { onlineSearchAllowed() }
+            .onFailure { notes += "network_permission_unavailable" }
+            .getOrDefault(false)
+        val searchedOnline = needsOnline && networkAllowed
+        if (needsOnline && !networkAllowed) notes += "online_search_not_permitted"
         val online = if (searchedOnline) {
             runCatching { searchProvider.search(request.query, request.maxResults - local.size) }
                 .onFailure { notes += "online_search_unavailable" }
