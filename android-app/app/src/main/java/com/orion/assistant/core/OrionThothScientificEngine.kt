@@ -75,7 +75,7 @@ object OrionThothScientificEngine {
     private fun solveOhmsLaw(request: String): Solution? {
         val values = linkedMapOf<String, BigDecimal>()
         val measurementPattern = Regex(
-            """(?i)\b([URIP])\s*=\s*([+-]?\d+(?:[.,]\d+)?)(?:\s*(kω|ω|[a-z]+))?"""
+            """(?i)\b([URIP])\s*=\s*([+-]?\d+(?:[.,]\d+)?)(?:\s*(kΩ|Ω|kω|ω|[a-z]+))?"""
         )
         for (match in measurementPattern.findAll(request)) {
             val key = match.groupValues[1].uppercase()
