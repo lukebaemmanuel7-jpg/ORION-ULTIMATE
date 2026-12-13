@@ -203,6 +203,9 @@ class OrionAgentPlanBuilderTest {
         assertEquals(1, plan.tasks.size)
         assertEquals(OrionBuiltInSpecialists.CONVERSATION, plan.tasks.single().agentId)
         assertTrue(plan.tasks.single().dependsOn.isEmpty())
+
+        val postalCode = OrionAgentPlanBuilder.build("Comment trouver le code postal de Kinshasa ?")
+        assertEquals(OrionBuiltInSpecialists.CONVERSATION, postalCode.tasks.single().agentId)
     }
 
     @Test
