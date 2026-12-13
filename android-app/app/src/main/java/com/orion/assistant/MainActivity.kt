@@ -1286,6 +1286,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         addCard(
+            "🔭 WATCHTOWER",
+            "Liste de veille persistante et chiffrée. Les comparaisons de changements seront activées par le planificateur réseau.",
+        ) {
+            showWatchtower()
+        }
+
+        addCard(
             "🧭 MASTER AGENT",
             "Décomposer une demande, mobiliser la mémoire et la recherche, puis coordonner la synthèse.",
         ) {
@@ -1304,6 +1311,87 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "Commandes Android avec autorisations.",
         ) {
             showModuleInfo("Système", "Les actions Android seront ajoutées progressivement.")
+        }
+    }
+
+    private fun showWatchtower() {
+        page = "WATCHTOWER"
+        createBase("WATCHTOWER")
+        addTitle("VEILLE DES SOURCES")
+
+        addCard(
+            "ÉTAT DU MOTEUR",
+            "Les sources sont conservées dans le stockage chiffré Android. Le moteur sait détecter les changements entre deux instantanés, mais le planificateur et le récupérateur périodique ne sont pas encore connectés."
+        ) {}
+
+        content.addView(makeButton("AJOUTER UNE SOURCE HTTPS").apply {
+            setOnClickListener {
+                val topicInput = EditText(this@MainActivity).apply {
+                    hint = "Sujet à surveiller"
+                    setSingleLine(true)
+                }
+                val urlInput = EditText(this@MainActivity).apply {
+                    hint = "https://site.example/page"
+                    setSingleLine(true)
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                        android.text.InputType.TYPE_TEXT_VARIATION_URI
+                }
+                val form = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(20f), dp(8f), dp(20f), 0)
+                    addView(topicInput)
+                    addView(urlInput)
+                }
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Nouvelle veille")
+                    .setView(form)
+                    .setNegativeButton("Annuler", null)
+                    .setPositiveButton("Enregistrer") { _, _ ->
+                        val result = runCatching {
+                            OrionWatchtowerEngine(watchStore).addWatch(
+                                url = urlInput.text.toString(),
+                                topic = topicInput.text.toString()
+                            )
+                        }
+                        result.onSuccess {
+                            Toast.makeText(this@MainActivity, "Source ajoutée à la veille.", Toast.LENGTH_SHORT).show()
+                            showWatchtower()
+                        }.onFailure {
+                            Toast.makeText(
+                                this@MainActivity,
+                                it.message ?: "Impossible d'ajouter cette source.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                    .show()
+            }
+        })
+
+        val entries = watchStore.list()
+        addTitle("SOURCES ENREGISTRÉES — ${entries.size}")
+        if (entries.isEmpty()) {
+            addCard("AUCUNE SOURCE", "Ajoute une URL HTTPS publique ou demande à ORION de surveiller un sujet.") {}
+        } else {
+            entries.forEach { entry ->
+                val checked = entry.lastCheckedAtMillis?.let {
+                    java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.FRANCE).format(java.util.Date(it))
+                } ?: "Aucun instantané reçu"
+                addCard(
+                    entry.topic,
+                    "${entry.url}\\nFréquence cible : ${entry.intervalMillis / 3_600_000} h\\nDernière vérification : $checked"
+                ) {
+                    AlertDialog.Builder(this)
+                        .setTitle("Gérer la veille")
+                        .setMessage("Supprimer cette source de la liste de veille ?")
+                        .setNegativeButton("Annuler", null)
+                        .setPositiveButton("Supprimer") { _, _ ->
+                            watchStore.remove(entry.id)
+                            showWatchtower()
+                        }
+                        .show()
+                }
+            }
         }
     }
 
