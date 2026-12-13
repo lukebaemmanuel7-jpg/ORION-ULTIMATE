@@ -29,7 +29,8 @@ data class OrionAgentTaskContext(
     val collaboration: OrionAgentCollaborationContext? = null,
     val missionId: String = task.id,
     val urgentKnowledgeRequestRouter: OrionUrgentKnowledgeRequestRouter? = null,
-    val inboxKnowledge: List<OrionKnowledgeItem> = emptyList()
+    val inboxKnowledge: List<OrionKnowledgeItem> = emptyList(),
+    val learningProgressRepository: OrionLearningProgressRepository? = null
 ) {
     /** Any specialist can ask SESHAT immediately when a concrete mission gap blocks it. */
     fun requestKnowledgeUrgently(
@@ -96,7 +97,8 @@ class OrionMasterAgent(
     private val maxPlanDurationMillis: Long = 90_000L,
     private val collaborationHub: OrionAgentCollaborationHub = OrionAgentCollaborationHub(),
     private val urgentKnowledgeRequestRouter: OrionUrgentKnowledgeRequestRouter? = null,
-    private val knowledgeInboxReader: OrionKnowledgeInboxReader = NoOpOrionKnowledgeInboxReader
+    private val knowledgeInboxReader: OrionKnowledgeInboxReader = NoOpOrionKnowledgeInboxReader,
+    private val learningProgressRepository: OrionLearningProgressRepository? = null
 ) {
     private val specialists = specialists.toMap()
 
@@ -288,7 +290,8 @@ class OrionMasterAgent(
                         collaboration = collaborationSession.contextFor(task.agentId),
                         missionId = collaborationSession.missionId,
                         urgentKnowledgeRequestRouter = urgentKnowledgeRequestRouter,
-                        inboxKnowledge = inboxKnowledge
+                        inboxKnowledge = inboxKnowledge,
+                        learningProgressRepository = learningProgressRepository
                     )
                 )
             } catch (_: InterruptedException) {
