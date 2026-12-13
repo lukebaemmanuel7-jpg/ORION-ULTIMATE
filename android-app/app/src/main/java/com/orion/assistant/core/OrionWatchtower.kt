@@ -197,11 +197,13 @@ class OrionWatchtowerCheckCoordinator(
 
     fun checkDue(
         provider: OrionWatchtowerSnapshotProvider,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        force: Boolean = false
     ): OrionWatchtowerBatchResult {
         val checked = mutableListOf<OrionWatchCheckResult>()
         val failures = linkedMapOf<String, String>()
-        engine.dueWatches(nowMillis).take(maxChecksPerRun).forEach { entry ->
+        val candidates = if (force) engine.listWatches() else engine.dueWatches(nowMillis)
+        candidates.take(maxChecksPerRun).forEach { entry ->
             try {
                 val snapshot = provider.fetch(entry)
                 checked += engine.recordSnapshot(entry.id, snapshot, nowMillis)
