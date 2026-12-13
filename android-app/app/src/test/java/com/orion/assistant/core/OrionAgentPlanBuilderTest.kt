@@ -130,6 +130,60 @@ class OrionAgentPlanBuilderTest {
     }
 
     @Test
+    fun modelBackedSpecialistCanRequestUrgentSeshatKnowledgeAndGroundItsSecondAnswer() {
+        var modelCalls = 0
+        val gateway = object : OrionModelGateway {
+            override fun generate(request: OrionModelRequest): OrionModelResult {
+                modelCalls += 1
+                return if (modelCalls == 1) {
+                    OrionModelResult(
+                        "[ORION_KNOWLEDGE_REQUEST] physique | Équations de Maxwell | Une source fiable est nécessaire pour vérifier les hypothèses.",
+                        "test-model"
+                    )
+                } else {
+                    assertTrue(request.knowledge.any { it.source == "https://science.example/maxwell" })
+                    OrionModelResult("Synthèse vérifiée à partir de la source.", "test-model")
+                }
+            }
+        }
+        val evidence = InMemoryOrionKnowledgeGapStore()
+        val service = OrionSeshatKnowledgeService(
+            repository = EmptyOrionKnowledgeRepository,
+            searchProvider = object : OrionSearchProvider {
+                override fun search(query: String, limit: Int) = listOf(
+                    OrionKnowledgeItem(
+                        "Équations de Maxwell",
+                        "Présentation des équations de Maxwell et de leurs hypothèses.",
+                        "https://science.example/maxwell"
+                    )
+                )
+            },
+            deliveryPort = OrionKnowledgeDeliveryPort { _, _ -> true }
+        )
+        val router = OrionUrgentKnowledgeRequestRouter(service, evidenceRecorder = evidence)
+        val specialist = OrionBuiltInSpecialists.create(
+            modelGateway = gateway,
+            memoryRepository = EmptyOrionMemoryRepository,
+            searchProvider = EmptyOrionSearchProvider,
+            urgentKnowledgeRequestRouter = router
+        ).getValue("athena")
+
+        val outcome = specialist.execute(
+            OrionAgentTaskContext(
+                originalRequest = "Compare les options à partir de sources fiables.",
+                task = OrionAgentTask("athena-research", "athena", "Compare les options."),
+                dependencyResults = emptyMap(),
+                missionId = "mission-athena-urgent"
+            )
+        )
+
+        assertTrue(outcome.success)
+        assertEquals("Synthèse vérifiée à partir de la source.", outcome.content)
+        assertEquals(2, modelCalls)
+        assertEquals(1, evidence.evidenceSince(0L).size.not().compareTo(false))
+    }
+
+    @Test
     fun primarySpecialistAdaptersAreRegisteredAndUseTheirPersonaProfiles() {
         val prompts = mutableMapOf<String, String>()
         val specialists = OrionBuiltInSpecialists.create(
