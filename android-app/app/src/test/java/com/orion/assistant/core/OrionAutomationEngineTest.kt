@@ -17,7 +17,7 @@ class OrionAutomationEngineTest {
             )
         )
 
-        assertEquals(OrionCapabilityPermission.DEVICE_ACTION, plan.requiredPermission)
+        assertEquals(OrionCapabilityPermission.ORION_NAVIGATION, plan.requiredPermission)
         assertTrue(plan.requiresConfirmation)
         assertEquals("watchtower", plan.target)
         assertEquals(0, executions)
@@ -106,7 +106,7 @@ class OrionAutomationEngineTest {
         val registry = OrionCapabilityRegistry(
             permissionChecker = OrionCapabilityPermissionChecker {
                 it == OrionCapabilityPermission.WRITE_MEMORY ||
-                    it == OrionCapabilityPermission.DEVICE_ACTION
+                    it == OrionCapabilityPermission.ORION_NAVIGATION
             },
             confirmationVerifier = authority
         )
