@@ -118,7 +118,9 @@ class OrionMasterAgent(
         plan: OrionAgentPlan,
         conversation: List<OrionConversationTurn> = emptyList(),
         missionId: String? = null,
-        checkpointListener: ((OrionMissionCheckpoint) -> Unit)? = null
+        checkpointListener: ((OrionMissionCheckpoint) -> Unit)? = null,
+        resumeFrom: OrionMissionCheckpoint? = null,
+        confirmedTaskIds: Set<String> = emptySet()
     ): OrionMasterAgentResult {
         if (originalRequest.isBlank() || originalRequest.length > maxInstructionCharacters) {
             return rejected("invalid_original_request")
@@ -153,10 +155,47 @@ class OrionMasterAgent(
 
         val stableMissionId = missionId?.takeIf { it.matches(Regex("[a-zA-Z0-9_-]{1,64}")) }
             ?: java.util.UUID.randomUUID().toString()
+        if (resumeFrom != null) {
+            val storedTasks = resumeFrom.tasks.associateBy { it.taskId }
+            if (resumeFrom.missionId != stableMissionId ||
+                resumeFrom.objective != originalRequest ||
+                storedTasks.size != tasks.size ||
+                tasks.any { task ->
+                    val stored = storedTasks[task.id]
+                    stored == null || stored.agentId != task.agentId ||
+                        stored.instruction != task.instruction ||
+                        stored.dependsOn != task.dependsOn
+                } ||
+                confirmedTaskIds.any { it !in storedTasks.keys }
+            ) return rejected("mission_checkpoint_mismatch")
+        }
         val collaborationSession = collaborationHub.openMission(tasks.map { it.agentId }.toSet(), stableMissionId)
         val results = linkedMapOf<String, OrionAgentTaskResult>()
         val executionOrder = mutableListOf<String>()
-        val pending = tasks.toMutableList()
+        if (resumeFrom != null) {
+            resumeFrom.tasks.forEach { stored ->
+                when (stored.state) {
+                    OrionMissionTaskState.SUCCESS -> {
+                        results[stored.taskId] = OrionAgentTaskResult(
+                            taskId = stored.taskId, agentId = stored.agentId,
+                            state = OrionAgentTaskState.SUCCESS, content = stored.result.orEmpty(),
+                            attempts = stored.attempts
+                        )
+                        executionOrder += stored.taskId
+                    }
+                    OrionMissionTaskState.RUNNING, OrionMissionTaskState.FAILED,
+                    OrionMissionTaskState.NEEDS_CONFIRMATION -> if (stored.taskId !in confirmedTaskIds) {
+                        results[stored.taskId] = OrionAgentTaskResult(
+                            taskId = stored.taskId, agentId = stored.agentId,
+                            state = OrionAgentTaskState.FAILED, content = "",
+                            attempts = stored.attempts, errorCode = "confirmation_required"
+                        )
+                    }
+                    OrionMissionTaskState.PENDING, OrionMissionTaskState.SKIPPED -> Unit
+                }
+            }
+        }
+        val pending = tasks.filter { it.id !in results }.toMutableList()
         val runningTaskIds = mutableSetOf<String>()
         val createdAt = System.currentTimeMillis()
         fun emitCheckpoint(state: OrionMissionState, errorCode: String? = null) {
