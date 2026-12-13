@@ -9,10 +9,41 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.util.concurrent.Executors
 
 @RunWith(AndroidJUnit4::class)
 class AndroidEncryptedOrionWatchStoreTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @Test
+    fun separateWorkerAndUiStoreInstancesDoNotLoseConcurrentEntries() {
+        val file = File(context.cacheDir, "orion-watch-concurrency/settings.enc")
+        file.parentFile?.deleteRecursively()
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            val first = OrionWatchtowerEngine(
+                AndroidEncryptedOrionWatchStore(AndroidEncryptedOrionPreferences(file))
+            )
+            val second = OrionWatchtowerEngine(
+                AndroidEncryptedOrionWatchStore(AndroidEncryptedOrionPreferences(file))
+            )
+            val a = pool.submit {
+                first.addWatch("https://example.org/one", "Source un")
+            }
+            val b = pool.submit {
+                second.addWatch("https://example.net/two", "Source deux")
+            }
+
+            a.get()
+            b.get()
+
+            val reloaded = AndroidEncryptedOrionWatchStore(AndroidEncryptedOrionPreferences(file))
+            assertEquals(2, reloaded.list().size)
+        } finally {
+            pool.shutdownNow()
+            file.parentFile?.deleteRecursively()
+        }
+    }
 
     @Test
     fun watchEntriesSurviveStoreRecreationAndRemainEncryptedOnDisk() {
