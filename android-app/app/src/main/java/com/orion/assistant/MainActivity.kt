@@ -1424,7 +1424,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         addCard(
             "🧠 SESHAT / AUDIT HEBDOMADAIRE",
-            "Contrôle des lacunes documentées. Aucune demande n'est créée sans répétition du besoin sur plusieurs missions.",
+            "Audit automatique environ tous les 7 jours lorsque le réseau est disponible. Aucune demande sans besoin réel répété sur plusieurs missions.",
         ) {
             showKnowledgeGaps()
         }
