@@ -130,7 +130,9 @@ class OrionCore(
     fun orchestrateRequest(originalRequest: String): OrionMasterAgentResult? {
         val configuredAgent = masterAgent ?: return null
         val plan = OrionAgentPlanBuilder.build(originalRequest)
-        return configuredAgent.execute(originalRequest.trim(), plan).also(::recordKnowledgeGapSignals)
+        return configuredAgent.execute(originalRequest.trim(), plan).also { execution ->
+            if (!execution.success) recordKnowledgeGapSignals(execution)
+        }
     }
 
     private fun recordKnowledgeGapSignals(execution: OrionMasterAgentResult) {
@@ -159,6 +161,7 @@ class OrionCore(
         // Explicit specialist requests use the same governed Master Agent that
         // backs the agent console. Ordinary conversation remains on the bounded
         // retrieval/model path below, avoiding duplicate orchestration.
+        var unresolvedSpecialistResult: OrionMasterAgentResult? = null
         val specialistPlan = runCatching {
             OrionAgentPlanBuilder.build(normalized)
         }.getOrNull()
@@ -170,7 +173,9 @@ class OrionCore(
             val specialistResult = runCatching {
                 masterAgent.execute(normalized, specialistPlan)
             }.getOrNull()
-            specialistResult?.let(::recordKnowledgeGapSignals)
+            if (specialistResult?.success == false) {
+                unresolvedSpecialistResult = specialistResult
+            }
             if (specialistResult?.success == true) {
                 val finalTaskId = specialistPlan.tasks.last().id
                 val finalTask = specialistResult.taskResults[finalTaskId]
@@ -308,6 +313,7 @@ class OrionCore(
         )
 
         if (!orchestration.success) {
+            unresolvedSpecialistResult?.let(::recordKnowledgeGapSignals)
             return OrionAssistantReply(
                 text = if (providerFailed) {
                     "Le moteur d'intelligence ORION a rencontré une erreur. Votre demande n'a pas été traitée par un modèle."
@@ -321,6 +327,7 @@ class OrionCore(
 
         val result = modelResult
         if (result == null || result.answer.isBlank()) {
+            unresolvedSpecialistResult?.let(::recordKnowledgeGapSignals)
             return OrionAssistantReply(
                 text = fallbackResponse(normalized),
                 state = OrionReplyState.MODEL_UNAVAILABLE,
