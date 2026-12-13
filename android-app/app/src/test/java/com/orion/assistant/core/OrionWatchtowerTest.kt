@@ -89,7 +89,8 @@ class OrionWatchtowerTest {
                     OrionKnowledgeItem("Source non sécurisée", "À ignorer.", "http://example.net/news")
                 ).take(limit)
             },
-            capabilityRegistry = registry
+            capabilityRegistry = registry,
+            onlineSearchAllowed = { true }
         ).getValue(OrionBuiltInSpecialists.WATCHTOWER)
 
         val outcome = specialist.execute(
