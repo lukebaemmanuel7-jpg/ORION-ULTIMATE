@@ -52,7 +52,7 @@ class OrionSeshatKnowledgeServiceTest {
         val service = OrionSeshatKnowledgeService(repository, search, OrionKnowledgeDeliveryPort { agentId, item ->
             deliveries += agentId + ":" + item.title
             true
-        })
+        }, onlineSearchAllowed = { true })
         val result = service.acquire(OrionKnowledgeRequest("thoth", "QAM", "telecommunications",
             recipients = setOf("thoth", "hephaestus"), maxResults = 3))
         assertEquals(OrionKnowledgeAcquisitionStatus.DELIVERED, result.status)
@@ -125,7 +125,8 @@ class OrionSeshatKnowledgeServiceTest {
             OrionKnowledgeDeliveryPort { agentId, _ ->
                 deliveredTo += agentId
                 true
-            }
+            },
+            onlineSearchAllowed = { true }
         )
         val evidence = InMemoryOrionKnowledgeGapStore()
         val result = OrionUrgentKnowledgeRequestRouter(service, evidenceRecorder = evidence).request(
@@ -175,7 +176,8 @@ class OrionSeshatKnowledgeServiceTest {
                 override fun search(query: String, limit: Int) =
                     listOf(OrionKnowledgeItem("Source vérifiée", "Information utile.", "https://example.org/source"))
             },
-            OrionKnowledgeDeliveryPort { _, _ -> true }
+            OrionKnowledgeDeliveryPort { _, _ -> true },
+            onlineSearchAllowed = { true }
         )
         OrionSeshatCapabilities.register(
             registry,
@@ -259,7 +261,8 @@ class OrionSeshatKnowledgeServiceTest {
                     OrionKnowledgeItem("Local suffix", "Invalid", "https://device.local/private"),
                     OrionKnowledgeItem("Valid publisher", "Valid", "https://university.example/course")
                 )
-            }
+            },
+            onlineSearchAllowed = { true }
         )
 
         val result = service.acquire(OrionKnowledgeRequest("seshat", "course"))
@@ -271,14 +274,17 @@ class OrionSeshatKnowledgeServiceTest {
             override fun search(query: String, limit: Int) = listOf(
                 OrionKnowledgeItem("Unverified", "No source"),
                 OrionKnowledgeItem("Valid", "Has a URL", "https://example.org/source"))
-        })
+        }, onlineSearchAllowed = { true })
         val result = service.acquire(OrionKnowledgeRequest("athena", "market analysis"))
         assertEquals(listOf("Valid"), result.items.map { it.title })
     }
 
     @Test fun reportsNotFoundWhenNoValidatedKnowledgeExists() {
-        val result = OrionSeshatKnowledgeService(EmptyOrionKnowledgeRepository, EmptyOrionSearchProvider)
-            .acquire(OrionKnowledgeRequest("thoth", "unknown subject"))
+        val result = OrionSeshatKnowledgeService(
+            EmptyOrionKnowledgeRepository,
+            EmptyOrionSearchProvider,
+            onlineSearchAllowed = { true }
+        ).acquire(OrionKnowledgeRequest("thoth", "unknown subject"))
         assertEquals(OrionKnowledgeAcquisitionStatus.NOT_FOUND, result.status)
         assertTrue(result.items.isEmpty())
         assertTrue(result.searchedOnline)
