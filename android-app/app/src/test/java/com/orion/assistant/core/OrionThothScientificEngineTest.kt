@@ -49,7 +49,8 @@ class OrionThothScientificEngineTest {
             )
         )
     }
-\n    @Test fun solvesUniformMotionSpeedFromDistanceAndTime() {
+
+    @Test fun solvesUniformMotionSpeedFromDistanceAndTime() {
         val result = OrionThothScientificEngine.solve("En mouvement uniforme, d=100 m et t=20 s, calcule v")
         assertNotNull(result)
         assertEquals("physics-kinematics", result!!.domain)
