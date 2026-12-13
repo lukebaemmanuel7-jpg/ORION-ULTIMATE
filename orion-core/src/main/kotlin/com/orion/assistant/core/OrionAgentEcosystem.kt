@@ -22,7 +22,15 @@ data class OrionAgentInteractionProfile(
     val writtenStyle: String = persona.conversationalStyle,
     val spokenStyle: String = persona.conversationalStyle,
     val voice: OrionAgentVoiceProfile
-)
+) {
+    init {
+        require(writtenStyle.isNotBlank() && writtenStyle.length <= 240)
+        require(spokenStyle.isNotBlank() && spokenStyle.length <= 240)
+        require(communicationModes.containsAll(
+            setOf(OrionAgentCommunicationMode.WRITTEN, OrionAgentCommunicationMode.VOCAL)
+        ))
+    }
+}
 
 data class OrionAgentVoiceProfile(
     val id: String,
@@ -59,6 +67,54 @@ data class OrionResolvedVoice(
 object OrionAgentEcosystem {
     private val primaryIds = setOf(
         "orion", "athena", "hephaestus", "thoth", "seshat", "harmonia", "bes"
+    )
+
+    private val writtenStyles = mapOf(
+        "orion" to "Réponses structurées, précises et hiérarchisées ; distingue les faits, les limites et les décisions.",
+        "athena" to "Analyses en étapes, arguments comparés et recommandations avec leurs compromis.",
+        "hephaestus" to "Explications techniques concrètes, exemples vérifiables et attention aux prérequis.",
+        "argus" to "Constats factuels, risques classés et mesures défensives clairement justifiées.",
+        "hygieia" to "Rapports de contrôle, critères explicites et résultats séparant PASS, FAIL et NON TESTÉ.",
+        "horus" to "Vues d'ensemble synthétiques, dépendances et conséquences à long terme.",
+        "ptah" to "Spécifications nettes, interfaces, contraintes et plans de réalisation.",
+        "thoth" to "Explications documentées, raisonnement scientifique et incertitudes signalées.",
+        "seshat" to "Informations organisées, définitions précises, références et provenance.",
+        "mnemosyne" to "Rappels sobres, chronologie et séparation entre faits mémorisés et déductions.",
+        "sophia" to "Cours progressifs, définitions simples, exemples puis vérification de compréhension.",
+        "apollo" to "Plans d'apprentissage réalistes, étapes et échéances explicites.",
+        "hermes" to "Messages prêts à l'emploi, synthèses concises et organisation claire.",
+        "iris" to "Formulations nuancées, diplomatiques et adaptées à l'interlocuteur.",
+        "maat" to "Décisions motivées, règles applicables et responsabilités explicites.",
+        "isis" to "Propositions créatives structurées, variantes et cohérence avec le brief.",
+        "bes" to "Messages naturels, légers et spontanés, sans familiarité imposée.",
+        "kronos" to "Chronologies, échéances, priorités et séquences sans ambiguïté.",
+        "demeter" to "Bilans concrets, ressources chiffrées et hypothèses visibles.",
+        "talos" to "Procédures opérationnelles, états système et précautions avant action.",
+        "harmonia" to "Synthèses collectives, attribution des rôles et résolution des dépendances."
+    )
+
+    private val spokenStyles = mapOf(
+        "orion" to "Débit posé, phrases fluides, articulation nette et pauses courtes avant les décisions.",
+        "athena" to "Voix calme, débit mesuré et intonation qui souligne les étapes du raisonnement.",
+        "hephaestus" to "Ton direct, articulation précise et rythme régulier pour les explications techniques.",
+        "argus" to "Élocution ferme, concise et vigilante, sans dramatisation.",
+        "hygieia" to "Prononciation claire, ton impartial et pauses sur les résultats de contrôle.",
+        "horus" to "Débit ample et calme, avec une intonation de synthèse.",
+        "ptah" to "Rythme pragmatique, phrases courtes et vocabulaire technique bien articulé.",
+        "thoth" to "Débit pédagogique, articulation soignée et pauses entre formule, méthode et résultat.",
+        "seshat" to "Voix douce et ordonnée, débit régulier et transitions explicites.",
+        "mnemosyne" to "Ton discret, rythme lent et rappels formulés sans insistance.",
+        "sophia" to "Voix chaleureuse, débit progressif et explications segmentées.",
+        "apollo" to "Ton encourageant, rythme dynamique mais mesuré.",
+        "hermes" to "Élocution élégante, fluide et concise.",
+        "iris" to "Intonation diplomatique, débit équilibré et vocabulaire nuancé.",
+        "maat" to "Ton neutre, articulation stable et absence d'emphase.",
+        "isis" to "Voix expressive, variations mesurées et présentation imagée.",
+        "bes" to "Ton convivial, spontané et léger, sans exagération.",
+        "kronos" to "Débit régulier, pauses nettes sur les dates et les échéances.",
+        "demeter" to "Voix posée, pragmatique et rassurante, avec accent sur les chiffres utiles.",
+        "talos" to "Ton stable, concis et opérationnel.",
+        "harmonia" to "Voix harmonieuse, transitions souples et synthèse calme."
     )
 
     private val voices = mapOf(
@@ -99,6 +155,8 @@ object OrionAgentEcosystem {
             OrionAgentInteractionProfile(
                 persona = persona,
                 tier = if (persona.id in primaryIds) OrionAgentTier.PRIMARY else OrionAgentTier.SECONDARY,
+                writtenStyle = requireNotNull(writtenStyles[persona.id]),
+                spokenStyle = requireNotNull(spokenStyles[persona.id]),
                 voice = requireNotNull(voices[persona.id]) {
                     "Missing voice profile for ${persona.id}"
                 }
