@@ -58,8 +58,7 @@ data class OrionAgentTaskOutcome(
     val content: String,
     val retryable: Boolean = false,
     val artifacts: List<OrionKnowledgeItem> = emptyList(),
-    val knowledgeGap: OrionKnowledgeGapSignal? = null,
-    val retryable: Boolean = false
+    val knowledgeGap: OrionKnowledgeGapSignal? = null
 )
 
 fun interface OrionSpecialistAgent {
@@ -76,7 +75,8 @@ data class OrionAgentTaskResult(
     val attempts: Int,
     val errorCode: String? = null,
     val artifacts: List<OrionKnowledgeItem> = emptyList(),
-    val knowledgeGap: OrionKnowledgeGapSignal? = null
+    val knowledgeGap: OrionKnowledgeGapSignal? = null,
+    val retryable: Boolean = false
 )
 
 data class OrionMasterAgentResult(
@@ -248,6 +248,9 @@ class OrionMasterAgent(
                         task.id in runningTaskIds -> OrionMissionTaskState.RUNNING
                         else -> OrionMissionTaskState.PENDING
                     }
+                    val taskAttempts = result?.attempts
+                        ?: resumeFrom?.tasks?.firstOrNull { it.taskId == task.id }?.attempts
+                        ?: 0
                     OrionMissionTaskCheckpoint(
                         taskId = task.id,
                         agentId = task.agentId,
