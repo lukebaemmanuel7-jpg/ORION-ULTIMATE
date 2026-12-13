@@ -27,7 +27,8 @@ object OrionBuiltInSpecialists {
         knowledgeDeliveryPort: OrionKnowledgeDeliveryPort? = null,
         knowledgeAcquisitionService: OrionSeshatKnowledgeService? = null,
         urgentKnowledgeRequestRouter: OrionUrgentKnowledgeRequestRouter? = null,
-        skillFactory: OrionSkillFactory? = null
+        skillFactory: OrionSkillFactory? = null,
+        onlineSearchAllowed: () -> Boolean = { false }
     ): Map<String, OrionSpecialistAgent> {
         require(retrievalLimit > 0)
 
@@ -52,7 +53,8 @@ object OrionBuiltInSpecialists {
         val activeSeshatService = knowledgeAcquisitionService ?: OrionSeshatKnowledgeService(
             repository = knowledgeRepository,
             searchProvider = searchProvider,
-            deliveryPort = knowledgeDeliveryPort ?: OrionRepositoryKnowledgeInbox(knowledgeRepository)
+            deliveryPort = knowledgeDeliveryPort ?: OrionRepositoryKnowledgeInbox(knowledgeRepository),
+            onlineSearchAllowed = onlineSearchAllowed
         )
         val activeUrgentKnowledgeRouter =
             urgentKnowledgeRequestRouter ?: OrionUrgentKnowledgeRequestRouter(activeSeshatService)
