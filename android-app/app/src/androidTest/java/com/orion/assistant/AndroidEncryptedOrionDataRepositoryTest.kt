@@ -279,6 +279,32 @@ class AndroidEncryptedOrionDataRepositoryTest {
         }
     }
 
+    @Test
+    fun encryptedRepositoryRejectsOversizedEntriesAndCapsConversationCount() {
+        val root = File(context.cacheDir, "orion-data-bounds-${System.nanoTime()}")
+        val knowledge = File(root, "knowledge.enc")
+        val history = File(root, "history.enc")
+        try {
+            val repository = AndroidEncryptedOrionDataRepository(knowledge, history)
+            assertFalse(repository.save(OrionKnowledgeItem("x".repeat(301), "Contenu valide")))
+            assertFalse(repository.save(OrionKnowledgeItem("Titre valide", "x".repeat(8_001))))
+            assertFalse(repository.save(OrionKnowledgeItem("Titre valide", "Contenu valide", "x".repeat(2_001))))
+            assertFalse(repository.saveConversationHistory("oversized", listOf("x".repeat(8_001))))
+
+            repeat(50) { index ->
+                assertTrue(repository.saveConversationHistory("session_$index", listOf("Entrée $index")))
+            }
+            assertFalse(repository.saveConversationHistory("session_51", listOf("Au-delà de la limite")))
+
+            val restored = AndroidEncryptedOrionDataRepository(knowledge, history)
+            assertEquals(50, restored.listConversationIds().size)
+            assertTrue(restored.loadConversationHistory("session_49").contains("Entrée 49"))
+            assertFalse(restored.listConversationIds().contains("session_51"))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     private fun encode(value: String): String =
         Base64.getUrlEncoder().withoutPadding().encodeToString(value.toByteArray(Charsets.UTF_8))
 }
