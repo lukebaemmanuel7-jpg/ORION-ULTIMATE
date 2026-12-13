@@ -1472,10 +1472,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         val cutoff = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1_000L
         val recentEvidence = knowledgeGapStore.evidenceSince(cutoff)
-        val requests = knowledgeGapStore.listRequests()
+        val allRequests = knowledgeGapStore.listRequests()
             .sortedByDescending { it.createdAtMillis }
-            .take(30)
-        val pending = requests.filter {
+        val requests = allRequests.take(30)
+        val pending = allRequests.filter {
             it.status == com.orion.assistant.core.OrionKnowledgeGapRequestStatus.PENDING
         }
 
