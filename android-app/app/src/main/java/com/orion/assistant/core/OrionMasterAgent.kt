@@ -319,7 +319,10 @@ class OrionMasterAgent(
                             dependencies,
                             collaborationSession,
                             conversation.takeLast(12).map { it.copy(content = it.content.take(2_000)) },
-                            initialAttempts = initialAttemptsByTask.getValue(task.id)
+                            initialAttempts = initialAttemptsByTask.getValue(task.id),
+                            attemptLimit = if (checkpointListener != null) {
+                                (initialAttemptsByTask.getValue(task.id) + 1).coerceAtMost(maxAttempts)
+                            } else maxAttempts
                         )
                     })
                 }
@@ -417,12 +420,14 @@ class OrionMasterAgent(
         dependencyResults: Map<String, OrionAgentTaskResult>,
         collaborationSession: OrionAgentCollaborationSession,
         conversation: List<OrionConversationTurn>,
-        initialAttempts: Int = 0
+        initialAttempts: Int = 0,
+        attemptLimit: Int = maxAttempts
     ): OrionAgentTaskResult {
         val agent = specialists.getValue(task.agentId)
+        val boundedAttemptLimit = attemptLimit.coerceIn(1, maxAttempts)
         var attempts = initialAttempts.coerceIn(0, maxAttempts)
         var outcome: OrionAgentTaskOutcome? = null
-        while (attempts < maxAttempts) {
+        while (attempts < boundedAttemptLimit) {
             attempts++
             outcome = try {
                 val inboxKnowledge = runCatching {
