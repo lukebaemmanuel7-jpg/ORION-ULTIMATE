@@ -1914,7 +1914,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun enableWatchtowerMonitoring() {
         if (watchtowerEngine.listWatches().isEmpty()) {
-            Toast.makeText(this, "Ajoute d'abord au moins une source à surveiller.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Ajoute d'abord une source à surveiller.", Toast.LENGTH_LONG).show()
             return
         }
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -1926,14 +1926,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             )
             return
         }
-        if (!areWatchtowerNotificationsEnabled()) {
-            Toast.makeText(
-                this,
-                "Les notifications ORION sont désactivées dans les paramètres Android.",
-                Toast.LENGTH_LONG
-            ).show()
-            return
-        }
+        // Monitoring is an explicit user choice and does not depend on the
+        // optional notification permission. The worker keeps snapshots current;
+        // the notification layer independently checks the OS grant.
         activateWatchtowerMonitoring()
     }
 
@@ -1953,11 +1948,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun activateWatchtowerMonitoring() {
         securePrefs.putBoolean("watchtower_auto_enabled", true)
         OrionWatchtowerWorkScheduler.ensureScheduled(this)
-        Toast.makeText(
-            this,
-            "Veille automatique activée. Android peut différer les contrôles pour préserver la batterie.",
-            Toast.LENGTH_LONG
-        ).show()
+        val message = if (areWatchtowerNotificationsEnabled()) {
+            "Veille automatique activée avec alertes. Android peut différer les contrôles pour préserver la batterie."
+        } else {
+            "Veille automatique activée. Les contrôles continueront sans notifications ; autorise-les dans les paramètres Android pour recevoir les alertes."
+        }
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
         showWatchtower()
     }
 
@@ -2952,11 +2948,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
                 activateWatchtowerMonitoring()
             } else {
-                Toast.makeText(
-                    this,
-                    "Les notifications sont nécessaires pour activer les alertes automatiques.",
-                    Toast.LENGTH_LONG
-                ).show()
+                // A denied notification permission must not disable monitoring.
+                // Only the delivery of alerts is unavailable.
+                activateWatchtowerMonitoring()
             }
         } else if (requestCode == 101 &&
             grantResults.isNotEmpty() &&
