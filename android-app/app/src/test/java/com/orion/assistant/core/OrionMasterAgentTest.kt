@@ -445,6 +445,35 @@ class OrionMasterAgentTest {
     }
 
     @Test
+    fun checkpointFailureAfterTaskResultPreventsDependentTaskFromStarting() {
+        val executed = mutableListOf<String>()
+        val master = OrionMasterAgent(
+            mapOf("agent" to OrionSpecialistAgent { context ->
+                executed += context.task.id
+                OrionAgentTaskOutcome(true, "done")
+            })
+        )
+        val plan = OrionAgentPlan(
+            listOf(
+                OrionAgentTask("first", "agent", "First"),
+                OrionAgentTask("second", "agent", "Second", setOf("first"))
+            )
+        )
+        var writes = 0
+        val result = master.execute(
+            originalRequest = "Checkpoint failure test",
+            plan = plan,
+            missionId = "mission_checkpoint_failure",
+            checkpointListener = {
+                writes++
+                writes < 3
+            }
+        )
+        assertEquals("mission_checkpoint_persistence_failed", result.errorCode)
+        assertEquals(listOf("first"), executed)
+    }
+
+    @Test
     fun resumeSkipsSuccessfulTasksAndRequiresConfirmationForInterruptedTasks() {
         val calls = mutableListOf<String>()
         val master = OrionMasterAgent(
