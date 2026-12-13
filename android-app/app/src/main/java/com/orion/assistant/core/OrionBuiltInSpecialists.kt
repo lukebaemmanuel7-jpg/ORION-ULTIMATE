@@ -25,7 +25,8 @@ object OrionBuiltInSpecialists {
         knowledgeRepository: OrionKnowledgeRepository = EmptyOrionKnowledgeRepository,
         knowledgeDeliveryPort: OrionKnowledgeDeliveryPort? = null,
         knowledgeAcquisitionService: OrionSeshatKnowledgeService? = null,
-        urgentKnowledgeRequestRouter: OrionUrgentKnowledgeRequestRouter? = null
+        urgentKnowledgeRequestRouter: OrionUrgentKnowledgeRequestRouter? = null,
+        skillFactory: OrionSkillFactory? = null
     ): Map<String, OrionSpecialistAgent> {
         require(retrievalLimit > 0)
 
@@ -377,8 +378,76 @@ object OrionBuiltInSpecialists {
             }
         }
 
+        fun proposeDiagnosticSkill(context: OrionAgentTaskContext): OrionAgentTaskOutcome? {
+            val normalized = context.task.instruction.lowercase()
+            val explicitSkillRequest = listOf(
+                "crée une compétence", "cree une competence", "crée une skill",
+                "cree une skill", "propose une compétence", "propose une competence"
+            ).any(normalized::contains)
+            if (!explicitSkillRequest) return null
+            val diagnosticRequest = listOf("diagnostic", "diagnostics", "état du système", "etat du systeme")
+                .any(normalized::contains)
+            if (!diagnosticRequest) {
+                return OrionAgentTaskOutcome(
+                    success = false,
+                    content = "HEPHAESTUS peut proposer pour le moment une compétence déclarative de diagnostic local; aucune compétence générique n'a été inventée.",
+                    retryable = false
+                )
+            }
+            val registry = capabilityRegistry ?: return OrionAgentTaskOutcome(
+                false, "Le registre CORE n'est pas connecté; aucun brouillon n'a été créé.", retryable = false
+            )
+            val factory = skillFactory ?: return OrionAgentTaskOutcome(
+                false, "Le stockage de compétences n'est pas connecté; aucun brouillon n'a été créé.", retryable = false
+            )
+            val steps = listOf("runtime.profile", "models.router.health")
+            val available = registry.available().associateBy { it.id }
+            if (steps.any { id -> available[id] == null || available[id]?.destructive == true }) {
+                return OrionAgentTaskOutcome(
+                    false, "Les capacités de diagnostic nécessaires ne sont pas toutes installées; aucun brouillon n'a été créé.",
+                    retryable = false
+                )
+            }
+            val id = "hephaestus_diagnostic"
+            val version = (factory.list().filter { it.id == id }.maxOfOrNull { it.version } ?: 0) + 1
+            val arguments = buildMap {
+                put("id", id)
+                put("version", version.toString())
+                put("title", "Diagnostic local ORION")
+                put("description", "Consulte le profil matériel et l'état du routeur de modèles sans modifier le système.")
+                put("step_count", steps.size.toString())
+                steps.forEachIndexed { index, capability ->
+                    put("step_${index}_capability", capability)
+                }
+            }
+            val result = registry.execute(OrionCapabilityRequest("skills.propose", arguments))
+            return if (result.status == OrionCapabilityStatus.SUCCESS) {
+                OrionAgentTaskOutcome(
+                    success = true,
+                    content = "HEPHAESTUS a créé le brouillon ${result.data["id"]}@${result.data["version"]}. Il reste inactif jusqu'à ton approbation explicite dans COMPÉTENCES.",
+                    artifacts = listOf(
+                        OrionKnowledgeItem(
+                            title = "Brouillon de compétence : diagnostic local",
+                            content = "Version ${result.data["version"]}; étapes : ${steps.joinToString(" → ")}. Brouillon inactif, approbation requise.",
+                            source = "orion://skills/${result.data["id"]}/${result.data["version"]}"
+                        )
+                    )
+                )
+            } else {
+                OrionAgentTaskOutcome(
+                    false,
+                    "La proposition a été refusée par le CORE : ${result.message}",
+                    retryable = false
+                )
+            }
+        }
+
         fun modelBackedSpecialist(agentId: String, role: String): OrionSpecialistAgent =
             OrionSpecialistAgent { context ->
+                if (agentId == "hephaestus") {
+                    val skillProposal = proposeDiagnosticSkill(context)
+                    if (skillProposal != null) return@OrionSpecialistAgent skillProposal
+                }
                 val persona = OrionAgentPersonaCatalog.find(agentId)
                     ?: throw IllegalArgumentException("Persona ORION inconnue : $agentId")
                 val knowledge = (context.inboxKnowledge + context.dependencyResults.values.flatMap { it.artifacts })
