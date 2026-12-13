@@ -33,7 +33,8 @@ class OrionCoreConversationOrchestrationTest {
             },
             searchProvider = object : OrionSearchProvider {
                 override fun search(query: String, limit: Int) = listOf(online).take(limit)
-            }
+            },
+            onlineSearchAllowed = { true }
         )
 
         val previous = listOf(OrionConversationTurn(OrionTurnRole.USER, "Contexte antérieur"))
@@ -69,7 +70,8 @@ class OrionCoreConversationOrchestrationTest {
                     OrionKnowledgeItem("URL mal formée", "Ne doit pas entrer", "https:///missing-host"),
                     OrionKnowledgeItem("Source valide", "Contenu utile", "https://university.example/topic")
                 ).take(limit)
-            }
+            },
+            onlineSearchAllowed = { true }
         )
 
         val reply = core.respond("Explique ce sujet avec des références", emptyList())
@@ -136,7 +138,8 @@ class OrionCoreConversationOrchestrationTest {
             searchProvider = object : OrionSearchProvider {
                 override fun search(query: String, limit: Int) =
                     listOf(OrionKnowledgeItem("Source", "Donnée", "https://example.org"))
-            }
+            },
+            onlineSearchAllowed = { true }
         )
 
         val reply = core.respond("Recherche une information récente", emptyList())
@@ -144,6 +147,35 @@ class OrionCoreConversationOrchestrationTest {
         assertEquals(OrionReplyState.MODEL_UNAVAILABLE, reply.state)
         assertTrue(reply.text.contains("aucun modèle"))
         assertEquals(1, reply.references.size)
+    }
+
+    @Test
+    fun conversationalOnlineSearchIsDeniedByDefaultAndWhenPermissionCheckFails() {
+        var providerCalls = 0
+        val provider = object : OrionSearchProvider {
+            override fun search(query: String, limit: Int): List<OrionKnowledgeItem> {
+                providerCalls++
+                return listOf(OrionKnowledgeItem("Remote", "Should not be fetched.", "https://example.org"))
+            }
+        }
+        val denied = OrionCore(
+            modelGateway = object : OrionModelGateway {
+                override fun generate(request: OrionModelRequest) = OrionModelResult("Local answer.", "test")
+            },
+            searchProvider = provider
+        )
+        denied.respond("Recherche une information récente", emptyList())
+        assertEquals(0, providerCalls)
+
+        val permissionFailure = OrionCore(
+            modelGateway = object : OrionModelGateway {
+                override fun generate(request: OrionModelRequest) = OrionModelResult("Local answer.", "test")
+            },
+            searchProvider = provider,
+            onlineSearchAllowed = { error("permission state unavailable") }
+        )
+        permissionFailure.respond("Recherche une autre information récente", emptyList())
+        assertEquals(0, providerCalls)
     }
 
     @Test
