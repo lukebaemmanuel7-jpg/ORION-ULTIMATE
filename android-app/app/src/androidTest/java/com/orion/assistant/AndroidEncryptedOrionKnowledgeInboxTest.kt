@@ -7,7 +7,7 @@ import com.orion.assistant.core.OrionKnowledgeRequest
 import com.orion.assistant.core.OrionKnowledgeAcquisitionStatus
 import com.orion.assistant.core.OrionRepositoryKnowledgeInbox
 import com.orion.assistant.core.OrionSeshatKnowledgeService
-import com.orion.assistant.core.EmptyOrionSearchProvider
+import com.orion.assistant.core.OrionSearchProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -42,7 +42,9 @@ class AndroidEncryptedOrionKnowledgeInboxTest {
 
             val service = OrionSeshatKnowledgeService(
                 repository = repository,
-                searchProvider = EmptyOrionSearchProvider,
+                searchProvider = object : OrionSearchProvider {
+                    override fun search(query: String, limit: Int) = emptyList<OrionKnowledgeItem>()
+                },
                 deliveryPort = inbox,
                 onlineSearchAllowed = { false }
             )
