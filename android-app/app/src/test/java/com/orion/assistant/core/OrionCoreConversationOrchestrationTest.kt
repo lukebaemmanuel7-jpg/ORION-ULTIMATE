@@ -49,6 +49,54 @@ class OrionCoreConversationOrchestrationTest {
     }
 
     @Test
+    fun chatRoutesExplicitCalculationToThothBeforeGenericModel() {
+        var modelCalls = 0
+        val specialists = OrionBuiltInSpecialists.create(
+            modelGateway = object : OrionModelGateway {
+                override fun generate(request: OrionModelRequest): OrionModelResult? {
+                    modelCalls++
+                    return OrionModelResult("Réponse générique.", "test-provider")
+                }
+            },
+            memoryRepository = EmptyOrionMemoryRepository,
+            searchProvider = EmptyOrionSearchProvider
+        )
+        val core = OrionCore(
+            modelGateway = UnavailableOrionModelGateway,
+            masterAgent = OrionMasterAgent(specialists)
+        )
+
+        val reply = core.respond("Calcule 2 + 2", emptyList())
+
+        assertEquals(OrionReplyState.MODEL_ANSWER, reply.state)
+        assertTrue(reply.text.contains("4"))
+        assertEquals("orion-master-agent", reply.provider)
+        assertEquals(0, modelCalls)
+    }
+
+    @Test
+    fun chatRoutesTeachingRequestsToPedagogySpecialist() {
+        val specialists = OrionBuiltInSpecialists.create(
+            modelGateway = object : OrionModelGateway {
+                override fun generate(request: OrionModelRequest): OrionModelResult? =
+                    OrionModelResult("Cours structuré avec exercice.", "test-provider")
+            },
+            memoryRepository = EmptyOrionMemoryRepository,
+            searchProvider = EmptyOrionSearchProvider
+        )
+        val core = OrionCore(
+            modelGateway = UnavailableOrionModelGateway,
+            masterAgent = OrionMasterAgent(specialists)
+        )
+
+        val reply = core.respond("Prépare un cours de physique.", emptyList())
+
+        assertEquals(OrionReplyState.MODEL_ANSWER, reply.state)
+        assertEquals("Cours structuré avec exercice.", reply.text)
+        assertEquals("orion-master-agent", reply.provider)
+    }
+
+    @Test
     fun unavailableModelReturnsHonestFallbackAfterRetrieval() {
         val core = OrionCore(
             modelGateway = UnavailableOrionModelGateway,
