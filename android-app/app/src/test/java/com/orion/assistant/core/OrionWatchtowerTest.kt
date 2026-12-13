@@ -283,4 +283,21 @@ class OrionWatchtowerTest {
             OrionWatchSnapshot("https://attacker.example/updates", "Fausse source", "Contenu")
         )
     }
+
+    @Test
+    fun listingWatchEntriesRequiresCoreReadMemoryPermission() {
+        val engine = OrionWatchtowerEngine(InMemoryOrionWatchStore())
+        engine.addWatch("https://example.org/private-watch", "Veille privée")
+        val registry = OrionCapabilityRegistry(
+            permissionChecker = OrionCapabilityPermissionChecker { false }
+        )
+        OrionWatchtowerCapabilities.register(registry, engine)
+
+        val list = registry.execute(OrionCapabilityRequest(OrionWatchtowerCapabilities.LIST_ID))
+        val due = registry.execute(OrionCapabilityRequest(OrionWatchtowerCapabilities.DUE_ID))
+
+        assertEquals(OrionCapabilityStatus.PERMISSION_DENIED, list.status)
+        assertEquals(OrionCapabilityStatus.PERMISSION_DENIED, due.status)
+    }
+
 }
