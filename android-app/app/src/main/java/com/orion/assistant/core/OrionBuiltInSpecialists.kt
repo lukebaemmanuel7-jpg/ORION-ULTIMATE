@@ -377,6 +377,86 @@ object OrionBuiltInSpecialists {
             }
         }
 
+        fun modelBackedSpecialist(agentId: String, role: String): OrionSpecialistAgent =
+            OrionSpecialistAgent { context ->
+                val persona = OrionAgentPersonaCatalog.find(agentId)
+                    ?: throw IllegalArgumentException("Persona ORION inconnue : $agentId")
+                val knowledge = (context.inboxKnowledge + context.dependencyResults.values.flatMap { it.artifacts })
+                    .filter { it.title.isNotBlank() && it.content.isNotBlank() }
+                    .distinctBy { it.source ?: "${it.title}|${it.content.take(500)}" }
+                    .take(12)
+                val prompt = buildString {
+                    append("Tu es ").append(persona.displayName).append(", spécialiste ORION. ")
+                    append("Mission : ").append(persona.mission).append(" ")
+                    append("Style : ").append(persona.conversationalStyle).append(" ")
+                    append(role).append(" ")
+                    append("Travaille uniquement à partir des éléments disponibles; ")
+                    append("sépare faits, hypothèses et propositions; ne prétends jamais avoir exécuté une action. ")
+                    append("Demande : ").append(context.task.instruction.take(6_000))
+                    if (knowledge.isNotEmpty()) {
+                        append("\\n\\nCONTEXTE FOURNI PAR LES AGENTS ET LA MÉMOIRE :")
+                        knowledge.forEachIndexed { index, item ->
+                            append("\\n[").append(index + 1).append("] ")
+                                .append(item.title.take(160)).append("\\n")
+                                .append(item.content.take(1_500))
+                            item.source?.let { append("\\nSource : ").append(it.take(400)) }
+                        }
+                    }
+                }
+                if (agentId == "harmonia") {
+                    val collaborators = context.dependencyResults.values.map { it.agentId }
+                        .filter { it != agentId }.distinct()
+                    collaborators.forEach { receiver ->
+                        context.collaboration?.send(
+                            receiver = receiver,
+                            kind = OrionAgentMessageKind.PROGRESS,
+                            purpose = "coordination-synthesis",
+                            content = "HARMONIA intègre les résultats de cette mission dans la synthèse commune."
+                        )
+                    }
+                }
+                val result = runCatching {
+                    modelGateway.generate(
+                        OrionModelRequest(
+                            userMessage = prompt,
+                            conversation = emptyList(),
+                            memories = emptyList(),
+                            knowledge = knowledge
+                        )
+                    )
+                }.getOrNull()
+                if (result == null || result.answer.isBlank()) {
+                    OrionAgentTaskOutcome(
+                        success = false,
+                        content = "Le modèle nécessaire à $agentId est indisponible; aucune réponse n'a été inventée.",
+                        retryable = false
+                    )
+                } else {
+                    OrionAgentTaskOutcome(
+                        success = true,
+                        content = result.answer.trim(),
+                        artifacts = knowledge.take(8)
+                    )
+                }
+            }
+
+        val athenaAgent = modelBackedSpecialist(
+            "athena",
+            "Analyse les options, critères, risques, compromis et conséquences. Termine par une recommandation conditionnelle et les informations qui pourraient la modifier."
+        )
+        val hephaestusAgent = modelBackedSpecialist(
+            "hephaestus",
+            "Agis comme ingénieur logiciel senior. Fournis une conception maintenable, identifie les fichiers/interfaces concernés, les cas limites et les tests nécessaires. N'affirme jamais qu'un code a été modifié ou testé si ce n'est pas le cas. N'exécute aucune action système."
+        )
+        val harmoniaAgent = modelBackedSpecialist(
+            "harmonia",
+            "Coordonne les résultats des spécialistes, repère les dépendances, contradictions, éléments manquants et prochaines étapes. Ne relance pas d'agent et ne crée pas de délégation récursive."
+        )
+        val besAgent = modelBackedSpecialist(
+            "bes",
+            "Privilégie une conversation naturelle, chaleureuse, légère et respectueuse. Apporte un soutien non substitutif aux relations humaines et évite les certitudes artificielles."
+        )
+
         val watchtowerAgent = OrionSpecialistAgent { context ->
             val registry = capabilityRegistry
             if (registry == null) {
@@ -426,6 +506,10 @@ object OrionBuiltInSpecialists {
 
         return mapOf(
             CONVERSATION to conversationAgent,
+            "athena" to athenaAgent,
+            "hephaestus" to hephaestusAgent,
+            "harmonia" to harmoniaAgent,
+            "bes" to besAgent,
             MEMORY to memoryAgent,
             RESEARCH to seshatAgent,
             PEDAGOGY to pedagogyAgent,
