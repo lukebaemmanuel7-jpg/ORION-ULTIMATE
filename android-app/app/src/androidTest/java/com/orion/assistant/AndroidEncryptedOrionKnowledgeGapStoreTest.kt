@@ -6,6 +6,7 @@ import com.orion.assistant.core.OrionKnowledgeGapSignal
 import com.orion.assistant.core.OrionKnowledgePriority
 import com.orion.assistant.core.OrionWeeklyKnowledgeAuditor
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -48,6 +49,25 @@ class AndroidEncryptedOrionKnowledgeGapStoreTest {
             assertEquals(1, pending.size)
             assertEquals(OrionKnowledgePriority.CRITICAL, pending.single().priority)
             assertEquals(setOf("mission-1", "mission-2"), pending.single().missionIds)
+        } finally {
+            file.parentFile?.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun urgentMissionBudgetSurvivesEncryptedStoreRecreationAndExpires() {
+        val file = File(context.cacheDir, "orion-seshat-budget/settings.enc")
+        file.parentFile?.deleteRecursively()
+        try {
+            val now = System.currentTimeMillis()
+            val first = AndroidEncryptedOrionKnowledgeGapStore(AndroidEncryptedOrionPreferences(file))
+            assertTrue(first.reserveUrgentBudget("mission-urgent", now, 2, 600_000L))
+
+            val restored = AndroidEncryptedOrionKnowledgeGapStore(AndroidEncryptedOrionPreferences(file))
+            assertTrue(restored.reserveUrgentBudget("mission-urgent", now + 1, 2, 600_000L))
+            val afterLimit = AndroidEncryptedOrionKnowledgeGapStore(AndroidEncryptedOrionPreferences(file))
+            assertFalse(afterLimit.reserveUrgentBudget("mission-urgent", now + 2, 2, 600_000L))
+            assertTrue(afterLimit.reserveUrgentBudget("mission-urgent", now + 600_001L, 2, 600_000L))
         } finally {
             file.parentFile?.deleteRecursively()
         }
