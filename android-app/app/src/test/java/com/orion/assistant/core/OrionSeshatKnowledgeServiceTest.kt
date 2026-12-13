@@ -248,6 +248,24 @@ class OrionSeshatKnowledgeServiceTest {
         assertEquals(OrionKnowledgeAcquisitionStatus.NOT_FOUND, result.status)
     }
 
+    @Test fun rejectsMalformedOrLocalLookingHttpsSources() {
+        val service = OrionSeshatKnowledgeService(
+            EmptyOrionKnowledgeRepository,
+            object : OrionSearchProvider {
+                override fun search(query: String, limit: Int) = listOf(
+                    OrionKnowledgeItem("Missing host", "Invalid", "https:///missing-host"),
+                    OrionKnowledgeItem("User info", "Invalid", "https://trusted.example@evil.example/path"),
+                    OrionKnowledgeItem("Local host", "Invalid", "https://localhost/private"),
+                    OrionKnowledgeItem("Local suffix", "Invalid", "https://device.local/private"),
+                    OrionKnowledgeItem("Valid publisher", "Valid", "https://university.example/course")
+                )
+            }
+        )
+
+        val result = service.acquire(OrionKnowledgeRequest("seshat", "course"))
+        assertEquals(listOf("Valid publisher"), result.items.map { it.title })
+    }
+
     @Test fun onlineResultsWithoutHttpSourceAreRejected() {
         val service = OrionSeshatKnowledgeService(EmptyOrionKnowledgeRepository, object : OrionSearchProvider {
             override fun search(query: String, limit: Int) = listOf(
