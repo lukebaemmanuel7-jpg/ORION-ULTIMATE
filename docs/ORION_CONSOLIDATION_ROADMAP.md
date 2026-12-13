@@ -45,6 +45,12 @@ These existing components are the integration targets. Do not add parallel Pytho
 
 This is a catalogue foundation, not a claim that all listed agents are implemented.
 
+## Additional implementation on the consolidation branch
+
+- `OrionBoundedReviewCycle` now provides a provider-neutral draft/review primitive with structured approval, bounded revisions (1–5), bounded task/draft/feedback sizes, explicit failure states and an auditable attempt history.
+- Focused JVM tests cover approval after revision, strict attempt limits, invalid input, provider failures and output bounds.
+- This primitive is implemented and unit-tested by design; it is not yet wired into the conversation specialist or master-agent execution path. That integration requires a separate adapter change and must preserve model-router, permission and cancellation boundaries.
+
 ## Delivery queue
 
 ### P0 — Preserve integrity
