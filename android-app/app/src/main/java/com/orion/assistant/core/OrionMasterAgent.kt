@@ -118,7 +118,7 @@ class OrionMasterAgent(
         plan: OrionAgentPlan,
         conversation: List<OrionConversationTurn> = emptyList(),
         missionId: String? = null,
-        checkpointListener: ((OrionMissionCheckpoint) -> Unit)? = null,
+        checkpointListener: ((OrionMissionCheckpoint) -> Boolean)? = null,
         resumeFrom: OrionMissionCheckpoint? = null,
         confirmedTaskIds: Set<String> = emptySet()
     ): OrionMasterAgentResult {
@@ -197,8 +197,9 @@ class OrionMasterAgent(
         }
         val pending = tasks.filter { it.id !in results }.toMutableList()
         val runningTaskIds = mutableSetOf<String>()
-        val createdAt = System.currentTimeMillis()
-        fun emitCheckpoint(state: OrionMissionState, errorCode: String? = null) {
+        val createdAt = resumeFrom?.createdAtEpochMillis ?: System.currentTimeMillis()
+        var checkpointHealthy = true
+        fun emitCheckpoint(state: OrionMissionState, errorCode: String? = null): Boolean {
             val now = System.currentTimeMillis()
             val snapshot = OrionMissionCheckpoint(
                 missionId = stableMissionId,
@@ -230,12 +231,27 @@ class OrionMasterAgent(
                 updatedAtEpochMillis = now,
                 lastErrorCode = errorCode
             )
-            runCatching { checkpointListener?.invoke(snapshot) }
+            val saved = runCatching { checkpointListener?.invoke(snapshot) ?: true }.getOrDefault(false)
+            checkpointHealthy = checkpointHealthy && saved
+            return saved
         }
         val planDeadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(maxPlanDurationMillis)
-        emitCheckpoint(OrionMissionState.RUNNING)
+        if (!emitCheckpoint(OrionMissionState.RUNNING)) {
+            return rejected("mission_checkpoint_persistence_failed")
+        }
 
         while (pending.isNotEmpty()) {
+            if (!checkpointHealthy) {
+                pending.forEach { task ->
+                    results[task.id] = OrionAgentTaskResult(
+                        taskId = task.id, agentId = task.agentId,
+                        state = OrionAgentTaskState.FAILED, content = "",
+                        attempts = 0, errorCode = "mission_checkpoint_persistence_failed"
+                    )
+                }
+                pending.clear()
+                break
+            }
             if (System.nanoTime() >= planDeadlineNanos) {
                 pending.forEach { task ->
                     results[task.id] = OrionAgentTaskResult(
@@ -274,7 +290,9 @@ class OrionMasterAgent(
 
             if (executable.isEmpty()) continue
             runningTaskIds += executable.map { it.first.id }
-            emitCheckpoint(OrionMissionState.RUNNING)
+            if (!emitCheckpoint(OrionMissionState.RUNNING)) {
+                return rejected("mission_checkpoint_persistence_failed")
+            }
             val pool = Executors.newFixedThreadPool(minOf(maxParallelism, executable.size))
             try {
                 val futures = executable.map { (task, dependencies) ->
@@ -354,8 +372,9 @@ class OrionMasterAgent(
         val allSucceeded = results.size == tasks.size &&
             results.values.all { it.state == OrionAgentTaskState.SUCCESS }
         emitCheckpoint(
-            if (allSucceeded) OrionMissionState.COMPLETED else OrionMissionState.FAILED,
-            if (allSucceeded) null else "one_or_more_tasks_failed"
+            if (allSucceeded && checkpointHealthy) OrionMissionState.COMPLETED else OrionMissionState.FAILED,
+            if (allSucceeded && checkpointHealthy) null else if (!checkpointHealthy)
+                "mission_checkpoint_persistence_failed" else "one_or_more_tasks_failed"
         )
         return OrionMasterAgentResult(
             success = allSucceeded,
