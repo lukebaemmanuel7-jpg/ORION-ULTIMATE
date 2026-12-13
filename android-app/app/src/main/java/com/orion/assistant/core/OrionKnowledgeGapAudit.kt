@@ -61,6 +61,14 @@ interface OrionKnowledgeGapStore : OrionKnowledgeGapRecorder {
     fun saveRequest(request: OrionKnowledgeGapRequestRecord)
     fun markFulfilled(requestId: String): Boolean
     fun pendingRequests(limit: Int = 20): List<OrionKnowledgeGapRequestRecord>
+
+    /** Atomically reserves an urgent-request slot across process restarts when supported. */
+    fun reserveUrgentBudget(
+        missionId: String,
+        nowMillis: Long,
+        maxRequests: Int,
+        windowMillis: Long
+    ): Boolean = false
 }
 
 fun interface OrionKnowledgeGapRecorder {
@@ -85,6 +93,7 @@ class InMemoryOrionKnowledgeGapStore(
 ) : OrionKnowledgeGapStore {
     private val evidence = mutableListOf<OrionKnowledgeGapEvidence>()
     private val requests = linkedMapOf<String, OrionKnowledgeGapRequestRecord>()
+    private val urgentBudgets = linkedMapOf<String, Pair<Int, Long>>()
 
     init {
         require(maxEvidence in 1..5_000)
@@ -129,6 +138,24 @@ class InMemoryOrionKnowledgeGapStore(
                 requests[request.requestId] = request
             }
         }
+    }
+
+    override fun reserveUrgentBudget(
+        missionId: String,
+        nowMillis: Long,
+        maxRequests: Int,
+        windowMillis: Long
+    ): Boolean = synchronized(this) {
+        require(missionId.matches(Regex("[A-Za-z0-9_-]{1,64}")))
+        require(maxRequests in 1..5 && windowMillis in 1_000L..86_400_000L)
+        urgentBudgets.entries.removeAll { nowMillis - it.value.second > windowMillis }
+        val current = urgentBudgets[missionId]
+        if ((current?.first ?: 0) >= maxRequests) return@synchronized false
+        urgentBudgets[missionId] = ((current?.first ?: 0) + 1) to nowMillis
+        while (urgentBudgets.size > 1_000) {
+            urgentBudgets.remove(urgentBudgets.keys.first())
+        }
+        true
     }
 
     override fun markFulfilled(requestId: String): Boolean = synchronized(this) {
