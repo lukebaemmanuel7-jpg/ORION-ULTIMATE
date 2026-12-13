@@ -140,7 +140,7 @@ class AndroidEncryptedOrionDataRepository(
             persistHistory()
             true
         } catch (_: Exception) {
-            conversations = before
+            conversations = LinkedHashMap(before)
             false
         }
     }
@@ -448,7 +448,7 @@ class AndroidEncryptedOrionDataRepository(
     private fun decode(value: String): String =
         String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8)
 
-    private companion object {
+    companion object {
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
         const val KEY_ALIAS = "orion_data_aes_gcm_v1"
         const val NONCE_BYTES = 12
