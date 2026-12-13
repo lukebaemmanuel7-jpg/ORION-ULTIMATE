@@ -159,6 +159,45 @@ class OrionAgentPlanBuilderTest {
     }
 
     @Test
+    fun modelBackedSpecialistReceivesMissionScopedCollaborationMessagesAsKnowledge() {
+        val session = OrionAgentCollaborationHub().openMission(setOf("seshat", "athena"))
+        val sent = session.contextFor("seshat")!!.send(
+            toAgentId = "athena",
+            kind = OrionAgentMessageKind.KNOWLEDGE,
+            purpose = "verified-reference",
+            content = "La source confirme le principe demandé."
+        )
+        assertTrue(sent.accepted)
+        var receivedByModel = false
+        val specialist = OrionBuiltInSpecialists.create(
+            modelGateway = object : OrionModelGateway {
+                override fun generate(request: OrionModelRequest): OrionModelResult {
+                    receivedByModel = request.knowledge.any {
+                        it.title.contains("Message KNOWLEDGE de seshat") &&
+                            it.content.contains("La source confirme le principe demandé.")
+                    }
+                    return OrionModelResult("Synthèse collaborative.", "test-model")
+                }
+            },
+            memoryRepository = EmptyOrionMemoryRepository,
+            searchProvider = EmptyOrionSearchProvider
+        ).getValue("athena")
+
+        val outcome = specialist.execute(
+            OrionAgentTaskContext(
+                originalRequest = "Analyse cette référence.",
+                task = OrionAgentTask("athena-collaboration", "athena", "Analyse cette référence."),
+                dependencyResults = emptyMap(),
+                collaboration = session.contextFor("athena")
+            )
+        )
+
+        assertTrue(outcome.success)
+        assertTrue(receivedByModel)
+        assertTrue(session.contextFor("athena")!!.receive().isEmpty())
+    }
+
+    @Test
     fun modelBackedSpecialistCanRequestUrgentSeshatKnowledgeAndGroundItsSecondAnswer() {
         var modelCalls = 0
         val gateway = object : OrionModelGateway {
