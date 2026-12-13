@@ -301,7 +301,7 @@ class OrionUrgentKnowledgeRequestRouter(
                 windowMillis = 10L * 60 * 1_000L
             )
             if (reserved != null) {
-                require(reserved) { "Budget de demandes urgentes SESHAT épuisé pour cette mission." }
+                check(reserved) { "Budget de demandes urgentes SESHAT épuisé pour cette mission." }
                 return
             }
         }
