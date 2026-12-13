@@ -103,6 +103,46 @@ class OrionWatchtowerTest {
         assertEquals("https://example.org/scholarships", store.list().single().url)
     }
 
+    @Test
+    fun coreExposesPermissionGatedWatchlistCapabilities() {
+        val store = InMemoryOrionWatchStore()
+        val engine = OrionWatchtowerEngine(store)
+        val registry = OrionCapabilityRegistry(
+            permissionChecker = OrionCapabilityPermissionChecker {
+                it == OrionCapabilityPermission.WRITE_MEMORY
+            }
+        )
+        val core = OrionCore(
+            modelGateway = UnavailableOrionModelGateway,
+            capabilityRegistry = registry,
+            watchtowerEngine = engine
+        )
+
+        val added = core.executeCapability(
+            OrionCapabilityRequest(
+                OrionWatchtowerCapabilities.ADD_ID,
+                mapOf(
+                    "url" to "https://example.org/grants",
+                    "topic" to "Bourses"
+                )
+            )
+        )
+        val listed = core.executeCapability(
+            OrionCapabilityRequest(OrionWatchtowerCapabilities.LIST_ID)
+        )
+        val removal = core.executeCapability(
+            OrionCapabilityRequest(
+                OrionWatchtowerCapabilities.REMOVE_ID,
+                mapOf("id" to added.data["id"].orEmpty())
+            )
+        )
+
+        assertEquals(OrionCapabilityStatus.SUCCESS, added.status)
+        assertEquals(OrionCapabilityStatus.SUCCESS, listed.status)
+        assertEquals("1", listed.data["count"])
+        assertEquals(OrionCapabilityStatus.CONFIRMATION_REQUIRED, removal.status)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun nonHttpsSourceIsRejected() {
         OrionWatchtowerEngine(InMemoryOrionWatchStore())
