@@ -18,7 +18,7 @@ data class OrionAgentInteractionProfile(
     val persona: OrionAgentPersona,
     val tier: OrionAgentTier,
     val communicationModes: Set<OrionAgentCommunicationMode> =
-        OrionAgentCommunicationMode.entries.toSet(),
+        OrionAgentCommunicationMode.values().toSet(),
     val writtenStyle: String = persona.conversationalStyle,
     val spokenStyle: String = persona.conversationalStyle,
     val voice: OrionAgentVoiceProfile
@@ -172,11 +172,13 @@ data class OrionAgentMissionDispatchReport(
  */
 class OrionInterAgentCommunicationSystem(
     private val maxMessagesPerMission: Int = 128,
-    private val maxRouteLength: Int = 8
+    private val maxRouteLength: Int = 8,
+    additionalAgentIds: Set<String> = emptySet()
 ) {
     private data class Pending(val message: OrionAgentMessage, val sequence: Long)
 
-    private val knownAgentIds = OrionAgentPersonaCatalog.all().map { it.id }.toSet()
+    private val knownAgentIds = (OrionAgentPersonaCatalog.all().map { it.id } + additionalAgentIds)
+        .map { it.trim().lowercase() }.toSet()
     private val handlers = linkedMapOf<String, (OrionAgentMessage) -> Unit>()
     private val pending = mutableListOf<Pending>()
     private val missionCounts = mutableMapOf<String, Int>()
