@@ -58,7 +58,8 @@ data class OrionAgentTaskOutcome(
     val content: String,
     val retryable: Boolean = false,
     val artifacts: List<OrionKnowledgeItem> = emptyList(),
-    val knowledgeGap: OrionKnowledgeGapSignal? = null
+    val knowledgeGap: OrionKnowledgeGapSignal? = null,
+    val retryable: Boolean = false
 )
 
 fun interface OrionSpecialistAgent {
