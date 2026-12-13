@@ -101,13 +101,18 @@ class AndroidEncryptedOrionMissionJournal(
             if (!validId(missionId)) return@synchronized false
             val existing = load(missionId) ?: return@synchronized false
             runCatching {
-                val index = indexPreferences()
-                val ids = index.getString(INDEX_KEY).orEmpty()
-                    .split(',').filter { validId(it) && it != missionId }.distinct()
-                index.putString(INDEX_KEY, ids.joinToString(","))
+                // Delete the durable record first. If the process stops before
+                // the index update, recovery drops the now-stale index entry;
+                // the reverse order could resurrect a deleted orphan record.
                 val file = File(directory, "mission-$missionId.enc")
-                if (file.exists() && !file.delete()) false
-                else existing.missionId == missionId
+                if (file.exists() && !file.delete()) {
+                    false
+                } else {
+                    val ids = indexPreferences().getString(INDEX_KEY).orEmpty()
+                        .split(',').filter { validId(it) && it != missionId }.distinct()
+                    indexPreferences().putString(INDEX_KEY, ids.joinToString(","))
+                    existing.missionId == missionId
+                }
             }.getOrDefault(false)
         }
 
