@@ -68,7 +68,7 @@ interface OrionKnowledgeGapStore : OrionKnowledgeGapRecorder {
         nowMillis: Long,
         maxRequests: Int,
         windowMillis: Long
-    ): Boolean = false
+    ): Boolean? = null
 }
 
 fun interface OrionKnowledgeGapRecorder {
