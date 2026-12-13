@@ -24,6 +24,15 @@ class OrionAgentPersonaCatalogTest {
     }
 
     @Test
+    fun connectedScienceResearchAndTeachingAdaptersUseCanonicalPersonaIds() {
+        val available = OrionAgentPersonaCatalog.availableSpecialists(
+            setOf("seshat", "sophia", "thoth")
+        )
+
+        assertEquals(setOf("seshat", "sophia", "thoth"), available.map { it.id }.toSet())
+    }
+
+    @Test
     fun thothAndSeshatHaveDistinctCanonicalMissions() {
         val thoth = OrionAgentPersonaCatalog.find("thoth")
         val seshat = OrionAgentPersonaCatalog.find("seshat")
