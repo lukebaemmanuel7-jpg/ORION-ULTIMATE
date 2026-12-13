@@ -3,12 +3,13 @@ package com.orion.assistant
 import com.orion.assistant.core.OrionAnswerAssessment
 import com.orion.assistant.core.OrionFlashcard
 import com.orion.assistant.core.OrionLearningProgress
+import com.orion.assistant.core.OrionPedagogyEngine
 import org.json.JSONArray
 import org.json.JSONObject
 
 private object AndroidOrionLearningStoreLock { val lock = Any() }
 
-/** Encrypted persistence for the current revision deck and its answer assessments. */
+/** Encrypted, atomic persistence for the active revision deck and its assessments. */
 class AndroidEncryptedOrionLearningStore(
     private val preferences: AndroidEncryptedOrionPreferences,
     private val maxCards: Int = 200
@@ -34,32 +35,27 @@ class AndroidEncryptedOrionLearningStore(
                     .put("source", card.source ?: JSONObject.NULL)
             )
         }
-        preferences.putString(CARDS_KEY, array.toString())
-        preferences.putString(ASSESSMENTS_KEY, "{}")
+        val state = JSONObject()
+            .put("cards", array)
+            .put("assessments", JSONObject())
+        preferences.putString(STATE_KEY, state.toString())
     }
 
     fun loadDeck(): List<OrionFlashcard> = synchronized(AndroidOrionLearningStoreLock.lock) {
-        val array = JSONArray(preferences.getString(CARDS_KEY, "[]") ?: "[]")
-        require(array.length() <= maxCards) { "Le paquet de révision dépasse la limite autorisée." }
-        (0 until array.length()).map { index ->
-            val item = array.getJSONObject(index)
-            OrionFlashcard(
-                id = item.getString("id"),
-                question = item.getString("question"),
-                answer = item.getString("answer"),
-                source = if (item.isNull("source")) null else item.getString("source")
-            )
-        }
+        decodeCards(readState())
     }
 
     fun saveAssessment(cardId: String, assessment: OrionAnswerAssessment) =
         synchronized(AndroidOrionLearningStoreLock.lock) {
-            require(loadDeck().any { it.id == cardId }) { "Cette fiche ne fait pas partie du paquet actif." }
+            val state = readState()
+            require(decodeCards(state).any { it.id == cardId }) {
+                "Cette fiche ne fait pas partie du paquet actif."
+            }
             require(assessment.scorePercent in 0..100)
             require(assessment.matchedConcepts.size <= 24 && assessment.missingConcepts.size <= 24)
             require((assessment.matchedConcepts + assessment.missingConcepts).all { it.length <= 100 })
             require(assessment.feedback.length <= 1_000)
-            val assessments = JSONObject(preferences.getString(ASSESSMENTS_KEY, "{}") ?: "{}")
+            val assessments = state.optJSONObject("assessments") ?: JSONObject()
             assessments.put(
                 cardId,
                 JSONObject()
@@ -68,13 +64,15 @@ class AndroidEncryptedOrionLearningStore(
                     .put("missing", JSONArray(assessment.missingConcepts))
                     .put("feedback", assessment.feedback)
             )
-            preferences.putString(ASSESSMENTS_KEY, assessments.toString())
+            state.put("assessments", assessments)
+            preferences.putString(STATE_KEY, state.toString())
         }
 
     fun loadAssessments(): Map<String, OrionAnswerAssessment> =
         synchronized(AndroidOrionLearningStoreLock.lock) {
-            val validIds = loadDeck().mapTo(mutableSetOf()) { it.id }
-            val stored = JSONObject(preferences.getString(ASSESSMENTS_KEY, "{}") ?: "{}")
+            val state = readState()
+            val validIds = decodeCards(state).mapTo(mutableSetOf()) { it.id }
+            val stored = state.optJSONObject("assessments") ?: JSONObject()
             buildMap {
                 val keys = stored.keys()
                 while (keys.hasNext()) {
@@ -98,14 +96,34 @@ class AndroidEncryptedOrionLearningStore(
             }
         }
 
-    fun progress(engine: com.orion.assistant.core.OrionPedagogyEngine): OrionLearningProgress =
+    fun progress(engine: OrionPedagogyEngine): OrionLearningProgress =
         engine.progress(loadDeck(), loadAssessments())
+
+    private fun readState(): JSONObject =
+        JSONObject(preferences.getString(STATE_KEY, "{}") ?: "{}")
+
+    private fun decodeCards(state: JSONObject): List<OrionFlashcard> {
+        val array = state.optJSONArray("cards") ?: JSONArray()
+        require(array.length() <= maxCards) { "Le paquet de révision dépasse la limite autorisée." }
+        val cards = (0 until array.length()).map { index ->
+            val item = array.getJSONObject(index)
+            OrionFlashcard(
+                id = item.getString("id"),
+                question = item.getString("question"),
+                answer = item.getString("answer"),
+                source = if (item.isNull("source")) null else item.getString("source")
+            )
+        }
+        require(cards.map { it.id }.distinct().size == cards.size) {
+            "Le paquet de révision contient des identifiants dupliqués."
+        }
+        return cards
+    }
 
     private fun JSONArray.toStringList(): List<String> =
         (0 until length()).map { getString(it) }
 
     private companion object {
-        const val CARDS_KEY = "learning.deck.v1"
-        const val ASSESSMENTS_KEY = "learning.assessments.v1"
+        const val STATE_KEY = "learning.state.v1"
     }
 }
