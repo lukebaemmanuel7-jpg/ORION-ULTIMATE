@@ -106,7 +106,7 @@ object OrionThothScientificEngine {
     private fun solveKinematics(request: String): Solution? {
         val values = linkedMapOf<String, BigDecimal>()
         val pattern = Regex(
-            """\\b([vdt])\\s*=\\s*([+-]?\\d+(?:[.,]\\d+)?)\\s*(m/s|km/h|km|m|sec|min|s|h)?"""
+            """\b([vdt])\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*(m/s|km/h|km|m|sec|min|s|h)?"""
         )
         pattern.findAll(request).forEach { match ->
             val variable = match.groupValues[1]
