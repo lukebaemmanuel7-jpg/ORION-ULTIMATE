@@ -39,6 +39,7 @@ import com.orion.assistant.core.UniversalMemoryCoordinator
 import com.orion.assistant.core.OrionOfficeDocumentParser
 import com.orion.assistant.core.OrionMasterAgent
 import com.orion.assistant.core.OrionBuiltInSpecialists
+import com.orion.assistant.core.OrionRepositoryKnowledgeInbox
 import com.orion.assistant.core.AndroidKeystoreAuthorityManifestAnchor
 import java.util.concurrent.Executors
 

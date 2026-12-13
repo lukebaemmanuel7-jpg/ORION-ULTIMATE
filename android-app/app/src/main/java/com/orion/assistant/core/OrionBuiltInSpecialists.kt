@@ -45,16 +45,16 @@ object OrionBuiltInSpecialists {
             }
             val details = buildString {
                 append(summary)
-                append("\\nDomaine : ").append(request.domain)
-                append("\\nRésultats : ").append(result.items.size)
-                append("\\nRecherche locale : ").append(result.searchedLocal)
-                append("\\nRecherche en ligne : ").append(result.searchedOnline)
+                append("\nDomaine : ").append(request.domain)
+                append("\nRésultats : ").append(result.items.size)
+                append("\nRecherche locale : ").append(result.searchedLocal)
+                append("\nRecherche en ligne : ").append(result.searchedOnline)
                 if (result.deliveredTo.isNotEmpty()) {
-                    append("\\nDistribué à : ")
+                    append("\nDistribué à : ")
                     append(result.deliveredTo.entries.joinToString { it.key + " (" + it.value + ")" })
                 }
                 if (result.notes.isNotEmpty()) {
-                    append("\\nNotes : ").append(result.notes.joinToString())
+                    append("\nNotes : ").append(result.notes.joinToString())
                 }
             }
             OrionAgentTaskOutcome(
@@ -108,10 +108,10 @@ object OrionBuiltInSpecialists {
             } else {
                 val explanation = buildString {
                     append(solution.answer)
-                    append("\\n\\nFormule : ").append(solution.formula)
-                    append("\\nDémonstration :")
+                    append("\n\\nFormule : ").append(solution.formula)
+                    append("\nDémonstration :")
                     solution.steps.forEachIndexed { index, step ->
-                        append("\\n").append(index + 1).append(". ").append(step)
+                        append("\n").append(index + 1).append(". ").append(step)
                     }
                 }
                 OrionAgentTaskOutcome(
