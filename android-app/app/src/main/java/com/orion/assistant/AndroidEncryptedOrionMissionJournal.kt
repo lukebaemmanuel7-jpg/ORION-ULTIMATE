@@ -21,7 +21,10 @@ class AndroidEncryptedOrionMissionJournal(
             task.taskId.matches(TASK_ID) && task.agentId.matches(AGENT_ID) &&
                 task.attempts in 0..5 &&
                 (task.result == null || task.result.length <= MAX_TEXT) &&
-                (task.errorCode == null || task.errorCode.length <= 128)
+                (task.errorCode == null || task.errorCode.length <= 128) &&
+                task.instruction.length <= MAX_TEXT &&
+                task.dependsOn.size <= MAX_TASKS &&
+                task.dependsOn.all { it.matches(TASK_ID) }
         })
         val json = encode(checkpoint)
         require(json.length <= MAX_RECORD_CHARS)
@@ -78,6 +81,8 @@ class AndroidEncryptedOrionMissionJournal(
                 put("result", task.result ?: JSONObject.NULL)
                 put("error", task.errorCode ?: JSONObject.NULL)
                 put("updated", task.updatedAtEpochMillis)
+                put("instruction", task.instruction)
+                put("dependsOn", JSONArray(task.dependsOn.toList()))
             })
         }
         return JSONObject().apply {
@@ -107,7 +112,11 @@ class AndroidEncryptedOrionMissionJournal(
                 attempts = item.getInt("attempts"),
                 result = item.optString("result").takeUnless { it == "null" },
                 errorCode = item.optString("error").takeUnless { it == "null" },
-                updatedAtEpochMillis = item.getLong("updated")
+                updatedAtEpochMillis = item.getLong("updated"),
+                instruction = item.optString("instruction"),
+                dependsOn = (0 until item.optJSONArray("dependsOn").length()).map {
+                    item.getJSONArray("dependsOn").getString(it)
+                }.toSet()
             )
         }
         return OrionMissionCheckpoint(
@@ -121,7 +130,12 @@ class AndroidEncryptedOrionMissionJournal(
         ).also {
             require(it.objective.isNotBlank() && it.objective.length <= MAX_TEXT)
             require(it.updatedAtEpochMillis >= it.createdAtEpochMillis)
-            require(it.tasks.all { task -> task.taskId.matches(TASK_ID) && task.agentId.matches(AGENT_ID) })
+            require(it.tasks.all { task ->
+                task.taskId.matches(TASK_ID) && task.agentId.matches(AGENT_ID) &&
+                    task.instruction.length <= MAX_TEXT &&
+                    task.dependsOn.size <= MAX_TASKS &&
+                    task.dependsOn.all { dependency -> dependency.matches(TASK_ID) }
+            })
         }
     }
 
