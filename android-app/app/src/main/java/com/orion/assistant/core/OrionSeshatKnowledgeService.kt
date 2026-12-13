@@ -271,6 +271,7 @@ class OrionUrgentKnowledgeRequestRouter(
             require((current?.first ?: 0) < maxRequestsPerMission) {
                 "Budget de demandes urgentes SESHAT épuisé pour cette mission."
             }
+            missionBudget.remove(missionId)
             missionBudget[missionId] = ((current?.first ?: 0) + 1) to now
             while (missionBudget.size > 1_000) {
                 val oldest = missionBudget.keys.firstOrNull() ?: break
