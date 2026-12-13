@@ -1250,6 +1250,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
+        if (page == "PARAMÈTRES" && ::nativeGgufModelGateway.isInitialized) showSettings()
     }
 
     // ------------------------------------------------
@@ -3009,11 +3010,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // ------------------------------------------------
     // FERMETURE PROPRE
     // ------------------------------------------------
-
-    override fun onResume() {
-        super.onResume()
-        if (page == "PARAMÈTRES" && ::nativeGgufModelGateway.isInitialized) showSettings()
-    }
 
     override fun onDestroy() {
 
