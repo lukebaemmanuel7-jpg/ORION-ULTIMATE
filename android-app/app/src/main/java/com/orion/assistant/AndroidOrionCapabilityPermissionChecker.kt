@@ -46,10 +46,10 @@ class AndroidOrionCapabilityPermissionChecker(
             appContext.checkSelfPermission(Manifest.permission.CAMERA) ==
                 PackageManager.PERMISSION_GRANTED
 
-        // DEVICE_ACTION is currently limited to navigation inside ORION itself.
-        // External apps, system settings and arbitrary device operations remain denied.
-        OrionCapabilityPermission.DEVICE_ACTION -> true
+        // Only navigation among ORION-owned screens is granted here.
+        OrionCapabilityPermission.ORION_NAVIGATION -> true
 
+        OrionCapabilityPermission.DEVICE_ACTION,
         OrionCapabilityPermission.READ_FILES,
         OrionCapabilityPermission.WRITE_FILES,
         OrionCapabilityPermission.EXTERNAL_ACCOUNT -> false
