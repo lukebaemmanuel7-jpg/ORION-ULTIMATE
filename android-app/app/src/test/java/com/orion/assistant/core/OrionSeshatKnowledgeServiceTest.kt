@@ -1,0 +1,83 @@
+package com.orion.assistant.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OrionSeshatKnowledgeServiceTest {
+    @Test
+    fun requestCodecPreservesRequesterPriorityRecipientsAndQuery() {
+        val original = OrionKnowledgeRequest(
+            "thoth", "Modulation numérique et constellation QAM",
+            "Télécommunications", "Cours avec exemples mathématiques",
+            OrionKnowledgePriority.HIGH, setOf("thoth", "hephaestus"), 4
+        )
+        assertEquals(original, OrionKnowledgeRequest.decode(OrionKnowledgeRequest.encode(original)))
+    }
+
+    @Test
+    fun acquiresLocallyThenOnlinePersistsAndDistributesToRequestedAgents() {
+        val local = OrionKnowledgeItem("Cours local", "Définition de la modulation.", "library://telecom/1")
+        val web = OrionKnowledgeItem("Cours universitaire", "Présentation de la QAM.", "https://university.example/qam")
+        val saved = mutableListOf<OrionKnowledgeItem>()
+        val deliveries = mutableListOf<String>()
+        var onlineCalls = 0
+        val repository = object : OrionKnowledgeRepository {
+            override fun search(query: String, limit: Int) = listOf(local)
+            override fun save(item: OrionKnowledgeItem): Boolean { saved += item; return true }
+        }
+        val search = object : OrionSearchProvider {
+            override fun search(query: String, limit: Int): List<OrionKnowledgeItem> {
+                onlineCalls++
+                return listOf(web, OrionKnowledgeItem("Sans source", "Non vérifiable"))
+            }
+        }
+        val service = OrionSeshatKnowledgeService(repository, search, OrionKnowledgeDeliveryPort { agentId, item ->
+            deliveries += agentId + ":" + item.title
+            true
+        })
+        val result = service.acquire(
+            OrionKnowledgeRequest("thoth", "QAM", "telecommunications",
+                recipients = setOf("thoth", "hephaestus"), maxResults = 3)
+        )
+
+        assertEquals(OrionKnowledgeAcquisitionStatus.DELIVERED, result.status)
+        assertEquals(1, onlineCalls)
+        assertEquals(listOf(local, web), result.items)
+        assertEquals(listOf(web), saved)
+        assertEquals(4, deliveries.size)
+        assertEquals(2, result.deliveredTo["thoth"])
+        assertEquals(2, result.deliveredTo["hephaestus"])
+        assertTrue(result.searchedLocal && result.searchedOnline)
+    }
+
+    @Test
+    fun onlineResultsWithoutHttpSourceAreRejected() {
+        val service = OrionSeshatKnowledgeService(
+            EmptyOrionKnowledgeRepository,
+            object : OrionSearchProvider {
+                override fun search(query: String, limit: Int) = listOf(
+                    OrionKnowledgeItem("Unverified", "No source"),
+                    OrionKnowledgeItem("Valid", "Has a URL", "https://example.org/source")
+                )
+            }
+        )
+        val result = service.acquire(OrionKnowledgeRequest("athena", "market analysis"))
+        assertEquals(listOf("Valid"), result.items.map { it.title })
+    }
+
+    @Test
+    fun reportsNotFoundWhenNoValidatedKnowledgeExists() {
+        val result = OrionSeshatKnowledgeService(
+            EmptyOrionKnowledgeRepository, EmptyOrionSearchProvider
+        ).acquire(OrionKnowledgeRequest("thoth", "unknown subject"))
+        assertEquals(OrionKnowledgeAcquisitionStatus.NOT_FOUND, result.status)
+        assertTrue(result.items.isEmpty())
+        assertTrue(result.searchedOnline)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsInvalidRecipientIdentifiers() {
+        OrionKnowledgeRequest("thoth", "topic", recipients = setOf("not a valid agent"))
+    }
+}
