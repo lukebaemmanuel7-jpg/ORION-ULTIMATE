@@ -50,6 +50,7 @@ object OrionBuiltInSpecialists {
             searchProvider = searchProvider,
             deliveryPort = knowledgeDeliveryPort ?: OrionRepositoryKnowledgeInbox(knowledgeRepository)
         )
+        val urgentKnowledgeRouter = OrionUrgentKnowledgeRequestRouter(seshatService)
         val seshatAgent = OrionSpecialistAgent { context ->
             val request = runCatching {
                 OrionKnowledgeRequest.decode(context.task.instruction, fallbackRequester = "orion")
@@ -223,11 +224,34 @@ object OrionBuiltInSpecialists {
                     )
                 }.getOrNull()
                 if (result == null || result.answer.isBlank()) {
-                    OrionAgentTaskOutcome(
-                        success = false,
-                        content = "",
-                        retryable = false
+                    val urgent = urgentKnowledgeRouter.request(
+                        requesterAgentId = THOTH,
+                        missionId = context.task.id,
+                        query = context.task.instruction,
+                        domain = "mathematics-physics-chemistry",
+                        reason = "Le solveur déterministe ne couvre pas cette demande et le modèle connecté n'a pas fourni de réponse.",
+                        recipients = setOf(THOTH),
+                        critical = true
                     )
+                    if (urgent.items.isEmpty()) {
+                        OrionAgentTaskOutcome(
+                            success = false,
+                            content = "THOTH est bloqué : aucun calcul déterministe applicable, aucun modèle disponible et aucune source exploitable trouvée par SESHAT.",
+                            retryable = false
+                        )
+                    } else {
+                        val sources = urgent.items.joinToString("\\n\\n") { item ->
+                            buildString {
+                                append(item.title).append("\\n").append(item.content.take(2_000))
+                                item.source?.let { append("\\nSource : ").append(it) }
+                            }
+                        }
+                        OrionAgentTaskOutcome(
+                            success = true,
+                            content = "THOTH n'a pas pu résoudre automatiquement cette méthode. SESHAT a lancé une recherche urgente et fourni les références suivantes :\\n\\n$sources",
+                            artifacts = urgent.items
+                        )
+                    }
                 } else {
                     OrionAgentTaskOutcome(
                         success = true,
