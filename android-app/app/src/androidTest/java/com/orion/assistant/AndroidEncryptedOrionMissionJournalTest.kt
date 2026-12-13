@@ -108,6 +108,21 @@ class AndroidEncryptedOrionMissionJournalTest {
     }
 
     @Test
+    fun missionJournalIgnoresOversizedEncryptedPreferenceFilesBeforeReadingThem() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.cacheDir, "orion-mission-oversized-file-${System.nanoTime()}")
+        try {
+            assertTrue(root.mkdirs())
+            File(root, "mission-suspicious.enc").writeBytes(ByteArray(1_048_577))
+            val journal = AndroidEncryptedOrionMissionJournal(root)
+            assertNull(journal.load("suspicious"))
+            assertTrue(journal.list(20).isEmpty())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun missionJournalRejectsMalformedAndOversizedSnapshots() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val root = File(context.cacheDir, "orion-mission-invalid-${System.nanoTime()}")
