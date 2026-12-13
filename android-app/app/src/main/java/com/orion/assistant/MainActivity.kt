@@ -540,15 +540,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun addTitle(label: String) {
-
+        val communityLayout = page == "MODULES" || page == "PARAMÈTRES"
         val view = TextView(this).apply {
-            text = label
-            textSize = 21f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(textColor())
-            setPadding(0, 15, 0, 15)
+            text = if (communityLayout) label.uppercase(Locale.FRANCE) else label
+            textSize = if (communityLayout) 12f else 21f
+            letterSpacing = if (communityLayout) 0.12f else 0f
+            typeface = Typeface.create(
+                if (communityLayout) "sans-serif-medium" else "sans-serif",
+                if (communityLayout) Typeface.BOLD else Typeface.BOLD
+            )
+            setTextColor(if (communityLayout) Color.rgb(132, 205, 224) else textColor())
+            setPadding(0, if (communityLayout) dp(22f) else dp(15f), 0, dp(10f))
         }
-
         content.addView(view)
     }
 
@@ -557,37 +560,78 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         description: String,
         action: () -> Unit
     ) {
-
+        val communityLayout = page == "MODULES" || page == "PARAMÈTRES"
         val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(18, 15, 18, 15)
-            background = rounded(panel, 22)
-            elevation = 5f
+            orientation = if (communityLayout) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            gravity = if (communityLayout) Gravity.CENTER_VERTICAL else Gravity.START
+            setPadding(
+                if (communityLayout) dp(14f) else dp(18f),
+                if (communityLayout) dp(14f) else dp(15f),
+                if (communityLayout) dp(12f) else dp(18f),
+                if (communityLayout) dp(14f) else dp(15f)
+            )
+            background = if (communityLayout) {
+                GradientDrawable().apply {
+                    setColor(Color.rgb(12, 22, 36))
+                    cornerRadius = dp(18f).toFloat()
+                    setStroke(dp(1f), Color.rgb(35, 66, 86))
+                }
+            } else rounded(panel, 22)
+            elevation = if (communityLayout) dp(2f).toFloat() else dp(5f).toFloat()
             isClickable = true
             isFocusable = true
             setOnClickListener { action() }
         }
 
+        if (communityLayout) {
+            val marker = TextView(this).apply {
+                text = "◈"
+                textSize = 19f
+                gravity = Gravity.CENTER
+                setTextColor(accent)
+                background = GradientDrawable().apply {
+                    setColor(Color.rgb(17, 48, 66))
+                    cornerRadius = dp(12f).toFloat()
+                    setStroke(dp(1f), Color.rgb(35, 91, 112))
+                }
+            }
+            card.addView(marker, LinearLayout.LayoutParams(dp(42f), dp(42f)).apply {
+                setMargins(0, 0, dp(13f), 0)
+            })
+        }
+
+        val textColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
         val heading = TextView(this).apply {
             text = title
-            textSize = 17f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(accent)
+            textSize = if (communityLayout) 15f else 17f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setTextColor(if (communityLayout) Color.WHITE else accent)
         }
-
         val detail = TextView(this).apply {
             text = description
-            textSize = 13f
-            setTextColor(textColor())
-            setPadding(0, 6, 0, 0)
+            textSize = if (communityLayout) 12.5f else 13f
+            setTextColor(if (communityLayout) Color.rgb(174, 190, 204) else textColor())
+            setLineSpacing(dp(2f).toFloat(), 1f)
+            setPadding(0, dp(5f), 0, 0)
+        }
+        textColumn.addView(heading)
+        textColumn.addView(detail)
+        card.addView(textColumn, LinearLayout.LayoutParams(0, -2, 1f))
+
+        if (communityLayout) {
+            val arrow = TextView(this).apply {
+                text = "›"
+                textSize = 27f
+                gravity = Gravity.CENTER
+                setTextColor(Color.rgb(112, 190, 218))
+            }
+            card.addView(arrow, LinearLayout.LayoutParams(dp(22f), -2))
         }
 
-        card.addView(heading)
-        card.addView(detail)
-
         val params = LinearLayout.LayoutParams(-1, -2)
-        params.setMargins(0, 7, 0, 7)
-
+        params.setMargins(0, dp(if (communityLayout) 5f else 7f), 0, dp(if (communityLayout) 5f else 7f))
         content.addView(card, params)
     }
 
