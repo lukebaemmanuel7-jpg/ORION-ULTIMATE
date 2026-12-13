@@ -188,12 +188,7 @@ class OrionUrgentKnowledgeRequestRouter(
     ): OrionKnowledgeAcquisitionResult {
         require(missionId.isNotBlank() && missionId.length <= 128) { "Identifiant de mission invalide." }
         require(reason.isNotBlank() && reason.length <= 500) { "Une justification réelle est obligatoire." }
-        evidenceRecorder?.record(
-            requesterAgentId,
-            missionId,
-            OrionKnowledgeGapSignal(query, domain, reason, blocking = true)
-        )
-        return service.acquire(
+        val result = service.acquire(
             OrionKnowledgeRequest(
                 requesterAgentId = requesterAgentId,
                 query = query,
@@ -204,5 +199,13 @@ class OrionUrgentKnowledgeRequestRouter(
                 maxResults = maxResults
             )
         )
+        if (result.items.isEmpty()) {
+            evidenceRecorder?.record(
+                requesterAgentId,
+                missionId,
+                OrionKnowledgeGapSignal(query, domain, reason, blocking = true)
+            )
+        }
+        return result
     }
 }
