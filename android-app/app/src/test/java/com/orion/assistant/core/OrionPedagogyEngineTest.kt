@@ -83,6 +83,15 @@ class OrionPedagogyEngineTest {
             "cours://electricite"
         )
         var capturedPrompt = ""
+        val persistedCards = mutableListOf<OrionFlashcard>()
+        val learningRepository = object : OrionLearningProgressRepository {
+            override fun upsertDeck(cards: List<OrionFlashcard>) {
+                persistedCards += cards
+            }
+            override fun saveAssessment(cardId: String, assessment: OrionAnswerAssessment) = Unit
+            override fun loadDeck(): List<OrionFlashcard> = persistedCards.toList()
+            override fun loadAssessments(): Map<String, OrionAnswerAssessment> = emptyMap()
+        }
         val specialists = OrionBuiltInSpecialists.create(
             modelGateway = object : OrionModelGateway {
                 override fun generate(request: OrionModelRequest): OrionModelResult {
@@ -106,7 +115,8 @@ class OrionPedagogyEngineTest {
                     attempts = 1,
                     artifacts = listOf(source)
                 )
-            )
+            ),
+            learningProgressRepository = learningRepository
         )
 
         val outcome = specialist.execute(context)
@@ -116,6 +126,8 @@ class OrionPedagogyEngineTest {
         assertTrue(capturedPrompt.contains("Loi d'Ohm"))
         assertTrue(capturedPrompt.contains("QUESTIONS DE RÉVISION À UTILISER"))
         assertEquals("cours://electricite", outcome.artifacts.single().source)
+        assertEquals(1, persistedCards.size)
+        assertEquals("cours://electricite", persistedCards.single().source)
     }
 
     @Test(expected = IllegalArgumentException::class)
