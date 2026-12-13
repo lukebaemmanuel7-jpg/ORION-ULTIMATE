@@ -195,7 +195,7 @@ class OrionHttpsWatchtowerSnapshotProvider(
                 "Destination TLS inattendue."
             }
             val addresses = resolvePublicAddresses(host)
-            return connectPinnedToAddress(host, port, addresses.first(), localAddress, localPort)
+            return openPinnedSocket(host, port, addresses.first(), localAddress, localPort)
         }
 
         private fun resolvePublicAddresses(host: String): Array<InetAddress> {
@@ -218,6 +218,16 @@ class OrionHttpsWatchtowerSnapshotProvider(
             require(resolved.any { it.address.contentEquals(address.address) }) {
                 "L'adresse distante ne correspond pas à la résolution DNS validée."
             }
+            return openPinnedSocket(host, port, address, localAddress, localPort)
+        }
+
+        private fun openPinnedSocket(
+            host: String,
+            port: Int,
+            address: InetAddress,
+            localAddress: InetAddress?,
+            localPort: Int
+        ): Socket {
             val raw = Socket()
             try {
                 if (localAddress != null) raw.bind(InetSocketAddress(localAddress, localPort))
