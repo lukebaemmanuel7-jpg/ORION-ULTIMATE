@@ -38,6 +38,12 @@ class OrionThothScientificEngineTest {
         assertNotNull(result)
         assertEquals("d (distance), m = 6000", result!!.answer)
     }
+    @Test fun solvesUniformMotionTimeFromDistanceAndSpeedInDifferentUnits() {
+        val result = OrionThothScientificEngine.solve("d=1 km et v=36 km/h, calcule t")
+        assertNotNull(result)
+        assertEquals("t (durée), s = 100", result!!.answer)
+        assertEquals("t = d / v", result.formula)
+    }
     @Test fun rejectsNegativeOrAmbiguousKinematicsData() {
         assertNull(OrionThothScientificEngine.solve("d=-10 m et t=2 s"))
         assertNull(OrionThothScientificEngine.solve("d=10 m t=2 s v=5 m/s"))
