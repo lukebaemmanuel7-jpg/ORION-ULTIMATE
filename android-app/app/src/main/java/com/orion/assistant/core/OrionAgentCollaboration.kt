@@ -89,9 +89,11 @@ class OrionAgentCollaborationSession internal constructor(
         }
         val id = UUID.randomUUID().toString()
         if (error != null) {
-            audit += OrionAgentCollaborationAuditEntry(
-                id, fromAgentId, toAgentId, kind, purpose.take(maxPurposeCharacters), false, error
-            )
+            if (audit.size < maxMessages * 2) {
+                audit += OrionAgentCollaborationAuditEntry(
+                    id, fromAgentId, toAgentId, kind, purpose.take(maxPurposeCharacters), false, error
+                )
+            }
             return OrionAgentMessageReceipt(false, errorCode = error)
         }
         val message = OrionAgentMessage(
@@ -106,9 +108,11 @@ class OrionAgentCollaborationSession internal constructor(
         )
         messages += message
         acceptedMessageCount++
-        audit += OrionAgentCollaborationAuditEntry(
-            id, fromAgentId, toAgentId, kind, purpose, true
-        )
+        if (audit.size < maxMessages * 2) {
+            audit += OrionAgentCollaborationAuditEntry(
+                id, fromAgentId, toAgentId, kind, purpose, true
+            )
+        }
         return OrionAgentMessageReceipt(true, messageId = id)
     }
 
