@@ -114,6 +114,29 @@ class OrionCoreConversationOrchestrationTest {
     }
 
     @Test
+    fun coreRecordsOnlyEvidenceBackedSeshatKnowledgeGaps() {
+        val gaps = InMemoryOrionKnowledgeGapStore()
+        val specialists = OrionBuiltInSpecialists.create(
+            modelGateway = UnavailableOrionModelGateway,
+            memoryRepository = EmptyOrionMemoryRepository,
+            searchProvider = EmptyOrionSearchProvider
+        )
+        val core = OrionCore(
+            modelGateway = UnavailableOrionModelGateway,
+            masterAgent = OrionMasterAgent(specialists),
+            knowledgeGapRecorder = gaps
+        )
+
+        val reply = core.respond("Recherche une documentation sur un sujet absent.", emptyList())
+
+        assertEquals(OrionReplyState.MODEL_UNAVAILABLE, reply.state)
+        val evidence = gaps.evidenceSince(0L)
+        assertEquals(1, evidence.size)
+        assertEquals(OrionBuiltInSpecialists.SESHAT, evidence.single().agentId)
+        assertTrue(evidence.single().signal.reason.contains("Aucune connaissance"))
+    }
+
+    @Test
     fun modelFailureIsReportedAndDoesNotPretendToHaveAnswered() {
         val core = OrionCore(
             modelGateway = object : OrionModelGateway {
