@@ -142,6 +142,33 @@ class OrionMasterAgentTest {
     }
 
     @Test
+    fun totalPlanDurationIsBoundedAcrossDependentTasks() {
+        val master = OrionMasterAgent(
+            mapOf("slow" to OrionSpecialistAgent {
+                Thread.sleep(700)
+                OrionAgentTaskOutcome(true, "completed")
+            }),
+            maxTaskDurationMillis = 2_000L,
+            maxPlanDurationMillis = 1_000L
+        )
+
+        val result = master.execute(
+            "bounded plan",
+            OrionAgentPlan(
+                listOf(
+                    OrionAgentTask("first", "slow", "first step"),
+                    OrionAgentTask("second", "slow", "second step", setOf("first"))
+                )
+            )
+        )
+
+        assertFalse(result.success)
+        assertEquals(OrionAgentTaskState.SUCCESS, result.taskResults["first"]?.state)
+        assertEquals(OrionAgentTaskState.FAILED, result.taskResults["second"]?.state)
+        assertEquals("plan_execution_timeout", result.taskResults["second"]?.errorCode)
+    }
+
+    @Test
     fun cyclicPlanIsRejectedBeforeAnyAgentExecutes() {
         var calls = 0
         val master = OrionMasterAgent(
