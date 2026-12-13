@@ -20,7 +20,9 @@ object OrionBuiltInSpecialists {
         searchProvider: OrionSearchProvider,
         retrievalLimit: Int = 5,
         reviewCycleFactory: ((List<OrionKnowledgeItem>) -> OrionBoundedReviewCycle)? = null,
-        capabilityRegistry: OrionCapabilityRegistry? = null
+        capabilityRegistry: OrionCapabilityRegistry? = null,
+        knowledgeRepository: OrionKnowledgeRepository = EmptyOrionKnowledgeRepository,
+        knowledgeDeliveryPort: OrionKnowledgeDeliveryPort? = null
     ): Map<String, OrionSpecialistAgent> {
         require(retrievalLimit > 0)
 
@@ -42,22 +44,43 @@ object OrionBuiltInSpecialists {
             OrionAgentTaskOutcome(true, output, artifacts = hits)
         }
 
-        val researchAgent = OrionSpecialistAgent { context ->
-            val hits = searchProvider.search(context.task.instruction, retrievalLimit)
-                .filter { it.title.isNotBlank() && it.content.isNotBlank() }
-            val output = if (hits.isEmpty()) {
-                "Aucun résultat Web exploitable n'a été retourné par les fournisseurs connectés."
+        val seshatService = OrionSeshatKnowledgeService(
+            repository = knowledgeRepository,
+            searchProvider = searchProvider,
+            deliveryPort = knowledgeDeliveryPort ?: OrionRepositoryKnowledgeInbox(knowledgeRepository)
+        )
+        val seshatAgent = OrionSpecialistAgent { context ->
+            val request = runCatching {
+                OrionKnowledgeRequest.decode(context.task.instruction, fallbackRequester = "orion")
+            }.getOrElse {
+                OrionKnowledgeRequest(requesterAgentId = "orion", query = context.task.instruction.take(4_000))
+            }
+            val acquired = seshatService.acquire(request)
+            val output = if (acquired.items.isEmpty()) {
+                "SESHAT n'a trouvé aucune connaissance exploitable. " +
+                    acquired.notes.joinToString(", ")
             } else {
-                hits.joinToString("\n\n") { hit ->
-                    buildString {
-                        append(hit.title)
-                        append("\n")
-                        append(hit.content)
-                        hit.source?.let { append("\nSource : ").append(it) }
+                buildString {
+                    append("SESHAT a récupéré ").append(acquired.items.size).append(" élément(s). ")
+                    append("Recherche locale : ").append(acquired.searchedLocal)
+                    append(" ; recherche en ligne : ").append(acquired.searchedOnline).append(". ")
+                    append("Distribution : ").append(acquired.deliveredTo)
+                    if (acquired.notes.isNotEmpty()) {
+                        append("\\nNotes : ").append(acquired.notes.joinToString(", "))
+                    }
+                    acquired.items.forEachIndexed { index, item ->
+                        append("\\n\\n[").append(index + 1).append("] ").append(item.title)
+                        append("\\n").append(item.content.take(2_000))
+                        item.source?.let { append("\\nSource : ").append(it) }
                     }
                 }
             }
-            OrionAgentTaskOutcome(true, output, artifacts = hits)
+            OrionAgentTaskOutcome(
+                success = acquired.items.isNotEmpty(),
+                content = output,
+                retryable = false,
+                artifacts = acquired.items
+            )
         }
 
         val conversationAgent = OrionSpecialistAgent { context ->
@@ -264,7 +287,7 @@ object OrionBuiltInSpecialists {
         return mapOf(
             CONVERSATION to conversationAgent,
             MEMORY to memoryAgent,
-            RESEARCH to researchAgent,
+            RESEARCH to seshatAgent,
             PEDAGOGY to pedagogyAgent,
             THOTH to thothAgent,
             WATCHTOWER to watchtowerAgent
