@@ -628,6 +628,21 @@ object OrionBuiltInSpecialists {
                 }
             }
 
+        val argusAgent = OrionSpecialistAgent { context ->
+            OrionAgentTaskOutcome(
+                success = true,
+                content = OrionDefensiveAuditEngine.review(context.task.instruction),
+                retryable = false
+            )
+        }
+        val hygieiaAgent = OrionSpecialistAgent { context ->
+            OrionAgentTaskOutcome(
+                success = true,
+                content = OrionQualityAssuranceEngine.review(context.task.instruction),
+                retryable = false
+            )
+        }
+
         val athenaAgent = modelBackedSpecialist(
             "athena",
             "Analyse les options, critères, risques, compromis et conséquences. Termine par une recommandation conditionnelle et les informations qui pourraient la modifier."
@@ -719,6 +734,8 @@ object OrionBuiltInSpecialists {
 
         val specialists = linkedMapOf(
             CONVERSATION to conversationAgent,
+            "argus" to argusAgent,
+            "hygieia" to hygieiaAgent,
             "athena" to athenaAgent,
             "hephaestus" to hephaestusAgent,
             "harmonia" to harmoniaAgent,
