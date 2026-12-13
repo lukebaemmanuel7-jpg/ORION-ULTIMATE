@@ -48,7 +48,7 @@ data class OrionAgentTaskContext(
         critical = critical,
         maxResults = maxResults
     )
-
+}
 
 data class OrionAgentTaskOutcome(
     val success: Boolean,
