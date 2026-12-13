@@ -2,8 +2,8 @@ package com.orion.assistant
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.orion.assistant.core.OrionSkillDefinition
-import com.orion.assistant.core.OrionSkillState
+import com.orion.assistant.core.OrionCapabilityDescriptor
+import com.orion.assistant.core.OrionSkillFactory
 import com.orion.assistant.core.OrionSkillStep
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -21,14 +21,17 @@ class AndroidEncryptedOrionSkillStoreTest {
         file.parentFile?.deleteRecursively()
         try {
             val first = AndroidEncryptedOrionSkillStore(AndroidEncryptedOrionPreferences(file))
-            val draft = OrionSkillDefinition(
+            // Construct through the production factory so the test exercises
+            // the app's compiled skill model rather than a duplicate constructor call.
+            val draft = OrionSkillFactory().propose(
                 id = "daily-diagnostics",
                 version = 1,
                 title = "Diagnostic quotidien",
                 description = "Consulter les indicateurs non destructifs.",
                 steps = listOf(OrionSkillStep("models.router.health")),
-                state = OrionSkillState.DRAFT,
-                createdAtMillis = System.currentTimeMillis()
+                availableCapabilities = listOf(
+                    OrionCapabilityDescriptor("models.router.health", "État du routeur")
+                )
             )
             first.save(draft)
 

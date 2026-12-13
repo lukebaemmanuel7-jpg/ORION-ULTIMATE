@@ -280,6 +280,7 @@ class AndroidEncryptedOrionUniversalMemoryIntegrationTest {
                     subject = "Langue",
                     content = "Français",
                     source = "explicit-user-memory",
+                    explicitlyRequested = true,
                     nowEpochMillis = 20
                 )
             )
