@@ -29,7 +29,7 @@ class OrionSeshatKnowledgeServiceTest {
     @Test(expected = IllegalArgumentException::class)
     fun decoderRejectsDuplicateInterAgentRequestFields() {
         OrionKnowledgeRequest.decode(
-            "SESHAT_REQUEST\\nrequester=thoth\\npriority=NORMAL\\npriority=CRITICAL\\nquery=Equation"
+            "SESHAT_REQUEST\nrequester=thoth\npriority=NORMAL\npriority=CRITICAL\nquery=Equation"
         )
     }
 
