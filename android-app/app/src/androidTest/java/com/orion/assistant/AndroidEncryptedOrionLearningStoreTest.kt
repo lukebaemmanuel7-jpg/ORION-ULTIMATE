@@ -37,6 +37,29 @@ class AndroidEncryptedOrionLearningStoreTest {
     }
 
     @Test
+    fun upsertingSOPHIACardsPreservesExistingAssessments() {
+        val file = File(context.cacheDir, "orion-learning-upsert/settings.enc")
+        file.parentFile?.deleteRecursively()
+        try {
+            val store = AndroidEncryptedOrionLearningStore(AndroidEncryptedOrionPreferences(file))
+            val first = OrionFlashcard("card-a", "Question A", "Réponse A", "source://a")
+            val second = OrionFlashcard("card-b", "Question B", "Réponse B", "source://b")
+            store.saveDeck(listOf(first))
+            store.saveAssessment(
+                first.id,
+                OrionAnswerAssessment(90, listOf("réponse"), emptyList(), "Maîtrisé.")
+            )
+
+            store.upsertDeck(listOf(second))
+
+            assertEquals(listOf(first, second), store.loadDeck())
+            assertEquals(90, store.loadAssessments().getValue(first.id).scorePercent)
+        } finally {
+            file.parentFile?.deleteRecursively()
+        }
+    }
+
+    @Test
     fun revisionDeckAndAssessmentsSurviveRecreationEncrypted() {
         val file = File(context.cacheDir, "orion-learning-test/settings.enc")
         file.parentFile?.deleteRecursively()
