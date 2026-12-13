@@ -71,6 +71,56 @@ class OrionMasterAgentCollaborationTest {
     }
 
     @Test
+    fun builtInConversationAgentRequestsMemoryAndResearchPeersWhenExplicitlyNeeded() {
+        var memoryCalls = 0
+        var searchCalls = 0
+        var modelRequest: OrionModelRequest? = null
+        val specialists = OrionBuiltInSpecialists.create(
+            modelGateway = object : OrionModelGateway {
+                override fun generate(request: OrionModelRequest): OrionModelResult? {
+                    modelRequest = request
+                    return OrionModelResult("Synthèse collaborative.", "test")
+                }
+            },
+            memoryRepository = object : OrionMemoryRepository {
+                override fun search(query: String, limit: Int): List<OrionKnowledgeItem> {
+                    memoryCalls++
+                    return listOf(OrionKnowledgeItem("Préférences", "Préférence retrouvée."))
+                }
+            },
+            searchProvider = object : OrionSearchProvider {
+                override fun search(query: String, limit: Int): List<OrionKnowledgeItem> {
+                    searchCalls++
+                    return listOf(
+                        OrionKnowledgeItem("Source récente", "Information vérifiée.", "https://example.org")
+                    )
+                }
+            }
+        )
+        val master = OrionMasterAgent(specialists)
+
+        val result = master.execute(
+            "Rappelle-moi mes préférences et recherche sur le web des sources récentes.",
+            OrionAgentPlan(
+                listOf(
+                    OrionAgentTask(
+                        "synthesize",
+                        OrionBuiltInSpecialists.CONVERSATION,
+                        "Rappelle-moi mes préférences et recherche sur le web des sources récentes."
+                    )
+                )
+            )
+        )
+
+        assertTrue(result.success)
+        assertEquals(1, memoryCalls)
+        assertEquals(1, searchCalls)
+        assertEquals(2, modelRequest?.knowledge?.size)
+        assertTrue(modelRequest?.knowledge?.any { it.title == "Préférences" } == true)
+        assertTrue(modelRequest?.knowledge?.any { it.title == "Source récente" } == true)
+    }
+
+    @Test
     fun specialistCanExecuteNormallyWithoutRequestingPeerHelp() {
         val master = OrionMasterAgent(
             mapOf("athena" to OrionSpecialistAgent { context ->
