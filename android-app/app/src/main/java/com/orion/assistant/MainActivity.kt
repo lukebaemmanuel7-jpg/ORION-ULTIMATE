@@ -83,6 +83,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private var speechRecognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
+    private var voicePersonaRouter: OrionAndroidVoicePersonaRouter? = null
 
     private lateinit var conversation: LinearLayout
     private lateinit var scroll: ScrollView
@@ -1163,19 +1164,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (sources.isEmpty()) reply.text
                     else reply.text + "\n\nSources consultées :\n" + sources.joinToString("\n")
                 }
-                finishAssistantTurn(citedAnswer, pendingView)
+                finishAssistantTurn(citedAnswer, pendingView, reply.speakerAgentId)
             }
         }
     }
 
-    private fun finishAssistantTurn(answer: String, pendingView: View? = null) {
+    private fun finishAssistantTurn(
+        answer: String,
+        pendingView: View? = null,
+        speakerAgentId: String = "orion"
+    ) {
         (pendingView?.parent as? android.view.ViewGroup)?.removeView(pendingView)
         val response = "ORION: $answer"
         history.add(response)
         addMessageView(response)
         if (speakNextAssistantTurn) {
             speakNextAssistantTurn = false
-            speak(answer)
+            speak(answer, speakerAgentId)
         }
 
         while (history.size > 200) history.removeAt(0)
@@ -1376,8 +1381,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun speak(message: String) {
+    private fun speak(message: String, speakerAgentId: String = "orion") {
 
+        voicePersonaRouter?.apply(speakerAgentId)
         if (tts?.isSpeaking == true) {
             tts?.stop()
         }
@@ -1394,6 +1400,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         if (status == TextToSpeech.SUCCESS) {
             tts?.language = Locale.FRANCE
+            voicePersonaRouter = tts?.let(::OrionAndroidVoicePersonaRouter)
+            voicePersonaRouter?.apply("orion")
         }
     }
 
