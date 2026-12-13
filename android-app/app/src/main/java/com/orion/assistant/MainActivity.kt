@@ -1805,25 +1805,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         showWatchtower()
     }
 
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == watchtowerNotificationRequestCode) {
-            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-                activateWatchtowerMonitoring()
-            } else {
-                Toast.makeText(
-                    this,
-                    "Les notifications sont nécessaires pour activer les alertes automatiques.",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        }
-    }
-
     private fun showSkills() {
         page = "COMPÉTENCES"
         createBase("COMPÉTENCES")
@@ -2625,7 +2606,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             grantResults
         )
 
-        if (requestCode == 101 &&
+        if (requestCode == watchtowerNotificationRequestCode) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                activateWatchtowerMonitoring()
+            } else {
+                Toast.makeText(
+                    this,
+                    "Les notifications sont nécessaires pour activer les alertes automatiques.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        } else if (requestCode == 101 &&
             grantResults.isNotEmpty() &&
             grantResults[0] == PackageManager.PERMISSION_GRANTED
         ) {
