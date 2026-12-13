@@ -7,6 +7,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequest
 import androidx.work.OneTimeWorkRequest
+import androidx.work.Data
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
@@ -43,6 +44,11 @@ object OrionKnowledgeAuditScheduler {
 
     fun enqueueImmediate(context: Context) {
         val request = OneTimeWorkRequest.Builder(OrionKnowledgeAuditWorker::class.java)
+            .setInputData(
+                Data.Builder()
+                    .putBoolean(OrionKnowledgeAuditWorker.INPUT_ACQUISITION_RETRY, true)
+                    .build()
+            )
             .setConstraints(
                 Constraints.Builder()
                     .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -61,6 +67,10 @@ class OrionKnowledgeAuditWorker(
     context: Context,
     parameters: WorkerParameters
 ) : Worker(context, parameters) {
+    companion object {
+        const val INPUT_ACQUISITION_RETRY = "acquisition_retry"
+    }
+
     override fun doWork(): Result {
         val preferences = AndroidEncryptedOrionPreferences(
             File(applicationContext.filesDir, "data/preferences/settings.enc")
@@ -101,8 +111,15 @@ class OrionKnowledgeAuditWorker(
             if (!AndroidOrionCapabilityPermissionChecker(applicationContext)
                     .isGranted(OrionCapabilityPermission.NETWORK)
             ) {
-                OrionKnowledgeAuditScheduler.enqueueImmediate(applicationContext)
-                return Result.success()
+                // The weekly audit schedules one connected retry. That retry must
+                // back off instead of enqueueing itself forever on captive or
+                // otherwise unvalidated networks.
+                return if (inputData.getBoolean(INPUT_ACQUISITION_RETRY, false)) {
+                    Result.retry()
+                } else {
+                    OrionKnowledgeAuditScheduler.enqueueImmediate(applicationContext)
+                    Result.success()
+                }
             }
 
             val search = OrionUnifiedSearchEngine(
