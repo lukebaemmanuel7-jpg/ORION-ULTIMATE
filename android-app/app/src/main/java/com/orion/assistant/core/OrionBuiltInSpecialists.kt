@@ -18,7 +18,7 @@ object OrionBuiltInSpecialists {
         searchProvider: OrionSearchProvider,
         retrievalLimit: Int = 5,
         reviewCycleFactory: ((List<OrionKnowledgeItem>) -> OrionBoundedReviewCycle)? = null,
-        watchStore: OrionWatchStore = InMemoryOrionWatchStore()
+        capabilityRegistry: OrionCapabilityRegistry? = null
     ): Map<String, OrionSpecialistAgent> {
         require(retrievalLimit > 0)
 
@@ -160,36 +160,49 @@ object OrionBuiltInSpecialists {
         }
 
         val watchtowerAgent = OrionSpecialistAgent { context ->
-            val discovered = runCatching {
-                searchProvider.search(context.task.instruction, retrievalLimit)
-            }.getOrElse { emptyList() }
-            val engine = OrionWatchtowerEngine(watchStore)
-            val registered = discovered.mapNotNull { item ->
-                val source = item.source ?: return@mapNotNull null
-                runCatching {
-                    val watch = engine.addWatch(
-                        url = source,
-                        topic = item.title.ifBlank { context.task.instruction }
-                    )
-                    OrionKnowledgeItem(
-                        title = "Veille enregistrée : ${watch.topic}",
-                        content = "La source est inscrite dans la liste de veille. Fréquence prévue : ${watch.intervalMillis / 60_000} minutes. La récupération périodique dépend du planificateur et du fournisseur réseau de l'application hôte.",
-                        source = watch.url
-                    )
-                }.getOrNull()
-            }
-            if (registered.isEmpty()) {
+            val registry = capabilityRegistry
+            if (registry == null) {
                 OrionAgentTaskOutcome(
                     success = false,
-                    content = "Aucune source HTTPS publique exploitable n'a pu être inscrite. Aucun suivi automatique n'est activé.",
+                    content = "Le registre de capacités CORE n'est pas connecté ; aucune veille n'a été créée.",
                     retryable = false
                 )
             } else {
-                OrionAgentTaskOutcome(
-                    success = true,
-                    content = "Sources inscrites dans la liste de veille : ${registered.size}. Le moteur compare les instantanés lorsqu'un fournisseur hôte les transmet.",
-                    artifacts = registered
-                )
+                val discovered = runCatching {
+                    searchProvider.search(context.task.instruction, retrievalLimit)
+                }.getOrElse { emptyList() }
+                val registered = discovered.mapNotNull { item ->
+                    val source = item.source ?: return@mapNotNull null
+                    val result = registry.execute(
+                        OrionCapabilityRequest(
+                            capabilityId = OrionWatchtowerCapabilities.ADD_ID,
+                            arguments = mapOf(
+                                "url" to source,
+                                "topic" to item.title.ifBlank { context.task.instruction }
+                            )
+                        )
+                    )
+                    if (result.status == OrionCapabilityStatus.SUCCESS) {
+                        OrionKnowledgeItem(
+                            title = "Veille enregistrée : ${result.data["topic"].orEmpty()}",
+                            content = "La source est inscrite dans la liste de veille. La récupération périodique dépend du planificateur et du fournisseur réseau de l'application hôte.",
+                            source = result.data["url"]
+                        )
+                    } else null
+                }
+                if (registered.isEmpty()) {
+                    OrionAgentTaskOutcome(
+                        success = false,
+                        content = "Aucune source HTTPS publique exploitable n'a pu être inscrite via les permissions CORE.",
+                        retryable = false
+                    )
+                } else {
+                    OrionAgentTaskOutcome(
+                        success = true,
+                        content = "Sources inscrites dans la liste de veille : ${registered.size}. Les changements seront signalés lorsque le coordinateur recevra de nouveaux instantanés.",
+                        artifacts = registered
+                    )
+                }
             }
         }
 
