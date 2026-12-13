@@ -295,7 +295,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val masterAgent = OrionMasterAgent(
             specialists = builtInSpecialists,
             urgentKnowledgeRequestRouter = urgentKnowledgeRequestRouter,
-            knowledgeInboxReader = seshatKnowledgeInbox
+            knowledgeInboxReader = seshatKnowledgeInbox,
+            learningProgressRepository = learningStore
         )
         orionCore = OrionCore(
             modelGateway = modelRouter,
