@@ -240,7 +240,13 @@ object OrionBuiltInSpecialists {
                     )
                 }.getOrNull()
                 if (result == null || result.answer.isBlank()) {
-                    val urgent = urgentKnowledgeRouter.request(
+                    val urgent = context.requestKnowledgeUrgently(
+                        query = context.task.instruction,
+                        domain = "mathematics-physics-chemistry",
+                        reason = "Le solveur déterministe ne couvre pas cette demande et le modèle connecté n'a pas fourni de réponse.",
+                        recipients = setOf(THOTH),
+                        critical = true
+                    ) ?: urgentKnowledgeRouter.request(
                         requesterAgentId = THOTH,
                         missionId = context.missionId,
                         query = context.task.instruction,
