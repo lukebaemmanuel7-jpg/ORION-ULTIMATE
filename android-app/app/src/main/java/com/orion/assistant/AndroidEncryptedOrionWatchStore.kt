@@ -69,9 +69,9 @@ class AndroidEncryptedOrionWatchStore(
                 lastCheckedAtMillis = item.optLong("lastCheckedAtMillis").takeIf {
                     item.has("lastCheckedAtMillis") && !item.isNull("lastCheckedAtMillis")
                 },
-                lastContentHash = item.optString("lastContentHash").takeIf { it.isNotBlank() },
-                lastTitle = item.optString("lastTitle").takeIf { it.isNotBlank() },
-                lastPreview = item.optString("lastPreview").takeIf { it.isNotBlank() }
+                lastContentHash = if (item.isNull("lastContentHash")) null else item.getString("lastContentHash"),
+                lastTitle = if (item.isNull("lastTitle")) null else item.getString("lastTitle"),
+                lastPreview = if (item.isNull("lastPreview")) null else item.getString("lastPreview")
             )
         }
     }
