@@ -180,7 +180,7 @@ class OrionAgentPlanBuilderTest {
         assertTrue(outcome.success)
         assertEquals("Synthèse vérifiée à partir de la source.", outcome.content)
         assertEquals(2, modelCalls)
-        assertEquals(1, evidence.evidenceSince(0L).size.not().compareTo(false))
+        assertTrue(evidence.evidenceSince(0L).isEmpty())
     }
 
     @Test
