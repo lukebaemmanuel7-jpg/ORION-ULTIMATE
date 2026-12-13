@@ -287,6 +287,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             knowledgeDeliveryPort = seshatKnowledgeInbox,
             knowledgeAcquisitionService = seshatKnowledgeService,
             urgentKnowledgeRequestRouter = urgentKnowledgeRequestRouter,
+            skillFactory = skillFactory,
             reviewCycleFactory = { knowledge ->
                 OrionModelGatewayReviewCycleFactory.create(
                     modelGateway = modelRouter,
