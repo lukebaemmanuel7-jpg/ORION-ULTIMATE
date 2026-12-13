@@ -290,7 +290,10 @@ object OrionSkillFactoryCapabilities {
             mapOf(
                 "id" to result.skillId,
                 "version" to result.version.toString(),
-                "completed_steps" to result.steps.size.toString()
+                "completed_steps" to result.steps.size.toString(),
+                "step_results" to result.steps.joinToString(";") {
+                    "${it.capabilityId}=${it.status.name}"
+                }
             )
         }
     )
