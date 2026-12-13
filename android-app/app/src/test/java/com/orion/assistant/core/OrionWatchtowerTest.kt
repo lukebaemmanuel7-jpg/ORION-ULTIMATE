@@ -74,6 +74,12 @@ class OrionWatchtowerTest {
     @Test
     fun watchtowerSpecialistRegistersOnlySearchResultsWithSafeHttpsSources() {
         val store = InMemoryOrionWatchStore()
+        val registry = OrionCapabilityRegistry(
+            permissionChecker = OrionCapabilityPermissionChecker {
+                it == OrionCapabilityPermission.WRITE_MEMORY
+            }
+        )
+        OrionWatchtowerCapabilities.register(registry, OrionWatchtowerEngine(store))
         val specialist = OrionBuiltInSpecialists.create(
             modelGateway = UnavailableOrionModelGateway,
             memoryRepository = EmptyOrionMemoryRepository,
@@ -83,7 +89,7 @@ class OrionWatchtowerTest {
                     OrionKnowledgeItem("Source non sécurisée", "À ignorer.", "http://example.net/news")
                 ).take(limit)
             },
-            watchStore = store
+            capabilityRegistry = registry
         ).getValue(OrionBuiltInSpecialists.WATCHTOWER)
 
         val outcome = specialist.execute(
