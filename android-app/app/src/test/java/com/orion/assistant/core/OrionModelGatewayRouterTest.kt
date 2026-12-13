@@ -105,8 +105,7 @@ class OrionModelGatewayRouterTest {
         val entered = CountDownLatch(2)
         val gateway = FakeGateway {
             entered.countDown()
-            if (!entered.await(2, TimeUnit.SECONDS)) return@FakeGateway null
-            OrionModelResult("Réponse", "local")
+            if (entered.await(2, TimeUnit.SECONDS)) OrionModelResult("Réponse", "local") else null
         }
         val router = OrionModelGatewayRouter(
             listOf(OrionModelCandidate("local", gateway))
