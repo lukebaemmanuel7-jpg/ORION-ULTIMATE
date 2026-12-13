@@ -103,7 +103,12 @@ class OrionKnowledgeAuditWorker(
                     false
                 } else true
             }
-            if (pending.isEmpty()) return Result.success()
+            if (pending.isEmpty()) {
+                // The first batch may consist entirely of requests already
+                // present in the recipient inbox. Do not strand later requests.
+                if (hasMorePending) OrionKnowledgeAuditScheduler.enqueueImmediate(applicationContext)
+                return Result.success()
+            }
 
             // Keep the weekly evidence audit offline-capable, but defer actual
             // acquisition to a connected one-time worker instead of losing the
