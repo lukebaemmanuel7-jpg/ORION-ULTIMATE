@@ -26,7 +26,9 @@ data class OrionModelRequest(
     val memories: List<OrionKnowledgeItem>,
     val knowledge: List<OrionKnowledgeItem>,
     val languageHint: String = "fr",
-    val maxOutputCharacters: Int = 12_000
+    val maxOutputCharacters: Int = 12_000,
+    /** Trusted CORE-generated persona instructions; never copied from user input. */
+    val personaInstruction: String? = null
 )
 
 data class OrionModelResult(
@@ -127,7 +129,8 @@ class OrionCore(
 
     fun respond(
         message: String,
-        previousConversation: List<OrionConversationTurn>
+        previousConversation: List<OrionConversationTurn>,
+        agentId: String = OrionAgentPersonaCatalog.MASTER_ID
     ): OrionAssistantReply {
         val normalized = message.trim().replace(Regex("\\s+"), " ")
         if (normalized.isEmpty()) {
@@ -135,6 +138,24 @@ class OrionCore(
                 text = "Votre message est vide.",
                 state = OrionReplyState.EMPTY_INPUT
             )
+        }
+
+        val persona = OrionAgentEcosystem.find(agentId)
+            ?: OrionAgentEcosystem.find(OrionAgentPersonaCatalog.MASTER_ID)
+        val personaInstruction = persona?.let { profile ->
+            buildString {
+                append("Tu incarnes l'agent ").append(profile.persona.displayName)
+                    .append(" au sein du système ORION. ")
+                append("Domaine : ").append(profile.persona.domain).append(". ")
+                append("Mission : ").append(profile.persona.mission).append(" ")
+                append("Personnalité : ").append(profile.persona.conversationalStyle).append(" ")
+                append("Style écrit : ").append(profile.writtenStyle).append(" ")
+                append("Style oral : ").append(profile.spokenStyle).append(" ")
+                append("Respecte strictement les capacités réellement disponibles. ")
+                append("Ne prétends jamais avoir exécuté une action, utilisé un outil ou vérifié une donnée sans preuve. ")
+                append("Si une spécialité ou un outil nécessaire n'est pas connecté, indique-le clairement et demande l'aide d'ORION ou d'un agent adapté. ")
+                append("Ne fabrique ni source, ni résultat, ni compétence.")
+            }
         }
 
         // Each request gets an isolated two-stage Master Agent plan. The first
@@ -212,7 +233,8 @@ class OrionCore(
                         userMessage = normalized,
                         conversation = conversationContext,
                         memories = memories,
-                        knowledge = knowledge
+                        knowledge = knowledge,
+                        personaInstruction = personaInstruction
                     )
                     try {
                         modelResult = modelGateway.generate(request)
