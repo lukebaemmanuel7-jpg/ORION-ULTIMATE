@@ -12,7 +12,6 @@ on:
       - 'settings.gradle.kts'
       - 'gradle.properties'
       - '.github/workflows/orion-validation.yml'
-
 permissions:
   contents: read
 concurrency:
@@ -21,7 +20,7 @@ concurrency:
 jobs:
   unit-tests-and-build:
     runs-on: ubuntu-latest
-    timeout-minutes: 55
+    timeout-minutes: 70
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -44,11 +43,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Android SDK
+      - name: Android SDK and NDK
         if: steps.scope.outputs.android == 'true'
         uses: android-actions/setup-android@v4
         with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0 ndk;27.2.12479018 cmake;3.22.1'
           accept-android-sdk-licenses: 'true'
           log-accepted-android-sdk-licenses: 'false'
       - name: Gradle 8.9
@@ -76,7 +75,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           test -e /dev/kvm
           ls -l /dev/kvm
-      - name: Run Android Keystore instrumentation tests on API 35 emulator
+      - name: Run Android instrumentation tests on API 35 emulator
         if: steps.scope.outputs.android == 'true'
         uses: reactivecircus/android-emulator-runner@v2
         timeout-minutes: 35
@@ -93,10 +92,12 @@ jobs:
           disable-animations: true
           cores: 4
           script: >-
-            bash -c 'set +e; adb wait-for-device; mkdir -p android-app/app/build/diagnostics; adb devices -l > android-app/app/build/diagnostics/adb-devices-before.txt 2>&1 || true; adb logcat -c || true; adb logcat -b all -v threadtime > android-app/app/build/diagnostics/emulator-logcat-live.txt 2>&1 & logcat_pid=$!; timeout --signal=TERM --kill-after=30s 20m gradle --no-daemon --stacktrace :android-app:app:connectedDebugAndroidTest; test_exit=$?; if [ "$test_exit" -ne 0 ]; then adb devices -l > android-app/app/build/diagnostics/adb-devices-after.txt 2>&1 || true; adb shell dumpsys activity processes > android-app/app/build/diagnostics/activity-processes.txt 2>&1 || true; adb shell dumpsys package com.orion.assistant > android-app/app/build/diagnostics/app-package.txt 2>&1 || true; adb shell ps -A > android-app/app/build/diagnostics/device-processes.txt 2>&1 || true; adb shell df -h > android-app/app/build/diagnostics/device-storage.txt 2>&1 || true; fi; kill "$logcat_pid" 2>/dev/null || true; wait "$logcat_pid" 2>/dev/null || true; exit "$test_exit"'
-      - name: Verify APK
+            bash -c 'set +e; adb wait-for-device; mkdir -p android-app/app/build/diagnostics; adb logcat -c || true; adb logcat -b all -v threadtime > android-app/app/build/diagnostics/emulator-logcat-live.txt 2>&1 & logcat_pid=$!; timeout --signal=TERM --kill-after=30s 20m gradle --no-daemon --stacktrace :android-app:app:connectedDebugAndroidTest; test_exit=$?; kill "$logcat_pid" 2>/dev/null || true; wait "$logcat_pid" 2>/dev/null || true; exit "$test_exit"'
+      - name: Verify APK and native libraries
         if: steps.scope.outputs.android == 'true'
-        run: test -s android-app/app/build/outputs/apk/debug/app-debug.apk
+        run: |
+          test -s android-app/app/build/outputs/apk/debug/app-debug.apk
+          unzip -l android-app/app/build/outputs/apk/debug/app-debug.apk | grep -E 'lib/(arm64-v8a|x86_64)/liborion_llama_jni.so'
       - name: Upload test reports and APK
         if: always()
         uses: actions/upload-artifact@v4
