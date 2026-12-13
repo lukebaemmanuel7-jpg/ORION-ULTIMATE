@@ -391,15 +391,16 @@ class OrionSeshatKnowledgeServiceTest {
 
     @Test fun contentOnlyIdentityUsesFullContentRatherThanTruncatedPrefix() {
         val prefix = "A".repeat(1_100)
+        val localRepository = object : OrionKnowledgeRepository {
+            override fun search(query: String, limit: Int) = listOf(
+                OrionKnowledgeItem("Unlinked source", prefix + "X"),
+                OrionKnowledgeItem("Unlinked source", prefix + "Y")
+            ).take(limit)
+        }
         val service = OrionSeshatKnowledgeService(
-            EmptyOrionKnowledgeRepository,
-            object : OrionSearchProvider {
-                override fun search(query: String, limit: Int) = listOf(
-                    OrionKnowledgeItem("Unlinked source", prefix + "X"),
-                    OrionKnowledgeItem("Unlinked source", prefix + "Y")
-                )
-            },
-            onlineSearchAllowed = { true }
+            localRepository,
+            EmptyOrionSearchProvider,
+            onlineSearchAllowed = { false }
         )
 
         val result = service.acquire(OrionKnowledgeRequest("seshat", "topic", maxResults = 5))
