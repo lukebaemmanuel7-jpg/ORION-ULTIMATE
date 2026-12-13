@@ -44,6 +44,10 @@ class OrionAgentCollaborationTest {
 
         assertTrue(result.success)
         assertEquals("Two reliable sources were found.", receivedContent)
+        assertEquals(1, result.collaborationAudit.size)
+        assertTrue(result.collaborationAudit.single().accepted)
+        assertEquals("researcher", result.collaborationAudit.single().fromAgentId)
+        assertEquals("analyst", result.collaborationAudit.single().toAgentId)
     }
 
     @Test
