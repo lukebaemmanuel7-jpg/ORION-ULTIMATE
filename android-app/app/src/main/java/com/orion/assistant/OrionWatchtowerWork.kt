@@ -91,10 +91,9 @@ class OrionWatchtowerWorker(
                 return Result.success()
             }
             if (!notificationsAvailable()) {
-                // A check without a delivery channel would consume the change
-                // baseline and silently lose the alert. Wait until notifications
-                // are enabled, including for manual checks.
-                return Result.success()
+                // A periodic check can wait for its next cycle. A manual request
+                // must be retried rather than reported as completed and discarded.
+                return if (forceCheck) Result.retry() else Result.success()
             }
 
             val batch = OrionWatchtowerCheckCoordinator(engine, maxChecksPerRun = 20)
