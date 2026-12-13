@@ -203,7 +203,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             OrionBuiltInSpecialists.create(
                 modelGateway = modelRouter,
                 memoryRepository = structuredMemoryRepository,
-                searchProvider = orionSearchEngine
+                searchProvider = orionSearchEngine,
+                knowledgeRepository = encryptedDataRepository,
+                knowledgeDeliveryPort = OrionRepositoryKnowledgeInbox(encryptedDataRepository)
             )
         )
         orionCore = OrionCore(

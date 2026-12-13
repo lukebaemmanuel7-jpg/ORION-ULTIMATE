@@ -79,6 +79,22 @@ object NoOpOrionKnowledgeDeliveryPort : OrionKnowledgeDeliveryPort {
     override fun deliver(agentId: String, item: OrionKnowledgeItem): Boolean = false
 }
 
+/** Persists a separate encrypted inbox entry for each intended agent. */
+class OrionRepositoryKnowledgeInbox(private val repository: OrionKnowledgeRepository) : OrionKnowledgeDeliveryPort {
+    override fun deliver(agentId: String, item: OrionKnowledgeItem): Boolean {
+        val inboxItem = item.copy(
+            title = "[Inbox:$agentId] ${item.title}",
+            source = "orion://inbox/$agentId/" + (item.source ?: item.title).hashCode().toUInt().toString(16)
+        )
+        return repository.save(inboxItem)
+    }
+
+    fun read(agentId: String, query: String, limit: Int = 10): List<OrionKnowledgeItem> =
+        repository.search(query, limit.coerceIn(1, 50))
+            .filter { it.source?.startsWith("orion://inbox/$agentId/") == true }
+            .map { it.copy(title = it.title.removePrefix("[Inbox:$agentId] ")) }
+}
+
 /** SESHAT retrieves locally first, then online, validates provenance and distributes targeted results. */
 class OrionSeshatKnowledgeService(
     private val repository: OrionKnowledgeRepository,
@@ -101,12 +117,12 @@ class OrionSeshatKnowledgeService(
                 .distinctBy(::identity)
         } else emptyList()
 
-        val seen = local.mapTo(mutableSetOf(), ::identity)
+        val seen = mutableSetOf<String>()
         val acquired = (local + online).filter { seen.add(identity(it)) }.take(request.maxResults)
         val onlineKeys = online.mapTo(mutableSetOf(), ::identity)
         acquired.filter { identity(it) in onlineKeys }.forEach { item ->
-            runCatching { repository.save(item) }
-                .onFailure { notes += "knowledge_persistence_failed" }
+            val persisted = runCatching { repository.save(item) }.getOrDefault(false)
+            if (!persisted) notes += "knowledge_persistence_failed"
         }
 
         val deliveryCounts = linkedMapOf<String, Int>()
