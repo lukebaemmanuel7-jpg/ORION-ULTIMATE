@@ -134,35 +134,44 @@ internal object OrionDefensiveAuditEngine {
 }
 
 internal object OrionQualityAssuranceEngine {
+    private data class TestCounts(
+        val passed: Int,
+        val failed: Int,
+        val errors: Int,
+        val skipped: Int,
+        val source: String
+    ) {
+        val total: Int get() = passed + failed + errors + skipped
+    }
+
     fun review(input: String): String {
-        val text = input.take(20_000)
-        val passed = Regex("(?i)(\\d+)\\s+(?:tests?\\s+)?(?:passed|réussis?)")
-            .findAll(text).sumOf { it.groupValues[1].toIntOrNull() ?: 0 }
-        val failed = Regex("(?i)(\\d+)\\s+(?:tests?\\s+)?(?:failed|échoués?)")
-            .findAll(text).sumOf { it.groupValues[1].toIntOrNull() ?: 0 }
-        val skipped = Regex("(?i)(\\d+)\\s+(?:tests?\\s+)?(?:skipped|ignorés?)")
-            .findAll(text).sumOf { it.groupValues[1].toIntOrNull() ?: 0 }
+        val text = input.take(MAX_INPUT_CHARACTERS)
+        val truncated = input.length > MAX_INPUT_CHARACTERS
         val explicitFailure = Regex("(?i)(\\bFAILED\\b|\\bFAILURE:|\\bERROR\\b|échec)")
             .containsMatchIn(text)
-        val hasTestEvidence = passed + failed + skipped > 0 || explicitFailure
+        val counts = parseCounts(text)
+        val hasTestEvidence = counts != null || explicitFailure
 
         return buildString {
             appendLine("HYGIEIA — RAPPORT DE QUALITÉ")
-            if (hasTestEvidence) {
+            if (counts != null) {
                 appendLine("Preuves de résultats présentes dans l'entrée fournie (non vérifiées indépendamment).")
-                appendLine("Tests réussis détectés : $passed")
-                appendLine("Tests échoués détectés : $failed")
-                appendLine("Tests ignorés détectés : $skipped")
-                if (explicitFailure && failed == 0) {
-                    appendLine("Un marqueur d'échec/erreur est présent, mais aucun nombre d'échecs fiable n'a été extrait.")
-                }
-                appendLine(if (failed > 0 || explicitFailure) {
+                appendLine("Format détecté : ${counts.source}")
+                appendLine("Tests détectés : ${counts.total}")
+                appendLine("Tests réussis détectés : ${counts.passed}")
+                appendLine("Tests échoués détectés : ${counts.failed}")
+                appendLine("Erreurs détectées : ${counts.errors}")
+                appendLine("Tests ignorés détectés : ${counts.skipped}")
+                appendLine(if (counts.failed > 0 || counts.errors > 0 || explicitFailure) {
                     "État : ÉCHEC OU ERREUR À INVESTIGUER."
-                } else if (passed > 0) {
+                } else if (counts.passed > 0) {
                     "État : RÉSULTATS POSITIFS RAPPORTÉS; vérifier le périmètre et les suites omises."
                 } else {
                     "État : RÉSULTAT INCOMPLET."
                 })
+            } else if (hasTestEvidence) {
+                appendLine("Un marqueur d'échec/erreur est présent, mais aucun compteur fiable n'a été extrait.")
+                appendLine("État : ÉCHEC OU ERREUR À INVESTIGUER.")
             } else {
                 appendLine("Aucun résultat d'exécution explicite détecté.")
                 appendLine("État : NON VALIDÉ — HYGIEIA ne prétend pas avoir exécuté les tests.")
@@ -174,7 +183,77 @@ internal object OrionQualityAssuranceEngine {
             appendLine("- concurrence, annulation et reprise;")
             appendLine("- permissions refusées et absence de réseau;")
             appendLine("- persistance, isolation des sessions et régression.")
+            if (truncated) {
+                appendLine()
+                appendLine("Avertissement : entrée tronquée à $MAX_INPUT_CHARACTERS caractères; rapport partiel.")
+            }
             append("Limite : analyse du texte fourni; aucun dépôt ni environnement de test n'a été exécuté.")
         }
     }
+
+    private fun parseCounts(text: String): TestCounts? {
+        val junitXml = Regex(
+            """tests\\s*=\\s*["'](\\d+)["']\\s+failures\\s*=\\s*["'](\\d+)["']\\s+errors\\s*=\\s*["'](\\d+)["']\\s+skipped\\s*=\\s*["'](\\d+)["']""",
+            RegexOption.IGNORE_CASE
+        ).findAll(text).toList()
+        if (junitXml.isNotEmpty()) {
+            fun total(group: Int): Int = junitXml.fold(0L) { sum, match ->
+                sum + (match.groupValues[group].toLongOrNull() ?: 0L)
+            }.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            val all = total(1)
+            val failed = total(2)
+            val errors = total(3)
+            val skipped = total(4)
+            return TestCounts(
+                passed = (all - failed - errors - skipped).coerceAtLeast(0),
+                failed = failed,
+                errors = errors,
+                skipped = skipped,
+                source = "XML JUnit"
+            )
+        }
+
+        val instrumentation = Regex(
+            """Tests\\s+run:\\s*(\\d+)\\s*,\\s*Failures:\\s*(\\d+)\\s*,\\s*Errors:\\s*(\\d+)\\s*,\\s*Skipped:\\s*(\\d+)""",
+            RegexOption.IGNORE_CASE
+        ).findAll(text).lastOrNull()
+        if (instrumentation != null) {
+            val values = (1..4).map { instrumentation.groupValues[it].toIntOrNull() ?: 0 }
+            return TestCounts(
+                passed = (values[0] - values[1] - values[2] - values[3]).coerceAtLeast(0),
+                failed = values[1],
+                errors = values[2],
+                skipped = values[3],
+                source = "résumé Android/JUnit"
+            )
+        }
+
+        val gradle = Regex(
+            """(\\d+)\\s+tests?\\s+completed(?:,\\s*(\\d+)\\s+failed)?""",
+            RegexOption.IGNORE_CASE
+        ).findAll(text).lastOrNull()
+        if (gradle != null) {
+            val all = gradle.groupValues[1].toIntOrNull() ?: 0
+            val failed = gradle.groupValues[2].toIntOrNull() ?: 0
+            return TestCounts(
+                passed = (all - failed).coerceAtLeast(0),
+                failed = failed,
+                errors = 0,
+                skipped = 0,
+                source = "résumé Gradle"
+            )
+        }
+
+        val passed = Regex("(?i)(\\d+)\\s+(?:tests?\\s+)?(?:passed|réussis?)")
+            .findAll(text).sumOf { it.groupValues[1].toIntOrNull() ?: 0 }
+        val failed = Regex("(?i)(\\d+)\\s+(?:tests?\\s+)?(?:failed|échoués?)")
+            .findAll(text).sumOf { it.groupValues[1].toIntOrNull() ?: 0 }
+        val skipped = Regex("(?i)(\\d+)\\s+(?:tests?\\s+)?(?:skipped|ignorés?)")
+            .findAll(text).sumOf { it.groupValues[1].toIntOrNull() ?: 0 }
+        return if (passed + failed + skipped > 0) {
+            TestCounts(passed, failed, 0, skipped, "compteurs explicites")
+        } else null
+    }
+
+    private const val MAX_INPUT_CHARACTERS = 20_000
 }

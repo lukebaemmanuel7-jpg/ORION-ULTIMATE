@@ -66,4 +66,34 @@ class OrionDefensiveQualityEnginesTest {
         assertTrue(report.contains("audit partiel"))
     }
 
+    @Test
+    fun hygieiaParsesJUnitXmlCountersWithoutClaimingIndependentVerification() {
+        val report = OrionQualityAssuranceEngine.review(
+            """<testsuite tests="65" failures="1" errors="0" skipped="2"></testsuite>"""
+        )
+        assertTrue(report.contains("Format détecté : XML JUnit"))
+        assertTrue(report.contains("Tests détectés : 65"))
+        assertTrue(report.contains("Tests réussis détectés : 62"))
+        assertTrue(report.contains("Tests échoués détectés : 1"))
+        assertTrue(report.contains("Tests ignorés détectés : 2"))
+        assertTrue(report.contains("non vérifiées indépendamment"))
+    }
+
+    @Test
+    fun hygieiaParsesAndroidInstrumentationSummary() {
+        val report = OrionQualityAssuranceEngine.review(
+            "Tests run: 65, Failures: 0, Errors: 0, Skipped: 0"
+        )
+        assertTrue(report.contains("résumé Android/JUnit"))
+        assertTrue(report.contains("Tests réussis détectés : 65"))
+        assertTrue(report.contains("RÉSULTATS POSITIFS RAPPORTÉS"))
+    }
+
+    @Test
+    fun hygieiaDisclosesTruncatedInput() {
+        val report = OrionQualityAssuranceEngine.review("x".repeat(20_001))
+        assertTrue(report.contains("entrée tronquée"))
+        assertTrue(report.contains("rapport partiel"))
+    }
+
 }
