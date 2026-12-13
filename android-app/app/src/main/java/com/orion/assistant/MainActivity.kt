@@ -1660,15 +1660,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addTitle("VEILLE DES SOURCES")
 
         val autoEnabled = securePrefs.getBoolean("watchtower_auto_enabled", false)
+        val notificationPermissionGranted = Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        val monitoringActive = autoEnabled && notificationPermissionGranted
         addCard(
             "ÉTAT DU MOTEUR",
             "Sources chiffrées, vérifications HTTPS limitées et alertes locales. Android planifie les contrôles au mieux de ses contraintes d'énergie ; l'intervalle minimal demandé est de 15 minutes."
         ) {}
         content.addView(makeButton(
-            if (autoEnabled) "DÉSACTIVER LA VEILLE AUTOMATIQUE" else "ACTIVER LA VEILLE AUTOMATIQUE"
+            if (monitoringActive) "DÉSACTIVER LA VEILLE AUTOMATIQUE" else "ACTIVER / RÉACTIVER LA VEILLE AUTOMATIQUE"
         ).apply {
             setOnClickListener {
-                if (autoEnabled) {
+                if (monitoringActive) {
                     securePrefs.putBoolean("watchtower_auto_enabled", false)
                     OrionWatchtowerWorkScheduler.cancel(this@MainActivity)
                     Toast.makeText(this@MainActivity, "Vérifications automatiques désactivées.", Toast.LENGTH_SHORT).show()
