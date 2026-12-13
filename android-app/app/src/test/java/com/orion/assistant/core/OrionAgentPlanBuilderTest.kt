@@ -51,6 +51,18 @@ class OrionAgentPlanBuilderTest {
     }
 
     @Test
+    fun standaloneMathAndScienceRequestsAreAssignedToThoth() {
+        listOf(
+            "Aide-moi en mathématiques.",
+            "J'ai une question de chimie.",
+            "Explique une équation différentielle."
+        ).forEach { request ->
+            val plan = OrionAgentPlanBuilder.build(request)
+            assertEquals(OrionBuiltInSpecialists.THOTH, plan.tasks.single().agentId)
+        }
+    }
+
+    @Test
     fun coreRunsDeterministicThothSolutionBeforeUsingTheLanguageModel() {
         var modelCalls = 0
         val specialists = OrionBuiltInSpecialists.create(
