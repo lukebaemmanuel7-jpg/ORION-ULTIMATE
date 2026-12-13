@@ -226,7 +226,8 @@ class OrionAgentPlanBuilderTest {
                     )
                 )
             },
-            deliveryPort = OrionKnowledgeDeliveryPort { _, _ -> true }
+            deliveryPort = OrionKnowledgeDeliveryPort { _, _ -> true },
+            onlineSearchAllowed = { true }
         )
         val router = OrionUrgentKnowledgeRequestRouter(service, evidenceRecorder = evidence)
         val specialist = OrionBuiltInSpecialists.create(
