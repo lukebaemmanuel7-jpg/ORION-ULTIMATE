@@ -97,7 +97,7 @@ class OrionRepositoryKnowledgeInbox(private val repository: OrionKnowledgeReposi
     override fun deliver(agentId: String, item: OrionKnowledgeItem): Boolean {
         val inboxItem = item.copy(
             title = "[Inbox:$agentId] ${item.title}",
-            source = "orion://inbox/$agentId/" + (item.source ?: item.title).hashCode().toUInt().toString(16)
+            source = "orion://inbox/$agentId/" + stableId(item.source ?: item.title)
         )
         val alreadyDelivered = runCatching {
             repository.search(inboxItem.title, 50).any { it.source == inboxItem.source }
@@ -110,6 +110,11 @@ class OrionRepositoryKnowledgeInbox(private val repository: OrionKnowledgeReposi
             .filter { it.source?.startsWith("orion://inbox/$agentId/") == true }
             .take(limit.coerceIn(1, 10))
             .map { it.copy(title = it.title.removePrefix("[Inbox:$agentId] ")) }
+
+    private fun stableId(value: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
 }
 
 /** SESHAT retrieves locally first, then online, validates provenance and distributes targeted results. */
