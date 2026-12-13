@@ -289,7 +289,12 @@ class AndroidEncryptedOrionDataRepository(
                     "Entrée de connaissance chiffrée invalide."
                 }
             }
-        }.toMutableList()
+        }.toMutableList().also { items ->
+            require(items.size <= MAX_KNOWLEDGE_ITEMS) { "Journal de connaissances trop volumineux." }
+            require(items.all { it.title.length <= MAX_KNOWLEDGE_TITLE_CHARS && it.content.length <= MAX_KNOWLEDGE_CONTENT_CHARS && (it.source?.length ?: 0) <= MAX_KNOWLEDGE_SOURCE_CHARS }) {
+                "Entrée de connaissance chiffrée trop volumineuse."
+            }
+        }
 
     private fun decodeHistory(plain: String): MutableList<String> {
         val lines = plain.lineSequence().filter { it.isNotBlank() }.toList()
