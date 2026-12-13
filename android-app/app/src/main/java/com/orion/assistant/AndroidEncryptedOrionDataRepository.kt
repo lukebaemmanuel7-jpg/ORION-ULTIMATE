@@ -74,6 +74,7 @@ class AndroidEncryptedOrionDataRepository(
         val content = item.content.trim()
         val source = item.source?.trim()?.takeIf { it.isNotEmpty() }
         if (title.isEmpty() || content.isEmpty()) return@synchronized false
+        if (title.length > MAX_KNOWLEDGE_TITLE_CHARS || content.length > MAX_KNOWLEDGE_CONTENT_CHARS || (source?.length ?: 0) > MAX_KNOWLEDGE_SOURCE_CHARS || knowledge.size >= MAX_KNOWLEDGE_ITEMS) return@synchronized false
         if (knowledge.any {
             it.title.equals(title, ignoreCase = true) &&
                 it.content.equals(content, ignoreCase = true)
@@ -130,9 +131,11 @@ class AndroidEncryptedOrionDataRepository(
         loadFromDiskAndMigrate()
         if (!isValidConversationId(conversationId)) return@synchronized false
         if (limit !in 1..MAX_CONVERSATION_ENTRIES) return@synchronized false
+        val normalizedEntries = entries.filter { it.isNotBlank() }
+        if (normalizedEntries.any { it.length > MAX_CONVERSATION_ENTRY_CHARS }) return@synchronized false
+        if (conversationId !in conversations && conversations.size >= MAX_CONVERSATIONS) return@synchronized false
         val before = conversations.mapValues { it.value.toMutableList() }
-        conversations[conversationId] = entries.filter { it.isNotBlank() }
-            .takeLast(limit).toMutableList()
+        conversations[conversationId] = normalizedEntries.takeLast(limit).toMutableList()
         try {
             persistHistory()
             true
@@ -183,7 +186,7 @@ class AndroidEncryptedOrionDataRepository(
 
     private fun loadFromDiskAndMigrate() {
         val encryptedKnowledge = if (knowledgeJournal.isFile) {
-            decodeKnowledge(decrypt(knowledgeJournal.readBytes(), KNOWLEDGE_AAD))
+            decodeKnowledge(decrypt(readJournalBytes(knowledgeJournal), KNOWLEDGE_AAD))
         } else emptyList()
         val legacyKnowledge = legacyKnowledgeJournal?.takeIf { it.isFile }?.let { file ->
             decodeLegacyKnowledge(file.readLines(Charsets.UTF_8))
@@ -195,7 +198,7 @@ class AndroidEncryptedOrionDataRepository(
             backupLegacyJournal(legacyKnowledgeJournal, KNOWLEDGE_AAD)
             persistKnowledge()
             val verifiedKnowledge = decodeKnowledge(
-                decrypt(knowledgeJournal.readBytes(), KNOWLEDGE_AAD)
+                decrypt(readJournalBytes(knowledgeJournal), KNOWLEDGE_AAD)
             )
             check(verifiedKnowledge == knowledge) {
                 "Vérification après migration des connaissances échouée ; source conservée."
@@ -207,7 +210,7 @@ class AndroidEncryptedOrionDataRepository(
 
         conversations.clear()
         val encryptedHistory = if (historyJournal.isFile) {
-            decodeHistory(decrypt(historyJournal.readBytes(), HISTORY_AAD))
+            decodeHistory(decrypt(readJournalBytes(historyJournal), HISTORY_AAD))
         } else emptyList()
         val legacyHistory = legacyHistoryJournal?.takeIf { it.isFile }?.let { file ->
             decodeLegacyHistory(file.readLines(Charsets.UTF_8))
@@ -224,7 +227,7 @@ class AndroidEncryptedOrionDataRepository(
             backupLegacyJournal(legacyHistoryJournal, HISTORY_AAD)
             persistHistory()
             val verifiedHistory = decodeHistory(
-                decrypt(historyJournal.readBytes(), HISTORY_AAD)
+                decrypt(readJournalBytes(historyJournal), HISTORY_AAD)
             )
             check(verifiedHistory == history) {
                 "Vérification après migration de l'historique échouée ; source conservée."
@@ -346,7 +349,17 @@ class AndroidEncryptedOrionDataRepository(
         }.toMutableList()
 
 
+    private fun readJournalBytes(file: File): ByteArray {
+        require(file.isFile && file.length() in MIN_ENCRYPTED_JOURNAL_BYTES..MAX_ENCRYPTED_JOURNAL_BYTES) {
+            "Journal DATA absent, vide ou trop volumineux."
+        }
+        return file.readBytes()
+    }
+
     private fun writeEncrypted(file: File, plain: ByteArray, aad: ByteArray) {
+        require(plain.size <= MAX_ENCRYPTED_JOURNAL_BYTES - MAX_ENVELOPE_OVERHEAD_BYTES) {
+            "Journal DATA dépasse la taille maximale autorisée."
+        }
         val parent = file.parentFile ?: error("Répertoire DATA chiffré absent.")
         require(parent.mkdirs() || parent.isDirectory) { "Impossible de créer le répertoire DATA." }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
@@ -439,6 +452,15 @@ class AndroidEncryptedOrionDataRepository(
         val HISTORY_AAD = "ORION-DATA-HISTORY-v1".toByteArray(StandardCharsets.UTF_8)
         const val DEFAULT_CONVERSATION_ID = "default"
         const val MAX_CONVERSATION_ENTRIES = 200
+        const val MAX_CONVERSATIONS = 50
+        const val MAX_CONVERSATION_ENTRY_CHARS = 8_000
+        const val MAX_KNOWLEDGE_ITEMS = 5_000
+        const val MAX_KNOWLEDGE_TITLE_CHARS = 300
+        const val MAX_KNOWLEDGE_CONTENT_CHARS = 8_000
+        const val MAX_KNOWLEDGE_SOURCE_CHARS = 2_000
+        const val MAX_ENCRYPTED_JOURNAL_BYTES = 16 * 1024 * 1024
+        const val MAX_ENVELOPE_OVERHEAD_BYTES = 64
+        const val MIN_ENCRYPTED_JOURNAL_BYTES = 1
         const val HISTORY_SESSIONS_MAGIC = "ORION-HISTORY-SESSIONS-V1"
         val STOP_WORDS = setOf(
             "a", "au", "aux", "avec", "ce", "ces", "dans", "de", "des", "du",
