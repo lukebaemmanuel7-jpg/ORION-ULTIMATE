@@ -144,6 +144,28 @@ class OrionSeshatKnowledgeServiceTest {
         assertEquals("DELIVERED", result.data["status"])
     }
 
+    @Test(expected = IllegalStateException::class)
+    fun urgentKnowledgeRequestsAreBoundedPerMission() {
+        val service = OrionSeshatKnowledgeService(
+            EmptyOrionKnowledgeRepository,
+            object : OrionSearchProvider {
+                override fun search(query: String, limit: Int) =
+                    listOf(OrionKnowledgeItem("Source", "Contenu.", "https://example.org/source"))
+            },
+            OrionKnowledgeDeliveryPort { _, _ -> true }
+        )
+        val router = OrionUrgentKnowledgeRequestRouter(service, maxRequestsPerMission = 1)
+        repeat(2) {
+            router.request(
+                requesterAgentId = "thoth",
+                missionId = "single-mission",
+                query = "Même besoin",
+                domain = "science",
+                reason = "Blocage documenté."
+            )
+        }
+    }
+
     @Test fun onlineAcquisitionRespectsNetworkPermissionAndDoesNotCreateGapEvidence() {
         var providerCalls = 0
         val service = OrionSeshatKnowledgeService(
