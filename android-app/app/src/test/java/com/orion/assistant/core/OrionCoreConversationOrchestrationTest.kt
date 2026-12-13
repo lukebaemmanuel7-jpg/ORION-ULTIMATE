@@ -137,6 +137,31 @@ class OrionCoreConversationOrchestrationTest {
     }
 
     @Test
+    fun successfulGenericFallbackDoesNotCreateAFalseWeeklyKnowledgeRequest() {
+        val gaps = InMemoryOrionKnowledgeGapStore()
+        val gateway = object : OrionModelGateway {
+            override fun generate(request: OrionModelRequest) =
+                OrionModelResult("Réponse générale suffisante.", "test-provider")
+        }
+        val specialists = OrionBuiltInSpecialists.create(
+            modelGateway = gateway,
+            memoryRepository = EmptyOrionMemoryRepository,
+            searchProvider = EmptyOrionSearchProvider
+        )
+        val core = OrionCore(
+            modelGateway = gateway,
+            masterAgent = OrionMasterAgent(specialists),
+            knowledgeGapRecorder = gaps
+        )
+
+        val reply = core.respond("Recherche une documentation sur un sujet absent.", emptyList())
+
+        assertEquals(OrionReplyState.MODEL_ANSWER, reply.state)
+        assertTrue(gaps.evidenceSince(0L).isEmpty())
+        assertTrue(gaps.listRequests().isEmpty())
+    }
+
+    @Test
     fun modelFailureIsReportedAndDoesNotPretendToHaveAnswered() {
         val core = OrionCore(
             modelGateway = object : OrionModelGateway {
