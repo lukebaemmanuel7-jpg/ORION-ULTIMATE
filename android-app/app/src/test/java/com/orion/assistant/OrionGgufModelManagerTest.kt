@@ -59,6 +59,16 @@ class OrionGgufModelManagerTest {
         } finally { directory.deleteRecursively() }
     }
 
+    @Test fun resolvesSelectedModelByFullShaId() {
+        val directory = Files.createTempDirectory("orion-models").toFile()
+        try {
+            val manager = OrionGgufModelManager(directory)
+            val imported = manager.importModel(ByteArrayInputStream(validGguf()), "local.gguf")
+            assertEquals(imported.file.canonicalFile, manager.fileForModelId(imported.id)?.canonicalFile)
+            assertEquals(null, manager.fileForModelId("not-a-sha"))
+        } finally { directory.deleteRecursively() }
+    }
+
     @Test fun sanitizesImportedDisplayName() {
         val directory = Files.createTempDirectory("orion-models").toFile()
         try {

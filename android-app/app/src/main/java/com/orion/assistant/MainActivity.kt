@@ -155,7 +155,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         nativeModelGateway = AndroidNativeLlamaModelGateway(
             modelFileProvider = {
                 val selectedId = securePrefs.getString("selected_gguf_model_id", null)
-                ggufModelManager.listModels().firstOrNull { it.id == selectedId }?.file
+                ggufModelManager.fileForModelId(selectedId)
             },
             availableRamBytes = { runtimeProbe.snapshot()?.availableRamBytes },
             thermalStatus = { runtimeProbe.snapshot()?.thermalStatus }

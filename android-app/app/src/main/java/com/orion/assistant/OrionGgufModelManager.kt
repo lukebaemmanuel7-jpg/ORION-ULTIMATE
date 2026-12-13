@@ -67,6 +67,18 @@ class OrionGgufModelManager(
         }
     }
 
+    /**
+     * Resolves an already-imported model without re-hashing multi-gigabyte files
+     * on every inference request. The ID must be the full SHA-256 recorded at import.
+     */
+    fun fileForModelId(id: String?): File? {
+        if (id == null || !id.matches(Regex("[a-fA-F0-9]{64}"))) return null
+        if (!modelDirectory.isDirectory) return null
+        return modelDirectory.listFiles().orEmpty().firstOrNull {
+            it.isFile && it.name.endsWith("-${id.take(12)}.gguf", ignoreCase = true)
+        }
+    }
+
     /** Returns only valid GGUF files; invalid or interrupted files are ignored. */
     fun listModels(): List<Model> {
         if (!modelDirectory.isDirectory) return emptyList()
