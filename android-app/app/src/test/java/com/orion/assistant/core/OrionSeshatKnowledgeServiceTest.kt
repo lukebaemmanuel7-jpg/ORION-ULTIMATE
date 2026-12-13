@@ -110,6 +110,8 @@ class OrionSeshatKnowledgeServiceTest {
         assertEquals(OrionKnowledgeAcquisitionStatus.NOT_FOUND, result.status)
         assertTrue(result.notes.contains("online_search_not_permitted"))
         assertEquals(1, evidence.evidenceSince(0L).size)
+        assertEquals(1, evidence.pendingRequests().size)
+        assertEquals(OrionKnowledgePriority.HIGH, evidence.pendingRequests().single().priority)
     }
 
     @Test fun urgentKnowledgeRequestRequiresMissionEvidenceAndRoutesImmediately() {
