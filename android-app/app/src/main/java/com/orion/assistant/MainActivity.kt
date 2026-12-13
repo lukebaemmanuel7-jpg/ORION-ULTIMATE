@@ -43,6 +43,7 @@ import com.orion.assistant.core.OrionModelGatewayReviewCycleFactory
 import com.orion.assistant.core.OrionWatchtowerEngine
 import com.orion.assistant.core.OrionSkillFactory
 import com.orion.assistant.core.OrionSkillDefinition
+import com.orion.assistant.core.OrionSkillStep
 import com.orion.assistant.core.AndroidKeystoreAuthorityManifestAnchor
 import java.util.concurrent.Executors
 
@@ -1416,8 +1417,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         addCard(
             "FABRIQUE CONTRÔLÉE",
-            "Les compétences sont des séquences déclaratives de capacités CORE existantes. Aucun code généré n'est exécuté dans le processus Android."
+            "Les compétences assemblent des capacités CORE déjà installées. Aucun code généré n'est compilé ou exécuté dans le processus Android."
         ) {}
+
+        content.addView(makeButton("PROPOSER UNE COMPÉTENCE").apply {
+            setOnClickListener { showCreateSkillDialog() }
+        })
 
         val skills = skillFactory.list().sortedWith(compareBy<OrionSkillDefinition> { it.id }.thenBy { it.version })
         if (skills.isEmpty()) {
@@ -1498,6 +1503,79 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 com.orion.assistant.core.OrionSkillState.DISABLED -> Unit
             }
         }
+    }
+
+    private fun showCreateSkillDialog() {
+        val candidates = capabilityRegistryForSkills.available()
+            .filter { !it.destructive && !it.id.startsWith("skills.") }
+        if (candidates.isEmpty()) {
+            Toast.makeText(this, "Aucune capacité sûre disponible pour composer une compétence.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val selected = BooleanArray(candidates.size)
+        AlertDialog.Builder(this)
+            .setTitle("Choisir les capacités autorisées")
+            .setMultiChoiceItems(candidates.map { "${it.title} (${it.id})" }.toTypedArray(), selected) { _, which, checked ->
+                selected[which] = checked
+            }
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Continuer") { _, _ ->
+                val steps = candidates.indices.filter { selected[it] }
+                    .take(12)
+                    .map { OrionSkillStep(candidates[it].id) }
+                if (steps.isEmpty()) {
+                    Toast.makeText(this, "Sélectionne au moins une capacité.", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val idInput = EditText(this).apply {
+                    hint = "Identifiant (ex. diagnostic-quotidien)"
+                    setSingleLine(true)
+                }
+                val titleInput = EditText(this).apply {
+                    hint = "Nom de la compétence"
+                    setSingleLine(true)
+                }
+                val descriptionInput = EditText(this).apply {
+                    hint = "Description et objectif"
+                    minLines = 2
+                    maxLines = 4
+                }
+                val form = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(20f), dp(8f), dp(20f), 0)
+                    addView(idInput)
+                    addView(titleInput)
+                    addView(descriptionInput)
+                }
+                AlertDialog.Builder(this)
+                    .setTitle("Définir la compétence")
+                    .setView(form)
+                    .setNegativeButton("Annuler", null)
+                    .setPositiveButton("Créer le brouillon") { _, _ ->
+                        val id = idInput.text.toString().trim()
+                        val latestVersion = skillFactory.list()
+                            .filter { it.id == id }
+                            .maxOfOrNull { it.version } ?: 0
+                        val result = runCatching {
+                            skillFactory.propose(
+                                id = id,
+                                version = latestVersion + 1,
+                                title = titleInput.text.toString(),
+                                description = descriptionInput.text.toString(),
+                                steps = steps,
+                                availableCapabilities = capabilityRegistryForSkills.available()
+                            )
+                        }
+                        result.onSuccess {
+                            Toast.makeText(this, "Brouillon enregistré. Activation soumise à approbation.", Toast.LENGTH_LONG).show()
+                            showSkills()
+                        }.onFailure {
+                            Toast.makeText(this, it.message ?: "Proposition refusée.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    .show()
+            }
+            .show()
     }
 
     private fun orionCoreCapabilityRegistry(): OrionCapabilityRegistry {
