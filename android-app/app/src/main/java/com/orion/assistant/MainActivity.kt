@@ -45,6 +45,8 @@ import com.orion.assistant.core.OrionWatchtowerEngine
 import com.orion.assistant.core.OrionSkillFactory
 import com.orion.assistant.core.OrionSkillDefinition
 import com.orion.assistant.core.OrionSkillStep
+import com.orion.assistant.core.OrionPedagogyEngine
+import com.orion.assistant.core.OrionFlashcard
 import com.orion.assistant.core.AndroidKeystoreAuthorityManifestAnchor
 import java.util.concurrent.Executors
 
@@ -57,6 +59,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var watchStore: AndroidEncryptedOrionWatchStore
     private lateinit var watchtowerEngine: OrionWatchtowerEngine
     private lateinit var skillFactory: OrionSkillFactory
+    private lateinit var pedagogyEngine: OrionPedagogyEngine
+    private lateinit var learningStore: AndroidEncryptedOrionLearningStore
     private lateinit var capabilityRegistryForSkills: OrionCapabilityRegistry
 
     private var theme = "JARVIS"
@@ -105,6 +109,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         watchStore = AndroidEncryptedOrionWatchStore(securePrefs)
         watchtowerEngine = OrionWatchtowerEngine(watchStore)
         skillFactory = OrionSkillFactory(AndroidEncryptedOrionSkillStore(securePrefs))
+        pedagogyEngine = OrionPedagogyEngine()
+        learningStore = AndroidEncryptedOrionLearningStore(securePrefs)
         // One-time migration of the appearance setting. Keep the legacy value
         // until the encrypted write can be read back successfully.
         if (securePrefs.getString("interface") == null && prefs.contains("interface")) {
@@ -1312,6 +1318,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         addCard(
+            "📐 THOTH / APPRENTISSAGE",
+            "Fiches de révision issues des connaissances enregistrées, évaluations indicatives et progression chiffrée.",
+        ) {
+            showLearning()
+        }
+
+        addCard(
             "🌐 RECHERCHE",
             "Recherche distante via Wikipédia en français ; les autres moteurs Web ne sont pas encore raccordés.",
         ) {
@@ -1352,6 +1365,116 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ) {
             showModuleInfo("Système", "Les actions Android seront ajoutées progressivement.")
         }
+    }
+
+    private fun showLearning() {
+        page = "APPRENTISSAGE"
+        createBase("THOTH / APPRENTISSAGE")
+        addTitle("RÉVISION ET PROGRESSION")
+
+        val cards = learningStore.loadDeck()
+        val assessments = learningStore.loadAssessments()
+        val progress = pedagogyEngine.progress(cards, assessments)
+        addCard(
+            "PROGRESSION",
+            "Fiches : ${progress.totalCards}\nTentées : ${progress.attemptedCards}\nMaîtrisées : ${progress.masteredCards}\n\nÉvaluation indicative par correspondance de notions ; elle ne remplace pas une correction experte."
+        ) {}
+
+        val topicInput = EditText(this).apply {
+            hint = "Sujet (ex. loi d'Ohm, mécanique, chimie)"
+            setSingleLine(true)
+        }
+        content.addView(topicInput)
+        content.addView(makeButton("GÉNÉRER DES FICHES DEPUIS DATA").apply {
+            setOnClickListener {
+                val topic = topicInput.text.toString().trim()
+                if (topic.isBlank()) {
+                    Toast.makeText(this@MainActivity, "Indique un sujet.", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                val result = runCatching {
+                    val sources = encryptedDataRepository.search(topic, 40)
+                    pedagogyEngine.createFlashcards(sources)
+                }
+                result.onSuccess { generated ->
+                    if (generated.isEmpty()) {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Aucune connaissance locale correspondante. Enregistre d'abord des sources ou des notes dans DATA.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } else {
+                        learningStore.saveDeck(generated)
+                        Toast.makeText(this@MainActivity, "${generated.size} fiches créées à partir de DATA.", Toast.LENGTH_SHORT).show()
+                        showLearning()
+                    }
+                }.onFailure {
+                    Toast.makeText(this@MainActivity, it.message ?: "Création des fiches impossible.", Toast.LENGTH_LONG).show()
+                }
+            }
+        })
+
+        if (cards.isEmpty()) {
+            addCard("AUCUN PAQUET DE RÉVISION", "Les fiches sont créées uniquement à partir de connaissances déjà enregistrées et sourcées.") {}
+        } else {
+            addTitle("FICHES — ${cards.size}")
+            cards.forEach { card ->
+                val assessment = assessments[card.id]
+                val status = assessment?.let { "Dernier résultat : ${it.scorePercent} %" } ?: "Pas encore évaluée"
+                addCard(
+                    card.question,
+                    "$status\nSource : ${card.source ?: "Connaissance locale"}"
+                ) {
+                    showLearningAnswerDialog(card)
+                }
+            }
+            content.addView(makeButton("EFFACER LE PAQUET DE RÉVISION").apply {
+                setOnClickListener {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Effacer ce paquet ?")
+                        .setMessage("Les fiches et leurs évaluations seront supprimées du stockage chiffré.")
+                        .setNegativeButton("Annuler", null)
+                        .setPositiveButton("Effacer") { _, _ ->
+                            learningStore.saveDeck(emptyList())
+                            showLearning()
+                        }
+                        .show()
+                }
+            })
+        }
+    }
+
+    private fun showLearningAnswerDialog(card: OrionFlashcard) {
+        val answerInput = EditText(this).apply {
+            hint = "Écris ta réponse ici"
+            minLines = 4
+            maxLines = 8
+            gravity = Gravity.TOP
+        }
+        AlertDialog.Builder(this)
+            .setTitle(card.question)
+            .setView(answerInput)
+            .setNegativeButton("Fermer", null)
+            .setPositiveButton("ÉVALUER") { _, _ ->
+                val result = runCatching {
+                    pedagogyEngine.assessAnswer(card, answerInput.text.toString())
+                }
+                result.onSuccess { assessment ->
+                    learningStore.saveAssessment(card.id, assessment)
+                    val matched = assessment.matchedConcepts.joinToString(", ").ifBlank { "aucun" }
+                    val missing = assessment.missingConcepts.joinToString(", ").ifBlank { "aucun" }
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Évaluation indicative : ${assessment.scorePercent} %")
+                        .setMessage(
+                            "${assessment.feedback}\n\nNotions repérées : $matched\nNotions à revoir : $missing\n\nRéponse de référence :\n${card.answer}"
+                        )
+                        .setPositiveButton("Continuer") { _, _ -> showLearning() }
+                        .show()
+                }.onFailure {
+                    Toast.makeText(this@MainActivity, it.message ?: "Évaluation impossible.", Toast.LENGTH_LONG).show()
+                }
+            }
+            .show()
     }
 
     private fun showWatchtower() {
