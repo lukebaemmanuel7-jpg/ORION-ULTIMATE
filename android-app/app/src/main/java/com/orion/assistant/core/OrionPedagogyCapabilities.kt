@@ -23,7 +23,10 @@ object OrionPedagogyCapabilities {
                 OrionCapabilityDescriptor(
                     id = CREATE_DECK_ID,
                     title = "Créer un paquet de révision depuis les connaissances ORION",
-                    requiredPermissions = setOf(OrionCapabilityPermission.READ_MEMORY)
+                    requiredPermissions = setOf(
+                        OrionCapabilityPermission.READ_MEMORY,
+                        OrionCapabilityPermission.WRITE_MEMORY
+                    )
                 )
             ) { args ->
                 val query = args["query"]?.trim().orEmpty()
