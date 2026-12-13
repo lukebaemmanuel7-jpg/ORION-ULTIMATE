@@ -211,4 +211,50 @@ class AndroidEncryptedOrionUniversalMemoryIntegrationTest {
         }
     }
 
+
+    @Test
+    fun authenticatedJournalTamperingFailsClosedWithoutReplacingTheJournal() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(context.cacheDir, "orion-memory-tamper-test").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val journal = File(directory, "facts.enc")
+        try {
+            val repository = AndroidEncryptedOrionMemoryRepository(
+                encryptedJournal = journal,
+                legacyPlainJournal = null,
+                legacySimpleMemoryJournal = null
+            )
+            val written = repository.remember(
+                subject = "Utilisateur",
+                predicate = "test_integrite",
+                value = "valeur",
+                content = "Cette mémoire doit rester authentifiée.",
+                source = "instrumentation-test",
+                confidence = 1.0,
+                tags = emptySet()
+            )
+            assertEquals(OrionMemoryRelation.NEW, written.relation)
+            val original = journal.readBytes()
+            val damaged = original.copyOf().also {
+                it[it.lastIndex] = (it.last().toInt() xor 0x01).toByte()
+            }
+            journal.writeBytes(damaged)
+
+            // Construction must reject the corrupted AES-GCM journal. It must not
+            // silently create an empty memory or overwrite the evidence.
+            assertTrue(runCatching {
+                AndroidEncryptedOrionMemoryRepository(
+                    encryptedJournal = journal,
+                    legacyPlainJournal = null,
+                    legacySimpleMemoryJournal = null
+                )
+            }.isFailure)
+            assertTrue(journal.readBytes().contentEquals(damaged))
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
 }
