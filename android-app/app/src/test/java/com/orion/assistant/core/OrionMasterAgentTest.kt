@@ -157,7 +157,8 @@ class OrionMasterAgentTest {
                 override fun search(query: String, limit: Int) =
                     listOf(OrionKnowledgeItem("Référence", "Connaissance utile.", "https://example.org/knowledge"))
             },
-            OrionKnowledgeDeliveryPort { _, _ -> true }
+            OrionKnowledgeDeliveryPort { _, _ -> true },
+            onlineSearchAllowed = { true }
         )
         val router = OrionUrgentKnowledgeRequestRouter(service)
         val specialist = OrionSpecialistAgent { context ->
@@ -359,7 +360,8 @@ class OrionMasterAgentTest {
                     searchCalls++
                     return listOf(OrionKnowledgeItem("Source", "Résultat Web", "https://example.org"))
                 }
-            }
+            },
+            onlineSearchAllowed = { true }
         )
         val master = OrionMasterAgent(specialists)
         val result = master.execute(
