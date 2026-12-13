@@ -5,6 +5,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class OrionModelGatewayRouterTest {
 
@@ -97,4 +100,30 @@ class OrionModelGatewayRouterTest {
 
         assertEquals("local-qwen", router.generate(request)?.provider)
     }
+    @Test
+    fun concurrentRequestsAreNotSerializedByRouterHealthTracking() {
+        val entered = CountDownLatch(2)
+        val gateway = FakeGateway {
+            entered.countDown()
+            if (!entered.await(2, TimeUnit.SECONDS)) return@FakeGateway null
+            OrionModelResult("Réponse", "local")
+        }
+        val router = OrionModelGatewayRouter(
+            listOf(OrionModelCandidate("local", gateway))
+        )
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            val first = executor.submit<OrionModelResult?> { router.generate(request) }
+            val second = executor.submit<OrionModelResult?> { router.generate(request) }
+
+            assertTrue("Les deux requêtes doivent entrer simultanément dans le fournisseur.",
+                entered.await(1, TimeUnit.SECONDS))
+            assertEquals("Réponse", first.get(2, TimeUnit.SECONDS)?.answer)
+            assertEquals("Réponse", second.get(2, TimeUnit.SECONDS)?.answer)
+            assertEquals(2, gateway.calls)
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
 }
