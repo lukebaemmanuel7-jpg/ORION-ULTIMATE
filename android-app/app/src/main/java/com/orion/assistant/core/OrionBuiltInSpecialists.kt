@@ -92,7 +92,7 @@ object OrionBuiltInSpecialists {
                 content = output,
                 retryable = false,
                 artifacts = acquired.items,
-                knowledgeGap = if (acquired.items.isEmpty() && acquired.notes.isEmpty()) {
+                knowledgeGap = if (acquired.items.isEmpty()) {
                     OrionKnowledgeGapSignal(
                         query = request.query,
                         domain = request.domain,
@@ -220,7 +220,7 @@ object OrionBuiltInSpecialists {
                             success = false,
                             content = "SOPHIA n'a pas pu produire un cours validé ni récupérer de ressource.",
                             retryable = false,
-                            knowledgeGap = if (urgent?.notes?.isEmpty() == true) {
+                            knowledgeGap = if (urgent == null || urgent.items.isEmpty()) {
                                 OrionKnowledgeGapSignal(
                                     query = context.task.instruction,
                                     domain = "education",
@@ -345,7 +345,7 @@ object OrionBuiltInSpecialists {
                             success = false,
                             content = "THOTH est bloqué : aucun calcul déterministe applicable, aucun modèle disponible et aucune source exploitable trouvée par SESHAT.",
                             retryable = false,
-                            knowledgeGap = if (urgent.notes.isEmpty()) {
+                            knowledgeGap = if (urgent.items.isEmpty()) {
                                 OrionKnowledgeGapSignal(
                                     query = context.task.instruction,
                                     domain = "mathematics-physics-chemistry",
