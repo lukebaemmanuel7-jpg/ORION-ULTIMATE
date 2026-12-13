@@ -507,6 +507,7 @@ class OrionMasterAgentTest {
         )
         assertTrue(confirmedResume.success)
         assertEquals(listOf("second"), calls)
+        assertEquals(2, confirmedResume.taskResults["second"]?.attempts)
         assertEquals("result-first", confirmedResume.taskResults["first"]?.content)
     }
 
