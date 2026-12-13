@@ -1431,7 +1431,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         skills.forEach { skill ->
             addCard(
                 "${skill.title} — v${skill.version} (${skill.state.name})",
-                skill.description + "\\nÉtapes : ${skill.steps.size}"
+                skill.description + "\nÉtapes : ${skill.steps.size}"
             ) {}
 
             when (skill.state) {
@@ -1465,8 +1465,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                             onSuccess = { execution ->
                                                 "Compétence ${execution.skillId} : " +
                                                     (if (execution.success) "terminée." else "interrompue.") +
-                                                    "\\nÉtapes réussies : ${execution.steps.count { it.status == com.orion.assistant.core.OrionCapabilityStatus.SUCCESS }}/${skill.steps.size}" +
-                                                    execution.steps.joinToString("") { "\\n- ${it.capabilityId} : ${it.status}" }
+                                                    "\nÉtapes réussies : ${execution.steps.count { it.status == com.orion.assistant.core.OrionCapabilityStatus.SUCCESS }}/${skill.steps.size}" +
+                                                    execution.steps.joinToString("") { "\n- ${it.capabilityId} : ${it.status}" }
                                             },
                                             onFailure = { it.message ?: "Échec de la compétence." }
                                         )
