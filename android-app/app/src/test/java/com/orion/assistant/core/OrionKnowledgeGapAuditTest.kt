@@ -75,6 +75,25 @@ class OrionKnowledgeGapAuditTest {
     }
 
     @Test
+    fun existingAgentInboxKnowledgePreventsRedundantWeeklyRequest() {
+        val store = InMemoryOrionKnowledgeGapStore()
+        val now = 25_000_000L
+        val signal = OrionKnowledgeGapSignal("Loi de Faraday", "physics", "Besoin observé deux fois.")
+        store.record("thoth", "mission-1", signal, now - 1_000L)
+        store.record("thoth", "mission-2", signal, now)
+
+        val created = OrionWeeklyKnowledgeAuditor(
+            store,
+            knowledgeAlreadyInInbox = { agentId, query ->
+                agentId == "thoth" && query.contains("Faraday")
+            }
+        ).audit(setOf("thoth"), now)
+
+        assertTrue(created.isEmpty())
+        assertTrue(store.pendingRequests().isEmpty())
+    }
+
+    @Test
     fun evidenceOutsideWeeklyWindowIsIgnored() {
         val store = InMemoryOrionKnowledgeGapStore()
         val now = 30L * 24 * 60 * 60 * 1_000L
