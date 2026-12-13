@@ -93,7 +93,7 @@ class AndroidEncryptedOrionKnowledgeGapStore(
                 val existing = decodeRequest(requests.getJSONObject(existingIndex))
                 val merged = existing.copy(
                     need = listOf(existing.need, request.need).distinct().joinToString("; ").take(500),
-                    priority = maxOf(existing.priority, request.priority, compareBy { it.ordinal }),
+                    priority = if (existing.priority.ordinal >= request.priority.ordinal) existing.priority else request.priority,
                     missionIds = (existing.missionIds + request.missionIds).take(32).toSet()
                 )
                 requests.put(existingIndex, encodeRequest(merged))
