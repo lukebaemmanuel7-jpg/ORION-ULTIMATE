@@ -369,4 +369,42 @@ class OrionSeshatKnowledgeServiceTest {
     fun rejectsInvalidRecipientIdentifiers() {
         OrionKnowledgeRequest("thoth", "topic", recipients = setOf("not a valid agent"))
     }
+
+    @Test fun deduplicatesEquivalentHttpsSourceUrlsWithoutDroppingQueryIdentifiers() {
+        val service = OrionSeshatKnowledgeService(
+            EmptyOrionKnowledgeRepository,
+            object : OrionSearchProvider {
+                override fun search(query: String, limit: Int) = listOf(
+                    OrionKnowledgeItem("Version A", "Same publisher page.", "https://UNIVERSITY.example:443/course/../qam#overview"),
+                    OrionKnowledgeItem("Version B", "Duplicate page.", "https://university.example/qam"),
+                    OrionKnowledgeItem("Different edition", "Different query identity.", "https://university.example/qam?edition=2")
+                )
+            },
+            onlineSearchAllowed = { true }
+        )
+
+        val result = service.acquire(OrionKnowledgeRequest("seshat", "QAM", maxResults = 5))
+
+        assertEquals(2, result.items.size)
+        assertEquals(listOf("Version A", "Different edition"), result.items.map { it.title })
+    }
+
+    @Test fun contentOnlyIdentityUsesFullContentRatherThanTruncatedPrefix() {
+        val prefix = "A".repeat(1_100)
+        val service = OrionSeshatKnowledgeService(
+            EmptyOrionKnowledgeRepository,
+            object : OrionSearchProvider {
+                override fun search(query: String, limit: Int) = listOf(
+                    OrionKnowledgeItem("Unlinked source", prefix + "X"),
+                    OrionKnowledgeItem("Unlinked source", prefix + "Y")
+                )
+            },
+            onlineSearchAllowed = { true }
+        )
+
+        val result = service.acquire(OrionKnowledgeRequest("seshat", "topic", maxResults = 5))
+
+        assertEquals(2, result.items.size)
+    }
+
 }
