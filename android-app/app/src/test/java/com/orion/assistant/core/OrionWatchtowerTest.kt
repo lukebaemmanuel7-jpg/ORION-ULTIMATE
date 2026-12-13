@@ -1,0 +1,95 @@
+package com.orion.assistant.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OrionWatchtowerTest {
+    @Test
+    fun firstSnapshotCreatesBaselineAndSecondDifferentSnapshotProducesChange() {
+        val engine = OrionWatchtowerEngine(InMemoryOrionWatchStore())
+        val watch = engine.addWatch(
+            "https://example.org/scholarships",
+            "Bourses d'études",
+            intervalMillis = 60 * 60 * 1_000L,
+            nowMillis = 1_000L
+        )
+
+        val baseline = engine.recordSnapshot(
+            watch.id,
+            OrionWatchSnapshot(watch.url, "Bourses", "Date limite : 30 juin."),
+            nowMillis = 2_000L
+        )
+        val changed = engine.recordSnapshot(
+            watch.id,
+            OrionWatchSnapshot(watch.url, "Bourses", "Date limite : 15 juillet."),
+            nowMillis = 3_000L
+        )
+
+        assertEquals(OrionWatchCheckState.BASELINE_RECORDED, baseline.state)
+        assertEquals(OrionWatchCheckState.CHANGED, changed.state)
+    }
+
+    @Test
+    fun equivalentContentDoesNotCreateFalseChange() {
+        val engine = OrionWatchtowerEngine(InMemoryOrionWatchStore())
+        val watch = engine.addWatch("https://example.org/notice", "Avis")
+        engine.recordSnapshot(
+            watch.id,
+            OrionWatchSnapshot(watch.url, "Avis", "Une   annonce importante."),
+            nowMillis = 10_000L
+        )
+
+        val result = engine.recordSnapshot(
+            watch.id,
+            OrionWatchSnapshot(watch.url, "Avis", "Une annonce importante."),
+            nowMillis = 20_000L
+        )
+
+        assertEquals(OrionWatchCheckState.UNCHANGED, result.state)
+    }
+
+    @Test
+    fun dueWatchesRespectConfiguredIntervalAndRemoval() {
+        val engine = OrionWatchtowerEngine(InMemoryOrionWatchStore())
+        val watch = engine.addWatch(
+            "https://example.org/updates",
+            "Actualités",
+            intervalMillis = 60 * 60 * 1_000L,
+            nowMillis = 1_000L
+        )
+        engine.recordSnapshot(
+            watch.id,
+            OrionWatchSnapshot(watch.url, "Actualités", "Première version."),
+            nowMillis = 2_000L
+        )
+
+        assertTrue(engine.dueWatches(3_000L).isEmpty())
+        assertEquals(1, engine.dueWatches(3_602_000L).size)
+        assertTrue(engine.removeWatch(watch.id))
+        assertFalse(engine.removeWatch(watch.id))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun nonHttpsSourceIsRejected() {
+        OrionWatchtowerEngine(InMemoryOrionWatchStore())
+            .addWatch("http://example.org/updates", "Actualités")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun localHostIsRejected() {
+        OrionWatchtowerEngine(InMemoryOrionWatchStore())
+            .addWatch("https://localhost/admin", "Ne pas surveiller")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun snapshotFromAnotherSourceIsRejected() {
+        val engine = OrionWatchtowerEngine(InMemoryOrionWatchStore())
+        val watch = engine.addWatch("https://example.org/updates", "Actualités")
+        engine.recordSnapshot(
+            watch.id,
+            OrionWatchSnapshot("https://attacker.example/updates", "Fausse source", "Contenu")
+        )
+    }
+}
