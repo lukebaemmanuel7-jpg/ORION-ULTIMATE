@@ -15,7 +15,8 @@ data class OrionMissionTaskCheckpoint(
     val updatedAtEpochMillis: Long,
     val instruction: String = "",
     val dependsOn: Set<String> = emptySet(),
-    val artifacts: List<OrionKnowledgeItem> = emptyList()
+    val artifacts: List<OrionKnowledgeItem> = emptyList(),
+    val retryable: Boolean = false
 )
 
 data class OrionMissionCheckpoint(
