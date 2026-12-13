@@ -12,6 +12,7 @@ import androidx.work.Worker
 import androidx.work.WorkerParameters
 import com.orion.assistant.core.OrionAgentPersonaCatalog
 import com.orion.assistant.core.OrionKnowledgeGapStore
+import com.orion.assistant.core.OrionCapabilityPermission
 import com.orion.assistant.core.OrionKnowledgeRequest
 import com.orion.assistant.core.OrionRepositoryKnowledgeInbox
 import com.orion.assistant.core.OrionSeshatKnowledgeService
@@ -97,7 +98,11 @@ class OrionKnowledgeAuditWorker(
                 val service = OrionSeshatKnowledgeService(
                     repository = repository,
                     searchProvider = search,
-                    deliveryPort = OrionRepositoryKnowledgeInbox(repository)
+                    deliveryPort = OrionRepositoryKnowledgeInbox(repository),
+                    onlineSearchAllowed = {
+                        AndroidOrionCapabilityPermissionChecker(applicationContext)
+                            .isGranted(OrionCapabilityPermission.NETWORK)
+                    }
                 )
                 pending.forEach { request ->
                     val result = service.acquire(
