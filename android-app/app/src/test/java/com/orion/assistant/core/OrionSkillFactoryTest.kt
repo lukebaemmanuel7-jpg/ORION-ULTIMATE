@@ -134,6 +134,8 @@ class OrionSkillFactoryTest {
         )
 
         assertEquals(OrionCapabilityStatus.SUCCESS, approved.status)
+        assertEquals("true", approved.data["success"])
+        assertEquals("1", approved.data["completed_steps"])
         assertEquals(OrionCapabilityStatus.CONFIRMATION_REQUIRED, replay.status)
         assertEquals(1, calls)
     }
