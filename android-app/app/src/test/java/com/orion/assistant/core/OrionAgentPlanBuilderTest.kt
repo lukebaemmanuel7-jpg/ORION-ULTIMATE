@@ -157,11 +157,11 @@ class OrionAgentPlanBuilderTest {
 
         val outcome = specialist.execute(
             OrionAgentTaskContext(
-                originalRequest = "Crée une compétence de diagnostic local.",
+                originalRequest = "Créer une compétence de diagnostic local.",
                 task = OrionAgentTask(
                     id = "create-diagnostic-skill",
                     agentId = "hephaestus",
-                    instruction = "Crée une compétence de diagnostic local."
+                    instruction = "Créer une compétence de diagnostic local."
                 ),
                 dependencyResults = emptyMap()
             )
