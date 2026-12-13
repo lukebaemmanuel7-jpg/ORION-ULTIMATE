@@ -54,7 +54,7 @@ import com.orion.assistant.core.OrionBuiltInSpecialists
 import com.orion.assistant.core.OrionModelGatewayReviewCycleFactory
 import com.orion.assistant.core.OrionWatchtowerEngine
 import com.orion.assistant.core.OrionSkillFactory
-import com.orion.assistant.core.OrionSkillDefinition
+import com.orion.assistant.core.OrionManagedSkillDefinition
 import com.orion.assistant.core.OrionSkillStep
 import com.orion.assistant.core.OrionPedagogyEngine
 import com.orion.assistant.core.OrionFlashcard
@@ -1971,7 +1971,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setOnClickListener { showCreateSkillDialog() }
         })
 
-        val skills = skillFactory.list().sortedWith(compareBy<OrionSkillDefinition> { it.id }.thenBy { it.version })
+        val skills = skillFactory.list().sortedWith(compareBy<OrionManagedSkillDefinition> { it.id }.thenBy { it.version })
         if (skills.isEmpty()) {
             addCard(
                 "AUCUNE PROPOSITION",
