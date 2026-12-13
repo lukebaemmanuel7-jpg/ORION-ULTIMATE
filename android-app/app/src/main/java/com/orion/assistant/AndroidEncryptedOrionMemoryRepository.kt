@@ -28,8 +28,6 @@ data class AndroidPortableMemoryImportResult(
     val failedIds: List<String> = emptyList()
 )
 
-private object AndroidOrionMemoryRepositoryLock { val lock = Any() }
-
 class AndroidEncryptedOrionMemoryRepository(
     private val encryptedJournal: File,
     private val legacyPlainJournal: File? = null,
@@ -37,7 +35,7 @@ class AndroidEncryptedOrionMemoryRepository(
     private val clockMillis: () -> Long = System::currentTimeMillis
 ) : OrionMemoryRepository, OrionStructuredMemoryWriter, UniversalMemoryRepository {
     private val memory = OrionIntelligentMemory(clockMillis = clockMillis)
-    private val lock = AndroidOrionMemoryRepositoryLock.lock
+    private val lock = Any()
     private val random = SecureRandom()
 
     init {
