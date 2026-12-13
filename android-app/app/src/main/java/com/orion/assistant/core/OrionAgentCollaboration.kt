@@ -137,6 +137,8 @@ class OrionAgentCollaborationSession internal constructor(
     @Synchronized
     fun auditSnapshot(): List<OrionAgentCollaborationAuditEntry> = audit.toList()
 
+    fun participantIds(): Set<String> = participants.toSet()
+
     @Synchronized
     fun messageCount(): Int = acceptedMessageCount
 }
