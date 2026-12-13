@@ -37,6 +37,7 @@ import com.orion.assistant.core.OrionModelGatewayRouter
 import com.orion.assistant.core.OrionModelCandidate
 import com.orion.assistant.core.OrionModelRequirements
 import com.orion.assistant.core.OrionCapabilityRegistry
+import com.orion.assistant.core.OrionCapabilityPermission
 import com.orion.assistant.core.OrionRuntimeProfileCapability
 import com.orion.assistant.core.OrionModelRouterDiagnosticsCapability
 import com.orion.assistant.core.OrionKnowledgeCapabilities
@@ -173,10 +174,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         orionSearchEngine = OrionUnifiedSearchEngine(
             listOf(WikipediaSearchProvider(), DuckDuckGoInstantAnswerProvider(), BingRssSearchProvider())
         )
+        val capabilityPermissionChecker = AndroidOrionCapabilityPermissionChecker(applicationContext)
         val seshatKnowledgeService = OrionSeshatKnowledgeService(
             repository = encryptedDataRepository,
             searchProvider = orionSearchEngine,
-            deliveryPort = OrionRepositoryKnowledgeInbox(encryptedDataRepository)
+            deliveryPort = OrionRepositoryKnowledgeInbox(encryptedDataRepository),
+            onlineSearchAllowed = {
+                capabilityPermissionChecker.isGranted(OrionCapabilityPermission.NETWORK)
+            }
         )
         val urgentKnowledgeRequestRouter = OrionUrgentKnowledgeRequestRouter(seshatKnowledgeService)
         val localModelGateway = TermuxQwenModelGateway(
@@ -200,7 +205,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
         actionConfirmationAuthority = OrionActionConfirmationAuthority()
         val capabilityRegistry = OrionCapabilityRegistry(
-            permissionChecker = AndroidOrionCapabilityPermissionChecker(applicationContext),
+            permissionChecker = capabilityPermissionChecker,
             confirmationVerifier = actionConfirmationAuthority
         )
         capabilityRegistryForSkills = capabilityRegistry
