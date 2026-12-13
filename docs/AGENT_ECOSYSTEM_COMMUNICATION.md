@@ -39,7 +39,7 @@ Le bus :
 - contient les erreurs d'un adaptateur et les expose au demandeur ;
 - ne transforme pas une persona du catalogue en agent opérationnel sans adaptateur.
 
-Les requêtes d'aide sont bornées et explicites. Les agents ne doivent pas lancer de débats circulaires ni dupliquer une tâche sans justification.
+Les requêtes d'aide sont bornées et explicites. L'agent de synthèse demande automatiquement l'aide de MNEMOSYNE ou du spécialiste de recherche uniquement si la demande contient un besoin clair et qu'aucune tâche dépendante ne fournit déjà ces résultats. Une conversation ordinaire ne crée donc pas de requête artificielle. Les agents ne doivent pas lancer de débats circulaires ni dupliquer une tâche sans justification.
 
 ## État d'intégration et limites
 
