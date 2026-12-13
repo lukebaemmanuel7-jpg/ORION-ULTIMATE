@@ -55,7 +55,7 @@ class AndroidEncryptedOrionMissionJournal(
             indexPreferences().getString(INDEX_KEY).orEmpty()
                 .split(',').filter { validId(it) }.distinct().takeLast(MAX_MISSIONS)
         }.getOrDefault(emptyList())
-        return ids.asReversed().mapNotNull(::load).take(limit)
+        return ids.mapNotNull(::load).sortedByDescending { it.updatedAtEpochMillis }.take(limit)
     }
 
     override fun delete(missionId: String): Boolean {
