@@ -69,7 +69,7 @@ class OrionAgentCollaborationSession internal constructor(
     private val participants = participants.toSet()
     private val messages = mutableListOf<OrionAgentMessage>()
     private val audit = mutableListOf<OrionAgentCollaborationAuditEntry>()
-    private val seenIds = mutableSetOf<String>()
+    private var acceptedMessageCount = 0
 
     @Synchronized
     internal fun send(
@@ -84,7 +84,7 @@ class OrionAgentCollaborationSession internal constructor(
             fromAgentId == toAgentId -> "self_message_not_allowed"
             purpose.isBlank() || purpose.length > maxPurposeCharacters -> "invalid_message_purpose"
             content.isBlank() || content.length > maxMessageCharacters -> "invalid_message_content"
-            messages.size >= maxMessages -> "mission_message_budget_exhausted"
+            acceptedMessageCount >= maxMessages -> "mission_message_budget_exhausted"
             else -> null
         }
         val id = UUID.randomUUID().toString()
@@ -105,7 +105,7 @@ class OrionAgentCollaborationSession internal constructor(
             createdAtNanos = System.nanoTime()
         )
         messages += message
-        seenIds += id
+        acceptedMessageCount++
         audit += OrionAgentCollaborationAuditEntry(
             id, fromAgentId, toAgentId, kind, purpose, true
         )
@@ -117,10 +117,14 @@ class OrionAgentCollaborationSession internal constructor(
         if (agentId !in participants || limit <= 0) return emptyList()
         val ttlNanos = TimeUnit.MILLISECONDS.toNanos(messageTtlMillis)
         val now = System.nanoTime()
-        return messages.asSequence()
-            .filter { it.toAgentId == agentId && now - it.createdAtNanos <= ttlNanos }
+        messages.removeAll { now - it.createdAtNanos > ttlNanos }
+        val delivered = messages.asSequence()
+            .filter { it.toAgentId == agentId }
             .take(limit.coerceAtMost(32))
             .toList()
+        // Pull semantics: a delivered message is not replayed on the next read.
+        messages.removeAll(delivered.toSet())
+        return delivered
     }
 
     fun contextFor(agentId: String): OrionAgentCollaborationContext? =
@@ -130,7 +134,7 @@ class OrionAgentCollaborationSession internal constructor(
     fun auditSnapshot(): List<OrionAgentCollaborationAuditEntry> = audit.toList()
 
     @Synchronized
-    fun messageCount(): Int = messages.size
+    fun messageCount(): Int = acceptedMessageCount
 }
 
 /** CORE-owned factory; defaults are intentionally conservative for mobile. */
