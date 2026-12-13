@@ -2620,7 +2620,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val uncertain = mission.tasks.count {
                     ((it.state == OrionMissionTaskState.RUNNING ||
                         it.state == OrionMissionTaskState.NEEDS_CONFIRMATION) &&
-                        (it.retryable || it.attempts < 2)) ||
+                        it.attempts < 2) ||
                         (it.state == OrionMissionTaskState.FAILED && it.retryable && it.attempts < 2)
                 }
                 addCard(
@@ -2677,7 +2677,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val uncertainTasks = checkpoint.tasks.filter {
             ((it.state == OrionMissionTaskState.RUNNING ||
                 it.state == OrionMissionTaskState.NEEDS_CONFIRMATION) &&
-                (it.retryable || it.attempts < 2)) ||
+                it.attempts < 2) ||
                 (it.state == OrionMissionTaskState.FAILED && it.retryable && it.attempts < 2)
         }
         if (uncertainTasks.isEmpty()) {
