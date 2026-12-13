@@ -71,6 +71,38 @@ class OrionWatchtowerTest {
         assertFalse(engine.removeWatch(watch.id))
     }
 
+    @Test
+    fun watchtowerSpecialistRegistersOnlySearchResultsWithSafeHttpsSources() {
+        val store = InMemoryOrionWatchStore()
+        val specialist = OrionBuiltInSpecialists.create(
+            modelGateway = UnavailableOrionModelGateway,
+            memoryRepository = EmptyOrionMemoryRepository,
+            searchProvider = object : OrionSearchProvider {
+                override fun search(query: String, limit: Int) = listOf(
+                    OrionKnowledgeItem("Bourse officielle", "Page des bourses.", "https://example.org/scholarships"),
+                    OrionKnowledgeItem("Source non sécurisée", "À ignorer.", "http://example.net/news")
+                ).take(limit)
+            },
+            watchStore = store
+        ).getValue(OrionBuiltInSpecialists.WATCHTOWER)
+
+        val outcome = specialist.execute(
+            OrionAgentTaskContext(
+                originalRequest = "Surveille les bourses.",
+                task = OrionAgentTask(
+                    id = "register-watches",
+                    agentId = OrionBuiltInSpecialists.WATCHTOWER,
+                    instruction = "Surveille les bourses."
+                ),
+                dependencyResults = emptyMap()
+            )
+        )
+
+        assertTrue(outcome.success)
+        assertEquals(1, store.list().size)
+        assertEquals("https://example.org/scholarships", store.list().single().url)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun nonHttpsSourceIsRejected() {
         OrionWatchtowerEngine(InMemoryOrionWatchStore())
