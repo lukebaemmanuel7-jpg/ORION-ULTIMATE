@@ -97,6 +97,25 @@ class OrionCoreKnowledgePersistenceSmokeTest {
     ).respond("question détaillée", emptyList())
     verify(noUrlRepository.saved.size == 1, "éléments sans URL dédupliqués par titre et contenu")
 
+    val malformedSourceRepository = TestKnowledgeRepository()
+    val malformedSourceReply = OrionCore(
+        TestModelGateway(), TestMemoryRepository(), malformedSourceRepository,
+        retrievalLimit = 5,
+        searchProvider = TestSearchProvider(
+            listOf(
+                OrionKnowledgeItem("Source invalide", "Contenu non fiable", "http://insecure.example/page"),
+                OrionKnowledgeItem("Source invalide 2", "Autre contenu", "https://localhost/private"),
+                unique
+            )
+        ),
+        onlineSearchAllowed = { true }
+    ).respond("question détaillée", emptyList())
+    verify(
+        malformedSourceReply.references == listOf(unique) &&
+            malformedSourceRepository.saved == listOf(unique),
+        "les URL non HTTPS et les hôtes locaux sont rejetés sans bloquer les sources valides"
+    )
+
     val caseRepository = TestKnowledgeRepository()
     OrionCore(
         TestModelGateway(), TestMemoryRepository(), caseRepository,

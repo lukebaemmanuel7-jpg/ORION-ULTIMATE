@@ -390,13 +390,16 @@ class OrionCore(
                     // Use a fresh set for the merged list: localKnowledge has
                     // already been deduplicated above and must not be filtered out
                     // a second time merely because it was seen during local search.
-                    val onlineKeys = onlineKnowledge.mapTo(mutableSetOf(), ::knowledgeIdentity)
+                    // Reject malformed non-empty source URLs, but keep source-less
+                    // results: their stable identity is the normalized title + content.
+                    // Validate online hits before merging so an invalid duplicate can never
+                    // suppress a valid local record with the same identity.
+                    val acceptedOnlineKnowledge = onlineKnowledge.filter { item ->
+                        item.source.isNullOrBlank() || isValidHttpsSource(item.source)
+                    }
+                    val onlineKeys = acceptedOnlineKnowledge.mapTo(mutableSetOf(), ::knowledgeIdentity)
                     val mergedSources = mutableSetOf<String>()
-                    knowledge = (localKnowledge + onlineKnowledge)
-                        .filter { item ->
-                            // Validate online provenance before transforming the item.
-                            knowledgeIdentity(item) !in onlineKeys || isValidHttpsSource(item.source)
-                        }
+                    knowledge = (localKnowledge + acceptedOnlineKnowledge)
                         .mapNotNull(::boundContextItem)
                         .filter { item -> mergedSources.add(knowledgeIdentity(item)) }
                         .take(retrievalLimit)
