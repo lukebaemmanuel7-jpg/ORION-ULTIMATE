@@ -54,12 +54,47 @@ class AndroidEncryptedOrionMissionJournal(
     override fun list(limit: Int): List<OrionMissionCheckpoint> =
         synchronized(AndroidOrionMissionJournalLock.lock) {
             if (limit <= 0) return@synchronized emptyList()
-            val ids = runCatching {
-                indexPreferences().getString(INDEX_KEY).orEmpty()
-                    .split(',').filter { validId(it) }.distinct().takeLast(MAX_MISSIONS)
-            }.getOrDefault(emptyList())
-            ids.mapNotNull(::load).sortedByDescending { it.updatedAtEpochMillis }.take(limit)
+            recoverIndexedMissions().take(limit)
         }
+
+    /**
+     * The record and index are separate encrypted files. A process death after
+     * writing a record but before updating the index leaves an orphan snapshot.
+     * Rebuild the bounded index from authenticated records instead of silently
+     * losing those missions. Never delete evicted records unless the new index
+     * has been durably written.
+     */
+    private fun recoverIndexedMissions(): List<OrionMissionCheckpoint> {
+        val candidates = directory.listFiles()
+            .orEmpty()
+            .mapNotNull { file ->
+                val id = file.name.removePrefix("mission-").removeSuffix(".enc")
+                if (file.name == "mission-$id.enc" && validId(id)) id else null
+            }
+            .distinct()
+            .mapNotNull(::load)
+            .sortedByDescending { it.updatedAtEpochMillis }
+
+        val retained = candidates.take(MAX_MISSIONS)
+        val retainedIds = retained.map { it.missionId }
+        val currentIds = runCatching {
+            indexPreferences().getString(INDEX_KEY).orEmpty()
+                .split(',').filter { validId(it) }.distinct()
+        }.getOrDefault(emptyList())
+
+        if (currentIds != retainedIds) {
+            val indexWritten = runCatching {
+                indexPreferences().putString(INDEX_KEY, retainedIds.joinToString(","))
+                true
+            }.getOrDefault(false)
+            if (indexWritten) {
+                candidates.drop(MAX_MISSIONS).forEach { evicted ->
+                    File(directory, "mission-${evicted.missionId}.enc").delete()
+                }
+            }
+        }
+        return retained
+    }
 
     override fun delete(missionId: String): Boolean =
         synchronized(AndroidOrionMissionJournalLock.lock) {
