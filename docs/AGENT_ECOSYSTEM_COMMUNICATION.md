@@ -45,9 +45,9 @@ Les requêtes d'aide sont bornées et explicites. Les agents ne doivent pas lanc
 
 - Organisation primaire/secondaire et profils de communication : implémentés dans orion-core.
 - Profils vocaux des 21 personas : déclarés ; résolution vers une voix installée ou repli TTS implémentée.
-- Sortie Android : le chemin de synthèse vocale actuel passe par le profil ORION ; le sélecteur d'agent et le raccordement de chaque voix aux conversations directes restent à terminer.
+- Sortie Android : le sélecteur des 21 identités est ajouté dans la messagerie ; le profil choisi est injecté dans l'instruction système du modèle local et les réponses vocales/aperçus passent par le profil vocal correspondant. La distinction réelle des timbres dépend toujours des voix installées sur l'appareil.
 - Collaboration dans le moteur de tâches : raccordée au contexte de OrionMasterAgent ; les tests ciblés doivent confirmer les échanges directs et le rejet des boucles.
-- Catalogue de 21 personas : toujours distinct des adaptateurs exécutables. Le bus ne rend disponibles que les spécialistes réellement fournis à l'orchestrateur.
+- Catalogue de 21 personas : toujours distinct des adaptateurs exécutables. Les 21 identités peuvent converser via le modèle général avec leur style propre, mais leurs outils et expertises spécialisées ne sont disponibles que lorsqu'un adaptateur métier réel est fourni à l'orchestrateur.
 - Le partage de mémoire reste soumis aux politiques du CORE ; la communication entre agents ne donne pas un accès libre aux souvenirs personnels ou aux capacités sensibles.
 
 ## Validation requise
