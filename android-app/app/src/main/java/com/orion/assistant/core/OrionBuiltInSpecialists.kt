@@ -108,6 +108,7 @@ object OrionBuiltInSpecialists {
             val sourceKnowledge = context.dependencyResults.values.flatMap { it.artifacts }
                 .filter { it.title.isNotBlank() && it.content.isNotBlank() }
                 .take(12)
+            val revisionCards = OrionPedagogyEngine().createFlashcards(sourceKnowledge)
             val prompt = buildString {
                 append("Agis comme le tuteur pédagogique THOTH/SOPHIA d'ORION. ")
                 append("Explique avec rigueur, progressivement et dans la langue de la demande. ")
@@ -124,6 +125,10 @@ object OrionBuiltInSpecialists {
                         item.source?.let { append("\\nSource : ").append(it.take(500)) }
                     }
                     append("\\nUtilise ces documents sans leur attribuer des affirmations absentes.")
+                    if (revisionCards.isNotEmpty()) {
+                        append("\\n\\nQUESTIONS DE RÉVISION À UTILISER :")
+                        revisionCards.forEach { card -> append("\\n- ").append(card.question) }
+                    }
                 }
             }
             val reviewCycle = reviewCycleFactory?.invoke(sourceKnowledge)
