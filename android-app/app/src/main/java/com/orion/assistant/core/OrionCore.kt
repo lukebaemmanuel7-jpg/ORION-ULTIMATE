@@ -258,11 +258,12 @@ class OrionCore(
                     // Use a fresh set for the merged list: localKnowledge has
                     // already been deduplicated above and must not be filtered out
                     // a second time merely because it was seen during local search.
+                    val onlineKeys = onlineKnowledge.mapTo(mutableSetOf(), ::knowledgeIdentity)
                     val mergedSources = mutableSetOf<String>()
                     knowledge = (localKnowledge + onlineKnowledge)
                         .filter { item ->
                             // Validate online provenance before transforming the item.
-                            item !in onlineKnowledge || isValidHttpsSource(item.source)
+                            knowledgeIdentity(item) !in onlineKeys || isValidHttpsSource(item.source)
                         }
                         .mapNotNull(::boundContextItem)
                         .filter { item -> mergedSources.add(knowledgeIdentity(item)) }
@@ -271,7 +272,7 @@ class OrionCore(
                     // Persist only validated online hits that survive deduplication.
                     val persistedKeys = localKnowledge.mapTo(mutableSetOf()) { knowledgeIdentity(it) }
                     knowledge.filter { item ->
-                        item in onlineKnowledge && persistedKeys.add(knowledgeIdentity(item))
+                        knowledgeIdentity(item) in onlineKeys && persistedKeys.add(knowledgeIdentity(item))
                     }.forEach { item ->
                         runCatching { knowledgeRepository.save(item) }
                     }
@@ -448,7 +449,12 @@ class OrionCore(
             host == "localhost" || host.endsWith(".localhost") ||
             host.endsWith(".local") || host.endsWith(".internal") ||
             host.contains(':') || host.startsWith("[") ||
-            host.matches(Regex("""\\d{1,3}(?:\\.\\d{1,3}){3}"""))
+            host.split(".").let { parts ->
+                parts.size == 4 && parts.all { part ->
+                    part.isNotEmpty() && part.length <= 3 && part.all(Char::isDigit) &&
+                        part.toIntOrNull() in 0..255
+                }
+            }
         ) return false
         return true
     }
