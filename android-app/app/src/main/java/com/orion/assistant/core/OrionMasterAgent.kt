@@ -28,7 +28,8 @@ data class OrionAgentTaskContext(
     val dependencyResults: Map<String, OrionAgentTaskResult>,
     val collaboration: OrionAgentCollaborationContext? = null,
     val missionId: String = task.id,
-    val urgentKnowledgeRequestRouter: OrionUrgentKnowledgeRequestRouter? = null
+    val urgentKnowledgeRequestRouter: OrionUrgentKnowledgeRequestRouter? = null,
+    val inboxKnowledge: List<OrionKnowledgeItem> = emptyList()
 ) {
     /** Any specialist can ask SESHAT immediately when a concrete mission gap blocks it. */
     fun requestKnowledgeUrgently(
@@ -94,7 +95,8 @@ class OrionMasterAgent(
     private val maxTaskDurationMillis: Long = 30_000L,
     private val maxPlanDurationMillis: Long = 90_000L,
     private val collaborationHub: OrionAgentCollaborationHub = OrionAgentCollaborationHub(),
-    private val urgentKnowledgeRequestRouter: OrionUrgentKnowledgeRequestRouter? = null
+    private val urgentKnowledgeRequestRouter: OrionUrgentKnowledgeRequestRouter? = null,
+    private val knowledgeInboxReader: OrionKnowledgeInboxReader = NoOpOrionKnowledgeInboxReader
 ) {
     private val specialists = specialists.toMap()
 
@@ -275,6 +277,9 @@ class OrionMasterAgent(
         while (attempts < maxAttempts) {
             attempts++
             outcome = try {
+                val inboxKnowledge = runCatching {
+                    knowledgeInboxReader.read(task.agentId, task.instruction, limit = 8)
+                }.getOrDefault(emptyList()).take(8)
                 agent.execute(
                     OrionAgentTaskContext(
                         originalRequest = originalRequest,
@@ -282,7 +287,8 @@ class OrionMasterAgent(
                         dependencyResults = dependencyResults,
                         collaboration = collaborationSession.contextFor(task.agentId),
                         missionId = collaborationSession.missionId,
-                        urgentKnowledgeRequestRouter = urgentKnowledgeRequestRouter
+                        urgentKnowledgeRequestRouter = urgentKnowledgeRequestRouter,
+                        inboxKnowledge = inboxKnowledge
                     )
                 )
             } catch (_: InterruptedException) {
