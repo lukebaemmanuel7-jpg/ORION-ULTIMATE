@@ -299,11 +299,13 @@ class AndroidEncryptedOrionDataRepository(
                 require(line.contains('\t')) { "Entrée de conversation chiffrée malformée." }
                 val id = decode(line.substringBefore('\t'))
                 requireValidConversationId(id)
+                require(id in restored || restored.size < MAX_CONVERSATIONS) { "Trop de conversations dans le journal chiffré." }
                 val bucket = restored.getOrPut(id) { mutableListOf() }
                 val encodedEntry = line.substringAfter('\t')
                 if (encodedEntry.isNotEmpty()) {
                     val entry = decode(encodedEntry)
                     require(entry.isNotBlank()) { "Entrée de conversation chiffrée vide." }
+                    require(entry.length <= MAX_CONVERSATION_ENTRY_CHARS) { "Entrée de conversation chiffrée trop volumineuse." }
                     require(bucket.size < MAX_CONVERSATION_ENTRIES) {
                         "Conversation chiffrée trop volumineuse."
                     }
