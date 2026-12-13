@@ -170,7 +170,8 @@ class OrionSeshatKnowledgeService(
  * by a real mission gap. Calling it always triggers local-first SESHAT acquisition.
  */
 class OrionUrgentKnowledgeRequestRouter(
-    private val service: OrionSeshatKnowledgeService
+    private val service: OrionSeshatKnowledgeService,
+    private val evidenceRecorder: OrionKnowledgeGapRecorder? = null
 ) {
     fun request(
         requesterAgentId: String,
@@ -184,6 +185,11 @@ class OrionUrgentKnowledgeRequestRouter(
     ): OrionKnowledgeAcquisitionResult {
         require(missionId.isNotBlank() && missionId.length <= 128) { "Identifiant de mission invalide." }
         require(reason.isNotBlank() && reason.length <= 500) { "Une justification réelle est obligatoire." }
+        evidenceRecorder?.record(
+            requesterAgentId,
+            missionId,
+            OrionKnowledgeGapSignal(query, domain, reason, blocking = true)
+        )
         return service.acquire(
             OrionKnowledgeRequest(
                 requesterAgentId = requesterAgentId,
