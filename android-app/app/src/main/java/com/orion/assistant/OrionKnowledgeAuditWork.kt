@@ -104,6 +104,7 @@ class OrionKnowledgeAuditWorker(
                             .isGranted(OrionCapabilityPermission.NETWORK)
                     }
                 )
+                var retryNeeded = false
                 pending.forEach { request ->
                     val result = service.acquire(
                         OrionKnowledgeRequest(
@@ -120,8 +121,14 @@ class OrionKnowledgeAuditWorker(
                         (result.deliveredTo[request.agentId] ?: 0) > 0
                     ) {
                         gapStore.markFulfilled(request.requestId)
+                    } else if (
+                        result.notes.any { it == "online_search_unavailable" || it == "local_repository_unavailable" } ||
+                        result.items.isNotEmpty()
+                    ) {
+                        retryNeeded = true
                     }
                 }
+                if (retryNeeded) return Result.retry()
             } finally {
                 search.close()
             }
