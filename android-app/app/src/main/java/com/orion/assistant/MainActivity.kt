@@ -1586,9 +1586,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         addCard(
             "🌐 RECHERCHE",
-            "SESHAT interroge d'abord DATA local, puis les fournisseurs connectés : Wikipédia FR, DuckDuckGo Instant Answers et Bing RSS.",
+            "SESHAT interroge les fournisseurs connectés : Wikipédia FR, DuckDuckGo Instant Answers et Bing RSS.",
         ) {
-            showModuleInfo("Recherche", "SESHAT recherche d'abord dans les connaissances locales chiffrées, puis interroge les fournisseurs connectés (Wikipédia FR, DuckDuckGo Instant Answers et Bing RSS). Les résultats en ligne doivent conserver une source HTTPS.")
+            showSearch()
         }
 
         addCard(
@@ -1631,6 +1631,92 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "Actions Android typées, diagnostic local, notes chiffrées et confirmations à usage unique.",
         ) {
             showAutomation()
+        }
+    }
+
+    private fun showSearch() {
+        page = "RECHERCHE"
+        createBase("RECHERCHE", scrollContent = true)
+        addTitle("SESHAT — RECHERCHE WEB")
+        addCard(
+            "FOURNISSEURS CONNECTÉS",
+            "Recherche fédérée avec délai borné, déduplication et validation des sources HTTP(S). Les fournisseurs indisponibles sont ignorés."
+        ) {}
+
+        val queryInput = EditText(this).apply {
+            hint = "Que souhaites-tu rechercher ?"
+            setTextColor(textColor())
+            setHintTextColor(Color.GRAY)
+            setSingleLine(true)
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+        }
+        content.addView(queryInput)
+        val status = TextView(this).apply {
+            text = "Saisis une requête pour lancer la recherche."
+            setTextColor(textColor())
+            setPadding(0, dp(10f), 0, dp(10f))
+        }
+        content.addView(status)
+        val resultsPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        content.addView(resultsPanel)
+
+        fun performSearch() {
+            val query = queryInput.text.toString().trim()
+            if (query.isBlank()) {
+                status.text = "Saisis d'abord un sujet."
+                return
+            }
+            status.text = "Recherche en cours…"
+            resultsPanel.removeAllViews()
+            responseExecutor.execute {
+                val result = runCatching { orionSearchEngine.search(query, 5) }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed || page != "RECHERCHE") return@runOnUiThread
+                    resultsPanel.removeAllViews()
+                    result.onSuccess { items ->
+                        if (items.isEmpty()) {
+                            status.text = "Aucun résultat vérifié. Vérifie la connexion ou reformule la requête."
+                        } else {
+                            status.text = "${items.size} résultat(s) vérifié(s)."
+                            items.forEach { item ->
+                                val card = TextView(this).apply {
+                                    text = "${item.title}\n\n${item.content.take(360)}\n\nSource : ${item.source ?: "non précisée"}"
+                                    textSize = 14f
+                                    setTextColor(textColor())
+                                    setPadding(dp(14f), dp(12f), dp(14f), dp(12f))
+                                    background = rounded(panel, dp(14f).toInt())
+                                    isClickable = true
+                                    isFocusable = true
+                                    setOnClickListener {
+                                        AlertDialog.Builder(this@MainActivity)
+                                            .setTitle(item.title)
+                                            .setMessage("${item.content}\n\nSource : ${item.source ?: "non précisée"}")
+                                            .setPositiveButton("Fermer", null)
+                                            .show()
+                                    }
+                                }
+                                resultsPanel.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
+                                    bottomMargin = dp(10f)
+                                })
+                            }
+                        }
+                    }.onFailure { error ->
+                        status.text = "Recherche impossible : ${error.message ?: "erreur fournisseur"}"
+                    }
+                }
+            }
+        }
+
+        content.addView(makeButton("RECHERCHER").apply {
+            setOnClickListener { performSearch() }
+        })
+        queryInput.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH) {
+                performSearch()
+                true
+            } else false
         }
     }
 
