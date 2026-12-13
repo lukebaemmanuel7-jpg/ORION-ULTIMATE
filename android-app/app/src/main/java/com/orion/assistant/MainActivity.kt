@@ -1394,9 +1394,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         addCard(
             "🌐 RECHERCHE",
-            "Recherche distante via Wikipédia en français ; les autres moteurs Web ne sont pas encore raccordés.",
+            "SESHAT interroge d'abord DATA local, puis les fournisseurs connectés : Wikipédia FR, DuckDuckGo Instant Answers et Bing RSS.",
         ) {
-            showModuleInfo("Recherche", "ORION utilise actuellement l'API publique de Wikipédia FR comme premier fournisseur. Ce n'est pas encore un moteur de recherche Web exhaustif.")
+            showModuleInfo("Recherche", "SESHAT recherche d'abord dans les connaissances locales chiffrées, puis interroge les fournisseurs connectés (Wikipédia FR, DuckDuckGo Instant Answers et Bing RSS). Les résultats en ligne doivent conserver une source HTTPS.")
         }
 
         addCard(
