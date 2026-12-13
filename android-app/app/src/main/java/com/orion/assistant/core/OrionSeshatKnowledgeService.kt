@@ -413,6 +413,8 @@ object OrionSeshatCapabilities {
         buildMap {
             put("status", result.status.name)
             put("items_count", result.items.size.toString())
+            put("searched_local", result.searchedLocal.toString())
+            put("searched_online", result.searchedOnline.toString())
             put("delivered_to", result.deliveredTo.entries.joinToString(",") { "${it.key}:${it.value}" })
             put("notes", result.notes.take(8).joinToString("; ").take(800))
             result.items.take(5).forEachIndexed { index, item ->
