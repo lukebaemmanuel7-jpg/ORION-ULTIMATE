@@ -71,8 +71,9 @@ object OrionBuiltInSpecialists {
             val reviewCycle = reviewCycleFactory?.invoke(dependencyKnowledge)
             if (reviewCycle != null) {
                 val reviewed = reviewCycle.run(context.task.instruction)
-                if (reviewed.status == OrionReviewStatus.APPROVED && !reviewed.finalDraft.isNullOrBlank()) {
-                    OrionAgentTaskOutcome(true, reviewed.finalDraft.trim())
+                val approvedDraft = reviewed.finalDraft
+                if (reviewed.status == OrionReviewStatus.APPROVED && !approvedDraft.isNullOrBlank()) {
+                    OrionAgentTaskOutcome(true, approvedDraft.trim())
                 } else {
                     OrionAgentTaskOutcome(
                         success = false,
