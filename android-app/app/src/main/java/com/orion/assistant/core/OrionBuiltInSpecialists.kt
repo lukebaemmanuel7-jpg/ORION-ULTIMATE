@@ -24,7 +24,6 @@ object OrionBuiltInSpecialists {
         capabilityRegistry: OrionCapabilityRegistry? = null,
         knowledgeRepository: OrionKnowledgeRepository = EmptyOrionKnowledgeRepository,
         knowledgeDeliveryPort: OrionKnowledgeDeliveryPort? = null,
-        knowledgeGapRecorder: OrionKnowledgeGapRecorder? = null,
         knowledgeAcquisitionService: OrionSeshatKnowledgeService? = null
     ): Map<String, OrionSpecialistAgent> {
         require(retrievalLimit > 0)
@@ -52,10 +51,7 @@ object OrionBuiltInSpecialists {
             searchProvider = searchProvider,
             deliveryPort = knowledgeDeliveryPort ?: OrionRepositoryKnowledgeInbox(knowledgeRepository)
         )
-        val urgentCapabilityRouter = OrionUrgentKnowledgeRequestRouter(
-            activeSeshatService,
-            evidenceRecorder = knowledgeGapRecorder
-        )
+        val urgentCapabilityRouter = OrionUrgentKnowledgeRequestRouter(activeSeshatService)
         capabilityRegistry?.let {
             OrionSeshatCapabilities.register(it, activeSeshatService, urgentCapabilityRouter)
         }
