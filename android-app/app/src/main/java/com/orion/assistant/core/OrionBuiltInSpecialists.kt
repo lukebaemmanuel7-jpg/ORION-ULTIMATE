@@ -628,17 +628,38 @@ object OrionBuiltInSpecialists {
                 }
             }
 
+        fun defensiveReviewInput(context: OrionAgentTaskContext): String = buildString {
+            appendLine("INSTRUCTION DE REVUE :")
+            appendLine(context.task.instruction.take(4_000))
+            context.inboxKnowledge.take(12).forEachIndexed { index, item ->
+                appendLine()
+                appendLine("CONTEXTE MÉMOIRE ${index + 1} : ${item.title.take(160)}")
+                appendLine(item.content.take(1_500))
+                item.source?.let { appendLine("Source : ${it.take(300)}") }
+            }
+            context.dependencyResults.values.take(12).forEachIndexed { index, result ->
+                appendLine()
+                appendLine("RÉSULTAT AGENT ${result.agentId} — TÂCHE ${result.taskId} (${result.state})")
+                appendLine(result.content.take(2_500))
+                result.artifacts.take(6).forEach { artifact ->
+                    appendLine("ÉLÉMENT : ${artifact.title.take(160)}")
+                    appendLine(artifact.content.take(1_000))
+                    artifact.source?.let { appendLine("Source : ${it.take(300)}") }
+                }
+            }
+        }.take(20_000)
+
         val argusAgent = OrionSpecialistAgent { context ->
             OrionAgentTaskOutcome(
                 success = true,
-                content = OrionDefensiveAuditEngine.review(context.task.instruction),
+                content = OrionDefensiveAuditEngine.review(defensiveReviewInput(context)),
                 retryable = false
             )
         }
         val hygieiaAgent = OrionSpecialistAgent { context ->
             OrionAgentTaskOutcome(
                 success = true,
-                content = OrionQualityAssuranceEngine.review(context.task.instruction),
+                content = OrionQualityAssuranceEngine.review(defensiveReviewInput(context)),
                 retryable = false
             )
         }
