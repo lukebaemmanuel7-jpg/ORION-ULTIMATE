@@ -118,7 +118,7 @@ class AndroidEncryptedOrionDataRepository(
         entries: List<String>,
         limit: Int = 200
     ): Boolean = synchronized(lock) {
-        requireValidConversationId(conversationId)
+        if (!isValidConversationId(conversationId)) return@synchronized false
         if (limit !in 1..MAX_CONVERSATION_ENTRIES) return@synchronized false
         val before = conversations.mapValues { it.value.toMutableList() }
         conversations[conversationId] = entries.filter { it.isNotBlank() }
@@ -298,10 +298,11 @@ class AndroidEncryptedOrionDataRepository(
         return legacy.toMutableList()
     }
 
+    private fun isValidConversationId(id: String): Boolean =
+        Regex("[A-Za-z0-9_-]{1,64}").matches(id)
+
     private fun requireValidConversationId(id: String) {
-        require(Regex("[A-Za-z0-9_-]{1,64}").matches(id)) {
-            "Identifiant de conversation invalide."
-        }
+        require(isValidConversationId(id)) { "Identifiant de conversation invalide." }
     }
 
     private fun decodeLegacyKnowledge(lines: List<String>): MutableList<OrionKnowledgeItem> =
