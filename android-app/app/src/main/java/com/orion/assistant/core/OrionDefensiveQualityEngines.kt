@@ -193,7 +193,7 @@ internal object OrionQualityAssuranceEngine {
 
     private fun parseCounts(text: String): TestCounts? {
         val junitXml = Regex(
-            """tests\\s*=\\s*["'](\\d+)["']\\s+failures\\s*=\\s*["'](\\d+)["']\\s+errors\\s*=\\s*["'](\\d+)["']\\s+skipped\\s*=\\s*["'](\\d+)["']""",
+            """tests\s*=\s*["'](\d+)["']\s+failures\s*=\s*["'](\d+)["']\s+errors\s*=\s*["'](\d+)["']\s+skipped\s*=\s*["'](\d+)""",
             RegexOption.IGNORE_CASE
         ).findAll(text).toList()
         if (junitXml.isNotEmpty()) {
@@ -214,7 +214,7 @@ internal object OrionQualityAssuranceEngine {
         }
 
         val instrumentation = Regex(
-            """Tests\\s+run:\\s*(\\d+)\\s*,\\s*Failures:\\s*(\\d+)\\s*,\\s*Errors:\\s*(\\d+)\\s*,\\s*Skipped:\\s*(\\d+)""",
+            """Tests\s+run:\s*(\d+)\s*,\s*Failures:\s*(\d+)\s*,\s*Errors:\s*(\d+)\s*,\s*Skipped:\s*(\d+)""",
             RegexOption.IGNORE_CASE
         ).findAll(text).lastOrNull()
         if (instrumentation != null) {
@@ -229,7 +229,7 @@ internal object OrionQualityAssuranceEngine {
         }
 
         val gradle = Regex(
-            """(\\d+)\\s+tests?\\s+completed(?:,\\s*(\\d+)\\s+failed)?""",
+            """(\d+)\s+tests?\s+completed(?:,\s*(\d+)\s+failed)?""",
             RegexOption.IGNORE_CASE
         ).findAll(text).lastOrNull()
         if (gradle != null) {
