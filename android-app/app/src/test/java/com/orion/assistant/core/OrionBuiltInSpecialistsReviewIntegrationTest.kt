@@ -91,7 +91,7 @@ class OrionBuiltInSpecialistsReviewIntegrationTest {
         )
         val audit = result.taskResults.getValue("audit").content
         assertTrue(result.success)
-        assertTrue(audit.contains("ARGUS-CLEAR_TEXT_TRANSPORT-"))
+        assertTrue(audit.contains("ARGUS-CLEARTEXT_TRANSPORT-"))
         assertTrue(audit.contains("ligne"))
     }
 
