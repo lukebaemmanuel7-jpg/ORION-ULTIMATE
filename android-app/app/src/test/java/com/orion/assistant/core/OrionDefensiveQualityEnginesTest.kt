@@ -39,7 +39,7 @@ class OrionDefensiveQualityEnginesTest {
     }
     @Test
     fun argusProducesStableFindingIdsAndLineReferencesWithoutEchoingSecrets() {
-        val input = "configuration sûre\\napi_key = \"super-secret-value-123\""
+        val input = "configuration sûre\napi_key = \"super-secret-value-123\""
         val first = OrionDefensiveAuditEngine.review(input)
         val second = OrionDefensiveAuditEngine.review(input)
         val idPattern = Regex("ARGUS-EMBEDDED_SECRET-[a-f0-9]{12}")

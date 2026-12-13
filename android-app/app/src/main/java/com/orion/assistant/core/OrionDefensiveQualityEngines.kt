@@ -1,5 +1,7 @@
 package com.orion.assistant.core
 
+import java.security.MessageDigest
+
 /**
  * Deterministic, local-only review helpers for ARGUS and HYGIEIA.
  *
