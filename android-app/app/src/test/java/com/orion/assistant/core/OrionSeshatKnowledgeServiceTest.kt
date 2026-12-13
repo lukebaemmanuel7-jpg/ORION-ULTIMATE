@@ -71,7 +71,8 @@ class OrionSeshatKnowledgeServiceTest {
                 true
             }
         )
-        val result = OrionUrgentKnowledgeRequestRouter(service).request(
+        val evidence = InMemoryOrionKnowledgeGapStore()
+        val result = OrionUrgentKnowledgeRequestRouter(service, evidenceRecorder = evidence).request(
             requesterAgentId = "thoth",
             missionId = "physics-exercise-42",
             query = "Équation différentielle",
@@ -83,6 +84,27 @@ class OrionSeshatKnowledgeServiceTest {
         assertEquals(OrionKnowledgeAcquisitionStatus.DELIVERED, result.status)
         assertEquals(listOf("thoth"), deliveredTo)
         assertEquals(1, result.items.size)
+        assertTrue(evidence.evidenceSince(0L).isEmpty())
+    }
+
+    @Test fun unresolvedUrgentRequestIsRecordedAsEvidence() {
+        val evidence = InMemoryOrionKnowledgeGapStore()
+        val router = OrionUrgentKnowledgeRequestRouter(
+            OrionSeshatKnowledgeService(EmptyOrionKnowledgeRepository, EmptyOrionSearchProvider),
+            evidenceRecorder = evidence
+        )
+
+        val result = router.request(
+            requesterAgentId = "sophia",
+            missionId = "lesson-17",
+            query = "Méthode pédagogique absente",
+            domain = "education",
+            reason = "La mission est bloquée par une lacune précise."
+        )
+
+        assertEquals(OrionKnowledgeAcquisitionStatus.NOT_FOUND, result.status)
+        assertEquals(1, evidence.evidenceSince(0L).size)
+        assertEquals("sophia", evidence.evidenceSince(0L).single().agentId)
     }
 
     @Test fun onlineResultsWithoutHttpSourceAreRejected() {
