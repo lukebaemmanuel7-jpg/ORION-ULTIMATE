@@ -162,6 +162,48 @@ class OrionMasterAgentTest {
     }
 
     @Test
+    fun eachAgentReceivesOnlyItsOwnSeshatInboxKnowledge() {
+        val delivered = OrionKnowledgeItem(
+            "Référence pour THOTH",
+            "Connaissance vérifiée.",
+            "orion://inbox/thoth/reference-1"
+        )
+        val master = OrionMasterAgent(
+            specialists = mapOf(
+                "thoth" to OrionSpecialistAgent { context ->
+                    OrionAgentTaskOutcome(
+                        success = context.inboxKnowledge.singleOrNull() == delivered,
+                        content = context.inboxKnowledge.singleOrNull()?.title.orEmpty()
+                    )
+                },
+                "sophia" to OrionSpecialistAgent { context ->
+                    OrionAgentTaskOutcome(
+                        success = context.inboxKnowledge.isEmpty(),
+                        content = "Inbox isolée."
+                    )
+                }
+            ),
+            knowledgeInboxReader = OrionKnowledgeInboxReader { agentId, _, _ ->
+                if (agentId == "thoth") listOf(delivered) else emptyList()
+            }
+        )
+
+        val result = master.execute(
+            "Mission",
+            OrionAgentPlan(
+                listOf(
+                    OrionAgentTask("thoth-task", "thoth", "Résoudre"),
+                    OrionAgentTask("sophia-task", "sophia", "Enseigner")
+                )
+            )
+        )
+
+        assertTrue(result.success)
+        assertEquals("Référence pour THOTH", result.taskResults.getValue("thoth-task").content)
+        assertEquals("Inbox isolée.", result.taskResults.getValue("sophia-task").content)
+    }
+
+    @Test
     fun specialistExecutionIsBoundedByTimeout() {
         val master = OrionMasterAgent(
             mapOf("slow" to OrionSpecialistAgent {
