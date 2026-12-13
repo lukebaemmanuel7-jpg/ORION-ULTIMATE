@@ -36,9 +36,14 @@ object OrionAgentPlanBuilder {
             dependencies += "research-web"
         }
 
+        val finalAgent = if (PEDAGOGY_INTENT.any(normalized::contains)) {
+            OrionBuiltInSpecialists.PEDAGOGY
+        } else {
+            OrionBuiltInSpecialists.CONVERSATION
+        }
         tasks += OrionAgentTask(
             id = "synthesize-response",
-            agentId = OrionBuiltInSpecialists.CONVERSATION,
+            agentId = finalAgent,
             instruction = original,
             dependsOn = dependencies
         )
@@ -55,6 +60,12 @@ object OrionAgentPlanBuilder {
     private val MEMORY_INTENT = listOf(
         "souviens", "rappelle", "memoire", "historique", "notes", "deja dit",
         "deja parle", "ce que je t ai dit", "ma preference", "mes preferences"
+    )
+
+    private val PEDAGOGY_INTENT = listOf(
+        "explique moi", "apprends moi", "enseigne", "cours de", "lecon",
+        "exercice", "corrige mon", "corriger un exercice", "quiz", "flashcard",
+        "fiche de revision", "revision", "resous cet exercice", "methode de resolution"
     )
 
     private val RESEARCH_INTENT = listOf(
