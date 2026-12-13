@@ -251,7 +251,7 @@ class OrionUrgentKnowledgeRequestRouter(
                 maxResults = maxResults
             )
         )
-        if (result.items.isEmpty() && result.notes.isEmpty()) {
+        if (result.items.isEmpty()) {
             evidenceRecorder?.record(
                 requesterAgentId,
                 missionId,
