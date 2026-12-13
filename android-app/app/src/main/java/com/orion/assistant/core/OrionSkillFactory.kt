@@ -218,7 +218,8 @@ object OrionSkillFactoryCapabilities {
             val skills = factory.list()
             mapOf(
                 "count" to skills.size.toString(),
-                "skills" to skills.joinToString(";") { "${it.id}@${it.version}:${it.state.name}" }
+                "returned_count" to skills.take(100).size.toString(),
+                "skills" to skills.take(100).joinToString(";") { "${it.id}@${it.version}:${it.state.name}" }
             )
         },
         ACTIVATE_ID to registry.register(
