@@ -311,6 +311,49 @@ class OrionAgentPlanBuilderTest {
     }
 
     @Test
+    fun hephaestusCanProposeAnInactiveWatchtowerRefreshSkill() {
+        val registry = OrionCapabilityRegistry()
+        registry.register(OrionCapabilityDescriptor("watch.list", "Lister les veilles")) { emptyMap() }
+        registry.register(
+            OrionCapabilityDescriptor(
+                "automation.refresh_watchlist",
+                "Actualiser les veilles",
+                requiredPermissions = setOf(OrionCapabilityPermission.NETWORK)
+            )
+        ) { emptyMap() }
+        val factory = OrionSkillFactory(InMemoryOrionSkillStore())
+        OrionSkillFactoryCapabilities.register(registry, factory)
+        val specialist = OrionBuiltInSpecialists.create(
+            modelGateway = UnavailableOrionModelGateway,
+            memoryRepository = EmptyOrionMemoryRepository,
+            searchProvider = EmptyOrionSearchProvider,
+            capabilityRegistry = registry,
+            skillFactory = factory
+        ).getValue("hephaestus")
+
+        val outcome = specialist.execute(
+            OrionAgentTaskContext(
+                originalRequest = "Crée une compétence de veille Watchtower.",
+                task = OrionAgentTask(
+                    id = "create-watch-skill",
+                    agentId = "hephaestus",
+                    instruction = "Crée une compétence de veille Watchtower."
+                ),
+                dependencyResults = emptyMap()
+            )
+        )
+
+        assertTrue(outcome.success)
+        val draft = factory.list().single()
+        assertEquals("hephaestus_watch_refresh", draft.id)
+        assertEquals(OrionSkillState.DRAFT, draft.state)
+        assertEquals(
+            listOf("watch.list", "automation.refresh_watchlist"),
+            draft.steps.map { it.capabilityId }
+        )
+    }
+
+    @Test
     fun ordinaryConversationDoesNotInventRetrievalTasks() {
         val plan = OrionAgentPlanBuilder.build("Explique-moi la différence entre un fait et une opinion.")
         assertEquals(1, plan.tasks.size)
