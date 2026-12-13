@@ -51,7 +51,7 @@ object OrionKnowledgeAuditScheduler {
             .build()
         WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
             "orion.seshat.manual-knowledge-audit.v1",
-            ExistingWorkPolicy.KEEP,
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
             request
         )
     }
