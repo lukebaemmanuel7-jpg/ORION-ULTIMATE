@@ -106,7 +106,8 @@ class OrionRepositoryKnowledgeInbox(private val repository: OrionKnowledgeReposi
 class OrionSeshatKnowledgeService(
     private val repository: OrionKnowledgeRepository,
     private val searchProvider: OrionSearchProvider,
-    private val deliveryPort: OrionKnowledgeDeliveryPort = NoOpOrionKnowledgeDeliveryPort
+    private val deliveryPort: OrionKnowledgeDeliveryPort = NoOpOrionKnowledgeDeliveryPort,
+    private val onlineSearchAllowed: () -> Boolean = { true }
 ) {
     fun acquire(request: OrionKnowledgeRequest): OrionKnowledgeAcquisitionResult {
         val notes = mutableListOf<String>()
@@ -117,7 +118,9 @@ class OrionSeshatKnowledgeService(
             .distinctBy(::identity).take(request.maxResults)
 
         val needsOnline = local.size < request.maxResults
-        val online = if (needsOnline) {
+        val searchedOnline = needsOnline && onlineSearchAllowed()
+        if (needsOnline && !searchedOnline) notes += "online_search_not_permitted"
+        val online = if (searchedOnline) {
             runCatching { searchProvider.search(request.query, request.maxResults - local.size) }
                 .onFailure { notes += "online_search_unavailable" }
                 .getOrDefault(emptyList())
@@ -150,7 +153,7 @@ class OrionSeshatKnowledgeService(
             else -> OrionKnowledgeAcquisitionStatus.PARTIAL
         }
         return OrionKnowledgeAcquisitionResult(
-            status, acquired, deliveryCounts, true, needsOnline, notes.distinct()
+            status, acquired, deliveryCounts, true, searchedOnline, notes.distinct()
         )
     }
 
