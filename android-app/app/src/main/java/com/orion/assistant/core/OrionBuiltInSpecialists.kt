@@ -58,10 +58,14 @@ object OrionBuiltInSpecialists {
             OrionSeshatCapabilities.register(it, activeSeshatService, activeUrgentKnowledgeRouter)
         }
         val seshatAgent = OrionSpecialistAgent { context ->
+            val encodedRequest = context.task.instruction.startsWith("SESHAT_REQUEST\\n")
             val request = runCatching {
                 OrionKnowledgeRequest.decode(context.task.instruction, fallbackRequester = "orion")
             }.getOrElse {
                 OrionKnowledgeRequest(requesterAgentId = "orion", query = context.task.instruction.take(4_000))
+            }.let { decoded ->
+                if (encodedRequest) decoded
+                else decoded.copy(recipients = setOf(CONVERSATION))
             }
             val acquired = activeSeshatService.acquire(request)
             val output = if (acquired.items.isEmpty()) {
