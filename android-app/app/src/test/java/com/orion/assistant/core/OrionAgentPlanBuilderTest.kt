@@ -150,6 +150,38 @@ class OrionAgentPlanBuilderTest {
     }
 
     @Test
+    fun thothRequestsUrgentSeshatResearchWhenSolverAndModelCannotAnswer() {
+        val source = OrionKnowledgeItem(
+            "Méthode des équations différentielles",
+            "Une référence de cours universitaire.",
+            "https://science.example/differential-equations"
+        )
+        val specialist = OrionBuiltInSpecialists.create(
+            modelGateway = UnavailableOrionModelGateway,
+            memoryRepository = EmptyOrionMemoryRepository,
+            searchProvider = object : OrionSearchProvider {
+                override fun search(query: String, limit: Int) = listOf(source).take(limit)
+            }
+        ).getValue(OrionBuiltInSpecialists.THOTH)
+
+        val outcome = specialist.execute(
+            OrionAgentTaskContext(
+                originalRequest = "Résous une équation différentielle.",
+                task = OrionAgentTask(
+                    id = "urgent-physics-lesson",
+                    agentId = OrionBuiltInSpecialists.THOTH,
+                    instruction = "Explique une méthode d'équation différentielle."
+                ),
+                dependencyResults = emptyMap()
+            )
+        )
+
+        assertTrue(outcome.success)
+        assertTrue(outcome.content.contains("recherche urgente"))
+        assertEquals(source, outcome.artifacts.single())
+    }
+
+    @Test
     fun coreWithoutConfiguredMasterAgentDoesNotPretendOrchestrationExists() {
         val core = OrionCore(modelGateway = UnavailableOrionModelGateway)
         assertNull(core.orchestrateRequest("Organise cette demande"))
