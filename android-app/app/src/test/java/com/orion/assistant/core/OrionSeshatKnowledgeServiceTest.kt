@@ -408,4 +408,22 @@ class OrionSeshatKnowledgeServiceTest {
         assertEquals(2, result.items.size)
     }
 
+    @Test fun reportsLocalSearchFailureInsteadOfClaimingLocalRetrieval() {
+        val repository = object : OrionKnowledgeRepository {
+            override fun search(query: String, limit: Int): List<OrionKnowledgeItem> {
+                error("Local index unavailable")
+            }
+        }
+        val result = OrionSeshatKnowledgeService(
+            repository,
+            EmptyOrionSearchProvider,
+            onlineSearchAllowed = { false }
+        ).acquire(OrionKnowledgeRequest("seshat", "topic"))
+
+        assertTrue(!result.searchedLocal)
+        assertTrue(result.notes.contains("local_repository_unavailable"))
+        assertTrue(!result.searchedOnline)
+        assertEquals(OrionKnowledgeAcquisitionStatus.NOT_FOUND, result.status)
+    }
+
 }
