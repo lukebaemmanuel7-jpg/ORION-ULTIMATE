@@ -76,6 +76,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var authorityManifestAnchor: AndroidKeystoreAuthorityManifestAnchor
     private lateinit var documentOcr: AndroidDocumentOcr
     private lateinit var ggufModelManager: OrionGgufModelManager
+    private lateinit var nativeModelGateway: AndroidNativeLlamaModelGateway
     private val responseExecutor = Executors.newSingleThreadExecutor()
     private val runtimeExecutor = Executors.newSingleThreadExecutor()
     private var termuxRuntimeStatus = "Vérification en cours…"
@@ -151,7 +152,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // Native inference is preferred when a verified GGUF has been imported
         // into app-private storage and the live RAM/thermal budget permits loading.
         // Missing model files simply fall through to the optional Termux provider.
-        val nativeModelGateway = AndroidNativeLlamaModelGateway(
+        nativeModelGateway = AndroidNativeLlamaModelGateway(
             modelFileProvider = {
                 val selectedId = securePrefs.getString("selected_gguf_model_id", null)
                 ggufModelManager.listModels().firstOrNull { it.id == selectedId }?.file
@@ -2050,6 +2051,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // FERMETURE PROPRE
     // ------------------------------------------------
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // Release the native context before Android is forced to reclaim the process.
+        if (::nativeModelGateway.isInitialized && level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            nativeModelGateway.unload()
+        }
+    }
+
     override fun onDestroy() {
 
         // Stop UI polling and both background queues with the Activity lifecycle.
@@ -2057,6 +2066,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         responseExecutor.shutdownNow()
         runtimeExecutor.shutdownNow()
         if (::orionSearchEngine.isInitialized) orionSearchEngine.close()
+        if (::nativeModelGateway.isInitialized) nativeModelGateway.unload()
         speechRecognizer?.destroy()
         speechRecognizer = null
 
