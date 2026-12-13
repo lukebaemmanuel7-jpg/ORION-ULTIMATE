@@ -155,10 +155,10 @@ class OrionCore(
         }
     }
 
-    private fun persistMissionCheckpoint(checkpoint: OrionMissionCheckpoint) {
-        // A persistence failure must be visible to diagnostics; execution remains bounded,
-        // but callers must not mistake a non-durable mission for a recoverable one.
-        missionJournal?.save(checkpoint)
+    private fun persistMissionCheckpoint(checkpoint: OrionMissionCheckpoint): Boolean {
+        // Without a configured journal, preserve legacy in-memory orchestration.
+        // With a journal, a failed durable write blocks further specialist execution.
+        return missionJournal?.save(checkpoint) ?: true
     }
 
     /** Rebuild a validated plan from its durable checkpoint and resume only safe pending work. */
