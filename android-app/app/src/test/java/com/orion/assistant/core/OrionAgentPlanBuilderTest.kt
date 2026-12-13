@@ -198,6 +198,16 @@ class OrionAgentPlanBuilderTest {
     }
 
     @Test
+    fun usersCanAddressSpecialistsDirectlyByTheirCanonicalNames() {
+        assertEquals("thoth", OrionAgentPlanBuilder.build("THOTH, résous cet exercice.").tasks.single().agentId)
+        assertEquals("sophia", OrionAgentPlanBuilder.build("SOPHIA, explique-moi cette notion.").tasks.single().agentId)
+        assertEquals("seshat", OrionAgentPlanBuilder.build("SESHAT, recherche des sources fiables.").tasks.single().agentId)
+        assertEquals("mnemosyne", OrionAgentPlanBuilder.build("MNEMOSYNE, retrouve cette information.").tasks.single().agentId)
+        assertEquals("argus", OrionAgentPlanBuilder.build("ARGUS, examine les risques.").tasks.single().agentId)
+        assertEquals("harmonia", OrionAgentPlanBuilder.build("HARMONIA, coordonne cette mission.").tasks.single().agentId)
+    }
+
+    @Test
     fun allCataloguedSecondaryPersonasHaveExecutableAdapters() {
         val specialists = OrionBuiltInSpecialists.create(
             modelGateway = object : OrionModelGateway {
