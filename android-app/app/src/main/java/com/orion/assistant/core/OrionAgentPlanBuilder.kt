@@ -36,6 +36,15 @@ object OrionAgentPlanBuilder {
             dependencies += "research-web"
         }
 
+        if (WATCH_INTENT.any(normalized::contains)) {
+            tasks += OrionAgentTask(
+                id = "register-watches",
+                agentId = OrionBuiltInSpecialists.WATCHTOWER,
+                instruction = original
+            )
+            dependencies += "register-watches"
+        }
+
         val finalAgent = if (PEDAGOGY_INTENT.any(normalized::contains)) {
             OrionBuiltInSpecialists.PEDAGOGY
         } else {
@@ -66,6 +75,12 @@ object OrionAgentPlanBuilder {
         "apprends moi", "enseigne", "cours de", "lecon", "explique le cours",
         "exercice", "corrige mon", "corriger un exercice", "quiz", "flashcard",
         "fiche de revision", "revision", "resous cet exercice", "methode de resolution"
+    )
+
+    private val WATCH_INTENT = listOf(
+        "surveille", "surveillance", "veille web", "veille cette page",
+        "suis cette page", "alerte moi quand", "alerte des que",
+        "suivi automatique", "surveiller les mises a jour", "surveille les mises a jour"
     )
 
     private val RESEARCH_INTENT = listOf(
