@@ -117,17 +117,17 @@ object OrionBuiltInSpecialists {
                 append("Signale les incertitudes et n'invente aucune source. ")
                 append("Demande pédagogique : ").append(context.task.instruction)
                 if (sourceKnowledge.isNotEmpty()) {
-                    append("\\n\\nDOCUMENTS ET CONNAISSANCES DISPONIBLES :")
+                    append("\n\nDOCUMENTS ET CONNAISSANCES DISPONIBLES :")
                     sourceKnowledge.forEachIndexed { index, item ->
-                        append("\\n[").append(index + 1).append("] ")
-                            .append(item.title.take(160)).append("\\n")
+                        append("\n[").append(index + 1).append("] ")
+                            .append(item.title.take(160)).append("\n")
                             .append(item.content.take(2_000))
-                        item.source?.let { append("\\nSource : ").append(it.take(500)) }
+                        item.source?.let { append("\nSource : ").append(it.take(500)) }
                     }
-                    append("\\nUtilise ces documents sans leur attribuer des affirmations absentes.")
+                    append("\nUtilise ces documents sans leur attribuer des affirmations absentes.")
                     if (revisionCards.isNotEmpty()) {
-                        append("\\n\\nQUESTIONS DE RÉVISION À UTILISER :")
-                        revisionCards.forEach { card -> append("\\n- ").append(card.question) }
+                        append("\n\nQUESTIONS DE RÉVISION À UTILISER :")
+                        revisionCards.forEach { card -> append("\n- ").append(card.question) }
                     }
                 }
             }
