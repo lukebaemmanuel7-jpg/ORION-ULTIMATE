@@ -168,10 +168,11 @@ class OrionMasterAgent(
                         stored.dependsOn != task.dependsOn
                 } ||
                 confirmedTaskIds.any { id ->
-                    storedTasks[id]?.state !in setOf(
-                        OrionMissionTaskState.RUNNING,
-                        OrionMissionTaskState.FAILED,
-                        OrionMissionTaskState.NEEDS_CONFIRMATION
+                    val stored = storedTasks[id]
+                    stored == null || !(
+                        stored.state == OrionMissionTaskState.RUNNING ||
+                            stored.state == OrionMissionTaskState.NEEDS_CONFIRMATION ||
+                            (stored.state == OrionMissionTaskState.FAILED && stored.retryable)
                     )
                 }
             ) return rejected("mission_checkpoint_mismatch")
@@ -191,13 +192,34 @@ class OrionMasterAgent(
                         )
                         executionOrder += stored.taskId
                     }
-                    OrionMissionTaskState.RUNNING, OrionMissionTaskState.FAILED,
-                    OrionMissionTaskState.NEEDS_CONFIRMATION -> if (stored.taskId !in confirmedTaskIds) {
-                        results[stored.taskId] = OrionAgentTaskResult(
-                            taskId = stored.taskId, agentId = stored.agentId,
-                            state = OrionAgentTaskState.FAILED, content = "",
-                            attempts = stored.attempts, errorCode = "confirmation_required"
-                        )
+                    OrionMissionTaskState.RUNNING, OrionMissionTaskState.NEEDS_CONFIRMATION -> {
+                        if (stored.taskId !in confirmedTaskIds) {
+                            results[stored.taskId] = OrionAgentTaskResult(
+                                taskId = stored.taskId, agentId = stored.agentId,
+                                state = OrionAgentTaskState.FAILED, content = "",
+                                attempts = stored.attempts,
+                                errorCode = "confirmation_required",
+                                retryable = true
+                            )
+                        }
+                    }
+                    OrionMissionTaskState.FAILED -> {
+                        if (stored.retryable && stored.taskId !in confirmedTaskIds) {
+                            results[stored.taskId] = OrionAgentTaskResult(
+                                taskId = stored.taskId, agentId = stored.agentId,
+                                state = OrionAgentTaskState.FAILED, content = "",
+                                attempts = stored.attempts,
+                                errorCode = "confirmation_required",
+                                retryable = true
+                            )
+                        } else if (!stored.retryable) {
+                            results[stored.taskId] = OrionAgentTaskResult(
+                                taskId = stored.taskId, agentId = stored.agentId,
+                                state = OrionAgentTaskState.FAILED, content = "",
+                                attempts = stored.attempts,
+                                errorCode = stored.errorCode ?: "non_retryable_failure"
+                            )
+                        }
                     }
                     OrionMissionTaskState.PENDING, OrionMissionTaskState.SKIPPED -> Unit
                 }
@@ -227,7 +249,14 @@ class OrionMasterAgent(
                         taskId = task.id,
                         agentId = task.agentId,
                         state = taskState,
-                        attempts = result?.attempts ?: 0,
+                        attempts = result?.attempts
+                            ?: resumeFrom?.tasks?.firstOrNull { it.taskId == task.id }?.attempts
+                                ?.let { storedAttempts ->
+                                    if (task.id in runningTaskIds) (storedAttempts + 1).coerceAtMost(maxAttempts)
+                                    else storedAttempts
+                                }
+                            ?: if (task.id in runningTaskIds) 1 else 0,
+                        retryable = result?.retryable ?: (task.id in runningTaskIds),
                         result = result?.content?.takeIf { it.isNotBlank() }?.take(maxResultCharacters),
                         errorCode = result?.errorCode,
                         updatedAtEpochMillis = now,
@@ -346,6 +375,7 @@ class OrionMasterAgent(
                             state = OrionAgentTaskState.FAILED,
                             content = "",
                             attempts = (initialAttemptsByTask.getValue(task.id) + 1).coerceAtMost(maxAttempts),
+                            retryable = initialAttemptsByTask.getValue(task.id) + 1 < maxAttempts,
                             errorCode = if (System.nanoTime() >= planDeadlineNanos) {
                                 "plan_execution_timeout"
                             } else {
@@ -361,6 +391,7 @@ class OrionMasterAgent(
                             state = OrionAgentTaskState.FAILED,
                             content = "",
                             attempts = (initialAttemptsByTask.getValue(task.id) + 1).coerceAtMost(maxAttempts),
+                            retryable = initialAttemptsByTask.getValue(task.id) + 1 < maxAttempts,
                             errorCode = "execution_interrupted"
                         )
                     } catch (_: ExecutionException) {
@@ -370,6 +401,7 @@ class OrionMasterAgent(
                             state = OrionAgentTaskState.FAILED,
                             content = "",
                             attempts = (initialAttemptsByTask.getValue(task.id) + 1).coerceAtMost(maxAttempts),
+                            retryable = initialAttemptsByTask.getValue(task.id) + 1 < maxAttempts,
                             errorCode = "agent_execution_failed"
                         )
                     }
@@ -505,7 +537,8 @@ class OrionMasterAgent(
                 else -> "agent_execution_failed"
             },
             artifacts = if (success) artifacts.toList() else emptyList(),
-            knowledgeGap = outcome?.knowledgeGap
+            knowledgeGap = outcome?.knowledgeGap,
+            retryable = outcome?.retryable == true && attempts < maxAttempts
         )
     }
 
