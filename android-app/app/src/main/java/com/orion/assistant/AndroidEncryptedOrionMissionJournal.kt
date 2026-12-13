@@ -26,6 +26,14 @@ class AndroidEncryptedOrionMissionJournal(
         val json = encode(checkpoint)
         require(json.length <= MAX_RECORD_CHARS)
         preferences.putString(key(checkpoint.missionId), json)
+        val previousIds = preferences.getString(INDEX_KEY).orEmpty()
+            .split(',').filter { validId(it) && it != checkpoint.missionId }
+        val allIds = previousIds + checkpoint.missionId
+        val retained = allIds.takeLast(MAX_MISSIONS)
+        // Persist the bounded index before removing evicted records.
+        preferences.putString(INDEX_KEY, retained.joinToString(","))
+        allIds.distinct().dropLast(MAX_MISSIONS)
+            .forEach { evicted -> preferences.remove(key(evicted)) }
         true
     }.getOrDefault(false)
 
