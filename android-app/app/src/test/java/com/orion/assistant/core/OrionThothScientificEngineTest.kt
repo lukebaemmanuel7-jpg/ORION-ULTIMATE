@@ -26,7 +26,14 @@ class OrionThothScientificEngineTest {
         val result = OrionThothScientificEngine.solve("En électricité, U=12 V et R=6 ohm, calcule I")
         assertNotNull(result); assertEquals("I (courant), A = 2", result!!.answer)
     }
-    @Test fun solvesUniformMotionSpeedFromDistanceAndTime() {
+    @Test fun rejectsContradictoryOhmsLawMeasurements() {
+        assertNull(
+            OrionThothScientificEngine.solve(
+                "En électricité, U=12 V, R=6 ohm et I=3 A, calcule P"
+            )
+        )
+    }
+\n    @Test fun solvesUniformMotionSpeedFromDistanceAndTime() {
         val result = OrionThothScientificEngine.solve("En mouvement uniforme, d=100 m et t=20 s, calcule v")
         assertNotNull(result)
         assertEquals("physics-kinematics", result!!.domain)
