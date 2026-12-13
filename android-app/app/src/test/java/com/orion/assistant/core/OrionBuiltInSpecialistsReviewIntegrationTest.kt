@@ -67,6 +67,6 @@ class OrionBuiltInSpecialistsReviewIntegrationTest {
 
         assertFalse(result.success)
         assertEquals(OrionAgentTaskState.FAILED, result.taskResults.getValue("answer").state)
-        assertEquals("invalid_agent_output", result.taskResults.getValue("answer").errorCode)
+        assertEquals("agent_execution_failed", result.taskResults.getValue("answer").errorCode)
     }
 }
