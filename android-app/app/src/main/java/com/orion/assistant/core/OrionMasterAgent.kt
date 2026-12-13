@@ -310,7 +310,11 @@ class OrionMasterAgent(
                             task,
                             dependencies,
                             collaborationSession,
-                            conversation.takeLast(12).map { it.copy(content = it.content.take(2_000)) }
+                            conversation.takeLast(12).map { it.copy(content = it.content.take(2_000)) },
+                            initialAttempts = resumeFrom?.tasks?.firstOrNull { it.taskId == task.id }?.let { stored ->
+                                if (stored.state == OrionMissionTaskState.RUNNING) maxOf(stored.attempts, 1)
+                                else stored.attempts
+                            } ?: 0
                         )
                     })
                 }
@@ -404,10 +408,11 @@ class OrionMasterAgent(
         task: OrionAgentTask,
         dependencyResults: Map<String, OrionAgentTaskResult>,
         collaborationSession: OrionAgentCollaborationSession,
-        conversation: List<OrionConversationTurn>
+        conversation: List<OrionConversationTurn>,
+        initialAttempts: Int = 0
     ): OrionAgentTaskResult {
         val agent = specialists.getValue(task.agentId)
-        var attempts = 0
+        var attempts = initialAttempts.coerceIn(0, maxAttempts)
         var outcome: OrionAgentTaskOutcome? = null
         while (attempts < maxAttempts) {
             attempts++
