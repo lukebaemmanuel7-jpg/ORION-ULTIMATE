@@ -40,6 +40,7 @@ import com.orion.assistant.core.OrionOfficeDocumentParser
 import com.orion.assistant.core.OrionMasterAgent
 import com.orion.assistant.core.OrionBuiltInSpecialists
 import com.orion.assistant.core.OrionModelGatewayReviewCycleFactory
+import com.orion.assistant.core.OrionWatchtowerEngine
 import com.orion.assistant.core.AndroidKeystoreAuthorityManifestAnchor
 import java.util.concurrent.Executors
 
@@ -49,6 +50,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var content: LinearLayout
     private lateinit var prefs: android.content.SharedPreferences
     private lateinit var securePrefs: AndroidEncryptedOrionPreferences
+    private lateinit var watchStore: AndroidEncryptedOrionWatchStore
 
     private var theme = "JARVIS"
     private var page = "ACCUEIL"
@@ -92,6 +94,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         prefs = getSharedPreferences("orion_settings", MODE_PRIVATE)
         securePrefs = AndroidEncryptedOrionPreferences(java.io.File(filesDir, "data/preferences/settings.enc"))
+        watchStore = AndroidEncryptedOrionWatchStore(securePrefs)
         // One-time migration of the appearance setting. Keep the legacy value
         // until the encrypted write can be read back successfully.
         if (securePrefs.getString("interface") == null && prefs.contains("interface")) {
@@ -179,6 +182,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 modelGateway = modelRouter,
                 memoryRepository = structuredMemoryRepository,
                 searchProvider = orionSearchEngine,
+                watchStore = watchStore,
                 reviewCycleFactory = { knowledge ->
                     OrionModelGatewayReviewCycleFactory.create(
                         modelGateway = modelRouter,
