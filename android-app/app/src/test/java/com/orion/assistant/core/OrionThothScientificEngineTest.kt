@@ -26,6 +26,23 @@ class OrionThothScientificEngineTest {
         val result = OrionThothScientificEngine.solve("En électricité, U=12 V et R=6 ohm, calcule I")
         assertNotNull(result); assertEquals("I (courant), A = 2", result!!.answer)
     }
+    @Test fun solvesUniformMotionSpeedFromDistanceAndTime() {
+        val result = OrionThothScientificEngine.solve("En mouvement uniforme, d=100 m et t=20 s, calcule v")
+        assertNotNull(result)
+        assertEquals("physics-kinematics", result!!.domain)
+        assertEquals("v (vitesse), m/s = 5", result.answer)
+        assertEquals("v = d / t", result.formula)
+    }
+    @Test fun solvesUniformMotionDistanceFromSpeedAndTimeWithUnitConversion() {
+        val result = OrionThothScientificEngine.solve("v=36 km/h et t=10 min, calcule d")
+        assertNotNull(result)
+        assertEquals("d (distance), m = 6000", result!!.answer)
+    }
+    @Test fun rejectsNegativeOrAmbiguousKinematicsData() {
+        assertNull(OrionThothScientificEngine.solve("d=-10 m et t=2 s"))
+        assertNull(OrionThothScientificEngine.solve("d=10 m t=2 s v=5 m/s"))
+        assertNull(OrionThothScientificEngine.solve("d=10 m et t=0 s"))
+    }
     @Test fun solvesMolarAmountFromMassAndMolarMass() {
         val result = OrionThothScientificEngine.solve("En chimie, m=36 g et M=18 g/mol, calcule n")
         assertNotNull(result); assertEquals("n = 2 mol", result!!.answer)
