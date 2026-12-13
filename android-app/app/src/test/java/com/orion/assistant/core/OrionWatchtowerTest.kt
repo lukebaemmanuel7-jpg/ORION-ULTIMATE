@@ -262,6 +262,18 @@ class OrionWatchtowerTest {
     }
 
     @Test(expected = IllegalArgumentException::class)
+    fun internalDnsSuffixIsRejectedBeforeWatchRegistration() {
+        OrionWatchtowerEngine(InMemoryOrionWatchStore())
+            .addWatch("https://service.internal/status", "Service interne")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun trailingDotHostnameIsRejectedBeforeWatchRegistration() {
+        OrionWatchtowerEngine(InMemoryOrionWatchStore())
+            .addWatch("https://example.org./updates", "Nom d'hôte ambigu")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
     fun snapshotFromAnotherSourceIsRejected() {
         val engine = OrionWatchtowerEngine(InMemoryOrionWatchStore())
         val watch = engine.addWatch("https://example.org/updates", "Actualités")
