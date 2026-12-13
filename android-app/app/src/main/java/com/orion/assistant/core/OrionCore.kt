@@ -357,6 +357,11 @@ class OrionCore(
         var providerFailed = false
 
         val conversationMaster = OrionMasterAgent(
+            // Native GGUF first-load and CPU inference can exceed the generic
+            // 30-second specialist budget on mid-range Android devices.
+            // Keep the plan bounded, but allow a realistic local-model window.
+            maxTaskDurationMillis = 180_000L,
+            maxPlanDurationMillis = 240_000L,
             specialists = mapOf(
                 "context-retrieval" to OrionSpecialistAgent {
                     conversationContext = boundConversation(previousConversation)
