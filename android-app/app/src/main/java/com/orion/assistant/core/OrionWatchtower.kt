@@ -113,7 +113,8 @@ class OrionWatchtowerEngine(
             "Le contenu reçu est vide ou dépasse la limite."
         }
         val normalizedContent = snapshot.content.trim().replace(Regex("\\s+"), " ")
-        val hash = sha256(normalizedContent)
+        val normalizedTitle = snapshot.title.trim().replace(Regex("\\s+"), " ")
+        val hash = sha256(normalizedTitle + "\n" + normalizedContent)
         val preview = normalizedContent.take(previewCharacters)
         val state = when {
             entry.lastContentHash == null -> OrionWatchCheckState.BASELINE_RECORDED
@@ -157,8 +158,8 @@ class OrionWatchtowerEngine(
             "Les adresses IP directes ne sont pas acceptées."
         }
         require(host.contains('.') && host.length <= 253) { "Nom d'hôte public invalide." }
-        val path = uri.rawPath?.takeIf { it.isNotEmpty() } ?: "/"
-        return URI("https", null, host, -1, path, uri.rawQuery, null).toASCIIString()
+        val path = uri.path?.takeIf { it.isNotEmpty() } ?: "/"
+        return URI("https", null, host, -1, path, uri.query, null).toASCIIString()
     }
 
     private fun sha256(value: String): String =
