@@ -265,8 +265,9 @@ class OrionUrgentKnowledgeRequestRouter(
             val requestId = MessageDigest.getInstance("SHA-256")
                 .digest("$requesterAgentId|$missionId|${query.trim().lowercase()}".toByteArray(Charsets.UTF_8))
                 .joinToString("") { "%02x".format(it.toInt() and 0xff) }
-            runCatching {
-                requestStore?.saveRequest(
+            val queued = runCatching {
+                val store = requestStore ?: return@runCatching false
+                store.saveRequest(
                     OrionKnowledgeGapRequestRecord(
                         requestId = requestId,
                         agentId = requesterAgentId,
@@ -278,7 +279,9 @@ class OrionUrgentKnowledgeRequestRouter(
                         createdAtMillis = System.currentTimeMillis()
                     )
                 )
-            }
+                true
+            }.getOrDefault(false)
+            if (!queued) notes += "urgent_request_queue_unavailable"
         }
         return result
     }
