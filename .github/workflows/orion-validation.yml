@@ -24,7 +24,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   unit-tests-and-build:
-    runs-on: ubuntu-latest
+    # Ubuntu 24.04 reste la base stable pour l'émulateur Android/KVM.
+    runs-on: ubuntu-24.04
     timeout-minutes: 70
     steps:
       - name: Checkout
