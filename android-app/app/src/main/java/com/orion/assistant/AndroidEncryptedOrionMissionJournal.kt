@@ -24,7 +24,13 @@ class AndroidEncryptedOrionMissionJournal(
                 (task.errorCode == null || task.errorCode.length <= 128) &&
                 task.instruction.length <= MAX_TEXT &&
                 task.dependsOn.size <= MAX_TASKS &&
-                task.dependsOn.all { it.matches(TASK_ID) }
+                task.dependsOn.all { it.matches(TASK_ID) } &&
+                task.artifacts.size <= MAX_ARTIFACTS &&
+                task.artifacts.all { artifact ->
+                    artifact.title.isNotBlank() && artifact.title.length <= MAX_TEXT &&
+                        artifact.content.isNotBlank() && artifact.content.length <= MAX_TEXT &&
+                        (artifact.source == null || artifact.source.length <= MAX_TEXT)
+                }
         })
         val json = encode(checkpoint)
         require(json.length <= MAX_RECORD_CHARS)
@@ -83,6 +89,15 @@ class AndroidEncryptedOrionMissionJournal(
                 put("updated", task.updatedAtEpochMillis)
                 put("instruction", task.instruction)
                 put("dependsOn", JSONArray(task.dependsOn.toList()))
+                put("artifacts", JSONArray().apply {
+                    task.artifacts.forEach { artifact ->
+                        put(JSONObject().apply {
+                            put("title", artifact.title)
+                            put("content", artifact.content)
+                            put("source", artifact.source ?: JSONObject.NULL)
+                        })
+                    }
+                })
             })
         }
         return JSONObject().apply {
@@ -116,6 +131,17 @@ class AndroidEncryptedOrionMissionJournal(
                 instruction = item.optString("instruction"),
                 dependsOn = (item.optJSONArray("dependsOn") ?: JSONArray()).let { dependencies ->
                     (0 until dependencies.length()).map { dependencies.getString(it) }.toSet()
+                },
+                artifacts = (item.optJSONArray("artifacts") ?: JSONArray()).let { artifacts ->
+                    require(artifacts.length() <= MAX_ARTIFACTS)
+                    (0 until artifacts.length()).map { artifactIndex ->
+                        val artifact = artifacts.getJSONObject(artifactIndex)
+                        OrionKnowledgeItem(
+                            title = artifact.getString("title"),
+                            content = artifact.getString("content"),
+                            source = artifact.optString("source").takeUnless { it == "null" }
+                        )
+                    }
                 }
             )
         }
@@ -134,7 +160,13 @@ class AndroidEncryptedOrionMissionJournal(
                 task.taskId.matches(TASK_ID) && task.agentId.matches(AGENT_ID) &&
                     task.instruction.length <= MAX_TEXT &&
                     task.dependsOn.size <= MAX_TASKS &&
-                    task.dependsOn.all { dependency -> dependency.matches(TASK_ID) }
+                    task.dependsOn.all { dependency -> dependency.matches(TASK_ID) } &&
+                    task.artifacts.size <= MAX_ARTIFACTS &&
+                    task.artifacts.all { artifact ->
+                        artifact.title.isNotBlank() && artifact.title.length <= MAX_TEXT &&
+                            artifact.content.isNotBlank() && artifact.content.length <= MAX_TEXT &&
+                            (artifact.source == null || artifact.source.length <= MAX_TEXT)
+                    }
             })
         }
     }
@@ -146,6 +178,7 @@ class AndroidEncryptedOrionMissionJournal(
         const val FORMAT_VERSION = 1
         const val MAX_MISSIONS = 50
         const val MAX_TASKS = 32
+        const val MAX_ARTIFACTS = 32
         const val MAX_TEXT = 16_384
         const val MAX_RECORD_CHARS = 600_000
         const val INDEX_KEY = "mission.v1.index"
