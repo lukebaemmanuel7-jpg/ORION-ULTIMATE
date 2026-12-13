@@ -474,18 +474,6 @@ object OrionBuiltInSpecialists {
                         }
                     }
                 }
-                if (agentId == "harmonia") {
-                    val collaborators = context.dependencyResults.values.map { it.agentId }
-                        .filter { it != agentId }.distinct()
-                    collaborators.forEach { receiver ->
-                        context.collaboration?.send(
-                            receiver = receiver,
-                            kind = OrionAgentMessageKind.PROGRESS,
-                            purpose = "coordination-synthesis",
-                            content = "HARMONIA intègre les résultats de cette mission dans la synthèse commune."
-                        )
-                    }
-                }
                 val result = runCatching {
                     modelGateway.generate(
                         OrionModelRequest(
