@@ -160,7 +160,7 @@ class AndroidEncryptedOrionDataRepository(
             persistHistory()
             true
         } catch (_: Exception) {
-            conversations = before
+            conversations = LinkedHashMap(before)
             false
         }
     }
