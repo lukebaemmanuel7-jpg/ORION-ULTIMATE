@@ -122,6 +122,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Keep Android status/navigation bars available for system indicators.
+        window.statusBarColor = Color.BLACK
+        window.navigationBarColor = Color.BLACK
+        window.decorView.systemUiVisibility = 0
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) window.setDecorFitsSystemWindows(true)
+        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
 
         prefs = getSharedPreferences("orion_settings", MODE_PRIVATE)
         securePrefs = AndroidEncryptedOrionPreferences(java.io.File(filesDir, "data/preferences/settings.enc"))
@@ -803,7 +809,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val visualArea = android.widget.FrameLayout(this).apply {
             contentDescription = "Noyau ORION. Glisser vers la gauche pour les modules, vers la droite pour les conversations."
         }
-        val orb = OrionOrbView(this)
+        val orb = OrionOrbView(this).apply {
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Noyau ORION — appuyer pour activer la reconnaissance vocale"
+            setOnClickListener { startListening() }
+        }
         visualArea.addView(orb, android.widget.FrameLayout.LayoutParams(-1, -1))
 
         fun metric(id: Int, label: String, placementGravity: Int, top: Int, bottom: Int = 0): TextView {
@@ -845,9 +856,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             if (dx < 0) showModules() else showChat()
                             return true
                         }
-                        if (kotlin.math.abs(dx) < dp(12f) && kotlin.math.abs(dy) < dp(12f)) {
-                            speak("ORION est disponible. En attente de vos instructions.")
-                        }
                         return true
                     }
                 }
@@ -874,9 +882,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             isFocusable = true
             setOnClickListener { startListening() }
         }
-        root.addView(talk, LinearLayout.LayoutParams(-1, dp(76f)).apply {
-            setMargins(dp(18f), dp(8f), dp(18f), dp(22f))
-        })
+        // Voice input is available only from the central ORION nucleus.
 
         val actions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -902,7 +908,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 setMargins(dp(12f), 0, dp(12f), 0)
             })
         }
-        actionButton("♩", "Microphone") { startListening() }
         actionButton("▣", "Caméra et documents") { openDocumentPicker() }
         actionButton("□", "Modules") { showModules() }
         actionButton("⚙", "Paramètres") { showSettings() }
@@ -1086,14 +1091,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             input,
             LinearLayout.LayoutParams(0, -2, 1f)
         )
-
-        val mic = makeButton("🎙")
-
-        mic.setOnClickListener {
-            startListening()
-        }
-
-        composer.addView(mic)
 
         val send = makeButton("➤")
 
@@ -1318,13 +1315,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         content.addView(voiceStatus)
 
-        val listen = makeButton("🎙 PARLER À ORION")
-
-        listen.setOnClickListener {
-            startListening()
-        }
-
-        content.addView(listen)
+        addCard("ACTIVATION VOCALE", "La reconnaissance vocale se déclenche uniquement en appuyant sur le noyau ORION de l'écran d'accueil.") { showModuleInfo("Activation vocale", "Revenez à l'accueil et appuyez sur le noyau central ORION pour parler.") }
 
         val stop = makeButton("■ ARRÊTER LA VOIX")
 
@@ -2798,8 +2789,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addTitle("CONFIGURATION ORION")
         addCard(
             "INTERFACE PRINCIPALE",
-            "Interface ORION sombre et minimaliste. Les espaces fonctionnels sont accessibles par les gestes et les raccourcis."
-        ) {}
+            "Choisir l'apparence générale d'ORION."
+        ) { chooseTheme() }
 
         addTitle("MOTEUR IA LOCAL — GGUF")
         addCard(
@@ -2902,8 +2893,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         addCard(
             "INFORMATIONS",
-            "ORION ULTIMATE — Version 0.4"
-        ) {}
+            "ORION ULTIMATE — version de l'application et état des composants."
+        ) { showModuleInfo("À propos d'ORION", "Interface Android native avec moteur GGUF local intégré lorsque le modèle importé est compatible.") }
     }
 
 
