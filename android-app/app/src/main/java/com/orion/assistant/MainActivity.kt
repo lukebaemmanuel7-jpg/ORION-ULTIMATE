@@ -333,8 +333,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (
             securePrefs.getBoolean("watchtower_auto_enabled", false) &&
             watchtowerEngine.listWatches().isNotEmpty() &&
-            (Build.VERSION.SDK_INT < 33 ||
-                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+            areWatchtowerNotificationsEnabled()
         ) {
             OrionWatchtowerWorkScheduler.ensureScheduled(this)
         }
@@ -1660,9 +1659,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addTitle("VEILLE DES SOURCES")
 
         val autoEnabled = securePrefs.getBoolean("watchtower_auto_enabled", false)
-        val notificationPermissionGranted = Build.VERSION.SDK_INT < 33 ||
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        val monitoringActive = autoEnabled && notificationPermissionGranted
+        val monitoringActive = autoEnabled && areWatchtowerNotificationsEnabled()
         addCard(
             "ÉTAT DU MOTEUR",
             "Sources chiffrées, vérifications HTTPS limitées et alertes locales. Android planifie les contrôles au mieux de ses contraintes d'énergie ; l'intervalle minimal demandé est de 15 minutes."
@@ -1773,7 +1770,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             )
             return
         }
+        if (!areWatchtowerNotificationsEnabled()) {
+            Toast.makeText(
+                this,
+                "Les notifications ORION sont désactivées dans les paramètres Android.",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
         activateWatchtowerMonitoring()
+    }
+
+    private fun areWatchtowerNotificationsEnabled(): Boolean {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return false
+        val manager = getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        if (!manager.areNotificationsEnabled()) return false
+        if (Build.VERSION.SDK_INT >= 26) {
+            val channel = manager.getNotificationChannel("orion_watchtower_changes")
+            if (channel != null && channel.importance == android.app.NotificationManager.IMPORTANCE_NONE) return false
+        }
+        return true
     }
 
     private fun activateWatchtowerMonitoring() {
