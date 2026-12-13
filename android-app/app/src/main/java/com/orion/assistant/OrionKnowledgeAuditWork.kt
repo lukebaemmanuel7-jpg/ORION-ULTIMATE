@@ -3,8 +3,10 @@ package com.orion.assistant
 import android.content.Context
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequest
+import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
@@ -38,6 +40,21 @@ object OrionKnowledgeAuditScheduler {
         WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
             UNIQUE_WORK_NAME,
             ExistingPeriodicWorkPolicy.KEEP,
+            request
+        )
+    }
+
+    fun enqueueImmediate(context: Context) {
+        val request = OneTimeWorkRequest.Builder(OrionKnowledgeAuditWorker::class.java)
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build()
+            )
+            .build()
+        WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+            "orion.seshat.manual-knowledge-audit.v1",
+            ExistingWorkPolicy.KEEP,
             request
         )
     }
