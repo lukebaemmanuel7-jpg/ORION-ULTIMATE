@@ -130,7 +130,18 @@ class OrionCore(
     fun orchestrateRequest(originalRequest: String): OrionMasterAgentResult? {
         val configuredAgent = masterAgent ?: return null
         val plan = OrionAgentPlanBuilder.build(originalRequest)
-        return configuredAgent.execute(originalRequest.trim(), plan)
+        return configuredAgent.execute(originalRequest.trim(), plan).also(::recordKnowledgeGapSignals)
+    }
+
+    private fun recordKnowledgeGapSignals(execution: OrionMasterAgentResult) {
+        val missionId = execution.missionId ?: return
+        execution.taskResults.values.forEach { taskResult ->
+            taskResult.knowledgeGap?.let { signal ->
+                runCatching {
+                    knowledgeGapRecorder?.record(taskResult.agentId, missionId, signal)
+                }
+            }
+        }
     }
 
     fun respond(
@@ -159,18 +170,7 @@ class OrionCore(
             val specialistResult = runCatching {
                 masterAgent.execute(normalized, specialistPlan)
             }.getOrNull()
-            specialistResult?.let { execution ->
-                val missionId = execution.missionId
-                if (missionId != null) {
-                    execution.taskResults.values.forEach { taskResult ->
-                        taskResult.knowledgeGap?.let { signal ->
-                            runCatching {
-                                knowledgeGapRecorder?.record(taskResult.agentId, missionId, signal)
-                            }
-                        }
-                    }
-                }
-            }
+            specialistResult?.let(::recordKnowledgeGapSignals)
             if (specialistResult?.success == true) {
                 val finalTaskId = specialistPlan.tasks.last().id
                 val finalTask = specialistResult.taskResults[finalTaskId]
