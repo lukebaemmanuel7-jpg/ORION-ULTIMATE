@@ -34,6 +34,17 @@ class OrionAgentPlanBuilderTest {
     }
 
     @Test
+    fun explicitMonitoringRequestRoutesToWatchtower() {
+        val plan = OrionAgentPlanBuilder.build(
+            "Surveille les mises à jour des bourses japonaises et alerte-moi quand une date change."
+        )
+
+        assertEquals(2, plan.tasks.size)
+        assertEquals(OrionBuiltInSpecialists.WATCHTOWER, plan.tasks.first().agentId)
+        assertEquals(setOf("register-watches"), plan.tasks.last().dependsOn)
+    }
+
+    @Test
     fun ordinaryConversationDoesNotInventRetrievalTasks() {
         val plan = OrionAgentPlanBuilder.build("Explique-moi la différence entre un fait et une opinion.")
         assertEquals(1, plan.tasks.size)
