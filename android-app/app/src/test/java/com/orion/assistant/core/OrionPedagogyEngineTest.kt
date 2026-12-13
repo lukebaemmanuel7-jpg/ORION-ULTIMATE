@@ -1,6 +1,7 @@
 package com.orion.assistant.core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -20,6 +21,21 @@ class OrionPedagogyEngineTest {
         assertEquals(2, cards.size)
         assertEquals("cours://electricite", cards.first().source)
         assertTrue(cards.first().question.contains("Loi d'Ohm"))
+    }
+
+    @Test
+    fun sourceBackedFlashcardIdsAreStableAndChangeWhenSourceContentChanges() {
+        val source = OrionKnowledgeItem(
+            "Électricité",
+            "La tension se mesure en volts.",
+            "https://science.example/electricity"
+        )
+        val first = engine.createFlashcards(listOf(source)).single()
+        val repeated = engine.createFlashcards(listOf(source)).single()
+        val revised = engine.createFlashcards(listOf(source.copy(content = "La tension se mesure en volts et se note U."))).single()
+
+        assertEquals(first.id, repeated.id)
+        assertNotEquals(first.id, revised.id)
     }
 
     @Test
