@@ -61,7 +61,7 @@ class OrionAutomationEngine(
                     request.action, target, "", "",
                     "Ouvrir la section ORION : $target",
                     requiresConfirmation = true,
-                    requiredPermission = OrionCapabilityPermission.DEVICE_ACTION
+                    requiredPermission = OrionCapabilityPermission.ORION_NAVIGATION
                 )
             }
             OrionAutomationAction.CREATE_LOCAL_NOTE -> {
@@ -165,7 +165,7 @@ object OrionAutomationCapabilities {
         if (executor != null) {
             results[OPEN_SECTION_ID] = registerExecution(
                 registry, engine, executor, OPEN_SECTION_ID,
-                "Ouvrir une section ORION", OrionCapabilityPermission.DEVICE_ACTION, true,
+                "Ouvrir une section ORION", OrionCapabilityPermission.ORION_NAVIGATION, true,
                 OrionAutomationAction.OPEN_ORION_SECTION
             )
             results[CREATE_NOTE_ID] = registerExecution(
