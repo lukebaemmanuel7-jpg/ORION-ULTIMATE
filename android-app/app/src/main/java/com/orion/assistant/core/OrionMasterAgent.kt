@@ -218,6 +218,11 @@ class OrionMasterAgent(
                 }
             } finally {
                 pool.shutdownNow()
+                try {
+                    pool.awaitTermination(100, TimeUnit.MILLISECONDS)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                }
             }
         }
 
@@ -252,6 +257,9 @@ class OrionMasterAgent(
                         collaboration = collaborationSession.contextFor(task.agentId)
                     )
                 )
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                OrionAgentTaskOutcome(false, "", retryable = false)
             } catch (_: Exception) {
                 OrionAgentTaskOutcome(false, "", retryable = true)
             }
