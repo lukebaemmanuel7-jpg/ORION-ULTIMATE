@@ -9,6 +9,7 @@ object OrionBuiltInSpecialists {
     const val CONVERSATION = "conversation"
     const val MEMORY = "memory"
     const val RESEARCH = "research"
+    const val PEDAGOGY = "pedagogy"
 
     fun create(
         modelGateway: OrionModelGateway,
@@ -102,10 +103,60 @@ object OrionBuiltInSpecialists {
             }
         }
 
+
+        val pedagogyAgent = OrionSpecialistAgent { context ->
+            val sourceKnowledge = context.dependencyResults.values.flatMap { it.artifacts }
+                .filter { it.title.isNotBlank() && it.content.isNotBlank() }
+                .take(12)
+            val prompt = buildString {
+                append("Agis comme le tuteur pédagogique THOTH/SOPHIA d'ORION. ")
+                append("Explique avec rigueur, progressivement et dans la langue de la demande. ")
+                append("Commence par les prérequis, explique les étapes, donne un exemple résolu, ")
+                append("puis propose un exercice d'application avec sa correction séparée. ")
+                append("Signale les incertitudes et n'invente aucune source. ")
+                append("Demande pédagogique : ").append(context.task.instruction)
+                if (sourceKnowledge.isNotEmpty()) {
+                    append("\\n\\nDOCUMENTS ET CONNAISSANCES DISPONIBLES :")
+                    sourceKnowledge.forEachIndexed { index, item ->
+                        append("\\n[").append(index + 1).append("] ")
+                            .append(item.title.take(160)).append("\\n")
+                            .append(item.content.take(2_000))
+                        item.source?.let { append("\\nSource : ").append(it.take(500)) }
+                    }
+                    append("\\nUtilise ces documents sans leur attribuer des affirmations absentes.")
+                }
+            }
+            val reviewCycle = reviewCycleFactory?.invoke(sourceKnowledge)
+            if (reviewCycle != null) {
+                val reviewed = reviewCycle.run(prompt)
+                val draft = reviewed.finalDraft
+                if (reviewed.status == OrionReviewStatus.APPROVED && !draft.isNullOrBlank()) {
+                    OrionAgentTaskOutcome(true, draft.trim(), artifacts = sourceKnowledge)
+                } else {
+                    OrionAgentTaskOutcome(false, "", retryable = false)
+                }
+            } else {
+                val result = modelGateway.generate(
+                    OrionModelRequest(
+                        userMessage = prompt,
+                        conversation = emptyList(),
+                        memories = emptyList(),
+                        knowledge = sourceKnowledge
+                    )
+                )
+                if (result == null || result.answer.isBlank()) {
+                    OrionAgentTaskOutcome(false, "", retryable = false)
+                } else {
+                    OrionAgentTaskOutcome(true, result.answer.trim(), artifacts = sourceKnowledge)
+                }
+            }
+        }
+
         return mapOf(
             CONVERSATION to conversationAgent,
             MEMORY to memoryAgent,
-            RESEARCH to researchAgent
+            RESEARCH to researchAgent,
+            PEDAGOGY to pedagogyAgent
         )
     }
 }
