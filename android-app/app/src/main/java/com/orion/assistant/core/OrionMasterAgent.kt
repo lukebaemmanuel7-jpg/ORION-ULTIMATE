@@ -290,7 +290,9 @@ class OrionMasterAgent(
                         attempts = 0,
                         errorCode = "dependency_failed"
                     )
-                    emitCheckpoint(OrionMissionState.RUNNING, "dependency_failed")
+                    if (!emitCheckpoint(OrionMissionState.RUNNING, "dependency_failed")) {
+                        return rejected("mission_checkpoint_persistence_failed")
+                    }
                 } else {
                     executable += task to dependencyResults
                 }
@@ -300,6 +302,12 @@ class OrionMasterAgent(
             runningTaskIds += executable.map { it.first.id }
             if (!emitCheckpoint(OrionMissionState.RUNNING)) {
                 return rejected("mission_checkpoint_persistence_failed")
+            }
+            val initialAttemptsByTask = executable.associate { (task, _) ->
+                task.id to (resumeFrom?.tasks?.firstOrNull { it.taskId == task.id }?.let { stored ->
+                    if (stored.state == OrionMissionTaskState.RUNNING) maxOf(stored.attempts, 1)
+                    else stored.attempts
+                } ?: 0)
             }
             val pool = Executors.newFixedThreadPool(minOf(maxParallelism, executable.size))
             try {
@@ -311,10 +319,7 @@ class OrionMasterAgent(
                             dependencies,
                             collaborationSession,
                             conversation.takeLast(12).map { it.copy(content = it.content.take(2_000)) },
-                            initialAttempts = resumeFrom?.tasks?.firstOrNull { it.taskId == task.id }?.let { stored ->
-                                if (stored.state == OrionMissionTaskState.RUNNING) maxOf(stored.attempts, 1)
-                                else stored.attempts
-                            } ?: 0
+                            initialAttempts = initialAttemptsByTask.getValue(task.id)
                         )
                     })
                 }
@@ -336,7 +341,7 @@ class OrionMasterAgent(
                             agentId = task.agentId,
                             state = OrionAgentTaskState.FAILED,
                             content = "",
-                            attempts = 0,
+                            attempts = (initialAttemptsByTask.getValue(task.id) + 1).coerceAtMost(maxAttempts),
                             errorCode = if (System.nanoTime() >= planDeadlineNanos) {
                                 "plan_execution_timeout"
                             } else {
@@ -351,7 +356,7 @@ class OrionMasterAgent(
                             agentId = task.agentId,
                             state = OrionAgentTaskState.FAILED,
                             content = "",
-                            attempts = 0,
+                            attempts = (initialAttemptsByTask.getValue(task.id) + 1).coerceAtMost(maxAttempts),
                             errorCode = "execution_interrupted"
                         )
                     } catch (_: ExecutionException) {
@@ -360,13 +365,16 @@ class OrionMasterAgent(
                             agentId = task.agentId,
                             state = OrionAgentTaskState.FAILED,
                             content = "",
-                            attempts = 0,
+                            attempts = (initialAttemptsByTask.getValue(task.id) + 1).coerceAtMost(maxAttempts),
                             errorCode = "agent_execution_failed"
                         )
                     }
                     results[task.id] = taskResult
                     runningTaskIds -= task.id
-                    emitCheckpoint(OrionMissionState.RUNNING, taskResult.errorCode)
+                    if (!emitCheckpoint(OrionMissionState.RUNNING, taskResult.errorCode)) {
+                        futures.drop(index + 1).forEach { it.cancel(true) }
+                        return rejected("mission_checkpoint_persistence_failed")
+                    }
                     if (taskResult.state == OrionAgentTaskState.SUCCESS) {
                         executionOrder += task.id
                     }
