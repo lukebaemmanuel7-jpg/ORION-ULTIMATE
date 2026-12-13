@@ -22,6 +22,11 @@ import android.graphics.drawable.GradientDrawable
 import java.util.Locale
 import org.json.JSONArray
 import com.orion.assistant.core.OrionCore
+import com.orion.assistant.core.OrionActionConfirmationAuthority
+import com.orion.assistant.core.OrionAutomationEngine
+import com.orion.assistant.core.OrionAutomationExecutor
+import com.orion.assistant.core.OrionAutomationAction
+import com.orion.assistant.core.OrionCapabilityRequest
 import com.orion.assistant.core.OrionFileDataStore
 import com.orion.assistant.core.OrionDataBackupManager
 import com.orion.assistant.core.OrionUnifiedSearchEngine
@@ -62,6 +67,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var pedagogyEngine: OrionPedagogyEngine
     private lateinit var learningStore: AndroidEncryptedOrionLearningStore
     private lateinit var capabilityRegistryForSkills: OrionCapabilityRegistry
+    private lateinit var actionConfirmationAuthority: OrionActionConfirmationAuthority
 
     private var theme = "JARVIS"
     private var page = "ACCUEIL"
@@ -181,8 +187,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ),
             runtimeProfileProvider = { runtimeProbe.snapshot() }
         )
+        actionConfirmationAuthority = OrionActionConfirmationAuthority()
         val capabilityRegistry = OrionCapabilityRegistry(
-            permissionChecker = AndroidOrionCapabilityPermissionChecker(applicationContext)
+            permissionChecker = AndroidOrionCapabilityPermissionChecker(applicationContext),
+            confirmationVerifier = actionConfirmationAuthority
         )
         capabilityRegistryForSkills = capabilityRegistry
         // Expose measured Android resources through the CORE permission/capability gate.
@@ -194,6 +202,62 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             universalCoordinator = universalMemoryCoordinator,
             personalMemoryEnabled = { securePrefs.getBoolean("personal_memory_enabled", false) }
         )
+        val automationEngine = OrionAutomationEngine()
+        val automationExecutor = OrionAutomationExecutor { plan ->
+            when (plan.action) {
+                OrionAutomationAction.OPEN_ORION_SECTION -> {
+                    runOnUiThread {
+                        when (plan.target) {
+                            "home" -> showHome()
+                            "memory" -> showMemory()
+                            "learning" -> showLearning()
+                            "watchtower" -> showWatchtower()
+                            "settings" -> showSettings()
+                        }
+                    }
+                    com.orion.assistant.core.OrionAutomationResult(
+                        true, "Section ORION ouverte.", mapOf("section" to plan.target)
+                    )
+                }
+                OrionAutomationAction.CREATE_LOCAL_NOTE -> {
+                    val saved = encryptedDataRepository.save(
+                        OrionKnowledgeItem(
+                            title = plan.title,
+                            content = plan.content,
+                            source = "orion://notes/${java.util.UUID.randomUUID()}"
+                        )
+                    )
+                    if (!saved) throw IllegalStateException("La note n'a pas pu être enregistrée.")
+                    com.orion.assistant.core.OrionAutomationResult(
+                        true, "Note enregistrée dans DATA chiffré.", mapOf("title" to plan.title)
+                    )
+                }
+                OrionAutomationAction.REFRESH_WATCHLIST -> {
+                    val count = watchtowerEngine.listWatches().size
+                    if (count == 0) throw IllegalStateException("Aucune source n'est enregistrée.")
+                    OrionWatchtowerWorkScheduler.enqueueImmediate(this)
+                    com.orion.assistant.core.OrionAutomationResult(
+                        true, "Vérification ponctuelle demandée.", mapOf("sources" to count.toString())
+                    )
+                }
+                OrionAutomationAction.RUN_DIAGNOSTICS -> {
+                    val profile = runtimeProbe.snapshot()
+                        ?: throw IllegalStateException("Le profil matériel n'est pas disponible.")
+                    com.orion.assistant.core.OrionAutomationResult(
+                        true,
+                        "Diagnostic local terminé.",
+                        mapOf(
+                            "ram_available_bytes" to profile.availableRamBytes.toString(),
+                            "storage_available_bytes" to profile.availableStorageBytes.toString(),
+                            "cpu_cores" to profile.cpuCores.toString(),
+                            "network_available" to profile.networkAvailable.toString(),
+                            "battery_percent" to (profile.batteryPercent?.toString() ?: "unknown")
+                        )
+                    )
+                }
+            }
+        }
+
         val masterAgent = OrionMasterAgent(
             OrionBuiltInSpecialists.create(
                 modelGateway = modelRouter,
@@ -217,7 +281,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             searchProvider = orionSearchEngine,
             masterAgent = masterAgent,
             skillFactory = skillFactory,
-            watchtowerEngine = watchtowerEngine
+            watchtowerEngine = watchtowerEngine,
+            automationEngine = automationEngine,
+            automationExecutor = automationExecutor
         )
 
         theme = securePrefs.getString("interface", "JARVIS") ?: "JARVIS"
@@ -1360,10 +1426,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         addCard(
-            "⚙ SYSTÈME",
-            "Commandes Android avec autorisations.",
+            "🛠 AUTOMATISATION",
+            "Actions Android typées, diagnostic local, notes chiffrées et confirmations à usage unique.",
         ) {
-            showModuleInfo("Système", "Les actions Android seront ajoutées progressivement.")
+            showAutomation()
         }
     }
 
@@ -1475,6 +1541,117 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
             .show()
+    }
+
+    private fun showAutomation() {
+        page = "AUTOMATISATION"
+        createBase("AUTOMATISATION")
+        addTitle("ACTIONS CONTRÔLÉES PAR LE CORE")
+        addCard(
+            "GARDE-FOUS",
+            "ORION ne lance aucun shell ni commande arbitraire. Les actions sensibles affichent leur contenu exact et exigent une confirmation ponctuelle liée à cette action."
+        ) {}
+
+        content.addView(makeButton("LANCER UN DIAGNOSTIC LOCAL").apply {
+            setOnClickListener {
+                executeAutomationCapability("automation.run_diagnostics", emptyMap())
+            }
+        })
+        content.addView(makeButton("RAFRAÎCHIR LA VEILLE MAINTENANT").apply {
+            setOnClickListener {
+                executeAutomationCapability("automation.refresh_watchlist", emptyMap())
+            }
+        })
+        content.addView(makeButton("CRÉER UNE NOTE PRIVÉE").apply {
+            setOnClickListener { showAutomationNoteDialog() }
+        })
+        content.addView(makeButton("OUVRIR UNE SECTION ORION").apply {
+            setOnClickListener {
+                val labels = arrayOf("Accueil", "Mémoire", "Apprentissage", "Watchtower", "Paramètres")
+                val targets = arrayOf("home", "memory", "learning", "watchtower", "settings")
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Choisir la section")
+                    .setItems(labels) { _, index ->
+                        val target = targets[index]
+                        confirmAutomationCapability(
+                            capabilityId = "automation.open_section",
+                            arguments = mapOf("target" to target),
+                            summary = "Ouvrir la section « ${labels[index]} »."
+                        )
+                    }
+                    .setNegativeButton("Annuler", null)
+                    .show()
+            }
+        })
+    }
+
+    private fun showAutomationNoteDialog() {
+        val titleInput = EditText(this).apply {
+            hint = "Titre de la note"
+            setSingleLine(true)
+        }
+        val bodyInput = EditText(this).apply {
+            hint = "Contenu de la note"
+            minLines = 3
+            maxLines = 8
+            gravity = Gravity.TOP
+        }
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20f), dp(8f), dp(20f), 0)
+            addView(titleInput)
+            addView(bodyInput)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Nouvelle note privée")
+            .setView(form)
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Continuer") { _, _ ->
+                val arguments = mapOf(
+                    "title" to titleInput.text.toString().trim(),
+                    "content" to bodyInput.text.toString().trim()
+                )
+                confirmAutomationCapability(
+                    capabilityId = "automation.create_note",
+                    arguments = arguments,
+                    summary = "Enregistrer la note « ${arguments["title"]} » dans DATA chiffré."
+                )
+            }
+            .show()
+    }
+
+    private fun confirmAutomationCapability(
+        capabilityId: String,
+        arguments: Map<String, String>,
+        summary: String
+    ) {
+        val details = arguments["content"]?.take(500)?.let { "\n\nContenu :\n$it" }.orEmpty()
+        AlertDialog.Builder(this)
+            .setTitle("Confirmation requise")
+            .setMessage(summary + details + "\n\nCette autorisation sera valable une seule fois pour cette action exacte.")
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Confirmer") { _, _ ->
+                val token = actionConfirmationAuthority.issueAfterUserApproval(capabilityId, arguments)
+                executeAutomationCapability(capabilityId, arguments, token)
+            }
+            .show()
+    }
+
+    private fun executeAutomationCapability(
+        capabilityId: String,
+        arguments: Map<String, String>,
+        confirmationToken: String? = null
+    ) {
+        val result = orionCore.executeCapability(
+            OrionCapabilityRequest(
+                capabilityId = capabilityId,
+                arguments = arguments,
+                confirmationToken = confirmationToken
+            )
+        )
+        val details = result.data.entries.take(5).joinToString("\n") { "${it.key} : ${it.value}" }
+        val message = if (details.isBlank()) result.message else result.message + "\n" + details
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
 
     private fun showWatchtower() {
