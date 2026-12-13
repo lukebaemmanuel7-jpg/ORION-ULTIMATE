@@ -219,9 +219,6 @@ class OrionHttpsWatchtowerSnapshotProvider(
             return delegate.createSocket(socket, host, port, autoClose)
         }
 
-        override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket =
-            connectPinned(host, port, localHost, localPort)
-
         override fun createSocket(address: InetAddress, port: Int): Socket =
             throw SocketException("Connexion TLS par adresse IP directe interdite.")
 
