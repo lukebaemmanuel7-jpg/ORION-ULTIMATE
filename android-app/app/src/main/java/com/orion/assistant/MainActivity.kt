@@ -812,7 +812,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val orb = OrionOrbView(this).apply {
             isClickable = true
             isFocusable = true
-            contentDescription = "Noyau ORION — appuyer pour activer la reconnaissance vocale"
+            contentDescription = "Noyau ORION — appuyer au centre pour activer la reconnaissance vocale"
             setOnClickListener { startListening() }
         }
         visualArea.addView(orb, android.widget.FrameLayout.LayoutParams(-1, -1))
@@ -845,17 +845,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             override fun onTouch(v: View, event: android.view.MotionEvent): Boolean {
                 when (event.action) {
                     android.view.MotionEvent.ACTION_DOWN -> {
-                        downX = event.rawX
-                        downY = event.rawY
+                        downX = event.x
+                        downY = event.y
                         return true
                     }
                     android.view.MotionEvent.ACTION_UP -> {
-                        val dx = event.rawX - downX
-                        val dy = event.rawY - downY
+                        val dx = event.x - downX
+                        val dy = event.y - downY
                         if (kotlin.math.abs(dx) > dp(55f) && kotlin.math.abs(dx) > kotlin.math.abs(dy)) {
                             if (dx < 0) showModules() else showChat()
                         } else if (kotlin.math.abs(dx) < dp(12f) && kotlin.math.abs(dy) < dp(12f)) {
-                            startListening()
+                            // The OrbView fills the visual area; only its actual central
+                            // nucleus is a voice hot-zone. Decorative rings/metrics remain inert.
+                            val centerX = v.width / 2f
+                            val centerY = v.height / 2f
+                            val nucleusRadius = minOf(v.width, v.height) * 0.39f * 0.62f
+                            val touchRadius = kotlin.math.hypot(event.x - centerX, event.y - centerY)
+                            if (touchRadius <= nucleusRadius) v.performClick()
                         }
                         return true
                     }
