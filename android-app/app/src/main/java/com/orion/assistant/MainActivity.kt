@@ -1144,12 +1144,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         val pendingView = addMessageView("ORION: Je consulte mes connaissances et prépare une réponse.")
+        val knownSpeakerNames = OrionAgentPersonaCatalog.all().mapTo(mutableSetOf()) {
+            it.displayName.lowercase()
+        }
         val previousTurns = history.dropLast(1).mapNotNull { entry ->
             when {
                 entry.startsWith("MOI:") ->
                     OrionConversationTurn(OrionTurnRole.USER, entry.removePrefix("MOI:").trim())
-                entry.startsWith("ORION:") ->
-                    OrionConversationTurn(OrionTurnRole.ASSISTANT, entry.removePrefix("ORION:").trim())
+                entry.contains(':') && entry.substringBefore(':').trim().lowercase() in knownSpeakerNames ->
+                    OrionConversationTurn(OrionTurnRole.ASSISTANT, entry.substringAfter(':').trim())
                 else -> null
             }
         }
