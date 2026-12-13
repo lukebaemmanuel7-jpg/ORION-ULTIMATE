@@ -169,11 +169,7 @@ class OrionMasterAgent(
                 } ||
                 confirmedTaskIds.any { id ->
                     val stored = storedTasks[id]
-                    stored == null || !(
-                        stored.state == OrionMissionTaskState.RUNNING ||
-                            stored.state == OrionMissionTaskState.NEEDS_CONFIRMATION ||
-                            (stored.state == OrionMissionTaskState.FAILED && stored.retryable)
-                    )
+                    stored == null || !canRetryStoredTask(stored)
                 }
             ) return rejected("mission_checkpoint_mismatch")
         }
@@ -193,7 +189,14 @@ class OrionMasterAgent(
                         executionOrder += stored.taskId
                     }
                     OrionMissionTaskState.RUNNING, OrionMissionTaskState.NEEDS_CONFIRMATION -> {
-                        if (stored.taskId !in confirmedTaskIds) {
+                        if (!canRetryStoredTask(stored)) {
+                            results[stored.taskId] = OrionAgentTaskResult(
+                                taskId = stored.taskId, agentId = stored.agentId,
+                                state = OrionAgentTaskState.FAILED, content = "",
+                                attempts = stored.attempts,
+                                errorCode = stored.errorCode ?: "retry_limit_reached"
+                            )
+                        } else if (stored.taskId !in confirmedTaskIds) {
                             results[stored.taskId] = OrionAgentTaskResult(
                                 taskId = stored.taskId, agentId = stored.agentId,
                                 state = OrionAgentTaskState.FAILED, content = "",
@@ -204,7 +207,7 @@ class OrionMasterAgent(
                         }
                     }
                     OrionMissionTaskState.FAILED -> {
-                        if (stored.retryable && stored.taskId !in confirmedTaskIds) {
+                        if (canRetryStoredTask(stored) && stored.taskId !in confirmedTaskIds) {
                             results[stored.taskId] = OrionAgentTaskResult(
                                 taskId = stored.taskId, agentId = stored.agentId,
                                 state = OrionAgentTaskState.FAILED, content = "",
@@ -249,14 +252,9 @@ class OrionMasterAgent(
                         taskId = task.id,
                         agentId = task.agentId,
                         state = taskState,
-                        attempts = result?.attempts
-                            ?: resumeFrom?.tasks?.firstOrNull { it.taskId == task.id }?.attempts
-                                ?.let { storedAttempts ->
-                                    if (task.id in runningTaskIds) (storedAttempts + 1).coerceAtMost(maxAttempts)
-                                    else storedAttempts
-                                }
-                            ?: if (task.id in runningTaskIds) 1 else 0,
-                        retryable = result?.retryable ?: (task.id in runningTaskIds),
+                        attempts = taskAttempts,
+                        retryable = result?.retryable
+                            ?: (task.id in runningTaskIds && taskAttempts < maxAttempts),
                         result = result?.content?.takeIf { it.isNotBlank() }?.take(maxResultCharacters),
                         errorCode = result?.errorCode,
                         updatedAtEpochMillis = now,
@@ -542,6 +540,14 @@ class OrionMasterAgent(
             retryable = outcome?.retryable == true && attempts < maxAttempts
         )
     }
+
+    private fun canRetryStoredTask(task: OrionMissionTaskCheckpoint): Boolean =
+        task.retryable || (
+            task.state in setOf(
+                OrionMissionTaskState.RUNNING,
+                OrionMissionTaskState.NEEDS_CONFIRMATION
+            ) && task.attempts < maxAttempts
+        )
 
     private fun rejected(code: String) = OrionMasterAgentResult(
         success = false,
