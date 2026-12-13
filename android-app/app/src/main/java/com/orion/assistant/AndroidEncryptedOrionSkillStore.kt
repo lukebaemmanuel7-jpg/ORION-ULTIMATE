@@ -1,6 +1,6 @@
 package com.orion.assistant
 
-import com.orion.assistant.core.OrionSkillDefinition
+import com.orion.assistant.core.OrionManagedSkillDefinition
 import com.orion.assistant.core.OrionSkillState
 import com.orion.assistant.core.OrionSkillStep
 import com.orion.assistant.core.OrionSkillStore
@@ -20,20 +20,20 @@ class AndroidEncryptedOrionSkillStore(
         require(maxDefinitions in 1..1_000)
     }
 
-    override fun find(id: String, version: Int): OrionSkillDefinition? =
+    override fun find(id: String, version: Int): OrionManagedSkillDefinition? =
         synchronized(AndroidOrionSkillStoreLock.lock) {
             readDefinitions().firstOrNull { it.id == id && it.version == version }
         }
 
-    override fun latest(id: String): OrionSkillDefinition? =
+    override fun latest(id: String): OrionManagedSkillDefinition? =
         synchronized(AndroidOrionSkillStoreLock.lock) {
             readDefinitions().filter { it.id == id }.maxByOrNull { it.version }
         }
 
-    override fun list(): List<OrionSkillDefinition> =
+    override fun list(): List<OrionManagedSkillDefinition> =
         synchronized(AndroidOrionSkillStoreLock.lock) { readDefinitions() }
 
-    override fun save(definition: OrionSkillDefinition) = synchronized(AndroidOrionSkillStoreLock.lock) {
+    override fun save(definition: OrionManagedSkillDefinition) = synchronized(AndroidOrionSkillStoreLock.lock) {
         validate(definition)
         val definitions = readDefinitions().toMutableList()
         val index = definitions.indexOfFirst {
@@ -50,7 +50,7 @@ class AndroidEncryptedOrionSkillStore(
         writeDefinitions(definitions)
     }
 
-    private fun validate(definition: OrionSkillDefinition) {
+    private fun validate(definition: OrionManagedSkillDefinition) {
         require(definition.id.matches(Regex("[a-z][a-z0-9_-]{1,47}")))
         require(definition.version > 0)
         require(definition.title.isNotBlank() && definition.title.length <= 120)
@@ -67,7 +67,7 @@ class AndroidEncryptedOrionSkillStore(
         })
     }
 
-    private fun readDefinitions(): List<OrionSkillDefinition> {
+    private fun readDefinitions(): List<OrionManagedSkillDefinition> {
         val raw = preferences.getString(preferenceKey, "[]") ?: "[]"
         val array = JSONArray(raw)
         require(array.length() <= maxDefinitions) { "Le registre de compétences dépasse la limite." }
@@ -86,7 +86,7 @@ class AndroidEncryptedOrionSkillStore(
                 }
                 OrionSkillStep(step.getString("capabilityId"), arguments)
             }
-            OrionSkillDefinition(
+            OrionManagedSkillDefinition(
                 id = item.getString("id"),
                 version = item.getInt("version"),
                 title = item.getString("title"),
@@ -102,7 +102,7 @@ class AndroidEncryptedOrionSkillStore(
         return definitions
     }
 
-    private fun writeDefinitions(definitions: List<OrionSkillDefinition>) {
+    private fun writeDefinitions(definitions: List<OrionManagedSkillDefinition>) {
         val array = JSONArray()
         definitions.forEach { definition ->
             val steps = JSONArray()

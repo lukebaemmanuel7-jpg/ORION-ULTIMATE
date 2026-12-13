@@ -7,7 +7,7 @@ data class OrionSkillStep(
     val arguments: Map<String, String> = emptyMap()
 )
 
-data class OrionSkillDefinition(
+data class OrionManagedSkillDefinition(
     val id: String,
     val version: Int,
     val title: String,
@@ -31,21 +31,21 @@ data class OrionSkillExecutionResult(
 )
 
 interface OrionSkillStore {
-    fun find(id: String, version: Int): OrionSkillDefinition?
-    fun latest(id: String): OrionSkillDefinition?
-    fun list(): List<OrionSkillDefinition>
-    fun save(definition: OrionSkillDefinition)
+    fun find(id: String, version: Int): OrionManagedSkillDefinition?
+    fun latest(id: String): OrionManagedSkillDefinition?
+    fun list(): List<OrionManagedSkillDefinition>
+    fun save(definition: OrionManagedSkillDefinition)
 }
 
 /** In-memory adapter for tests. Android hosts should inject encrypted persistence. */
 class InMemoryOrionSkillStore : OrionSkillStore {
-    private val definitions = linkedMapOf<Pair<String, Int>, OrionSkillDefinition>()
+    private val definitions = linkedMapOf<Pair<String, Int>, OrionManagedSkillDefinition>()
 
     @Synchronized override fun find(id: String, version: Int) = definitions[id to version]
     @Synchronized override fun latest(id: String) =
         definitions.values.filter { it.id == id }.maxByOrNull { it.version }
     @Synchronized override fun list() = definitions.values.toList()
-    @Synchronized override fun save(definition: OrionSkillDefinition) {
+    @Synchronized override fun save(definition: OrionManagedSkillDefinition) {
         definitions[definition.id to definition.version] = definition
     }
 }
@@ -74,7 +74,7 @@ class OrionSkillFactory(
         description: String,
         steps: List<OrionSkillStep>,
         availableCapabilities: List<OrionCapabilityDescriptor>
-    ): OrionSkillDefinition {
+    ): OrionManagedSkillDefinition {
         val cleanId = id.trim().lowercase()
         val cleanTitle = title.trim()
         val cleanDescription = description.trim()
@@ -106,7 +106,7 @@ class OrionSkillFactory(
         // Kotlin synthetic default-argument constructor across the app/test APK
         // boundary, where Android instrumentation previously raised
         // NoSuchMethodError despite a successful compile.
-        val definition = OrionSkillDefinition(
+        val definition = OrionManagedSkillDefinition(
             id = cleanId,
             version = version,
             title = cleanTitle,
@@ -119,14 +119,14 @@ class OrionSkillFactory(
         return definition
     }
 
-    fun activate(id: String, version: Int, approvedByUser: Boolean): OrionSkillDefinition {
+    fun activate(id: String, version: Int, approvedByUser: Boolean): OrionManagedSkillDefinition {
         require(approvedByUser) { "Une approbation explicite est requise pour activer cette compétence." }
         val draft = store.find(id, version) ?: throw IllegalArgumentException("Version de compétence inconnue.")
         require(draft.state == OrionSkillState.DRAFT) { "Seule une proposition peut être activée." }
         return draft.copy(state = OrionSkillState.ACTIVE).also(store::save)
     }
 
-    fun disable(id: String, version: Int, approvedByUser: Boolean): OrionSkillDefinition {
+    fun disable(id: String, version: Int, approvedByUser: Boolean): OrionManagedSkillDefinition {
         require(approvedByUser) { "Une approbation explicite est requise pour désactiver cette compétence." }
         val current = store.find(id, version) ?: throw IllegalArgumentException("Version de compétence inconnue.")
         require(current.state == OrionSkillState.ACTIVE) { "La compétence n'est pas active." }
@@ -134,7 +134,7 @@ class OrionSkillFactory(
     }
 
     /** Creates a new version from a previous definition; history is retained. */
-    fun rollback(id: String, targetVersion: Int, approvedByUser: Boolean): OrionSkillDefinition {
+    fun rollback(id: String, targetVersion: Int, approvedByUser: Boolean): OrionManagedSkillDefinition {
         require(approvedByUser) { "Une approbation explicite est requise pour restaurer une version." }
         val target = store.find(id, targetVersion)
             ?: throw IllegalArgumentException("Version de restauration inconnue.")
@@ -178,7 +178,7 @@ class OrionSkillFactory(
         )
     }
 
-    fun list(): List<OrionSkillDefinition> = store.list()
+    fun list(): List<OrionManagedSkillDefinition> = store.list()
 }
 
 /** CORE gate for skill activation and execution. Each nested capability still checks its own grants. */
