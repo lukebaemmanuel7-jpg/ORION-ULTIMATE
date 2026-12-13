@@ -9,7 +9,8 @@ object OrionBuiltInSpecialists {
     const val CONVERSATION = "conversation"
     const val MEMORY = "memory"
     const val RESEARCH = "research"
-    const val PEDAGOGY = "pedagogy"
+    const val SOPHIA = "sophia"
+    const val PEDAGOGY = SOPHIA
     const val THOTH = "thoth"
     const val WATCHTOWER = "watchtower"
 
@@ -113,7 +114,7 @@ object OrionBuiltInSpecialists {
                 .take(12)
             val revisionCards = OrionPedagogyEngine().createFlashcards(sourceKnowledge)
             val prompt = buildString {
-                append("Agis comme le tuteur pédagogique THOTH/SOPHIA d'ORION. ")
+                append("Agis comme SOPHIA, la tutrice pédagogique d'ORION. ")
                 append("Explique avec rigueur, progressivement et dans la langue de la demande. ")
                 append("Commence par les prérequis, explique les étapes, donne un exemple résolu, ")
                 append("puis propose un exercice d'application avec sa correction séparée. ")
@@ -239,7 +240,7 @@ object OrionBuiltInSpecialists {
                     if (result.status == OrionCapabilityStatus.SUCCESS) {
                         OrionKnowledgeItem(
                             title = "Veille enregistrée : ${result.data["topic"].orEmpty()}",
-                            content = "La source est inscrite dans la liste de veille. La récupération périodique dépend du planificateur et du fournisseur réseau de l'application hôte.",
+                            content = "La source est inscrite dans la liste de veille chiffrée. Pour activer les contrôles périodiques et les alertes, l'utilisateur doit activer la veille automatique dans l'écran WATCHTOWER.",
                             source = result.data["url"]
                         )
                     } else null
@@ -253,7 +254,7 @@ object OrionBuiltInSpecialists {
                 } else {
                     OrionAgentTaskOutcome(
                         success = true,
-                        content = "Sources inscrites dans la liste de veille : ${registered.size}. Les changements seront signalés lorsque le coordinateur recevra de nouveaux instantanés.",
+                        content = "Sources inscrites dans la liste de veille chiffrée : ${registered.size}. Active la veille automatique dans l'écran WATCHTOWER pour lancer les contrôles périodiques et recevoir les alertes.",
                         artifacts = registered
                     )
                 }
