@@ -24,6 +24,16 @@ class OrionAgentPlanBuilderTest {
     }
 
     @Test
+    fun explicitLearningRequestsRouteToPedagogySpecialist() {
+        val plan = OrionAgentPlanBuilder.build(
+            "Prépare-moi un cours de physique sur la loi d'Ohm avec un exercice corrigé."
+        )
+
+        assertEquals(1, plan.tasks.size)
+        assertEquals(OrionBuiltInSpecialists.PEDAGOGY, plan.tasks.single().agentId)
+    }
+
+    @Test
     fun ordinaryConversationDoesNotInventRetrievalTasks() {
         val plan = OrionAgentPlanBuilder.build("Explique-moi la différence entre un fait et une opinion.")
         assertEquals(1, plan.tasks.size)
