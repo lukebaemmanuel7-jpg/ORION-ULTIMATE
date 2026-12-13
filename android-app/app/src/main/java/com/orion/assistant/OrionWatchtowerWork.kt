@@ -64,7 +64,7 @@ object OrionWatchtowerWorkScheduler {
             .build()
         WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
             "orion.watchtower.manual.v1",
-            ExistingWorkPolicy.APPEND_OR_REPLACE,
+            ExistingWorkPolicy.KEEP,
             request
         )
     }
