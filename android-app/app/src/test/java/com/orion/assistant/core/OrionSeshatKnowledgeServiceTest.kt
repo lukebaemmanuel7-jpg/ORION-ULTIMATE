@@ -167,17 +167,23 @@ class OrionSeshatKnowledgeServiceTest {
     @Test fun seshatAcquisitionIsExposedThroughPermissionGatedCoreCapabilities() {
         val registry = OrionCapabilityRegistry(
             permissionChecker = OrionCapabilityPermissionChecker {
-                it == OrionCapabilityPermission.NETWORK
+                it == OrionCapabilityPermission.READ_MEMORY ||
+                    it == OrionCapabilityPermission.WRITE_MEMORY
             }
         )
+        val localItem = OrionKnowledgeItem("Cours local", "Information disponible hors ligne.", "library://physics/electricity")
+        val localRepository = object : OrionKnowledgeRepository {
+            override fun search(query: String, limit: Int) = listOf(localItem)
+        }
         val service = OrionSeshatKnowledgeService(
-            EmptyOrionKnowledgeRepository,
+            localRepository,
             object : OrionSearchProvider {
-                override fun search(query: String, limit: Int) =
-                    listOf(OrionKnowledgeItem("Source vérifiée", "Information utile.", "https://example.org/source"))
+                override fun search(query: String, limit: Int): List<OrionKnowledgeItem> {
+                    error("La recherche en ligne ne doit pas être appelée hors connexion.")
+                }
             },
             OrionKnowledgeDeliveryPort { _, _ -> true },
-            onlineSearchAllowed = { true }
+            onlineSearchAllowed = { false }
         )
         OrionSeshatCapabilities.register(
             registry,
@@ -200,6 +206,7 @@ class OrionSeshatKnowledgeServiceTest {
         assertEquals(OrionCapabilityStatus.SUCCESS, result.status)
         assertEquals("1", result.data["items_count"])
         assertEquals("DELIVERED", result.data["status"])
+        assertEquals("false", result.data["searched_online"])
     }
 
     @Test(expected = IllegalStateException::class)
