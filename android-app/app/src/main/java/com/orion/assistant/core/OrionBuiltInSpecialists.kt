@@ -8,6 +8,7 @@ package com.orion.assistant.core
 object OrionBuiltInSpecialists {
     const val CONVERSATION = "conversation"
     const val MEMORY = "memory"
+    const val MNEMOSYNE = "mnemosyne"
     const val SESHAT = "seshat"
     const val RESEARCH = SESHAT
     const val SOPHIA = "sophia"
@@ -574,17 +575,32 @@ object OrionBuiltInSpecialists {
             }
         }
 
-        return mapOf(
+        val specialists = linkedMapOf(
             CONVERSATION to conversationAgent,
             "athena" to athenaAgent,
             "hephaestus" to hephaestusAgent,
             "harmonia" to harmoniaAgent,
             "bes" to besAgent,
             MEMORY to memoryAgent,
+            MNEMOSYNE to memoryAgent,
             RESEARCH to seshatAgent,
             PEDAGOGY to pedagogyAgent,
             THOTH to thothAgent,
             WATCHTOWER to watchtowerAgent
         )
+        // Every catalogued secondary persona receives a real, model-backed
+        // adapter. Its canonical mission/style remain the source of identity;
+        // this does not grant any tools or permissions.
+        OrionAgentPersonaCatalog.all()
+            .filterNot { it.isMaster || it.id in specialists }
+            .forEach { persona ->
+                specialists[persona.id] = modelBackedSpecialist(
+                    persona.id,
+                    "Respecte strictement ton domaine et ta mission. " +
+                        "N'effectue aucune action système et ne prétends pas avoir exécuté un outil. " +
+                        "Si la demande dépasse ton domaine, signale-le et propose le spécialiste adapté."
+                )
+            }
+        return specialists.toMap()
     }
 }
