@@ -94,7 +94,9 @@ jobs:
           profile: pixel_2
           emulator-boot-timeout: 1200
           disable-linux-hw-accel: false
-          emulator-options: -no-window -gpu swiftshader_indirect -memory 3072 -no-snapshot -wipe-data -noaudio -no-boot-anim -camera-back none -camera-front none -no-metrics
+          # Hosted runners can have <3 GB free after SDK/NDK + Gradle setup.
+          # Keep the emulator userdata partition below the measured free space.
+          emulator-options: -no-window -gpu swiftshader_indirect -memory 3072 -partition-size 1536 -no-snapshot -wipe-data -noaudio -no-boot-anim -camera-back none -camera-front none -no-metrics
           disable-animations: true
           cores: 4
           script: >-
