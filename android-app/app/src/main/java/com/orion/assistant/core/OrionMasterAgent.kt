@@ -56,7 +56,8 @@ data class OrionMasterAgentResult(
     val success: Boolean,
     val taskResults: Map<String, OrionAgentTaskResult>,
     val executionOrder: List<String>,
-    val errorCode: String? = null
+    val errorCode: String? = null,
+    val collaborationAudit: List<OrionAgentCollaborationAuditEntry> = emptyList()
 )
 
 class OrionMasterAgent(
@@ -226,7 +227,8 @@ class OrionMasterAgent(
             success = allSucceeded,
             taskResults = results.toMap(),
             executionOrder = executionOrder.toList(),
-            errorCode = if (allSucceeded) null else "one_or_more_tasks_failed"
+            errorCode = if (allSucceeded) null else "one_or_more_tasks_failed",
+            collaborationAudit = collaborationSession.auditSnapshot()
         )
     }
 
