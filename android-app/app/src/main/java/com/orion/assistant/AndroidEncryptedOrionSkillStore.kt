@@ -8,6 +8,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Versioned skill definitions stored inside the existing Keystore-encrypted preferences envelope. */
+private object AndroidOrionSkillStoreLock { val lock = Any() }
+
 class AndroidEncryptedOrionSkillStore(
     private val preferences: AndroidEncryptedOrionPreferences,
     private val preferenceKey: String = "skills.registry.v1",
@@ -18,19 +20,21 @@ class AndroidEncryptedOrionSkillStore(
         require(maxDefinitions in 1..1_000)
     }
 
-    @Synchronized
     override fun find(id: String, version: Int): OrionSkillDefinition? =
-        readDefinitions().firstOrNull { it.id == id && it.version == version }
+        synchronized(AndroidOrionSkillStoreLock.lock) {
+            readDefinitions().firstOrNull { it.id == id && it.version == version }
+        }
 
-    @Synchronized
     override fun latest(id: String): OrionSkillDefinition? =
-        readDefinitions().filter { it.id == id }.maxByOrNull { it.version }
+        synchronized(AndroidOrionSkillStoreLock.lock) {
+            readDefinitions().filter { it.id == id }.maxByOrNull { it.version }
+        }
 
-    @Synchronized
-    override fun list(): List<OrionSkillDefinition> = readDefinitions()
+    override fun list(): List<OrionSkillDefinition> =
+        synchronized(AndroidOrionSkillStoreLock.lock) { readDefinitions() }
 
-    @Synchronized
-    override fun save(definition: OrionSkillDefinition) {
+    override fun save(definition: OrionSkillDefinition) = synchronized(AndroidOrionSkillStoreLock.lock) {
+        validate(definition)
         val definitions = readDefinitions().toMutableList()
         val index = definitions.indexOfFirst {
             it.id == definition.id && it.version == definition.version
@@ -46,11 +50,28 @@ class AndroidEncryptedOrionSkillStore(
         writeDefinitions(definitions)
     }
 
+    private fun validate(definition: OrionSkillDefinition) {
+        require(definition.id.matches(Regex("[a-z][a-z0-9_-]{1,47}")))
+        require(definition.version > 0)
+        require(definition.title.isNotBlank() && definition.title.length <= 120)
+        require(definition.description.isNotBlank() && definition.description.length <= 1_000)
+        require(definition.steps.size in 1..12)
+        require(definition.createdAtMillis > 0L)
+        require(definition.steps.all { step ->
+            step.capabilityId.matches(Regex("[a-z][a-z0-9_.-]{1,63}")) &&
+                !step.capabilityId.startsWith("skills.") &&
+                step.arguments.size <= 16 &&
+                step.arguments.all { (key, value) ->
+                    key.isNotBlank() && key.length <= 128 && value.length <= 2_048
+                }
+        })
+    }
+
     private fun readDefinitions(): List<OrionSkillDefinition> {
         val raw = preferences.getString(preferenceKey, "[]") ?: "[]"
         val array = JSONArray(raw)
         require(array.length() <= maxDefinitions) { "Le registre de compétences dépasse la limite." }
-        return (0 until array.length()).map { index ->
+        val definitions = (0 until array.length()).map { index ->
             val item = array.getJSONObject(index)
             val stepsJson = item.getJSONArray("steps")
             val steps = (0 until stepsJson.length()).map { stepIndex ->
@@ -73,8 +94,12 @@ class AndroidEncryptedOrionSkillStore(
                 steps = steps,
                 state = OrionSkillState.valueOf(item.getString("state")),
                 createdAtMillis = item.getLong("createdAtMillis")
-            )
+            ).also(::validate)
         }
+        require(definitions.map { it.id to it.version }.distinct().size == definitions.size) {
+            "Le registre contient des versions dupliquées."
+        }
+        return definitions
     }
 
     private fun writeDefinitions(definitions: List<OrionSkillDefinition>) {
@@ -103,6 +128,14 @@ class AndroidEncryptedOrionSkillStore(
                     .put("steps", steps)
             )
         }
-        preferences.putString(preferenceKey, array.toString())
+        val encoded = array.toString()
+        require(encoded.length <= MAX_REGISTRY_CHARACTERS) {
+            "Le registre de compétences dépasse la taille autorisée."
+        }
+        preferences.putString(preferenceKey, encoded)
+    }
+
+    private companion object {
+        const val MAX_REGISTRY_CHARACTERS = 1_000_000
     }
 }
