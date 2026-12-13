@@ -54,6 +54,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var prefs: android.content.SharedPreferences
     private lateinit var securePrefs: AndroidEncryptedOrionPreferences
     private lateinit var watchStore: AndroidEncryptedOrionWatchStore
+    private lateinit var watchtowerEngine: OrionWatchtowerEngine
     private lateinit var skillFactory: OrionSkillFactory
     private lateinit var capabilityRegistryForSkills: OrionCapabilityRegistry
 
@@ -100,6 +101,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         prefs = getSharedPreferences("orion_settings", MODE_PRIVATE)
         securePrefs = AndroidEncryptedOrionPreferences(java.io.File(filesDir, "data/preferences/settings.enc"))
         watchStore = AndroidEncryptedOrionWatchStore(securePrefs)
+        watchtowerEngine = OrionWatchtowerEngine(watchStore)
         skillFactory = OrionSkillFactory(AndroidEncryptedOrionSkillStore(securePrefs))
         // One-time migration of the appearance setting. Keep the legacy value
         // until the encrypted write can be read back successfully.
@@ -206,7 +208,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             knowledgeRepository = encryptedDataRepository,
             searchProvider = orionSearchEngine,
             masterAgent = masterAgent,
-            skillFactory = skillFactory
+            skillFactory = skillFactory,
+            watchtowerEngine = watchtowerEngine
         )
 
         theme = securePrefs.getString("interface", "JARVIS") ?: "JARVIS"
@@ -1363,7 +1366,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .setNegativeButton("Annuler", null)
                     .setPositiveButton("Enregistrer") { _, _ ->
                         val result = runCatching {
-                            OrionWatchtowerEngine(watchStore).addWatch(
+                            watchtowerEngine.addWatch(
                                 url = urlInput.text.toString(),
                                 topic = topicInput.text.toString()
                             )
@@ -1383,7 +1386,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         })
 
-        val entries = watchStore.list()
+        val entries = watchtowerEngine.listWatches()
         addTitle("SOURCES ENREGISTRÉES — ${entries.size}")
         if (entries.isEmpty()) {
             addCard("AUCUNE SOURCE", "Ajoute une URL HTTPS publique ou demande à ORION de surveiller un sujet.") {}
@@ -1401,7 +1404,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         .setMessage("Supprimer cette source de la liste de veille ?")
                         .setNegativeButton("Annuler", null)
                         .setPositiveButton("Supprimer") { _, _ ->
-                            watchStore.remove(entry.id)
+                            watchtowerEngine.removeWatch(entry.id)
                             showWatchtower()
                         }
                         .show()
