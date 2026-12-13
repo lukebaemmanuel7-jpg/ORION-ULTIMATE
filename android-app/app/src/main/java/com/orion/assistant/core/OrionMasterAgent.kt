@@ -179,7 +179,8 @@ class OrionMasterAgent(
                         results[stored.taskId] = OrionAgentTaskResult(
                             taskId = stored.taskId, agentId = stored.agentId,
                             state = OrionAgentTaskState.SUCCESS, content = stored.result.orEmpty(),
-                            attempts = stored.attempts
+                            attempts = stored.attempts,
+                            artifacts = stored.artifacts
                         )
                         executionOrder += stored.taskId
                     }
@@ -224,7 +225,8 @@ class OrionMasterAgent(
                         errorCode = result?.errorCode,
                         updatedAtEpochMillis = now,
                         instruction = task.instruction.take(maxInstructionCharacters),
-                        dependsOn = task.dependsOn
+                        dependsOn = task.dependsOn,
+                        artifacts = result?.artifacts.orEmpty().take(32)
                     )
                 },
                 createdAtEpochMillis = createdAt,
