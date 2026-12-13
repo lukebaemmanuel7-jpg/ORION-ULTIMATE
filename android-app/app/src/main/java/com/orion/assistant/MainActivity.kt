@@ -2427,7 +2427,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addCard("AUCUNE MÉMOIRE", "Les informations explicitement mémorisées apparaîtront ici.") {}
         } else {
             memories.forEach { item ->
-                addCard(item.title, item.content + (item.source?.let { "\\nSource : $it" } ?: "")) {}
+                addCard(item.title, item.content + (item.source?.let { "\nSource : $it" } ?: "")) {}
             }
             content.addView(makeButton("EFFACER LA MÉMOIRE UTILISATEUR").apply {
                 setOnClickListener {
@@ -2450,7 +2450,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addCard("AUCUNE CONNAISSANCE", "Les résultats pertinents acquis par ORION apparaîtront ici.") {}
         } else {
             knowledge.forEach { item ->
-                addCard(item.title, item.content + (item.source?.let { "\\nSource : $it" } ?: "")) {}
+                addCard(item.title, item.content + (item.source?.let { "\nSource : $it" } ?: "")) {}
             }
             content.addView(makeButton("EFFACER LES CONNAISSANCES").apply {
                 setOnClickListener {
@@ -2531,7 +2531,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 "Ancre existante illisible ou incohérente. État bloqué par sécurité; aucune réinitialisation automatique."
             AndroidKeystoreAuthorityManifestAnchor.StorageStatus.VALID ->
                 authoritySnapshot?.let {
-                    "Racine épinglée : ${it.rootFingerprintSha256}\\nManifeste v${it.manifestVersion} — ${it.manifestDigestSha256}"
+                    "Racine épinglée : ${it.rootFingerprintSha256}\nManifeste v${it.manifestVersion} — ${it.manifestDigestSha256}"
                 } ?: "Ancre annoncée valide mais état indisponible. Révocation désactivée."
         }
         addCard(
