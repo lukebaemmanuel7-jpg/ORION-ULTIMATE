@@ -123,7 +123,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         prefs = getSharedPreferences("orion_settings", MODE_PRIVATE)
         securePrefs = AndroidEncryptedOrionPreferences(java.io.File(filesDir, "data/preferences/settings.enc"))
-        missionJournal = AndroidEncryptedOrionMissionJournal(java.io.File(orionDataStore.dataDirectory, "missions"))
         watchStore = AndroidEncryptedOrionWatchStore(securePrefs)
         watchtowerEngine = OrionWatchtowerEngine(watchStore)
         skillFactory = OrionSkillFactory(AndroidEncryptedOrionSkillStore(securePrefs))
@@ -150,6 +149,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             prefs.edit().remove("termux_auto_start").apply()
         }
         orionDataStore = OrionFileDataStore(filesDir)
+        missionJournal = AndroidEncryptedOrionMissionJournal(
+            java.io.File(orionDataStore.dataDirectory, "missions")
+        )
         encryptedDataRepository = AndroidEncryptedOrionDataRepository(
             knowledgeJournal = java.io.File(orionDataStore.dataDirectory, "knowledge/knowledge.enc"),
             historyJournal = java.io.File(orionDataStore.dataDirectory, "conversations/history.enc"),
