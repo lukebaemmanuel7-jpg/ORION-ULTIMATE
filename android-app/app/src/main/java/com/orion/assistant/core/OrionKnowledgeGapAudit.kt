@@ -104,9 +104,20 @@ class InMemoryOrionKnowledgeGapStore(
         val entry = OrionKnowledgeGapEvidence(agentId, missionId, signal, observedAtMillis)
         synchronized(this) {
             val key = evidenceKey(entry)
-            if (evidence.none { evidenceKey(it) == key }) {
+            val duplicateIndex = evidence.indexOfFirst { evidenceKey(it) == key }
+            if (duplicateIndex < 0) {
                 evidence += entry
                 while (evidence.size > maxEvidence) evidence.removeAt(0)
+            } else {
+                val existing = evidence[duplicateIndex]
+                evidence[duplicateIndex] = existing.copy(
+                    signal = existing.signal.copy(
+                        reason = listOf(existing.signal.reason, signal.reason)
+                            .distinct().joinToString("; ").take(500),
+                        blocking = existing.signal.blocking || signal.blocking
+                    ),
+                    observedAtMillis = maxOf(existing.observedAtMillis, observedAtMillis)
+                )
             }
         }
     }
