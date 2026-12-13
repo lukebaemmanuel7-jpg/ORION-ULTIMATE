@@ -28,6 +28,7 @@ class AndroidEncryptedOrionKnowledgeGapStore(
         signal: OrionKnowledgeGapSignal,
         observedAtMillis: Long
     ) = synchronized(AndroidOrionKnowledgeGapStoreLock.lock) {
+        OrionKnowledgeGapEvidence(agentId, missionId, signal, observedAtMillis)
         val state = readState()
         val evidence = state.optJSONArray(EVIDENCE_KEY) ?: JSONArray()
         val key = "$agentId|$missionId|${normalize(signal.query)}"
