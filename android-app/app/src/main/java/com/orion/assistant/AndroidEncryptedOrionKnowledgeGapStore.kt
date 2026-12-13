@@ -83,6 +83,24 @@ class AndroidEncryptedOrionKnowledgeGapStore(
         synchronized(AndroidOrionKnowledgeGapStoreLock.lock) {
             val state = readState()
             val requests = state.optJSONArray(REQUESTS_KEY) ?: JSONArray()
+            val existingIndex = (0 until requests.length()).firstOrNull { index ->
+                val existing = decodeRequest(requests.getJSONObject(index))
+                existing.status == OrionKnowledgeGapRequestStatus.PENDING &&
+                    existing.agentId == request.agentId &&
+                    normalize(existing.query) == normalize(request.query)
+            }
+            if (existingIndex != null) {
+                val existing = decodeRequest(requests.getJSONObject(existingIndex))
+                val merged = existing.copy(
+                    need = listOf(existing.need, request.need).distinct().joinToString("; ").take(500),
+                    priority = maxOf(existing.priority, request.priority, compareBy { it.ordinal }),
+                    missionIds = (existing.missionIds + request.missionIds).take(32).toSet()
+                )
+                requests.put(existingIndex, encodeRequest(merged))
+                state.put(REQUESTS_KEY, requests)
+                writeState(state)
+                return@synchronized
+            }
             if ((0 until requests.length()).any {
                     requests.getJSONObject(it).optString("requestId") == request.requestId
                 }
