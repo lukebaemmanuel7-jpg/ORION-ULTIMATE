@@ -31,11 +31,11 @@ class AndroidEncryptedOrionKnowledgeGapStore(
         val state = readState()
         val evidence = state.optJSONArray(EVIDENCE_KEY) ?: JSONArray()
         val key = "$agentId|$missionId|${normalize(signal.query)}"
-        val duplicate = (0 until evidence.length()).any { index ->
+        val duplicateIndex = (0 until evidence.length()).firstOrNull { index ->
             val item = evidence.getJSONObject(index)
             "${item.getString("agentId")}|${item.getString("missionId")}|${normalize(item.getString("query"))}" == key
         }
-        if (!duplicate) {
+        if (duplicateIndex == null) {
             evidence.put(
                 JSONObject()
                     .put("agentId", agentId)
@@ -47,9 +47,19 @@ class AndroidEncryptedOrionKnowledgeGapStore(
                     .put("observedAt", observedAtMillis)
             )
             while (evidence.length() > maxEvidence) evidence.remove(0)
-            state.put(EVIDENCE_KEY, evidence)
-            writeState(state)
+        } else {
+            val existing = evidence.getJSONObject(duplicateIndex)
+            existing.put("blocking", existing.optBoolean("blocking", false) || signal.blocking)
+            existing.put(
+                "reason",
+                listOf(existing.optString("reason"), signal.reason).filter { it.isNotBlank() }
+                    .distinct().joinToString("; ").take(500)
+            )
+            existing.put("observedAt", maxOf(existing.optLong("observedAt", 0L), observedAtMillis))
+            evidence.put(duplicateIndex, existing)
         }
+        state.put(EVIDENCE_KEY, evidence)
+        writeState(state)
     }
 
     override fun evidenceSince(cutoffMillis: Long): List<OrionKnowledgeGapEvidence> =
