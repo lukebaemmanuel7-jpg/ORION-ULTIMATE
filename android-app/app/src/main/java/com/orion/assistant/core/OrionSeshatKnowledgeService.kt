@@ -144,7 +144,10 @@ class OrionSeshatKnowledgeService(
 ) {
     fun acquire(request: OrionKnowledgeRequest): OrionKnowledgeAcquisitionResult {
         val notes = mutableListOf<String>()
-        val local = runCatching { repository.search(request.query, request.maxResults) }
+        var searchedLocal = false
+        val local = runCatching {
+            repository.search(request.query, request.maxResults).also { searchedLocal = true }
+        }
             .onFailure { notes += "local_repository_unavailable" }
             .getOrDefault(emptyList())
             .filter { isUsable(it) && it.source?.startsWith("orion://inbox/") != true }
@@ -189,7 +192,7 @@ class OrionSeshatKnowledgeService(
             else -> OrionKnowledgeAcquisitionStatus.PARTIAL
         }
         return OrionKnowledgeAcquisitionResult(
-            status, acquired, deliveryCounts, true, searchedOnline, notes.distinct()
+            status, acquired, deliveryCounts, searchedLocal, searchedOnline, notes.distinct()
         )
     }
 
