@@ -96,13 +96,16 @@ class OrionCore(
     private val retrievalLimit: Int = 5,
     private val searchProvider: OrionSearchProvider = EmptyOrionSearchProvider,
     private val capabilityRegistry: OrionCapabilityRegistry = OrionCapabilityRegistry(),
-    private val masterAgent: OrionMasterAgent? = null
+    private val masterAgent: OrionMasterAgent? = null,
+    private val automationEngine: OrionAutomationEngine = OrionAutomationEngine(),
+    private val automationExecutor: OrionAutomationExecutor? = null
 ) {
     init {
         require(maxHistoryMessages > 0)
         require(maxCharactersPerMessage > 0)
         require(maxContextCharacters > 0)
         require(retrievalLimit > 0)
+        OrionAutomationCapabilities.register(capabilityRegistry, automationEngine, automationExecutor)
     }
 
     /** All optional tools are invoked through this CORE-owned permission gate. */
