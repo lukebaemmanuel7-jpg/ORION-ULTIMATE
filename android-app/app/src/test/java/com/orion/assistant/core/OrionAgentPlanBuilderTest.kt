@@ -141,6 +141,42 @@ class OrionAgentPlanBuilderTest {
     }
 
     @Test
+    fun hephaestusCreatesOnlyAnInactiveDeclarativeDiagnosticSkillDraft() {
+        val registry = OrionCapabilityRegistry()
+        registry.register(OrionCapabilityDescriptor("runtime.profile", "Profil matériel")) { emptyMap() }
+        registry.register(OrionCapabilityDescriptor("models.router.health", "Santé du routeur")) { emptyMap() }
+        val factory = OrionSkillFactory(InMemoryOrionSkillStore())
+        OrionSkillFactoryCapabilities.register(registry, factory)
+        val specialist = OrionBuiltInSpecialists.create(
+            modelGateway = UnavailableOrionModelGateway,
+            memoryRepository = EmptyOrionMemoryRepository,
+            searchProvider = EmptyOrionSearchProvider,
+            capabilityRegistry = registry,
+            skillFactory = factory
+        ).getValue("hephaestus")
+
+        val outcome = specialist.execute(
+            OrionAgentTaskContext(
+                originalRequest = "Crée une compétence de diagnostic local.",
+                task = OrionAgentTask(
+                    id = "create-diagnostic-skill",
+                    agentId = "hephaestus",
+                    instruction = "Crée une compétence de diagnostic local."
+                ),
+                dependencyResults = emptyMap()
+            )
+        )
+
+        assertTrue(outcome.success)
+        assertEquals(1, factory.list().size)
+        assertEquals(OrionSkillState.DRAFT, factory.list().single().state)
+        assertEquals(
+            listOf("runtime.profile", "models.router.health"),
+            factory.list().single().steps.map { it.capabilityId }
+        )
+    }
+
+    @Test
     fun ordinaryConversationDoesNotInventRetrievalTasks() {
         val plan = OrionAgentPlanBuilder.build("Explique-moi la différence entre un fait et une opinion.")
         assertEquals(1, plan.tasks.size)
