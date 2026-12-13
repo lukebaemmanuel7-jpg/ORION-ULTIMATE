@@ -194,7 +194,7 @@ class OrionCore(
                         state = OrionReplyState.MODEL_ANSWER,
                         provider = "orion-master-agent",
                         references = references,
-                        speakerAgentId = finalTask.agentId.takeIf { it != OrionBuiltInSpecialists.CONVERSATION } ?: "orion"
+                        speakerAgentId = finalTask?.agentId?.takeIf { it != OrionBuiltInSpecialists.CONVERSATION } ?: "orion"
                     )
                 }
             }
