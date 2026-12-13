@@ -3,6 +3,7 @@ package com.orion.assistant
 import com.orion.assistant.core.OrionAnswerAssessment
 import com.orion.assistant.core.OrionFlashcard
 import com.orion.assistant.core.OrionLearningProgress
+import com.orion.assistant.core.OrionLearningProgressRepository
 import com.orion.assistant.core.OrionPedagogyEngine
 import org.json.JSONArray
 import org.json.JSONObject
@@ -13,7 +14,7 @@ private object AndroidOrionLearningStoreLock { val lock = Any() }
 class AndroidEncryptedOrionLearningStore(
     private val preferences: AndroidEncryptedOrionPreferences,
     private val maxCards: Int = 200
-) {
+) : OrionLearningProgressRepository {
     init {
         require(maxCards in 1..500)
     }
@@ -41,11 +42,51 @@ class AndroidEncryptedOrionLearningStore(
         preferences.putString(STATE_KEY, state.toString())
     }
 
-    fun loadDeck(): List<OrionFlashcard> = synchronized(AndroidOrionLearningStoreLock.lock) {
+    override fun loadDeck(): List<OrionFlashcard> = synchronized(AndroidOrionLearningStoreLock.lock) {
         decodeCards(readState())
     }
 
-    fun saveAssessment(cardId: String, assessment: OrionAnswerAssessment) =
+    override fun upsertDeck(cards: List<OrionFlashcard>) =
+        synchronized(AndroidOrionLearningStoreLock.lock) {
+            require(cards.size <= maxCards) { "Le paquet de révision dépasse la limite autorisée." }
+            require(cards.map { it.id }.distinct().size == cards.size) {
+                "Identifiants de fiches dupliqués."
+            }
+            val state = readState()
+            val merged = linkedMapOf<String, OrionFlashcard>()
+            decodeCards(state).forEach { merged[it.id] = it }
+            cards.forEach { card ->
+                require(card.id.isNotBlank() && card.id.length <= 120)
+                require(card.question.isNotBlank() && card.question.length <= 4_000)
+                require(card.answer.isNotBlank() && card.answer.length <= 4_000)
+                require(card.source == null || card.source.length <= 2_048)
+                merged[card.id] = card
+            }
+            val retained = merged.values.toList().takeLast(maxCards)
+            val retainedIds = retained.mapTo(mutableSetOf()) { it.id }
+            val previousAssessments = state.optJSONObject("assessments") ?: JSONObject()
+            val assessments = JSONObject()
+            val keys = previousAssessments.keys()
+            while (keys.hasNext()) {
+                val id = keys.next()
+                if (id in retainedIds) assessments.put(id, previousAssessments.get(id))
+            }
+            val array = JSONArray()
+            retained.forEach { card ->
+                array.put(
+                    JSONObject()
+                        .put("id", card.id)
+                        .put("question", card.question)
+                        .put("answer", card.answer)
+                        .put("source", card.source ?: JSONObject.NULL)
+                )
+            }
+            state.put("cards", array)
+            state.put("assessments", assessments)
+            preferences.putString(STATE_KEY, state.toString())
+        }
+
+    override fun saveAssessment(cardId: String, assessment: OrionAnswerAssessment) =
         synchronized(AndroidOrionLearningStoreLock.lock) {
             val state = readState()
             require(decodeCards(state).any { it.id == cardId }) {
@@ -68,7 +109,7 @@ class AndroidEncryptedOrionLearningStore(
             preferences.putString(STATE_KEY, state.toString())
         }
 
-    fun loadAssessments(): Map<String, OrionAnswerAssessment> =
+    override fun loadAssessments(): Map<String, OrionAnswerAssessment> =
         synchronized(AndroidOrionLearningStoreLock.lock) {
             val state = readState()
             val validIds = decodeCards(state).mapTo(mutableSetOf()) { it.id }
