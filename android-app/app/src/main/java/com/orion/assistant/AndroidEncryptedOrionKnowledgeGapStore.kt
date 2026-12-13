@@ -164,6 +164,7 @@ class AndroidEncryptedOrionKnowledgeGapStore(
     ): Boolean = synchronized(AndroidOrionKnowledgeGapStoreLock.lock) {
         runCatching {
             require(missionId.matches(Regex("[A-Za-z0-9_-]{1,64}")))
+            require(nowMillis >= 0L)
             require(maxRequests in 1..5 && windowMillis in 1_000L..86_400_000L)
             val state = readState()
             val stored = state.optJSONArray(URGENT_BUDGETS_KEY) ?: JSONArray()
