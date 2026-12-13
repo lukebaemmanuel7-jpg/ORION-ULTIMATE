@@ -178,7 +178,9 @@ class AndroidEncryptedOrionKnowledgeGapStore(
                 if (age < 0L || age <= windowMillis) active.put(item)
             }
             val existingIndex = (0 until active.length()).firstOrNull {
-                active.getJSONObject(it).optString("missionId") == missionId
+                val entry = active.getJSONObject(it)
+                entry.optString("missionId") == missionId &&
+                    entry.optString("agentId") == agentId
             }
             val currentCount = existingIndex?.let {
                 active.getJSONObject(it).optInt("count", 0)
