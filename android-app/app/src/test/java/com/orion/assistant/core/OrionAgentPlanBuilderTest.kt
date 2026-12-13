@@ -336,6 +336,24 @@ class OrionAgentPlanBuilderTest {
     }
 
     @Test
+    fun explicitCoordinatorIsNotOverriddenBySpecialistsMentionedLater() {
+        val plan = OrionAgentPlanBuilder.build(
+            "HARMONIA, coordonne ATHENA et THOTH pour cette mission."
+        )
+
+        assertEquals("harmonia", plan.tasks.single().agentId)
+    }
+
+    @Test
+    fun firstMentionedPersonaWinsWhenTheRequestIsNotAddressedToACoordinator() {
+        val plan = OrionAgentPlanBuilder.build(
+            "Demande à THOTH puis à ATHENA de vérifier ces calculs."
+        )
+
+        assertEquals("thoth", plan.tasks.single().agentId)
+    }
+
+    @Test
     fun allCataloguedSecondaryPersonasHaveExecutableAdapters() {
         val specialists = OrionBuiltInSpecialists.create(
             modelGateway = object : OrionModelGateway {
