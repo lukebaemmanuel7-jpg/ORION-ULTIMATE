@@ -1379,7 +1379,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 } ?: "Aucun instantané reçu"
                 addCard(
                     entry.topic,
-                    "${entry.url}\\nFréquence cible : ${entry.intervalMillis / 3_600_000} h\\nDernière vérification : $checked"
+                    "${entry.url}\nFréquence cible : ${entry.intervalMillis / 3_600_000} h\nDernière vérification : $checked"
                 ) {
                     AlertDialog.Builder(this)
                         .setTitle("Gérer la veille")
