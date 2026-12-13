@@ -42,6 +42,7 @@ import com.orion.assistant.core.OrionBuiltInSpecialists
 import com.orion.assistant.core.OrionModelGatewayReviewCycleFactory
 import com.orion.assistant.core.OrionWatchtowerEngine
 import com.orion.assistant.core.OrionSkillFactory
+import com.orion.assistant.core.OrionSkillDefinition
 import com.orion.assistant.core.AndroidKeystoreAuthorityManifestAnchor
 import java.util.concurrent.Executors
 
