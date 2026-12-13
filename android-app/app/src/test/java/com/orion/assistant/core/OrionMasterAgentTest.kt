@@ -212,8 +212,9 @@ class OrionMasterAgentTest {
                     )
                 }
             ),
-            knowledgeInboxReader = OrionKnowledgeInboxReader { agentId, _, _ ->
-                if (agentId == "thoth") listOf(delivered) else emptyList()
+            knowledgeInboxReader = object : OrionKnowledgeInboxReader {
+                override fun read(agentId: String, query: String, limit: Int): List<OrionKnowledgeItem> =
+                    if (agentId == "thoth") listOf(delivered) else emptyList()
             }
         )
 
