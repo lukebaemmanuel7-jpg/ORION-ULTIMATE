@@ -116,7 +116,9 @@ class OrionMasterAgent(
     fun execute(
         originalRequest: String,
         plan: OrionAgentPlan,
-        conversation: List<OrionConversationTurn> = emptyList()
+        conversation: List<OrionConversationTurn> = emptyList(),
+        missionId: String? = null,
+        checkpointListener: ((OrionMissionCheckpoint) -> Unit)? = null
     ): OrionMasterAgentResult {
         if (originalRequest.isBlank() || originalRequest.length > maxInstructionCharacters) {
             return rejected("invalid_original_request")
@@ -149,11 +151,49 @@ class OrionMasterAgent(
             }
         }
 
-        val collaborationSession = collaborationHub.openMission(tasks.map { it.agentId }.toSet())
+        val stableMissionId = missionId?.takeIf { it.matches(Regex("[a-zA-Z0-9_-]{1,64}")) }
+            ?: java.util.UUID.randomUUID().toString()
+        val collaborationSession = collaborationHub.openMission(tasks.map { it.agentId }.toSet(), stableMissionId)
         val results = linkedMapOf<String, OrionAgentTaskResult>()
         val executionOrder = mutableListOf<String>()
         val pending = tasks.toMutableList()
+        val runningTaskIds = mutableSetOf<String>()
+        val createdAt = System.currentTimeMillis()
+        fun emitCheckpoint(state: OrionMissionState, errorCode: String? = null) {
+            val now = System.currentTimeMillis()
+            val snapshot = OrionMissionCheckpoint(
+                missionId = stableMissionId,
+                objective = originalRequest.take(16_384),
+                state = state,
+                tasks = tasks.map { task ->
+                    val result = results[task.id]
+                    val taskState = when {
+                        result?.state == OrionAgentTaskState.SUCCESS -> OrionMissionTaskState.SUCCESS
+                        result?.state == OrionAgentTaskState.FAILED -> OrionMissionTaskState.FAILED
+                        result?.state == OrionAgentTaskState.SKIPPED -> OrionMissionTaskState.SKIPPED
+                        task.id in runningTaskIds -> OrionMissionTaskState.RUNNING
+                        else -> OrionMissionTaskState.PENDING
+                    }
+                    OrionMissionTaskCheckpoint(
+                        taskId = task.id,
+                        agentId = task.agentId,
+                        state = taskState,
+                        attempts = result?.attempts ?: 0,
+                        result = result?.content?.takeIf { it.isNotBlank() }?.take(maxResultCharacters),
+                        errorCode = result?.errorCode,
+                        updatedAtEpochMillis = now,
+                        instruction = task.instruction.take(maxInstructionCharacters),
+                        dependsOn = task.dependsOn
+                    )
+                },
+                createdAtEpochMillis = createdAt,
+                updatedAtEpochMillis = now,
+                lastErrorCode = errorCode
+            )
+            runCatching { checkpointListener?.invoke(snapshot) }
+        }
         val planDeadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(maxPlanDurationMillis)
+        emitCheckpoint(OrionMissionState.RUNNING)
 
         while (pending.isNotEmpty()) {
             if (System.nanoTime() >= planDeadlineNanos) {
@@ -186,12 +226,15 @@ class OrionMasterAgent(
                         attempts = 0,
                         errorCode = "dependency_failed"
                     )
+                    emitCheckpoint(OrionMissionState.RUNNING, "dependency_failed")
                 } else {
                     executable += task to dependencyResults
                 }
             }
 
             if (executable.isEmpty()) continue
+            runningTaskIds += executable.map { it.first.id }
+            emitCheckpoint(OrionMissionState.RUNNING)
             val pool = Executors.newFixedThreadPool(minOf(maxParallelism, executable.size))
             try {
                 val futures = executable.map { (task, dependencies) ->
@@ -252,6 +295,8 @@ class OrionMasterAgent(
                         )
                     }
                     results[task.id] = taskResult
+                    runningTaskIds -= task.id
+                    emitCheckpoint(OrionMissionState.RUNNING, taskResult.errorCode)
                     if (taskResult.state == OrionAgentTaskState.SUCCESS) {
                         executionOrder += task.id
                     }
@@ -268,6 +313,10 @@ class OrionMasterAgent(
 
         val allSucceeded = results.size == tasks.size &&
             results.values.all { it.state == OrionAgentTaskState.SUCCESS }
+        emitCheckpoint(
+            if (allSucceeded) OrionMissionState.COMPLETED else OrionMissionState.FAILED,
+            if (allSucceeded) null else "one_or_more_tasks_failed"
+        )
         return OrionMasterAgentResult(
             success = allSucceeded,
             taskResults = results.toMap(),
