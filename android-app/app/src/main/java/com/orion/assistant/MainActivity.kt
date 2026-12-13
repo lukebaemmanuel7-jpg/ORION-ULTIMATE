@@ -1041,10 +1041,16 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         page = "MESSAGERIE"
         createBase("MESSAGERIE")
 
-        scroll = ScrollView(this)
+        scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            setPadding(0, dp(4f), 0, dp(10f))
+            isSmoothScrollingEnabled = true
+        }
 
         conversation = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            setPadding(dp(4f), dp(4f), dp(4f), dp(8f))
         }
 
         scroll.addView(conversation)
@@ -1061,6 +1067,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val composer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10f), dp(8f), dp(6f), dp(8f))
+            background = rounded(Color.rgb(12, 24, 39), dp(24f).toInt())
+            elevation = dp(3f).toFloat()
         }
 
         input = EditText(this).apply {
@@ -1069,6 +1078,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setHintTextColor(Color.GRAY)
             textSize = 15f
             setSingleLine(true)
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
+            setPadding(dp(14f), dp(10f), dp(14f), dp(10f))
+            background = rounded(Color.rgb(20, 36, 54), dp(18f).toInt())
         }
 
         composer.addView(
@@ -1076,20 +1088,33 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             LinearLayout.LayoutParams(0, -2, 1f)
         )
 
-        val send = makeButton("➤")
-
-        send.setOnClickListener {
+        fun sendCurrentMessage() {
             val message = input.text.toString().trim()
-
             if (message.isNotEmpty()) {
                 input.text.clear()
                 processMessage(message)
+                scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
             }
         }
 
-        composer.addView(send)
+        val send = makeButton("➤").apply {
+            contentDescription = "Envoyer le message"
+            minWidth = dp(48f)
+            minHeight = dp(48f)
+            setOnClickListener { sendCurrentMessage() }
+        }
+        input.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEND) {
+                sendCurrentMessage()
+                true
+            } else false
+        }
 
-        content.addView(composer)
+        composer.addView(send)
+        content.addView(composer, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(8f)
+        })
+        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
     }
 
     private fun addMessageView(message: String): View {
