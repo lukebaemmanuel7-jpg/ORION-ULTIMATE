@@ -10,7 +10,6 @@ import java.net.Proxy
 import java.net.Socket
 import java.net.SocketException
 import java.net.URI
-import java.security.SecureRandom
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocketFactory
@@ -138,7 +137,7 @@ class OrionHttpsWatchtowerSnapshotProvider(
                 if ((first and 0xfe) == 0xfc) return false // IPv6 ULA
                 if (first == 0xfe && (bytes[1] and 0xc0) == 0x80) return false // link local
                 if (first == 0xff) return false
-                if (bytes.take(12).all { it == 0 } &&
+                if (bytes.take(10).all { it == 0 } &&
                     bytes[10] == 0xff && bytes[11] == 0xff
                 ) {
                     val mapped = InetAddress.getByAddress(bytes.takeLast(4).map { it.toByte() }.toByteArray())
@@ -165,7 +164,7 @@ class OrionHttpsWatchtowerSnapshotProvider(
                 .trim()
         }
 
-        private fun stripTags(value: String): String = value.replace(Regex("<[^>]{0,2_048}>"), " ")
+        private fun stripTags(value: String): String = value.replace(Regex("<[^>]{0,2048}>"), " ")
 
         private fun decodeEntities(value: String): String = value
             .replace("&nbsp;", " ", true)
@@ -208,10 +207,7 @@ class OrionHttpsWatchtowerSnapshotProvider(
         }
 
         private fun validateResolvedAddress(address: InetAddress): Boolean =
-            !address.isAnyLocalAddress && !address.isLoopbackAddress &&
-                !address.isLinkLocalAddress && !address.isSiteLocalAddress &&
-                !address.isMulticastAddress &&
-                runCatching { validatePublicHttpsUri("https://${expectedHost}/") }.isSuccess
+            isPublicAddress(address)
 
         override fun createSocket(socket: Socket, host: String, port: Int, autoClose: Boolean): Socket {
             require(host.equals(expectedHost, ignoreCase = true) && port == 443)
