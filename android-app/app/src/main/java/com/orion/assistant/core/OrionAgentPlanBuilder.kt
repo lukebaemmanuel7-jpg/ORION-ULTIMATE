@@ -15,9 +15,18 @@ object OrionAgentPlanBuilder {
         require(original.length <= MAX_REQUEST_CHARACTERS) { "La demande dépasse la limite autorisée." }
 
         val normalized = normalize(original)
-        val explicitlyRequestedAgent = PERSONA_INTENTS.firstOrNull { (name, _) ->
-            normalized.split(' ').any { it == name }
-        }?.second
+        // Resolve the first persona actually mentioned in the request, not
+        // the first entry in the catalog. Otherwise a sentence addressed to
+        // HARMONIA but mentioning ATHENA/THOTH later is misrouted to ATHENA.
+        val normalizedWords = normalized.split(' ')
+        val explicitlyRequestedAgent = PERSONA_INTENTS
+            .mapNotNull { (name, agentId) ->
+                normalizedWords.indexOf(name)
+                    .takeIf { it >= 0 }
+                    ?.let { position -> position to agentId }
+            }
+            .minByOrNull { it.first }
+            ?.second
         val tasks = mutableListOf<OrionAgentTask>()
         val dependencies = linkedSetOf<String>()
 
