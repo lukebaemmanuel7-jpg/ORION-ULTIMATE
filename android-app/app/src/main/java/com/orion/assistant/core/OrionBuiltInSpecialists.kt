@@ -157,7 +157,13 @@ object OrionBuiltInSpecialists {
                 .filter { it.title.isNotBlank() && it.content.isNotBlank() }
                 .distinctBy { it.source ?: "${it.title}|${it.content.take(500)}" }
                 .take(12)
-            val revisionCards = OrionPedagogyEngine().createFlashcards(sourceKnowledge)
+            val pedagogyEngine = OrionPedagogyEngine()
+            val revisionCards = pedagogyEngine.createFlashcards(sourceKnowledge)
+            fun persistRevisionCards(cards: List<OrionFlashcard>) {
+                if (cards.isNotEmpty()) {
+                    runCatching { context.learningProgressRepository?.upsertDeck(cards) }
+                }
+            }
             val prompt = buildString {
                 append("Agis comme SOPHIA, la tutrice pédagogique d'ORION. ")
                 append("Explique avec rigueur, progressivement et dans la langue de la demande. ")
@@ -185,6 +191,7 @@ object OrionBuiltInSpecialists {
                 val reviewed = reviewCycle.run(prompt)
                 val draft = reviewed.finalDraft
                 if (reviewed.status == OrionReviewStatus.APPROVED && !draft.isNullOrBlank()) {
+                    persistRevisionCards(revisionCards)
                     OrionAgentTaskOutcome(true, draft.trim(), artifacts = sourceKnowledge)
                 } else {
                     OrionAgentTaskOutcome(false, "", retryable = false)
@@ -208,6 +215,7 @@ object OrionBuiltInSpecialists {
                             critical = false
                         )
                         if (urgent?.items?.isNotEmpty() == true) {
+                            persistRevisionCards(pedagogyEngine.createFlashcards(urgent.items))
                             val sources = urgent.items.joinToString("\n\n") { item ->
                                 buildString {
                                     append(item.title).append("\n").append(item.content.take(1_500))
@@ -237,6 +245,7 @@ object OrionBuiltInSpecialists {
                         OrionAgentTaskOutcome(false, "", retryable = false)
                     }
                 } else {
+                    persistRevisionCards(revisionCards)
                     OrionAgentTaskOutcome(true, result.answer.trim(), artifacts = sourceKnowledge)
                 }
             }
