@@ -95,7 +95,7 @@ fun interface OrionKnowledgeDeliveryPort {
     fun deliver(agentId: String, item: OrionKnowledgeItem): Boolean
 }
 
-fun interface OrionKnowledgeInboxReader {
+interface OrionKnowledgeInboxReader {
     fun read(agentId: String, query: String, limit: Int = 10): List<OrionKnowledgeItem>
 }
 
