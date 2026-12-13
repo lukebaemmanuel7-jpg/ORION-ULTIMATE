@@ -307,8 +307,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             specialists = builtInSpecialists,
             urgentKnowledgeRequestRouter = urgentKnowledgeRequestRouter,
             knowledgeInboxReader = seshatKnowledgeInbox,
-            learningProgressRepository = learningStore,
-            missionJournal = missionJournal
+            learningProgressRepository = learningStore
         )
         orionCore = OrionCore(
             modelGateway = modelRouter,
@@ -322,7 +321,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             automationEngine = automationEngine,
             automationExecutor = automationExecutor,
             knowledgeGapRecorder = knowledgeGapStore,
-            learningProgressRepository = learningStore
+            learningProgressRepository = learningStore,
+            missionJournal = missionJournal
         )
 
         theme = securePrefs.getString("interface", "JARVIS") ?: "JARVIS"
