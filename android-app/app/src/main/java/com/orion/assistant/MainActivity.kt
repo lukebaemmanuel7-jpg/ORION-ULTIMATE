@@ -1385,10 +1385,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun speak(message: String, speakerAgentId: String = "orion") {
 
-        voicePersonaRouter?.apply(speakerAgentId)
         if (tts?.isSpeaking == true) {
             tts?.stop()
         }
+        voicePersonaRouter?.apply(speakerAgentId)
 
         tts?.speak(
             message,
