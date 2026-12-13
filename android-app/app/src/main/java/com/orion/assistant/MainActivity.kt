@@ -1428,7 +1428,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (skills.isEmpty()) {
             addCard(
                 "AUCUNE PROPOSITION",
-                "Les agents pourront proposer des compétences à partir des capacités déjà installées. Toute activation demandera une approbation explicite."
+                "Compose une compétence à partir des diagnostics locaux disponibles. Toute activation demandera une approbation explicite."
             ) {}
             return
         }
@@ -1507,7 +1507,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun showCreateSkillDialog() {
         val candidates = capabilityRegistryForSkills.available()
-            .filter { !it.destructive && !it.id.startsWith("skills.") }
+            .filter { it.id in setOf("runtime.profile", "models.router.health") && !it.destructive }
         if (candidates.isEmpty()) {
             Toast.makeText(this, "Aucune capacité sûre disponible pour composer une compétence.", Toast.LENGTH_LONG).show()
             return
