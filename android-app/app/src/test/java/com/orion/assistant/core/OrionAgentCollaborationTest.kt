@@ -86,6 +86,58 @@ class OrionAgentCollaborationTest {
     }
 
     @Test
+    fun builtInHarmoniaReceivesPeerProvenanceAndEvidenceArbitrationInstructions() {
+        var capturedPrompt = ""
+        val gateway = object : OrionModelGateway {
+            override fun generate(request: OrionModelRequest): OrionModelResult? {
+                capturedPrompt = request.userMessage
+                return OrionModelResult(
+                    answer = "Deux résultats reçus; leur compatibilité reste à examiner.",
+                    provider = "test"
+                )
+            }
+        }
+        val builtIns = OrionBuiltInSpecialists.create(
+            modelGateway = gateway,
+            memoryRepository = EmptyOrionMemoryRepository,
+            searchProvider = EmptyOrionSearchProvider
+        )
+        val specialists = builtIns + (
+            "researcher" to OrionSpecialistAgent {
+                OrionAgentTaskOutcome(
+                    success = true,
+                    content = "Affirmation A : la valeur mesurée est 12.",
+                    artifacts = listOf(
+                        OrionKnowledgeItem(
+                            title = "Mesure A",
+                            content = "Valeur mesurée : 12.",
+                            source = "https://example.org/measure-a"
+                        )
+                    )
+                )
+            }
+        )
+        val master = OrionMasterAgent(specialists)
+        val result = master.execute(
+            "Coordonner et arbitrer les résultats",
+            OrionAgentPlan(
+                listOf(
+                    OrionAgentTask("research", "researcher", "Fournir la mesure"),
+                    OrionAgentTask("synthesis", "harmonia", "Arbitrer les résultats", setOf("research"))
+                )
+            )
+        )
+
+        assertTrue(result.success)
+        assertTrue(capturedPrompt.contains("researcher"))
+        assertTrue(capturedPrompt.contains("Affirmation A : la valeur mesurée est 12."))
+        assertTrue(capturedPrompt.contains("avis minoritaire"))
+        assertTrue(capturedPrompt.contains("hypothèses"))
+        assertTrue(capturedPrompt.contains("désaccords"))
+        assertTrue(capturedPrompt.contains("orion://iacs/"))
+    }
+
+    @Test
     fun messagesCannotBeSentOutsideMissionParticipants() {
         val session = OrionAgentCollaborationHub().openMission(setOf("athena", "seshat"))
         val athena = session.contextFor("athena")!!
