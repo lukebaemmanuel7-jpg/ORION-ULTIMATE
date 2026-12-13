@@ -1,0 +1,102 @@
+package com.orion.assistant
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.orion.assistant.core.*
+import java.io.File
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class AndroidEncryptedOrionMissionJournalTest {
+    @Test
+    fun missionSnapshotsSurviveRepositoryRecreationAndRemainIsolated() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.cacheDir, "orion-mission-journal-${System.nanoTime()}")
+        try {
+            val firstJournal = AndroidEncryptedOrionMissionJournal(
+                AndroidEncryptedOrionPreferences(File(root, "preferences.enc"))
+            )
+            val now = System.currentTimeMillis()
+            val mission = OrionMissionCheckpoint(
+                missionId = "mission_alpha",
+                objective = "Auditer la continuité du CORE",
+                state = OrionMissionState.PAUSED,
+                tasks = listOf(
+                    OrionMissionTaskCheckpoint(
+                        taskId = "inspect_core",
+                        agentId = "athena",
+                        state = OrionMissionTaskState.SUCCESS,
+                        attempts = 1,
+                        result = "Audit terminé",
+                        updatedAtEpochMillis = now
+                    ),
+                    OrionMissionTaskCheckpoint(
+                        taskId = "persist_checkpoint",
+                        agentId = "mnemosyne",
+                        state = OrionMissionTaskState.PENDING,
+                        updatedAtEpochMillis = now
+                    )
+                ),
+                createdAtEpochMillis = now,
+                updatedAtEpochMillis = now
+            )
+            val other = mission.copy(
+                missionId = "mission_beta",
+                objective = "Autre mission",
+                tasks = emptyList()
+            )
+
+            assertTrue(firstJournal.save(mission))
+            assertTrue(firstJournal.save(other))
+            val restored = AndroidEncryptedOrionMissionJournal(
+                AndroidEncryptedOrionPreferences(File(root, "preferences.enc"))
+            )
+            assertEquals(mission, restored.load("mission_alpha"))
+            assertEquals(other, restored.load("mission_beta"))
+            assertEquals(
+                listOf("mission_beta", "mission_alpha"),
+                restored.list(10).map { it.missionId }
+            )
+            assertTrue(restored.delete("mission_alpha"))
+            assertNull(restored.load("mission_alpha"))
+            assertEquals(listOf("mission_beta"), restored.list(10).map { it.missionId })
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun missionJournalRejectsMalformedAndOversizedSnapshots() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.cacheDir, "orion-mission-invalid-${System.nanoTime()}")
+        try {
+            val journal = AndroidEncryptedOrionMissionJournal(
+                AndroidEncryptedOrionPreferences(File(root, "preferences.enc"))
+            )
+            val now = System.currentTimeMillis()
+            val base = OrionMissionCheckpoint(
+                missionId = "mission_valid",
+                objective = "Objectif",
+                state = OrionMissionState.PLANNED,
+                tasks = emptyList(),
+                createdAtEpochMillis = now,
+                updatedAtEpochMillis = now
+            )
+            assertFalse(journal.save(base.copy(missionId = "../invalid")))
+            assertFalse(journal.save(base.copy(objective = " ")))
+            assertFalse(journal.save(base.copy(tasks = (1..33).map {
+                OrionMissionTaskCheckpoint(
+                    taskId = "task_$it",
+                    agentId = "athena",
+                    state = OrionMissionTaskState.PENDING,
+                    updatedAtEpochMillis = now
+                )
+            })))
+            assertNull(journal.load("../invalid"))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+}
