@@ -65,6 +65,7 @@ interface OrionKnowledgeGapStore : OrionKnowledgeGapRecorder {
     /** Atomically reserves an urgent-request slot across process restarts when supported. */
     fun reserveUrgentBudget(
         missionId: String,
+        agentId: String,
         nowMillis: Long,
         maxRequests: Int,
         windowMillis: Long
@@ -158,15 +159,17 @@ class InMemoryOrionKnowledgeGapStore(
         windowMillis: Long
     ): Boolean = synchronized(this) {
         require(missionId.matches(Regex("[A-Za-z0-9_-]{1,64}")))
+        require(agentId.matches(Regex("[a-z][a-z0-9_.-]{1,47}")))
         require(nowMillis >= 0L)
         require(maxRequests in 1..5 && windowMillis in 1_000L..86_400_000L)
         urgentBudgets.entries.removeAll { nowMillis - it.value.second > windowMillis }
-        val current = urgentBudgets.remove(missionId)
+        val budgetKey = "$missionId|$agentId"
+        val current = urgentBudgets.remove(budgetKey)
         if ((current?.first ?: 0) >= maxRequests) {
-            if (current != null) urgentBudgets[missionId] = current
+            if (current != null) urgentBudgets[budgetKey] = current
             return@synchronized false
         }
-        urgentBudgets[missionId] = ((current?.first ?: 0) + 1) to nowMillis
+        urgentBudgets[budgetKey] = ((current?.first ?: 0) + 1) to nowMillis
         while (urgentBudgets.size > 1_000) {
             urgentBudgets.remove(urgentBudgets.keys.first())
         }
