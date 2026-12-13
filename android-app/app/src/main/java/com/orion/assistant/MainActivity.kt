@@ -2048,8 +2048,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                                 val message = result.fold(
                                                     onSuccess = { execution ->
                                                         if (execution.status == OrionCapabilityStatus.SUCCESS) {
-                                                            "Compétence ${skill.id} : terminée.\n" +
-                                                                "Étapes réussies : ${execution.data["completed_steps"] ?: "?"}/${skill.steps.size}\n" +
+                                                            val completed = execution.data["completed_steps"] ?: "0"
+                                                            val state = if (execution.data["success"] == "true") "terminée" else "interrompue"
+                                                            "Compétence ${skill.id} : $state.\n" +
+                                                                "Étapes traitées : $completed/${skill.steps.size}\n" +
                                                                 (execution.data["step_results"] ?: "")
                                                         } else execution.message
                                                     },
