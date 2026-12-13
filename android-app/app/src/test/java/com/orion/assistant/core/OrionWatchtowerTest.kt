@@ -175,6 +175,32 @@ class OrionWatchtowerTest {
     }
 
     @Test
+    fun explicitRefreshCanCheckSourcesBeforeTheirPeriodicIntervalExpires() {
+        val engine = OrionWatchtowerEngine(InMemoryOrionWatchStore())
+        val watch = engine.addWatch(
+            "https://example.org/urgent",
+            "Avis urgent",
+            intervalMillis = 24 * 60 * 60 * 1_000L,
+            nowMillis = 1_000L
+        )
+        engine.recordSnapshot(
+            watch.id,
+            OrionWatchSnapshot(watch.url, "Avis", "Première version."),
+            nowMillis = 2_000L
+        )
+        val result = OrionWatchtowerCheckCoordinator(engine).checkDue(
+            OrionWatchtowerSnapshotProvider { entry ->
+                OrionWatchSnapshot(entry.url, "Avis", "Mise à jour urgente.")
+            },
+            nowMillis = 3_000L,
+            force = true
+        )
+
+        assertEquals(1, result.changed.size)
+        assertEquals(OrionWatchCheckState.CHANGED, result.changed.single().state)
+    }
+
+    @Test
     fun coordinatorReportsFetchFailuresWithoutClaimingAChange() {
         val engine = OrionWatchtowerEngine(InMemoryOrionWatchStore())
         val watch = engine.addWatch("https://example.org/notice", "Avis")
