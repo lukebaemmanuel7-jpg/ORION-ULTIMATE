@@ -80,6 +80,19 @@ object OrionThothScientificEngine {
             }
         if (values.size < 2) return null
         val u = values["U"]; val r = values["R"]; val i = values["I"]; val p = values["P"]
+
+        // Never calculate from contradictory supplied measurements. Previously,
+        // U=12 V, R=6 Ω and I=3 A silently produced P=36 W even though U != R×I.
+        if (u != null && r != null && i != null &&
+            u.compareTo(r.multiply(i, mc)) != 0
+        ) return null
+        if (u != null && i != null && p != null &&
+            p.compareTo(u.multiply(i, mc)) != 0
+        ) return null
+        if (r != null && i != null && p != null &&
+            p.compareTo(r.multiply(i.multiply(i, mc), mc)) != 0
+        ) return null
+
         val solved: Pair<String, BigDecimal> = when {
             u != null && r != null && i == null && r.compareTo(BigDecimal.ZERO) != 0 -> "I (courant), A" to u.divide(r, mc)
             u != null && i != null && r == null && i.compareTo(BigDecimal.ZERO) != 0 -> "R (résistance), Ω" to u.divide(i, mc)
