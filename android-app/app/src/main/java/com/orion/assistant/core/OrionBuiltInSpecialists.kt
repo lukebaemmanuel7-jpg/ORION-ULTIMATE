@@ -390,9 +390,15 @@ object OrionBuiltInSpecialists {
             ).any(normalized::contains)
             if (!explicitSkillRequest) return null
 
+            data class SafeSkillTemplate(
+                val id: String,
+                val title: String,
+                val description: String,
+                val steps: List<String>
+            )
             val template = when {
                 listOf("diagnostic", "diagnostics", "état du système", "etat du systeme")
-                    .any(normalized::contains) -> Triple(
+                    .any(normalized::contains) -> SafeSkillTemplate(
                     "hephaestus_diagnostic",
                     "Diagnostic local ORION",
                     "Consulte le profil matériel et l'état du routeur de modèles sans modifier le système.",
