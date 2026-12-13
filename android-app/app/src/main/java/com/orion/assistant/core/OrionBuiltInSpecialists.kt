@@ -631,6 +631,14 @@ object OrionBuiltInSpecialists {
                     retryable = false
                 )
             } else {
+                val networkAllowed = runCatching { onlineSearchAllowed() }.getOrDefault(false)
+                if (!networkAllowed) {
+                    return@OrionSpecialistAgent OrionAgentTaskOutcome(
+                        success = false,
+                        content = "La recherche réseau est désactivée ou non autorisée ; aucune requête externe n'a été lancée.",
+                        retryable = false
+                    )
+                }
                 val discovered = runCatching {
                     searchProvider.search(context.task.instruction, retrievalLimit)
                 }.getOrElse { emptyList() }
