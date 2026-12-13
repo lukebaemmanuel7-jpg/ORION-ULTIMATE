@@ -117,9 +117,8 @@ class OrionKnowledgeAuditWorker(
                             maxResults = 5
                         )
                     )
-                    if (result.items.isNotEmpty() &&
-                        (result.deliveredTo[request.agentId] ?: 0) > 0
-                    ) {
+                    val delivered = result.deliveredTo[request.agentId] ?: 0
+                    if (result.items.isNotEmpty() && delivered == result.items.size) {
                         gapStore.markFulfilled(request.requestId)
                     } else if (
                         result.notes.any { it == "online_search_unavailable" || it == "local_repository_unavailable" } ||
