@@ -25,7 +25,8 @@ data class OrionAgentPlan(val tasks: List<OrionAgentTask>)
 data class OrionAgentTaskContext(
     val originalRequest: String,
     val task: OrionAgentTask,
-    val dependencyResults: Map<String, OrionAgentTaskResult>
+    val dependencyResults: Map<String, OrionAgentTaskResult>,
+    val collaboration: OrionAgentCollaborationContext? = null
 )
 
 data class OrionAgentTaskOutcome(
@@ -66,7 +67,8 @@ class OrionMasterAgent(
     private val maxInstructionCharacters: Int = 8_192,
     private val maxResultCharacters: Int = 16_384,
     private val maxTaskDurationMillis: Long = 30_000L,
-    private val maxPlanDurationMillis: Long = 90_000L
+    private val maxPlanDurationMillis: Long = 90_000L,
+    private val collaborationHub: OrionAgentCollaborationHub = OrionAgentCollaborationHub()
 ) {
     private val specialists = specialists.toMap()
 
@@ -112,6 +114,7 @@ class OrionMasterAgent(
             }
         }
 
+        val collaborationSession = collaborationHub.openMission(tasks.map { it.agentId }.toSet())
         val results = linkedMapOf<String, OrionAgentTaskResult>()
         val executionOrder = mutableListOf<String>()
         val pending = tasks.toMutableList()
@@ -158,7 +161,7 @@ class OrionMasterAgent(
             try {
                 val futures = executable.map { (task, dependencies) ->
                     pool.submit(Callable {
-                        executeTask(originalRequest, task, dependencies)
+                        executeTask(originalRequest, task, dependencies, collaborationSession)
                     })
                 }
                 futures.forEachIndexed { index, future ->
@@ -230,7 +233,8 @@ class OrionMasterAgent(
     private fun executeTask(
         originalRequest: String,
         task: OrionAgentTask,
-        dependencyResults: Map<String, OrionAgentTaskResult>
+        dependencyResults: Map<String, OrionAgentTaskResult>,
+        collaborationSession: OrionAgentCollaborationSession
     ): OrionAgentTaskResult {
         val agent = specialists.getValue(task.agentId)
         var attempts = 0
@@ -238,7 +242,14 @@ class OrionMasterAgent(
         while (attempts < maxAttempts) {
             attempts++
             outcome = try {
-                agent.execute(OrionAgentTaskContext(originalRequest, task, dependencyResults))
+                agent.execute(
+                    OrionAgentTaskContext(
+                        originalRequest = originalRequest,
+                        task = task,
+                        dependencyResults = dependencyResults,
+                        collaboration = collaborationSession.contextFor(task.agentId)
+                    )
+                )
             } catch (_: Exception) {
                 OrionAgentTaskOutcome(false, "", retryable = true)
             }
