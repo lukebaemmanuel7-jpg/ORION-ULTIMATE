@@ -49,6 +49,39 @@ class OrionCoreConversationOrchestrationTest {
     }
 
     @Test
+    fun coreBoundsRetrievedMemoryAndRejectsMalformedOnlineSources() {
+        var captured: OrionModelRequest? = null
+        val core = OrionCore(
+            modelGateway = object : OrionModelGateway {
+                override fun generate(request: OrionModelRequest): OrionModelResult? {
+                    captured = request
+                    return OrionModelResult("Contexte vérifié.", "test-provider")
+                }
+            },
+            memoryRepository = object : OrionMemoryRepository {
+                override fun search(query: String, limit: Int) = listOf(
+                    OrionKnowledgeItem("   ", "Contenu sans titre"),
+                    OrionKnowledgeItem("Mémoire", "x".repeat(8_000), "memory://long")
+                )
+            },
+            searchProvider = object : OrionSearchProvider {
+                override fun search(query: String, limit: Int) = listOf(
+                    OrionKnowledgeItem("URL mal formée", "Ne doit pas entrer", "https:///missing-host"),
+                    OrionKnowledgeItem("Source valide", "Contenu utile", "https://university.example/topic")
+                ).take(limit)
+            }
+        )
+
+        val reply = core.respond("Explique ce sujet avec des références", emptyList())
+
+        assertEquals(OrionReplyState.MODEL_ANSWER, reply.state)
+        assertEquals(1, captured?.memories?.size)
+        assertEquals(4_000, captured?.memories?.single()?.content?.length)
+        assertEquals(listOf("Source valide"), captured?.knowledge?.map { it.title })
+        assertEquals(listOf("Source valide"), reply.references.map { it.title })
+    }
+
+    @Test
     fun chatRoutesExplicitCalculationToThothBeforeGenericModel() {
         var modelCalls = 0
         val specialists = OrionBuiltInSpecialists.create(
