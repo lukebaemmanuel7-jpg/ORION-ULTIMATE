@@ -74,10 +74,42 @@ object OrionThothScientificEngine {
 
     private fun solveOhmsLaw(request: String): Solution? {
         val values = linkedMapOf<String, BigDecimal>()
-        Regex("""(?i)\b([URIP])\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*(?:v|a|w|ohm|ω)?""")
-            .findAll(request).forEach { match ->
-                decimal(match.groupValues[2])?.let { values[match.groupValues[1].uppercase()] = it }
+        val measurementPattern = Regex(
+            """(?i)\b([URIP])\s*=\s*([+-]?\d+(?:[.,]\d+)?)(?:\s*(v|mv|kv|a|ma|w|kw|ohm|ω|kohm|kω))?(?!\s*[\p{L}])"""
+        )
+        for (match in measurementPattern.findAll(request)) {
+            val key = match.groupValues[1].uppercase()
+            val rawValue = decimal(match.groupValues[2]) ?: return null
+            val unit = match.groupValues[3].lowercase()
+            val factor = when (key) {
+                "U" -> when (unit) {
+                    "", "v" -> BigDecimal.ONE
+                    "mv" -> BigDecimal("0.001")
+                    "kv" -> BigDecimal("1000")
+                    else -> return null
+                }
+                "R" -> when (unit) {
+                    "", "ohm", "ω" -> BigDecimal.ONE
+                    "kohm", "kω" -> BigDecimal("1000")
+                    else -> return null
+                }
+                "I" -> when (unit) {
+                    "", "a" -> BigDecimal.ONE
+                    "ma" -> BigDecimal("0.001")
+                    else -> return null
+                }
+                "P" -> when (unit) {
+                    "", "w" -> BigDecimal.ONE
+                    "kw" -> BigDecimal("1000")
+                    else -> return null
+                }
+                else -> return null
             }
+            val normalized = rawValue.multiply(factor, mc)
+            val previous = values[key]
+            if (previous != null && previous.compareTo(normalized) != 0) return null
+            values[key] = normalized
+        }
         if (values.size < 2) return null
         val u = values["U"]; val r = values["R"]; val i = values["I"]; val p = values["P"]
 
