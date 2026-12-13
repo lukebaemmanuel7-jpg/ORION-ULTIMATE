@@ -452,7 +452,7 @@ class OrionCore(
             host.split(".").let { parts ->
                 parts.size == 4 && parts.all { part ->
                     part.isNotEmpty() && part.length <= 3 && part.all(Char::isDigit) &&
-                        part.toIntOrNull() in 0..255
+                        part.toIntOrNull()?.let { it in 0..255 } == true
                 }
             }
         ) return false
