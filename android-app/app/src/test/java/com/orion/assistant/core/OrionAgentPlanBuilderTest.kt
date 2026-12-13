@@ -34,6 +34,50 @@ class OrionAgentPlanBuilderTest {
     }
 
     @Test
+    fun explicitCalculationRequestsRouteToThoth() {
+        val plan = OrionAgentPlanBuilder.build("Calcule (12 + 8) * 3 / 2")
+
+        assertEquals(1, plan.tasks.size)
+        assertEquals(OrionBuiltInSpecialists.THOTH, plan.tasks.single().agentId)
+    }
+
+    @Test
+    fun scienceExercisesRouteToThothButCoursesRemainPedagogical() {
+        val exercise = OrionAgentPlanBuilder.build("Résous cet exercice de chimie.")
+        val course = OrionAgentPlanBuilder.build("Prépare un cours de physique avec un exercice corrigé.")
+
+        assertEquals(OrionBuiltInSpecialists.THOTH, exercise.tasks.single().agentId)
+        assertEquals(OrionBuiltInSpecialists.PEDAGOGY, course.tasks.single().agentId)
+    }
+
+    @Test
+    fun coreRunsDeterministicThothSolutionBeforeUsingTheLanguageModel() {
+        var modelCalls = 0
+        val specialists = OrionBuiltInSpecialists.create(
+            modelGateway = object : OrionModelGateway {
+                override fun generate(request: OrionModelRequest): OrionModelResult? {
+                    modelCalls++
+                    return OrionModelResult("Réponse du modèle.", "test-model")
+                }
+            },
+            memoryRepository = EmptyOrionMemoryRepository,
+            searchProvider = EmptyOrionSearchProvider
+        )
+        val core = OrionCore(
+            modelGateway = UnavailableOrionModelGateway,
+            masterAgent = OrionMasterAgent(specialists)
+        )
+
+        val result = core.orchestrateRequest("Calcule 2 + 2")
+
+        assertNotNull(result)
+        assertTrue(result!!.success)
+        assertEquals(OrionBuiltInSpecialists.THOTH, result.taskResults.values.single().agentId)
+        assertTrue(result.taskResults.values.single().content.contains("4"))
+        assertEquals(0, modelCalls)
+    }
+
+    @Test
     fun explicitMonitoringRequestRoutesToWatchtower() {
         val plan = OrionAgentPlanBuilder.build(
             "Surveille les mises à jour des bourses japonaises et alerte-moi quand une date change."
