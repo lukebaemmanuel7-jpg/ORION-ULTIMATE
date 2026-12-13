@@ -73,6 +73,41 @@ class AndroidEncryptedOrionMissionJournalTest {
     }
 
     @Test
+    fun listRecoversAuthenticatedMissionRecordsWhenIndexIsMissing() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.cacheDir, "orion-mission-recovery-${System.nanoTime()}")
+        try {
+            val journal = AndroidEncryptedOrionMissionJournal(root)
+            val now = System.currentTimeMillis()
+            val checkpoint = OrionMissionCheckpoint(
+                missionId = "orphan_mission",
+                objective = "Récupérer un checkpoint non indexé",
+                state = OrionMissionState.PAUSED,
+                tasks = listOf(
+                    OrionMissionTaskCheckpoint(
+                        taskId = "recovery_task",
+                        agentId = "mnemosyne",
+                        state = OrionMissionTaskState.PENDING,
+                        updatedAtEpochMillis = now,
+                        instruction = "Restaurer l'index"
+                    )
+                ),
+                createdAtEpochMillis = now,
+                updatedAtEpochMillis = now
+            )
+            assertTrue(journal.save(checkpoint))
+            assertTrue(File(root, "index.enc").delete())
+
+            val recovered = AndroidEncryptedOrionMissionJournal(root)
+            assertEquals(listOf(checkpoint), recovered.list(20))
+            assertEquals(checkpoint, recovered.load("orphan_mission"))
+            assertTrue(File(root, "index.enc").isFile)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun missionJournalRejectsMalformedAndOversizedSnapshots() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val root = File(context.cacheDir, "orion-mission-invalid-${System.nanoTime()}")
