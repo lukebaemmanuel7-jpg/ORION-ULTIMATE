@@ -74,9 +74,7 @@ class AndroidEncryptedOrionMissionJournalTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val root = File(context.cacheDir, "orion-mission-invalid-${System.nanoTime()}")
         try {
-            val journal = AndroidEncryptedOrionMissionJournal(
-                AndroidEncryptedOrionPreferences(File(root, "preferences.enc"))
-            )
+            val journal = AndroidEncryptedOrionMissionJournal(root)
             val now = System.currentTimeMillis()
             val base = OrionMissionCheckpoint(
                 missionId = "mission_valid",
@@ -101,7 +99,8 @@ class AndroidEncryptedOrionMissionJournalTest {
                     taskId = "task_$it",
                     agentId = "athena",
                     state = OrionMissionTaskState.PENDING,
-                    updatedAtEpochMillis = now
+                    updatedAtEpochMillis = now,
+                    instruction = "Tâche $it"
                 )
             })))
             assertNull(journal.load("../invalid"))
