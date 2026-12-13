@@ -23,7 +23,9 @@ data class OrionAgentPlan(val tasks: List<OrionAgentTask>)
 data class OrionAgentTaskContext(
     val originalRequest: String,
     val task: OrionAgentTask,
-    val dependencyResults: Map<String, OrionAgentTaskResult>
+    val dependencyResults: Map<String, OrionAgentTaskResult>,
+    /** Optional, mission-scoped channel for bounded requests to other specialists. */
+    val communication: OrionAgentCommunicationPort? = null
 )
 
 data class OrionAgentTaskOutcome(
@@ -106,6 +108,7 @@ class OrionMasterAgent(
             }
         }
 
+        val collaborationSession = OrionAgentCollaborationSession(originalRequest, specialists)
         val results = linkedMapOf<String, OrionAgentTaskResult>()
         val executionOrder = mutableListOf<String>()
         val pending = tasks.toMutableList()
@@ -137,7 +140,15 @@ class OrionMasterAgent(
             try {
                 val futures = executable.map { (task, dependencies) ->
                     pool.submit(Callable {
-                        executeTask(originalRequest, task, dependencies)
+                        executeTask(
+                            originalRequest,
+                            task,
+                            dependencies,
+                            collaborationSession.portFor(
+                                senderAgentId = task.agentId,
+                                missionId = "task-${task.id}"
+                            )
+                        )
                     })
                 }
                 futures.forEachIndexed { index, future ->
@@ -187,7 +198,8 @@ class OrionMasterAgent(
     private fun executeTask(
         originalRequest: String,
         task: OrionAgentTask,
-        dependencyResults: Map<String, OrionAgentTaskResult>
+        dependencyResults: Map<String, OrionAgentTaskResult>,
+        communication: OrionAgentCommunicationPort
     ): OrionAgentTaskResult {
         val agent = specialists.getValue(task.agentId)
         var attempts = 0
@@ -195,7 +207,14 @@ class OrionMasterAgent(
         while (attempts < maxAttempts) {
             attempts++
             outcome = try {
-                agent.execute(OrionAgentTaskContext(originalRequest, task, dependencyResults))
+                agent.execute(
+                    OrionAgentTaskContext(
+                        originalRequest = originalRequest,
+                        task = task,
+                        dependencyResults = dependencyResults,
+                        communication = communication
+                    )
+                )
             } catch (_: Exception) {
                 OrionAgentTaskOutcome(false, "", retryable = true)
             }
