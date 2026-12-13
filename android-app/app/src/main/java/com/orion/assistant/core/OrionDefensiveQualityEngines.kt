@@ -8,58 +8,93 @@ package com.orion.assistant.core
  */
 internal object OrionDefensiveAuditEngine {
     data class Finding(
+        val id: String,
+        val ruleId: String,
         val severity: String,
+        val lineNumber: Int,
         val evidence: String,
         val recommendation: String
     )
 
     fun review(input: String): String {
-        val text = input.take(20_000)
+        val text = input.take(MAX_INPUT_CHARACTERS)
+        val truncated = input.length > MAX_INPUT_CHARACTERS
         val findings = mutableListOf<Finding>()
 
-        fun add(severity: String, evidence: String, recommendation: String) {
-            findings += Finding(severity, evidence, recommendation)
+        fun firstMatchingLine(pattern: Regex): Pair<Int, String>? =
+            text.lineSequence().withIndex()
+                .firstOrNull { pattern.containsMatchIn(it.value) }
+                ?.let { (index, line) -> (index + 1) to line }
+
+        fun add(
+            ruleId: String,
+            severity: String,
+            match: Pair<Int, String>,
+            evidence: String,
+            recommendation: String
+        ) {
+            val normalizedLine = match.second.trim().replace(Regex("\\s+"), " ").take(300)
+            val fingerprint = MessageDigest.getInstance("SHA-256")
+                .digest("$ruleId|$normalizedLine".toByteArray(Charsets.UTF_8))
+                .take(6)
+                .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+            findings += Finding(
+                id = "ARGUS-${ruleId.uppercase()}-$fingerprint",
+                ruleId = ruleId,
+                severity = severity,
+                lineNumber = match.first,
+                evidence = evidence,
+                recommendation = recommendation
+            )
         }
 
-        if (Regex("(?i)https?://").containsMatchIn(text) &&
-            Regex("(?i)http://").containsMatchIn(text)
-        ) {
+        firstMatchingLine(Regex("(?i)http://"))?.let { match ->
             add(
+                "cleartext_transport",
                 "HIGH",
+                match,
                 "Une URL HTTP en clair apparaît dans le contenu fourni.",
                 "Remplacer par HTTPS et vérifier la validation du certificat ainsi que la politique de redirection."
             )
         }
-        if (Regex("(?i)(api[_-]?key|access[_-]?token|client[_-]?secret|password)\\s*[:=]\\s*['\"][^'\"]{8,}['\"]")
-                .containsMatchIn(text)
-        ) {
+        firstMatchingLine(
+            Regex("(?i)(api[_-]?key|access[_-]?token|client[_-]?secret|password)\\s*[:=]\\s*['\"][^'\"]{8,}['\"]")
+        )?.let { match ->
             add(
+                "embedded_secret",
                 "CRITICAL",
-                "Une valeur ressemblant à un secret est affectée directement dans le texte fourni.",
+                match,
+                "Une valeur ressemblant à un secret est affectée directement dans le texte fourni; sa valeur n'est pas reproduite.",
                 "Considérer la valeur comme exposée, la révoquer si elle est réelle et utiliser un stockage de secrets adapté."
             )
         }
-        if (Regex("(?i)android:exported\\s*=\\s*['\"]true['\"]").containsMatchIn(text)) {
+        firstMatchingLine(Regex("(?i)android:exported\\s*=\\s*['\"]true['\"]"))?.let { match ->
             add(
+                "exported_component",
                 "MEDIUM",
+                match,
                 "Un composant Android est déclaré exported=true.",
                 "Vérifier que l'exposition est nécessaire, limiter les intent-filters et protéger les points d'entrée sensibles."
             )
         }
-        if (Regex("(?i)uses-permission[^>]+(READ_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|REQUEST_INSTALL_PACKAGES)")
-                .containsMatchIn(text)
-        ) {
+        firstMatchingLine(
+            Regex("(?i)uses-permission[^>]+(READ_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|REQUEST_INSTALL_PACKAGES)")
+        )?.let { match ->
             add(
+                "broad_android_permission",
                 "MEDIUM",
+                match,
                 "Une permission Android à portée étendue apparaît dans le manifeste fourni.",
                 "Confirmer le besoin fonctionnel, préférer l'accès ciblé et documenter le consentement utilisateur."
             )
         }
-        if (Regex("(?i)(trustAll|allowAllHostnameVerifier|hostnameVerifier\\s*\\{\\s*_,\\s*_\\s*->\\s*true)")
-                .containsMatchIn(text)
-        ) {
+        firstMatchingLine(
+            Regex("(?i)(trustAll|allowAllHostnameVerifier|hostnameVerifier\\s*\\{\\s*_,\\s*_\\s*->\\s*true)")
+        )?.let { match ->
             add(
+                "tls_identity_bypass",
                 "CRITICAL",
+                match,
                 "Une configuration semble désactiver la vérification de l'identité TLS.",
                 "Supprimer le contournement et rétablir la validation standard du nom d'hôte et du certificat."
             )
@@ -80,13 +115,20 @@ internal object OrionDefensiveAuditEngine {
             } else {
                 findings.forEachIndexed { index, finding ->
                     appendLine()
-                    appendLine("${index + 1}. [${finding.severity}] ${finding.evidence}")
+                    appendLine("${index + 1}. ${finding.id} [${finding.severity}] (ligne ${finding.lineNumber}) ${finding.evidence}")
+                    appendLine("   Règle : ${finding.ruleId}")
                     appendLine("   Mesure : ${finding.recommendation}")
                 }
+            }
+            if (truncated) {
+                appendLine()
+                appendLine("Avertissement : entrée tronquée à $MAX_INPUT_CHARACTERS caractères; audit partiel.")
             }
             append("Limite : revue heuristique, non exhaustive; confirmer chaque constat dans son contexte.")
         }
     }
+
+    private const val MAX_INPUT_CHARACTERS = 20_000
 }
 
 internal object OrionQualityAssuranceEngine {

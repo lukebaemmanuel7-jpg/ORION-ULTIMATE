@@ -37,4 +37,33 @@ class OrionDefensiveQualityEnginesTest {
         assertTrue(report.contains("NON VALIDÉ"))
         assertTrue(report.contains("ne prétend pas avoir exécuté"))
     }
+    @Test
+    fun argusProducesStableFindingIdsAndLineReferencesWithoutEchoingSecrets() {
+        val input = "configuration sûre\\napi_key = \"super-secret-value-123\""
+        val first = OrionDefensiveAuditEngine.review(input)
+        val second = OrionDefensiveAuditEngine.review(input)
+        val idPattern = Regex("ARGUS-EMBEDDED_SECRET-[a-f0-9]{12}")
+
+        val firstId = idPattern.find(first)?.value
+        val secondId = idPattern.find(second)?.value
+        assertTrue(firstId != null)
+        assertTrue(firstId == secondId)
+        assertTrue(first.contains("ligne 2"))
+        assertTrue(!first.contains("super-secret-value-123"))
+    }
+
+    @Test
+    fun argusReportsCleartextHttpEvenWhenNoHttpsUrlIsPresent() {
+        val report = OrionDefensiveAuditEngine.review("endpoint = \"http://example.invalid\"")
+        assertTrue(report.contains("cleartext_transport"))
+        assertTrue(report.contains("[HIGH]"))
+    }
+
+    @Test
+    fun argusDisclosesWhenInputWasTruncated() {
+        val report = OrionDefensiveAuditEngine.review("x".repeat(20_001))
+        assertTrue(report.contains("entrée tronquée"))
+        assertTrue(report.contains("audit partiel"))
+    }
+
 }
