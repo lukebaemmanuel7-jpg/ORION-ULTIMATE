@@ -3010,6 +3010,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // FERMETURE PROPRE
     // ------------------------------------------------
 
+    override fun onResume() {
+        super.onResume()
+        if (page == "PARAMÈTRES" && ::nativeGgufModelGateway.isInitialized) showSettings()
+    }
+
     override fun onDestroy() {
 
         // Stop UI polling and both background queues with the Activity lifecycle.
