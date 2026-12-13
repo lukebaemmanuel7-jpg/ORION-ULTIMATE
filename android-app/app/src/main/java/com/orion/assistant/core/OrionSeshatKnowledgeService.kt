@@ -138,7 +138,7 @@ class OrionSeshatKnowledgeService(
     private val repository: OrionKnowledgeRepository,
     private val searchProvider: OrionSearchProvider,
     private val deliveryPort: OrionKnowledgeDeliveryPort = NoOpOrionKnowledgeDeliveryPort,
-    private val onlineSearchAllowed: () -> Boolean = { true }
+    private val onlineSearchAllowed: () -> Boolean = { false }
 ) {
     fun acquire(request: OrionKnowledgeRequest): OrionKnowledgeAcquisitionResult {
         val notes = mutableListOf<String>()
