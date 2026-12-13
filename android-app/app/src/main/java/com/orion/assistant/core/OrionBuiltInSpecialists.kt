@@ -8,7 +8,8 @@ package com.orion.assistant.core
 object OrionBuiltInSpecialists {
     const val CONVERSATION = "conversation"
     const val MEMORY = "memory"
-    const val RESEARCH = "research"
+    const val SESHAT = "seshat"
+    const val RESEARCH = SESHAT
     const val SOPHIA = "sophia"
     const val PEDAGOGY = SOPHIA
     const val THOTH = "thoth"
