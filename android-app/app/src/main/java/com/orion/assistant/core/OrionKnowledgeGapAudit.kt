@@ -202,7 +202,7 @@ class OrionWeeklyKnowledgeAuditor(
     private fun requestId(agentId: String, key: String, bucket: Long): String =
         MessageDigest.getInstance("SHA-256")
             .digest("$agentId|$key|$bucket".toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
     private companion object {
         fun normalize(value: String): String =
