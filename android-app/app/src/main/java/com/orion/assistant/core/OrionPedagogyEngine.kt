@@ -1,6 +1,7 @@
 package com.orion.assistant.core
 
 import java.text.Normalizer
+import java.security.MessageDigest
 
 /** Lightweight, deterministic learning utilities. Progress persistence is supplied by the caller. */
 data class OrionFlashcard(
@@ -23,6 +24,14 @@ data class OrionLearningProgress(
     val masteredCards: Int
 )
 
+/** Persistence port for revision cards and indicative assessments. */
+interface OrionLearningProgressRepository {
+    fun upsertDeck(cards: List<OrionFlashcard>)
+    fun saveAssessment(cardId: String, assessment: OrionAnswerAssessment)
+    fun loadDeck(): List<OrionFlashcard>
+    fun loadAssessments(): Map<String, OrionAnswerAssessment>
+}
+
 class OrionPedagogyEngine(
     private val maxCards: Int = 40,
     private val maxAnswerCharacters: Int = 4_000,
@@ -42,9 +51,9 @@ class OrionPedagogyEngine(
         items.asSequence()
             .filter { it.title.isNotBlank() && it.content.isNotBlank() }
             .take(maxCards)
-            .mapIndexed { index, item ->
+            .map { item ->
                 OrionFlashcard(
-                    id = "source-card-${index + 1}",
+                    id = "source-card-" + stableId(item),
                     question = "Explique le point essentiel : ${item.title.trim()}",
                     answer = item.content.trim().take(maxAnswerCharacters),
                     source = item.source
@@ -90,6 +99,14 @@ class OrionPedagogyEngine(
             attemptedCards = relevant.size,
             masteredCards = relevant.count { it.scorePercent >= masteryThresholdPercent }
         )
+    }
+
+    private fun stableId(item: OrionKnowledgeItem): String {
+        val identity = "${item.source.orEmpty()}|${item.title.trim()}|${item.content.trim()}"
+        return MessageDigest.getInstance("SHA-256")
+            .digest(identity.toByteArray(Charsets.UTF_8))
+            .take(16)
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
 
     private fun concepts(reference: String): List<String> =
