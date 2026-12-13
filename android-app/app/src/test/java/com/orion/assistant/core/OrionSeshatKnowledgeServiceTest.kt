@@ -58,6 +58,33 @@ class OrionSeshatKnowledgeServiceTest {
         assertTrue(result.searchedLocal && result.searchedOnline)
     }
 
+    @Test fun urgentKnowledgeRequestRequiresMissionEvidenceAndRoutesImmediately() {
+        val deliveredTo = mutableListOf<String>()
+        val service = OrionSeshatKnowledgeService(
+            EmptyOrionKnowledgeRepository,
+            object : OrionSearchProvider {
+                override fun search(query: String, limit: Int) =
+                    listOf(OrionKnowledgeItem("Référence scientifique", "Source utile.", "https://science.example/reference"))
+            },
+            OrionKnowledgeDeliveryPort { agentId, _ ->
+                deliveredTo += agentId
+                true
+            }
+        )
+        val result = OrionUrgentKnowledgeRequestRouter(service).request(
+            requesterAgentId = "thoth",
+            missionId = "physics-exercise-42",
+            query = "Équation différentielle",
+            domain = "mathematics-physics",
+            reason = "Le solveur local ne prend pas en charge cette méthode.",
+            critical = true
+        )
+
+        assertEquals(OrionKnowledgeAcquisitionStatus.DELIVERED, result.status)
+        assertEquals(listOf("thoth"), deliveredTo)
+        assertEquals(1, result.items.size)
+    }
+
     @Test fun onlineResultsWithoutHttpSourceAreRejected() {
         val service = OrionSeshatKnowledgeService(EmptyOrionKnowledgeRepository, object : OrionSearchProvider {
             override fun search(query: String, limit: Int) = listOf(
