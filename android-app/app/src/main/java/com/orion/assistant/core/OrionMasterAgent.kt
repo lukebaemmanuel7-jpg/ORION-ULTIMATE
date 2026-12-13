@@ -196,7 +196,13 @@ class OrionMasterAgent(
             try {
                 val futures = executable.map { (task, dependencies) ->
                     pool.submit(Callable {
-                        executeTask(originalRequest, task, dependencies, collaborationSession, conversation.takeLast(12))
+                        executeTask(
+                            originalRequest,
+                            task,
+                            dependencies,
+                            collaborationSession,
+                            conversation.takeLast(12).map { it.copy(content = it.content.take(2_000)) }
+                        )
                     })
                 }
                 futures.forEachIndexed { index, future ->
