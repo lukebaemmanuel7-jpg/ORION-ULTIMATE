@@ -24,9 +24,7 @@ class OrionAndroidVoicePersonaRouter(
 ) {
     private data class Delivery(val rate: Float, val pitch: Float)
 
-    private val principalOrder = listOf(
-        "orion", "athena", "hephaestus", "thoth", "seshat", "harmonia", "bes"
-    )
+    private val personaOrder = OrionAgentPersonaCatalog.all().map { it.id }
 
     private val delivery = mapOf(
         "orion" to Delivery(1.00f, 1.00f),
@@ -38,7 +36,18 @@ class OrionAndroidVoicePersonaRouter(
         "bes" to Delivery(1.07f, 1.03f),
         "sophia" to Delivery(0.95f, 1.05f),
         "mnemosyne" to Delivery(0.93f, 0.97f),
-        "argus" to Delivery(1.00f, 0.94f)
+        "argus" to Delivery(1.00f, 0.94f),
+        "hygieia" to Delivery(0.96f, 0.98f),
+        "horus" to Delivery(0.99f, 1.02f),
+        "ptah" to Delivery(1.01f, 0.95f),
+        "apollo" to Delivery(1.05f, 1.06f),
+        "hermes" to Delivery(1.03f, 1.01f),
+        "iris" to Delivery(0.98f, 1.07f),
+        "maat" to Delivery(0.92f, 1.00f),
+        "isis" to Delivery(1.06f, 1.08f),
+        "kronos" to Delivery(0.90f, 0.96f),
+        "demeter" to Delivery(0.97f, 0.94f),
+        "talos" to Delivery(0.99f, 0.92f)
     )
 
     fun apply(agentId: String): OrionVoiceSelection {
@@ -58,7 +67,7 @@ class OrionAndroidVoicePersonaRouter(
         val frenchVoices = textToSpeech.voices.orEmpty()
             .filter { it.locale.language.equals("fr", ignoreCase = true) }
             .sortedWith(compareBy<Voice>({ it.locale.country != "FR" }, { it.name }))
-        val voiceIndex = principalOrder.indexOf(resolvedId).let { if (it < 0) 0 else it }
+        val voiceIndex = personaOrder.indexOf(resolvedId).let { if (it < 0) 0 else it }
         val selected = frenchVoices.getOrNull(voiceIndex % frenchVoices.size.coerceAtLeast(1))
         if (selected != null) textToSpeech.voice = selected
 
