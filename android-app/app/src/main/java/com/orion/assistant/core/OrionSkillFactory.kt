@@ -189,7 +189,11 @@ object OrionSkillFactoryCapabilities {
         factory: OrionSkillFactory
     ): Map<String, Boolean> = mapOf(
         PROPOSE_ID to registry.register(
-            OrionCapabilityDescriptor(PROPOSE_ID, "Proposer une compétence déclarative")
+            OrionCapabilityDescriptor(
+                PROPOSE_ID,
+                "Proposer une compétence déclarative",
+                requiredPermissions = setOf(OrionCapabilityPermission.WRITE_MEMORY)
+            )
         ) { args ->
             val count = required(args, "step_count").toInt()
             require(count in 1..12) { "Nombre d'étapes invalide." }
@@ -213,7 +217,11 @@ object OrionSkillFactoryCapabilities {
             mapOf("id" to skill.id, "version" to skill.version.toString(), "state" to skill.state.name)
         },
         LIST_ID to registry.register(
-            OrionCapabilityDescriptor(LIST_ID, "Lister les compétences ORION")
+            OrionCapabilityDescriptor(
+                LIST_ID,
+                "Lister les compétences ORION",
+                requiredPermissions = setOf(OrionCapabilityPermission.READ_MEMORY)
+            )
         ) {
             val skills = factory.list()
             mapOf(
@@ -268,7 +276,12 @@ object OrionSkillFactoryCapabilities {
             mapOf("id" to skill.id, "version" to skill.version.toString(), "state" to skill.state.name)
         },
         RUN_ID to registry.register(
-            OrionCapabilityDescriptor(RUN_ID, "Exécuter une compétence ORION")
+            OrionCapabilityDescriptor(
+                RUN_ID,
+                "Exécuter une compétence ORION",
+                requiredPermissions = setOf(OrionCapabilityPermission.READ_MEMORY),
+                destructive = true
+            )
         ) { args ->
             val result = factory.run(required(args, "id"), registry)
             if (!result.success) throw IllegalStateException(
