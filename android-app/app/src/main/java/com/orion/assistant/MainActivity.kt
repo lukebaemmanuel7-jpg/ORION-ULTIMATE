@@ -53,6 +53,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private var theme = "JARVIS"
     private var page = "ACCUEIL"
+    private var activeAgentId = "orion"
 
     private var accent = Color.rgb(0, 190, 255)
     private var background = Color.rgb(5, 12, 25)
@@ -93,6 +94,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         prefs = getSharedPreferences("orion_settings", MODE_PRIVATE)
         securePrefs = AndroidEncryptedOrionPreferences(java.io.File(filesDir, "data/preferences/settings.enc"))
+        activeAgentId = OrionAgentEcosystem.find(
+            securePrefs.getString("active_agent_id", "orion") ?: "orion"
+        )?.persona?.id ?: "orion"
         // One-time migration of the appearance setting. Keep the legacy value
         // until the encrypted write can be read back successfully.
         if (securePrefs.getString("interface") == null && prefs.contains("interface")) {
@@ -828,7 +832,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun showChat() {
 
         page = "MESSAGERIE"
-        createBase("MESSAGERIE")
+        val activePersona = OrionAgentEcosystem.find(activeAgentId)?.persona
+        createBase("MESSAGERIE • ${activePersona?.displayName ?: "ORION"}")
 
         scroll = ScrollView(this)
 
@@ -853,7 +858,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         input = EditText(this).apply {
-            hint = "Écrire à ORION..."
+            hint = "Écrire à ${activePersona?.displayName ?: "ORION"}..."
             setTextColor(textColor())
             setHintTextColor(Color.GRAY)
             textSize = 15f
@@ -864,6 +869,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             input,
             LinearLayout.LayoutParams(0, -2, 1f)
         )
+
+        val agentPicker = makeButton("AGENT")
+        agentPicker.contentDescription = "Choisir l'agent ORION"
+        agentPicker.setOnClickListener { showAgentPicker() }
+        composer.addView(agentPicker)
 
         val mic = makeButton("🎙")
 
@@ -887,6 +897,30 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         composer.addView(send)
 
         content.addView(composer)
+    }
+
+    private fun showAgentPicker() {
+        val profiles = OrionAgentEcosystem.allProfiles()
+        val labels = profiles.map { profile ->
+            val tier = if (profile.tier == com.orion.assistant.core.OrionAgentTier.PRIMARY) {
+                "PRINCIPAL"
+            } else {
+                "SECONDAIRE"
+            }
+            "${profile.persona.displayName} — $tier — ${profile.persona.domain}"
+        }.toTypedArray()
+        val selected = profiles.indexOfFirst { it.persona.id == activeAgentId }.coerceAtLeast(0)
+
+        AlertDialog.Builder(this)
+            .setTitle("Choisir une identité d'agent")
+            .setSingleChoiceItems(labels, selected) { dialog, which ->
+                activeAgentId = profiles[which].persona.id
+                securePrefs.putString("active_agent_id", activeAgentId)
+                dialog.dismiss()
+                showChat()
+            }
+            .setNegativeButton("Fermer", null)
+            .show()
     }
 
     private fun addMessageView(message: String): View {
@@ -1001,14 +1035,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             when {
                 entry.startsWith("MOI:") ->
                     OrionConversationTurn(OrionTurnRole.USER, entry.removePrefix("MOI:").trim())
-                entry.startsWith("ORION:") ->
-                    OrionConversationTurn(OrionTurnRole.ASSISTANT, entry.removePrefix("ORION:").trim())
+                entry.substringBefore(":").uppercase() in OrionAgentEcosystem.allProfiles()
+                    .map { it.persona.displayName.uppercase() } ->
+                    OrionConversationTurn(OrionTurnRole.ASSISTANT, entry.substringAfter(":").trim())
                 else -> null
             }
         }
 
         responseExecutor.execute {
-            val reply = orionCore.respond(trimmed, previousTurns)
+            val reply = orionCore.respond(trimmed, previousTurns, agentId = activeAgentId)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 val citedAnswer = if (reply.references.isEmpty()) reply.text else {
@@ -1025,12 +1060,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun finishAssistantTurn(answer: String, pendingView: View? = null) {
         (pendingView?.parent as? android.view.ViewGroup)?.removeView(pendingView)
-        val response = "ORION: $answer"
+        val agentName = OrionAgentEcosystem.find(activeAgentId)?.persona?.displayName ?: "ORION"
+        val response = "$agentName: $answer"
         history.add(response)
         addMessageView(response)
         if (speakNextAssistantTurn) {
             speakNextAssistantTurn = false
-            speak(answer)
+            speakAsAgent(activeAgentId, answer)
         }
 
         while (history.size > 200) history.removeAt(0)
