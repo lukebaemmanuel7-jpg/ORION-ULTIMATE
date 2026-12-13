@@ -16,6 +16,27 @@ class AndroidEncryptedOrionLearningStoreTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Test
+    fun replacingDeckAtomicallyClearsOldAssessmentsEvenWhenCardIdsRepeat() {
+        val file = File(context.cacheDir, "orion-learning-atomic/settings.enc")
+        file.parentFile?.deleteRecursively()
+        try {
+            val store = AndroidEncryptedOrionLearningStore(AndroidEncryptedOrionPreferences(file))
+            store.saveDeck(listOf(OrionFlashcard("source-card-1", "Question initiale", "Réponse initiale")))
+            store.saveAssessment(
+                "source-card-1",
+                OrionAnswerAssessment(100, listOf("réponse"), emptyList(), "Maîtrisé.")
+            )
+
+            store.saveDeck(listOf(OrionFlashcard("source-card-1", "Nouvelle question", "Nouvelle réponse")))
+
+            assertTrue(store.loadAssessments().isEmpty())
+            assertEquals("Nouvelle question", store.loadDeck().single().question)
+        } finally {
+            file.parentFile?.deleteRecursively()
+        }
+    }
+
+    @Test
     fun revisionDeckAndAssessmentsSurviveRecreationEncrypted() {
         val file = File(context.cacheDir, "orion-learning-test/settings.enc")
         file.parentFile?.deleteRecursively()
