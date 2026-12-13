@@ -469,7 +469,18 @@ object OrionBuiltInSpecialists {
                 }
                 val persona = OrionAgentPersonaCatalog.find(agentId)
                     ?: throw IllegalArgumentException("Persona ORION inconnue : $agentId")
-                val knowledge = (context.inboxKnowledge + context.dependencyResults.values.flatMap { it.artifacts })
+                val collaborationKnowledge = context.collaboration?.receive(limit = 8).orEmpty().map { message ->
+                    OrionKnowledgeItem(
+                        title = "Message ${message.kind.name} de ${message.fromAgentId} — ${message.purpose}".take(240),
+                        content = message.content.take(1_500),
+                        source = "orion://collaboration/${message.missionId}/${message.id}"
+                    )
+                }
+                val knowledge = (
+                    context.inboxKnowledge +
+                        collaborationKnowledge +
+                        context.dependencyResults.values.flatMap { it.artifacts }
+                    )
                     .filter { it.title.isNotBlank() && it.content.isNotBlank() }
                     .distinctBy { it.source ?: "${it.title}|${it.content.take(500)}" }
                     .take(12)
