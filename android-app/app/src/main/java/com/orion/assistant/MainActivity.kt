@@ -258,6 +258,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         } else {
             showHome()
         }
+        if (
+            securePrefs.getBoolean("watchtower_auto_enabled", false) &&
+            watchtowerEngine.listWatches().isNotEmpty() &&
+            (Build.VERSION.SDK_INT < 33 ||
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+        ) {
+            OrionWatchtowerWorkScheduler.ensureScheduled(this)
+        }
         refreshTermuxRuntime()
     }
 
