@@ -64,7 +64,7 @@ object OrionWatchtowerWorkScheduler {
             .build()
         WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
             "orion.watchtower.manual.v1",
-            ExistingWorkPolicy.KEEP,
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
             request
         )
     }
@@ -108,7 +108,7 @@ class OrionWatchtowerWorker(
                 postChangeNotification(entry.topic, changed.title, changed.preview, entry.id)
             }
 
-            if (batch.checked.isEmpty() && batch.failures.isNotEmpty()) {
+            if (batch.failures.isNotEmpty()) {
                 Result.retry()
             } else {
                 Result.success()
