@@ -172,7 +172,7 @@ class AndroidEncryptedOrionKnowledgeGapStore(
                 val item = stored.getJSONObject(index)
                 val updatedAt = item.optLong("updatedAt", 0L)
                 val age = nowMillis - updatedAt
-                if (age in 0L..windowMillis) active.put(item)
+                if (age < 0L || age <= windowMillis) active.put(item)
             }
             val existingIndex = (0 until active.length()).firstOrNull {
                 active.getJSONObject(it).optString("missionId") == missionId
@@ -185,8 +185,8 @@ class AndroidEncryptedOrionKnowledgeGapStore(
                 .put("missionId", missionId)
                 .put("count", currentCount + 1)
                 .put("updatedAt", nowMillis)
-            if (existingIndex == null) active.put(entry)
-            else active.put(existingIndex, entry)
+            if (existingIndex != null) active.remove(existingIndex)
+            active.put(entry)
             while (active.length() > MAX_URGENT_BUDGETS) active.remove(0)
             state.put(URGENT_BUDGETS_KEY, active)
             writeState(state)
