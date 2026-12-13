@@ -107,8 +107,16 @@ object OrionBuiltInSpecialists {
         }
 
         val conversationAgent = OrionSpecialistAgent { context ->
+            val dependencyAgentIds = context.dependencyResults.values.mapTo(mutableSetOf()) { it.agentId }
+            val independentInbox = context.inboxKnowledge.filterNot { item ->
+                val isCollaborationResult = item.source?.startsWith("orion://iacs/") == true &&
+                    item.title.startsWith("Message RESULT de ")
+                isCollaborationResult && dependencyAgentIds.any { agentId ->
+                    item.title.contains("de $agentId")
+                }
+            }
             val dependencyKnowledge = (
-                context.inboxKnowledge + context.dependencyResults.values.flatMapIndexed { index, result ->
+                independentInbox + context.dependencyResults.values.flatMapIndexed { index, result ->
                     if (result.artifacts.isNotEmpty()) {
                         result.artifacts
                     } else {

@@ -51,7 +51,8 @@ class OrionCoreKnowledgePersistenceSmokeTest {
     val reply = OrionCore(
         gateway, TestMemoryRepository(), repository,
         retrievalLimit = 5,
-        searchProvider = TestSearchProvider(listOf(duplicateA, duplicateB, unique, invalid))
+        searchProvider = TestSearchProvider(listOf(duplicateA, duplicateB, unique, invalid)),
+        onlineSearchAllowed = { true }
     ).respond("explique la télécommunication", emptyList())
 
     verify(reply.references.size == 2, "sources dupliquées et entrées invalides exclues")

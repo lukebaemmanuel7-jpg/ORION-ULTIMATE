@@ -308,7 +308,9 @@ class OrionMasterAgentTest {
 
         assertFalse(result.success)
         assertEquals(OrionAgentTaskState.SUCCESS, result.taskResults["first"]?.state)
-        assertEquals(OrionAgentTaskState.SKIPPED, result.taskResults["second"]?.state)
+        // The second task had already started when the mission deadline expired;
+        // it is a failed timed-out execution, not an unstarted skipped task.
+        assertEquals(OrionAgentTaskState.FAILED, result.taskResults["second"]?.state)
         assertEquals("plan_execution_timeout", result.taskResults["second"]?.errorCode)
     }
 

@@ -257,6 +257,51 @@ class OrionCore(
             }.getOrNull()
             if (specialistResult?.success == false) {
                 unresolvedSpecialistResult = specialistResult
+                val researchWasRequested = specialistPlan.tasks.any {
+                    it.agentId == OrionBuiltInSpecialists.SESHAT
+                }
+                if (researchWasRequested) {
+                    // If SESHAT cannot retrieve a source, CORE may still offer a
+                    // clearly-labelled general answer. It must never present that
+                    // answer as researched or source-verified.
+                    val fallback = runCatching {
+                        modelGateway.generate(
+                            OrionModelRequest(
+                                userMessage = normalized +
+                                    "\\n\\nSESHAT n'a pas récupéré de source exploitable. " +
+                                    "Si tu peux répondre de manière générale, fais-le en signalant explicitement " +
+                                    "que la réponse n'est pas sourcée. N'invente aucune référence et ne prétends " +
+                                    "pas qu'une recherche a abouti.",
+                                conversation = boundConversation(previousConversation),
+                                memories = emptyList(),
+                                knowledge = emptyList()
+                            )
+                        )
+                    }
+                    val fallbackResult = fallback.getOrNull()
+                    if (fallbackResult != null && fallbackResult.answer.isNotBlank()) {
+                        return OrionAssistantReply(
+                            text = "Je n'ai pas pu récupérer de source vérifiable. Voici une réponse générale non sourcée :\\n\\n" +
+                                fallbackResult.answer.trim().take(12_000),
+                            state = OrionReplyState.MODEL_ANSWER,
+                            provider = fallbackResult.provider,
+                            model = fallbackResult.model
+                        )
+                    }
+                    if (fallback.isSuccess) {
+                        recordKnowledgeGapSignals(specialistResult)
+                        return OrionAssistantReply(
+                            text = fallbackResponse(normalized),
+                            state = OrionReplyState.MODEL_UNAVAILABLE,
+                            provider = "orion-master-agent"
+                        )
+                    }
+                    return OrionAssistantReply(
+                        text = "La recherche SESHAT a échoué et le fournisseur du modèle a rencontré une erreur. Aucune réponse sourcée n'est revendiquée.",
+                        state = OrionReplyState.PROVIDER_ERROR,
+                        provider = "orion-master-agent"
+                    )
+                }
                 recordKnowledgeGapSignals(specialistResult)
                 return OrionAssistantReply(
                     text = "Le spécialiste ORION sollicité n'a pas pu terminer sa mission. " +
