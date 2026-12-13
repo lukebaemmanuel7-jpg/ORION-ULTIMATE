@@ -45,10 +45,12 @@ object OrionAgentPlanBuilder {
             dependencies += "register-watches"
         }
 
-        val finalAgent = if (PEDAGOGY_INTENT.any(normalized::contains)) {
-            OrionBuiltInSpecialists.PEDAGOGY
-        } else {
-            OrionBuiltInSpecialists.CONVERSATION
+        val finalAgent = when {
+            THOTH_SOLVE_INTENT.any(normalized::contains) -> OrionBuiltInSpecialists.THOTH
+            TEACHING_INTENT.any(normalized::contains) -> OrionBuiltInSpecialists.PEDAGOGY
+            THOTH_EXERCISE_INTENT.any(normalized::contains) -> OrionBuiltInSpecialists.THOTH
+            PEDAGOGY_INTENT.any(normalized::contains) -> OrionBuiltInSpecialists.PEDAGOGY
+            else -> OrionBuiltInSpecialists.CONVERSATION
         }
         tasks += OrionAgentTask(
             id = "synthesize-response",
@@ -71,10 +73,26 @@ object OrionAgentPlanBuilder {
         "deja parle", "ce que je t ai dit", "ma preference", "mes preferences"
     )
 
+    private val TEACHING_INTENT = listOf(
+        "apprends moi", "enseigne", "cours de", "lecon", "explique moi",
+        "explique le cours", "fiche de revision", "revision guidee", "quiz", "flashcard"
+    )
+
+    private val THOTH_SOLVE_INTENT = listOf(
+        "calcule", "calculer", "calcul de", "combien font", "combien fait",
+        "resous", "resoudre", "convertis", "conversion de", "determine la valeur",
+        "trouve la valeur", "derivee de", "integrale de", "resoudre l equation"
+    )
+
+    private val THOTH_EXERCISE_INTENT = listOf(
+        "exercice de maths", "exercice de mathematique", "exercice de physique",
+        "exercice de chimie", "probleme de mathematique", "probleme de physique",
+        "probleme de chimie"
+    )
+
     private val PEDAGOGY_INTENT = listOf(
-        "apprends moi", "enseigne", "cours de", "lecon", "explique le cours",
-        "exercice", "corrige mon", "corriger un exercice", "quiz", "flashcard",
-        "fiche de revision", "revision", "resous cet exercice", "methode de resolution"
+        "exercice", "corrige mon", "corriger un exercice", "methode de resolution",
+        "explique la notion", "fiche de revision"
     )
 
     private val WATCH_INTENT = listOf(
