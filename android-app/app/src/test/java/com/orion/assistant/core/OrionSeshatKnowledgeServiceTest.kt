@@ -107,6 +107,43 @@ class OrionSeshatKnowledgeServiceTest {
         assertEquals("sophia", evidence.evidenceSince(0L).single().agentId)
     }
 
+    @Test fun seshatAcquisitionIsExposedThroughPermissionGatedCoreCapabilities() {
+        val registry = OrionCapabilityRegistry(
+            permissionChecker = OrionCapabilityPermissionChecker {
+                it == OrionCapabilityPermission.NETWORK
+            }
+        )
+        val service = OrionSeshatKnowledgeService(
+            EmptyOrionKnowledgeRepository,
+            object : OrionSearchProvider {
+                override fun search(query: String, limit: Int) =
+                    listOf(OrionKnowledgeItem("Source vérifiée", "Information utile.", "https://example.org/source"))
+            },
+            OrionKnowledgeDeliveryPort { _, _ -> true }
+        )
+        OrionSeshatCapabilities.register(
+            registry,
+            service,
+            OrionUrgentKnowledgeRequestRouter(service)
+        )
+
+        val result = registry.execute(
+            OrionCapabilityRequest(
+                OrionSeshatCapabilities.ACQUIRE_ID,
+                mapOf(
+                    "requester_agent_id" to "thoth",
+                    "query" to "Électricité",
+                    "domain" to "physics",
+                    "recipients" to "thoth"
+                )
+            )
+        )
+
+        assertEquals(OrionCapabilityStatus.SUCCESS, result.status)
+        assertEquals("1", result.data["items_count"])
+        assertEquals("DELIVERED", result.data["status"])
+    }
+
     @Test fun onlineResultsWithoutHttpSourceAreRejected() {
         val service = OrionSeshatKnowledgeService(EmptyOrionKnowledgeRepository, object : OrionSearchProvider {
             override fun search(query: String, limit: Int) = listOf(
