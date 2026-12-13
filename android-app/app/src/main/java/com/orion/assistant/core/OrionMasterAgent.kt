@@ -210,6 +210,7 @@ class OrionMasterAgent(
                         result?.state == OrionAgentTaskState.SUCCESS -> OrionMissionTaskState.SUCCESS
                         result?.state == OrionAgentTaskState.FAILED -> OrionMissionTaskState.FAILED
                         result?.state == OrionAgentTaskState.SKIPPED -> OrionMissionTaskState.SKIPPED
+                        result?.errorCode == "confirmation_required" -> OrionMissionTaskState.NEEDS_CONFIRMATION
                         task.id in runningTaskIds -> OrionMissionTaskState.RUNNING
                         else -> OrionMissionTaskState.PENDING
                     }
