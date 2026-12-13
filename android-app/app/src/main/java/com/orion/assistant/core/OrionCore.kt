@@ -257,8 +257,23 @@ class OrionCore(
             }.getOrNull()
             if (specialistResult?.success == false) {
                 unresolvedSpecialistResult = specialistResult
+                recordKnowledgeGapSignals(specialistResult)
+                return OrionAssistantReply(
+                    text = "Le spécialiste ORION sollicité n'a pas pu terminer sa mission. " +
+                        "Le CORE n'a pas remplacé son résultat par une réponse générique. " +
+                        "Code : ${specialistResult.errorCode ?: "specialist_execution_failed"}.",
+                    state = OrionReplyState.PROVIDER_ERROR,
+                    provider = "orion-master-agent"
+                )
             }
-            if (specialistResult?.success == true) {
+            if (specialistResult == null) {
+                return OrionAssistantReply(
+                    text = "L'orchestration du spécialiste ORION a échoué avant de produire un résultat vérifiable. Aucune exécution réussie n'est revendiquée.",
+                    state = OrionReplyState.PROVIDER_ERROR,
+                    provider = "orion-master-agent"
+                )
+            }
+            if (specialistResult.success) {
                 val finalTaskId = specialistPlan.tasks.last().id
                 val finalTask = specialistResult.taskResults[finalTaskId]
                 val finalText = finalTask?.content?.trim().orEmpty()
@@ -274,9 +289,14 @@ class OrionCore(
                         state = OrionReplyState.MODEL_ANSWER,
                         provider = "orion-master-agent",
                         references = references,
-                        speakerAgentId = finalTask?.agentId?.takeIf { it != OrionBuiltInSpecialists.CONVERSATION } ?: "orion"
+                        speakerAgentId = finalTask.agentId.takeIf { it != OrionBuiltInSpecialists.CONVERSATION } ?: "orion"
                     )
                 }
+                return OrionAssistantReply(
+                    text = "La mission du spécialiste a été marquée comme réussie, mais son résultat final est vide ou incohérent. Le CORE refuse de présenter cela comme une réponse valide.",
+                    state = OrionReplyState.PROVIDER_ERROR,
+                    provider = "orion-master-agent"
+                )
             }
         }
 
