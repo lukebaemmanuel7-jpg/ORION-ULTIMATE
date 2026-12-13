@@ -24,7 +24,8 @@ object OrionBuiltInSpecialists {
         capabilityRegistry: OrionCapabilityRegistry? = null,
         knowledgeRepository: OrionKnowledgeRepository = EmptyOrionKnowledgeRepository,
         knowledgeDeliveryPort: OrionKnowledgeDeliveryPort? = null,
-        knowledgeGapRecorder: OrionKnowledgeGapRecorder? = null
+        knowledgeGapRecorder: OrionKnowledgeGapRecorder? = null,
+        knowledgeAcquisitionService: OrionSeshatKnowledgeService? = null
     ): Map<String, OrionSpecialistAgent> {
         require(retrievalLimit > 0)
 
@@ -46,26 +47,26 @@ object OrionBuiltInSpecialists {
             OrionAgentTaskOutcome(true, output, artifacts = hits)
         }
 
-        val seshatService = OrionSeshatKnowledgeService(
+        val activeSeshatService = knowledgeAcquisitionService ?: OrionSeshatKnowledgeService(
             repository = knowledgeRepository,
             searchProvider = searchProvider,
             deliveryPort = knowledgeDeliveryPort ?: OrionRepositoryKnowledgeInbox(knowledgeRepository)
         )
         val urgentCapabilityRouter = OrionUrgentKnowledgeRequestRouter(
-            seshatService,
+            activeSeshatService,
             evidenceRecorder = knowledgeGapRecorder
         )
         capabilityRegistry?.let {
-            OrionSeshatCapabilities.register(it, seshatService, urgentCapabilityRouter)
+            OrionSeshatCapabilities.register(it, activeSeshatService, urgentCapabilityRouter)
         }
-        val urgentKnowledgeRouter = OrionUrgentKnowledgeRequestRouter(seshatService)
+        val urgentKnowledgeRouter = OrionUrgentKnowledgeRequestRouter(activeSeshatService)
         val seshatAgent = OrionSpecialistAgent { context ->
             val request = runCatching {
                 OrionKnowledgeRequest.decode(context.task.instruction, fallbackRequester = "orion")
             }.getOrElse {
                 OrionKnowledgeRequest(requesterAgentId = "orion", query = context.task.instruction.take(4_000))
             }
-            val acquired = seshatService.acquire(request)
+            val acquired = activeSeshatService.acquire(request)
             val output = if (acquired.items.isEmpty()) {
                 "SESHAT n'a trouvé aucune connaissance exploitable. " +
                     acquired.notes.joinToString(", ")
