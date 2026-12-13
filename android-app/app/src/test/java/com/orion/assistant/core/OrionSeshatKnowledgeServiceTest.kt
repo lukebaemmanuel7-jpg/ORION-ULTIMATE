@@ -285,6 +285,46 @@ class OrionSeshatKnowledgeServiceTest {
     }
 
     @Test(expected = IllegalArgumentException::class)
+    fun rejectsSyntacticallyValidButUnregisteredRecipients() {
+        OrionKnowledgeRequest("thoth", "topic", recipients = setOf("ghost_agent"))
+    }
+
+    @Test
+    fun urgentBudgetSurvivesRouterRecreationWhenBackedByPersistentStore() {
+        val store = InMemoryOrionKnowledgeGapStore()
+        val service = OrionSeshatKnowledgeService(
+            EmptyOrionKnowledgeRepository,
+            EmptyOrionSearchProvider
+        )
+        OrionUrgentKnowledgeRequestRouter(
+            service,
+            evidenceRecorder = store,
+            maxRequestsPerMission = 1
+        ).request(
+            requesterAgentId = "thoth",
+            missionId = "mission-persistent-budget",
+            query = "Besoin urgent",
+            domain = "science",
+            reason = "Blocage réel."
+        )
+        val secondRouter = OrionUrgentKnowledgeRequestRouter(
+            service,
+            evidenceRecorder = store,
+            maxRequestsPerMission = 1
+        )
+        val rejected = runCatching {
+            secondRouter.request(
+                requesterAgentId = "thoth",
+                missionId = "mission-persistent-budget",
+                query = "Autre besoin",
+                domain = "science",
+                reason = "Même mission."
+            )
+        }
+        assertTrue(rejected.isFailure)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
     fun rejectsInvalidRecipientIdentifiers() {
         OrionKnowledgeRequest("thoth", "topic", recipients = setOf("not a valid agent"))
     }
