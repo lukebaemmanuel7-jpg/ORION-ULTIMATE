@@ -52,9 +52,7 @@ class AndroidEncryptedOrionMissionJournalTest {
 
             assertTrue(firstJournal.save(mission))
             assertTrue(firstJournal.save(other))
-            val restored = AndroidEncryptedOrionMissionJournal(
-                AndroidEncryptedOrionPreferences(File(root, "preferences.enc"))
-            )
+            val restored = AndroidEncryptedOrionMissionJournal(root)
             assertEquals(mission, restored.load("mission_alpha"))
             assertEquals(other, restored.load("mission_beta"))
             assertEquals(
