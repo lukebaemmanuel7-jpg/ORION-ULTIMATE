@@ -36,13 +36,18 @@ data class OrionKnowledgeRequest(
         }
 
         fun decode(value: String, fallbackRequester: String = "orion"): OrionKnowledgeRequest {
+            require(value.length <= 5_000) { "Requête SESHAT trop longue." }
             if (!value.startsWith("SESHAT_REQUEST\n")) {
                 return OrionKnowledgeRequest(fallbackRequester, value.trim().take(4_000))
             }
-            val fields = value.lineSequence().drop(1).mapNotNull { line ->
+            val entries = value.lineSequence().drop(1).mapNotNull { line ->
                 val split = line.indexOf('=')
                 if (split <= 0) null else line.substring(0, split) to line.substring(split + 1)
-            }.toMap()
+            }.toList()
+            require(entries.map { it.first }.distinct().size == entries.size) {
+                "Champs SESHAT dupliqués."
+            }
+            val fields = entries.toMap()
             val requester = fields["requester"] ?: fallbackRequester
             val recipients = fields["recipients"].orEmpty().split(',')
                 .map { it.trim() }.filter { it.isNotEmpty() }.toSet()
