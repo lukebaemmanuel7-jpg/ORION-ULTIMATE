@@ -32,7 +32,11 @@ class AndroidEncryptedOrionDataRepository(
     private val lock = Any()
     private val random = SecureRandom()
     private var knowledge = mutableListOf<OrionKnowledgeItem>()
-    private var history = mutableListOf<String>()
+    private var conversations = linkedMapOf<String, MutableList<String>>()
+
+    private var history: MutableList<String>
+        get() = conversations.getOrPut(DEFAULT_CONVERSATION_ID) { mutableListOf() }
+        set(value) { conversations[DEFAULT_CONVERSATION_ID] = value }
 
     init {
         synchronized(lock) { loadFromDiskAndMigrate() }
@@ -97,23 +101,69 @@ class AndroidEncryptedOrionDataRepository(
     }
 
     fun loadConversationHistory(limit: Int = 200): List<String> =
-        synchronized(lock) { if (limit <= 0) emptyList() else history.takeLast(limit) }
+        loadConversationHistory(DEFAULT_CONVERSATION_ID, limit)
 
     fun saveConversationHistory(entries: List<String>, limit: Int = 200): Boolean =
+        saveConversationHistory(DEFAULT_CONVERSATION_ID, entries, limit)
+
+    fun loadConversationHistory(conversationId: String, limit: Int = 200): List<String> =
         synchronized(lock) {
-            if (limit <= 0) return@synchronized false
-            val before = history.toList()
-            history = entries.filter { it.isNotBlank() }.takeLast(limit).toMutableList()
-            try {
-                persistHistory()
-                true
-            } catch (_: Exception) {
-                history = before.toMutableList()
-                false
-            }
+            requireValidConversationId(conversationId)
+            if (limit <= 0) emptyList()
+            else conversations[conversationId].orEmpty().takeLast(limit)
         }
 
-    fun clearConversationHistory(): Boolean = saveConversationHistory(emptyList())
+    fun saveConversationHistory(
+        conversationId: String,
+        entries: List<String>,
+        limit: Int = 200
+    ): Boolean = synchronized(lock) {
+        requireValidConversationId(conversationId)
+        if (limit !in 1..MAX_CONVERSATION_ENTRIES) return@synchronized false
+        val before = conversations.mapValues { it.value.toMutableList() }
+        conversations[conversationId] = entries.filter { it.isNotBlank() }
+            .takeLast(limit).toMutableList()
+        try {
+            persistHistory()
+            true
+        } catch (_: Exception) {
+            conversations = before
+            false
+        }
+    }
+
+    fun listConversationIds(): List<String> = synchronized(lock) {
+        conversations.keys.toList()
+    }
+
+    fun deleteConversation(conversationId: String): Boolean = synchronized(lock) {
+        requireValidConversationId(conversationId)
+        if (conversationId !in conversations) return@synchronized false
+        val before = conversations.mapValues { it.value.toMutableList() }
+        conversations.remove(conversationId)
+        try {
+            persistHistory()
+            true
+        } catch (_: Exception) {
+            conversations = before
+            false
+        }
+    }
+
+    fun clearConversationHistory(): Boolean =
+        saveConversationHistory(DEFAULT_CONVERSATION_ID, emptyList())
+
+    fun clearAllConversationHistory(): Boolean = synchronized(lock) {
+        val before = conversations.mapValues { it.value.toMutableList() }
+        conversations.clear()
+        try {
+            persistHistory()
+            true
+        } catch (_: Exception) {
+            conversations = before
+            false
+        }
+    }
 
     /** Reload after an authenticated DATA archive restore. */
     fun reload() = synchronized(lock) { loadFromDiskAndMigrate() }
@@ -150,9 +200,10 @@ class AndroidEncryptedOrionDataRepository(
         }.orEmpty()
         val alreadyIncluded = legacyHistory.isEmpty() ||
             encryptedHistory.takeLast(legacyHistory.size) == legacyHistory
-        history = (if (alreadyIncluded) encryptedHistory else encryptedHistory + legacyHistory)
-            .takeLast(200).toMutableList()
+        val migratedDefaultHistory = (if (alreadyIncluded) encryptedHistory else encryptedHistory + legacyHistory)
+            .takeLast(MAX_CONVERSATION_ENTRIES).toMutableList()
         if (legacyHistoryJournal?.isFile == true) {
+            // Old flat history is migrated into the reserved default conversation.
             backupLegacyJournal(legacyHistoryJournal, HISTORY_AAD)
             persistHistory()
             val verifiedHistory = decodeHistory(
@@ -189,9 +240,18 @@ class AndroidEncryptedOrionDataRepository(
         writeEncrypted(knowledgeJournal, payload.toByteArray(StandardCharsets.UTF_8), KNOWLEDGE_AAD)
     }
 
-    private fun persistHistory(values: List<String> = history) {
-        val payload = values.joinToString("\n") { encode(it) }
-        writeEncrypted(historyJournal, payload.toByteArray(StandardCharsets.UTF_8), HISTORY_AAD)
+    private fun persistHistory() {
+        val lines = mutableListOf(HISTORY_SESSIONS_MAGIC)
+        conversations.toSortedMap().forEach { (conversationId, entries) ->
+            entries.takeLast(MAX_CONVERSATION_ENTRIES).forEach { entry ->
+                lines += encode(conversationId) + "\t" + encode(entry)
+            }
+        }
+        writeEncrypted(
+            historyJournal,
+            lines.joinToString("\n").toByteArray(StandardCharsets.UTF_8),
+            HISTORY_AAD
+        )
     }
 
     private fun decodeKnowledge(plain: String): MutableList<OrionKnowledgeItem> =
@@ -209,10 +269,39 @@ class AndroidEncryptedOrionDataRepository(
             }
         }.toMutableList()
 
-    private fun decodeHistory(plain: String): MutableList<String> =
-        plain.lineSequence().filter { it.isNotBlank() }.map { line ->
+    private fun decodeHistory(plain: String): MutableList<String> {
+        val lines = plain.lineSequence().filter { it.isNotBlank() }.toList()
+        if (lines.firstOrNull() == HISTORY_SESSIONS_MAGIC) {
+            val restored = linkedMapOf<String, MutableList<String>>()
+            lines.drop(1).forEach { line ->
+                val fields = line.split('\t')
+                require(fields.size == 2) { "Entrée de conversation chiffrée malformée." }
+                val id = decode(fields[0])
+                requireValidConversationId(id)
+                val entry = decode(fields[1])
+                require(entry.isNotBlank()) { "Entrée de conversation chiffrée vide." }
+                val bucket = restored.getOrPut(id) { mutableListOf() }
+                require(bucket.size < MAX_CONVERSATION_ENTRIES) {
+                    "Conversation chiffrée trop volumineuse."
+                }
+                bucket += entry
+            }
+            conversations = restored
+            return restored[DEFAULT_CONVERSATION_ID]?.toMutableList() ?: mutableListOf()
+        }
+        // Backward compatibility: the previous flat journal becomes "default".
+        val legacy = lines.map { line ->
             decode(line).also { require(it.isNotBlank()) { "Entrée d'historique chiffrée vide." } }
-        }.toMutableList()
+        }.takeLast(MAX_CONVERSATION_ENTRIES).toMutableList()
+        conversations = linkedMapOf(DEFAULT_CONVERSATION_ID to legacy)
+        return legacy.toMutableList()
+    }
+
+    private fun requireValidConversationId(id: String) {
+        require(Regex("[A-Za-z0-9_-]{1,64}").matches(id)) {
+            "Identifiant de conversation invalide."
+        }
+    }
 
     private fun decodeLegacyKnowledge(lines: List<String>): MutableList<OrionKnowledgeItem> =
         lines.filter { it.isNotBlank() }.map { line ->
@@ -233,6 +322,7 @@ class AndroidEncryptedOrionDataRepository(
         lines.filter { it.isNotBlank() }.map { line ->
             decode(line).also { require(it.isNotBlank()) { "Ancienne entrée d'historique vide." } }
         }.toMutableList()
+
 
     private fun writeEncrypted(file: File, plain: ByteArray, aad: ByteArray) {
         val parent = file.parentFile ?: error("Répertoire DATA chiffré absent.")
@@ -325,6 +415,9 @@ class AndroidEncryptedOrionDataRepository(
         val MAGIC = "ORIONDATA1".toByteArray(StandardCharsets.US_ASCII)
         val KNOWLEDGE_AAD = "ORION-DATA-KNOWLEDGE-v1".toByteArray(StandardCharsets.UTF_8)
         val HISTORY_AAD = "ORION-DATA-HISTORY-v1".toByteArray(StandardCharsets.UTF_8)
+        const val DEFAULT_CONVERSATION_ID = "default"
+        const val MAX_CONVERSATION_ENTRIES = 200
+        const val HISTORY_SESSIONS_MAGIC = "ORION-HISTORY-SESSIONS-V1"
         val STOP_WORDS = setOf(
             "a", "au", "aux", "avec", "ce", "ces", "dans", "de", "des", "du",
             "elle", "en", "et", "eux", "il", "ils", "je", "la", "le", "les",
