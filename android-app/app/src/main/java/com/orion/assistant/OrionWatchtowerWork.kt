@@ -13,9 +13,9 @@ import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.workDataOf
+import androidx.work.PeriodicWorkRequest
+import androidx.work.OneTimeWorkRequest
+import androidx.work.Data
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
@@ -35,8 +35,10 @@ object OrionWatchtowerWorkScheduler {
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
-        val request = PeriodicWorkRequestBuilder<OrionWatchtowerWorker>(
-            PERIOD_MINUTES, TimeUnit.MINUTES
+        val request = PeriodicWorkRequest.Builder(
+            OrionWatchtowerWorker::class.java,
+            PERIOD_MINUTES,
+            TimeUnit.MINUTES
         )
             .setConstraints(constraints)
             .build()
@@ -48,13 +50,17 @@ object OrionWatchtowerWorkScheduler {
     }
 
     fun enqueueImmediate(context: Context) {
-        val request = OneTimeWorkRequestBuilder<OrionWatchtowerWorker>()
+        val request = OneTimeWorkRequest.Builder(OrionWatchtowerWorker::class.java)
             .setConstraints(
                 Constraints.Builder()
                     .setRequiredNetworkType(NetworkType.CONNECTED)
                     .build()
             )
-            .setInputData(workDataOf(OrionWatchtowerWorker.INPUT_FORCE_CHECK to true))
+            .setInputData(
+                Data.Builder()
+                    .putBoolean(OrionWatchtowerWorker.INPUT_FORCE_CHECK, true)
+                    .build()
+            )
             .build()
         WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
             "orion.watchtower.manual.v1",
