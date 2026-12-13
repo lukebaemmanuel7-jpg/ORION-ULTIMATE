@@ -26,6 +26,13 @@ class OrionSeshatKnowledgeServiceTest {
         assertEquals("QAM priority=CRITICAL recipients=unknown", decoded.query)
     }
 
+    @Test(expected = IllegalArgumentException::class)
+    fun decoderRejectsDuplicateInterAgentRequestFields() {
+        OrionKnowledgeRequest.decode(
+            "SESHAT_REQUEST\\nrequester=thoth\\npriority=NORMAL\\npriority=CRITICAL\\nquery=Equation"
+        )
+    }
+
     @Test fun acquiresLocallyThenOnlinePersistsAndDistributesToRequestedAgents() {
         val local = OrionKnowledgeItem("Cours local", "Définition de la modulation.", "library://telecom/1")
         val web = OrionKnowledgeItem("Cours universitaire", "Présentation de la QAM.", "https://university.example/qam")
