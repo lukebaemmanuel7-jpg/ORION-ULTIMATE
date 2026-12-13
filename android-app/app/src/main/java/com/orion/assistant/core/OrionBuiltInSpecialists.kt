@@ -136,7 +136,7 @@ object OrionBuiltInSpecialists {
                 val result = modelGateway.generate(
                     OrionModelRequest(
                         userMessage = context.task.instruction,
-                        conversation = emptyList(),
+                        conversation = context.conversation,
                         memories = emptyList(),
                         knowledge = dependencyKnowledge
                     )
@@ -238,7 +238,7 @@ object OrionBuiltInSpecialists {
                 val result = modelGateway.generate(
                     OrionModelRequest(
                         userMessage = prompt,
-                        conversation = emptyList(),
+                        conversation = context.conversation,
                         memories = emptyList(),
                         knowledge = sourceKnowledge
                     )
@@ -320,7 +320,7 @@ object OrionBuiltInSpecialists {
                     modelGateway.generate(
                         OrionModelRequest(
                             userMessage = context.task.instruction,
-                            conversation = emptyList(),
+                            conversation = context.conversation,
                             memories = emptyList(),
                             knowledge = dependencyKnowledge
                         )
@@ -495,7 +495,7 @@ object OrionBuiltInSpecialists {
                     modelGateway.generate(
                         OrionModelRequest(
                             userMessage = prompt + "\n\nSi une lacune factuelle précise bloque réellement ta mission, ne devine pas. Réponds sur une seule ligne au format exact : [ORION_KNOWLEDGE_REQUEST] domaine | requête précise | raison concrète. N'utilise ce marqueur que si une source ou connaissance supplémentaire est indispensable. Sinon, réponds normalement.",
-                            conversation = emptyList(),
+                            conversation = context.conversation,
                             memories = emptyList(),
                             knowledge = knowledge
                         )
@@ -555,7 +555,7 @@ object OrionBuiltInSpecialists {
                                     modelGateway.generate(
                                         OrionModelRequest(
                                             userMessage = groundedPrompt,
-                                            conversation = emptyList(),
+                                            conversation = context.conversation,
                                             memories = emptyList(),
                                             knowledge = (knowledge + acquired.items).distinctBy {
                                                 it.source ?: "${it.title}|${it.content.take(500)}"
