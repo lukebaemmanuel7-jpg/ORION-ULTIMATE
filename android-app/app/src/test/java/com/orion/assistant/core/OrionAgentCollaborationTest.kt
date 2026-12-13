@@ -22,10 +22,9 @@ class OrionAgentCollaborationTest {
                     OrionAgentTaskOutcome(receipt.accepted, "Research complete")
                 },
                 "analyst" to OrionSpecialistAgent { context ->
-                    val messages = context.collaboration!!.receive()
-                    receivedContent = messages.singleOrNull()?.content
+                    receivedContent = context.inboxKnowledge.singleOrNull()?.content
                     OrionAgentTaskOutcome(
-                        receivedContent == "Two reliable sources were found.",
+                        receivedContent?.endsWith("Two reliable sources were found.") == true,
                         "Analysis complete"
                     )
                 }
@@ -48,6 +47,42 @@ class OrionAgentCollaborationTest {
         assertTrue(result.collaborationAudit.single().accepted)
         assertEquals("researcher", result.collaborationAudit.single().fromAgentId)
         assertEquals("analyst", result.collaborationAudit.single().toAgentId)
+    }
+
+    @Test
+    fun completedSpecialistResultsAreDeliveredToHarmoniaForSynthesis() {
+        var receivedResult = false
+        val master = OrionMasterAgent(
+            specialists = mapOf(
+                "researcher" to OrionSpecialistAgent {
+                    OrionAgentTaskOutcome(true, "Source comparison completed.")
+                },
+                "harmonia" to OrionSpecialistAgent { context ->
+                    receivedResult = context.inboxKnowledge.any {
+                        it.content.contains("Source comparison completed.")
+                    }
+                    OrionAgentTaskOutcome(receivedResult, "Collective synthesis completed.")
+                }
+            )
+        )
+
+        val result = master.execute(
+            "Coordinate research",
+            OrionAgentPlan(
+                listOf(
+                    OrionAgentTask("research", "researcher", "Compare sources"),
+                    OrionAgentTask("coordination", "harmonia", "Synthesize the work", setOf("research"))
+                )
+            )
+        )
+
+        assertTrue(result.success)
+        assertTrue(receivedResult)
+        assertTrue(result.collaborationAudit.any {
+            it.fromAgentId == "researcher" &&
+                it.toAgentId == "harmonia" &&
+                it.kind == OrionAgentMessageKind.RESULT
+        })
     }
 
     @Test
