@@ -65,6 +65,53 @@ class OrionSeshatKnowledgeServiceTest {
         assertTrue(result.searchedLocal && result.searchedOnline)
     }
 
+    @Test fun agentInboxStoresUpdatedContentForAnUnchangedSourceUrl() {
+        val stored = mutableListOf<OrionKnowledgeItem>()
+        val repository = object : OrionKnowledgeRepository {
+            override fun search(query: String, limit: Int): List<OrionKnowledgeItem> =
+                stored.filter { it.title.contains(query, ignoreCase = true) ||
+                    it.content.contains(query, ignoreCase = true) }.take(limit)
+            override fun save(item: OrionKnowledgeItem): Boolean {
+                stored += item
+                return true
+            }
+        }
+        val inbox = OrionRepositoryKnowledgeInbox(repository)
+        val first = OrionKnowledgeItem("Cours QAM", "La QAM utilise plusieurs amplitudes.", "https://university.example/qam")
+        val revised = first.copy(content = "La QAM combine plusieurs amplitudes et phases.")
+
+        assertTrue(inbox.deliver("thoth", first))
+        assertTrue(inbox.deliver("thoth", first))
+        assertTrue(inbox.deliver("thoth", revised))
+
+        assertEquals(2, stored.size)
+        assertEquals(2, inbox.read("thoth", "QAM", 5).size)
+    }
+
+    @Test fun urgentGapIsRecordedWhenNetworkPermissionPreventsAcquisition() {
+        val evidence = InMemoryOrionKnowledgeGapStore()
+        val service = OrionSeshatKnowledgeService(
+            EmptyOrionKnowledgeRepository,
+            object : OrionSearchProvider {
+                override fun search(query: String, limit: Int): List<OrionKnowledgeItem> {
+                    error("Le fournisseur ne doit pas être appelé sans permission réseau.")
+                }
+            },
+            onlineSearchAllowed = { false }
+        )
+        val result = OrionUrgentKnowledgeRequestRouter(service, evidenceRecorder = evidence).request(
+            requesterAgentId = "thoth",
+            missionId = "mission-offline-1",
+            query = "Équations de Maxwell",
+            domain = "physics",
+            reason = "Le calcul est bloqué par une notion manquante."
+        )
+
+        assertEquals(OrionKnowledgeAcquisitionStatus.NOT_FOUND, result.status)
+        assertTrue(result.notes.contains("online_search_not_permitted"))
+        assertEquals(1, evidence.evidenceSince(0L).size)
+    }
+
     @Test fun urgentKnowledgeRequestRequiresMissionEvidenceAndRoutesImmediately() {
         val deliveredTo = mutableListOf<String>()
         val service = OrionSeshatKnowledgeService(
