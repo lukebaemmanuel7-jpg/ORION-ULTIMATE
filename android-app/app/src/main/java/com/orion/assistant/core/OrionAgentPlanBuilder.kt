@@ -49,6 +49,7 @@ object OrionAgentPlanBuilder {
             THOTH_SOLVE_INTENT.any(normalized::contains) -> OrionBuiltInSpecialists.THOTH
             TEACHING_INTENT.any(normalized::contains) -> OrionBuiltInSpecialists.PEDAGOGY
             THOTH_EXERCISE_INTENT.any(normalized::contains) -> OrionBuiltInSpecialists.THOTH
+            THOTH_DOMAIN_INTENT.any(normalized::contains) -> OrionBuiltInSpecialists.THOTH
             PEDAGOGY_INTENT.any(normalized::contains) -> OrionBuiltInSpecialists.PEDAGOGY
             else -> OrionBuiltInSpecialists.CONVERSATION
         }
@@ -88,6 +89,12 @@ object OrionAgentPlanBuilder {
         "exercice de maths", "exercice de mathematique", "exercice de physique",
         "exercice de chimie", "probleme de mathematique", "probleme de physique",
         "probleme de chimie"
+    )
+
+    private val THOTH_DOMAIN_INTENT = listOf(
+        "mathematiques", "mathematique", "maths", "equation", "equations",
+        "trigonometrie", "geometrie", "statistique", "probabilite",
+        "physique", "chimie", "electricite", "loi d ohm", "masse molaire"
     )
 
     private val PEDAGOGY_INTENT = listOf(
