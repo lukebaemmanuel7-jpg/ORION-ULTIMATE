@@ -184,9 +184,11 @@ fun register(
         OrionCapabilityDescriptor(LIST_ID, "Lister les sources suivies par Watchtower")
     ) {
         val entries = engine.listWatches()
+        val returned = entries.take(7)
         buildMap {
             put("count", entries.size.toString())
-            entries.forEachIndexed { index, entry ->
+            put("returned_count", returned.size.toString())
+            returned.forEachIndexed { index, entry ->
                 put("watch_${index}_id", entry.id)
                 put("watch_${index}_topic", entry.topic)
                 put("watch_${index}_url", entry.url)
