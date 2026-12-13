@@ -215,6 +215,7 @@ class AndroidEncryptedOrionDataRepositoryTest {
         val history = File(root, "history.enc")
         try {
             val first = AndroidEncryptedOrionDataRepository(knowledge, history)
+            assertTrue(first.saveConversationHistory("session_empty", emptyList()))
             assertTrue(first.saveConversationHistory("session_alpha", listOf("MOI: sujet alpha")))
             assertTrue(first.saveConversationHistory("session_beta", listOf("MOI: sujet beta")))
             assertTrue(first.saveConversationHistory("session_alpha", listOf(
@@ -223,11 +224,13 @@ class AndroidEncryptedOrionDataRepositoryTest {
             assertEquals(listOf("MOI: sujet alpha", "ORION: réponse alpha"),
                 first.loadConversationHistory("session_alpha"))
             assertEquals(listOf("MOI: sujet beta"), first.loadConversationHistory("session_beta"))
-            assertEquals(setOf("session_alpha", "session_beta"), first.listConversationIds().toSet())
+            assertEquals(setOf("session_alpha", "session_beta", "session_empty"), first.listConversationIds().toSet())
 
             val restored = AndroidEncryptedOrionDataRepository(knowledge, history)
             assertEquals(listOf("ORION: réponse alpha"), restored.loadConversationHistory("session_alpha", 1))
             assertEquals(listOf("MOI: sujet beta"), restored.loadConversationHistory("session_beta"))
+            assertTrue(restored.listConversationIds().contains("session_empty"))
+            assertTrue(restored.loadConversationHistory("session_empty").isEmpty())
             assertTrue(restored.deleteConversation("session_alpha"))
             assertTrue(restored.loadConversationHistory("session_alpha").isEmpty())
             assertEquals(listOf("MOI: sujet beta"), restored.loadConversationHistory("session_beta"))
