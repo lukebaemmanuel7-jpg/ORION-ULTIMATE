@@ -32,6 +32,9 @@ class OrionThothScientificEngineTest {
         )
         assertNotNull(result)
         assertEquals("I (courant), A = 0.002", result!!.answer)
+        val unicodeUnit = OrionThothScientificEngine.solve("U=12 V et R=6 kΩ, calcule I")
+        assertNotNull(unicodeUnit)
+        assertEquals("I (courant), A = 0.002", unicodeUnit!!.answer)
     }
 
     @Test fun rejectsMismatchedElectricalUnitsAndConflictingDuplicateMeasurements() {
