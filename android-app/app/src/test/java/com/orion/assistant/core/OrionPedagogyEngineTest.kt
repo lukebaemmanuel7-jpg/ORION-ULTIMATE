@@ -59,6 +59,49 @@ class OrionPedagogyEngineTest {
         assertEquals(1, progress.masteredCards)
     }
 
+    @Test
+    fun connectedPedagogySpecialistUsesRetrievedSourcesAndRevisionCards() {
+        val source = OrionKnowledgeItem(
+            "Loi d'Ohm",
+            "La tension électrique est égale au produit de la résistance par le courant.",
+            "cours://electricite"
+        )
+        var capturedPrompt = ""
+        val specialists = OrionBuiltInSpecialists.create(
+            modelGateway = object : OrionModelGateway {
+                override fun generate(request: OrionModelRequest): OrionModelResult {
+                    capturedPrompt = request.userMessage
+                    return OrionModelResult("Leçon structurée et exercice.", "test-model")
+                }
+            },
+            memoryRepository = EmptyOrionMemoryRepository,
+            searchProvider = EmptyOrionSearchProvider
+        )
+        val specialist = specialists.getValue(OrionBuiltInSpecialists.PEDAGOGY)
+        val context = OrionAgentTaskContext(
+            originalRequest = "Prépare un cours de physique.",
+            task = OrionAgentTask("lesson", OrionBuiltInSpecialists.PEDAGOGY, "Cours sur la loi d'Ohm"),
+            dependencyResults = mapOf(
+                "research" to OrionAgentTaskResult(
+                    taskId = "research",
+                    agentId = OrionBuiltInSpecialists.RESEARCH,
+                    state = OrionAgentTaskState.SUCCESS,
+                    content = "Document trouvé",
+                    attempts = 1,
+                    artifacts = listOf(source)
+                )
+            )
+        )
+
+        val outcome = specialist.execute(context)
+
+        assertTrue(outcome.success)
+        assertEquals("Leçon structurée et exercice.", outcome.content)
+        assertTrue(capturedPrompt.contains("Loi d'Ohm"))
+        assertTrue(capturedPrompt.contains("QUESTIONS DE RÉVISION À UTILISER"))
+        assertEquals("cours://electricite", outcome.artifacts.single().source)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun oversizedAnswerIsRejected() {
         val smallEngine = OrionPedagogyEngine(maxAnswerCharacters = 100)
