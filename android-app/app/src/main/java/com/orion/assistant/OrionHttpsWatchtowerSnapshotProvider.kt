@@ -44,7 +44,7 @@ class OrionHttpsWatchtowerSnapshotProvider(
             setRequestProperty("User-Agent", "ORION-Watchtower/1.0")
             setRequestProperty("Accept", "text/html,application/xhtml+xml,text/plain")
             setRequestProperty("Accept-Encoding", "identity")
-            sslSocketFactory = PinnedPublicHttpsSocketFactory(host)
+            sslSocketFactory = PinnedPublicHttpsSocketFactory(host, connectTimeoutMillis)
         }
 
         try {
@@ -175,7 +175,10 @@ class OrionHttpsWatchtowerSnapshotProvider(
             .replace("&#39;", "'", true)
     }
 
-    private class PinnedPublicHttpsSocketFactory(private val expectedHost: String) : SSLSocketFactory() {
+    private class PinnedPublicHttpsSocketFactory(
+        private val expectedHost: String,
+        private val connectTimeoutMillis: Int
+    ) : SSLSocketFactory() {
         private val delegate = SSLContext.getDefault().socketFactory
 
         override fun createSocket(host: String, port: Int): Socket =
