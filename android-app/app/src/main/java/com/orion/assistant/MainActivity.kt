@@ -875,6 +875,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         agentPicker.setOnClickListener { showAgentPicker() }
         composer.addView(agentPicker)
 
+        val voicePreview = makeButton("🔊")
+        voicePreview.contentDescription = "Écouter la voix de l'agent sélectionné"
+        voicePreview.setOnClickListener {
+            val name = OrionAgentEcosystem.find(activeAgentId)?.persona?.displayName ?: "ORION"
+            speakAsAgent(activeAgentId, "Bonjour, je suis $name. Je suis prêt à vous accompagner dans cette mission.")
+        }
+        composer.addView(voicePreview)
+
         val mic = makeButton("🎙")
 
         mic.setOnClickListener {
@@ -962,6 +970,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun processMessage(message: String) {
         val trimmed = message.trim()
         if (trimmed.isEmpty()) return
+        val requestedAgentId = activeAgentId
 
         history.add("MOI: $trimmed")
         addMessageView("MOI: $trimmed")
@@ -1030,7 +1039,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
-        val pendingView = addMessageView("ORION: Je consulte mes connaissances et prépare une réponse.")
+        val requestedAgentName = OrionAgentEcosystem.find(requestedAgentId)?.persona?.displayName ?: "ORION"
+        val pendingView = addMessageView("$requestedAgentName: Je consulte mes connaissances et prépare une réponse.")
         val previousTurns = history.dropLast(1).mapNotNull { entry ->
             when {
                 entry.startsWith("MOI:") ->
@@ -1043,7 +1053,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         responseExecutor.execute {
-            val reply = orionCore.respond(trimmed, previousTurns, agentId = activeAgentId)
+            val reply = orionCore.respond(trimmed, previousTurns, agentId = requestedAgentId)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 val citedAnswer = if (reply.references.isEmpty()) reply.text else {
@@ -1053,20 +1063,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (sources.isEmpty()) reply.text
                     else reply.text + "\n\nSources consultées :\n" + sources.joinToString("\n")
                 }
-                finishAssistantTurn(citedAnswer, pendingView)
+                finishAssistantTurn(citedAnswer, pendingView, agentId = requestedAgentId)
             }
         }
     }
 
-    private fun finishAssistantTurn(answer: String, pendingView: View? = null) {
+    private fun finishAssistantTurn(
+        answer: String,
+        pendingView: View? = null,
+        agentId: String = activeAgentId
+    ) {
         (pendingView?.parent as? android.view.ViewGroup)?.removeView(pendingView)
-        val agentName = OrionAgentEcosystem.find(activeAgentId)?.persona?.displayName ?: "ORION"
+        val agentName = OrionAgentEcosystem.find(agentId)?.persona?.displayName ?: "ORION"
         val response = "$agentName: $answer"
         history.add(response)
         addMessageView(response)
         if (speakNextAssistantTurn) {
             speakNextAssistantTurn = false
-            speakAsAgent(activeAgentId, answer)
+            speakAsAgent(agentId, answer)
         }
 
         while (history.size > 200) history.removeAt(0)
