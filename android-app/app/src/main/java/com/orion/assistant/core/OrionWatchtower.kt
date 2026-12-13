@@ -142,6 +142,73 @@ class OrionWatchtowerEngine(
 
     fun listWatches(): List<OrionWatchEntry> = store.list()
 
+
+/** CORE capabilities for managing the persistent Watchtower watchlist. */
+object OrionWatchtowerCapabilities {
+    const val LIST_ID = "watch.list"
+    const val ADD_ID = "watch.add"
+    const val REMOVE_ID = "watch.remove"
+    const val DUE_ID = "watch.due"
+
+    fun register(
+        registry: OrionCapabilityRegistry,
+        engine: OrionWatchtowerEngine
+    ): Map<String, Boolean> = mapOf(
+        LIST_ID to registry.register(
+            OrionCapabilityDescriptor(LIST_ID, "Lister les sources suivies par Watchtower")
+        ) {
+            val entries = engine.listWatches()
+            buildMap {
+                put("count", entries.size.toString())
+                entries.forEachIndexed { index, entry ->
+                    put("watch_${index}_id", entry.id)
+                    put("watch_${index}_topic", entry.topic)
+                    put("watch_${index}_url", entry.url)
+                    put("watch_${index}_last_checked", entry.lastCheckedAtMillis?.toString() ?: "never")
+                }
+            }
+        },
+        ADD_ID to registry.register(
+            OrionCapabilityDescriptor(
+                ADD_ID,
+                "Ajouter une source publique à la veille",
+                requiredPermissions = setOf(OrionCapabilityPermission.WRITE_MEMORY)
+            )
+        ) { args ->
+            val url = args["url"]?.trim().orEmpty()
+            val topic = args["topic"]?.trim().orEmpty()
+            require(url.isNotEmpty() && topic.isNotEmpty()) { "URL et sujet obligatoires." }
+            val interval = args["interval_minutes"]?.toLongOrNull()?.let {
+                Math.multiplyExact(it, 60_000L)
+            } ?: 24 * 60 * 60 * 1_000L
+            val entry = engine.addWatch(url, topic, interval)
+            mapOf("id" to entry.id, "topic" to entry.topic, "url" to entry.url)
+        },
+        REMOVE_ID to registry.register(
+            OrionCapabilityDescriptor(
+                REMOVE_ID,
+                "Retirer une source de la veille",
+                requiredPermissions = setOf(OrionCapabilityPermission.WRITE_MEMORY),
+                destructive = true
+            )
+        ) { args ->
+            val id = args["id"]?.trim().orEmpty()
+            require(id.isNotEmpty()) { "Identifiant de veille obligatoire." }
+            if (!engine.removeWatch(id)) throw IllegalArgumentException("Veille inconnue.")
+            mapOf("removed" to "true", "id" to id)
+        },
+        DUE_ID to registry.register(
+            OrionCapabilityDescriptor(DUE_ID, "Lister les sources dont la vérification est échue")
+        ) {
+            val due = engine.dueWatches()
+            mapOf(
+                "count" to due.size.toString(),
+                "watch_ids" to due.joinToString(",") { it.id }
+            )
+        }
+    )
+}
+
     private fun normalizePublicHttpsUrl(value: String): String {
         require(value.length in 9..2_048) { "URL invalide." }
         val uri = runCatching { URI(value.trim()).normalize() }
