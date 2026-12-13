@@ -240,6 +240,23 @@ class OrionAgentPlanBuilderTest {
     }
 
     @Test
+    fun everyCataloguedSecondaryPersonaHasARegisteredExecutableAdapter() {
+        val specialists = OrionBuiltInSpecialists.create(
+            modelGateway = UnavailableOrionModelGateway,
+            memoryRepository = EmptyOrionMemoryRepository,
+            searchProvider = EmptyOrionSearchProvider
+        )
+        val expected = OrionAgentPersonaCatalog.all()
+            .filterNot { it.isMaster }
+            .mapTo(mutableSetOf()) { it.id }
+
+        assertTrue(
+            "Adaptateurs absents : ${(expected - specialists.keys).sorted()}",
+            specialists.keys.containsAll(expected)
+        )
+    }
+
+    @Test
     fun ordinaryConversationDoesNotInventRetrievalTasks() {
         val plan = OrionAgentPlanBuilder.build("Explique-moi la différence entre un fait et une opinion.")
         assertEquals(1, plan.tasks.size)
