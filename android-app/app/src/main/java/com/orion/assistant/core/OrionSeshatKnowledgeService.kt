@@ -290,18 +290,17 @@ class OrionUrgentKnowledgeRequestRouter(
     ): OrionKnowledgeAcquisitionResult {
         require(missionId.matches(Regex("[A-Za-z0-9_-]{1,64}"))) { "Identifiant de mission invalide." }
         require(reason.isNotBlank() && reason.length <= 500) { "Une justification réelle est obligatoire." }
-        reserveMissionRequest(missionId)
-        val result = service.acquire(
-            OrionKnowledgeRequest(
-                requesterAgentId = requesterAgentId,
-                query = query,
-                domain = domain,
-                need = "Demande urgente pour la mission $missionId : $reason",
-                priority = if (critical) OrionKnowledgePriority.CRITICAL else OrionKnowledgePriority.HIGH,
-                recipients = recipients,
-                maxResults = maxResults
-            )
+        val request = OrionKnowledgeRequest(
+            requesterAgentId = requesterAgentId,
+            query = query,
+            domain = domain,
+            need = "Demande urgente pour la mission $missionId : $reason",
+            priority = if (critical) OrionKnowledgePriority.CRITICAL else OrionKnowledgePriority.HIGH,
+            recipients = recipients,
+            maxResults = maxResults
         )
+        reserveMissionRequest(missionId)
+        val result = service.acquire(request)
         if (result.items.isEmpty()) {
             evidenceRecorder?.record(
                 requesterAgentId,
