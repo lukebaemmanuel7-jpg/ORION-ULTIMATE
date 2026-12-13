@@ -2537,7 +2537,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         content.addView(makeButton("CHANGER DE CONVERSATION").apply {
             setOnClickListener { chooseConversation() }
         })
-        addCard("SESSION ACTIVE", activeConversationId, "Historique isolé et chiffré.") {}
+        addCard("SESSION ACTIVE", "$activeConversationId — historique isolé et chiffré.") {}
 
         addTitle("HISTORIQUE CONVERSATIONNEL")
         if (history.isEmpty()) {
@@ -2556,7 +2556,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .setNegativeButton("Annuler", null)
                     .setPositiveButton("Effacer") { _, _ ->
                         history.clear()
-                        encryptedDataRepository.clearConversationHistory(activeConversationId)
+                        encryptedDataRepository.saveConversationHistory(activeConversationId, emptyList())
                         prefs.edit()
                             .remove("history")
                             .remove("history_ordered")
