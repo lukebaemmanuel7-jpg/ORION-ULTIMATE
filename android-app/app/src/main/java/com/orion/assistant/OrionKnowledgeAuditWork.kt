@@ -57,7 +57,7 @@ object OrionKnowledgeAuditScheduler {
             .build()
         WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
             "orion.seshat.manual-knowledge-audit.v1",
-            ExistingWorkPolicy.APPEND_OR_REPLACE,
+            ExistingWorkPolicy.KEEP,
             request
         )
     }
@@ -106,8 +106,7 @@ class OrionKnowledgeAuditWorker(
             if (pending.isEmpty()) {
                 // The first batch may consist entirely of requests already
                 // present in the recipient inbox. Do not strand later requests.
-                if (hasMorePending) OrionKnowledgeAuditScheduler.enqueueImmediate(applicationContext)
-                return Result.success()
+                return if (hasMorePending) Result.retry() else Result.success()
             }
 
             // Keep the weekly evidence audit offline-capable, but defer actual
@@ -168,7 +167,7 @@ class OrionKnowledgeAuditWorker(
                     }
                 }
                 if (retryNeeded) return Result.retry()
-                if (hasMorePending) OrionKnowledgeAuditScheduler.enqueueImmediate(applicationContext)
+                if (hasMorePending) return Result.retry()
             } finally {
                 search.close()
             }
