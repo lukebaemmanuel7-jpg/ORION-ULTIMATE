@@ -14,15 +14,21 @@ data class OrionKnowledgeRequest(
 ) {
     init {
         require(requesterAgentId.matches(Regex("[a-z][a-z0-9_.-]{1,47}")))
+        require(isKnownAgent(requesterAgentId)) { "Agent demandeur non enregistré." }
         require(query.isNotBlank() && query.length <= 4_000)
         require(domain.isNotBlank() && domain.length <= 120)
         require(need.isNotBlank() && need.length <= 500)
         require(recipients.isNotEmpty() && recipients.size <= 12)
-        require(recipients.all { it.matches(Regex("[a-z][a-z0-9_.-]{1,47}")) })
+        require(recipients.all {
+            it.matches(Regex("[a-z][a-z0-9_.-]{1,47}")) && isKnownAgent(it)
+        }) { "Un destinataire SESHAT n'est pas enregistré." }
         require(maxResults in 1..10)
     }
 
     companion object {
+        private fun isKnownAgent(id: String): Boolean =
+            id == "orion" || id == "conversation" || OrionAgentPersonaCatalog.find(id) != null
+
         fun encode(request: OrionKnowledgeRequest): String {
             fun field(value: String, limit: Int): String =
                 value.replace("|", " ").replace("\n", " ").replace("\r", " ").take(limit)
@@ -242,8 +248,20 @@ class OrionUrgentKnowledgeRequestRouter(
     }
 
     private fun reserveMissionRequest(missionId: String) {
+        val now = System.currentTimeMillis()
+        val persistentStore = requestStore
+        if (persistentStore != null) {
+            require(
+                persistentStore.reserveUrgentBudget(
+                    missionId = missionId,
+                    nowMillis = now,
+                    maxRequests = maxRequestsPerMission,
+                    windowMillis = 10L * 60 * 1_000L
+                )
+            ) { "Budget de demandes urgentes SESHAT épuisé pour cette mission." }
+            return
+        }
         synchronized(missionBudget) {
-            val now = System.currentTimeMillis()
             val iterator = missionBudget.entries.iterator()
             while (iterator.hasNext()) {
                 if (now - iterator.next().value.second > 10L * 60 * 1_000L) iterator.remove()
@@ -269,7 +287,7 @@ class OrionUrgentKnowledgeRequestRouter(
         critical: Boolean = false,
         maxResults: Int = 5
     ): OrionKnowledgeAcquisitionResult {
-        require(missionId.isNotBlank() && missionId.length <= 128) { "Identifiant de mission invalide." }
+        require(missionId.matches(Regex("[A-Za-z0-9_-]{1,64}"))) { "Identifiant de mission invalide." }
         require(reason.isNotBlank() && reason.length <= 500) { "Une justification réelle est obligatoire." }
         reserveMissionRequest(missionId)
         val result = service.acquire(
