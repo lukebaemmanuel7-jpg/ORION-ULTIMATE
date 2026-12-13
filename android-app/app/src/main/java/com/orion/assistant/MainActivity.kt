@@ -344,6 +344,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ) {
             OrionWatchtowerWorkScheduler.ensureScheduled(this)
         }
+        OrionKnowledgeAuditScheduler.ensureScheduled(this)
         refreshTermuxRuntime()
     }
 
