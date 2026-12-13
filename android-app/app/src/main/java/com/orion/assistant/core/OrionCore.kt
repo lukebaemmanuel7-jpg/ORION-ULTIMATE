@@ -173,7 +173,11 @@ class OrionCore(
             specialistPlan.tasks.any { it.agentId != OrionBuiltInSpecialists.CONVERSATION }
         ) {
             val specialistResult = runCatching {
-                configuredMasterAgent.execute(normalized, specialistPlan)
+                configuredMasterAgent.execute(
+                    normalized,
+                    specialistPlan,
+                    conversation = boundConversation(previousConversation)
+                )
             }.getOrNull()
             if (specialistResult?.success == false) {
                 unresolvedSpecialistResult = specialistResult
