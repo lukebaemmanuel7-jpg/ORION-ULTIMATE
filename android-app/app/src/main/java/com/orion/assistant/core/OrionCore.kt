@@ -100,7 +100,8 @@ class OrionCore(
     private val automationEngine: OrionAutomationEngine = OrionAutomationEngine(),
     private val automationExecutor: OrionAutomationExecutor? = null,
     private val skillFactory: OrionSkillFactory = OrionSkillFactory(),
-    private val watchtowerEngine: OrionWatchtowerEngine? = null
+    private val watchtowerEngine: OrionWatchtowerEngine? = null,
+    private val knowledgeGapRecorder: OrionKnowledgeGapRecorder? = null
 ) {
     init {
         require(maxHistoryMessages > 0)
@@ -158,6 +159,18 @@ class OrionCore(
             val specialistResult = runCatching {
                 masterAgent.execute(normalized, specialistPlan)
             }.getOrNull()
+            specialistResult?.let { execution ->
+                val missionId = execution.missionId
+                if (missionId != null) {
+                    execution.taskResults.values.forEach { taskResult ->
+                        taskResult.knowledgeGap?.let { signal ->
+                            runCatching {
+                                knowledgeGapRecorder?.record(taskResult.agentId, missionId, signal)
+                            }
+                        }
+                    }
+                }
+            }
             if (specialistResult?.success == true) {
                 val finalTaskId = specialistPlan.tasks.last().id
                 val finalTask = specialistResult.taskResults[finalTaskId]
