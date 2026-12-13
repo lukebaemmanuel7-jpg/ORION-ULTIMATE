@@ -2535,6 +2535,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             })
         }
 
+        addTitle("MISSIONS DU CORE")
+        val missions = missionJournal.list(20)
+        if (missions.isEmpty()) {
+            addCard("AUCUNE MISSION ARCHIVÉE", "Les missions orchestrées par les agents apparaîtront ici avec leurs checkpoints.") {}
+        } else {
+            missions.forEach { mission ->
+                val completed = mission.tasks.count { it.state == OrionMissionTaskState.SUCCESS }
+                val uncertain = mission.tasks.count {
+                    it.state == OrionMissionTaskState.RUNNING ||
+                        it.state == OrionMissionTaskState.FAILED ||
+                        it.state == OrionMissionTaskState.NEEDS_CONFIRMATION
+                }
+                addCard(
+                    "${mission.state.name} — ${mission.objective.take(72)}",
+                    "${completed}/${mission.tasks.size} tâches réussies • ${uncertain} tâche(s) nécessitant une vérification • ID : ${mission.missionId}"
+                ) { resumeMissionFromUi(mission.missionId) }
+            }
+        }
+
         addTitle("CONVERSATIONS")
         content.addView(makeButton("NOUVELLE CONVERSATION").apply {
             setOnClickListener { createConversation() }
@@ -2571,6 +2590,64 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .show()
             }
         })
+    }
+
+    private fun resumeMissionFromUi(missionId: String) {
+        val checkpoint = missionJournal.load(missionId) ?: run {
+            Toast.makeText(this, "Checkpoint de mission introuvable.", Toast.LENGTH_LONG).show()
+            showMemory()
+            return
+        }
+        val uncertainTasks = checkpoint.tasks.filter {
+            it.state == OrionMissionTaskState.RUNNING ||
+                it.state == OrionMissionTaskState.FAILED ||
+                it.state == OrionMissionTaskState.NEEDS_CONFIRMATION
+        }
+        if (uncertainTasks.isEmpty()) {
+            executeMissionResume(missionId, emptySet())
+            return
+        }
+        val labels = uncertainTasks.map { "${it.agentId} / ${it.taskId}" }.toTypedArray()
+        val selected = BooleanArray(labels.size)
+        AlertDialog.Builder(this)
+            .setTitle("Vérifier avant reprise")
+            .setMessage(
+                "Certaines tâches étaient en cours ou ont échoué lors de la dernière sauvegarde. " +
+                    "Elles ne seront pas relancées sans votre confirmation explicite. " +
+                    "Ne sélectionnez une tâche qu'après avoir vérifié qu'une éventuelle action précédente n'a pas déjà été effectuée."
+            )
+            .setMultiChoiceItems(labels, selected) { _, which, checked ->
+                selected[which] = checked
+            }
+            .setNegativeButton("Annuler", null)
+            .setNeutralButton("Reprendre uniquement les tâches sûres") { _, _ ->
+                executeMissionResume(missionId, emptySet())
+            }
+            .setPositiveButton("Confirmer les tâches sélectionnées") { _, _ ->
+                val confirmed = uncertainTasks.filterIndexed { index, _ -> selected[index] }
+                    .map { it.taskId }.toSet()
+                executeMissionResume(missionId, confirmed)
+            }
+            .show()
+    }
+
+    private fun executeMissionResume(missionId: String, confirmedTaskIds: Set<String>) {
+        Toast.makeText(this, "Reprise de la mission demandée…", Toast.LENGTH_SHORT).show()
+        responseExecutor.execute {
+            val result = orionCore.resumeMission(missionId, confirmedTaskIds)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val message = when {
+                    result == null -> "Reprise impossible : checkpoint ou plan incomplet."
+                    result.success -> "Mission terminée. Tous les résultats sont enregistrés."
+                    result.errorCode == "mission_checkpoint_mismatch" ->
+                        "Reprise bloquée : le checkpoint ne correspond plus au plan."
+                    else -> "Mission partiellement reprise : ${result.errorCode ?: "vérification requise"}."
+                }
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                showMemory()
+            }
+        }
     }
 
     // ------------------------------------------------
