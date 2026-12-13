@@ -525,7 +525,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 isFillViewport = true
                 clipToPadding = false
                 setVerticalScrollBarEnabled(false)
-                addView(content, ScrollView.LayoutParams(-1, -2))
+                addView(content, android.widget.FrameLayout.LayoutParams(-1, -2))
             }
             root.addView(pageScroll, LinearLayout.LayoutParams(-1, 0, 1f))
         } else {
