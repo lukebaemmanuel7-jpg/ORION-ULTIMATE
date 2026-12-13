@@ -1,0 +1,138 @@
+package com.orion.assistant
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import com.orion.assistant.core.OrionWatchtowerCheckCoordinator
+import java.io.File
+import java.util.concurrent.TimeUnit
+
+/**
+ * WorkManager scheduling is intentionally periodic rather than exact-time:
+ * Android may defer work for battery and system health.
+ */
+object OrionWatchtowerWorkScheduler {
+    const val UNIQUE_WORK_NAME = "orion.watchtower.periodic.v1"
+    const val PERIOD_MINUTES = 15L
+
+    fun ensureScheduled(context: Context) {
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+        val request = PeriodicWorkRequestBuilder<OrionWatchtowerWorker>(
+            PERIOD_MINUTES, TimeUnit.MINUTES
+        )
+            .setConstraints(constraints)
+            .build()
+        WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
+            UNIQUE_WORK_NAME,
+            ExistingPeriodicWorkPolicy.KEEP,
+            request
+        )
+    }
+
+    fun cancel(context: Context) {
+        WorkManager.getInstance(context.applicationContext).cancelUniqueWork(UNIQUE_WORK_NAME)
+    }
+}
+
+class OrionWatchtowerWorker(
+    context: Context,
+    parameters: WorkerParameters
+) : Worker(context, parameters) {
+    override fun doWork(): Result {
+        return try {
+            val preferences = AndroidEncryptedOrionPreferences(
+                File(applicationContext.filesDir, "data/preferences/settings.enc")
+            )
+            val store = AndroidEncryptedOrionWatchStore(preferences)
+            val engine = com.orion.assistant.core.OrionWatchtowerEngine(store)
+            if (engine.listWatches().isEmpty()) return Result.success()
+
+            val batch = OrionWatchtowerCheckCoordinator(engine, maxChecksPerRun = 20)
+                .checkDue(OrionHttpsWatchtowerSnapshotProvider())
+
+            batch.changed.forEach { changed ->
+                val entry = engine.listWatches().firstOrNull { it.id == changed.watchId }
+                    ?: return@forEach
+                postChangeNotification(entry.topic, changed.title, changed.preview, entry.id)
+            }
+
+            if (batch.checked.isEmpty() && batch.failures.isNotEmpty()) {
+                Result.retry()
+            } else {
+                Result.success()
+            }
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            Result.retry()
+        } catch (_: Exception) {
+            Result.retry()
+        }
+    }
+
+    private fun postChangeNotification(topic: String, title: String, preview: String, watchId: String) {
+        val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= 33 &&
+            applicationContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) return
+
+        if (Build.VERSION.SDK_INT >= 26) {
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID,
+                    "Alertes Watchtower",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply {
+                    description = "Signale les changements détectés sur les sources surveillées par ORION."
+                }
+            )
+        }
+
+        val intent = Intent(applicationContext, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra("orion_open_section", "watchtower")
+            putExtra("orion_watch_id", watchId)
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            applicationContext,
+            watchId.hashCode(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val text = preview.replace(Regex("\\s+"), " ").take(150)
+        val notification = if (Build.VERSION.SDK_INT >= 26) {
+            Notification.Builder(applicationContext, CHANNEL_ID)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(applicationContext)
+        }
+            .setSmallIcon(R.drawable.ic_orion_launcher)
+            .setContentTitle("ORION — changement détecté : ${topic.take(80)}")
+            .setContentText(if (title.isNotBlank()) "${title.take(70)} — $text" else text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setContentIntent(pendingIntent)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .build()
+        manager.notify(watchId.hashCode() and 0x7fffffff, notification)
+    }
+
+    private companion object {
+        const val CHANNEL_ID = "orion_watchtower_changes"
+    }
+}
