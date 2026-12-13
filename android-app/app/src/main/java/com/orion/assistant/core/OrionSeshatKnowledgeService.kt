@@ -344,7 +344,12 @@ object OrionSeshatCapabilities {
         service: OrionSeshatKnowledgeService,
         urgentRouter: OrionUrgentKnowledgeRequestRouter
     ): Map<String, Boolean> {
-        val permissions = setOf(OrionCapabilityPermission.NETWORK)
+        // Local-first retrieval and durable queueing work offline. The service's
+        // onlineSearchAllowed gate checks NETWORK separately before any web call.
+        val permissions = setOf(
+            OrionCapabilityPermission.READ_MEMORY,
+            OrionCapabilityPermission.WRITE_MEMORY
+        )
         return mapOf(
             ACQUIRE_ID to registry.register(
                 OrionCapabilityDescriptor(
