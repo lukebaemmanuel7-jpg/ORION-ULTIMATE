@@ -38,12 +38,15 @@ class OrionPedagogyCapabilitiesTest {
         val registry = OrionCapabilityRegistry(
             permissionChecker = OrionCapabilityPermissionChecker { true }
         )
-        val registered = OrionPedagogyCapabilities.register(
-            registry, OrionPedagogyEngine(), knowledge, learning
+        val core = OrionCore(
+            modelGateway = UnavailableOrionModelGateway,
+            knowledgeRepository = knowledge,
+            capabilityRegistry = registry,
+            learningProgressRepository = learning
         )
-        assertTrue(registered.values.all { it })
+        assertTrue(core.availableCapabilities().any { it.id == OrionPedagogyCapabilities.CREATE_DECK_ID })
 
-        val created = registry.execute(
+        val created = core.executeCapability(
             OrionCapabilityRequest(
                 OrionPedagogyCapabilities.CREATE_DECK_ID,
                 mapOf("query" to "loi d'Ohm")
@@ -53,7 +56,7 @@ class OrionPedagogyCapabilitiesTest {
         assertEquals("true", created.data["source_backed"])
         val card = learning.loadDeck().single()
 
-        val assessed = registry.execute(
+        val assessed = core.executeCapability(
             OrionCapabilityRequest(
                 OrionPedagogyCapabilities.ASSESS_ANSWER_ID,
                 mapOf(
@@ -65,7 +68,7 @@ class OrionPedagogyCapabilitiesTest {
         assertEquals(OrionCapabilityStatus.SUCCESS, assessed.status)
         assertEquals("indicative_not_expert", assessed.data["grading"])
 
-        val progress = registry.execute(
+        val progress = core.executeCapability(
             OrionCapabilityRequest(OrionPedagogyCapabilities.PROGRESS_ID)
         )
         assertEquals(OrionCapabilityStatus.SUCCESS, progress.status)
@@ -76,16 +79,13 @@ class OrionPedagogyCapabilitiesTest {
     @Test
     fun refusesLearningOperationsWithoutPermission() {
         val registry = OrionCapabilityRegistry()
-        val registered = OrionPedagogyCapabilities.register(
-            registry,
-            OrionPedagogyEngine(),
-            object : OrionKnowledgeRepository {
-                override fun search(query: String, limit: Int) = emptyList<OrionKnowledgeItem>()
-            },
-            LearningStore()
+        val core = OrionCore(
+            modelGateway = UnavailableOrionModelGateway,
+            capabilityRegistry = registry,
+            learningProgressRepository = LearningStore()
         )
-        assertTrue(registered.values.all { it })
-        val result = registry.execute(
+        assertTrue(core.availableCapabilities().any { it.id == OrionPedagogyCapabilities.CREATE_DECK_ID })
+        val result = core.executeCapability(
             OrionCapabilityRequest(
                 OrionPedagogyCapabilities.CREATE_DECK_ID,
                 mapOf("query" to "physique")
