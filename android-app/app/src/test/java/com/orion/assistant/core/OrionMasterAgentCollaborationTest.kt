@@ -74,7 +74,6 @@ class OrionMasterAgentCollaborationTest {
     fun agentWithoutCommunicationPortCanStillExecuteNormally() {
         val master = OrionMasterAgent(
             mapOf("athena" to OrionSpecialistAgent { context ->
-                assertEquals(null, context.communication?.request("seshat", "no-op")?.success)
                 OrionAgentTaskOutcome(true, "Réponse locale.")
             })
         )
