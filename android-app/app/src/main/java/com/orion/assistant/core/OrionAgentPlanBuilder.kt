@@ -15,10 +15,13 @@ object OrionAgentPlanBuilder {
         require(original.length <= MAX_REQUEST_CHARACTERS) { "La demande dépasse la limite autorisée." }
 
         val normalized = normalize(original)
+        val explicitlyRequestedAgent = PERSONA_INTENTS.firstOrNull { (name, _) ->
+            normalized.split(' ').any { it == name }
+        }?.second
         val tasks = mutableListOf<OrionAgentTask>()
         val dependencies = linkedSetOf<String>()
 
-        if (MEMORY_INTENT.any(normalized::contains)) {
+        if (explicitlyRequestedAgent != "mnemosyne" && MEMORY_INTENT.any(normalized::contains)) {
             tasks += OrionAgentTask(
                 id = "retrieve-memory",
                 agentId = OrionBuiltInSpecialists.MNEMOSYNE,
@@ -27,7 +30,7 @@ object OrionAgentPlanBuilder {
             dependencies += "retrieve-memory"
         }
 
-        if (RESEARCH_INTENT.any(normalized::contains)) {
+        if (explicitlyRequestedAgent != "seshat" && RESEARCH_INTENT.any(normalized::contains)) {
             tasks += OrionAgentTask(
                 id = "research-web",
                 agentId = OrionBuiltInSpecialists.RESEARCH,
@@ -45,7 +48,7 @@ object OrionAgentPlanBuilder {
             dependencies += "register-watches"
         }
 
-        val finalAgent = when {
+        val finalAgent = explicitlyRequestedAgent ?: when {
             SKILL_INTENT.any(normalized::contains) -> "hephaestus"
             ENGINEERING_INTENT.any(normalized::contains) -> "hephaestus"
             SECURITY_INTENT.any(normalized::contains) -> "argus"
@@ -85,6 +88,29 @@ object OrionAgentPlanBuilder {
             .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
             .trim()
             .replace(Regex("\\s+"), " ")
+
+    private val PERSONA_INTENTS = listOf(
+        "athena" to "athena",
+        "hephaestus" to "hephaestus",
+        "argus" to "argus",
+        "hygieia" to "hygieia",
+        "horus" to "horus",
+        "ptah" to "ptah",
+        "thoth" to "thoth",
+        "seshat" to "seshat",
+        "mnemosyne" to "mnemosyne",
+        "sophia" to "sophia",
+        "apollo" to "apollo",
+        "hermes" to "hermes",
+        "iris" to "iris",
+        "maat" to "maat",
+        "isis" to "isis",
+        "bes" to "bes",
+        "kronos" to "kronos",
+        "demeter" to "demeter",
+        "talos" to "talos",
+        "harmonia" to "harmonia"
+    )
 
     private val SKILL_INTENT = listOf(
         "cree une competence", "creer une competence", "propose une competence",
