@@ -158,12 +158,14 @@ class AndroidEncryptedOrionKnowledgeGapStore(
 
     override fun reserveUrgentBudget(
         missionId: String,
+        agentId: String,
         nowMillis: Long,
         maxRequests: Int,
         windowMillis: Long
     ): Boolean = synchronized(AndroidOrionKnowledgeGapStoreLock.lock) {
         runCatching {
             require(missionId.matches(Regex("[A-Za-z0-9_-]{1,64}")))
+            require(agentId.matches(Regex("[a-z][a-z0-9_.-]{1,47}")))
             require(nowMillis >= 0L)
             require(maxRequests in 1..5 && windowMillis in 1_000L..86_400_000L)
             val state = readState()
@@ -184,6 +186,7 @@ class AndroidEncryptedOrionKnowledgeGapStore(
             if (currentCount >= maxRequests) return@synchronized false
             val entry = JSONObject()
                 .put("missionId", missionId)
+                .put("agentId", agentId)
                 .put("count", currentCount + 1)
                 .put("updatedAt", nowMillis)
             if (existingIndex != null) active.remove(existingIndex)
