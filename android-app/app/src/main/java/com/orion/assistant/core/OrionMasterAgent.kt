@@ -65,7 +65,8 @@ class OrionMasterAgent(
     private val maxParallelism: Int = 3,
     private val maxInstructionCharacters: Int = 8_192,
     private val maxResultCharacters: Int = 16_384,
-    private val maxTaskDurationMillis: Long = 30_000L
+    private val maxTaskDurationMillis: Long = 30_000L,
+    private val maxPlanDurationMillis: Long = 90_000L
 ) {
     private val specialists = specialists.toMap()
 
@@ -76,6 +77,7 @@ class OrionMasterAgent(
         require(maxInstructionCharacters > 0)
         require(maxResultCharacters > 0)
         require(maxTaskDurationMillis in 100L..300_000L)
+        require(maxPlanDurationMillis in 1_000L..600_000L)
     }
 
     fun execute(originalRequest: String, plan: OrionAgentPlan): OrionMasterAgentResult {
@@ -113,8 +115,23 @@ class OrionMasterAgent(
         val results = linkedMapOf<String, OrionAgentTaskResult>()
         val executionOrder = mutableListOf<String>()
         val pending = tasks.toMutableList()
+        val planDeadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(maxPlanDurationMillis)
 
         while (pending.isNotEmpty()) {
+            if (System.nanoTime() >= planDeadlineNanos) {
+                pending.forEach { task ->
+                    results[task.id] = OrionAgentTaskResult(
+                        taskId = task.id,
+                        agentId = task.agentId,
+                        state = OrionAgentTaskState.FAILED,
+                        content = "",
+                        attempts = 0,
+                        errorCode = "plan_execution_timeout"
+                    )
+                }
+                pending.clear()
+                break
+            }
             val ready = pending.filter { task -> task.dependsOn.all { it in results } }
             if (ready.isEmpty()) return rejected("cyclic_or_unresolvable_dependencies")
             pending.removeAll(ready.toSet())
@@ -146,8 +163,14 @@ class OrionMasterAgent(
                 }
                 futures.forEachIndexed { index, future ->
                     val task = executable[index].first
+                    val remainingPlanNanos = planDeadlineNanos - System.nanoTime()
+                    val taskBudgetNanos = minOf(
+                        TimeUnit.MILLISECONDS.toNanos(maxTaskDurationMillis),
+                        remainingPlanNanos
+                    )
                     val taskResult = try {
-                        future.get(maxTaskDurationMillis, TimeUnit.MILLISECONDS)
+                        if (taskBudgetNanos <= 0L) throw TimeoutException()
+                        future.get(taskBudgetNanos, TimeUnit.NANOSECONDS)
                     } catch (_: TimeoutException) {
                         // A specialist must never hold the CORE orchestration thread indefinitely.
                         future.cancel(true)
@@ -157,7 +180,11 @@ class OrionMasterAgent(
                             state = OrionAgentTaskState.FAILED,
                             content = "",
                             attempts = 0,
-                            errorCode = "agent_execution_timeout"
+                            errorCode = if (System.nanoTime() >= planDeadlineNanos) {
+                                "plan_execution_timeout"
+                            } else {
+                                "agent_execution_timeout"
+                            }
                         )
                     } catch (_: InterruptedException) {
                         future.cancel(true)
