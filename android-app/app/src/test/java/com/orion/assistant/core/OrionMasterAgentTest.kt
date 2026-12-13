@@ -42,6 +42,34 @@ class OrionMasterAgentTest {
     }
 
     @Test
+    fun passesOnlyTheMostRecentTwelveConversationTurnsToEachSpecialist() {
+        var received: List<OrionConversationTurn> = emptyList()
+        val master = OrionMasterAgent(
+            mapOf("agent" to OrionSpecialistAgent { context ->
+                received = context.conversation
+                OrionAgentTaskOutcome(true, "context received")
+            })
+        )
+        val history = (0 until 15).map { index ->
+            OrionConversationTurn(
+                role = if (index % 2 == 0) OrionTurnRole.USER else OrionTurnRole.ASSISTANT,
+                content = "turn-$index"
+            )
+        }
+
+        val result = master.execute(
+            "Continue la conversation.",
+            OrionAgentPlan(listOf(OrionAgentTask("continue", "agent", "Continue."))),
+            conversation = history
+        )
+
+        assertTrue(result.success)
+        assertEquals(12, received.size)
+        assertEquals("turn-3", received.first().content)
+        assertEquals("turn-14", received.last().content)
+    }
+
+    @Test
     fun retryableFailureIsRetriedAndThenSucceeds() {
         var attempts = 0
         val master = OrionMasterAgent(
