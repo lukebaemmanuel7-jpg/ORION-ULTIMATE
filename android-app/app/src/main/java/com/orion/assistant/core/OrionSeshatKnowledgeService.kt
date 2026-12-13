@@ -26,8 +26,10 @@ data class OrionKnowledgeRequest(
     }
 
     companion object {
+        private val BUILT_IN_AGENT_IDS = setOf("orion", "conversation", "memory", "watchtower")
+
         private fun isKnownAgent(id: String): Boolean =
-            id == "orion" || id == "conversation" || OrionAgentPersonaCatalog.find(id) != null
+            id in BUILT_IN_AGENT_IDS || OrionAgentPersonaCatalog.find(id) != null
 
         fun encode(request: OrionKnowledgeRequest): String {
             fun field(value: String, limit: Int): String =
