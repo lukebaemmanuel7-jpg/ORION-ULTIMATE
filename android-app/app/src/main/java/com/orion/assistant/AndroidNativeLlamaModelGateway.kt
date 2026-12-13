@@ -14,20 +14,39 @@ import java.io.File
  * contacts a network endpoint. A model must be imported into app-private storage.
  */
 class AndroidNativeLlamaModelGateway(
-    private val modelFile: File,
+    private val modelFileProvider: () -> File?,
     private val availableRamBytes: () -> Long?,
     private val thermalStatus: () -> Int? = { null },
     private val contextTokens: Int = 768,
     private val threads: Int = 2,
     private val maxOutputTokens: Int = 192
 ) : OrionModelGateway {
+    constructor(
+        modelFile: File,
+        availableRamBytes: () -> Long?,
+        thermalStatus: () -> Int? = { null },
+        contextTokens: Int = 768,
+        threads: Int = 2,
+        maxOutputTokens: Int = 192
+    ) : this({ modelFile }, availableRamBytes, thermalStatus, contextTokens, threads, maxOutputTokens)
     private val lock = Any()
     private val runtime = NativeLlamaRuntime()
     private var initialized = false
     private var loadedPath: String? = null
 
     override fun generate(request: OrionModelRequest): OrionModelResult? = synchronized(lock) {
-        if (!isResourceEligible() || !modelFile.isFile || !modelFile.canRead()) return null
+        if (!isResourceEligible()) {
+            unloadLocked()
+            return null
+        }
+        val modelFile = runCatching { modelFileProvider() }.getOrNull() ?: run {
+            unloadLocked()
+            return null
+        }
+        if (!modelFile.isFile || !modelFile.canRead()) {
+            unloadLocked()
+            return null
+        }
         val canonicalPath = runCatching { modelFile.canonicalPath }.getOrNull() ?: return null
         if (!ensureLoaded(canonicalPath)) return null
 
@@ -58,6 +77,7 @@ class AndroidNativeLlamaModelGateway(
 
     private fun ensureLoaded(path: String): Boolean {
         if (loadedPath == path) return true
+        unloadLocked()
         return runCatching {
             NativeLlamaRuntime.loadLibrary()
             if (!initialized) {
@@ -65,9 +85,14 @@ class AndroidNativeLlamaModelGateway(
                 initialized = true
             }
             val error = runtime.nativeLoad(path, contextTokens, threads)
-            if (error != null) return false
-            loadedPath = path
-            true
+            if (error != null) {
+                runCatching { runtime.nativeUnload() }
+                loadedPath = null
+                false
+            } else {
+                loadedPath = path
+                true
+            }
         }.getOrDefault(false)
     }
 
@@ -84,10 +109,12 @@ class AndroidNativeLlamaModelGateway(
         item.title.take(100) + ": " + item.content.take(contentLimit) +
             (item.source?.let { " (source: ${it.take(180)})" } ?: "")
 
-    fun unload() = synchronized(lock) {
-        runCatching { runtime.nativeUnload() }
+    private fun unloadLocked() {
+        if (loadedPath != null) runCatching { runtime.nativeUnload() }
         loadedPath = null
     }
+
+    fun unload() = synchronized(lock) { unloadLocked() }
 
     companion object {
         private const val MIN_AVAILABLE_RAM_BYTES = 850L * 1024L * 1024L

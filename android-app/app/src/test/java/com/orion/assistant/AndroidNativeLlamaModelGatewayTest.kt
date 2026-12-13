@@ -19,7 +19,7 @@ class AndroidNativeLlamaModelGatewayTest {
             delete()
         }
         val gateway = AndroidNativeLlamaModelGateway(
-            modelFile = missing,
+            modelFileProvider = { missing },
             availableRamBytes = { 2L * 1024L * 1024L * 1024L }
         )
 
@@ -31,7 +31,7 @@ class AndroidNativeLlamaModelGatewayTest {
         val placeholder = File.createTempFile("orion-model-placeholder", ".gguf")
         try {
             val gateway = AndroidNativeLlamaModelGateway(
-                modelFile = placeholder,
+                modelFileProvider = { placeholder },
                 availableRamBytes = { 700L * 1024L * 1024L }
             )
 

@@ -75,6 +75,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var termuxRuntimeCoordinator: TermuxRuntimeCoordinator
     private lateinit var authorityManifestAnchor: AndroidKeystoreAuthorityManifestAnchor
     private lateinit var documentOcr: AndroidDocumentOcr
+    private lateinit var ggufModelManager: OrionGgufModelManager
     private val responseExecutor = Executors.newSingleThreadExecutor()
     private val runtimeExecutor = Executors.newSingleThreadExecutor()
     private var termuxRuntimeStatus = "Vérification en cours…"
@@ -84,6 +85,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val documentImportRequestCode = 202
     private val dataBackupExportRequestCode = 203
     private val dataBackupImportRequestCode = 204
+    private val ggufImportRequestCode = 205
     private val maxDocumentImportBytes = OrionOfficeDocumentParser.MAX_COMPRESSED_BYTES
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -139,6 +141,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         )
         authorityManifestAnchor = AndroidKeystoreAuthorityManifestAnchor(applicationContext)
         documentOcr = AndroidDocumentOcr(applicationContext)
+        ggufModelManager = OrionGgufModelManager(java.io.File(filesDir, "models"))
         orionSearchEngine = OrionUnifiedSearchEngine(
             listOf(WikipediaSearchProvider(), DuckDuckGoInstantAnswerProvider(), BingRssSearchProvider())
         )
@@ -149,7 +152,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // into app-private storage and the live RAM/thermal budget permits loading.
         // Missing model files simply fall through to the optional Termux provider.
         val nativeModelGateway = AndroidNativeLlamaModelGateway(
-            modelFile = java.io.File(filesDir, "models/qwen2.5-0.5b-instruct-q4_k_m.gguf"),
+            modelFileProvider = {
+                val selectedId = securePrefs.getString("selected_gguf_model_id", null)
+                ggufModelManager.listModels().firstOrNull { it.id == selectedId }?.file
+            },
             availableRamBytes = { runtimeProbe.snapshot()?.availableRamBytes },
             thermalStatus = { runtimeProbe.snapshot()?.thermalStatus }
         )
@@ -1415,10 +1421,83 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         when (requestCode) {
+            ggufImportRequestCode -> importGgufModel(uri)
             documentImportRequestCode -> importTextDocument(uri)
             dataBackupExportRequestCode -> promptBackupPassphrase(uri, exporting = true)
             dataBackupImportRequestCode -> promptBackupPassphrase(uri, exporting = false)
         }
+    }
+
+    private fun launchGgufModelPicker() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/octet-stream", "application/gzip"))
+        }
+        startActivityForResult(intent, ggufImportRequestCode)
+    }
+
+    private fun importGgufModel(uri: Uri) {
+        responseExecutor.execute {
+            val result = runCatching {
+                val displayName = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0) else null
+                    } ?: "orion-model.gguf"
+                val stream = contentResolver.openInputStream(uri)
+                    ?: error("Impossible d'ouvrir le fichier sélectionné.")
+                ggufModelManager.importModel(stream, displayName)
+            }
+            runOnUiThread {
+                result.onSuccess { model ->
+                    securePrefs.putString("selected_gguf_model_id", model.id)
+                    Toast.makeText(
+                        this,
+                        "Modèle importé et sélectionné : ${model.displayName}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    if (page == "MODÈLES IA") showModels() else showSettings()
+                }.onFailure { error ->
+                    Toast.makeText(
+                        this,
+                        "Import GGUF refusé : ${error.message ?: "erreur inconnue"}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    if (page == "MODÈLES IA") showModels()
+                }
+            }
+        }
+    }
+
+    private fun showModels() {
+        page = "MODÈLES IA"
+        createBase("MODÈLES IA")
+        addTitle("GESTIONNAIRE DE MODÈLES")
+        addCard(
+            "IMPORTER UN MODÈLE GGUF",
+            "Choisir un fichier local. ORION le copie dans son stockage privé, vérifie son en-tête et calcule son empreinte SHA-256."
+        ) { launchGgufModelPicker() }
+
+        val models = ggufModelManager.listModels()
+        if (models.isEmpty()) {
+            addCard("AUCUN MODÈLE INSTALLÉ", "Importe un modèle GGUF compatible pour activer le moteur natif.") {}
+        } else {
+            val selectedId = securePrefs.getString("selected_gguf_model_id", null)
+            models.forEach { model ->
+                val selected = model.id == selectedId
+                addCard(
+                    (if (selected) "✓ ACTIF — " else "") + model.displayName,
+                    "GGUF v${model.ggufVersion} • ${model.sizeBytes / (1024 * 1024)} Mio\nSHA-256 : ${model.sha256}"
+                ) {
+                    securePrefs.putString("selected_gguf_model_id", model.id)
+                    Toast.makeText(this, "${model.displayName} sélectionné.", Toast.LENGTH_SHORT).show()
+                    showModels()
+                }
+            }
+        }
+        content.addView(makeButton("RETOUR AUX PARAMÈTRES").apply {
+            setOnClickListener { showSettings() }
+        })
     }
 
     private fun launchDataBackupPicker(exporting: Boolean) {
@@ -1721,6 +1800,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             "INTERFACE PRINCIPALE",
             "Interface ORION sombre et minimaliste. Les espaces fonctionnels sont accessibles par les gestes et les raccourcis."
         ) {}
+
+        addTitle("MODÈLES IA LOCAUX")
+
+        val selectedModelId = securePrefs.getString("selected_gguf_model_id", null)
+        val installedModels = ggufModelManager.listModels()
+        val selectedModel = installedModels.firstOrNull { it.id == selectedModelId }
+        addCard(
+            "GÉRER LES MODÈLES GGUF",
+            if (selectedModel != null) "Modèle actif : ${selectedModel.displayName} — ${selectedModel.sizeBytes / (1024 * 1024)} Mio"
+            else "Aucun modèle local sélectionné. Importer un modèle GGUF pour activer l'inférence native."
+        ) {
+            showModels()
+        }
 
         addTitle("LIAISON ANDROID–TERMUX")
 
