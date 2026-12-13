@@ -52,4 +52,4 @@ Les requêtes d'aide sont bornées et explicites. Les agents ne doivent pas lanc
 
 ## Validation requise
 
-Exécuter les tests :orion-core:test et :android-app:app:testDebugUnitTest, puis compiler l'APK. Les voix réellement installées, le comportement vocal et les performances doivent ensuite être vérifiés sur un appareil Android cible. Aucun résultat de ces validations n'est présumé par ce document.
+Tests ciblés ajoutés : NOT RUN. Aucun workflow CI n'a été déclenché sur cette branche afin de préserver le quota GitHub Actions. Avant intégration, exécuter :orion-core:test et :android-app:app:testDebugUnitTest, puis compiler l'APK. Les voix réellement installées, le comportement vocal et les performances doivent ensuite être vérifiés sur un appareil Android cible. Aucun résultat de ces validations n'est présumé par ce document.
