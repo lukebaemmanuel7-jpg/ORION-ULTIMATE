@@ -119,7 +119,7 @@ class InMemoryOrionKnowledgeGapStore(
                 val mergedMissions = (existing.missionIds + request.missionIds).take(32).toSet()
                 requests[existing.requestId] = existing.copy(
                     need = (listOf(existing.need, request.need).distinct().joinToString("; ")).take(500),
-                    priority = maxOf(existing.priority, request.priority, compareBy { it.ordinal }),
+                    priority = if (existing.priority.ordinal >= request.priority.ordinal) existing.priority else request.priority,
                     missionIds = mergedMissions
                 )
                 return
