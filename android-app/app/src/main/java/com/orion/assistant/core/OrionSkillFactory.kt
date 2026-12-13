@@ -102,12 +102,18 @@ class OrionSkillFactory(
                 key.isNotBlank() && key.length <= 128 && value.length <= maxArgumentCharacters
             }) { "Arguments de compétence invalides." }
         }
+        // Pass every constructor field explicitly. This avoids relying on the
+        // Kotlin synthetic default-argument constructor across the app/test APK
+        // boundary, where Android instrumentation previously raised
+        // NoSuchMethodError despite a successful compile.
         val definition = OrionSkillDefinition(
             id = cleanId,
             version = version,
             title = cleanTitle,
             description = cleanDescription,
-            steps = steps.map { it.copy(arguments = it.arguments.toMap()) }
+            steps = steps.map { it.copy(arguments = it.arguments.toMap()) },
+            state = OrionSkillState.DRAFT,
+            createdAtMillis = System.currentTimeMillis()
         )
         store.save(definition)
         return definition
