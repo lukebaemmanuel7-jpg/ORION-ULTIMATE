@@ -144,6 +144,41 @@ class OrionCore(
             )
         }
 
+        // Explicit specialist requests use the same governed Master Agent that
+        // backs the agent console. Ordinary conversation remains on the bounded
+        // retrieval/model path below, avoiding duplicate orchestration.
+        val specialistPlan = runCatching {
+            OrionAgentPlanBuilder.build(normalized)
+        }.getOrNull()
+        if (
+            masterAgent != null &&
+            specialistPlan != null &&
+            specialistPlan.tasks.any { it.agentId != OrionBuiltInSpecialists.CONVERSATION }
+        ) {
+            val specialistResult = runCatching {
+                masterAgent.execute(normalized, specialistPlan)
+            }.getOrNull()
+            if (specialistResult?.success == true) {
+                val finalTaskId = specialistPlan.tasks.last().id
+                val finalTask = specialistResult.taskResults[finalTaskId]
+                val finalText = finalTask?.content?.trim().orEmpty()
+                if (finalTask?.state == OrionAgentTaskState.SUCCESS && finalText.isNotEmpty()) {
+                    val references = specialistResult.taskResults.values
+                        .flatMap { it.artifacts }
+                        .distinctBy { item ->
+                            item.source?.trim()?.lowercase()
+                                ?: "${item.title.trim().lowercase()}|${item.content.trim().lowercase()}"
+                        }
+                    return OrionAssistantReply(
+                        text = finalText,
+                        state = OrionReplyState.MODEL_ANSWER,
+                        provider = "orion-master-agent",
+                        references = references
+                    )
+                }
+            }
+        }
+
         // Each request gets an isolated two-stage Master Agent plan. The first
         // specialist retrieves the bounded conversation, encrypted memory and
         // persistent/online knowledge; the second invokes the configured model
