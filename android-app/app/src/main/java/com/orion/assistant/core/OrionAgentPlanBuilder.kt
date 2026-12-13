@@ -172,7 +172,7 @@ object OrionAgentPlanBuilder {
     )
 
     private val ARCHITECTURE_INTENT = listOf(
-        "architecture technique", "architecture systeme", "choix technologique",
+        "architecture technique", "architectures techniques", "architecture systeme", "architectures systemes", "choix technologique",
         "compatibilite technique", "comparaison des architectures"
     )
 
@@ -243,7 +243,7 @@ object OrionAgentPlanBuilder {
     )
 
     private val TEACHING_INTENT = listOf(
-        "apprends moi", "enseigne", "cours de", "lecon", "explique moi",
+        "apprends moi", "enseigne", "cours de", "lecon",
         "explique le cours", "fiche de revision", "revision guidee", "quiz", "flashcard"
     )
 
