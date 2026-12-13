@@ -230,8 +230,11 @@ class OrionCore(
                 "context-retrieval" to OrionSpecialistAgent {
                     conversationContext = boundConversation(previousConversation)
                     memories = runCatching {
-                        memoryRepository.search(normalized, retrievalLimit).take(retrievalLimit)
+                        memoryRepository.search(normalized, retrievalLimit)
                     }.getOrDefault(emptyList())
+                        .mapNotNull(::boundContextItem)
+                        .distinctBy(::knowledgeIdentity)
+                        .take(retrievalLimit)
 
                     // Validate and deduplicate local hits before online retrieval.
                     val seenSources = mutableSetOf<String>()
@@ -257,8 +260,10 @@ class OrionCore(
                     // a second time merely because it was seen during local search.
                     val mergedSources = mutableSetOf<String>()
                     knowledge = (localKnowledge + onlineKnowledge)
+                        .mapNotNull(::boundContextItem)
                         .filter { item ->
-                            item.title.isNotBlank() && item.content.isNotBlank() &&
+                            // Online results must carry a structurally valid HTTPS source.
+                            (item !in onlineKnowledge || isValidHttpsSource(item.source)) &&
                                 mergedSources.add(knowledgeIdentity(item))
                         }
                         .take(retrievalLimit)
@@ -418,6 +423,34 @@ class OrionCore(
         val title = item.title.trim().lowercase().replace(Regex("\\s+"), " ")
         val content = item.content.trim().lowercase().replace(Regex("\\s+"), " ")
         return "content:$title|$content"
+    }
+
+    /**
+     * Bounds untrusted repository/provider content before it enters the model
+     * context. A source URL is metadata, never proof that the content is true.
+     */
+    private fun boundContextItem(item: OrionKnowledgeItem): OrionKnowledgeItem? {
+        val title = item.title.trim().take(300)
+        val content = item.content.trim().take(4_000)
+        val source = item.source?.trim()?.take(2_000)
+        if (title.isBlank() || content.isBlank()) return null
+        return OrionKnowledgeItem(title, content, source)
+    }
+
+    private fun isValidHttpsSource(source: String?): Boolean {
+        if (source.isNullOrBlank()) return false
+        val uri = runCatching { java.net.URI(source.trim()) }.getOrNull() ?: return false
+        if (!uri.scheme.equals("https", ignoreCase = true) ||
+            uri.rawUserInfo != null || uri.isOpaque
+        ) return false
+        val host = uri.host?.trimEnd('.')?.lowercase() ?: return false
+        if (host.isBlank() || '.' !in host ||
+            host == "localhost" || host.endsWith(".localhost") ||
+            host.endsWith(".local") || host.endsWith(".internal") ||
+            host.contains(':') || host.startsWith("[") ||
+            host.matches(Regex("""\\d{1,3}(?:\\.\\d{1,3}){3}"""))
+        ) return false
+        return true
     }
 
     private fun String?.ifNullOrRoot(): String? =
