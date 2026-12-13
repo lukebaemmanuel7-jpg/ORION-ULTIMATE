@@ -39,6 +39,7 @@ import com.orion.assistant.core.UniversalMemoryCoordinator
 import com.orion.assistant.core.OrionOfficeDocumentParser
 import com.orion.assistant.core.OrionMasterAgent
 import com.orion.assistant.core.OrionBuiltInSpecialists
+import com.orion.assistant.core.OrionModelGatewayReviewCycleFactory
 import com.orion.assistant.core.AndroidKeystoreAuthorityManifestAnchor
 import java.util.concurrent.Executors
 
@@ -177,7 +178,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             OrionBuiltInSpecialists.create(
                 modelGateway = modelRouter,
                 memoryRepository = structuredMemoryRepository,
-                searchProvider = orionSearchEngine
+                searchProvider = orionSearchEngine,
+                reviewCycleFactory = { knowledge ->
+                    OrionModelGatewayReviewCycleFactory.create(
+                        modelGateway = modelRouter,
+                        knowledge = knowledge,
+                        maxAttempts = 2
+                    )
+                }
             )
         )
         orionCore = OrionCore(
