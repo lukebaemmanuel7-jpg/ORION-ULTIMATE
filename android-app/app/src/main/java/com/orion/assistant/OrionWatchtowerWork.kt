@@ -87,9 +87,10 @@ class OrionWatchtowerWorker(
             val engine = com.orion.assistant.core.OrionWatchtowerEngine(store)
             if (engine.listWatches().isEmpty()) return Result.success()
             val forceCheck = inputData.getBoolean(INPUT_FORCE_CHECK, false)
-            if (!notificationsAvailable() && !forceCheck) {
-                // Do not advance content hashes while alerts are disabled: the
-                // next permitted run must still be able to report pending changes.
+            if (!notificationsAvailable()) {
+                // A check without a delivery channel would consume the change
+                // baseline and silently lose the alert. Wait until notifications
+                // are enabled, including for manual checks.
                 return Result.success()
             }
 
