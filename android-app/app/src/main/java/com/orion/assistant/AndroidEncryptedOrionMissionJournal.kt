@@ -24,14 +24,16 @@ class AndroidEncryptedOrionMissionJournal(
         val recordPreferences = missionPreferences(checkpoint.missionId)
         recordPreferences.putString(RECORD_KEY, json)
         val index = indexPreferences()
-        val previousIds = index.getString(INDEX_KEY).orEmpty()
-            .split(',').filter { validId(it) && it != checkpoint.missionId }
-        val allIds = previousIds + checkpoint.missionId
-        val retained = allIds.takeLast(MAX_MISSIONS)
-        // Persist the bounded index before removing evicted records.
-        index.putString(INDEX_KEY, retained.joinToString(","))
-        allIds.distinct().dropLast(MAX_MISSIONS).forEach { evicted ->
-            File(directory, "mission-$evicted.enc").delete()
+        val indexedIds = index.getString(INDEX_KEY).orEmpty()
+            .split(',').filter { validId(it) }.distinct()
+        if (checkpoint.missionId !in indexedIds) {
+            val allIds = indexedIds + checkpoint.missionId
+            val retained = allIds.takeLast(MAX_MISSIONS)
+            // Persist the bounded index before removing evicted records.
+            index.putString(INDEX_KEY, retained.joinToString(","))
+            allIds.dropLast(MAX_MISSIONS).forEach { evicted ->
+                File(directory, "mission-$evicted.enc").delete()
+            }
         }
         true
     }.getOrDefault(false)
