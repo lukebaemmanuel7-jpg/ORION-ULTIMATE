@@ -499,7 +499,8 @@ class OrionMasterAgent(
             errorCode = if (success) null else when {
                 outcome?.success == true && !validArtifacts -> "invalid_agent_artifacts"
                 outcome?.success == true -> "invalid_agent_output"
-                outcome?.retryable == true -> "retry_limit_reached"
+                outcome?.retryable == true && attempts >= maxAttempts -> "retry_limit_reached"
+                outcome?.retryable == true -> "retry_pending_confirmation"
                 else -> "agent_execution_failed"
             },
             artifacts = if (success) artifacts.toList() else emptyList(),
