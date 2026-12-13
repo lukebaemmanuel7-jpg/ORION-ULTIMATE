@@ -215,7 +215,7 @@ class OrionMasterAgent(
                                 errorCode = "confirmation_required",
                                 retryable = true
                             )
-                        } else if (!stored.retryable) {
+                        } else if (!canRetryStoredTask(stored)) {
                             results[stored.taskId] = OrionAgentTaskResult(
                                 taskId = stored.taskId, agentId = stored.agentId,
                                 state = OrionAgentTaskState.FAILED, content = "",
@@ -542,11 +542,11 @@ class OrionMasterAgent(
     }
 
     private fun canRetryStoredTask(task: OrionMissionTaskCheckpoint): Boolean =
-        task.retryable || (
-            task.state in setOf(
+        task.attempts < maxAttempts && (
+            task.retryable || task.state in setOf(
                 OrionMissionTaskState.RUNNING,
                 OrionMissionTaskState.NEEDS_CONFIRMATION
-            ) && task.attempts < maxAttempts
+            )
         )
 
     private fun rejected(code: String) = OrionMasterAgentResult(
