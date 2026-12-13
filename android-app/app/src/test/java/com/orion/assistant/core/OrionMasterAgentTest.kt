@@ -513,6 +513,8 @@ class OrionMasterAgentTest {
         assertEquals(1, first.taskResults.getValue("task").attempts)
         val failedCheckpoint = snapshots.last()
         assertEquals(OrionMissionTaskState.FAILED, failedCheckpoint.tasks.single().state)
+        assertTrue("Retry eligibility must survive durable checkpointing", failedCheckpoint.tasks.single().retryable)
+        assertEquals(1, failedCheckpoint.tasks.single().attempts)
 
         val resumed = master.execute(
             originalRequest = failedCheckpoint.objective,
