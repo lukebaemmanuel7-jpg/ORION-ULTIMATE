@@ -320,6 +320,12 @@ class OrionAgentPlanBuilderTest {
     }
 
     @Test
+    fun androidBuildAndProjectDevelopmentRequestsRouteToHephaestus() {
+        assertEquals("hephaestus", OrionAgentPlanBuilder.build("Prépare la compilation Android avec Gradle.").tasks.single().agentId)
+        assertEquals("hephaestus", OrionAgentPlanBuilder.build("Buildozer android debug pour ORION.").tasks.single().agentId)
+    }
+
+    @Test
     fun usersCanAddressSpecialistsDirectlyByTheirCanonicalNames() {
         assertEquals("thoth", OrionAgentPlanBuilder.build("THOTH, résous cet exercice.").tasks.single().agentId)
         assertEquals("sophia", OrionAgentPlanBuilder.build("SOPHIA, explique-moi cette notion.").tasks.single().agentId)
