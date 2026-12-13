@@ -77,9 +77,16 @@ fun interface OrionKnowledgeGapRecorder {
         agentId: String,
         missionId: String,
         signal: OrionKnowledgeGapSignal,
-        observedAtMillis: Long = System.currentTimeMillis()
+        observedAtMillis: Long
     )
+
 }
+
+fun OrionKnowledgeGapRecorder.record(
+    agentId: String,
+    missionId: String,
+    signal: OrionKnowledgeGapSignal
+) = record(agentId, missionId, signal, System.currentTimeMillis())
 
 private fun normalizeKnowledgeGapQuery(value: String): String =
     Normalizer.normalize(value.lowercase(), Normalizer.Form.NFD)
