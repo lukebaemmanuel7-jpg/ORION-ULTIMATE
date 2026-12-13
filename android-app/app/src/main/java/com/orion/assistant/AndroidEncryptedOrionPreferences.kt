@@ -30,13 +30,13 @@ class AndroidEncryptedOrionPreferences(private val file: File) {
     fun getString(name: String, defaultValue: String? = null): String? = synchronized(lock) {
         requireValidName(name)
         if (!file.isFile) return@synchronized defaultValue
-        val values = decode(decrypt(file.readBytes()))
+        val values = decode(decrypt(readEnvelope()))
         values[name] ?: defaultValue
     }
 
     fun putString(name: String, value: String) = synchronized(lock) {
         requireValidName(name)
-        val values = if (file.isFile) decode(decrypt(file.readBytes())) else linkedMapOf()
+        val values = if (file.isFile) decode(decrypt(readEnvelope())) else linkedMapOf()
         values[name] = value
         persist(values)
     }
@@ -56,7 +56,7 @@ class AndroidEncryptedOrionPreferences(private val file: File) {
     fun remove(name: String) = synchronized(lock) {
         requireValidName(name)
         if (!file.isFile) return@synchronized
-        val values = decode(decrypt(file.readBytes()))
+        val values = decode(decrypt(readEnvelope()))
         values.remove(name)
         persist(values)
     }
@@ -65,6 +65,7 @@ class AndroidEncryptedOrionPreferences(private val file: File) {
         val payload = values.entries.sortedBy { it.key }.joinToString("\n") {
             encode(it.key) + "\t" + encode(it.value)
         }.toByteArray(StandardCharsets.UTF_8)
+        require(payload.size <= MAX_PLAINTEXT_BYTES) { "Encrypted preferences payload exceeds the size limit." }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
         val nonce = requireNotNull(cipher.iv) { "Android Keystore did not return an AES-GCM IV." }
@@ -73,6 +74,7 @@ class AndroidEncryptedOrionPreferences(private val file: File) {
         val sealed = cipher.doFinal(payload)
         val envelope = ByteBuffer.allocate(MAGIC.size + nonce.size + sealed.size)
             .put(MAGIC).put(nonce).put(sealed).array()
+        require(envelope.size <= MAX_ENCRYPTED_FILE_BYTES) { "Encrypted preferences file exceeds the size limit." }
         val parent = file.parentFile ?: error("Encrypted preferences directory is missing.")
         require(parent.mkdirs() || parent.isDirectory) { "Cannot create encrypted preferences directory." }
         val temporary = File(parent, file.name + ".tmp")
@@ -89,6 +91,13 @@ class AndroidEncryptedOrionPreferences(private val file: File) {
         } finally {
             temporary.delete()
         }
+    }
+
+    private fun readEnvelope(): ByteArray {
+        require(file.isFile && file.length() in MIN_ENCRYPTED_FILE_BYTES..MAX_ENCRYPTED_FILE_BYTES.toLong()) {
+            "Encrypted preferences file is missing, empty, or too large."
+        }
+        return file.readBytes()
     }
 
     private fun decrypt(envelope: ByteArray): String {
@@ -144,6 +153,9 @@ class AndroidEncryptedOrionPreferences(private val file: File) {
         const val NONCE_BYTES = 12
         const val TAG_BITS = 128
         const val TAG_BYTES = TAG_BITS / 8
+        const val MAX_ENCRYPTED_FILE_BYTES = 1_048_576
+        const val MAX_PLAINTEXT_BYTES = 1_048_448
+        const val MIN_ENCRYPTED_FILE_BYTES = 1
         val MAGIC = "ORIONPREF1".toByteArray(StandardCharsets.US_ASCII)
         val AAD = "ORION-ENCRYPTED-PREFERENCES-v1".toByteArray(StandardCharsets.UTF_8)
     }
