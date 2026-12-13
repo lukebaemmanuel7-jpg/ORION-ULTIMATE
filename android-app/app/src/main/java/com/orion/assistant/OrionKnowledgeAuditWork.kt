@@ -94,6 +94,16 @@ class OrionKnowledgeAuditWorker(
             }
             if (pending.isEmpty()) return Result.success()
 
+            // Keep the weekly evidence audit offline-capable, but defer actual
+            // acquisition to a connected one-time worker instead of losing the
+            // pending requests until the next weekly cycle.
+            if (!AndroidOrionCapabilityPermissionChecker(applicationContext)
+                    .isGranted(OrionCapabilityPermission.NETWORK)
+            ) {
+                OrionKnowledgeAuditScheduler.enqueueImmediate(applicationContext)
+                return Result.success()
+            }
+
             val search = OrionUnifiedSearchEngine(
                 listOf(
                     WikipediaSearchProvider(),
