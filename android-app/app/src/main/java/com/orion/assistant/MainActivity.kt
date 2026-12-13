@@ -123,7 +123,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         prefs = getSharedPreferences("orion_settings", MODE_PRIVATE)
         securePrefs = AndroidEncryptedOrionPreferences(java.io.File(filesDir, "data/preferences/settings.enc"))
-        missionJournal = AndroidEncryptedOrionMissionJournal(securePrefs)
+        missionJournal = AndroidEncryptedOrionMissionJournal(java.io.File(orionDataStore.dataDirectory, "missions"))
         watchStore = AndroidEncryptedOrionWatchStore(securePrefs)
         watchtowerEngine = OrionWatchtowerEngine(watchStore)
         skillFactory = OrionSkillFactory(AndroidEncryptedOrionSkillStore(securePrefs))
