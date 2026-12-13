@@ -176,6 +176,7 @@ class OrionSkillFactory(
 /** CORE gate for skill activation and execution. Each nested capability still checks its own grants. */
 object OrionSkillFactoryCapabilities {
     const val LIST_ID = "skills.list"
+    const val PROPOSE_ID = "skills.propose"
     const val ACTIVATE_ID = "skills.activate"
     const val DISABLE_ID = "skills.disable"
     const val RUN_ID = "skills.run"
@@ -184,6 +185,30 @@ object OrionSkillFactoryCapabilities {
         registry: OrionCapabilityRegistry,
         factory: OrionSkillFactory
     ): Map<String, Boolean> = mapOf(
+        PROPOSE_ID to registry.register(
+            OrionCapabilityDescriptor(PROPOSE_ID, "Proposer une compétence déclarative")
+        ) { args ->
+            val count = required(args, "step_count").toInt()
+            require(count in 1..12) { "Nombre d'étapes invalide." }
+            val steps = (0 until count).map { index ->
+                val prefix = "step_${index}_arg_"
+                val stepArguments = args.filterKeys { it.startsWith(prefix) }
+                    .mapKeys { (key, _) -> key.removePrefix(prefix) }
+                OrionSkillStep(
+                    capabilityId = required(args, "step_${index}_capability"),
+                    arguments = stepArguments
+                )
+            }
+            val skill = factory.propose(
+                id = required(args, "id"),
+                version = required(args, "version").toInt(),
+                title = required(args, "title"),
+                description = required(args, "description"),
+                steps = steps,
+                availableCapabilities = registry.available()
+            )
+            mapOf("id" to skill.id, "version" to skill.version.toString(), "state" to skill.state.name)
+        },
         LIST_ID to registry.register(
             OrionCapabilityDescriptor(LIST_ID, "Lister les compétences ORION")
         ) {
