@@ -407,6 +407,110 @@ class OrionMasterAgentTest {
     }
 
     @Test
+    fun missionCheckpointsAreEmittedAndPersistenceFailurePreventsAgentExecution() {
+        var calls = 0
+        val agent = OrionSpecialistAgent {
+            calls++
+            OrionAgentTaskOutcome(true, "durable result")
+        }
+        val master = OrionMasterAgent(mapOf("agent" to agent))
+        val plan = OrionAgentPlan(listOf(OrionAgentTask("task_one", "agent", "Do work")))
+        val snapshots = mutableListOf<OrionMissionCheckpoint>()
+
+        val result = master.execute(
+            originalRequest = "Mission objective",
+            plan = plan,
+            missionId = "mission_durable",
+            checkpointListener = { checkpoint ->
+                snapshots += checkpoint
+                true
+            }
+        )
+
+        assertTrue(result.success)
+        assertEquals(1, calls)
+        assertTrue(snapshots.any { it.tasks.single().state == OrionMissionTaskState.RUNNING })
+        assertEquals(OrionMissionState.COMPLETED, snapshots.last().state)
+        assertEquals("Do work", snapshots.last().tasks.single().instruction)
+
+        calls = 0
+        val blocked = master.execute(
+            originalRequest = "Mission objective",
+            plan = plan,
+            missionId = "mission_blocked",
+            checkpointListener = { false }
+        )
+        assertEquals("mission_checkpoint_persistence_failed", blocked.errorCode)
+        assertEquals(0, calls)
+    }
+
+    @Test
+    fun resumeSkipsSuccessfulTasksAndRequiresConfirmationForInterruptedTasks() {
+        val calls = mutableListOf<String>()
+        val master = OrionMasterAgent(
+            mapOf("agent" to OrionSpecialistAgent { context ->
+                calls += context.task.id
+                OrionAgentTaskOutcome(true, "result-${context.task.id}")
+            })
+        )
+        val plan = OrionAgentPlan(
+            listOf(
+                OrionAgentTask("first", "agent", "First task"),
+                OrionAgentTask("second", "agent", "Second task", setOf("first"))
+            )
+        )
+        val now = System.currentTimeMillis()
+        val checkpoint = OrionMissionCheckpoint(
+            missionId = "mission_resume",
+            objective = "Resume objective",
+            state = OrionMissionState.PAUSED,
+            tasks = listOf(
+                OrionMissionTaskCheckpoint(
+                    taskId = "first",
+                    agentId = "agent",
+                    state = OrionMissionTaskState.SUCCESS,
+                    attempts = 1,
+                    result = "result-first",
+                    updatedAtEpochMillis = now,
+                    instruction = "First task"
+                ),
+                OrionMissionTaskCheckpoint(
+                    taskId = "second",
+                    agentId = "agent",
+                    state = OrionMissionTaskState.RUNNING,
+                    attempts = 1,
+                    updatedAtEpochMillis = now,
+                    instruction = "Second task",
+                    dependsOn = setOf("first")
+                )
+            ),
+            createdAtEpochMillis = now,
+            updatedAtEpochMillis = now
+        )
+
+        val safeResume = master.execute(
+            originalRequest = checkpoint.objective,
+            plan = plan,
+            missionId = checkpoint.missionId,
+            resumeFrom = checkpoint
+        )
+        assertFalse(safeResume.success)
+        assertEquals("confirmation_required", safeResume.taskResults["second"]?.errorCode)
+        assertTrue(calls.isEmpty())
+
+        val confirmedResume = master.execute(
+            originalRequest = checkpoint.objective,
+            plan = plan,
+            missionId = checkpoint.missionId,
+            resumeFrom = checkpoint,
+            confirmedTaskIds = setOf("second")
+        )
+        assertTrue(confirmedResume.success)
+        assertEquals(listOf("second"), calls)
+        assertEquals("result-first", confirmedResume.taskResults["first"]?.content)
+    }
+
+    @Test
     fun unknownSpecialistAndDuplicateIdsAreRejected() {
         val master = OrionMasterAgent(mapOf("known" to OrionSpecialistAgent {
             OrionAgentTaskOutcome(true, "ok")
