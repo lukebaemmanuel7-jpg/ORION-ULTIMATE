@@ -25,6 +25,7 @@ class OrionModelGatewayRouter(
 ) : OrionModelGateway {
 
     private data class Health(
+        val lock: Any = Any(),
         var consecutiveFailures: Int = 0,
         var unavailableUntilMillis: Long = 0L
     )
@@ -42,26 +43,36 @@ class OrionModelGatewayRouter(
         require(cooldownMillis >= 0L)
     }
 
-    @Synchronized
+    /**
+     * Provider calls intentionally run outside health locks. A slow local model
+     * must not serialize unrelated conversations through this router.
+     */
     override fun generate(request: OrionModelRequest): OrionModelResult? {
-        val now = clockMillis()
-        val orderedCandidates = OrionModelSelectionPolicy.rank(candidates, runtimeProfileProvider())
+        val profile = runCatching { runtimeProfileProvider() }.getOrNull()
+        val orderedCandidates = OrionModelSelectionPolicy.rank(candidates, profile)
         for (candidate in orderedCandidates) {
             val state = health.getValue(candidate.id)
-            if (state.unavailableUntilMillis > now) continue
+            val now = clockMillis()
+            val coolingDown = synchronized(state.lock) {
+                state.unavailableUntilMillis > now
+            }
+            if (coolingDown) continue
 
             val result = runCatching { candidate.gateway.generate(request) }.getOrNull()
-            if (result == null || result.answer.isBlank()) {
-                state.consecutiveFailures++
-                if (state.consecutiveFailures >= failuresBeforeCooldown) {
-                    state.unavailableUntilMillis = now + cooldownMillis
+            synchronized(state.lock) {
+                if (result == null || result.answer.isBlank()) {
+                    state.consecutiveFailures++
+                    if (state.consecutiveFailures >= failuresBeforeCooldown) {
+                        state.unavailableUntilMillis = safeAdd(clockMillis(), cooldownMillis)
+                        state.consecutiveFailures = 0
+                    }
+                } else {
                     state.consecutiveFailures = 0
+                    state.unavailableUntilMillis = 0L
                 }
-                continue
             }
+            if (result == null || result.answer.isBlank()) continue
 
-            state.consecutiveFailures = 0
-            state.unavailableUntilMillis = 0L
             return result.copy(
                 provider = result.provider.ifBlank { candidate.id }
             )
@@ -70,17 +81,21 @@ class OrionModelGatewayRouter(
     }
 
     /** Snapshot for diagnostics; does not expose mutable internal state. */
-    @Synchronized
     fun healthSnapshot(): Map<String, OrionModelCandidateHealth> {
         val now = clockMillis()
-        return health.mapValues { (id, state) ->
-            OrionModelCandidateHealth(
-                consecutiveFailures = state.consecutiveFailures,
-                coolingDown = state.unavailableUntilMillis > now,
-                retryAtMillis = state.unavailableUntilMillis.takeIf { it > now }
-            )
+        return health.mapValues { (_, state) ->
+            synchronized(state.lock) {
+                OrionModelCandidateHealth(
+                    consecutiveFailures = state.consecutiveFailures,
+                    coolingDown = state.unavailableUntilMillis > now,
+                    retryAtMillis = state.unavailableUntilMillis.takeIf { it > now }
+                )
+            }
         }
     }
+
+    private fun safeAdd(value: Long, delta: Long): Long =
+        if (delta > 0L && value > Long.MAX_VALUE - delta) Long.MAX_VALUE else value + delta
 }
 
 data class OrionModelCandidateHealth(
