@@ -109,6 +109,35 @@ class OrionAgentPlanBuilderTest {
     }
 
     @Test
+    fun modelBackedSpecialistsReceiveBoundedPriorConversationContext() {
+        var capturedConversation: List<OrionConversationTurn> = emptyList()
+        val specialists = OrionBuiltInSpecialists.create(
+            modelGateway = object : OrionModelGateway {
+                override fun generate(request: OrionModelRequest): OrionModelResult {
+                    capturedConversation = request.conversation
+                    return OrionModelResult("Décision analysée.", "test-model")
+                }
+            },
+            memoryRepository = EmptyOrionMemoryRepository,
+            searchProvider = EmptyOrionSearchProvider
+        )
+        val priorConversation = listOf(
+            OrionConversationTurn(OrionTurnRole.USER, "Nous comparions deux architectures."),
+            OrionConversationTurn(OrionTurnRole.ASSISTANT, "La première consomme moins de mémoire.")
+        )
+        val result = OrionMasterAgent(specialists).execute(
+            "Compare les options et aide-moi à choisir une stratégie.",
+            OrionAgentPlan(
+                listOf(OrionAgentTask("strategy", "athena", "Compare les options."))
+            ),
+            conversation = priorConversation
+        )
+
+        assertTrue(result.success)
+        assertEquals(priorConversation, capturedConversation)
+    }
+
+    @Test
     fun coreReplyPreservesTheSelectedSpecialistForVocalDelivery() {
         val specialists = OrionBuiltInSpecialists.create(
             modelGateway = object : OrionModelGateway {
