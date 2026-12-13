@@ -76,7 +76,8 @@ class OrionWatchtowerTest {
         val store = InMemoryOrionWatchStore()
         val registry = OrionCapabilityRegistry(
             permissionChecker = OrionCapabilityPermissionChecker {
-                it == OrionCapabilityPermission.WRITE_MEMORY
+                it == OrionCapabilityPermission.WRITE_MEMORY ||
+                    it == OrionCapabilityPermission.READ_MEMORY
             }
         )
         OrionWatchtowerCapabilities.register(registry, OrionWatchtowerEngine(store))
