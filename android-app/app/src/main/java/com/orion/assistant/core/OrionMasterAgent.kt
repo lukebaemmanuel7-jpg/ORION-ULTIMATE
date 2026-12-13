@@ -3,6 +3,8 @@ package com.orion.assistant.core
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /**
  * Dependency-aware task execution engine for the ORION Master Agent.
@@ -62,7 +64,8 @@ class OrionMasterAgent(
     private val maxAttempts: Int = 2,
     private val maxParallelism: Int = 3,
     private val maxInstructionCharacters: Int = 8_192,
-    private val maxResultCharacters: Int = 16_384
+    private val maxResultCharacters: Int = 16_384,
+    private val maxTaskDurationMillis: Long = 30_000L
 ) {
     private val specialists = specialists.toMap()
 
@@ -72,6 +75,7 @@ class OrionMasterAgent(
         require(maxParallelism in 1..8)
         require(maxInstructionCharacters > 0)
         require(maxResultCharacters > 0)
+        require(maxTaskDurationMillis in 100L..300_000L)
     }
 
     fun execute(originalRequest: String, plan: OrionAgentPlan): OrionMasterAgentResult {
@@ -143,8 +147,20 @@ class OrionMasterAgent(
                 futures.forEachIndexed { index, future ->
                     val task = executable[index].first
                     val taskResult = try {
-                        future.get()
+                        future.get(maxTaskDurationMillis, TimeUnit.MILLISECONDS)
+                    } catch (_: TimeoutException) {
+                        // A specialist must never hold the CORE orchestration thread indefinitely.
+                        future.cancel(true)
+                        OrionAgentTaskResult(
+                            taskId = task.id,
+                            agentId = task.agentId,
+                            state = OrionAgentTaskState.FAILED,
+                            content = "",
+                            attempts = 0,
+                            errorCode = "agent_execution_timeout"
+                        )
                     } catch (_: InterruptedException) {
+                        future.cancel(true)
                         Thread.currentThread().interrupt()
                         OrionAgentTaskResult(
                             taskId = task.id,
