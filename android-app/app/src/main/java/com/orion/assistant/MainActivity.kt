@@ -22,6 +22,8 @@ import android.graphics.drawable.GradientDrawable
 import java.util.Locale
 import org.json.JSONArray
 import com.orion.assistant.core.OrionCore
+import com.orion.assistant.core.OrionMissionState
+import com.orion.assistant.core.OrionMissionTaskState
 import com.orion.assistant.core.OrionAgentPersonaCatalog
 import com.orion.assistant.core.OrionActionConfirmationAuthority
 import com.orion.assistant.core.OrionAutomationEngine
@@ -66,6 +68,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var content: LinearLayout
     private lateinit var prefs: android.content.SharedPreferences
     private lateinit var securePrefs: AndroidEncryptedOrionPreferences
+    private lateinit var missionJournal: AndroidEncryptedOrionMissionJournal
     private lateinit var watchStore: AndroidEncryptedOrionWatchStore
     private lateinit var watchtowerEngine: OrionWatchtowerEngine
     private lateinit var skillFactory: OrionSkillFactory
@@ -120,6 +123,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         prefs = getSharedPreferences("orion_settings", MODE_PRIVATE)
         securePrefs = AndroidEncryptedOrionPreferences(java.io.File(filesDir, "data/preferences/settings.enc"))
+        missionJournal = AndroidEncryptedOrionMissionJournal(securePrefs)
         watchStore = AndroidEncryptedOrionWatchStore(securePrefs)
         watchtowerEngine = OrionWatchtowerEngine(watchStore)
         skillFactory = OrionSkillFactory(AndroidEncryptedOrionSkillStore(securePrefs))
@@ -303,7 +307,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             specialists = builtInSpecialists,
             urgentKnowledgeRequestRouter = urgentKnowledgeRequestRouter,
             knowledgeInboxReader = seshatKnowledgeInbox,
-            learningProgressRepository = learningStore
+            learningProgressRepository = learningStore,
+            missionJournal = missionJournal
         )
         orionCore = OrionCore(
             modelGateway = modelRouter,
