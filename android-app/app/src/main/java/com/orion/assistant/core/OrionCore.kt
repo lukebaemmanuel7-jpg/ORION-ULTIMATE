@@ -102,7 +102,8 @@ class OrionCore(
     private val automationExecutor: OrionAutomationExecutor? = null,
     private val skillFactory: OrionSkillFactory = OrionSkillFactory(),
     private val watchtowerEngine: OrionWatchtowerEngine? = null,
-    private val knowledgeGapRecorder: OrionKnowledgeGapRecorder? = null
+    private val knowledgeGapRecorder: OrionKnowledgeGapRecorder? = null,
+    private val learningProgressRepository: OrionLearningProgressRepository? = null
 ) {
     init {
         require(maxHistoryMessages > 0)
@@ -112,6 +113,15 @@ class OrionCore(
         OrionAutomationCapabilities.register(capabilityRegistry, automationEngine, automationExecutor)
         OrionSkillFactoryCapabilities.register(capabilityRegistry, skillFactory)
         watchtowerEngine?.let { OrionWatchtowerCapabilities.register(capabilityRegistry, it) }
+        learningProgressRepository?.let { learning ->
+            OrionPedagogyCapabilities.register(
+                registry = capabilityRegistry,
+                engine = OrionPedagogyEngine(),
+                knowledgeRepository = knowledgeRepository,
+                progressRepository = learning,
+                retrievalLimit = 40
+            )
+        }
     }
 
     /** All optional tools are invoked through this CORE-owned permission gate. */
