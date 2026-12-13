@@ -63,7 +63,7 @@ object OrionAgentPlanBuilder {
     )
 
     private val PEDAGOGY_INTENT = listOf(
-        "explique moi", "apprends moi", "enseigne", "cours de", "lecon",
+        "apprends moi", "enseigne", "cours de", "lecon", "explique le cours",
         "exercice", "corrige mon", "corriger un exercice", "quiz", "flashcard",
         "fiche de revision", "revision", "resous cet exercice", "methode de resolution"
     )
