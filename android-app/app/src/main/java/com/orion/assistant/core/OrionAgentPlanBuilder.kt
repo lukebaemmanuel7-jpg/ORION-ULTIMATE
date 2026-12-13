@@ -57,6 +57,30 @@ object OrionAgentPlanBuilder {
             dependencies += "register-watches"
         }
 
+        // When HARMONIA is explicitly addressed, named peer agents become
+        // bounded upstream tasks. HARMONIA then synthesizes their actual
+        // outputs instead of being asked to coordinate agents that never ran.
+        if (explicitlyRequestedAgent == "harmonia") {
+            val alreadyPlannedAgents = tasks.mapTo(mutableSetOf()) { it.agentId }
+            val namedPeers = PERSONA_INTENTS
+                .filter { (name, agentId) ->
+                    agentId != "harmonia" &&
+                        normalizedWords.any { it == name } &&
+                        agentId !in alreadyPlannedAgents
+                }
+                .map { it.second }
+                .distinct()
+            namedPeers.forEach { agentId ->
+                val taskId = "coordinate-$agentId"
+                tasks += OrionAgentTask(
+                    id = taskId,
+                    agentId = agentId,
+                    instruction = original
+                )
+                dependencies += taskId
+            }
+        }
+
         val finalAgent = explicitlyRequestedAgent ?: when {
             SKILL_INTENT.any(normalized::contains) -> "hephaestus"
             ENGINEERING_INTENT.any(normalized::contains) -> "hephaestus"
