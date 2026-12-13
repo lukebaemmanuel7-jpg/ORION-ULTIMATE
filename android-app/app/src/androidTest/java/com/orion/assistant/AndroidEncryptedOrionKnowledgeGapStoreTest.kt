@@ -16,6 +16,44 @@ class AndroidEncryptedOrionKnowledgeGapStoreTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
 
     @Test
+    fun duplicateUrgentRequestsMergeInEncryptedQueue() {
+        val file = File(context.cacheDir, "orion-seshat-gaps-dedup/settings.enc")
+        file.parentFile?.deleteRecursively()
+        try {
+            val store = AndroidEncryptedOrionKnowledgeGapStore(AndroidEncryptedOrionPreferences(file))
+            val first = com.orion.assistant.core.OrionKnowledgeGapRequestRecord(
+                requestId = "a".repeat(64),
+                agentId = "thoth",
+                query = "Équations différentielles",
+                domain = "mathematics",
+                need = "Méthode indisponible.",
+                priority = OrionKnowledgePriority.HIGH,
+                missionIds = setOf("mission-1"),
+                createdAtMillis = 100L
+            )
+            store.saveRequest(first)
+            store.saveRequest(
+                first.copy(
+                    requestId = "b".repeat(64),
+                    query = "equations differentielles",
+                    need = "Résolution numérique requise.",
+                    priority = OrionKnowledgePriority.CRITICAL,
+                    missionIds = setOf("mission-2"),
+                    createdAtMillis = 200L
+                )
+            )
+
+            val reloaded = AndroidEncryptedOrionKnowledgeGapStore(AndroidEncryptedOrionPreferences(file))
+            val pending = reloaded.pendingRequests()
+            assertEquals(1, pending.size)
+            assertEquals(OrionKnowledgePriority.CRITICAL, pending.single().priority)
+            assertEquals(setOf("mission-1", "mission-2"), pending.single().missionIds)
+        } finally {
+            file.parentFile?.deleteRecursively()
+        }
+    }
+
+    @Test
     fun evidenceAndWeeklyRequestsSurviveRecreationEncrypted() {
         val file = File(context.cacheDir, "orion-seshat-gaps/settings.enc")
         file.parentFile?.deleteRecursively()
