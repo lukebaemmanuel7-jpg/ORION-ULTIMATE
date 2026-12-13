@@ -14,7 +14,8 @@ object OrionBuiltInSpecialists {
         modelGateway: OrionModelGateway,
         memoryRepository: OrionMemoryRepository,
         searchProvider: OrionSearchProvider,
-        retrievalLimit: Int = 5
+        retrievalLimit: Int = 5,
+        reviewCycleFactory: ((List<OrionKnowledgeItem>) -> OrionBoundedReviewCycle)? = null
     ): Map<String, OrionSpecialistAgent> {
         require(retrievalLimit > 0)
 
@@ -67,22 +68,36 @@ object OrionBuiltInSpecialists {
                     )
                 }
             }
-            val result = modelGateway.generate(
-                OrionModelRequest(
-                    userMessage = context.task.instruction,
-                    conversation = emptyList(),
-                    memories = emptyList(),
-                    knowledge = dependencyKnowledge
-                )
-            )
-            if (result == null || result.answer.isBlank()) {
-                OrionAgentTaskOutcome(
-                    success = false,
-                    content = "",
-                    retryable = false
-                )
+            val reviewCycle = reviewCycleFactory?.invoke(dependencyKnowledge)
+            if (reviewCycle != null) {
+                val reviewed = reviewCycle.run(context.task.instruction)
+                if (reviewed.status == OrionReviewStatus.APPROVED && !reviewed.finalDraft.isNullOrBlank()) {
+                    OrionAgentTaskOutcome(true, reviewed.finalDraft.trim())
+                } else {
+                    OrionAgentTaskOutcome(
+                        success = false,
+                        content = "",
+                        retryable = false
+                    )
+                }
             } else {
-                OrionAgentTaskOutcome(true, result.answer.trim())
+                val result = modelGateway.generate(
+                    OrionModelRequest(
+                        userMessage = context.task.instruction,
+                        conversation = emptyList(),
+                        memories = emptyList(),
+                        knowledge = dependencyKnowledge
+                    )
+                )
+                if (result == null || result.answer.isBlank()) {
+                    OrionAgentTaskOutcome(
+                        success = false,
+                        content = "",
+                        retryable = false
+                    )
+                } else {
+                    OrionAgentTaskOutcome(true, result.answer.trim())
+                }
             }
         }
 
