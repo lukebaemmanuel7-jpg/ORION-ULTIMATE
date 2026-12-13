@@ -285,7 +285,8 @@ class AndroidEncryptedOrionUniversalMemoryIntegrationTest {
             )
             assertTrue(stored is com.orion.assistant.core.MemoryWriteResult.Stored)
             assertEquals(1L, repository.count(MemoryDomain.PERSONAL))
-            assertTrue(repository.clear())
+            val cleared = repository.clear()
+            assertTrue("Encrypted memory clear failed: ${repository.lastPersistenceFailure}", cleared)
             assertEquals(0L, repository.count())
 
             val restored = AndroidEncryptedOrionMemoryRepository(

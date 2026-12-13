@@ -38,6 +38,11 @@ class AndroidEncryptedOrionMemoryRepository(
     private val lock = Any()
     private val random = SecureRandom()
 
+    /** Last persistence failure, retained for actionable diagnostics instead of a silent false. */
+    @Volatile
+    internal var lastPersistenceFailure: String? = null
+        private set
+
     init {
         synchronized(lock) { reloadFromDiskAndMigrate() }
     }
@@ -485,7 +490,8 @@ class AndroidEncryptedOrionMemoryRepository(
         try {
             persist()
             true
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
+            lastPersistenceFailure = "${failure.javaClass.simpleName}: ${failure.message.orEmpty()}"
             memory.restore(before)
             false
         }

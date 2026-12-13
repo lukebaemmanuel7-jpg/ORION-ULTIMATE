@@ -27,7 +27,8 @@ class AndroidEncryptedOrionSkillStoreTest {
                 title = "Diagnostic quotidien",
                 description = "Consulter les indicateurs non destructifs.",
                 steps = listOf(OrionSkillStep("models.router.health")),
-                state = OrionSkillState.DRAFT
+                state = OrionSkillState.DRAFT,
+                createdAtMillis = System.currentTimeMillis()
             )
             first.save(draft)
 
