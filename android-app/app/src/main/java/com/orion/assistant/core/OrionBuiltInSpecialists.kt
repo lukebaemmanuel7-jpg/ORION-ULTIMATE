@@ -405,7 +405,7 @@ object OrionBuiltInSpecialists {
                     listOf("runtime.profile", "models.router.health")
                 )
                 listOf("veille", "watchtower", "surveillance web", "actualités suivies", "actualites suivies")
-                    .any(normalized::contains) -> Triple(
+                    .any(normalized::contains) -> SafeSkillTemplate(
                     "hephaestus_watch_refresh",
                     "Actualiser les veilles ORION",
                     "Consulte les sources enregistrées puis demande une vérification ponctuelle via le planificateur protégé.",
