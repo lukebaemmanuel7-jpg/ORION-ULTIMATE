@@ -112,7 +112,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val runtimeExecutor = Executors.newSingleThreadExecutor()
     private var termuxRuntimeStatus = "Vérification en cours…"
     private var runtimeStartAttemptedThisSession = false
-    private var speakNextAssistantTurn = false
 
     private val documentImportRequestCode = 202
     private val dataBackupExportRequestCode = 203
@@ -1091,7 +1090,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return row
     }
 
-    private fun processMessage(message: String) {
+    private fun processMessage(message: String, speakResponse: Boolean = false) {
         val trimmed = message.trim()
         if (trimmed.isEmpty()) return
 
@@ -1142,23 +1141,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 structuredResult.relation != com.orion.assistant.core.OrionMemoryRelation.DUPLICATE
             finishAssistantTurn(
                 if (saved) "C'est enregistré dans la mémoire locale ORION."
-                else "Cette information est vide ou déjà présente dans la mémoire locale."
+                else "Cette information est vide ou déjà présente dans la mémoire locale.",
+                conversationId = requestConversationId,
+                speakResponse = speakResponse
             )
             return
         }
 
         if (trimmed.contains("paramètre", true)) {
-            finishAssistantTurn("Ouverture des paramètres.")
+            finishAssistantTurn("Ouverture des paramètres.", conversationId = requestConversationId, speakResponse = speakResponse)
             showSettings()
             return
         }
         if (trimmed.contains("module", true)) {
-            finishAssistantTurn("Ouverture des modules.")
+            finishAssistantTurn("Ouverture des modules.", conversationId = requestConversationId, speakResponse = speakResponse)
             showModules()
             return
         }
         if (trimmed.contains("mémoire", true)) {
-            finishAssistantTurn("Ouverture de la mémoire locale.")
+            finishAssistantTurn("Ouverture de la mémoire locale.", conversationId = requestConversationId, speakResponse = speakResponse)
             showMemory()
             return
         }
@@ -1188,7 +1189,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (sources.isEmpty()) reply.text
                     else reply.text + "\n\nSources consultées :\n" + sources.joinToString("\n")
                 }
-                finishAssistantTurn(citedAnswer, pendingView, reply.speakerAgentId, requestConversationId)
+                finishAssistantTurn(citedAnswer, pendingView, reply.speakerAgentId, requestConversationId, speakResponse)
             }
         }
     }
@@ -1197,7 +1198,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         answer: String,
         pendingView: View? = null,
         speakerAgentId: String = "orion",
-        conversationId: String = activeConversationId
+        conversationId: String = activeConversationId,
+        speakResponse: Boolean = false
     ) {
         (pendingView?.parent as? android.view.ViewGroup)?.removeView(pendingView)
         val speakerName = OrionAgentPersonaCatalog.find(speakerAgentId)?.displayName ?: "ORION"
@@ -1212,8 +1214,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             history.addAll(targetHistory)
             addMessageView(response)
         }
-        if (speakNextAssistantTurn) {
-            speakNextAssistantTurn = false
+        // La lecture vocale appartient à la requête qui l'a demandée.
+        // Une réponse tardive ne doit pas consommer le signal d'une autre requête.
+        if (speakResponse && conversationId == activeConversationId) {
             speak(answer, speakerAgentId)
         }
 
@@ -1397,9 +1400,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             else -> {
                 // Les demandes vocales générales empruntent le même pipeline CORE
                 // que les messages écrits : contexte, mémoire, recherche et modèle.
-                speakNextAssistantTurn = true
                 showChat()
-                processMessage(command)
+                processMessage(command, speakResponse = true)
             }
         }
     }
