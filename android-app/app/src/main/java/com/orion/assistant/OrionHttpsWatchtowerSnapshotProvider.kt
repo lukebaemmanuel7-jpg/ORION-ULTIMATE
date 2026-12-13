@@ -103,7 +103,12 @@ class OrionHttpsWatchtowerSnapshotProvider(
             require(host.length <= 253 && host.contains('.') && !host.endsWith(".")) {
                 "Nom d'hôte public invalide."
             }
-            require(!host.equals("localhost", true) && !host.endsWith(".local")) {
+            require(
+                !host.equals("localhost", true) &&
+                    !host.endsWith(".localhost") &&
+                    !host.endsWith(".local") &&
+                    !host.endsWith(".internal")
+            ) {
                 "Les adresses locales sont interdites."
             }
             val addresses = InetAddress.getAllByName(host)
