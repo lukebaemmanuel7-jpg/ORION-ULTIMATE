@@ -94,6 +94,29 @@ class OrionKnowledgeGapAuditTest {
     }
 
     @Test
+    fun repeatedEvidenceUpgradesToBlockingWithoutCreatingDuplicates() {
+        val store = InMemoryOrionKnowledgeGapStore()
+        val normal = OrionKnowledgeGapSignal(
+            "Équation de Schrödinger",
+            "physics",
+            "Une explication manque."
+        )
+        store.record("thoth", "mission-1", normal, 100L)
+        store.record(
+            "thoth",
+            "mission-1",
+            normal.copy(reason = "Le calcul est maintenant bloqué.", blocking = true),
+            200L
+        )
+
+        val evidence = store.evidenceSince(0L)
+        assertEquals(1, evidence.size)
+        assertTrue(evidence.single().signal.blocking)
+        assertTrue(evidence.single().signal.reason.contains("bloqué"))
+        assertEquals(200L, evidence.single().observedAtMillis)
+    }
+
+    @Test
     fun evidenceOutsideWeeklyWindowIsIgnored() {
         val store = InMemoryOrionKnowledgeGapStore()
         val now = 30L * 24 * 60 * 60 * 1_000L
