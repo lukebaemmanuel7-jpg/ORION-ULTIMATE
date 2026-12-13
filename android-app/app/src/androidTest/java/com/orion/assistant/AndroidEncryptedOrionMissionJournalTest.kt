@@ -15,9 +15,7 @@ class AndroidEncryptedOrionMissionJournalTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val root = File(context.cacheDir, "orion-mission-journal-${System.nanoTime()}")
         try {
-            val firstJournal = AndroidEncryptedOrionMissionJournal(
-                AndroidEncryptedOrionPreferences(File(root, "preferences.enc"))
-            )
+            val firstJournal = AndroidEncryptedOrionMissionJournal(root)
             val now = System.currentTimeMillis()
             val mission = OrionMissionCheckpoint(
                 missionId = "mission_alpha",
