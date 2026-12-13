@@ -57,6 +57,15 @@ class OrionAgentEcosystemTest {
         assertNotNull(fallback)
         assertNull(fallback.installedVoiceName)
         assertTrue(fallback.usesEngineDefault)
+
+        // A generic system voice must not be mistaken for a unique ATHENA voice.
+        val generic = OrionAgentEcosystem.resolveVoice(
+            "athena",
+            listOf(OrionAvailableVoice("fr-FR-female-local", "fr-FR"))
+        )
+        assertNotNull(generic)
+        assertNull(generic.installedVoiceName)
+        assertTrue(generic.usesEngineDefault)
         assertNull(OrionAgentEcosystem.resolveVoice("unknown", emptyList()))
     }
 
