@@ -162,16 +162,17 @@ class OrionCore(
         // backs the agent console. Ordinary conversation remains on the bounded
         // retrieval/model path below, avoiding duplicate orchestration.
         var unresolvedSpecialistResult: OrionMasterAgentResult? = null
+        val configuredMasterAgent = masterAgent
         val specialistPlan = runCatching {
             OrionAgentPlanBuilder.build(normalized)
         }.getOrNull()
         if (
-            masterAgent != null &&
+            configuredMasterAgent != null &&
             specialistPlan != null &&
             specialistPlan.tasks.any { it.agentId != OrionBuiltInSpecialists.CONVERSATION }
         ) {
             val specialistResult = runCatching {
-                masterAgent.execute(normalized, specialistPlan)
+                configuredMasterAgent.execute(normalized, specialistPlan)
             }.getOrNull()
             if (specialistResult?.success == false) {
                 unresolvedSpecialistResult = specialistResult
