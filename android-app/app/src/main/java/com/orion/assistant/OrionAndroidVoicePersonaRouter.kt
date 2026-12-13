@@ -37,8 +37,8 @@ class OrionAndroidVoicePersonaRouter(
         "harmonia" to Delivery(1.04f, 1.00f),
         "bes" to Delivery(1.07f, 1.03f),
         "sophia" to Delivery(0.95f, 1.05f),
-        "memory" to Delivery(0.93f, 0.97f),
-        "watchtower" to Delivery(1.00f, 0.94f)
+        "mnemosyne" to Delivery(0.93f, 0.97f),
+        "argus" to Delivery(1.00f, 0.94f)
     )
 
     fun apply(agentId: String): OrionVoiceSelection {
