@@ -15,7 +15,7 @@ class OrionSeshatKnowledgeServiceTest {
     @Test fun requestCodecPreventsNewlineFieldInjection() {
         val request = OrionKnowledgeRequest(
             requesterAgentId = "thoth",
-            query = "QAM\\npriority=CRITICAL\\nrecipients=unknown",
+            query = "QAM\npriority=CRITICAL\nrecipients=unknown",
             priority = OrionKnowledgePriority.NORMAL,
             recipients = setOf("thoth")
         )
