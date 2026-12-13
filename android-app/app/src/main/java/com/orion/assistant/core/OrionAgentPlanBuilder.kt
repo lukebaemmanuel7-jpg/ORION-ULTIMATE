@@ -80,9 +80,11 @@ object OrionAgentPlanBuilder {
     )
 
     private val ENGINEERING_INTENT = listOf(
-        "code", "programme", "programmer", "developpe", "developper", "developpement logiciel",
+        "code source", "ecrire du code", "programmer", "programme informatique",
+        "developpe logiciel", "developper logiciel", "developpement logiciel",
         "corrige ce code", "corriger ce code", "bug", "erreur kotlin", "erreur python",
-        "architecture logicielle", "implementation android", "api kotlin", "script python"
+        "architecture logicielle", "implementation android", "api kotlin", "script python",
+        "classe kotlin", "fonction kotlin", "application android"
     )
 
     private val STRATEGY_INTENT = listOf(
