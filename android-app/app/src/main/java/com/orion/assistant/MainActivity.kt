@@ -1175,7 +1175,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         speakerAgentId: String = "orion"
     ) {
         (pendingView?.parent as? android.view.ViewGroup)?.removeView(pendingView)
-        val response = "ORION: $answer"
+        val speakerName = OrionAgentPersonaCatalog.find(speakerAgentId)?.displayName ?: "ORION"
+        val response = "$speakerName: $answer"
         history.add(response)
         addMessageView(response)
         if (speakNextAssistantTurn) {
