@@ -184,7 +184,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 capabilityPermissionChecker.isGranted(OrionCapabilityPermission.NETWORK)
             }
         )
-        val urgentKnowledgeRequestRouter = OrionUrgentKnowledgeRequestRouter(seshatKnowledgeService)
+        val urgentKnowledgeRequestRouter = OrionUrgentKnowledgeRequestRouter(
+            service = seshatKnowledgeService,
+            evidenceRecorder = knowledgeGapStore
+        )
         val localModelGateway = TermuxQwenModelGateway(
             bridgeTokenProvider = { securePrefs.getString("termux_bridge_token", null) }
         )
