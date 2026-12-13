@@ -48,7 +48,8 @@ class AndroidEncryptedOrionMissionJournalTest {
             val other = mission.copy(
                 missionId = "mission_beta",
                 objective = "Autre mission",
-                tasks = emptyList()
+                tasks = emptyList(),
+                updatedAtEpochMillis = now + 1
             )
 
             assertTrue(firstJournal.save(mission))
