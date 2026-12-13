@@ -80,7 +80,8 @@ class OrionWatchtowerWorker(
             val store = AndroidEncryptedOrionWatchStore(preferences)
             val engine = com.orion.assistant.core.OrionWatchtowerEngine(store)
             if (engine.listWatches().isEmpty()) return Result.success()
-            if (!notificationsAvailable()) {
+            val forceCheck = inputData.getBoolean(INPUT_FORCE_CHECK, false)
+            if (!notificationsAvailable() && !forceCheck) {
                 // Do not advance content hashes while alerts are disabled: the
                 // next permitted run must still be able to report pending changes.
                 return Result.success()
@@ -89,7 +90,7 @@ class OrionWatchtowerWorker(
             val batch = OrionWatchtowerCheckCoordinator(engine, maxChecksPerRun = 20)
                 .checkDue(
                     provider = OrionHttpsWatchtowerSnapshotProvider(),
-                    force = inputData.getBoolean(INPUT_FORCE_CHECK, false)
+                    force = forceCheck
                 )
 
             batch.changed.forEach { changed ->
