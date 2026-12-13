@@ -47,7 +47,8 @@ data class OrionAssistantReply(
     val state: OrionReplyState,
     val provider: String? = null,
     val model: String? = null,
-    val references: List<OrionKnowledgeItem> = emptyList()
+    val references: List<OrionKnowledgeItem> = emptyList(),
+    val speakerAgentId: String = "orion"
 )
 
 interface OrionModelGateway {
@@ -192,7 +193,8 @@ class OrionCore(
                         text = finalText,
                         state = OrionReplyState.MODEL_ANSWER,
                         provider = "orion-master-agent",
-                        references = references
+                        references = references,
+                        speakerAgentId = finalTask.agentId.takeIf { it != OrionBuiltInSpecialists.CONVERSATION } ?: "orion"
                     )
                 }
             }
