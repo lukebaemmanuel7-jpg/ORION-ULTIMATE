@@ -191,7 +191,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 modelGateway = modelRouter,
                 memoryRepository = structuredMemoryRepository,
                 searchProvider = orionSearchEngine,
-                watchStore = watchStore,
+                capabilityRegistry = capabilityRegistry,
                 reviewCycleFactory = { knowledge ->
                     OrionModelGatewayReviewCycleFactory.create(
                         modelGateway = modelRouter,
