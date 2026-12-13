@@ -327,7 +327,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             automationExecutor = automationExecutor,
             knowledgeGapRecorder = knowledgeGapStore,
             learningProgressRepository = learningStore,
-            missionJournal = missionJournal
+            missionJournal = missionJournal,
+            onlineSearchAllowed = {
+                capabilityPermissionChecker.isGranted(OrionCapabilityPermission.NETWORK)
+            }
         )
 
         theme = securePrefs.getString("interface", "JARVIS") ?: "JARVIS"
