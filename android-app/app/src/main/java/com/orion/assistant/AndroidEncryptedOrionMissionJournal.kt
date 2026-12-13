@@ -20,60 +20,61 @@ class AndroidEncryptedOrionMissionJournal(
     private fun missionPreferences(missionId: String) =
         AndroidEncryptedOrionPreferences(File(directory, "mission-$missionId.enc"))
     override fun save(checkpoint: OrionMissionCheckpoint): Boolean =
-        synchronized(AndroidOrionMissionJournalLock.lock) { runCatching {
-        validateCheckpoint(checkpoint)
-        val json = encode(checkpoint)
-        require(json.length <= MAX_RECORD_CHARS)
-        val recordPreferences = missionPreferences(checkpoint.missionId)
-        recordPreferences.putString(RECORD_KEY, json)
-        val index = indexPreferences()
-        val indexedIds = index.getString(INDEX_KEY).orEmpty()
-            .split(',').filter { validId(it) }.distinct()
-        if (checkpoint.missionId !in indexedIds) {
-            val allIds = indexedIds + checkpoint.missionId
-            val retained = allIds.takeLast(MAX_MISSIONS)
-            // Persist the bounded index before removing evicted records.
-            index.putString(INDEX_KEY, retained.joinToString(","))
-            allIds.dropLast(MAX_MISSIONS).forEach { evicted ->
-                File(directory, "mission-$evicted.enc").delete()
-            }
+        synchronized(AndroidOrionMissionJournalLock.lock) {
+            runCatching {
+                validateCheckpoint(checkpoint)
+                val json = encode(checkpoint)
+                require(json.length <= MAX_RECORD_CHARS)
+                missionPreferences(checkpoint.missionId).putString(RECORD_KEY, json)
+                val index = indexPreferences()
+                val indexedIds = index.getString(INDEX_KEY).orEmpty()
+                    .split(',').filter { validId(it) }.distinct()
+                if (checkpoint.missionId !in indexedIds) {
+                    val allIds = indexedIds + checkpoint.missionId
+                    val retained = allIds.takeLast(MAX_MISSIONS)
+                    index.putString(INDEX_KEY, retained.joinToString(","))
+                    allIds.dropLast(MAX_MISSIONS).forEach { evicted ->
+                        File(directory, "mission-$evicted.enc").delete()
+                    }
+                }
+                true
+            }.getOrDefault(false)
         }
-        true
-    }.getOrDefault(false)
 
-    override fun load(missionId: String): OrionMissionCheckpoint? {
-        if (!validId(missionId)) return null
-        val raw = runCatching {
-            missionPreferences(missionId).getString(RECORD_KEY)
-        }.getOrNull() ?: return null
-        if (raw.length > MAX_RECORD_CHARS) return null
-        return runCatching { decode(raw, missionId) }.getOrNull()
-    }
+    override fun load(missionId: String): OrionMissionCheckpoint? =
+        synchronized(AndroidOrionMissionJournalLock.lock) {
+            if (!validId(missionId)) return@synchronized null
+            val raw = runCatching {
+                missionPreferences(missionId).getString(RECORD_KEY)
+            }.getOrNull() ?: return@synchronized null
+            if (raw.length > MAX_RECORD_CHARS) return@synchronized null
+            runCatching { decode(raw, missionId) }.getOrNull()
+        }
 
-    override fun list(limit: Int): List<OrionMissionCheckpoint> {
-        if (limit <= 0) return emptyList()
-        // The encrypted preferences abstraction intentionally exposes named reads only.
-        // A bounded index is maintained separately and updated after each successful save.
-        val ids = runCatching {
-            indexPreferences().getString(INDEX_KEY).orEmpty()
-                .split(',').filter { validId(it) }.distinct().takeLast(MAX_MISSIONS)
-        }.getOrDefault(emptyList())
-        return ids.mapNotNull(::load).sortedByDescending { it.updatedAtEpochMillis }.take(limit)
-    }
+    override fun list(limit: Int): List<OrionMissionCheckpoint> =
+        synchronized(AndroidOrionMissionJournalLock.lock) {
+            if (limit <= 0) return@synchronized emptyList()
+            val ids = runCatching {
+                indexPreferences().getString(INDEX_KEY).orEmpty()
+                    .split(',').filter { validId(it) }.distinct().takeLast(MAX_MISSIONS)
+            }.getOrDefault(emptyList())
+            ids.mapNotNull(::load).sortedByDescending { it.updatedAtEpochMillis }.take(limit)
+        }
 
-    override fun delete(missionId: String): Boolean {
-        if (!validId(missionId)) return false
-        return runCatching {
-            val existing = load(missionId) ?: return false
-            val index = indexPreferences()
-            val ids = index.getString(INDEX_KEY).orEmpty()
-                .split(',').filter { validId(it) && it != missionId }.distinct()
-            index.putString(INDEX_KEY, ids.joinToString(","))
-            val file = File(directory, "mission-$missionId.enc")
-            if (file.exists() && !file.delete()) return false
-            existing.missionId == missionId
-        }.getOrDefault(false)
-    }
+    override fun delete(missionId: String): Boolean =
+        synchronized(AndroidOrionMissionJournalLock.lock) {
+            if (!validId(missionId)) return@synchronized false
+            val existing = load(missionId) ?: return@synchronized false
+            runCatching {
+                val index = indexPreferences()
+                val ids = index.getString(INDEX_KEY).orEmpty()
+                    .split(',').filter { validId(it) && it != missionId }.distinct()
+                index.putString(INDEX_KEY, ids.joinToString(","))
+                val file = File(directory, "mission-$missionId.enc")
+                if (file.exists() && !file.delete()) false
+                else existing.missionId == missionId
+            }.getOrDefault(false)
+        }
 
     private fun encode(value: OrionMissionCheckpoint): String {
         val tasks = JSONArray()
