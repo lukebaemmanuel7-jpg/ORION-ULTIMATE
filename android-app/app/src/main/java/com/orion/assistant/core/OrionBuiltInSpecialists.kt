@@ -381,8 +381,9 @@ object OrionBuiltInSpecialists {
         fun proposeDiagnosticSkill(context: OrionAgentTaskContext): OrionAgentTaskOutcome? {
             val normalized = context.task.instruction.lowercase()
             val explicitSkillRequest = listOf(
-                "crée une compétence", "cree une competence", "crée une skill",
-                "cree une skill", "propose une compétence", "propose une competence"
+                "crée une compétence", "cree une competence", "créer une compétence",
+                "creer une competence", "crée une skill", "cree une skill",
+                "créer une skill", "creer une skill", "propose une compétence", "propose une competence"
             ).any(normalized::contains)
             if (!explicitSkillRequest) return null
             val diagnosticRequest = listOf("diagnostic", "diagnostics", "état du système", "etat du systeme")
