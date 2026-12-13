@@ -152,7 +152,13 @@ class OrionWatchtowerEngine(
         require(scheme == "https" && host != null) { "Seules les URL HTTPS publiques sont acceptées." }
         require(uri.userInfo == null && uri.rawFragment == null) { "Identifiants et fragments URL interdits." }
         require(uri.port == -1 || uri.port == 443) { "Port non standard interdit pour la veille." }
-        require(!host.equals("localhost", true) && !host.endsWith(".local")) {
+        require(
+            !host.equals("localhost", true) &&
+                !host.endsWith(".localhost") &&
+                !host.endsWith(".local") &&
+                !host.endsWith(".internal") &&
+                !host.endsWith(".")
+        ) {
             "Les adresses locales ne peuvent pas être surveillées."
         }
         require(!host.matches(Regex("[0-9.]+")) && !host.contains(":")) {
