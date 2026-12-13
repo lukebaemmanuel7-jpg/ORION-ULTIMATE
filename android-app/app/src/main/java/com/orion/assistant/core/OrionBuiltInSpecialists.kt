@@ -81,7 +81,14 @@ object OrionBuiltInSpecialists {
                 success = acquired.items.isNotEmpty(),
                 content = output,
                 retryable = false,
-                artifacts = acquired.items
+                artifacts = acquired.items,
+                knowledgeGap = if (acquired.items.isEmpty() && acquired.notes.isEmpty()) {
+                    OrionKnowledgeGapSignal(
+                        query = request.query,
+                        domain = request.domain,
+                        reason = "Aucune connaissance locale ou source HTTPS exploitable n'a été trouvée après recherche."
+                    )
+                } else null
             )
         }
 
@@ -226,7 +233,7 @@ object OrionBuiltInSpecialists {
                 if (result == null || result.answer.isBlank()) {
                     val urgent = urgentKnowledgeRouter.request(
                         requesterAgentId = THOTH,
-                        missionId = context.task.id,
+                        missionId = context.missionId,
                         query = context.task.instruction,
                         domain = "mathematics-physics-chemistry",
                         reason = "Le solveur déterministe ne couvre pas cette demande et le modèle connecté n'a pas fourni de réponse.",
@@ -237,7 +244,13 @@ object OrionBuiltInSpecialists {
                         OrionAgentTaskOutcome(
                             success = false,
                             content = "THOTH est bloqué : aucun calcul déterministe applicable, aucun modèle disponible et aucune source exploitable trouvée par SESHAT.",
-                            retryable = false
+                            retryable = false,
+                            knowledgeGap = OrionKnowledgeGapSignal(
+                                query = context.task.instruction,
+                                domain = "mathematics-physics-chemistry",
+                                reason = "Le solveur local et les sources récupérées ne couvrent pas la méthode demandée.",
+                                blocking = true
+                            )
                         )
                     } else {
                         val sources = urgent.items.joinToString("\n\n") { item ->
