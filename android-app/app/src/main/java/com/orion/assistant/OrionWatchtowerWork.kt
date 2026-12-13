@@ -121,7 +121,7 @@ class OrionWatchtowerWorker(
             @Suppress("DEPRECATION")
             Notification.Builder(applicationContext)
         }
-            .setSmallIcon(R.drawable.ic_orion_launcher)
+            .setSmallIcon(R.drawable.ic_orion_notification)
             .setContentTitle("ORION — changement détecté : ${topic.take(80)}")
             .setContentText(if (title.isNotBlank()) "${title.take(70)} — $text" else text)
             .setStyle(Notification.BigTextStyle().bigText(text))
