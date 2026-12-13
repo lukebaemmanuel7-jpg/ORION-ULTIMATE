@@ -20,16 +20,20 @@ data class OrionKnowledgeRequest(
     }
 
     companion object {
-        fun encode(request: OrionKnowledgeRequest): String = listOf(
-            "SESHAT_REQUEST",
-            "requester=" + request.requesterAgentId,
-            "domain=" + request.domain.replace("|", " "),
-            "need=" + request.need.replace("|", " "),
-            "priority=" + request.priority.name,
-            "recipients=" + request.recipients.sorted().joinToString(","),
-            "limit=" + request.maxResults,
-            "query=" + request.query.replace("|", " ")
-        ).joinToString("\n")
+        fun encode(request: OrionKnowledgeRequest): String {
+            fun field(value: String, limit: Int): String =
+                value.replace("|", " ").replace("\\n", " ").replace("\\r", " ").take(limit)
+            return listOf(
+                "SESHAT_REQUEST",
+                "requester=" + request.requesterAgentId,
+                "domain=" + field(request.domain, 120),
+                "need=" + field(request.need, 500),
+                "priority=" + request.priority.name,
+                "recipients=" + request.recipients.sorted().joinToString(","),
+                "limit=" + request.maxResults,
+                "query=" + field(request.query, 4_000)
+            ).joinToString("\\n")
+        }
 
         fun decode(value: String, fallbackRequester: String = "orion"): OrionKnowledgeRequest {
             if (!value.startsWith("SESHAT_REQUEST\n")) {
@@ -152,7 +156,7 @@ class OrionSeshatKnowledgeService(
             (item.source == null || item.source.length <= 2_000)
 
     private fun isHttpSource(source: String?): Boolean =
-        source?.startsWith("https://", true) == true || source?.startsWith("http://", true) == true
+        source?.startsWith("https://", true) == true
 
     private fun identity(item: OrionKnowledgeItem): String {
         val source = item.source?.trim()?.lowercase().orEmpty()
