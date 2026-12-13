@@ -80,6 +80,7 @@ class AndroidEncryptedOrionMissionJournal(
                 put("agent", task.agentId)
                 put("state", task.state.name)
                 put("attempts", task.attempts)
+                put("retryable", task.retryable)
                 put("result", task.result ?: JSONObject.NULL)
                 put("error", task.errorCode ?: JSONObject.NULL)
                 put("updated", task.updatedAtEpochMillis)
@@ -121,6 +122,7 @@ class AndroidEncryptedOrionMissionJournal(
                 agentId = item.getString("agent"),
                 state = OrionMissionTaskState.valueOf(item.getString("state")),
                 attempts = item.getInt("attempts"),
+                retryable = item.optBoolean("retryable", false),
                 result = item.optString("result").takeUnless { it == "null" },
                 errorCode = item.optString("error").takeUnless { it == "null" },
                 updatedAtEpochMillis = item.getLong("updated"),
@@ -165,6 +167,7 @@ class AndroidEncryptedOrionMissionJournal(
         require(value.tasks.all { task ->
             task.taskId.matches(TASK_ID) && task.agentId.matches(AGENT_ID) &&
                 task.attempts in 0..5 &&
+                (task.state != OrionMissionTaskState.SUCCESS || !task.retryable) &&
                 (task.result == null || (task.result.isNotBlank() && task.result.length <= MAX_TEXT)) &&
                 (task.errorCode == null || task.errorCode.length <= 128) &&
                 task.instruction.isNotBlank() && task.instruction.length <= MAX_TEXT &&
