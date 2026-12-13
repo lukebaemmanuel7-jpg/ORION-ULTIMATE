@@ -307,7 +307,7 @@ class OrionMasterAgentTest {
 
         assertFalse(result.success)
         assertEquals(OrionAgentTaskState.SUCCESS, result.taskResults["first"]?.state)
-        assertEquals(OrionAgentTaskState.FAILED, result.taskResults["second"]?.state)
+        assertEquals(OrionAgentTaskState.SKIPPED, result.taskResults["second"]?.state)
         assertEquals("plan_execution_timeout", result.taskResults["second"]?.errorCode)
     }
 
