@@ -245,12 +245,14 @@ object OrionBuiltInSpecialists {
                             success = false,
                             content = "THOTH est bloqué : aucun calcul déterministe applicable, aucun modèle disponible et aucune source exploitable trouvée par SESHAT.",
                             retryable = false,
-                            knowledgeGap = OrionKnowledgeGapSignal(
-                                query = context.task.instruction,
-                                domain = "mathematics-physics-chemistry",
-                                reason = "Le solveur local et les sources récupérées ne couvrent pas la méthode demandée.",
-                                blocking = true
-                            )
+                            knowledgeGap = if (urgent.notes.isEmpty()) {
+                                OrionKnowledgeGapSignal(
+                                    query = context.task.instruction,
+                                    domain = "mathematics-physics-chemistry",
+                                    reason = "Le solveur local et les sources récupérées ne couvrent pas la méthode demandée.",
+                                    blocking = true
+                                )
+                            } else null
                         )
                     } else {
                         val sources = urgent.items.joinToString("\n\n") { item ->
