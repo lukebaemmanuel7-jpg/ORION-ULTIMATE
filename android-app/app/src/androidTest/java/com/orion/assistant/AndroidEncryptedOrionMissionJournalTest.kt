@@ -38,7 +38,8 @@ class AndroidEncryptedOrionMissionJournalTest {
                         taskId = "persist_checkpoint",
                         agentId = "mnemosyne",
                         state = OrionMissionTaskState.PENDING,
-                        updatedAtEpochMillis = now
+                        updatedAtEpochMillis = now,
+                        instruction = "Enregistrer le checkpoint"
                     )
                 ),
                 createdAtEpochMillis = now,
@@ -80,7 +81,15 @@ class AndroidEncryptedOrionMissionJournalTest {
                 missionId = "mission_valid",
                 objective = "Objectif",
                 state = OrionMissionState.PLANNED,
-                tasks = emptyList(),
+                tasks = listOf(
+                    OrionMissionTaskCheckpoint(
+                        taskId = "task_valid",
+                        agentId = "athena",
+                        state = OrionMissionTaskState.PENDING,
+                        updatedAtEpochMillis = now,
+                        instruction = "Tâche valide"
+                    )
+                ),
                 createdAtEpochMillis = now,
                 updatedAtEpochMillis = now
             )
