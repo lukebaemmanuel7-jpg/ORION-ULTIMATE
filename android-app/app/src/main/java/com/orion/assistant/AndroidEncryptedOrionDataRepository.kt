@@ -23,13 +23,15 @@ import javax.crypto.spec.GCMParameterSpec
  * Keystore-backed encryption for persistent knowledge and conversation history.
  * Legacy TSV files are migrated only after encrypted replacement is durable.
  */
+private object AndroidOrionDataRepositoryLock { val lock = Any() }
+
 class AndroidEncryptedOrionDataRepository(
     private val knowledgeJournal: File,
     private val historyJournal: File,
     private val legacyKnowledgeJournal: File? = null,
     private val legacyHistoryJournal: File? = null
 ) : OrionKnowledgeRepository {
-    private val lock = Any()
+    private val lock = AndroidOrionDataRepositoryLock.lock
     private val random = SecureRandom()
     private var knowledge = mutableListOf<OrionKnowledgeItem>()
     private var conversations = linkedMapOf<String, MutableList<String>>()
@@ -44,6 +46,7 @@ class AndroidEncryptedOrionDataRepository(
 
     override fun search(query: String, limit: Int): List<OrionKnowledgeItem> =
         synchronized(lock) {
+            loadFromDiskAndMigrate()
             if (limit <= 0 || query.isBlank()) return@synchronized emptyList()
             val terms = tokens(query).filterNot { it in STOP_WORDS }.toSet()
             if (terms.isEmpty()) return@synchronized emptyList()
@@ -66,6 +69,7 @@ class AndroidEncryptedOrionDataRepository(
         }
 
     override fun save(item: OrionKnowledgeItem): Boolean = synchronized(lock) {
+        loadFromDiskAndMigrate()
         val title = item.title.trim()
         val content = item.content.trim()
         val source = item.source?.trim()?.takeIf { it.isNotEmpty() }
@@ -86,9 +90,13 @@ class AndroidEncryptedOrionDataRepository(
     }
 
     fun listKnowledge(limit: Int = 100): List<OrionKnowledgeItem> =
-        synchronized(lock) { if (limit <= 0) emptyList() else knowledge.takeLast(limit) }
+        synchronized(lock) {
+            loadFromDiskAndMigrate()
+            if (limit <= 0) emptyList() else knowledge.takeLast(limit)
+        }
 
     fun clearKnowledge(): Boolean = synchronized(lock) {
+        loadFromDiskAndMigrate()
         val before = knowledge.toList()
         knowledge.clear()
         try {
@@ -108,6 +116,7 @@ class AndroidEncryptedOrionDataRepository(
 
     fun loadConversationHistory(conversationId: String, limit: Int = 200): List<String> =
         synchronized(lock) {
+            loadFromDiskAndMigrate()
             requireValidConversationId(conversationId)
             if (limit <= 0) emptyList()
             else conversations[conversationId].orEmpty().takeLast(limit)
@@ -118,6 +127,7 @@ class AndroidEncryptedOrionDataRepository(
         entries: List<String>,
         limit: Int = 200
     ): Boolean = synchronized(lock) {
+        loadFromDiskAndMigrate()
         if (!isValidConversationId(conversationId)) return@synchronized false
         if (limit !in 1..MAX_CONVERSATION_ENTRIES) return@synchronized false
         val before = conversations.mapValues { it.value.toMutableList() }
@@ -133,10 +143,12 @@ class AndroidEncryptedOrionDataRepository(
     }
 
     fun listConversationIds(): List<String> = synchronized(lock) {
+        loadFromDiskAndMigrate()
         conversations.keys.toList()
     }
 
     fun deleteConversation(conversationId: String): Boolean = synchronized(lock) {
+        loadFromDiskAndMigrate()
         requireValidConversationId(conversationId)
         if (conversationId !in conversations) return@synchronized false
         val before = conversations.mapValues { it.value.toMutableList() }
@@ -154,6 +166,7 @@ class AndroidEncryptedOrionDataRepository(
         saveConversationHistory(DEFAULT_CONVERSATION_ID, emptyList())
 
     fun clearAllConversationHistory(): Boolean = synchronized(lock) {
+        loadFromDiskAndMigrate()
         val before = conversations.mapValues { it.value.toMutableList() }
         conversations.clear()
         try {
@@ -192,6 +205,7 @@ class AndroidEncryptedOrionDataRepository(
             }
         }
 
+        conversations.clear()
         val encryptedHistory = if (historyJournal.isFile) {
             decodeHistory(decrypt(historyJournal.readBytes(), HISTORY_AAD))
         } else emptyList()
