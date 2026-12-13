@@ -1,6 +1,7 @@
 package com.orion.assistant
 
 import com.orion.assistant.core.*
+import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -9,8 +10,13 @@ import org.json.JSONObject
  * preferences file. One complete JSON snapshot is replaced per mission key.
  */
 class AndroidEncryptedOrionMissionJournal(
-    private val preferences: AndroidEncryptedOrionPreferences
+    private val directory: File
 ) : OrionMissionJournal {
+    private fun indexPreferences() =
+        AndroidEncryptedOrionPreferences(File(directory, "index.enc"))
+
+    private fun missionPreferences(missionId: String) =
+        AndroidEncryptedOrionPreferences(File(directory, "mission-$missionId.enc"))
     override fun save(checkpoint: OrionMissionCheckpoint): Boolean = runCatching {
         require(validId(checkpoint.missionId))
         require(checkpoint.objective.isNotBlank() && checkpoint.objective.length <= MAX_TEXT)
@@ -34,21 +40,26 @@ class AndroidEncryptedOrionMissionJournal(
         })
         val json = encode(checkpoint)
         require(json.length <= MAX_RECORD_CHARS)
-        preferences.putString(key(checkpoint.missionId), json)
-        val previousIds = preferences.getString(INDEX_KEY).orEmpty()
+        val recordPreferences = missionPreferences(checkpoint.missionId)
+        recordPreferences.putString(RECORD_KEY, json)
+        val index = indexPreferences()
+        val previousIds = index.getString(INDEX_KEY).orEmpty()
             .split(',').filter { validId(it) && it != checkpoint.missionId }
         val allIds = previousIds + checkpoint.missionId
         val retained = allIds.takeLast(MAX_MISSIONS)
         // Persist the bounded index before removing evicted records.
-        preferences.putString(INDEX_KEY, retained.joinToString(","))
-        allIds.distinct().dropLast(MAX_MISSIONS)
-            .forEach { evicted -> preferences.remove(key(evicted)) }
+        index.putString(INDEX_KEY, retained.joinToString(","))
+        allIds.distinct().dropLast(MAX_MISSIONS).forEach { evicted ->
+            File(directory, "mission-$evicted.enc").delete()
+        }
         true
     }.getOrDefault(false)
 
     override fun load(missionId: String): OrionMissionCheckpoint? {
         if (!validId(missionId)) return null
-        val raw = runCatching { preferences.getString(key(missionId)) }.getOrNull() ?: return null
+        val raw = runCatching {
+            missionPreferences(missionId).getString(RECORD_KEY)
+        }.getOrNull() ?: return null
         if (raw.length > MAX_RECORD_CHARS) return null
         return runCatching { decode(raw, missionId) }.getOrNull()
     }
@@ -58,7 +69,7 @@ class AndroidEncryptedOrionMissionJournal(
         // The encrypted preferences abstraction intentionally exposes named reads only.
         // A bounded index is maintained separately and updated after each successful save.
         val ids = runCatching {
-            preferences.getString(INDEX_KEY).orEmpty()
+            indexPreferences().getString(INDEX_KEY).orEmpty()
                 .split(',').filter { validId(it) }.distinct().takeLast(MAX_MISSIONS)
         }.getOrDefault(emptyList())
         return ids.asReversed().mapNotNull(::load).take(limit)
@@ -68,10 +79,12 @@ class AndroidEncryptedOrionMissionJournal(
         if (!validId(missionId)) return false
         return runCatching {
             val existing = load(missionId) ?: return false
-            val ids = preferences.getString(INDEX_KEY).orEmpty()
+            val index = indexPreferences()
+            val ids = index.getString(INDEX_KEY).orEmpty()
                 .split(',').filter { validId(it) && it != missionId }.distinct()
-            preferences.remove(key(missionId))
-            preferences.putString(INDEX_KEY, ids.joinToString(","))
+            index.putString(INDEX_KEY, ids.joinToString(","))
+            val file = File(directory, "mission-$missionId.enc")
+            if (file.exists() && !file.delete()) return false
             existing.missionId == missionId
         }.getOrDefault(false)
     }
@@ -171,17 +184,17 @@ class AndroidEncryptedOrionMissionJournal(
         }
     }
 
-    private fun key(id: String) = "mission.v1.$id"
     private fun validId(id: String) = id.matches(MISSION_ID)
 
     private companion object {
         const val FORMAT_VERSION = 1
-        const val MAX_MISSIONS = 50
+        const val MAX_MISSIONS = 20
         const val MAX_TASKS = 32
         const val MAX_ARTIFACTS = 32
         const val MAX_TEXT = 16_384
         const val MAX_RECORD_CHARS = 600_000
         const val INDEX_KEY = "mission.v1.index"
+        const val RECORD_KEY = "mission.v1.checkpoint"
         val MISSION_ID = Regex("[A-Za-z0-9_-]{1,64}")
         val TASK_ID = Regex("[A-Za-z0-9_-]{1,64}")
         val AGENT_ID = Regex("[A-Za-z0-9_-]{1,64}")
