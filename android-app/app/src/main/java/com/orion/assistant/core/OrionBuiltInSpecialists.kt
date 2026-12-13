@@ -24,7 +24,8 @@ object OrionBuiltInSpecialists {
         capabilityRegistry: OrionCapabilityRegistry? = null,
         knowledgeRepository: OrionKnowledgeRepository = EmptyOrionKnowledgeRepository,
         knowledgeDeliveryPort: OrionKnowledgeDeliveryPort? = null,
-        knowledgeAcquisitionService: OrionSeshatKnowledgeService? = null
+        knowledgeAcquisitionService: OrionSeshatKnowledgeService? = null,
+        urgentKnowledgeRequestRouter: OrionUrgentKnowledgeRequestRouter? = null
     ): Map<String, OrionSpecialistAgent> {
         require(retrievalLimit > 0)
 
@@ -51,11 +52,11 @@ object OrionBuiltInSpecialists {
             searchProvider = searchProvider,
             deliveryPort = knowledgeDeliveryPort ?: OrionRepositoryKnowledgeInbox(knowledgeRepository)
         )
-        val urgentCapabilityRouter = OrionUrgentKnowledgeRequestRouter(activeSeshatService)
+        val activeUrgentKnowledgeRouter =
+            urgentKnowledgeRequestRouter ?: OrionUrgentKnowledgeRequestRouter(activeSeshatService)
         capabilityRegistry?.let {
-            OrionSeshatCapabilities.register(it, activeSeshatService, urgentCapabilityRouter)
+            OrionSeshatCapabilities.register(it, activeSeshatService, activeUrgentKnowledgeRouter)
         }
-        val urgentKnowledgeRouter = OrionUrgentKnowledgeRequestRouter(activeSeshatService)
         val seshatAgent = OrionSpecialistAgent { context ->
             val request = runCatching {
                 OrionKnowledgeRequest.decode(context.task.instruction, fallbackRequester = "orion")
@@ -242,7 +243,7 @@ object OrionBuiltInSpecialists {
                         reason = "Le solveur déterministe ne couvre pas cette demande et le modèle connecté n'a pas fourni de réponse.",
                         recipients = setOf(THOTH),
                         critical = true
-                    ) ?: urgentKnowledgeRouter.request(
+                    ) ?: activeUrgentKnowledgeRouter.request(
                         requesterAgentId = THOTH,
                         missionId = context.missionId,
                         query = context.task.instruction,
