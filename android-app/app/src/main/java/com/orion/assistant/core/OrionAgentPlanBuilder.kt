@@ -21,7 +21,7 @@ object OrionAgentPlanBuilder {
         if (MEMORY_INTENT.any(normalized::contains)) {
             tasks += OrionAgentTask(
                 id = "retrieve-memory",
-                agentId = OrionBuiltInSpecialists.MEMORY,
+                agentId = OrionBuiltInSpecialists.MNEMOSYNE,
                 instruction = "Retrouver les éléments pertinents dans la mémoire ORION pour cette demande : $original"
             )
             dependencies += "retrieve-memory"
@@ -48,8 +48,20 @@ object OrionAgentPlanBuilder {
         val finalAgent = when {
             SKILL_INTENT.any(normalized::contains) -> "hephaestus"
             ENGINEERING_INTENT.any(normalized::contains) -> "hephaestus"
+            SECURITY_INTENT.any(normalized::contains) -> "argus"
+            QUALITY_INTENT.any(normalized::contains) -> "hygieia"
+            ARCHITECTURE_INTENT.any(normalized::contains) -> "horus"
+            SYSTEMS_INTENT.any(normalized::contains) -> "ptah"
             STRATEGY_INTENT.any(normalized::contains) -> "athena"
             COORDINATION_INTENT.any(normalized::contains) -> "harmonia"
+            EDUCATION_INTENT.any(normalized::contains) -> "apollo"
+            SECRETARIAL_INTENT.any(normalized::contains) -> "hermes"
+            COMMUNICATION_INTENT.any(normalized::contains) -> "iris"
+            GOVERNANCE_INTENT.any(normalized::contains) -> "maat"
+            CREATIVE_INTENT.any(normalized::contains) -> "isis"
+            SCHEDULING_INTENT.any(normalized::contains) -> "kronos"
+            RESOURCE_INTENT.any(normalized::contains) -> "demeter"
+            INFRASTRUCTURE_INTENT.any(normalized::contains) -> "talos"
             CONVERSATION_INTENT.any(normalized::contains) -> "bes"
             THOTH_SOLVE_INTENT.any(normalized::contains) -> OrionBuiltInSpecialists.THOTH
             TEACHING_INTENT.any(normalized::contains) -> OrionBuiltInSpecialists.PEDAGOGY
@@ -85,6 +97,67 @@ object OrionAgentPlanBuilder {
         "corrige ce code", "corriger ce code", "bug", "erreur kotlin", "erreur python",
         "architecture logicielle", "implementation android", "api kotlin", "script python",
         "classe kotlin", "fonction kotlin", "application android"
+    )
+
+    private val SECURITY_INTENT = listOf(
+        "audit de securite", "analyse de securite", "risque de securite",
+        "permissions android", "surface d attaque", "protection des donnees",
+        "vulnerabilite", "securiser"
+    )
+
+    private val QUALITY_INTENT = listOf(
+        "teste ce code", "tests unitaires", "plan de tests", "validation logicielle",
+        "regression", "qualite du code", "verifie les tests"
+    )
+
+    private val ARCHITECTURE_INTENT = listOf(
+        "architecture technique", "architecture systeme", "choix technologique",
+        "compatibilite technique", "comparaison des architectures"
+    )
+
+    private val SYSTEMS_INTENT = listOf(
+        "conception systeme", "ingenierie systeme", "conception materielle",
+        "integration des composants", "conception electronique"
+    )
+
+    private val EDUCATION_INTENT = listOf(
+        "orientation scolaire", "orientation universitaire", "bourse etudes",
+        "candidature universitaire", "parcours de formation", "choisir une filiere"
+    )
+
+    private val SECRETARIAL_INTENT = listOf(
+        "organise mes taches", "redige un email", "prepare un courrier",
+        "compte rendu", "organise mon agenda", "classe ces informations"
+    )
+
+    private val COMMUNICATION_INTENT = listOf(
+        "reformule ce message", "adapte ce message", "communication diplomatique",
+        "reponse professionnelle", "comment repondre a"
+    )
+
+    private val GOVERNANCE_INTENT = listOf(
+        "conformite", "regles et autorisations", "controle des permissions",
+        "audit de conformite", "traçabilite", "gouvernance"
+    )
+
+    private val CREATIVE_INTENT = listOf(
+        "idee creative", "concept creatif", "idee de design",
+        "direction artistique", "concept visuel", "brainstorming creatif"
+    )
+
+    private val SCHEDULING_INTENT = listOf(
+        "planifie mon", "planification", "echeance", "calendrier",
+        "rappel de", "organise mon emploi du temps"
+    )
+
+    private val RESOURCE_INTENT = listOf(
+        "budget", "suivi des depenses", "optimisation des ressources",
+        "gestion des ressources", "consommation de ressources"
+    )
+
+    private val INFRASTRUCTURE_INTENT = listOf(
+        "etat du serveur", "infrastructure", "diagnostic appareil",
+        "etat du telephone", "configuration termux", "etat du systeme"
     )
 
     private val STRATEGY_INTENT = listOf(
