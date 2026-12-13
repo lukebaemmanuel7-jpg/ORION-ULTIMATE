@@ -11,8 +11,11 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.workDataOf
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
@@ -44,6 +47,22 @@ object OrionWatchtowerWorkScheduler {
         )
     }
 
+    fun enqueueImmediate(context: Context) {
+        val request = OneTimeWorkRequestBuilder<OrionWatchtowerWorker>()
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build()
+            )
+            .setInputData(workDataOf(OrionWatchtowerWorker.INPUT_FORCE_CHECK to true))
+            .build()
+        WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+            "orion.watchtower.manual.v1",
+            ExistingWorkPolicy.KEEP,
+            request
+        )
+    }
+
     fun cancel(context: Context) {
         WorkManager.getInstance(context.applicationContext).cancelUniqueWork(UNIQUE_WORK_NAME)
     }
@@ -63,7 +82,10 @@ class OrionWatchtowerWorker(
             if (engine.listWatches().isEmpty()) return Result.success()
 
             val batch = OrionWatchtowerCheckCoordinator(engine, maxChecksPerRun = 20)
-                .checkDue(OrionHttpsWatchtowerSnapshotProvider())
+                .checkDue(
+                    provider = OrionHttpsWatchtowerSnapshotProvider(),
+                    force = inputData.getBoolean(INPUT_FORCE_CHECK, false)
+                )
 
             batch.changed.forEach { changed ->
                 val entry = engine.listWatches().firstOrNull { it.id == changed.watchId }
@@ -132,7 +154,8 @@ class OrionWatchtowerWorker(
         manager.notify(watchId.hashCode() and 0x7fffffff, notification)
     }
 
-    private companion object {
-        const val CHANNEL_ID = "orion_watchtower_changes"
+    companion object {
+        const val INPUT_FORCE_CHECK = "force_check"
+        private const val CHANNEL_ID = "orion_watchtower_changes"
     }
 }
