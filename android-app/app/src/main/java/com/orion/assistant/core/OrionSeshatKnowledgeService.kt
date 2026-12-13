@@ -251,15 +251,16 @@ class OrionUrgentKnowledgeRequestRouter(
         val now = System.currentTimeMillis()
         val persistentStore = requestStore
         if (persistentStore != null) {
-            require(
-                persistentStore.reserveUrgentBudget(
-                    missionId = missionId,
-                    nowMillis = now,
-                    maxRequests = maxRequestsPerMission,
-                    windowMillis = 10L * 60 * 1_000L
-                )
-            ) { "Budget de demandes urgentes SESHAT épuisé pour cette mission." }
-            return
+            val reserved = persistentStore.reserveUrgentBudget(
+                missionId = missionId,
+                nowMillis = now,
+                maxRequests = maxRequestsPerMission,
+                windowMillis = 10L * 60 * 1_000L
+            )
+            if (reserved != null) {
+                require(reserved) { "Budget de demandes urgentes SESHAT épuisé pour cette mission." }
+                return
+            }
         }
         synchronized(missionBudget) {
             val iterator = missionBudget.entries.iterator()
