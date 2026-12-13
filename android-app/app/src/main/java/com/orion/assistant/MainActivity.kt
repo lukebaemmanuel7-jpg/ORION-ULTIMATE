@@ -145,8 +145,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val localModelGateway = TermuxQwenModelGateway(
             bridgeTokenProvider = { securePrefs.getString("termux_bridge_token", null) }
         )
+        // Native inference is preferred when a verified GGUF has been imported
+        // into app-private storage and the live RAM/thermal budget permits loading.
+        // Missing model files simply fall through to the optional Termux provider.
+        val nativeModelGateway = AndroidNativeLlamaModelGateway(
+            modelFile = java.io.File(filesDir, "models/qwen2.5-0.5b-instruct-q4_k_m.gguf"),
+            availableRamBytes = { runtimeProbe.snapshot()?.availableRamBytes },
+            thermalStatus = { runtimeProbe.snapshot()?.thermalStatus }
+        )
         val modelRouter = OrionModelGatewayRouter(
             candidates = listOf(
+                OrionModelCandidate(
+                    id = "android-native-llama",
+                    gateway = nativeModelGateway,
+                    requirements = OrionModelRequirements(
+                        minimumAvailableRamBytes = 850L * 1024L * 1024L,
+                        minimumCpuCores = 2,
+                        requiredAbi = "arm64-v8a",
+                        localOnly = true,
+                        preferred = true
+                    )
+                ),
                 OrionModelCandidate(
                     id = "termux-qwen-local",
                     gateway = localModelGateway,
@@ -155,7 +174,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         minimumCpuCores = 4,
                         requiredAbi = "arm64-v8a",
                         localOnly = true,
-                        preferred = true
+                        preferred = false
                     )
                 )
             ),
