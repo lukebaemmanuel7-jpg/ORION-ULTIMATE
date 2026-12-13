@@ -485,8 +485,8 @@ class OrionMasterAgent(
                 val collaborationContext = collaborationSession.contextFor(task.agentId)
                 val collaborationKnowledge = collaborationContext?.receive(limit = 8).orEmpty().map { message ->
                     OrionKnowledgeItem(
-                        title = "Message ${message.kind.name} de ${message.fromAgentId}",
-                        content = "Objet : ${message.purpose}\n${message.content}",
+                        title = "Message ${message.kind.name} de ${message.fromAgentId} — ${message.purpose}",
+                        content = message.content,
                         source = "orion://iacs/${message.missionId}/${message.id}"
                     )
                 }
