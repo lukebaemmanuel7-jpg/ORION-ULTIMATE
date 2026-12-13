@@ -1,6 +1,7 @@
 package com.orion.assistant.core
 
 import java.security.MessageDigest
+import java.net.URI
 
 data class OrionKnowledgeRequest(
     val requesterAgentId: String,
@@ -186,8 +187,31 @@ class OrionSeshatKnowledgeService(
             item.title.length <= 500 && item.content.length <= 16_000 &&
             (item.source == null || item.source.length <= 2_000)
 
-    private fun isHttpSource(source: String?): Boolean =
-        source?.startsWith("https://", true) == true
+    /**
+     * Accept only structurally valid HTTPS references with a public-looking
+     * DNS hostname. This is provenance hygiene, not a trust verdict: callers
+     * must still assess the publisher and corroborate important claims.
+     */
+    private fun isHttpSource(source: String?): Boolean {
+        if (source.isNullOrBlank() || source.length > 2_000) return false
+        val uri = runCatching { URI(source.trim()) }.getOrNull() ?: return false
+        if (!uri.scheme.equals("https", ignoreCase = true) ||
+            uri.rawUserInfo != null ||
+            uri.isOpaque
+        ) return false
+
+        val host = uri.host?.trimEnd('.')?.lowercase() ?: return false
+        if (host.isBlank() || '.' !in host) return false
+        if (host == "localhost" || host.endsWith(".localhost") ||
+            host.endsWith(".local") || host.endsWith(".internal")
+        ) return false
+
+        // Do not accept literal IPv4/IPv6 addresses as source identities.
+        // Search providers should return canonical publisher hostnames.
+        val ipv4 = host.matches(Regex("""\\d{1,3}(?:\\.\\d{1,3}){3}"""))
+        val ipv6 = host.contains(':') || host.startsWith("[")
+        return !ipv4 && !ipv6
+    }
 
     private fun identity(item: OrionKnowledgeItem): String {
         val source = item.source?.trim()?.lowercase().orEmpty()
