@@ -210,3 +210,87 @@ class OrionUrgentKnowledgeRequestRouter(
         return result
     }
 }
+
+/** Exposes SESHAT acquisition through the same permission-gated CORE registry. */
+object OrionSeshatCapabilities {
+    const val ACQUIRE_ID = "seshat.acquire"
+    const val URGENT_ID = "seshat.urgent"
+
+    fun register(
+        registry: OrionCapabilityRegistry,
+        service: OrionSeshatKnowledgeService,
+        urgentRouter: OrionUrgentKnowledgeRequestRouter
+    ): Map<String, Boolean> {
+        val permissions = setOf(OrionCapabilityPermission.NETWORK)
+        return mapOf(
+            ACQUIRE_ID to registry.register(
+                OrionCapabilityDescriptor(
+                    ACQUIRE_ID,
+                    "Rechercher et distribuer des connaissances via SESHAT",
+                    requiredPermissions = permissions
+                )
+            ) { args ->
+                val requester = required(args, "requester_agent_id")
+                val recipients = args["recipients"]?.split(",")
+                    ?.map { it.trim() }
+                    ?.filter { it.isNotEmpty() }
+                    ?.toSet() ?: setOf(requester)
+                val request = OrionKnowledgeRequest(
+                    requesterAgentId = requester,
+                    query = required(args, "query"),
+                    domain = args["domain"]?.take(120) ?: "general",
+                    need = args["need"]?.take(500) ?: "Demande de connaissance",
+                    priority = priority(args["priority"]),
+                    recipients = recipients,
+                    maxResults = args["max_results"]?.toIntOrNull() ?: 5
+                )
+                encodeResult(service.acquire(request))
+            },
+            URGENT_ID to registry.register(
+                OrionCapabilityDescriptor(
+                    URGENT_ID,
+                    "Soumettre une demande urgente de connaissance justifiée",
+                    requiredPermissions = permissions
+                )
+            ) { args ->
+                val requester = required(args, "requester_agent_id")
+                val recipients = args["recipients"]?.split(",")
+                    ?.map { it.trim() }
+                    ?.filter { it.isNotEmpty() }
+                    ?.toSet() ?: setOf(requester)
+                val result = urgentRouter.request(
+                    requesterAgentId = requester,
+                    missionId = required(args, "mission_id"),
+                    query = required(args, "query"),
+                    domain = args["domain"]?.take(120) ?: "general",
+                    reason = required(args, "reason"),
+                    recipients = recipients,
+                    critical = args["critical"]?.toBooleanStrictOrNull() ?: false,
+                    maxResults = args["max_results"]?.toIntOrNull() ?: 5
+                )
+                encodeResult(result)
+            }
+        )
+    }
+
+    private fun required(args: Map<String, String>, key: String): String =
+        args[key]?.trim()?.takeIf { it.isNotEmpty() }
+            ?: throw IllegalArgumentException("Argument obligatoire : $key")
+
+    private fun priority(value: String?): OrionKnowledgePriority =
+        runCatching { OrionKnowledgePriority.valueOf(value ?: "NORMAL") }
+            .getOrDefault(OrionKnowledgePriority.NORMAL)
+
+    private fun encodeResult(result: OrionKnowledgeAcquisitionResult): Map<String, String> =
+        buildMap {
+            put("status", result.status.name)
+            put("items_count", result.items.size.toString())
+            put("delivered_to", result.deliveredTo.entries.joinToString(",") { "${it.key}:${it.value}" })
+            put("notes", result.notes.take(8).joinToString("; ").take(800))
+            result.items.take(5).forEachIndexed { index, item ->
+                put("item_${index}_title", item.title.take(240))
+                put("item_${index}_content", item.content.take(1_200))
+                put("item_${index}_source", item.source?.take(2_048) ?: "")
+            }
+        }
+}
