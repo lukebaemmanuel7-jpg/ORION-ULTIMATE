@@ -137,6 +137,28 @@ class OrionCore(
             )
         }
 
+        // Deterministic scientific requests go to THOTH before any language model.
+        // Unsupported calculations fall through to the normal model pipeline.
+        val scientificPlan = runCatching { OrionAgentPlanBuilder.build(normalized) }.getOrNull()
+        if (scientificPlan?.tasks?.any { it.agentId == OrionBuiltInSpecialists.THOTH } == true) {
+            val scientificRun = runCatching {
+                masterAgent?.execute(normalized, scientificPlan)
+            }.getOrNull()
+            val scientificTask = scientificRun?.taskResults?.values
+                ?.firstOrNull { it.agentId == OrionBuiltInSpecialists.THOTH }
+            if (scientificRun?.success == true &&
+                scientificTask?.state == OrionAgentTaskState.SUCCESS &&
+                scientificTask.content.isNotBlank()
+            ) {
+                return OrionAssistantReply(
+                    text = scientificTask.content,
+                    state = OrionReplyState.MODEL_ANSWER,
+                    provider = "THOTH — moteur scientifique déterministe",
+                    model = "ORION Scientific Engine"
+                )
+            }
+        }
+
         // Each request gets an isolated two-stage Master Agent plan. The first
         // specialist retrieves the bounded conversation, encrypted memory and
         // persistent/online knowledge; the second invokes the configured model

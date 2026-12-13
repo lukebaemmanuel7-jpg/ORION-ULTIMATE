@@ -24,6 +24,14 @@ class OrionAgentPlanBuilderTest {
     }
 
     @Test
+    fun mathematicalAndScientificRequestsAreRoutedToThoth() {
+        val plan = OrionAgentPlanBuilder.build("Calcule (12 + 8) * 3")
+        assertEquals(1, plan.tasks.size)
+        assertEquals(OrionBuiltInSpecialists.THOTH, plan.tasks.single().agentId)
+        assertEquals("solve-scientific-task", plan.tasks.single().id)
+    }
+
+    @Test
     fun ordinaryConversationDoesNotInventRetrievalTasks() {
         val plan = OrionAgentPlanBuilder.build("Explique-moi la différence entre un fait et une opinion.")
         assertEquals(1, plan.tasks.size)

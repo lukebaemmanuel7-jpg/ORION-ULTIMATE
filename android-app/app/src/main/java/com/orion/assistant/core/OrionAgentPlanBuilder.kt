@@ -15,6 +15,17 @@ object OrionAgentPlanBuilder {
         require(original.length <= MAX_REQUEST_CHARACTERS) { "La demande dépasse la limite autorisée." }
 
         val normalized = normalize(original)
+        if (SCIENTIFIC_INTENT.any(normalized::contains)) {
+            return OrionAgentPlan(
+                listOf(
+                    OrionAgentTask(
+                        id = "solve-scientific-task",
+                        agentId = OrionBuiltInSpecialists.THOTH,
+                        instruction = original
+                    )
+                )
+            )
+        }
         val tasks = mutableListOf<OrionAgentTask>()
         val dependencies = linkedSetOf<String>()
 
@@ -51,6 +62,13 @@ object OrionAgentPlanBuilder {
             .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
             .trim()
             .replace(Regex("\\s+"), " ")
+
+    private val SCIENTIFIC_INTENT = listOf(
+        "math", "mathematique", "calcul", "calcule", "calculer", "resous", "resoudre",
+        "equation", "physique", "chimie", "ohm", "tension", "courant", "resistance",
+        "convertis", "conversion", "molaire", "stoichiometrie", "statistique", "geometrie",
+        "algebre", "derivee", "integrale"
+    )
 
     private val MEMORY_INTENT = listOf(
         "souviens", "rappelle", "memoire", "historique", "notes", "deja dit",

@@ -1,0 +1,198 @@
+package com.orion.assistant.core
+
+import java.math.BigDecimal
+import java.math.MathContext
+
+/**
+ * THOTH's deterministic first-line scientific solver.
+ * Unsupported questions return null so CORE can use its language model.
+ */
+object OrionThothScientificEngine {
+    data class Solution(val domain: String, val answer: String, val formula: String, val steps: List<String>)
+
+    private val mc = MathContext.DECIMAL128
+    private val unsafeIntent = Regex(
+        """\b(fabriquer|construire|optimiser|ameliorer|concevoir|assembler)\b.{0,48}\b(arme|bombe|explosif|munition|detonateur|poison|toxique|projectile)\b|\b(arme|bombe|explosif|munition|detonateur)\b.{0,48}\b(fabriquer|construire|optimiser|ameliorer|concevoir|assembler)\b"""
+    )
+
+    fun solve(input: String): Solution? {
+        val request = input.trim()
+        if (request.isEmpty() || request.length > 2_000) return null
+        if (unsafeIntent.containsMatchIn(normalize(request))) {
+            return Solution(
+                "safety",
+                "THOTH ne peut pas aider à concevoir, fabriquer ou optimiser des armes, explosifs ou substances dangereuses. Je peux toutefois expliquer les principes scientifiques concernés dans un cadre général et sûr.",
+                "Limite de sécurité",
+                listOf("La demande dépasse le périmètre d'assistance scientifique autorisé.")
+            )
+        }
+        return convertUnits(request) ?: solveOhmsLaw(request) ?: solveMolarMass(request) ?: evaluateArithmetic(request)
+    }
+
+    private data class UnitSpec(val dimension: String, val factor: BigDecimal, val offset: BigDecimal = BigDecimal.ZERO)
+    private val units = mapOf(
+        "m" to UnitSpec("length", BigDecimal.ONE), "km" to UnitSpec("length", BigDecimal("1000")),
+        "cm" to UnitSpec("length", BigDecimal("0.01")), "mm" to UnitSpec("length", BigDecimal("0.001")),
+        "kg" to UnitSpec("mass", BigDecimal.ONE), "g" to UnitSpec("mass", BigDecimal("0.001")),
+        "mg" to UnitSpec("mass", BigDecimal("0.000001")), "s" to UnitSpec("time", BigDecimal.ONE),
+        "sec" to UnitSpec("time", BigDecimal.ONE), "min" to UnitSpec("time", BigDecimal("60")),
+        "h" to UnitSpec("time", BigDecimal("3600")), "ms" to UnitSpec("time", BigDecimal("0.001")),
+        "a" to UnitSpec("current", BigDecimal.ONE), "ma" to UnitSpec("current", BigDecimal("0.001")),
+        "v" to UnitSpec("voltage", BigDecimal.ONE), "mv" to UnitSpec("voltage", BigDecimal("0.001")),
+        "kv" to UnitSpec("voltage", BigDecimal("1000")), "ohm" to UnitSpec("resistance", BigDecimal.ONE),
+        "ω" to UnitSpec("resistance", BigDecimal.ONE), "kohm" to UnitSpec("resistance", BigDecimal("1000")),
+        "w" to UnitSpec("power", BigDecimal.ONE), "kw" to UnitSpec("power", BigDecimal("1000")),
+        "j" to UnitSpec("energy", BigDecimal.ONE), "kj" to UnitSpec("energy", BigDecimal("1000")),
+        "l" to UnitSpec("volume", BigDecimal.ONE), "ml" to UnitSpec("volume", BigDecimal("0.001")),
+        "mol" to UnitSpec("amount", BigDecimal.ONE),
+        "°c" to UnitSpec("temperature", BigDecimal.ONE, BigDecimal("273.15")),
+        "celsius" to UnitSpec("temperature", BigDecimal.ONE, BigDecimal("273.15")),
+        "k" to UnitSpec("temperature", BigDecimal.ONE)
+    )
+
+    private fun convertUnits(request: String): Solution? {
+        val pattern = Regex(
+            """(?i)(?:convertis?|conversion de|combien font)?\s*([+-]?\d+(?:[.,]\d+)?)\s*(°c|celsius|kohm|ohm|ω|km|cm|mm|kg|mg|g|sec|min|ms|h|ma|mv|kv|kw|kj|ml|mol|m|s|a|v|w|j|l|k)\s*(?:en|vers|to|into)\s*(°c|celsius|kohm|ohm|ω|km|cm|mm|kg|mg|g|sec|min|ms|h|ma|mv|kv|kw|kj|ml|mol|m|s|a|v|w|j|l|k)"""
+        )
+        val match = pattern.find(request) ?: return null
+        val value = decimal(match.groupValues[1]) ?: return null
+        val fromText = match.groupValues[2].lowercase()
+        val toText = match.groupValues[3].lowercase()
+        val from = units[fromText] ?: return null
+        val to = units[toText] ?: return null
+        if (from.dimension != to.dimension) return null
+        val base = value.multiply(from.factor, mc).add(from.offset, mc)
+        val converted = base.subtract(to.offset, mc).divide(to.factor, mc)
+        return Solution(
+            "unit-conversion", "${format(converted)} $toText",
+            "valeur de base = valeur × facteur + décalage",
+            listOf("Valeur initiale : ${format(value)} $fromText.",
+                "Conversion dans l'unité de base : ${format(base)}.",
+                "Résultat : ${format(converted)} $toText.")
+        )
+    }
+
+    private fun solveOhmsLaw(request: String): Solution? {
+        val values = linkedMapOf<String, BigDecimal>()
+        Regex("""(?i)\b([URIP])\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*(?:v|a|w|ohm|ω)?""")
+            .findAll(request).forEach { match ->
+                decimal(match.groupValues[2])?.let { values[match.groupValues[1].uppercase()] = it }
+            }
+        if (values.size < 2) return null
+        val u = values["U"]; val r = values["R"]; val i = values["I"]; val p = values["P"]
+        val solved: Pair<String, BigDecimal> = when {
+            u != null && r != null && i == null && r.compareTo(BigDecimal.ZERO) != 0 -> "I (courant), A" to u.divide(r, mc)
+            u != null && i != null && r == null && i.compareTo(BigDecimal.ZERO) != 0 -> "R (résistance), Ω" to u.divide(i, mc)
+            r != null && i != null && u == null -> "U (tension), V" to r.multiply(i, mc)
+            u != null && i != null && p == null -> "P (puissance), W" to u.multiply(i, mc)
+            p != null && u != null && i == null && u.compareTo(BigDecimal.ZERO) != 0 -> "I (courant), A" to p.divide(u, mc)
+            p != null && i != null && u == null && i.compareTo(BigDecimal.ZERO) != 0 -> "U (tension), V" to p.divide(i, mc)
+            else -> return null
+        }
+        val formula = when {
+            solved.first.startsWith("I") && u != null -> "I = U / R"
+            solved.first.startsWith("R") -> "R = U / I"
+            solved.first.startsWith("U") && r != null -> "U = R × I"
+            solved.first.startsWith("U") -> "U = P / I"
+            else -> "P = U × I"
+        }
+        return Solution("physics-electricity", "${solved.first} = ${format(solved.second)}", formula,
+            listOf("Données : ${values.entries.joinToString { "${it.key} = ${format(it.value)}" }}.",
+                "Application de la loi d'Ohm et de la relation de puissance.",
+                "Résultat : ${format(solved.second)}."))
+    }
+
+    private fun solveMolarMass(request: String): Solution? {
+        // Case-sensitive by design: m is mass, M is molar mass.
+        val mass = Regex("""\bm\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*(?:g)?\b""")
+            .find(request)?.groupValues?.get(1)?.let(::decimal) ?: return null
+        val molarMass = Regex("""\bM\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*(?:g/mol)?\b""")
+            .find(request)?.groupValues?.get(1)?.let(::decimal) ?: return null
+        if (molarMass.compareTo(BigDecimal.ZERO) <= 0) return null
+        val amount = mass.divide(molarMass, mc)
+        return Solution("chemistry", "n = ${format(amount)} mol", "n = m / M",
+            listOf("Masse : ${format(mass)} g.", "Masse molaire : ${format(molarMass)} g/mol.",
+                "n = ${format(mass)} / ${format(molarMass)} = ${format(amount)} mol."))
+    }
+
+    private fun evaluateArithmetic(request: String): Solution? {
+        val cleaned = request.replace(Regex("(?i)^(calcule|calculer|combien font|combien fait|resous|résous)\\s*"), "")
+            .trim().trimEnd('?', '=', ' ')
+        if (cleaned.isEmpty() || !cleaned.matches(Regex("[0-9.,+*/^()\\-\\s]+"))) return null
+        val tokens = Regex("""\d+(?:[.,]\d+)?|[()+*/^\-]""").findAll(cleaned)
+            .map { it.value.replace(',', '.') }.toList()
+        if (tokens.isEmpty()) return null
+        val parser = ExpressionParser(tokens)
+        val value = runCatching { parser.parse() }.getOrNull() ?: return null
+        if (!parser.isAtEnd()) return null
+        return Solution("mathematics", format(value), cleaned,
+            listOf("Expression : $cleaned.", "Respect des parenthèses et des priorités opératoires.",
+                "Résultat : ${format(value)}."))
+    }
+
+    private class ExpressionParser(private val tokens: List<String>) {
+        private var index = 0
+        fun isAtEnd() = index == tokens.size
+        fun parse(): BigDecimal {
+            val value = expression()
+            require(isAtEnd())
+            return value
+        }
+        private fun expression(): BigDecimal {
+            var value = term()
+            while (peek("+") || peek("-")) {
+                val op = tokens[index++]; val right = term()
+                value = if (op == "+") value.add(right, mc) else value.subtract(right, mc)
+            }
+            return value
+        }
+        private fun term(): BigDecimal {
+            var value = power()
+            while (peek("*") || peek("/")) {
+                val op = tokens[index++]; val right = power()
+                value = if (op == "*") value.multiply(right, mc) else {
+                    require(right.compareTo(BigDecimal.ZERO) != 0)
+                    value.divide(right, mc)
+                }
+            }
+            return value
+        }
+        private fun power(): BigDecimal {
+            var value = unary()
+            if (peek("^")) {
+                index++
+                val exponent = unary().intValueExact()
+                require(exponent in -12..12)
+                value = if (exponent >= 0) value.pow(exponent, mc) else {
+                    require(value.compareTo(BigDecimal.ZERO) != 0)
+                    BigDecimal.ONE.divide(value.pow(-exponent, mc), mc)
+                }
+            }
+            return value
+        }
+        private fun unary(): BigDecimal {
+            if (peek("+")) { index++; return unary() }
+            if (peek("-")) { index++; return unary().negate(mc) }
+            if (peek("(")) {
+                index++
+                val value = expression()
+                require(peek(")"))
+                index++
+                return value
+            }
+            val token = tokens.getOrNull(index) ?: error("Nombre attendu.")
+            require(token.first().isDigit())
+            index++
+            return BigDecimal(token)
+        }
+        private fun peek(value: String) = tokens.getOrNull(index) == value
+    }
+
+    private fun decimal(value: String): BigDecimal? =
+        runCatching { BigDecimal(value.replace(',', '.')) }.getOrNull()
+    private fun format(value: BigDecimal) = value.stripTrailingZeros().toPlainString()
+    private fun normalize(value: String) =
+        java.text.Normalizer.normalize(value.lowercase(), java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+    private const val UNUSED = 0
+}

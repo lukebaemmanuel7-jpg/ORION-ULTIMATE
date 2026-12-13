@@ -9,6 +9,7 @@ object OrionBuiltInSpecialists {
     const val CONVERSATION = "conversation"
     const val MEMORY = "memory"
     const val RESEARCH = "research"
+    const val THOTH = "thoth"
 
     fun create(
         modelGateway: OrionModelGateway,
@@ -53,6 +54,33 @@ object OrionBuiltInSpecialists {
                 }
             }
             OrionAgentTaskOutcome(true, output, artifacts = hits)
+        }
+
+        val thothAgent = OrionSpecialistAgent { context ->
+            val solution = OrionThothScientificEngine.solve(context.task.instruction)
+            if (solution == null) {
+                OrionAgentTaskOutcome(success = false, content = "", retryable = false)
+            } else {
+                val explanation = buildString {
+                    append(solution.answer)
+                    append("\\n\\nFormule : ").append(solution.formula)
+                    append("\\nDémonstration :")
+                    solution.steps.forEachIndexed { index, step ->
+                        append("\\n").append(index + 1).append(". ").append(step)
+                    }
+                }
+                OrionAgentTaskOutcome(
+                    success = true,
+                    content = explanation,
+                    artifacts = listOf(
+                        OrionKnowledgeItem(
+                            title = "Résultat THOTH — ${solution.domain}",
+                            content = explanation,
+                            source = "orion://thoth/${solution.domain}"
+                        )
+                    )
+                )
+            }
         }
 
         val conversationAgent = OrionSpecialistAgent { context ->
@@ -105,7 +133,8 @@ object OrionBuiltInSpecialists {
         return mapOf(
             CONVERSATION to conversationAgent,
             MEMORY to memoryAgent,
-            RESEARCH to researchAgent
+            RESEARCH to researchAgent,
+            THOTH to thothAgent
         )
     }
 }
