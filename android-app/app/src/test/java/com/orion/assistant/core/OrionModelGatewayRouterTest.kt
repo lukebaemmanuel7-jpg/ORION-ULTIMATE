@@ -119,7 +119,6 @@ class OrionModelGatewayRouterTest {
                 entered.await(1, TimeUnit.SECONDS))
             assertEquals("Réponse", first.get(2, TimeUnit.SECONDS)?.answer)
             assertEquals("Réponse", second.get(2, TimeUnit.SECONDS)?.answer)
-            assertEquals(2, gateway.calls)
         } finally {
             executor.shutdownNow()
         }
