@@ -194,14 +194,34 @@ class OrionHttpsWatchtowerSnapshotProvider(
             require(host.equals(expectedHost, ignoreCase = true) && port == 443) {
                 "Destination TLS inattendue."
             }
+            val addresses = resolvePublicAddresses(host)
+            return connectPinnedToAddress(host, port, addresses.first(), localAddress, localPort)
+        }
+
+        private fun resolvePublicAddresses(host: String): Array<InetAddress> {
             val addresses = InetAddress.getAllByName(host)
-            require(addresses.isNotEmpty() && addresses.all { address ->
-                validateResolvedAddress(address)
-            }) { "La destination DNS n'est pas publique." }
+            require(addresses.isNotEmpty() && addresses.all(::validateResolvedAddress)) {
+                "La destination DNS n'est pas publique."
+            }
+            return addresses
+        }
+
+        private fun connectPinnedToAddress(
+            host: String,
+            port: Int,
+            address: InetAddress,
+            localAddress: InetAddress?,
+            localPort: Int
+        ): Socket {
+            require(host.equals(expectedHost, ignoreCase = true) && port == 443)
+            val resolved = resolvePublicAddresses(host)
+            require(resolved.any { it.address.contentEquals(address.address) }) {
+                "L'adresse distante ne correspond pas à la résolution DNS validée."
+            }
             val raw = Socket()
             try {
                 if (localAddress != null) raw.bind(InetSocketAddress(localAddress, localPort))
-                raw.connect(InetSocketAddress(addresses.first(), port), connectTimeoutMillis)
+                raw.connect(InetSocketAddress(address, port), connectTimeoutMillis)
                 return delegate.createSocket(raw, host, port, true)
             } catch (error: Exception) {
                 runCatching { raw.close() }
@@ -215,16 +235,19 @@ class OrionHttpsWatchtowerSnapshotProvider(
         override fun createSocket(socket: Socket, host: String, port: Int, autoClose: Boolean): Socket {
             require(host.equals(expectedHost, ignoreCase = true) && port == 443)
             val remote = socket.inetAddress ?: throw SocketException("Socket distant non connecté.")
-            require(validateResolvedAddress(remote)) { "Adresse distante non publique." }
+            val resolved = resolvePublicAddresses(host)
+            require(resolved.any { it.address.contentEquals(remote.address) }) {
+                "Le socket distant ne correspond pas à la résolution DNS publique."
+            }
             return delegate.createSocket(socket, host, port, autoClose)
         }
 
         override fun createSocket(address: InetAddress, port: Int): Socket =
-            throw SocketException("Connexion TLS par adresse IP directe interdite.")
+            connectPinnedToAddress(expectedHost, port, address, null, 0)
 
         override fun createSocket(
             address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int
-        ): Socket = throw SocketException("Connexion TLS par adresse IP directe interdite.")
+        ): Socket = connectPinnedToAddress(expectedHost, port, address, localAddress, localPort)
 
         override fun createSocket(): Socket =
             throw SocketException("Socket TLS non connecté interdit.")
