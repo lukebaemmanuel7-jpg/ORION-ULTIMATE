@@ -10,15 +10,60 @@ object OrionBuiltInSpecialists {
     const val MEMORY = "memory"
     const val RESEARCH = "research"
     const val THOTH = "thoth"
+    const val SESHAT = "seshat"
 
     fun create(
         modelGateway: OrionModelGateway,
         memoryRepository: OrionMemoryRepository,
         searchProvider: OrionSearchProvider,
         retrievalLimit: Int = 5,
-        reviewCycleFactory: ((List<OrionKnowledgeItem>) -> OrionBoundedReviewCycle)? = null
+        reviewCycleFactory: ((List<OrionKnowledgeItem>) -> OrionBoundedReviewCycle)? = null,
+        knowledgeRepository: OrionKnowledgeRepository = EmptyOrionKnowledgeRepository,
+        knowledgeDeliveryPort: OrionKnowledgeDeliveryPort = NoOpOrionKnowledgeDeliveryPort
     ): Map<String, OrionSpecialistAgent> {
         require(retrievalLimit > 0)
+
+        val seshatService = OrionSeshatKnowledgeService(
+            repository = knowledgeRepository,
+            searchProvider = searchProvider,
+            deliveryPort = knowledgeDeliveryPort
+        )
+
+        val seshatAgent = OrionSpecialistAgent { context ->
+            val request = OrionKnowledgeRequest.decode(
+                context.task.instruction,
+                fallbackRequester = "orion"
+            )
+            val result = seshatService.acquire(request)
+            val summary = when (result.status) {
+                OrionKnowledgeAcquisitionStatus.DELIVERED ->
+                    "Connaissances acquises et distribuées."
+                OrionKnowledgeAcquisitionStatus.PARTIAL ->
+                    "Connaissances acquises ; distribution partielle ou non confirmée."
+                OrionKnowledgeAcquisitionStatus.NOT_FOUND ->
+                    "Aucune connaissance suffisamment vérifiable n'a été trouvée."
+            }
+            val details = buildString {
+                append(summary)
+                append("\\nDomaine : ").append(request.domain)
+                append("\\nRésultats : ").append(result.items.size)
+                append("\\nRecherche locale : ").append(result.searchedLocal)
+                append("\\nRecherche en ligne : ").append(result.searchedOnline)
+                if (result.deliveredTo.isNotEmpty()) {
+                    append("\\nDistribué à : ")
+                    append(result.deliveredTo.entries.joinToString { it.key + " (" + it.value + ")" })
+                }
+                if (result.notes.isNotEmpty()) {
+                    append("\\nNotes : ").append(result.notes.joinToString())
+                }
+            }
+            OrionAgentTaskOutcome(
+                success = result.items.isNotEmpty(),
+                content = details,
+                retryable = false,
+                artifacts = result.items
+            )
+        }
 
         val memoryAgent = OrionSpecialistAgent { context ->
             val hits = memoryRepository.search(context.task.instruction, retrievalLimit)
@@ -134,7 +179,8 @@ object OrionBuiltInSpecialists {
             CONVERSATION to conversationAgent,
             MEMORY to memoryAgent,
             RESEARCH to researchAgent,
-            THOTH to thothAgent
+            THOTH to thothAgent,
+            SESHAT to seshatAgent
         )
     }
 }

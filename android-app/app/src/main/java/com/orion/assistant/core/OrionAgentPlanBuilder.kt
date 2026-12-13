@@ -41,7 +41,7 @@ object OrionAgentPlanBuilder {
         if (RESEARCH_INTENT.any(normalized::contains)) {
             tasks += OrionAgentTask(
                 id = "research-web",
-                agentId = OrionBuiltInSpecialists.RESEARCH,
+                agentId = OrionBuiltInSpecialists.SESHAT,
                 instruction = original
             )
             dependencies += "research-web"
