@@ -30,7 +30,11 @@ class AndroidEncryptedOrionMissionJournalTest {
                         state = OrionMissionTaskState.SUCCESS,
                         attempts = 1,
                         result = "Audit terminé",
-                        updatedAtEpochMillis = now
+                        updatedAtEpochMillis = now,
+                        instruction = "Auditer le CORE",
+                        artifacts = listOf(
+                            OrionKnowledgeItem("Rapport", "Rapport intermédiaire", "orion://mission/report")
+                        )
                     ),
                     OrionMissionTaskCheckpoint(
                         taskId = "persist_checkpoint",
