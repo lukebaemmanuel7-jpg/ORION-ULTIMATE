@@ -30,6 +30,8 @@ import com.orion.assistant.core.OrionAutomationEngine
 import com.orion.assistant.core.OrionAutomationExecutor
 import com.orion.assistant.core.OrionAutomationAction
 import com.orion.assistant.core.OrionCapabilityRequest
+import com.orion.assistant.core.OrionCapabilityStatus
+import com.orion.assistant.core.OrionSkillFactoryCapabilities
 import com.orion.assistant.core.OrionFileDataStore
 import com.orion.assistant.core.OrionDataBackupManager
 import com.orion.assistant.core.OrionUnifiedSearchEngine
@@ -1992,10 +1994,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 .setMessage("La compétence pourra exécuter uniquement les capacités non destructives déjà installées, chacune soumise aux permissions CORE.")
                                 .setNegativeButton("Annuler", null)
                                 .setPositiveButton("Activer") { _, _ ->
-                                    runCatching {
-                                        skillFactory.activate(skill.id, skill.version, approvedByUser = true)
-                                    }.onSuccess { showSkills() }
-                                        .onFailure { Toast.makeText(this@MainActivity, it.message, Toast.LENGTH_LONG).show() }
+                                    val arguments = mapOf(
+                                        "id" to skill.id,
+                                        "version" to skill.version.toString()
+                                    )
+                                    val token = actionConfirmationAuthority.issueAfterUserApproval(
+                                        OrionSkillFactoryCapabilities.ACTIVATE_ID,
+                                        arguments
+                                    )
+                                    val result = orionCore.executeCapability(
+                                        OrionCapabilityRequest(
+                                            OrionSkillFactoryCapabilities.ACTIVATE_ID,
+                                            arguments,
+                                            confirmationToken = token
+                                        )
+                                    )
+                                    if (result.status == OrionCapabilityStatus.SUCCESS) showSkills()
+                                    else Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
                                 }
                                 .show()
                         }
@@ -2004,29 +2019,52 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 com.orion.assistant.core.OrionSkillState.ACTIVE -> {
                     content.addView(makeButton("EXÉCUTER").apply {
                         setOnClickListener {
-                            responseExecutor.execute {
-                                val result = runCatching {
-                                    skillFactory.run(skill.id, orionCoreCapabilityRegistry())
-                                }
-                                runOnUiThread {
-                                    if (!isFinishing && !isDestroyed) {
-                                        val message = result.fold(
-                                            onSuccess = { execution ->
-                                                "Compétence ${execution.skillId} : " +
-                                                    (if (execution.success) "terminée." else "interrompue.") +
-                                                    "\nÉtapes réussies : ${execution.steps.count { it.status == com.orion.assistant.core.OrionCapabilityStatus.SUCCESS }}/${skill.steps.size}" +
-                                                    execution.steps.joinToString("") { "\n- ${it.capabilityId} : ${it.status}" }
-                                            },
-                                            onFailure = { it.message ?: "Échec de la compétence." }
-                                        )
-                                        AlertDialog.Builder(this@MainActivity)
-                                            .setTitle("Résultat")
-                                            .setMessage(message)
-                                            .setPositiveButton("OK", null)
-                                            .show()
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("Exécuter cette compétence ?")
+                                .setMessage(
+                                    "Les ${skill.steps.size} étapes seront exécutées via le registre CORE. " +
+                                        "Chaque capacité vérifiera à nouveau ses permissions. " +
+                                        "Cette approbation autorise une seule exécution."
+                                )
+                                .setNegativeButton("Annuler", null)
+                                .setPositiveButton("Exécuter") { _, _ ->
+                                    val arguments = mapOf("id" to skill.id)
+                                    val token = actionConfirmationAuthority.issueAfterUserApproval(
+                                        OrionSkillFactoryCapabilities.RUN_ID,
+                                        arguments
+                                    )
+                                    responseExecutor.execute {
+                                        val result = runCatching {
+                                            orionCore.executeCapability(
+                                                OrionCapabilityRequest(
+                                                    OrionSkillFactoryCapabilities.RUN_ID,
+                                                    arguments,
+                                                    confirmationToken = token
+                                                )
+                                            )
+                                        }
+                                        runOnUiThread {
+                                            if (!isFinishing && !isDestroyed) {
+                                                val message = result.fold(
+                                                    onSuccess = { execution ->
+                                                        if (execution.status == OrionCapabilityStatus.SUCCESS) {
+                                                            "Compétence ${skill.id} : terminée.\n" +
+                                                                "Étapes réussies : ${execution.data["completed_steps"] ?: "?"}/${skill.steps.size}\n" +
+                                                                (execution.data["step_results"] ?: "")
+                                                        } else execution.message
+                                                    },
+                                                    onFailure = { it.message ?: "Échec de la compétence." }
+                                                )
+                                                AlertDialog.Builder(this@MainActivity)
+                                                    .setTitle("Résultat")
+                                                    .setMessage(message)
+                                                    .setPositiveButton("OK", null)
+                                                    .show()
+                                            }
+                                        }
                                     }
                                 }
-                            }
+                                .show()
                         }
                     })
                     content.addView(makeButton("DÉSACTIVER").apply {
@@ -2035,10 +2073,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 .setTitle("Désactiver cette compétence ?")
                                 .setNegativeButton("Annuler", null)
                                 .setPositiveButton("Désactiver") { _, _ ->
-                                    runCatching {
-                                        skillFactory.disable(skill.id, skill.version, approvedByUser = true)
-                                    }.onSuccess { showSkills() }
-                                        .onFailure { Toast.makeText(this@MainActivity, it.message, Toast.LENGTH_LONG).show() }
+                                    val arguments = mapOf(
+                                        "id" to skill.id,
+                                        "version" to skill.version.toString()
+                                    )
+                                    val token = actionConfirmationAuthority.issueAfterUserApproval(
+                                        OrionSkillFactoryCapabilities.DISABLE_ID,
+                                        arguments
+                                    )
+                                    val result = orionCore.executeCapability(
+                                        OrionCapabilityRequest(
+                                            OrionSkillFactoryCapabilities.DISABLE_ID,
+                                            arguments,
+                                            confirmationToken = token
+                                        )
+                                    )
+                                    if (result.status == OrionCapabilityStatus.SUCCESS) showSkills()
+                                    else Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
                                 }
                                 .show()
                         }
@@ -2054,10 +2105,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                     .setMessage("Une nouvelle version active sera créée. L'historique existant sera conservé.")
                                     .setNegativeButton("Annuler", null)
                                     .setPositiveButton("Restaurer") { _, _ ->
-                                        runCatching {
-                                            skillFactory.rollback(skill.id, skill.version, approvedByUser = true)
-                                        }.onSuccess { showSkills() }
-                                            .onFailure { Toast.makeText(this@MainActivity, it.message, Toast.LENGTH_LONG).show() }
+                                        val arguments = mapOf(
+                                            "id" to skill.id,
+                                            "target_version" to skill.version.toString()
+                                        )
+                                        val token = actionConfirmationAuthority.issueAfterUserApproval(
+                                            OrionSkillFactoryCapabilities.ROLLBACK_ID,
+                                            arguments
+                                        )
+                                        val result = orionCore.executeCapability(
+                                            OrionCapabilityRequest(
+                                                OrionSkillFactoryCapabilities.ROLLBACK_ID,
+                                                arguments,
+                                                confirmationToken = token
+                                            )
+                                        )
+                                        if (result.status == OrionCapabilityStatus.SUCCESS) showSkills()
+                                        else Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
                                     }
                                     .show()
                             }
@@ -2119,31 +2183,32 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         val latestVersion = skillFactory.list()
                             .filter { it.id == id }
                             .maxOfOrNull { it.version } ?: 0
-                        val result = runCatching {
-                            skillFactory.propose(
-                                id = id,
-                                version = latestVersion + 1,
-                                title = titleInput.text.toString(),
-                                description = descriptionInput.text.toString(),
-                                steps = steps,
-                                availableCapabilities = capabilityRegistryForSkills.available()
-                            )
+                        val arguments = linkedMapOf(
+                            "id" to id,
+                            "version" to (latestVersion + 1).toString(),
+                            "title" to titleInput.text.toString(),
+                            "description" to descriptionInput.text.toString(),
+                            "step_count" to steps.size.toString()
+                        )
+                        steps.forEachIndexed { index, step ->
+                            arguments["step_${index}_capability"] = step.capabilityId
+                            step.arguments.forEach { (key, value) ->
+                                arguments["step_${index}_arg_$key"] = value
+                            }
                         }
-                        result.onSuccess {
+                        val result = orionCore.executeCapability(
+                            OrionCapabilityRequest(OrionSkillFactoryCapabilities.PROPOSE_ID, arguments)
+                        )
+                        if (result.status == OrionCapabilityStatus.SUCCESS) {
                             Toast.makeText(this, "Brouillon enregistré. Activation soumise à approbation.", Toast.LENGTH_LONG).show()
                             showSkills()
-                        }.onFailure {
-                            Toast.makeText(this, it.message ?: "Proposition refusée.", Toast.LENGTH_LONG).show()
+                        } else {
+                            Toast.makeText(this, result.message.ifBlank { "Proposition refusée." }, Toast.LENGTH_LONG).show()
                         }
                     }
                     .show()
             }
             .show()
-    }
-
-    private fun orionCoreCapabilityRegistry(): OrionCapabilityRegistry {
-        // The CORE exposes execution through its own permission gate.
-        return capabilityRegistryForSkills
     }
 
     private fun showOrchestration() {
