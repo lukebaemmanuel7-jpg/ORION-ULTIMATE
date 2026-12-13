@@ -6,8 +6,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Keystore-encrypted, bounded mission journal backed by ORION's existing encrypted
- * preferences file. One complete JSON snapshot is replaced per mission key.
+ * Keystore-encrypted, bounded mission journal. Each mission has its own encrypted
+ * snapshot file and the bounded encrypted index is stored separately.
  */
 class AndroidEncryptedOrionMissionJournal(
     private val directory: File
