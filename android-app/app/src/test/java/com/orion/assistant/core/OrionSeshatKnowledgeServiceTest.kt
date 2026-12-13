@@ -354,6 +354,15 @@ class OrionSeshatKnowledgeServiceTest {
             )
         }
         assertTrue(rejected.isFailure)
+
+        val otherAgentRequest = secondRouter.request(
+            requesterAgentId = "athena",
+            missionId = "mission-persistent-budget",
+            query = "Même mission, autre agent",
+            domain = "science",
+            reason = "Budget isolé par agent."
+        )
+        assertTrue(otherAgentRequest.notes.isNotEmpty() || otherAgentRequest.items.isNotEmpty())
     }
 
     @Test(expected = IllegalArgumentException::class)
