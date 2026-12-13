@@ -157,11 +157,11 @@ class OrionAgentCollaborationHub(
         require(messageTtlMillis in 1_000L..60 * 60 * 1_000L)
     }
 
-    fun openMission(participants: Set<String>): OrionAgentCollaborationSession {
+    fun openMission(participants: Set<String>, missionId: String = UUID.randomUUID().toString()): OrionAgentCollaborationSession {
         require(participants.isNotEmpty() && participants.size <= 32)
         require(participants.all { it.matches(Regex("[a-zA-Z0-9_-]{1,64}")) })
         return OrionAgentCollaborationSession(
-            missionId = UUID.randomUUID().toString(),
+            missionId = missionId,
             participants = participants,
             maxMessages = maxMessagesPerMission,
             maxMessageCharacters = maxMessageCharacters,
