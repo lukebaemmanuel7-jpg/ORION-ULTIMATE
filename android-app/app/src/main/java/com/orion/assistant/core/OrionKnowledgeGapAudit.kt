@@ -110,6 +110,20 @@ class InMemoryOrionKnowledgeGapStore(
 
     override fun saveRequest(request: OrionKnowledgeGapRequestRecord) {
         synchronized(this) {
+            val existing = requests.values.firstOrNull {
+                it.status == OrionKnowledgeGapRequestStatus.PENDING &&
+                    it.agentId == request.agentId &&
+                    normalizeKnowledgeGapQuery(it.query) == normalizeKnowledgeGapQuery(request.query)
+            }
+            if (existing != null) {
+                val mergedMissions = (existing.missionIds + request.missionIds).take(32).toSet()
+                requests[existing.requestId] = existing.copy(
+                    need = (listOf(existing.need, request.need).distinct().joinToString("; ")).take(500),
+                    priority = maxOf(existing.priority, request.priority, compareBy { it.ordinal }),
+                    missionIds = mergedMissions
+                )
+                return
+            }
             if (request.requestId !in requests) {
                 require(requests.size < maxRequests) { "La file de demandes de connaissances est pleine." }
                 requests[request.requestId] = request
