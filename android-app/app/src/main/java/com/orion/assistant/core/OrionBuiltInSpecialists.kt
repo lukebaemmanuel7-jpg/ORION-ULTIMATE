@@ -58,7 +58,7 @@ object OrionBuiltInSpecialists {
             OrionSeshatCapabilities.register(it, activeSeshatService, activeUrgentKnowledgeRouter)
         }
         val seshatAgent = OrionSpecialistAgent { context ->
-            val encodedRequest = context.task.instruction.startsWith("SESHAT_REQUEST\\n")
+            val encodedRequest = context.task.instruction.startsWith("SESHAT_REQUEST\n")
             val request = runCatching {
                 OrionKnowledgeRequest.decode(context.task.instruction, fallbackRequester = "orion")
             }.getOrElse {
@@ -193,6 +193,42 @@ object OrionBuiltInSpecialists {
                 if (reviewed.status == OrionReviewStatus.APPROVED && !draft.isNullOrBlank()) {
                     persistRevisionCards(revisionCards)
                     OrionAgentTaskOutcome(true, draft.trim(), artifacts = sourceKnowledge)
+                } else if (sourceKnowledge.isEmpty()) {
+                    val urgent = context.requestKnowledgeUrgently(
+                        query = context.task.instruction,
+                        domain = "education",
+                        reason = "La revue pédagogique n'a pas pu produire un cours fiable et aucune ressource locale n'est disponible.",
+                        recipients = setOf(SOPHIA),
+                        critical = false
+                    )
+                    if (urgent?.items?.isNotEmpty() == true) {
+                        val urgentCards = pedagogyEngine.createFlashcards(urgent.items)
+                        persistRevisionCards(urgentCards)
+                        val sources = urgent.items.joinToString("\n\n") { item ->
+                            buildString {
+                                append(item.title).append("\n").append(item.content.take(1_500))
+                                item.source?.let { append("\nSource : ").append(it) }
+                            }
+                        }
+                        OrionAgentTaskOutcome(
+                            success = true,
+                            content = "La revue n'a pas validé un cours complet. SESHAT a néanmoins récupéré ces ressources pédagogiques :\n\n$sources",
+                            artifacts = urgent.items
+                        )
+                    } else {
+                        OrionAgentTaskOutcome(
+                            success = false,
+                            content = "SOPHIA n'a pas pu produire un cours validé ni récupérer de ressource.",
+                            retryable = false,
+                            knowledgeGap = if (urgent?.notes?.isEmpty() == true) {
+                                OrionKnowledgeGapSignal(
+                                    query = context.task.instruction,
+                                    domain = "education",
+                                    reason = "Aucune ressource pédagogique exploitable n'a été trouvée."
+                                )
+                            } else null
+                        )
+                    }
                 } else {
                     OrionAgentTaskOutcome(false, "", retryable = false)
                 }
