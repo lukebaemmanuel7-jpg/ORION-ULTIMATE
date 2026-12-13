@@ -19,6 +19,7 @@ class OrionAgentEcosystemTest {
             )
         })
         assertEquals(profiles.size, profiles.map { it.voice.id }.distinct().size)
+        assertTrue(profiles.all { it.writtenStyle != it.spokenStyle })
     }
 
     @Test
