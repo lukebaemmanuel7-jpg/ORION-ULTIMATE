@@ -359,7 +359,7 @@ class AndroidEncryptedOrionDataRepository(
     }
 
     private fun writeEncrypted(file: File, plain: ByteArray, aad: ByteArray) {
-        require(plain.size <= MAX_ENCRYPTED_JOURNAL_BYTES - MAX_ENVELOPE_OVERHEAD_BYTES) {
+        require(plain.size.toLong() <= MAX_ENCRYPTED_JOURNAL_BYTES - MAX_ENVELOPE_OVERHEAD_BYTES) {
             "Journal DATA dépasse la taille maximale autorisée."
         }
         val parent = file.parentFile ?: error("Répertoire DATA chiffré absent.")
@@ -460,9 +460,9 @@ class AndroidEncryptedOrionDataRepository(
         const val MAX_KNOWLEDGE_TITLE_CHARS = 300
         const val MAX_KNOWLEDGE_CONTENT_CHARS = 8_000
         const val MAX_KNOWLEDGE_SOURCE_CHARS = 2_000
-        const val MAX_ENCRYPTED_JOURNAL_BYTES = 16 * 1024 * 1024
+        const val MAX_ENCRYPTED_JOURNAL_BYTES = 16L * 1024L * 1024L
         const val MAX_ENVELOPE_OVERHEAD_BYTES = 64
-        const val MIN_ENCRYPTED_JOURNAL_BYTES = 1
+        const val MIN_ENCRYPTED_JOURNAL_BYTES = 1L
         const val HISTORY_SESSIONS_MAGIC = "ORION-HISTORY-SESSIONS-V1"
         val STOP_WORDS = setOf(
             "a", "au", "aux", "avec", "ce", "ces", "dans", "de", "des", "du",
