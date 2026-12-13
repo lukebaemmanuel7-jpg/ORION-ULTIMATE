@@ -27,17 +27,13 @@ object OrionKnowledgeAuditScheduler {
     const val PERIOD_DAYS = 7L
 
     fun ensureScheduled(context: Context) {
+        // The evidence audit is local and must still run without connectivity.
+        // Only immediate knowledge acquisition requests require a network.
         val request = PeriodicWorkRequest.Builder(
             OrionKnowledgeAuditWorker::class.java,
             PERIOD_DAYS,
             TimeUnit.DAYS
-        )
-            .setConstraints(
-                Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
-                    .build()
-            )
-            .build()
+        ).build()
         WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
             UNIQUE_WORK_NAME,
             ExistingPeriodicWorkPolicy.KEEP,
