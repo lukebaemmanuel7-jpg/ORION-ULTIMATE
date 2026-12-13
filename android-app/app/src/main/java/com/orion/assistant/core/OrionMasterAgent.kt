@@ -295,7 +295,7 @@ class OrionMasterAgent(
                     results[task.id] = OrionAgentTaskResult(
                         taskId = task.id,
                         agentId = task.agentId,
-                        state = OrionAgentTaskState.FAILED,
+                        state = OrionAgentTaskState.SKIPPED,
                         content = "",
                         attempts = 0,
                         errorCode = "plan_execution_timeout"
@@ -335,8 +335,9 @@ class OrionMasterAgent(
             }
             val initialAttemptsByTask = executable.associate { (task, _) ->
                 task.id to (resumeFrom?.tasks?.firstOrNull { it.taskId == task.id }?.let { stored ->
-                    if (stored.state == OrionMissionTaskState.RUNNING) maxOf(stored.attempts, 1)
-                    else stored.attempts
+                    if (stored.state == OrionMissionTaskState.RUNNING ||
+                        stored.state == OrionMissionTaskState.NEEDS_CONFIRMATION
+                    ) maxOf(stored.attempts, 1) else stored.attempts
                 } ?: 0)
             }
             val pool = Executors.newFixedThreadPool(minOf(maxParallelism, executable.size))
