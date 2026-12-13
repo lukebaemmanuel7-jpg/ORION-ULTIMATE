@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
+import android.os.Build
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
@@ -93,6 +94,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val documentImportRequestCode = 202
     private val dataBackupExportRequestCode = 203
     private val dataBackupImportRequestCode = 204
+    private val watchtowerNotificationRequestCode = 205
     private val maxDocumentImportBytes = OrionOfficeDocumentParser.MAX_COMPRESSED_BYTES
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -251,7 +253,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         tts = TextToSpeech(this, this)
 
-        showHome()
+        if (intent.getStringExtra("orion_open_section") == "watchtower") {
+            showWatchtower()
+        } else {
+            showHome()
+        }
         refreshTermuxRuntime()
     }
 
@@ -1337,10 +1343,25 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         createBase("WATCHTOWER")
         addTitle("VEILLE DES SOURCES")
 
+        val autoEnabled = securePrefs.getBoolean("watchtower_auto_enabled", false)
         addCard(
             "ÉTAT DU MOTEUR",
-            "Les sources sont conservées dans le stockage chiffré Android. Le moteur sait détecter les changements entre deux instantanés, mais le planificateur et le récupérateur périodique ne sont pas encore connectés."
+            "Sources chiffrées, vérifications HTTPS limitées et alertes locales. Android planifie les contrôles au mieux de ses contraintes d'énergie ; l'intervalle minimal demandé est de 15 minutes."
         ) {}
+        content.addView(makeButton(
+            if (autoEnabled) "DÉSACTIVER LA VEILLE AUTOMATIQUE" else "ACTIVER LA VEILLE AUTOMATIQUE"
+        ).apply {
+            setOnClickListener {
+                if (autoEnabled) {
+                    securePrefs.putBoolean("watchtower_auto_enabled", false)
+                    OrionWatchtowerWorkScheduler.cancel(this@MainActivity)
+                    Toast.makeText(this@MainActivity, "Vérifications automatiques désactivées.", Toast.LENGTH_SHORT).show()
+                    showWatchtower()
+                } else {
+                    enableWatchtowerMonitoring()
+                }
+            }
+        })
 
         content.addView(makeButton("AJOUTER UNE SOURCE HTTPS").apply {
             setOnClickListener {
@@ -1372,6 +1393,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                             )
                         }
                         result.onSuccess {
+                            if (securePrefs.getBoolean("watchtower_auto_enabled", false)) {
+                                OrionWatchtowerWorkScheduler.ensureScheduled(this@MainActivity)
+                            }
                             Toast.makeText(this@MainActivity, "Source ajoutée à la veille.", Toast.LENGTH_SHORT).show()
                             showWatchtower()
                         }.onFailure {
@@ -1405,10 +1429,60 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                         .setNegativeButton("Annuler", null)
                         .setPositiveButton("Supprimer") { _, _ ->
                             watchtowerEngine.removeWatch(entry.id)
+                            if (watchtowerEngine.listWatches().isEmpty()) {
+                                OrionWatchtowerWorkScheduler.cancel(this@MainActivity)
+                            }
                             showWatchtower()
                         }
                         .show()
                 }
+            }
+        }
+    }
+
+    private fun enableWatchtowerMonitoring() {
+        if (watchtowerEngine.listWatches().isEmpty()) {
+            Toast.makeText(this, "Ajoute d'abord au moins une source à surveiller.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                watchtowerNotificationRequestCode
+            )
+            return
+        }
+        activateWatchtowerMonitoring()
+    }
+
+    private fun activateWatchtowerMonitoring() {
+        securePrefs.putBoolean("watchtower_auto_enabled", true)
+        OrionWatchtowerWorkScheduler.ensureScheduled(this)
+        Toast.makeText(
+            this,
+            "Veille automatique activée. Android peut différer les contrôles pour préserver la batterie.",
+            Toast.LENGTH_LONG
+        ).show()
+        showWatchtower()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == watchtowerNotificationRequestCode) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                activateWatchtowerMonitoring()
+            } else {
+                Toast.makeText(
+                    this,
+                    "Les notifications sont nécessaires pour activer les alertes automatiques.",
+                    Toast.LENGTH_LONG
+                ).show()
             }
         }
     }
