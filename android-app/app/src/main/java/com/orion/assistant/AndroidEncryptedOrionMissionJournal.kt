@@ -9,6 +9,8 @@ import org.json.JSONObject
  * Keystore-encrypted, bounded mission journal. Each mission has its own encrypted
  * snapshot file and the bounded encrypted index is stored separately.
  */
+private object AndroidOrionMissionJournalLock { val lock = Any() }
+
 class AndroidEncryptedOrionMissionJournal(
     private val directory: File
 ) : OrionMissionJournal {
@@ -17,7 +19,8 @@ class AndroidEncryptedOrionMissionJournal(
 
     private fun missionPreferences(missionId: String) =
         AndroidEncryptedOrionPreferences(File(directory, "mission-$missionId.enc"))
-    override fun save(checkpoint: OrionMissionCheckpoint): Boolean = runCatching {
+    override fun save(checkpoint: OrionMissionCheckpoint): Boolean =
+        synchronized(AndroidOrionMissionJournalLock.lock) { runCatching {
         validateCheckpoint(checkpoint)
         val json = encode(checkpoint)
         require(json.length <= MAX_RECORD_CHARS)
