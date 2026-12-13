@@ -230,9 +230,43 @@ class OrionSeshatKnowledgeService(
     }
 
     private fun identity(item: OrionKnowledgeItem): String {
-        val source = item.source?.trim()?.lowercase().orEmpty()
-        return if (source.isNotEmpty()) "source:$source"
-        else "content:" + item.title.trim().lowercase() + "|" + item.content.trim().lowercase().take(1_000)
+        val source = item.source?.trim().orEmpty()
+        if (source.isNotEmpty()) {
+            val uri = runCatching { URI(source) }.getOrNull()
+            if (uri != null && (uri.scheme.equals("https", true) || uri.scheme.equals("http", true))) {
+                val host = uri.host?.lowercase()
+                if (host != null) {
+                    val port = if (uri.port == 443 && uri.scheme.equals("https", true) ||
+                        uri.port == 80 && uri.scheme.equals("http", true)
+                    ) -1 else uri.port
+                    val normalized = runCatching {
+                        URI(
+                            uri.scheme.lowercase(),
+                            null,
+                            host,
+                            port,
+                            uri.path?.ifEmpty { "/" } ?: "/",
+                            uri.query,
+                            null
+                        ).normalize().toASCIIString()
+                    }.getOrNull()
+                    if (normalized != null) return "source:$normalized"
+                }
+            }
+            // Non-HTTP identifiers (library://, orion://, etc.) are opaque IDs;
+            // preserve their path case rather than lowercasing meaningful data.
+            return "source:$source"
+        }
+
+        val normalizedText = buildString {
+            append(item.title.trim().lowercase().replace(Regex("\\s+"), " "))
+            append('|')
+            append(item.content.trim().lowercase().replace(Regex("\\s+"), " "))
+        }
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(normalizedText.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        return "content:$digest"
     }
 }
 
