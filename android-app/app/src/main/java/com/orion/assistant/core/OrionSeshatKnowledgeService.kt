@@ -208,7 +208,12 @@ class OrionSeshatKnowledgeService(
 
         // Do not accept literal IPv4/IPv6 addresses as source identities.
         // Search providers should return canonical publisher hostnames.
-        val ipv4 = host.matches(Regex("""\\d{1,3}(?:\\.\\d{1,3}){3}"""))
+        val ipv4 = host.split(".").let { parts ->
+                parts.size == 4 && parts.all { part ->
+                    part.isNotEmpty() && part.length <= 3 && part.all(Char::isDigit) &&
+                        part.toIntOrNull() in 0..255
+                }
+            }
         val ipv6 = host.contains(':') || host.startsWith("[")
         return !ipv4 && !ipv6
     }
