@@ -336,12 +336,17 @@ class OrionAgentPlanBuilderTest {
     }
 
     @Test
-    fun explicitCoordinatorIsNotOverriddenBySpecialistsMentionedLater() {
+    fun explicitCoordinatorRunsNamedSpecialistsBeforeSynthesizing() {
         val plan = OrionAgentPlanBuilder.build(
             "HARMONIA, coordonne ATHENA et THOTH pour cette mission."
         )
 
-        assertEquals("harmonia", plan.tasks.single().agentId)
+        assertEquals(
+            listOf("coordinate-athena", "coordinate-thoth", "synthesize-response"),
+            plan.tasks.map { it.id }
+        )
+        assertEquals(listOf("athena", "thoth", "harmonia"), plan.tasks.map { it.agentId })
+        assertEquals(setOf("coordinate-athena", "coordinate-thoth"), plan.tasks.last().dependsOn)
     }
 
     @Test
