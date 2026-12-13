@@ -2,7 +2,7 @@ package com.orion.assistant.core
 
 enum class OrionCapabilityPermission {
     READ_MEMORY, WRITE_MEMORY, READ_FILES, WRITE_FILES, NETWORK,
-    MICROPHONE, CAMERA, DEVICE_ACTION, EXTERNAL_ACCOUNT
+    MICROPHONE, CAMERA, ORION_NAVIGATION, DEVICE_ACTION, EXTERNAL_ACCOUNT
 }
 
 data class OrionCapabilityDescriptor(
