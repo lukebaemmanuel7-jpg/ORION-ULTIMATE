@@ -46,6 +46,7 @@ object OrionAgentPlanBuilder {
         }
 
         val finalAgent = when {
+            SKILL_INTENT.any(normalized::contains) -> "hephaestus"
             ENGINEERING_INTENT.any(normalized::contains) -> "hephaestus"
             STRATEGY_INTENT.any(normalized::contains) -> "athena"
             COORDINATION_INTENT.any(normalized::contains) -> "harmonia"
@@ -72,6 +73,11 @@ object OrionAgentPlanBuilder {
             .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
             .trim()
             .replace(Regex("\\s+"), " ")
+
+    private val SKILL_INTENT = listOf(
+        "cree une competence", "creer une competence", "propose une competence",
+        "cree une skill", "creer une skill", "propose une skill"
+    )
 
     private val ENGINEERING_INTENT = listOf(
         "code", "programme", "programmer", "developpe", "developper", "developpement logiciel",
