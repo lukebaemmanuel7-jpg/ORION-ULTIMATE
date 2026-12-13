@@ -37,7 +37,10 @@ class AndroidEncryptedOrionMissionJournalTest {
                     OrionMissionTaskCheckpoint(
                         taskId = "persist_checkpoint",
                         agentId = "mnemosyne",
-                        state = OrionMissionTaskState.PENDING,
+                        state = OrionMissionTaskState.FAILED,
+                        attempts = 1,
+                        errorCode = "retry_pending_confirmation",
+                        retryable = true,
                         updatedAtEpochMillis = now,
                         instruction = "Enregistrer le checkpoint"
                     )
