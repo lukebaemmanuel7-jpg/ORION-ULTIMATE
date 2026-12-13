@@ -26,14 +26,16 @@ data class OrionAgentTaskContext(
     val originalRequest: String,
     val task: OrionAgentTask,
     val dependencyResults: Map<String, OrionAgentTaskResult>,
-    val collaboration: OrionAgentCollaborationContext? = null
+    val collaboration: OrionAgentCollaborationContext? = null,
+    val missionId: String = collaboration?.let { task.id } ?: task.id
 )
 
 data class OrionAgentTaskOutcome(
     val success: Boolean,
     val content: String,
     val retryable: Boolean = false,
-    val artifacts: List<OrionKnowledgeItem> = emptyList()
+    val artifacts: List<OrionKnowledgeItem> = emptyList(),
+    val knowledgeGap: OrionKnowledgeGapSignal? = null
 )
 
 fun interface OrionSpecialistAgent {
@@ -49,7 +51,8 @@ data class OrionAgentTaskResult(
     val content: String,
     val attempts: Int,
     val errorCode: String? = null,
-    val artifacts: List<OrionKnowledgeItem> = emptyList()
+    val artifacts: List<OrionKnowledgeItem> = emptyList(),
+    val knowledgeGap: OrionKnowledgeGapSignal? = null
 )
 
 data class OrionMasterAgentResult(
@@ -57,7 +60,8 @@ data class OrionMasterAgentResult(
     val taskResults: Map<String, OrionAgentTaskResult>,
     val executionOrder: List<String>,
     val errorCode: String? = null,
-    val collaborationAudit: List<OrionAgentCollaborationAuditEntry> = emptyList()
+    val collaborationAudit: List<OrionAgentCollaborationAuditEntry> = emptyList(),
+    val missionId: String? = null
 )
 
 class OrionMasterAgent(
@@ -233,7 +237,8 @@ class OrionMasterAgent(
             taskResults = results.toMap(),
             executionOrder = executionOrder.toList(),
             errorCode = if (allSucceeded) null else "one_or_more_tasks_failed",
-            collaborationAudit = collaborationSession.auditSnapshot()
+            collaborationAudit = collaborationSession.auditSnapshot(),
+            missionId = collaborationSession.missionId
         )
     }
 
@@ -254,7 +259,8 @@ class OrionMasterAgent(
                         originalRequest = originalRequest,
                         task = task,
                         dependencyResults = dependencyResults,
-                        collaboration = collaborationSession.contextFor(task.agentId)
+                        collaboration = collaborationSession.contextFor(task.agentId),
+                        missionId = collaborationSession.missionId
                     )
                 )
             } catch (_: InterruptedException) {
@@ -289,7 +295,8 @@ class OrionMasterAgent(
                 outcome?.retryable == true -> "retry_limit_reached"
                 else -> "agent_execution_failed"
             },
-            artifacts = if (success) artifacts.toList() else emptyList()
+            artifacts = if (success) artifacts.toList() else emptyList(),
+            knowledgeGap = outcome?.knowledgeGap
         )
     }
 
