@@ -71,7 +71,7 @@ class OrionMasterAgentCollaborationTest {
     }
 
     @Test
-    fun agentWithoutCommunicationPortCanStillExecuteNormally() {
+    fun specialistCanExecuteNormallyWithoutRequestingPeerHelp() {
         val master = OrionMasterAgent(
             mapOf("athena" to OrionSpecialistAgent { context ->
                 OrionAgentTaskOutcome(true, "Réponse locale.")
