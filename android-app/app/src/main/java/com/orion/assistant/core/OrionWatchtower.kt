@@ -169,6 +169,46 @@ class OrionWatchtowerEngine(
             .joinToString("") { byte -> "%02x".format(byte) }
 }
 
+fun interface OrionWatchtowerSnapshotProvider {
+    /** Fetch one registered public source and return its normalized readable content. */
+    fun fetch(entry: OrionWatchEntry): OrionWatchSnapshot
+}
+
+data class OrionWatchtowerBatchResult(
+    val checked: List<OrionWatchCheckResult>,
+    val failures: Map<String, String>
+) {
+    val changed: List<OrionWatchCheckResult>
+        get() = checked.filter { it.state == OrionWatchCheckState.CHANGED }
+}
+
+/** Background-host entry point. The caller owns scheduling and notifications. */
+class OrionWatchtowerCheckCoordinator(
+    private val engine: OrionWatchtowerEngine,
+    private val maxChecksPerRun: Int = 20
+) {
+    init {
+        require(maxChecksPerRun in 1..100)
+    }
+
+    fun checkDue(
+        provider: OrionWatchtowerSnapshotProvider,
+        nowMillis: Long = System.currentTimeMillis()
+    ): OrionWatchtowerBatchResult {
+        val checked = mutableListOf<OrionWatchCheckResult>()
+        val failures = linkedMapOf<String, String>()
+        engine.dueWatches(nowMillis).take(maxChecksPerRun).forEach { entry ->
+            try {
+                val snapshot = provider.fetch(entry)
+                checked += engine.recordSnapshot(entry.id, snapshot, nowMillis)
+            } catch (error: Exception) {
+                failures[entry.id] = error.message?.take(240) ?: "watch_fetch_failed"
+            }
+        }
+        return OrionWatchtowerBatchResult(checked.toList(), failures.toMap())
+    }
+}
+
 /** CORE capabilities for managing the persistent Watchtower watchlist. */
 object OrionWatchtowerCapabilities {
 const val LIST_ID = "watch.list"
