@@ -105,7 +105,7 @@ class OrionAgentPlanBuilderTest {
         assertEquals("athena", OrionAgentPlanBuilder.build("Compare les options et aide-moi à choisir une stratégie.").tasks.single().agentId)
         assertEquals("hephaestus", OrionAgentPlanBuilder.build("Corrige ce code Kotlin et propose les tests.").tasks.single().agentId)
         assertEquals("harmonia", OrionAgentPlanBuilder.build("Coordonne les agents et répartis les tâches.").tasks.single().agentId)
-        assertEquals("bes", OrionAgentPlanBuilder.build("Bes, racontes-moi une blague.").tasks.single().agentId)
+        assertEquals("bes", OrionAgentPlanBuilder.build("Bes, raconte-moi une blague.").tasks.single().agentId)
     }
 
     @Test
