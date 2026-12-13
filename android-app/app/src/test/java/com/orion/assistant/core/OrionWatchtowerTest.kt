@@ -118,6 +118,7 @@ class OrionWatchtowerTest {
                 it == OrionCapabilityPermission.WRITE_MEMORY
             }
         )
+        OrionWatchtowerCapabilities.register(registry, OrionWatchtowerEngine(store))
         var searches = 0
         val specialist = OrionBuiltInSpecialists.create(
             modelGateway = UnavailableOrionModelGateway,
