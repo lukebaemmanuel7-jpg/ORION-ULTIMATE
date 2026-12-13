@@ -92,6 +92,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var voiceStatus: TextView
 
     private val history = mutableListOf<String>()
+    private var activeConversationId: String = AndroidEncryptedOrionDataRepository.DEFAULT_CONVERSATION_ID
     private lateinit var orionCore: OrionCore
     private lateinit var orionDataStore: OrionFileDataStore
     private lateinit var structuredMemoryRepository: AndroidEncryptedOrionMemoryRepository
@@ -321,8 +322,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         theme = securePrefs.getString("interface", "JARVIS") ?: "JARVIS"
 
-        // DATA commun est désormais la source prioritaire de l'historique.
-        history.addAll(encryptedDataRepository.loadConversationHistory(200))
+        // Chaque session Android restaure son propre historique chiffré.
+        activeConversationId = prefs.getString("active_conversation_id", AndroidEncryptedOrionDataRepository.DEFAULT_CONVERSATION_ID)
+            ?.takeIf { Regex("[A-Za-z0-9_-]{1,64}").matches(it) }
+            ?: AndroidEncryptedOrionDataRepository.DEFAULT_CONVERSATION_ID
+        history.addAll(encryptedDataRepository.loadConversationHistory(activeConversationId, 200))
         if (history.isEmpty()) {
             // Migration unique des anciennes préférences vers le DATA durable.
             val orderedHistory = prefs.getString("history_ordered", null)
@@ -346,7 +350,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // En cas d'échec d'écriture du DATA, elles restent disponibles pour réessayer.
         val hasLegacyHistory = prefs.contains("history") || prefs.contains("history_ordered")
         val migrationPersisted = when {
-            history.isNotEmpty() -> encryptedDataRepository.saveConversationHistory(history, 200)
+            history.isNotEmpty() -> encryptedDataRepository.saveConversationHistory(activeConversationId, history, 200)
             hasLegacyHistory -> false
             else -> true
         }
@@ -1082,7 +1086,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // Persister immédiatement le message utilisateur, même si le modèle
         // devient indisponible ou si l'activité est interrompue pendant le calcul.
         while (history.size > 200) history.removeAt(0)
-        encryptedDataRepository.saveConversationHistory(history, 200)
+        encryptedDataRepository.saveConversationHistory(activeConversationId, history, 200)
+        val requestConversationId = activeConversationId
 
         // Capture uniquement les demandes explicites de mémorisation.
         // Les formulations usuelles en français sont acceptées sans déclencher
@@ -1169,7 +1174,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (sources.isEmpty()) reply.text
                     else reply.text + "\n\nSources consultées :\n" + sources.joinToString("\n")
                 }
-                finishAssistantTurn(citedAnswer, pendingView, reply.speakerAgentId)
+                finishAssistantTurn(citedAnswer, pendingView, reply.speakerAgentId, requestConversationId)
             }
         }
     }
@@ -1177,21 +1182,28 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun finishAssistantTurn(
         answer: String,
         pendingView: View? = null,
-        speakerAgentId: String = "orion"
+        speakerAgentId: String = "orion",
+        conversationId: String = activeConversationId
     ) {
         (pendingView?.parent as? android.view.ViewGroup)?.removeView(pendingView)
         val speakerName = OrionAgentPersonaCatalog.find(speakerAgentId)?.displayName ?: "ORION"
         val response = "$speakerName: $answer"
-        history.add(response)
-        addMessageView(response)
+        val targetHistory = if (conversationId == activeConversationId) history else
+            encryptedDataRepository.loadConversationHistory(conversationId, 200).toMutableList()
+        targetHistory.add(response)
+        while (targetHistory.size > 200) targetHistory.removeAt(0)
+        encryptedDataRepository.saveConversationHistory(conversationId, targetHistory, 200)
+        if (conversationId == activeConversationId) {
+            history.clear()
+            history.addAll(targetHistory)
+            addMessageView(response)
+        }
         if (speakNextAssistantTurn) {
             speakNextAssistantTurn = false
             speak(answer, speakerAgentId)
         }
 
-        while (history.size > 200) history.removeAt(0)
-        // Texte et voix écrivent dans le même historique persistant DATA.
-        encryptedDataRepository.saveConversationHistory(history, 200)
+        // Le tour est déjà persisté dans la session qui a émis la requête.
         runCatching {
             if (knowledgeGapStore.pendingRequests(limit = 1).isNotEmpty()) {
                 OrionKnowledgeAuditScheduler.enqueueImmediate(this)
@@ -2303,7 +2315,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 encryptedDataRepository.reload()
                                 structuredMemoryRepository.reload()
                                 history.clear()
-                                history.addAll(encryptedDataRepository.loadConversationHistory(200))
+                                history.addAll(encryptedDataRepository.loadConversationHistory(activeConversationId, 200))
                                 if (page == "MESSAGERIE") showChat()
                             }
                             AlertDialog.Builder(this).setMessage(result).setPositiveButton("OK", null).show()
@@ -2428,6 +2440,39 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // MEMORY
     // ------------------------------------------------
 
+    private fun createConversation() {
+        val id = "c_" + java.util.UUID.randomUUID().toString().replace("-", "").take(20)
+        if (!encryptedDataRepository.saveConversationHistory(id, emptyList())) {
+            AlertDialog.Builder(this).setMessage("Impossible de créer une conversation dans le stockage chiffré.")
+                .setPositiveButton("OK", null).show()
+            return
+        }
+        switchConversation(id)
+    }
+
+    private fun chooseConversation() {
+        val ids = encryptedDataRepository.listConversationIds().distinct()
+        if (ids.isEmpty()) {
+            createConversation()
+            return
+        }
+        val labels = ids.map { id -> if (id == activeConversationId) "● $id (active)" else id }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Choisir une conversation")
+            .setItems(labels) { _, which -> switchConversation(ids[which]) }
+            .setNegativeButton("Annuler", null)
+            .show()
+    }
+
+    private fun switchConversation(conversationId: String) {
+        if (!Regex("[A-Za-z0-9_-]{1,64}").matches(conversationId)) return
+        activeConversationId = conversationId
+        prefs.edit().putString("active_conversation_id", conversationId).apply()
+        history.clear()
+        history.addAll(encryptedDataRepository.loadConversationHistory(conversationId, 200))
+        showChat()
+    }
+
     private fun showMemory() {
 
         page = "MÉMOIRE"
@@ -2485,6 +2530,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             })
         }
 
+        addTitle("CONVERSATIONS")
+        content.addView(makeButton("NOUVELLE CONVERSATION").apply {
+            setOnClickListener { createConversation() }
+        })
+        content.addView(makeButton("CHANGER DE CONVERSATION").apply {
+            setOnClickListener { chooseConversation() }
+        })
+        addCard("SESSION ACTIVE", activeConversationId, "Historique isolé et chiffré.") {}
+
         addTitle("HISTORIQUE CONVERSATIONNEL")
         if (history.isEmpty()) {
             addCard("AUCUN MESSAGE", "Les conversations apparaîtront ici.") {}
@@ -2502,7 +2556,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .setNegativeButton("Annuler", null)
                     .setPositiveButton("Effacer") { _, _ ->
                         history.clear()
-                        encryptedDataRepository.clearConversationHistory()
+                        encryptedDataRepository.clearConversationHistory(activeConversationId)
                         prefs.edit()
                             .remove("history")
                             .remove("history_ordered")
