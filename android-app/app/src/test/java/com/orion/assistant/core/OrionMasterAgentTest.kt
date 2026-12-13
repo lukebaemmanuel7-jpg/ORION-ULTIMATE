@@ -122,6 +122,46 @@ class OrionMasterAgentTest {
     }
 
     @Test
+    fun everySpecialistReceivesMissionScopedUrgentSeshatRequestPort() {
+        val service = OrionSeshatKnowledgeService(
+            EmptyOrionKnowledgeRepository,
+            object : OrionSearchProvider {
+                override fun search(query: String, limit: Int) =
+                    listOf(OrionKnowledgeItem("Référence", "Connaissance utile.", "https://example.org/knowledge"))
+            },
+            OrionKnowledgeDeliveryPort { _, _ -> true }
+        )
+        val router = OrionUrgentKnowledgeRequestRouter(service)
+        val specialist = OrionSpecialistAgent { context ->
+            val acquired = context.requestKnowledgeUrgently(
+                query = "Méthode scientifique",
+                domain = "physics",
+                reason = "Une étape de la mission est bloquée.",
+                critical = true
+            )
+            OrionAgentTaskOutcome(
+                success = acquired?.items?.isNotEmpty() == true,
+                content = "Mission : ${context.missionId}",
+                artifacts = acquired?.items.orEmpty()
+            )
+        }
+        val master = OrionMasterAgent(
+            specialists = mapOf("thoth" to specialist),
+            urgentKnowledgeRequestRouter = router
+        )
+
+        val result = master.execute(
+            "Résoudre un problème",
+            OrionAgentPlan(listOf(OrionAgentTask("solve", "thoth", "Résoudre")))
+        )
+
+        assertTrue(result.success)
+        assertTrue(result.missionId?.isNotBlank() == true)
+        assertEquals(result.missionId, result.taskResults.getValue("solve").content.removePrefix("Mission : "))
+        assertEquals("Référence", result.taskResults.getValue("solve").artifacts.single().title)
+    }
+
+    @Test
     fun specialistExecutionIsBoundedByTimeout() {
         val master = OrionMasterAgent(
             mapOf("slow" to OrionSpecialistAgent {
