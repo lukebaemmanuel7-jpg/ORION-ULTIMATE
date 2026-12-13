@@ -80,6 +80,11 @@ class OrionWatchtowerWorker(
             val store = AndroidEncryptedOrionWatchStore(preferences)
             val engine = com.orion.assistant.core.OrionWatchtowerEngine(store)
             if (engine.listWatches().isEmpty()) return Result.success()
+            if (!notificationsAvailable()) {
+                // Do not advance content hashes while alerts are disabled: the
+                // next permitted run must still be able to report pending changes.
+                return Result.success()
+            }
 
             val batch = OrionWatchtowerCheckCoordinator(engine, maxChecksPerRun = 20)
                 .checkDue(
@@ -104,6 +109,20 @@ class OrionWatchtowerWorker(
         } catch (_: Exception) {
             Result.retry()
         }
+    }
+
+    private fun notificationsAvailable(): Boolean {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            applicationContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) return false
+        val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (!manager.areNotificationsEnabled()) return false
+        if (Build.VERSION.SDK_INT >= 26) {
+            val channel = manager.getNotificationChannel(CHANNEL_ID)
+            if (channel != null && channel.importance == NotificationManager.IMPORTANCE_NONE) return false
+        }
+        return true
     }
 
     private fun postChangeNotification(topic: String, title: String, preview: String, watchId: String) {
