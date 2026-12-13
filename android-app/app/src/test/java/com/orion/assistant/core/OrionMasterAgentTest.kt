@@ -447,6 +447,45 @@ class OrionMasterAgentTest {
     }
 
     @Test
+    fun durableMissionsUseOneAttemptPerCheckpointAndResumeWithinRetryBudget() {
+        var calls = 0
+        val master = OrionMasterAgent(
+            mapOf("agent" to OrionSpecialistAgent {
+                calls++
+                if (calls == 1) OrionAgentTaskOutcome(false, "", retryable = true)
+                else OrionAgentTaskOutcome(true, "completed on retry")
+            }),
+            maxAttempts = 2
+        )
+        val plan = OrionAgentPlan(listOf(OrionAgentTask("task", "agent", "Execute safely")))
+        val snapshots = mutableListOf<OrionMissionCheckpoint>()
+        val first = master.execute(
+            originalRequest = "Durable retry",
+            plan = plan,
+            missionId = "mission_durable_retry",
+            checkpointListener = { snapshots += it; true }
+        )
+
+        assertFalse(first.success)
+        assertEquals(1, calls)
+        assertEquals(1, first.taskResults.getValue("task").attempts)
+        val failedCheckpoint = snapshots.last()
+        assertEquals(OrionMissionTaskState.FAILED, failedCheckpoint.tasks.single().state)
+
+        val resumed = master.execute(
+            originalRequest = failedCheckpoint.objective,
+            plan = plan,
+            missionId = failedCheckpoint.missionId,
+            checkpointListener = { snapshots += it; true },
+            resumeFrom = failedCheckpoint,
+            confirmedTaskIds = setOf("task")
+        )
+        assertTrue(resumed.success)
+        assertEquals(2, calls)
+        assertEquals(2, resumed.taskResults.getValue("task").attempts)
+    }
+
+    @Test
     fun checkpointFailureAfterTaskResultPreventsDependentTaskFromStarting() {
         val executed = mutableListOf<String>()
         val master = OrionMasterAgent(
