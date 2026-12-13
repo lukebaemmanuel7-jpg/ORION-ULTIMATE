@@ -202,7 +202,9 @@ class AndroidEncryptedOrionDataRepository(
             encryptedHistory.takeLast(legacyHistory.size) == legacyHistory
         val migratedDefaultHistory = (if (alreadyIncluded) encryptedHistory else encryptedHistory + legacyHistory)
             .takeLast(MAX_CONVERSATION_ENTRIES).toMutableList()
-        conversations[DEFAULT_CONVERSATION_ID] = migratedDefaultHistory
+        if (migratedDefaultHistory.isNotEmpty()) {
+            conversations[DEFAULT_CONVERSATION_ID] = migratedDefaultHistory
+        }
         if (legacyHistoryJournal?.isFile == true) {
             // Old flat history is migrated into the reserved default conversation.
             backupLegacyJournal(legacyHistoryJournal, HISTORY_AAD)
