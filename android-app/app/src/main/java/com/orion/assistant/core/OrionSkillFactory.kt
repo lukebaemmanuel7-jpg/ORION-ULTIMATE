@@ -284,12 +284,10 @@ object OrionSkillFactoryCapabilities {
             )
         ) { args ->
             val result = factory.run(required(args, "id"), registry)
-            if (!result.success) throw IllegalStateException(
-                "Compétence interrompue après ${result.steps.size} étape(s)."
-            )
             mapOf(
                 "id" to result.skillId,
                 "version" to result.version.toString(),
+                "success" to result.success.toString(),
                 "completed_steps" to result.steps.size.toString(),
                 "step_results" to result.steps.joinToString(";") {
                     "${it.capabilityId}=${it.status.name}"
