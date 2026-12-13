@@ -52,7 +52,11 @@ class OrionSkillFactoryTest {
 
     @Test
     fun proposalCapabilityCreatesDraftFromInstalledSafeCapabilities() {
-        val registry = OrionCapabilityRegistry()
+        val registry = OrionCapabilityRegistry(
+            permissionChecker = OrionCapabilityPermissionChecker {
+                it == OrionCapabilityPermission.WRITE_MEMORY
+            }
+        )
         registry.register(OrionCapabilityDescriptor("diagnostic.sample", "Diagnostic local")) {
             mapOf("status" to "ok")
         }
@@ -74,6 +78,64 @@ class OrionSkillFactoryTest {
 
         assertEquals(OrionCapabilityStatus.SUCCESS, result.status)
         assertEquals(OrionSkillState.DRAFT, factory.list().single().state)
+    }
+
+    @Test
+    fun skillRunRequiresFreshOneTimeUserConfirmation() {
+        val authority = OrionActionConfirmationAuthority()
+        val registry = OrionCapabilityRegistry(
+            permissionChecker = OrionCapabilityPermissionChecker {
+                it == OrionCapabilityPermission.READ_MEMORY ||
+                    it == OrionCapabilityPermission.WRITE_MEMORY
+            },
+            confirmationVerifier = authority
+        )
+        var calls = 0
+        registry.register(OrionCapabilityDescriptor("diagnostic.sample", "Diagnostic local")) {
+            calls++
+            mapOf("status" to "ok")
+        }
+        val factory = OrionSkillFactory()
+        factory.propose(
+            "approved-check",
+            1,
+            "Contrôle approuvé",
+            "Lecture diagnostique.",
+            listOf(OrionSkillStep("diagnostic.sample")),
+            registry.available()
+        )
+        factory.activate("approved-check", 1, approvedByUser = true)
+        OrionSkillFactoryCapabilities.register(registry, factory)
+
+        val arguments = mapOf("id" to "approved-check")
+        val missing = registry.execute(
+            OrionCapabilityRequest(OrionSkillFactoryCapabilities.RUN_ID, arguments)
+        )
+        assertEquals(OrionCapabilityStatus.CONFIRMATION_REQUIRED, missing.status)
+        assertEquals(0, calls)
+
+        val token = authority.issueAfterUserApproval(
+            OrionSkillFactoryCapabilities.RUN_ID,
+            arguments
+        )
+        val approved = registry.execute(
+            OrionCapabilityRequest(
+                OrionSkillFactoryCapabilities.RUN_ID,
+                arguments,
+                confirmationToken = token
+            )
+        )
+        val replay = registry.execute(
+            OrionCapabilityRequest(
+                OrionSkillFactoryCapabilities.RUN_ID,
+                arguments,
+                confirmationToken = token
+            )
+        )
+
+        assertEquals(OrionCapabilityStatus.SUCCESS, approved.status)
+        assertEquals(OrionCapabilityStatus.CONFIRMATION_REQUIRED, replay.status)
+        assertEquals(1, calls)
     }
 
     @Test(expected = IllegalArgumentException::class)
