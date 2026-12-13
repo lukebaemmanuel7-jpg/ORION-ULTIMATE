@@ -12,7 +12,9 @@ data class OrionMissionTaskCheckpoint(
     val attempts: Int = 0,
     val result: String? = null,
     val errorCode: String? = null,
-    val updatedAtEpochMillis: Long
+    val updatedAtEpochMillis: Long,
+    val instruction: String = "",
+    val dependsOn: Set<String> = emptySet()
 )
 
 data class OrionMissionCheckpoint(
