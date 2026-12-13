@@ -99,18 +99,20 @@ object OrionBuiltInSpecialists {
         }
 
         val conversationAgent = OrionSpecialistAgent { context ->
-            val dependencyKnowledge = context.dependencyResults.values.flatMapIndexed { index, result ->
-                if (result.artifacts.isNotEmpty()) {
-                    result.artifacts
-                } else {
-                    listOf(
-                        OrionKnowledgeItem(
-                            title = "Résultat de tâche dépendante ${index + 1}",
-                            content = result.content
+            val dependencyKnowledge = (
+                context.inboxKnowledge + context.dependencyResults.values.flatMapIndexed { index, result ->
+                    if (result.artifacts.isNotEmpty()) {
+                        result.artifacts
+                    } else {
+                        listOf(
+                            OrionKnowledgeItem(
+                                title = "Résultat de tâche dépendante ${index + 1}",
+                                content = result.content
+                            )
                         )
-                    )
+                    }
                 }
-            }
+            ).distinctBy { it.source ?: "${it.title}|${it.content.take(500)}" }.take(20)
             val reviewCycle = reviewCycleFactory?.invoke(dependencyKnowledge)
             if (reviewCycle != null) {
                 val reviewed = reviewCycle.run(context.task.instruction)
@@ -147,8 +149,9 @@ object OrionBuiltInSpecialists {
 
 
         val pedagogyAgent = OrionSpecialistAgent { context ->
-            val sourceKnowledge = context.dependencyResults.values.flatMap { it.artifacts }
+            val sourceKnowledge = (context.inboxKnowledge + context.dependencyResults.values.flatMap { it.artifacts })
                 .filter { it.title.isNotBlank() && it.content.isNotBlank() }
+                .distinctBy { it.source ?: "${it.title}|${it.content.take(500)}" }
                 .take(12)
             val revisionCards = OrionPedagogyEngine().createFlashcards(sourceKnowledge)
             val prompt = buildString {
@@ -222,9 +225,9 @@ object OrionBuiltInSpecialists {
                     )
                 )
             } else {
-                val dependencyKnowledge = context.dependencyResults.values
-                    .flatMap { it.artifacts }
+                val dependencyKnowledge = (context.inboxKnowledge + context.dependencyResults.values.flatMap { it.artifacts })
                     .filter { it.title.isNotBlank() && it.content.isNotBlank() }
+                    .distinctBy { it.source ?: "${it.title}|${it.content.take(500)}" }
                     .take(12)
                 val result = runCatching {
                     modelGateway.generate(
