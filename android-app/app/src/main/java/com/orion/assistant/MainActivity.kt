@@ -276,7 +276,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             capabilityRegistry = capabilityRegistry,
             knowledgeRepository = encryptedDataRepository,
             knowledgeDeliveryPort = OrionRepositoryKnowledgeInbox(encryptedDataRepository),
-            knowledgeGapRecorder = knowledgeGapStore,
             knowledgeAcquisitionService = seshatKnowledgeService,
             reviewCycleFactory = { knowledge ->
                 OrionModelGatewayReviewCycleFactory.create(
