@@ -32,7 +32,7 @@ jobs:
         id: scope
         shell: bash
         run: |
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" || "${{ github.ref }}" == refs/heads/feature/* ]]; then
             echo "android=true" >> "$GITHUB_OUTPUT"
           elif git diff-tree --no-commit-id --name-only -r -m "${{ github.sha }}" | grep -Eq '^(android-app/|build.gradle.kts$|settings.gradle.kts$|gradle.properties$)'; then
             echo "android=true" >> "$GITHUB_OUTPUT"
