@@ -41,6 +41,7 @@ import com.orion.assistant.core.OrionMasterAgent
 import com.orion.assistant.core.OrionBuiltInSpecialists
 import com.orion.assistant.core.OrionModelGatewayReviewCycleFactory
 import com.orion.assistant.core.OrionWatchtowerEngine
+import com.orion.assistant.core.OrionSkillFactory
 import com.orion.assistant.core.AndroidKeystoreAuthorityManifestAnchor
 import java.util.concurrent.Executors
 
@@ -51,6 +52,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var prefs: android.content.SharedPreferences
     private lateinit var securePrefs: AndroidEncryptedOrionPreferences
     private lateinit var watchStore: AndroidEncryptedOrionWatchStore
+    private lateinit var skillFactory: OrionSkillFactory
+    private lateinit var capabilityRegistryForSkills: OrionCapabilityRegistry
 
     private var theme = "JARVIS"
     private var page = "ACCUEIL"
@@ -95,6 +98,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         prefs = getSharedPreferences("orion_settings", MODE_PRIVATE)
         securePrefs = AndroidEncryptedOrionPreferences(java.io.File(filesDir, "data/preferences/settings.enc"))
         watchStore = AndroidEncryptedOrionWatchStore(securePrefs)
+        skillFactory = OrionSkillFactory(AndroidEncryptedOrionSkillStore(securePrefs))
         // One-time migration of the appearance setting. Keep the legacy value
         // until the encrypted write can be read back successfully.
         if (securePrefs.getString("interface") == null && prefs.contains("interface")) {
@@ -168,6 +172,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val capabilityRegistry = OrionCapabilityRegistry(
             permissionChecker = AndroidOrionCapabilityPermissionChecker(applicationContext)
         )
+        capabilityRegistryForSkills = capabilityRegistry
         // Expose measured Android resources through the CORE permission/capability gate.
         OrionRuntimeProfileCapability.register(capabilityRegistry) { runtimeProbe.snapshot() }
         OrionModelRouterDiagnosticsCapability.register(capabilityRegistry) { modelRouter.healthSnapshot() }
@@ -198,7 +203,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             memoryRepository = structuredMemoryRepository,
             knowledgeRepository = encryptedDataRepository,
             searchProvider = orionSearchEngine,
-            masterAgent = masterAgent
+            masterAgent = masterAgent,
+            skillFactory = skillFactory
         )
 
         theme = securePrefs.getString("interface", "JARVIS") ?: "JARVIS"
@@ -1293,6 +1299,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         addCard(
+            "🛠 COMPÉTENCES DYNAMIQUES",
+            "Compétences déclaratives versionnées, activation approuvée et exécution limitée aux capacités CORE autorisées.",
+        ) {
+            showSkills()
+        }
+
+        addCard(
             "🧭 MASTER AGENT",
             "Décomposer une demande, mobiliser la mémoire et la recherche, puis coordonner la synthèse.",
         ) {
@@ -1393,6 +1406,102 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             }
         }
+    }
+
+    private fun showSkills() {
+        page = "COMPÉTENCES"
+        createBase("COMPÉTENCES")
+        addTitle("REGISTRE DES COMPÉTENCES")
+
+        addCard(
+            "FABRIQUE CONTRÔLÉE",
+            "Les compétences sont des séquences déclaratives de capacités CORE existantes. Aucun code généré n'est exécuté dans le processus Android."
+        ) {}
+
+        val skills = skillFactory.list().sortedWith(compareBy<OrionSkillDefinition> { it.id }.thenBy { it.version })
+        if (skills.isEmpty()) {
+            addCard(
+                "AUCUNE PROPOSITION",
+                "Les agents pourront proposer des compétences à partir des capacités déjà installées. Toute activation demandera une approbation explicite."
+            ) {}
+            return
+        }
+
+        skills.forEach { skill ->
+            addCard(
+                "${skill.title} — v${skill.version} (${skill.state.name})",
+                skill.description + "\\nÉtapes : ${skill.steps.size}"
+            ) {}
+
+            when (skill.state) {
+                com.orion.assistant.core.OrionSkillState.DRAFT -> {
+                    content.addView(makeButton("APPROUVER ET ACTIVER").apply {
+                        setOnClickListener {
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("Activer cette compétence ?")
+                                .setMessage("La compétence pourra exécuter uniquement les capacités non destructives déjà installées, chacune soumise aux permissions CORE.")
+                                .setNegativeButton("Annuler", null)
+                                .setPositiveButton("Activer") { _, _ ->
+                                    runCatching {
+                                        skillFactory.activate(skill.id, skill.version, approvedByUser = true)
+                                    }.onSuccess { showSkills() }
+                                        .onFailure { Toast.makeText(this@MainActivity, it.message, Toast.LENGTH_LONG).show() }
+                                }
+                                .show()
+                        }
+                    })
+                }
+                com.orion.assistant.core.OrionSkillState.ACTIVE -> {
+                    content.addView(makeButton("EXÉCUTER").apply {
+                        setOnClickListener {
+                            responseExecutor.execute {
+                                val result = runCatching {
+                                    skillFactory.run(skill.id, orionCoreCapabilityRegistry())
+                                }
+                                runOnUiThread {
+                                    if (!isFinishing && !isDestroyed) {
+                                        val message = result.fold(
+                                            onSuccess = { execution ->
+                                                "Compétence ${execution.skillId} : " +
+                                                    (if (execution.success) "terminée." else "interrompue.") +
+                                                    "\\nÉtapes réussies : ${execution.steps.count { it.status == com.orion.assistant.core.OrionCapabilityStatus.SUCCESS }}/${skill.steps.size}" +
+                                                    execution.steps.joinToString("") { "\\n- ${it.capabilityId} : ${it.status}" }
+                                            },
+                                            onFailure = { it.message ?: "Échec de la compétence." }
+                                        )
+                                        AlertDialog.Builder(this@MainActivity)
+                                            .setTitle("Résultat")
+                                            .setMessage(message)
+                                            .setPositiveButton("OK", null)
+                                            .show()
+                                    }
+                                }
+                            }
+                        }
+                    })
+                    content.addView(makeButton("DÉSACTIVER").apply {
+                        setOnClickListener {
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("Désactiver cette compétence ?")
+                                .setNegativeButton("Annuler", null)
+                                .setPositiveButton("Désactiver") { _, _ ->
+                                    runCatching {
+                                        skillFactory.disable(skill.id, skill.version, approvedByUser = true)
+                                    }.onSuccess { showSkills() }
+                                        .onFailure { Toast.makeText(this@MainActivity, it.message, Toast.LENGTH_LONG).show() }
+                                }
+                                .show()
+                        }
+                    })
+                }
+                com.orion.assistant.core.OrionSkillState.DISABLED -> Unit
+            }
+        }
+    }
+
+    private fun orionCoreCapabilityRegistry(): OrionCapabilityRegistry {
+        // The CORE exposes execution through its own permission gate.
+        return capabilityRegistryForSkills
     }
 
     private fun showOrchestration() {
