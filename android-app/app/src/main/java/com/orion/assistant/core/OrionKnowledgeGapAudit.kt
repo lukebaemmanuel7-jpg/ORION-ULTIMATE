@@ -72,6 +72,13 @@ fun interface OrionKnowledgeGapRecorder {
     )
 }
 
+private fun normalizeKnowledgeGapQuery(value: String): String =
+    Normalizer.normalize(value.lowercase(), Normalizer.Form.NFD)
+        .replace(Regex("\\p{Mn}+"), "")
+        .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+        .trim()
+        .replace(Regex("\\s+"), " ")
+
 class InMemoryOrionKnowledgeGapStore(
     private val maxEvidence: Int = 500,
     private val maxRequests: Int = 100
@@ -123,7 +130,7 @@ class InMemoryOrionKnowledgeGapStore(
         }
 
     private fun evidenceKey(item: OrionKnowledgeGapEvidence): String =
-        item.agentId + "|" + item.missionId + "|" + normalize(item.signal.query)
+        item.agentId + "|" + item.missionId + "|" + normalizeKnowledgeGapQuery(item.signal.query)
 }
 
 /**
@@ -160,12 +167,12 @@ class OrionWeeklyKnowledgeAuditor(
                 it.status == OrionKnowledgeGapRequestStatus.PENDING ||
                     it.createdAtMillis >= cutoff
             }
-            .mapTo(mutableSetOf()) { it.agentId + "|" + normalize(it.query) }
+            .mapTo(mutableSetOf()) { it.agentId + "|" + normalizeKnowledgeGapQuery(it.query) }
 
         val perAgent = mutableMapOf<String, Int>()
         val created = mutableListOf<OrionKnowledgeGapRequestRecord>()
         val groups = evidence.groupBy {
-            it.agentId + "|" + normalize(it.signal.query)
+            it.agentId + "|" + normalizeKnowledgeGapQuery(it.signal.query)
         }.toSortedMap()
 
         for ((key, group) in groups) {
@@ -204,12 +211,4 @@ class OrionWeeklyKnowledgeAuditor(
             .digest("$agentId|$key|$bucket".toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
-    private companion object {
-        fun normalize(value: String): String =
-            Normalizer.normalize(value.lowercase(), Normalizer.Form.NFD)
-                .replace(Regex("\\p{Mn}+"), "")
-                .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
-                .trim()
-                .replace(Regex("\\s+"), " ")
-    }
 }
