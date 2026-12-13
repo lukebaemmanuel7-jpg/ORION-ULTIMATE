@@ -158,6 +158,7 @@ class OrionAgentCollaborationHub(
     }
 
     fun openMission(participants: Set<String>, missionId: String = UUID.randomUUID().toString()): OrionAgentCollaborationSession {
+        require(missionId.matches(Regex("[A-Za-z0-9_-]{1,64}")))
         require(participants.isNotEmpty() && participants.size <= 32)
         require(participants.all { it.matches(Regex("[a-zA-Z0-9_-]{1,64}")) })
         return OrionAgentCollaborationSession(
