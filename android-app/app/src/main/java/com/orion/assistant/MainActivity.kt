@@ -1288,7 +1288,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             engine.setPitch(1.0f)
             engine.setSpeechRate(1.0f)
         } else {
-            engine.setLanguage(Locale.forLanguageTag(interaction.voice.languageTag))
+            val locale = Locale.forLanguageTag(interaction.voice.languageTag)
+            val fallbackVoice = engine.voices?.firstOrNull {
+                it.locale.toLanguageTag().equals(interaction.voice.languageTag, ignoreCase = true)
+            } ?: engine.voices?.firstOrNull {
+                it.locale.language.equals(locale.language, ignoreCase = true)
+            }
+            if (fallbackVoice != null) engine.setVoice(fallbackVoice)
+            else engine.setLanguage(locale)
             engine.setPitch(interaction.voice.fallbackPitch)
             engine.setSpeechRate(interaction.voice.fallbackSpeechRate)
         }
