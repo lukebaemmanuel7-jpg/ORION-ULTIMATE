@@ -121,6 +121,40 @@ class OrionMasterAgentCollaborationTest {
     }
 
     @Test
+    fun ordinaryConversationDoesNotCreateUnneededPeerRequests() {
+        var memoryCalls = 0
+        var searchCalls = 0
+        val specialists = OrionBuiltInSpecialists.create(
+            modelGateway = object : OrionModelGateway {
+                override fun generate(request: OrionModelRequest): OrionModelResult? =
+                    OrionModelResult("Explication générale.", "test")
+            },
+            memoryRepository = object : OrionMemoryRepository {
+                override fun search(query: String, limit: Int): List<OrionKnowledgeItem> {
+                    memoryCalls++
+                    return emptyList()
+                }
+            },
+            searchProvider = object : OrionSearchProvider {
+                override fun search(query: String, limit: Int): List<OrionKnowledgeItem> {
+                    searchCalls++
+                    return emptyList()
+                }
+            }
+        )
+        val result = OrionMasterAgent(specialists).execute(
+            "Explique simplement la gravité.",
+            OrionAgentPlan(
+                listOf(OrionAgentTask("answer", OrionBuiltInSpecialists.CONVERSATION, "Explique simplement la gravité."))
+            )
+        )
+
+        assertTrue(result.success)
+        assertEquals(0, memoryCalls)
+        assertEquals(0, searchCalls)
+    }
+
+    @Test
     fun specialistCanExecuteNormallyWithoutRequestingPeerHelp() {
         val master = OrionMasterAgent(
             mapOf("athena" to OrionSpecialistAgent { context ->
