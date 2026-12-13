@@ -384,8 +384,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         if (
             securePrefs.getBoolean("watchtower_auto_enabled", false) &&
-            watchtowerEngine.listWatches().isNotEmpty() &&
-            areWatchtowerNotificationsEnabled()
+            watchtowerEngine.listWatches().isNotEmpty()
         ) {
             OrionWatchtowerWorkScheduler.ensureScheduled(this)
         }
@@ -1810,10 +1809,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addTitle("VEILLE DES SOURCES")
 
         val autoEnabled = securePrefs.getBoolean("watchtower_auto_enabled", false)
-        val monitoringActive = autoEnabled && areWatchtowerNotificationsEnabled()
+        val monitoringActive = autoEnabled
+        val alertsEnabled = areWatchtowerNotificationsEnabled()
         addCard(
             "ÉTAT DU MOTEUR",
-            "Sources chiffrées, vérifications HTTPS limitées et alertes locales. Android planifie les contrôles au mieux de ses contraintes d'énergie ; l'intervalle minimal demandé est de 15 minutes."
+            "Sources chiffrées et contrôles HTTPS planifiés par Android. " +
+                "Le suivi continue même si les notifications sont désactivées. " +
+                (if (alertsEnabled) "Alertes locales autorisées." else "Alertes locales désactivées : les changements ne déclencheront pas de notification.") +
+                " L'intervalle minimal demandé est de 15 minutes."
         ) {}
         content.addView(makeButton(
             if (monitoringActive) "DÉSACTIVER LA VEILLE AUTOMATIQUE" else "ACTIVER / RÉACTIVER LA VEILLE AUTOMATIQUE"
