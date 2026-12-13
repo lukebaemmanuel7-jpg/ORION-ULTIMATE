@@ -246,6 +246,8 @@ class AndroidEncryptedOrionDataRepository(
     private fun persistHistory() {
         val lines = mutableListOf(HISTORY_SESSIONS_MAGIC)
         conversations.toSortedMap().forEach { (conversationId, entries) ->
+            // A session header preserves intentionally empty conversations across restarts.
+            lines += encode(conversationId) + "\t"
             entries.takeLast(MAX_CONVERSATION_ENTRIES).forEach { entry ->
                 lines += encode(conversationId) + "\t" + encode(entry)
             }
@@ -277,17 +279,19 @@ class AndroidEncryptedOrionDataRepository(
         if (lines.firstOrNull() == HISTORY_SESSIONS_MAGIC) {
             val restored = linkedMapOf<String, MutableList<String>>()
             lines.drop(1).forEach { line ->
-                val fields = line.split('\t')
-                require(fields.size == 2) { "Entrée de conversation chiffrée malformée." }
-                val id = decode(fields[0])
+                require(line.contains('\t')) { "Entrée de conversation chiffrée malformée." }
+                val id = decode(line.substringBefore('\t'))
                 requireValidConversationId(id)
-                val entry = decode(fields[1])
-                require(entry.isNotBlank()) { "Entrée de conversation chiffrée vide." }
                 val bucket = restored.getOrPut(id) { mutableListOf() }
-                require(bucket.size < MAX_CONVERSATION_ENTRIES) {
-                    "Conversation chiffrée trop volumineuse."
+                val encodedEntry = line.substringAfter('\t')
+                if (encodedEntry.isNotEmpty()) {
+                    val entry = decode(encodedEntry)
+                    require(entry.isNotBlank()) { "Entrée de conversation chiffrée vide." }
+                    require(bucket.size < MAX_CONVERSATION_ENTRIES) {
+                        "Conversation chiffrée trop volumineuse."
+                    }
+                    bucket += entry
                 }
-                bucket += entry
             }
             conversations = restored
             return restored[DEFAULT_CONVERSATION_ID]?.toMutableList() ?: mutableListOf()
