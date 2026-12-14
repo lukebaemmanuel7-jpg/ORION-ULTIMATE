@@ -54,7 +54,7 @@ class OrionCapabilityRegistry(
     private val maxValueCharacters: Int = 8_192,
     private val permissionChecker: OrionCapabilityPermissionChecker = OrionCapabilityPermissionChecker { false },
     private val confirmationVerifier: OrionActionConfirmationVerifier = OrionActionConfirmationVerifier { _, _, _ -> false },
-    private val auditSink: OrionCapabilityAuditSink = NoOpOrionCapabilityAuditSink,
+    private val auditSink: OrionCapabilityAuditSink = UnavailableOrionCapabilityAuditSink,
     private val nowEpochMillis: () -> Long = System::currentTimeMillis
 ) {
     private data class Entry(
