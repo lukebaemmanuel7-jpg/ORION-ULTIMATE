@@ -487,6 +487,7 @@ class OrionMasterAgent(
             errorCode = when {
                 missionSucceeded -> null
                 !checkpointHealthy -> "mission_checkpoint_persistence_failed"
+                cancellationToken.isCancellationRequested -> "mission_cancelled"
                 else -> "one_or_more_tasks_failed"
             },
             collaborationAudit = collaborationSession.auditSnapshot(),
