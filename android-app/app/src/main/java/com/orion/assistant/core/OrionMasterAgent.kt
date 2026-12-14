@@ -168,6 +168,15 @@ class OrionMasterAgent(
         val stableMissionId = missionId?.takeIf { it.matches(Regex("[a-zA-Z0-9_-]{1,64}")) }
             ?: java.util.UUID.randomUUID().toString()
         if (resumeFrom != null) {
+            // A completed or merely planned checkpoint is not a resumable mission.
+            // Recovery is restricted to interrupted/unfinished lifecycle states.
+            if (resumeFrom.state !in setOf(
+                    OrionMissionState.CANCELLED,
+                    OrionMissionState.FAILED,
+                    OrionMissionState.PAUSED,
+                    OrionMissionState.RUNNING
+                )
+            ) return rejected("mission_checkpoint_state_not_resumable")
             val storedTasks = resumeFrom.tasks.associateBy { it.taskId }
             if (resumeFrom.missionId != stableMissionId ||
                 resumeFrom.objective != originalRequest ||
