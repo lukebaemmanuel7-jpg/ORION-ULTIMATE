@@ -17,7 +17,7 @@ fun interface OrionCapabilityAuditSink {
 }
 
 /** Suitable only for tests or hosts that explicitly do not require durable auditing. */
-object NoOpOrionCapabilityAuditSink : OrionCapabilityAuditSink {
+internal object NoOpOrionCapabilityAuditSink : OrionCapabilityAuditSink {
     override fun append(event: OrionCapabilityAuditEvent): Boolean = true
 }
 
