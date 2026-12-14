@@ -77,7 +77,7 @@ class AndroidEncryptedOrionCapabilityAuditSink(
 
     /** Prevent spreadsheet formula execution when exported audit data is opened as CSV. */
     private fun csv(value: String): String {
-        val formulaPrefixes = setOf('=', '+', '-', '@', '\t', '\r')
+        val formulaPrefixes = setOf('=', '+', '-', '@', '\t', '\r', '\n')
         val firstMeaningful = value.trimStart().firstOrNull()
         val safeValue = if (value.firstOrNull() in formulaPrefixes || firstMeaningful in formulaPrefixes) {
             "'$value"
