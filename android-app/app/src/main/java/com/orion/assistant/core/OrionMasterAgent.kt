@@ -422,7 +422,7 @@ class OrionMasterAgent(
                                 // Poll the shared cancellation signal while specialists are active.
                             }
                         }
-                        completedResult
+                        completedResult ?: throw IllegalStateException("Specialist future completed without a result.")
                     } catch (_: CancellationException) {
                         OrionAgentTaskResult(
                             taskId = task.id,
