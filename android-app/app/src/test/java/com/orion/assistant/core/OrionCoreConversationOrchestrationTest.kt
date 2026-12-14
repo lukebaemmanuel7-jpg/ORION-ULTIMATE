@@ -336,4 +336,112 @@ class OrionCoreConversationOrchestrationTest {
         assertEquals(OrionMissionTaskState.SUCCESS, checkpoints.last().tasks.single().state)
     }
 
+
+    @Test
+    fun durableMissionCanBeCancelledThroughPublicCoreApiAndPersistsCancelledState() {
+        val started = java.util.concurrent.CountDownLatch(1)
+        val checkpoints = java.util.Collections.synchronizedList(mutableListOf<OrionMissionCheckpoint>())
+        val journal = object : OrionMissionJournal {
+            override fun save(checkpoint: OrionMissionCheckpoint): Boolean {
+                checkpoints += checkpoint
+                return true
+            }
+            override fun load(missionId: String): OrionMissionCheckpoint? =
+                checkpoints.lastOrNull { it.missionId == missionId }
+            override fun list(limit: Int): List<OrionMissionCheckpoint> = checkpoints.take(limit)
+            override fun delete(missionId: String): Boolean =
+                checkpoints.removeAll { it.missionId == missionId }
+        }
+        val master = OrionMasterAgent(
+            specialists = mapOf(
+                "worker" to OrionSpecialistAgent {
+                    started.countDown()
+                    try {
+                        Thread.sleep(5_000)
+                    } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                    }
+                    OrionAgentTaskOutcome(success = true, content = "Résultat tardif.")
+                }
+            )
+        )
+        val core = OrionCore(
+            modelGateway = UnavailableOrionModelGateway,
+            masterAgent = master,
+            missionJournal = journal
+        )
+        val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
+        try {
+            val execution = executor.submit<OrionMasterAgentResult?> {
+                core.orchestrateMission(
+                    originalRequest = "Mission annulable",
+                    missionId = "mission-cancel-core",
+                    plan = OrionAgentPlan(
+                        listOf(OrionAgentTask("step-1", "worker", "Effectuer une opération longue"))
+                    )
+                )
+            }
+            assertTrue("Le spécialiste doit avoir démarré", started.await(2, java.util.concurrent.TimeUnit.SECONDS))
+            assertTrue("Le CORE doit accepter l'annulation active", core.cancelMission("mission-cancel-core"))
+            val result = execution.get(3, java.util.concurrent.TimeUnit.SECONDS)
+            assertFalse(result?.success ?: true)
+            assertEquals("mission_cancelled", result?.errorCode)
+            assertEquals(OrionMissionState.CANCELLED, journal.load("mission-cancel-core")?.state)
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun coreRejectsDuplicateActiveMissionIdentifiers() {
+        val started = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val journal = object : OrionMissionJournal {
+            private val values = mutableMapOf<String, OrionMissionCheckpoint>()
+            override fun save(checkpoint: OrionMissionCheckpoint): Boolean {
+                values[checkpoint.missionId] = checkpoint
+                return true
+            }
+            override fun load(missionId: String): OrionMissionCheckpoint? = values[missionId]
+            override fun list(limit: Int): List<OrionMissionCheckpoint> = values.values.take(limit)
+            override fun delete(missionId: String): Boolean = values.remove(missionId) != null
+        }
+        val master = OrionMasterAgent(
+            specialists = mapOf(
+                "worker" to OrionSpecialistAgent {
+                    started.countDown()
+                    release.await(2, java.util.concurrent.TimeUnit.SECONDS)
+                    OrionAgentTaskOutcome(success = true, content = "OK")
+                }
+            )
+        )
+        val core = OrionCore(
+            modelGateway = UnavailableOrionModelGateway,
+            masterAgent = master,
+            missionJournal = journal
+        )
+        val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
+        try {
+            val first = executor.submit<OrionMasterAgentResult?> {
+                core.orchestrateMission(
+                    "Mission unique",
+                    OrionAgentPlan(listOf(OrionAgentTask("step-1", "worker", "Travail"))),
+                    missionId = "mission-duplicate-core"
+                )
+            }
+            assertTrue(started.await(2, java.util.concurrent.TimeUnit.SECONDS))
+            val duplicate = core.orchestrateMission(
+                "Mission dupliquée",
+                OrionAgentPlan(listOf(OrionAgentTask("step-1", "worker", "Autre travail"))),
+                missionId = "mission-duplicate-core"
+            )
+            assertEquals("mission_already_active", duplicate?.errorCode)
+            release.countDown()
+            assertTrue(first.get(3, java.util.concurrent.TimeUnit.SECONDS)?.success == true)
+        } finally {
+            release.countDown()
+            executor.shutdownNow()
+        }
+    }
+
 }
