@@ -218,9 +218,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             runtimeProfileProvider = { runtimeProbe.snapshot() }
         )
         actionConfirmationAuthority = OrionActionConfirmationAuthority()
+        val capabilityAuditSink = AndroidEncryptedOrionCapabilityAuditSink(securePrefs)
         val capabilityRegistry = OrionCapabilityRegistry(
             permissionChecker = capabilityPermissionChecker,
-            confirmationVerifier = actionConfirmationAuthority
+            confirmationVerifier = actionConfirmationAuthority,
+            auditSink = capabilityAuditSink
         )
         capabilityRegistryForSkills = capabilityRegistry
         // Expose measured Android resources through the CORE permission/capability gate.
