@@ -8,7 +8,7 @@ data class OrionCapabilityAuditEvent(
     val argumentsSha256: String,
     val outcome: String
 ) {
-    enum class Phase { STARTED, FINISHED }
+    enum class Phase { STARTED, FINISHED, REJECTED }
 }
 
 fun interface OrionCapabilityAuditSink {
