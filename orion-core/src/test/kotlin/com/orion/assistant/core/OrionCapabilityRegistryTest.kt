@@ -54,6 +54,58 @@ class OrionCapabilityRegistryTest {
             registry.execute(OrionCapabilityRequest("files.delete", mapOf("path" to "/other/file"), confirmationToken = token)).status)
     }
 
+    @Test fun auditMustPersistBeforeCapabilityHandlerRuns() {
+        var executed = false
+        val registry = OrionCapabilityRegistry(
+            auditSink = OrionCapabilityAuditSink { false }
+        )
+        registry.register(OrionCapabilityDescriptor("files.read.secure", "Lire")) {
+            executed = true
+            emptyMap()
+        }
+        val result = registry.execute(OrionCapabilityRequest("files.read.secure"))
+        assertEquals(OrionCapabilityStatus.EXECUTION_ERROR, result.status)
+        assertFalse(executed)
+        assertTrue(result.message.contains("audit", ignoreCase = true))
+    }
+
+    @Test fun capabilityExecutionWritesStartAndFinishAuditEventsWithoutRawArguments() {
+        val events = mutableListOf<OrionCapabilityAuditEvent>()
+        val registry = OrionCapabilityRegistry(
+            auditSink = OrionCapabilityAuditSink { event -> events += event; true },
+            nowEpochMillis = { 1234L }
+        )
+        registry.register(OrionCapabilityDescriptor("network.lookup", "Recherche")) {
+            mapOf("result" to "ok")
+        }
+        val result = registry.execute(
+            OrionCapabilityRequest("network.lookup", mapOf("query" to "private phrase"))
+        )
+        assertEquals(OrionCapabilityStatus.SUCCESS, result.status)
+        assertEquals(2, events.size)
+        assertEquals(OrionCapabilityAuditEvent.Phase.STARTED, events[0].phase)
+        assertEquals(OrionCapabilityAuditEvent.Phase.FINISHED, events[1].phase)
+        assertEquals("success", events[1].outcome)
+        assertEquals(64, events[0].argumentsSha256.length)
+        assertFalse(events.toString().contains("private phrase"))
+    }
+
+    @Test fun auditCompletionFailureIsNotReportedAsFullySuccessful() {
+        var calls = 0
+        var executed = false
+        val registry = OrionCapabilityRegistry(
+            auditSink = OrionCapabilityAuditSink { ++calls == 1 }
+        )
+        registry.register(OrionCapabilityDescriptor("device.action", "Action")) {
+            executed = true
+            emptyMap()
+        }
+        val result = registry.execute(OrionCapabilityRequest("device.action"))
+        assertTrue(executed)
+        assertEquals(OrionCapabilityStatus.EXECUTION_ERROR, result.status)
+        assertTrue(result.message.contains("clôture d'audit"))
+    }
+
     @Test fun handlerFailureIsContainedAndReported() {
         val registry = OrionCapabilityRegistry()
         registry.register(OrionCapabilityDescriptor("network.lookup", "Recherche")) { error("simulated failure") }
