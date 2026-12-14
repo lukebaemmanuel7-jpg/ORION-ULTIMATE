@@ -659,6 +659,50 @@ class OrionMasterAgentTest {
     }
 
     @Test
+    fun cancellationInterruptsActiveSpecialistAndRequiresConfirmationForUnknownOutcome() {
+        val started = CountDownLatch(1)
+        val token = OrionMissionCancellationToken()
+        val snapshots = mutableListOf<OrionMissionCheckpoint>()
+        val master = OrionMasterAgent(
+            mapOf("worker" to OrionSpecialistAgent { context ->
+                started.countDown()
+                try {
+                    while (!context.cancellationToken.isCancellationRequested) {
+                        Thread.sleep(10)
+                    }
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                }
+                OrionAgentTaskOutcome(true, "late result must not be accepted")
+            })
+        )
+        val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
+        try {
+            val future = executor.submit<OrionMasterAgentResult> {
+                master.execute(
+                    originalRequest = "Cancel active task",
+                    plan = OrionAgentPlan(listOf(OrionAgentTask("active", "worker", "Long operation"))),
+                    missionId = "mission_cancel_active",
+                    checkpointListener = { snapshots += it; true },
+                    cancellationToken = token
+                )
+            }
+            assertTrue(started.await(2, TimeUnit.SECONDS))
+            token.cancel()
+            val result = future.get(3, TimeUnit.SECONDS)
+
+            assertFalse(result.success)
+            assertEquals("mission_cancelled", result.errorCode)
+            assertEquals(OrionAgentTaskState.FAILED, result.taskResults.getValue("active").state)
+            assertEquals("mission_cancelled_outcome_unknown", result.taskResults.getValue("active").errorCode)
+            assertEquals(OrionMissionState.CANCELLED, snapshots.last().state)
+            assertEquals(OrionMissionTaskState.NEEDS_CONFIRMATION, snapshots.last().tasks.single().state)
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
     fun unknownSpecialistAndDuplicateIdsAreRejected() {
         val master = OrionMasterAgent(mapOf("known" to OrionSpecialistAgent {
             OrionAgentTaskOutcome(true, "ok")
