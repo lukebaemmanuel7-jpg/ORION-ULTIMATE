@@ -70,6 +70,7 @@ class OrionAutomationEngineTest {
     fun executionRequiresPermissionAndOneTimeConfirmation() {
         val authority = OrionActionConfirmationAuthority()
         val registry = OrionCapabilityRegistry(
+            auditSink = OrionCapabilityAuditSink { true },
             permissionChecker = OrionCapabilityPermissionChecker {
                 it == OrionCapabilityPermission.WRITE_MEMORY
             },
@@ -104,6 +105,7 @@ class OrionAutomationEngineTest {
     fun coreConnectsTypedAutomationAndConsumesExplicitApprovalOnce() {
         val authority = OrionActionConfirmationAuthority()
         val registry = OrionCapabilityRegistry(
+            auditSink = OrionCapabilityAuditSink { true },
             permissionChecker = OrionCapabilityPermissionChecker {
                 it == OrionCapabilityPermission.WRITE_MEMORY ||
                     it == OrionCapabilityPermission.ORION_NAVIGATION
@@ -152,7 +154,7 @@ class OrionAutomationEngineTest {
 
     @Test
     fun missingPermissionPreventsAutomationExecutorFromRunning() {
-        val registry = OrionCapabilityRegistry()
+        val registry = OrionCapabilityRegistry(auditSink = OrionCapabilityAuditSink { true })
         var executed = false
         OrionAutomationCapabilities.register(
             registry,
