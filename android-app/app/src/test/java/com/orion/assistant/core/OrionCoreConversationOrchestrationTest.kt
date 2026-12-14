@@ -291,7 +291,7 @@ class OrionCoreConversationOrchestrationTest {
         )
 
         assertFalse(result?.success ?: true)
-        assertEquals("mission_checkpoint_persistence_failed", result?.errorCode)
+        assertEquals("mission_journal_unavailable", result?.errorCode)
         assertEquals(0, specialistCalls)
     }
 
