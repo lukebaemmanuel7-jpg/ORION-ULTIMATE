@@ -119,15 +119,27 @@ class OrionCapabilityRegistry(
         entries.values.map { it.descriptor }
 
     fun execute(request: OrionCapabilityRequest): OrionCapabilityResult {
-        if (request.capabilityId.isBlank() ||
-            request.arguments.size > maxArguments ||
+        // Validate before hashing: malformed/untrusted input must never trigger
+        // unbounded audit work or be copied into the journal.
+        val invalidReason = when {
+            !request.capabilityId.matches(Regex("[a-z][a-z0-9_.-]{1,63}")) ->
+                "invalid_capability_id"
+            request.arguments.size > maxArguments ->
+                "too_many_arguments"
             request.arguments.any { (key, value) ->
                 key.isBlank() || key.length > 128 || value.length > maxValueCharacters
-            }
-        ) return OrionCapabilityResult(
-            OrionCapabilityStatus.INVALID_REQUEST,
-            "La requête de capacité est invalide ou dépasse les limites autorisées."
-        )
+            } -> "invalid_argument"
+            else -> null
+        }
+        if (invalidReason != null) {
+            // Use a fixed sentinel and an empty digest input; never inspect or
+            // persist malformed identifiers or oversized argument payloads.
+            recordRejectedAudit("invalid_request", emptyMap(), invalidReason)
+            return OrionCapabilityResult(
+                OrionCapabilityStatus.INVALID_REQUEST,
+                "La requête de capacité est invalide ou dépasse les limites autorisées."
+            )
+        }
 
         val entry = synchronized(this) { entries[request.capabilityId] }
             ?: run {
