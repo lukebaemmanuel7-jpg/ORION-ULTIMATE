@@ -376,6 +376,9 @@ class RuntimeIntegrationTests(unittest.TestCase):
             )
             try:
                 self.assertEqual(2, reopened.memory.count("CONVERSATION"))
+                self.assertEqual("Explique la télécommunication.", reopened.dialogue.session.previous_user_text())
+                self.assertEqual("Réponse locale de test.", reopened.dialogue.session.previous_assistant_text())
+                self.assertIn("Utilisateur: Explique la télécommunication.", reopened.dialogue.context())
                 records = reopened.memory.repository.search(domains={"CONVERSATION"}, limit=10)
                 self.assertEqual({"user", "assistant"}, {role for item in records for role in item.tags if role in ("user", "assistant")})
             finally:
