@@ -22,6 +22,7 @@ MAX_BODY = 32 * 1024
 MAX_CONTROL_BODY = 8 * 1024
 MAX_TRANSLATION_BODY = 40 * 1024
 MAX_MESSAGE = 8_000
+MAX_CONCURRENT_REQUESTS = 12
 
 _PAGE = r"""<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -111,6 +112,38 @@ class OrionWebConsole:
             daemon_threads = False
             block_on_close = True
             allow_reuse_address = True
+
+            def __init__(self, *args, **kwargs):
+                self.request_slots = threading.BoundedSemaphore(MAX_CONCURRENT_REQUESTS)
+                super().__init__(*args, **kwargs)
+
+            def process_request(self, request, client_address):
+                # Never create an unbounded number of handler threads. Reject
+                # excess connections before parsing attacker-controlled input.
+                if not self.request_slots.acquire(blocking=False):
+                    try:
+                        request.sendall(
+                            b"HTTP/1.1 503 Service Unavailable\\r\\n"
+                            b"Connection: close\\r\\n"
+                            b"Content-Length: 0\\r\\n"
+                            b"Retry-After: 1\\r\\n\\r\\n"
+                        )
+                    except OSError:
+                        pass
+                    finally:
+                        self.shutdown_request(request)
+                    return
+                try:
+                    super().process_request(request, client_address)
+                except BaseException:
+                    self.request_slots.release()
+                    raise
+
+            def process_request_thread(self, request, client_address):
+                try:
+                    super().process_request_thread(request, client_address)
+                finally:
+                    self.request_slots.release()
 
         class Handler(BaseHTTPRequestHandler):
             server_version = "ORION"
