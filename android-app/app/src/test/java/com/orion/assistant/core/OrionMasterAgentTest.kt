@@ -628,6 +628,36 @@ class OrionMasterAgentTest {
         assertEquals("result-first", confirmedResume.taskResults["first"]?.content)
     }
 
+
+    @Test
+    fun cancellationBetweenTasksPersistsCancelledCheckpointAndSkipsRemainingWork() {
+        val calls = mutableListOf<String>()
+        val token = OrionMissionCancellationToken()
+        val snapshots = mutableListOf<OrionMissionCheckpoint>()
+        val master = OrionMasterAgent(
+            specialists = mapOf("worker" to OrionSpecialistAgent { context ->
+                calls += context.task.id
+                if (context.task.id == "first") token.cancel()
+                OrionAgentTaskOutcome(true, "completed")
+            })
+        )
+        val result = master.execute(
+            originalRequest = "Cancel between tasks",
+            plan = OrionAgentPlan(listOf(
+                OrionAgentTask("first", "worker", "First"),
+                OrionAgentTask("second", "worker", "Second")
+            )),
+            missionId = "mission_cancel_boundary",
+            checkpointListener = { snapshots += it; true },
+            cancellationToken = token
+        )
+        assertFalse(result.success)
+        assertEquals("mission_cancelled", result.errorCode)
+        assertEquals(OrionMissionState.CANCELLED, snapshots.last().state)
+        assertEquals(listOf("first"), calls)
+        assertEquals(OrionMissionTaskState.SKIPPED, snapshots.last().tasks.last().state)
+    }
+
     @Test
     fun unknownSpecialistAndDuplicateIdsAreRejected() {
         val master = OrionMasterAgent(mapOf("known" to OrionSpecialistAgent {
