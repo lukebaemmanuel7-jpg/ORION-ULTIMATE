@@ -204,6 +204,33 @@ class OrionWebConsoleTests(unittest.TestCase):
         self.assertEqual("ok", payload["status"])
         self.assertEqual("orion-termux-runtime", payload["service"])
 
+    def test_post_rejects_ambiguous_or_chunked_http_framing(self):
+        token = self.console.authenticator.pairing_token
+        requests = [
+            (
+                "Transfer-Encoding: chunked\\r\\n"
+                "Content-Length: 0\\r\\n"
+            ),
+            (
+                "Content-Length: 0\\r\\n"
+                "Content-Length: 0\\r\\n"
+            ),
+        ]
+        for framing_headers in requests:
+            with self.subTest(framing=framing_headers):
+                with socket.create_connection(("127.0.0.1", self.console.port), timeout=3) as client:
+                    request = (
+                        "POST /api/chat HTTP/1.1\\r\\n"
+                        "Host: 127.0.0.1\\r\\n"
+                        f"Authorization: Bearer {token}\\r\\n"
+                        "Content-Type: application/json\\r\\n"
+                        + framing_headers +
+                        "Connection: close\\r\\n\\r\\n"
+                    )
+                    client.sendall(request.encode("ascii"))
+                    response = client.recv(4096).decode("iso-8859-1")
+                    self.assertIn("400", response.split("\\r\\n", 1)[0])
+
     def test_bind_failure_leaves_console_restartable_after_port_is_released(self):
         occupied = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         occupied.bind(("127.0.0.1", 0))
