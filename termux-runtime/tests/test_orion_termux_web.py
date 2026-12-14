@@ -221,7 +221,7 @@ class OrionWebConsoleTests(unittest.TestCase):
                 with socket.create_connection(("127.0.0.1", self.console.port), timeout=3) as client:
                     request = (
                         "POST /api/chat HTTP/1.1\r\n"
-                        "Host: 127.0.0.1\r\n"
+                        f"Host: 127.0.0.1:{self.console.port}\r\n"
                         f"Authorization: Bearer {token}\r\n"
                         "Content-Type: application/json\r\n"
                         + framing_headers +
