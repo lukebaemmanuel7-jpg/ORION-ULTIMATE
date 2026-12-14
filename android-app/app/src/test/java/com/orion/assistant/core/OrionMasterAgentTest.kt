@@ -626,6 +626,16 @@ class OrionMasterAgentTest {
         assertEquals(listOf("second"), calls)
         assertEquals(2, confirmedResume.taskResults["second"]?.attempts)
         assertEquals("result-first", confirmedResume.taskResults["first"]?.content)
+
+        val completedCheckpoint = checkpoint.copy(state = OrionMissionState.COMPLETED)
+        val rejectedCompletedResume = master.execute(
+            originalRequest = checkpoint.objective,
+            plan = plan,
+            missionId = checkpoint.missionId,
+            resumeFrom = completedCheckpoint,
+            confirmedTaskIds = setOf("second")
+        )
+        assertEquals("mission_checkpoint_state_not_resumable", rejectedCompletedResume.errorCode)
     }
 
 
