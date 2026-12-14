@@ -175,6 +175,45 @@ class OrionCapabilityRegistryTest {
             registry.execute(OrionCapabilityRequest("network.lookup")).status)
     }
 
+    @Test fun malformedRequestsAreAuditedWithBoundedNonSensitiveMetadata() {
+        val events = mutableListOf<OrionCapabilityAuditEvent>()
+        var executed = false
+        val registry = OrionCapabilityRegistry(
+            maxArguments = 1,
+            maxValueCharacters = 4,
+            auditSink = OrionCapabilityAuditSink { event -> events += event; true }
+        )
+        registry.register(OrionCapabilityDescriptor("files.read.secure", "Lire")) {
+            executed = true
+            emptyMap()
+        }
+
+        assertEquals(
+            OrionCapabilityStatus.INVALID_REQUEST,
+            registry.execute(OrionCapabilityRequest("")).status
+        )
+        assertEquals(
+            OrionCapabilityStatus.INVALID_REQUEST,
+            registry.execute(OrionCapabilityRequest("files.read.secure", mapOf("a" to "1", "b" to "2"))).status
+        )
+        assertEquals(
+            OrionCapabilityStatus.INVALID_REQUEST,
+            registry.execute(OrionCapabilityRequest("files.read.secure", mapOf("secret" to "oversized-private-value"))).status
+        )
+
+        assertFalse(executed)
+        assertEquals(
+            listOf("invalid_capability_id", "too_many_arguments", "invalid_argument"),
+            events.map { it.outcome }
+        )
+        assertTrue(events.all { it.phase == OrionCapabilityAuditEvent.Phase.REJECTED })
+        assertTrue(events.all { it.capabilityId == "invalid_request" })
+        assertTrue(events.all {
+            it.argumentsSha256 == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        })
+        assertFalse(events.toString().contains("oversized-private-value"))
+    }
+
     @Test fun permissionProviderFailureFailsClosed() {
         var executed = false
         val registry = OrionCapabilityRegistry(permissionChecker = OrionCapabilityPermissionChecker {
