@@ -1,6 +1,7 @@
 package com.orion.assistant.core
 
 import java.util.concurrent.Callable
+import java.util.concurrent.CancellationException
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -252,7 +253,7 @@ class OrionMasterAgent(
                     val result = results[task.id]
                     val taskState = when {
                         result?.state == OrionAgentTaskState.SUCCESS -> OrionMissionTaskState.SUCCESS
-                        result?.errorCode == "confirmation_required" -> OrionMissionTaskState.NEEDS_CONFIRMATION
+                        result?.errorCode in setOf("confirmation_required", "mission_cancelled_outcome_unknown") -> OrionMissionTaskState.NEEDS_CONFIRMATION
                         result?.state == OrionAgentTaskState.FAILED -> OrionMissionTaskState.FAILED
                         result?.state == OrionAgentTaskState.SKIPPED -> OrionMissionTaskState.SKIPPED
                         task.id in runningTaskIds -> OrionMissionTaskState.RUNNING
@@ -403,7 +404,35 @@ class OrionMasterAgent(
                     )
                     val taskResult = try {
                         if (taskBudgetNanos <= 0L) throw TimeoutException()
-                        future.get(taskBudgetNanos, TimeUnit.NANOSECONDS)
+                        val taskDeadline = System.nanoTime() + taskBudgetNanos
+                        var completedResult: OrionAgentTaskResult? = null
+                        while (completedResult == null) {
+                            if (cancellationToken.isCancellationRequested) {
+                                futures.forEach { it.cancel(true) }
+                                throw CancellationException("mission_cancelled")
+                            }
+                            val remaining = taskDeadline - System.nanoTime()
+                            if (remaining <= 0L) throw TimeoutException()
+                            try {
+                                completedResult = future.get(
+                                    minOf(remaining, TimeUnit.MILLISECONDS.toNanos(50)),
+                                    TimeUnit.NANOSECONDS
+                                )
+                            } catch (_: TimeoutException) {
+                                // Poll the shared cancellation signal while specialists are active.
+                            }
+                        }
+                        completedResult
+                    } catch (_: CancellationException) {
+                        OrionAgentTaskResult(
+                            taskId = task.id,
+                            agentId = task.agentId,
+                            state = OrionAgentTaskState.FAILED,
+                            content = "",
+                            attempts = (initialAttemptsByTask.getValue(task.id) + 1).coerceAtMost(maxAttempts),
+                            retryable = initialAttemptsByTask.getValue(task.id) + 1 < maxAttempts,
+                            errorCode = "mission_cancelled_outcome_unknown"
+                        )
                     } catch (_: TimeoutException) {
                         // A specialist must never hold the CORE orchestration thread indefinitely.
                         future.cancel(true)
@@ -542,6 +571,19 @@ class OrionMasterAgent(
                 OrionAgentTaskOutcome(false, "", retryable = false)
             } catch (_: Exception) {
                 OrionAgentTaskOutcome(false, "", retryable = true)
+            }
+            // Cancellation is terminal for this attempt: never retry after cancellation
+            // and never publish a late specialist success as mission success.
+            if (cancellationToken.isCancellationRequested) {
+                return OrionAgentTaskResult(
+                    taskId = task.id,
+                    agentId = task.agentId,
+                    state = OrionAgentTaskState.FAILED,
+                    content = "",
+                    attempts = attempts,
+                    errorCode = "mission_cancelled_outcome_unknown",
+                    retryable = attempts < maxAttempts
+                )
             }
             if (outcome.success || !outcome.retryable) break
         }
