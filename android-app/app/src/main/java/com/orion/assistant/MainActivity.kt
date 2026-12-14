@@ -555,17 +555,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun addTitle(label: String) {
-        val communityLayout = false
         val view = TextView(this).apply {
-            text = if (communityLayout) label.uppercase(Locale.FRANCE) else label
-            textSize = if (communityLayout) 12f else 21f
-            letterSpacing = if (communityLayout) 0.12f else 0f
-            typeface = Typeface.create(
-                if (communityLayout) "sans-serif-medium" else "sans-serif",
-                if (communityLayout) Typeface.BOLD else Typeface.BOLD
-            )
-            setTextColor(if (communityLayout) Color.rgb(132, 205, 224) else textColor())
-            setPadding(0, if (communityLayout) dp(22f) else dp(15f), 0, dp(10f))
+            text = label.uppercase(Locale.FRANCE)
+            textSize = 13f
+            letterSpacing = 0.12f
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            setTextColor(Color.rgb(112, 220, 238))
+            setPadding(0, dp(22f), 0, dp(10f))
         }
         content.addView(view)
     }
@@ -575,79 +571,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         description: String,
         action: () -> Unit
     ) {
-        val communityLayout = page == "MODULES" || page == "PARAMÈTRES"
         val card = LinearLayout(this).apply {
-            orientation = if (communityLayout) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-            gravity = if (communityLayout) Gravity.CENTER_VERTICAL else Gravity.START
-            setPadding(
-                if (communityLayout) dp(14f) else dp(18f),
-                if (communityLayout) dp(14f) else dp(15f),
-                if (communityLayout) dp(12f) else dp(18f),
-                if (communityLayout) dp(14f) else dp(15f)
-            )
-            background = if (communityLayout) {
-                GradientDrawable().apply {
-                    setColor(Color.rgb(12, 22, 36))
-                    cornerRadius = dp(18f).toFloat()
-                    setStroke(dp(1f), Color.rgb(35, 66, 86))
-                }
-            } else rounded(panel, 22)
-            elevation = if (communityLayout) dp(2f).toFloat() else dp(5f).toFloat()
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.START
+            setPadding(dp(18f), dp(16f), dp(18f), dp(16f))
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(7, 15, 27))
+                cornerRadius = dp(20f).toFloat()
+                setStroke(dp(1f), Color.rgb(28, 83, 105))
+            }
+            elevation = dp(3f).toFloat()
             isClickable = true
             isFocusable = true
             setOnClickListener { action() }
         }
-
-        if (communityLayout) {
-            val marker = TextView(this).apply {
-                text = "◈"
-                textSize = 19f
-                gravity = Gravity.CENTER
-                setTextColor(accent)
-                background = GradientDrawable().apply {
-                    setColor(Color.rgb(17, 48, 66))
-                    cornerRadius = dp(12f).toFloat()
-                    setStroke(dp(1f), Color.rgb(35, 91, 112))
-                }
-            }
-            card.addView(marker, LinearLayout.LayoutParams(dp(42f), dp(42f)).apply {
-                setMargins(0, 0, dp(13f), 0)
-            })
-        }
-
-        val textColumn = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-        }
         val heading = TextView(this).apply {
             text = title
-            textSize = if (communityLayout) 15f else 17f
+            textSize = 16f
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-            setTextColor(if (communityLayout) Color.WHITE else accent)
+            setTextColor(Color.rgb(126, 224, 241))
         }
         val detail = TextView(this).apply {
             text = description
-            textSize = if (communityLayout) 12.5f else 13f
-            setTextColor(if (communityLayout) Color.rgb(174, 190, 204) else textColor())
-            setLineSpacing(dp(2f).toFloat(), 1f)
-            setPadding(0, dp(5f), 0, 0)
+            textSize = 13.5f
+            setTextColor(Color.rgb(218, 228, 235))
+            setLineSpacing(dp(3f).toFloat(), 1f)
+            setPadding(0, dp(7f), 0, 0)
         }
-        textColumn.addView(heading)
-        textColumn.addView(detail)
-        card.addView(textColumn, LinearLayout.LayoutParams(0, -2, 1f))
-
-        if (communityLayout) {
-            val arrow = TextView(this).apply {
-                text = "›"
-                textSize = 27f
-                gravity = Gravity.CENTER
-                setTextColor(Color.rgb(112, 190, 218))
-            }
-            card.addView(arrow, LinearLayout.LayoutParams(dp(22f), -2))
-        }
-
-        val params = LinearLayout.LayoutParams(-1, -2)
-        params.setMargins(0, dp(if (communityLayout) 5f else 7f), 0, dp(if (communityLayout) 5f else 7f))
-        content.addView(card, params)
+        card.addView(heading)
+        card.addView(detail)
+        content.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
+            setMargins(0, dp(6f), 0, dp(6f))
+        })
     }
 
     // ------------------------------------------------
@@ -1228,12 +1183,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         })
         conversation.addView(row)
         row.animate().alpha(1f).translationY(0f).setDuration(180L).start()
-        android.animation.ObjectAnimator.ofFloat(bubble, View.ALPHA, 0.35f, 1f).apply {
+        val pulse = android.animation.ObjectAnimator.ofFloat(bubble, View.ALPHA, 0.35f, 1f).apply {
             duration = 620L
             repeatMode = android.animation.ValueAnimator.REVERSE
             repeatCount = android.animation.ValueAnimator.INFINITE
-            start()
         }
+        row.tag = pulse
+        pulse.start()
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
         return row
     }
@@ -1349,6 +1305,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         conversationId: String = activeConversationId,
         speakResponse: Boolean = false
     ) {
+        (pendingView?.tag as? android.animation.Animator)?.cancel()
         (pendingView?.parent as? android.view.ViewGroup)?.removeView(pendingView)
         val speakerName = OrionAgentPersonaCatalog.find(speakerAgentId)?.displayName ?: "ORION"
         val response = "$speakerName: $answer"
@@ -2783,8 +2740,14 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         content.addView(makeButton("ACTUALISER LES DIAGNOSTICS").apply {
             setOnClickListener {
-                refreshTermuxRuntime()
-                showIntelligence()
+                isEnabled = false
+                runtimeExecutor.execute {
+                    val snapshot = termuxRuntimeCoordinator.inspect()
+                    termuxRuntimeStatus = snapshot.detail
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed && page == "INTELLIGENCE") showIntelligence()
+                    }
+                }
             }
         })
     }
