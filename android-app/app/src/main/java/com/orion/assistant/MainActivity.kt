@@ -472,7 +472,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // BASE UI
     // ------------------------------------------------
 
-    private fun createBase(title: String, scrollContent: Boolean = false) {
+    private fun createBase(title: String, scrollContent: Boolean = true) {
 
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -555,7 +555,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun addTitle(label: String) {
-        val communityLayout = page == "MODULES" || page == "PARAMÈTRES"
+        val communityLayout = false
         val view = TextView(this).apply {
             text = if (communityLayout) label.uppercase(Locale.FRANCE) else label
             textSize = if (communityLayout) 12f else 21f
@@ -1057,7 +1057,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun showChat() {
 
         page = "MESSAGERIE"
-        createBase("MESSAGERIE")
+        createBase("MESSAGERIE", scrollContent = false)
 
         scroll = ScrollView(this).apply {
             isFillViewport = true
@@ -1108,9 +1108,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setTextColor(textColor())
             setHintTextColor(Color.GRAY)
             textSize = 15f
-            setSingleLine(true)
-            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
-            setPadding(dp(14f), dp(10f), dp(14f), dp(10f))
+            setSingleLine(false)
+            minLines = 1
+            maxLines = 5
+            gravity = Gravity.CENTER_VERTICAL
+            setHorizontallyScrolling(false)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND or
+                android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            setPadding(dp(14f), dp(11f), dp(14f), dp(11f))
             background = rounded(Color.rgb(20, 36, 54), dp(18f).toInt())
         }
 
@@ -1188,11 +1196,45 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         )
 
+        row.alpha = 0f
+        row.translationY = dp(10f).toFloat()
         conversation.addView(row)
+        row.animate().alpha(1f).translationY(0f).setDuration(220L).start()
 
         scroll.post {
             scroll.fullScroll(View.FOCUS_DOWN)
         }
+        return row
+    }
+
+    private fun addTypingIndicator(): View {
+        val bubble = TextView(this).apply {
+            text = "●  ●  ●"
+            textSize = 13f
+            letterSpacing = 0.08f
+            setTextColor(Color.rgb(112, 220, 238))
+            setPadding(dp(17f), dp(13f), dp(17f), dp(13f))
+            background = rounded(Color.rgb(12, 27, 45), dp(20f).toInt())
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.START
+            setPadding(dp(3f), 0, dp(3f), 0)
+            alpha = 0f
+            translationY = dp(8f).toFloat()
+        }
+        row.addView(bubble, LinearLayout.LayoutParams(-2, -2).apply {
+            setMargins(dp(5f), dp(5f), dp(5f), dp(5f))
+        })
+        conversation.addView(row)
+        row.animate().alpha(1f).translationY(0f).setDuration(180L).start()
+        android.animation.ObjectAnimator.ofFloat(bubble, View.ALPHA, 0.35f, 1f).apply {
+            duration = 620L
+            repeatMode = android.animation.ValueAnimator.REVERSE
+            repeatCount = android.animation.ValueAnimator.INFINITE
+            start()
+        }
+        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
         return row
     }
 
@@ -1270,7 +1312,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             return
         }
 
-        val pendingView = addMessageView("ORION: Je consulte mes connaissances et prépare une réponse.")
+        val pendingView = addTypingIndicator()
         val knownSpeakerNames = OrionAgentPersonaCatalog.all().mapTo(mutableSetOf()) {
             it.displayName.lowercase()
         }
@@ -2680,33 +2722,71 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // ------------------------------------------------
 
     private fun showIntelligence() {
-
         page = "INTELLIGENCE"
-        createBase("INTELLIGENCE")
+        createBase("INTELLIGENCE", scrollContent = true)
 
-        addTitle("ÉTAT DU MOTEUR")
+        val profile = runtimeProbe.snapshot()
+        val nativeReady = ::nativeGgufModelGateway.isInitialized &&
+            nativeGgufModelGateway.hasImportedModel()
+        val nativeDescription = if (::nativeGgufModelGateway.isInitialized)
+            nativeGgufModelGateway.modelDescription() else "Initialisation en cours"
+        val memoryCount = runCatching { structuredMemoryRepository.snapshot().size }.getOrDefault(0)
+        val knowledgeCount = runCatching { encryptedDataRepository.listKnowledge().size }.getOrDefault(0)
+        val conversationCount = runCatching { encryptedDataRepository.listConversationIds().size }.getOrDefault(0)
+        val capabilityCount = runCatching { capabilityRegistryForSkills.available().size }.getOrDefault(0)
+        val ram = profile?.let {
+            "${it.availableRamBytes / (1024L * 1024L)} Mio disponibles / ${it.totalRamBytes / (1024L * 1024L)} Mio"
+        } ?: "Mesure indisponible"
+        val storage = profile?.let { "${it.availableStorageBytes / (1024L * 1024L)} Mio disponibles" }
+            ?: "Mesure indisponible"
+
+        addTitle("ÉTAT DU MOTEUR IA")
+        addCard(
+            "ROUTEUR D'INTELLIGENCE",
+            "Priorité au moteur GGUF natif : ${if (nativeReady) "modèle importé" else "aucun modèle importé"}. Passerelle Qwen/Termux : $termuxRuntimeStatus"
+        ) { showRuntimeControls() }
 
         addCard(
-            "PASSERELLE QWEN / TERMUX",
-            "Connecteur local configuré sur localhost:8080. Le modèle doit être démarré dans Termux ; sa disponibilité est vérifiée lors des requêtes.",
-        ) {}
+            "MODÈLE GGUF NATIF",
+            "$nativeDescription\nInférence locale dans l'APK : ${if (nativeReady) "prête à être essayée" else "en attente d'un modèle GGUF importé"}."
+        ) { startActivity(Intent(this, GgufModelManagerActivity::class.java)) }
 
         addCard(
-            "TRAITEMENT LOCAL",
-            "Le CORE consulte la mémoire et les connaissances locales avant la recherche distante et la génération par modèle.",
-        ) {}
+            "QWEN — TERMUX",
+            "Adresse locale : 127.0.0.1:8080\nBridge : 127.0.0.1:8002\nÉtat : $termuxRuntimeStatus"
+        ) { showRuntimeControls() }
+
+        addTitle("CORE ET CAPACITÉS")
+        addCard(
+            "CORE ORION",
+            "Orchestrateur central actif dans l'application. $capabilityCount capacités enregistrées dans le registre contrôlé."
+        ) { showOrchestration() }
 
         addCard(
-            "MÉMOIRE",
-            "Historique conversationnel enregistré localement.",
-        ) {
-            showMemory()
+            "MÉMOIRE PARTAGÉE",
+            "$memoryCount faits structurés en mémoire chiffrée, $knowledgeCount éléments de connaissance et $conversationCount conversation(s) locale(s)."
+        ) { showMemory() }
+
+        addTitle("RESSOURCES DE L'APPAREIL")
+        addCard("MÉMOIRE VIVE", "$ram\nLes seuils de disponibilité déterminent si un modèle local peut être chargé.") {
+            showModuleInfo("Mémoire vive", ram)
         }
-
+        addCard("STOCKAGE", storage) { showModuleInfo("Stockage disponible", storage) }
         addCard(
-            "PROCHAINE ÉTAPE",
-            "Intégration d'un modèle compatible avec les ressources du téléphone.",
-        ) {}
+            "PROCESSEUR ET RÉSEAU",
+            "Cœurs logiques : ${profile?.cpuCores ?: "—"}\nABI : ${profile?.supportedAbis?.joinToString() ?: "—"}\nRéseau Internet : ${profile?.networkAvailable?.let { if (it) "disponible" else "indisponible" } ?: "—"}\nBatterie : ${profile?.batteryPercent?.let { "$it %" } ?: "—"}"
+        ) {
+            showModuleInfo(
+                "Diagnostic matériel",
+                "Cœurs : ${profile?.cpuCores ?: "—"}\nABI : ${profile?.supportedAbis?.joinToString() ?: "—"}\nRéseau : ${profile?.networkAvailable ?: "—"}\nBatterie : ${profile?.batteryPercent ?: "—"}"
+            )
+        }
+        content.addView(makeButton("ACTUALISER LES DIAGNOSTICS").apply {
+            setOnClickListener {
+                refreshTermuxRuntime()
+                showIntelligence()
+            }
+        })
     }
 
     // ------------------------------------------------
@@ -2749,7 +2829,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun showMemory() {
 
         page = "MÉMOIRE"
-        createBase("MÉMOIRE")
+        createBase("MÉMOIRE", scrollContent = true)
 
         addTitle("MÉMOIRE UTILISATEUR")
         val memories = structuredMemoryRepository.snapshot().map { fact ->
