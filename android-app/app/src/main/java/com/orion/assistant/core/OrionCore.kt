@@ -249,11 +249,13 @@ class OrionCore(
             specialistPlan.tasks.any { it.agentId != OrionBuiltInSpecialists.CONVERSATION }
         ) {
             val specialistResult = runCatching {
+                // A one-turn conversational specialist dispatch is not a resumable
+                // mission. Keep it transient; durable journaling is mandatory only
+                // for the explicit mission orchestration APIs below.
                 configuredMasterAgent.execute(
                     normalized,
                     specialistPlan,
-                    conversation = boundConversation(previousConversation),
-                    checkpointListener = ::persistMissionCheckpoint
+                    conversation = boundConversation(previousConversation)
                 )
             }.getOrNull()
             if (specialistResult?.success == false) {
