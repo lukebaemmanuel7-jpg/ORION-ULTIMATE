@@ -220,7 +220,7 @@ class OrionWebConsoleTests(unittest.TestCase):
                 self.assertEqual(0, console._server.request_slots._value)
                 with socket.create_connection(("127.0.0.1", console.port), timeout=3) as second:
                     second.sendall(
-                        f"GET /health HTTP/1.1\\r\\nHost: 127.0.0.1:{console.port}\\r\\n\\r\\n".encode()
+                        f"GET /health HTTP/1.1\r\nHost: 127.0.0.1:{console.port}\r\n\r\n".encode()
                     )
                     response = second.recv(1024)
                     self.assertIn(b"503 Service Unavailable", response)
