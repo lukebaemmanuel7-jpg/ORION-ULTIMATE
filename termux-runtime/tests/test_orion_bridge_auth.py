@@ -67,6 +67,29 @@ class OrionBridgeAuthenticatorTests(unittest.TestCase):
         self.assertTrue(self.auth.authenticate_token(rotated))
         self.assertEqual(runtime_id, OrionBridgeAuthenticator(self.root).runtime_id)
 
+    def test_symlinked_bridge_auth_file_is_rejected(self):
+        target = self.root / "external-auth.json"
+        target.write_text("{}", encoding="utf-8")
+        self.auth.path.unlink()
+        self.auth.path.symlink_to(target)
+        with self.assertRaises(ValueError):
+            OrionBridgeAuthenticator(self.root)
+
+    def test_symlinked_security_directory_is_rejected(self):
+        security = self.root / "data" / "security"
+        (security / "bridge-auth.json").unlink()
+        security.rmdir()
+        outside = self.root / "outside-security"
+        outside.mkdir()
+        security.symlink_to(outside, target_is_directory=True)
+        with self.assertRaises(ValueError):
+            OrionBridgeAuthenticator(self.root)
+
+    def test_corrupted_bridge_metadata_fails_closed(self):
+        self.auth.path.write_text('{"format":"ORION-TERMUX-BRIDGE-AUTH","version":1}', encoding="utf-8")
+        with self.assertRaises((ValueError, KeyError)):
+            OrionBridgeAuthenticator(self.root)
+
     def test_noncanonical_token_is_rejected(self):
         self.assertFalse(self.auth.authenticate_token(self.auth.pairing_token + "!"))
 
