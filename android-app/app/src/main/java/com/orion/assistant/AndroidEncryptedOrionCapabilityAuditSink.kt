@@ -39,6 +39,48 @@ class AndroidEncryptedOrionCapabilityAuditSink(
         }
     }
 
+    /** Returns validated events in append order. Corrupt rows fail closed. */
+    fun readAll(): List<OrionCapabilityAuditEvent> = synchronized(LOCK) {
+        val current = preferences.getString(PREFERENCE_KEY, "") ?: ""
+        if (current.isBlank()) return@synchronized emptyList()
+        val rows = current.split('\n')
+        require(rows.size <= MAX_EVENTS) { "Audit journal event limit exceeded." }
+        rows.map { row ->
+            val fields = row.split('\t')
+            require(fields.size == 5) { "Malformed audit journal row." }
+            val decoded = fields.map(::decode)
+            val timestamp = decoded[0].toLongOrNull()
+                ?: throw IllegalStateException("Malformed audit timestamp.")
+            val phase = OrionCapabilityAuditEvent.Phase.valueOf(decoded[2])
+            require(decoded[1].matches(Regex("[a-z][a-z0-9_.-]{1,63}")))
+            require(decoded[3].matches(Regex("[a-f0-9]{64}")))
+            require(decoded[4].isNotBlank() && decoded[4].length <= 128)
+            OrionCapabilityAuditEvent(timestamp, decoded[1], phase, decoded[3], decoded[4])
+        }
+    }
+
+    /** Privacy-preserving CSV export; raw arguments are never present in the journal. */
+    fun exportCsv(): String = buildString {
+        append("occurred_at_epoch_ms,capability_id,phase,arguments_sha256,outcome\\n")
+        readAll().forEach { event ->
+            val values = listOf(
+                event.occurredAtEpochMillis.toString(),
+                event.capabilityId,
+                event.phase.name,
+                event.argumentsSha256,
+                event.outcome
+            )
+            append(values.joinToString(",") { csv(it) })
+            append('\\n')
+        }
+    }
+
+    private fun csv(value: String): String =
+        "\\"\\" + value.replace("\\"\\"", "\\"\\"\\"\\"") + "\\"\\""
+
+    private fun decode(value: String): String =
+        String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8)
+
     private fun encode(value: String): String =
         Base64.getUrlEncoder().withoutPadding()
             .encodeToString(value.toByteArray(StandardCharsets.UTF_8))
