@@ -11,8 +11,10 @@ std::mutex engine_mutex;
 llama_model * model = nullptr;
 llama_context * context = nullptr;
 bool backend_ready = false;
+uint32_t active_context_size = 0;
 void unload_locked() {
     if (context) { llama_free(context); context = nullptr; }
+    active_context_size = 0;
     if (model) { llama_model_free(model); model = nullptr; }
 }
 std::string to_string(JNIEnv * env, jstring value) {
@@ -42,6 +44,7 @@ Java_com_orion_assistant_NativeLlamaEngine_nativeLoadModel(JNIEnv * env, jobject
     cp.n_threads = std::clamp(thread_count, 1, 4);
     cp.n_threads_batch = std::clamp(thread_count, 1, 4);
     context = llama_init_from_model(model, cp);
+    if (context) active_context_size = cp.n_ctx;
     if (!context) { LOGE("Unable to create inference context"); unload_locked(); return JNI_FALSE; }
     return JNI_TRUE;
 }
@@ -51,6 +54,7 @@ Java_com_orion_assistant_NativeLlamaEngine_nativeGenerate(JNIEnv * env, jobject,
     if (!model || !context) return nullptr;
     const std::string prompt = to_string(env, prompt_value);
     if (prompt.empty()) return env->NewStringUTF("");
+    if (prompt.size() > static_cast<size_t>(INT32_MAX) || active_context_size < 2) return nullptr;
     const llama_vocab * vocab = llama_model_get_vocab(model);
     std::vector<llama_token> tokens(std::max<size_t>(prompt.size() + 16, 64));
     int32_t count = llama_tokenize(vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()), tokens.data(), static_cast<int32_t>(tokens.size()), true, true);
@@ -58,7 +62,8 @@ Java_com_orion_assistant_NativeLlamaEngine_nativeGenerate(JNIEnv * env, jobject,
         tokens.resize(static_cast<size_t>(-count));
         count = llama_tokenize(vocab, prompt.c_str(), static_cast<int32_t>(prompt.size()), tokens.data(), static_cast<int32_t>(tokens.size()), true, true);
     }
-    if (count <= 0 || count > static_cast<int32_t>(tokens.size())) return nullptr;
+    if (count <= 0 || count > static_cast<int32_t>(tokens.size()) ||
+        static_cast<uint32_t>(count) >= active_context_size) return nullptr;
     llama_memory_clear(llama_get_memory(context));
     llama_batch batch = llama_batch_init(count, 0, 1);
     if (!batch.token) return nullptr;
@@ -71,9 +76,13 @@ Java_com_orion_assistant_NativeLlamaEngine_nativeGenerate(JNIEnv * env, jobject,
     if (llama_decode(context, batch) != 0) { llama_batch_free(batch); return nullptr; }
     auto sp = llama_sampler_chain_default_params();
     llama_sampler * sampler = llama_sampler_chain_init(sp);
-    llama_sampler_chain_add(sampler, llama_sampler_init_greedy());
+    if (!sampler) { llama_batch_free(batch); return nullptr; }
+    llama_sampler * greedy = llama_sampler_init_greedy();
+    if (!greedy) { llama_sampler_free(sampler); llama_batch_free(batch); return nullptr; }
+    llama_sampler_chain_add(sampler, greedy);
     std::string output;
-    const int limit = std::clamp(max_tokens, 1, 256);
+    const int remaining = static_cast<int>(active_context_size - static_cast<uint32_t>(count));
+    const int limit = std::clamp(max_tokens, 1, std::min(256, remaining));
     for (int i = 0; i < limit; ++i) {
         const llama_token token = llama_sampler_sample(sampler, context, -1);
         llama_sampler_accept(sampler, token);
