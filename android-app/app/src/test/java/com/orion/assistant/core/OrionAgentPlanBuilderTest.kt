@@ -287,6 +287,7 @@ class OrionAgentPlanBuilderTest {
     @Test
     fun hephaestusCreatesOnlyAnInactiveDeclarativeDiagnosticSkillDraft() {
         val registry = OrionCapabilityRegistry(
+            auditSink = OrionCapabilityAuditSink { true },
             permissionChecker = OrionCapabilityPermissionChecker {
                 it == OrionCapabilityPermission.WRITE_MEMORY
             }
@@ -419,6 +420,7 @@ class OrionAgentPlanBuilderTest {
     @Test
     fun hephaestusCanProposeAnInactiveWatchtowerRefreshSkill() {
         val registry = OrionCapabilityRegistry(
+            auditSink = OrionCapabilityAuditSink { true },
             permissionChecker = OrionCapabilityPermissionChecker {
                 it == OrionCapabilityPermission.WRITE_MEMORY
             }
