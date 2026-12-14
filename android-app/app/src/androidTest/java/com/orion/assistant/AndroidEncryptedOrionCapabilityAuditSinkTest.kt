@@ -88,17 +88,28 @@ class AndroidEncryptedOrionCapabilityAuditSinkTest {
             val sink = AndroidEncryptedOrionCapabilityAuditSink(
                 AndroidEncryptedOrionPreferences(file)
             )
-            val event = OrionCapabilityAuditEvent(
-                1L,
-                "files.read.secure",
-                OrionCapabilityAuditEvent.Phase.FINISHED,
-                "c".repeat(64),
-                "=1+1"
+            val outcomes = listOf(
+                "=1+1", "+1+1", "-1+1", "@SUM(A1:A2)",
+                " =1+1", "\t=1+1", "\r=1+1", "\n=1+1"
             )
-            assertTrue(sink.append(event))
+            val events = outcomes.map { outcome ->
+                OrionCapabilityAuditEvent(
+                    1L,
+                    "files.read.secure",
+                    OrionCapabilityAuditEvent.Phase.FINISHED,
+                    "c".repeat(64),
+                    outcome
+                )
+            }
+            events.forEach { assertTrue(sink.append(it)) }
             val csv = sink.exportCsv()
-            assertTrue("Formula-like outcome must be prefixed with an apostrophe", csv.contains("\"'=1+1\""))
-            assertEquals(listOf(event), sink.readAll())
+            outcomes.forEach { outcome ->
+                assertTrue(
+                    "Formula-like outcome must be prefixed with an apostrophe: " + outcome,
+                    csv.contains("\"'" + outcome.replace("\"", "\"\"") + "\"")
+                )
+            }
+            assertEquals(events, sink.readAll())
         } finally {
             file.delete()
             File(file.parentFile, file.name + ".tmp").delete()
