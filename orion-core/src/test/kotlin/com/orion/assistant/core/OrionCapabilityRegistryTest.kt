@@ -13,7 +13,8 @@ class OrionCapabilityRegistryTest {
 
     @Test fun requiredPermissionsAreCheckedAtExecutionTime() {
         var allowRead = false
-        val registry = OrionCapabilityRegistry(permissionChecker = OrionCapabilityPermissionChecker {
+        val registry = OrionCapabilityRegistry(
+            auditSink = OrionCapabilityAuditSink { true },permissionChecker = OrionCapabilityPermissionChecker {
             it == OrionCapabilityPermission.READ_FILES && allowRead
         })
         assertTrue(registry.register(OrionCapabilityDescriptor(
@@ -52,6 +53,20 @@ class OrionCapabilityRegistryTest {
         val token = authority.issueAfterUserApproval("files.delete", mapOf("path" to "/safe/file"))
         assertEquals(OrionCapabilityStatus.CONFIRMATION_REQUIRED,
             registry.execute(OrionCapabilityRequest("files.delete", mapOf("path" to "/other/file"), confirmationToken = token)).status)
+    }
+
+    @Test fun missingDurableAuditSinkBlocksCapabilityExecutionByDefault() {
+        var executed = false
+        val registry = OrionCapabilityRegistry()
+        registry.register(OrionCapabilityDescriptor("files.read.secure", "Lire")) {
+            executed = true
+            emptyMap()
+        }
+        assertEquals(
+            OrionCapabilityStatus.EXECUTION_ERROR,
+            registry.execute(OrionCapabilityRequest("files.read.secure")).status
+        )
+        assertFalse(executed)
     }
 
     @Test fun auditMustPersistBeforeCapabilityHandlerRuns() {
@@ -147,7 +162,8 @@ class OrionCapabilityRegistryTest {
     }
 
     @Test fun handlerFailureIsContainedAndReported() {
-        val registry = OrionCapabilityRegistry()
+        val registry = OrionCapabilityRegistry(
+            auditSink = OrionCapabilityAuditSink { true },)
         registry.register(OrionCapabilityDescriptor("network.lookup", "Recherche")) { error("simulated failure") }
         assertEquals(OrionCapabilityStatus.EXECUTION_ERROR,
             registry.execute(OrionCapabilityRequest("network.lookup")).status)
