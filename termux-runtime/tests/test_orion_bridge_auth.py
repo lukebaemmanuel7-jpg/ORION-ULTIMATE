@@ -77,6 +77,7 @@ class OrionBridgeAuthenticatorTests(unittest.TestCase):
 
     def test_symlinked_security_directory_is_rejected(self):
         security = self.root / "data" / "security"
+        (security / "bridge-auth.json").unlink()
         security.rmdir()
         outside = self.root / "outside-security"
         outside.mkdir()
