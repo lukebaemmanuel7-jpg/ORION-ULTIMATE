@@ -5,6 +5,7 @@ import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Dependency-aware task execution engine for the ORION Master Agent.
@@ -22,6 +23,13 @@ data class OrionAgentTask(
 
 data class OrionAgentPlan(val tasks: List<OrionAgentTask>)
 
+/** Cancellation signal shared by the mission owner and its specialists. */
+class OrionMissionCancellationToken {
+    private val requested = AtomicBoolean(false)
+    fun cancel(): Boolean = requested.compareAndSet(false, true)
+    val isCancellationRequested: Boolean get() = requested.get()
+}
+
 data class OrionAgentTaskContext(
     val originalRequest: String,
     val task: OrionAgentTask,
@@ -31,7 +39,8 @@ data class OrionAgentTaskContext(
     val urgentKnowledgeRequestRouter: OrionUrgentKnowledgeRequestRouter? = null,
     val inboxKnowledge: List<OrionKnowledgeItem> = emptyList(),
     val learningProgressRepository: OrionLearningProgressRepository? = null,
-    val conversation: List<OrionConversationTurn> = emptyList()
+    val conversation: List<OrionConversationTurn> = emptyList(),
+    val cancellationToken: OrionMissionCancellationToken = OrionMissionCancellationToken()
 ) {
     /** Any specialist can ask SESHAT immediately when a concrete mission gap blocks it. */
     fun requestKnowledgeUrgently(
@@ -121,7 +130,8 @@ class OrionMasterAgent(
         missionId: String? = null,
         checkpointListener: ((OrionMissionCheckpoint) -> Boolean)? = null,
         resumeFrom: OrionMissionCheckpoint? = null,
-        confirmedTaskIds: Set<String> = emptySet()
+        confirmedTaskIds: Set<String> = emptySet(),
+        cancellationToken: OrionMissionCancellationToken = OrionMissionCancellationToken()
     ): OrionMasterAgentResult {
         if (originalRequest.isBlank() || originalRequest.length > maxInstructionCharacters) {
             return rejected("invalid_original_request")
@@ -280,6 +290,17 @@ class OrionMasterAgent(
         }
 
         while (pending.isNotEmpty()) {
+            if (cancellationToken.isCancellationRequested) {
+                pending.forEach { task ->
+                    results[task.id] = OrionAgentTaskResult(
+                        taskId = task.id, agentId = task.agentId,
+                        state = OrionAgentTaskState.SKIPPED, content = "",
+                        attempts = 0, errorCode = "mission_cancelled"
+                    )
+                }
+                pending.clear()
+                break
+            }
             if (!checkpointHealthy) {
                 pending.forEach { task ->
                     results[task.id] = OrionAgentTaskResult(
@@ -366,6 +387,7 @@ class OrionMasterAgent(
                             collaborationSession,
                             conversation.takeLast(12).map { it.copy(content = it.content.take(2_000)) },
                             initialAttempts = initialAttemptsByTask.getValue(task.id),
+                            cancellationToken = cancellationToken,
                             attemptLimit = if (checkpointListener != null) {
                                 (initialAttemptsByTask.getValue(task.id) + 1).coerceAtMost(maxAttempts)
                             } else maxAttempts
@@ -444,11 +466,20 @@ class OrionMasterAgent(
         val allSucceeded = results.size == tasks.size &&
             results.values.all { it.state == OrionAgentTaskState.SUCCESS }
         emitCheckpoint(
-            if (allSucceeded && checkpointHealthy) OrionMissionState.COMPLETED else OrionMissionState.FAILED,
-            if (allSucceeded && checkpointHealthy) null else if (!checkpointHealthy)
-                "mission_checkpoint_persistence_failed" else "one_or_more_tasks_failed"
+            when {
+                cancellationToken.isCancellationRequested -> OrionMissionState.CANCELLED
+                allSucceeded && checkpointHealthy -> OrionMissionState.COMPLETED
+                else -> OrionMissionState.FAILED
+            },
+            when {
+                cancellationToken.isCancellationRequested -> "mission_cancelled"
+                allSucceeded && checkpointHealthy -> null
+                !checkpointHealthy -> "mission_checkpoint_persistence_failed"
+                cancellationToken.isCancellationRequested -> "mission_cancelled"
+                else -> "one_or_more_tasks_failed"
+            }
         )
-        val missionSucceeded = allSucceeded && checkpointHealthy
+        val missionSucceeded = allSucceeded && checkpointHealthy && !cancellationToken.isCancellationRequested
         return OrionMasterAgentResult(
             success = missionSucceeded,
             taskResults = results.toMap(),
@@ -470,6 +501,7 @@ class OrionMasterAgent(
         collaborationSession: OrionAgentCollaborationSession,
         conversation: List<OrionConversationTurn>,
         initialAttempts: Int = 0,
+        cancellationToken: OrionMissionCancellationToken,
         attemptLimit: Int = maxAttempts
     ): OrionAgentTaskResult {
         val agent = specialists.getValue(task.agentId)
@@ -500,7 +532,8 @@ class OrionMasterAgent(
                         urgentKnowledgeRequestRouter = urgentKnowledgeRequestRouter,
                         inboxKnowledge = (inboxKnowledge + collaborationKnowledge).take(16),
                         learningProgressRepository = learningProgressRepository,
-                        conversation = conversation
+                        conversation = conversation,
+                        cancellationToken = cancellationToken
                     )
                 )
             } catch (_: InterruptedException) {
