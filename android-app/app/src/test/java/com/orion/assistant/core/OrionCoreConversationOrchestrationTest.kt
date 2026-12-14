@@ -283,7 +283,7 @@ class OrionCoreConversationOrchestrationTest {
             masterAgent = master
         )
 
-        val result = core.orchestrate(
+        val result = core.orchestrateMission(
             originalRequest = "Mission nécessitant une reprise durable",
             plan = OrionAgentPlan(
                 listOf(OrionAgentTask("step-1", "worker", "Exécuter l'étape"))
