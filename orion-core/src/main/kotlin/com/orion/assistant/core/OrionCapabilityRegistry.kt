@@ -1,5 +1,8 @@
 package com.orion.assistant.core
 
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+
 enum class OrionCapabilityPermission {
     READ_MEMORY, WRITE_MEMORY, READ_FILES, WRITE_FILES, NETWORK,
     MICROPHONE, CAMERA, ORION_NAVIGATION, DEVICE_ACTION, EXTERNAL_ACCOUNT
@@ -50,7 +53,9 @@ class OrionCapabilityRegistry(
     private val maxArguments: Int = 32,
     private val maxValueCharacters: Int = 8_192,
     private val permissionChecker: OrionCapabilityPermissionChecker = OrionCapabilityPermissionChecker { false },
-    private val confirmationVerifier: OrionActionConfirmationVerifier = OrionActionConfirmationVerifier { _, _, _ -> false }
+    private val confirmationVerifier: OrionActionConfirmationVerifier = OrionActionConfirmationVerifier { _, _, _ -> false },
+    private val auditSink: OrionCapabilityAuditSink = NoOpOrionCapabilityAuditSink,
+    private val nowEpochMillis: () -> Long = System::currentTimeMillis
 ) {
     private data class Entry(
         val descriptor: OrionCapabilityDescriptor,
@@ -62,6 +67,21 @@ class OrionCapabilityRegistry(
     init {
         require(maxArguments > 0)
         require(maxValueCharacters > 0)
+    }
+
+    private fun argumentsDigest(arguments: Map<String, String>): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        arguments.toSortedMap().forEach { (key, value) ->
+            listOf(key, value).forEach { field ->
+                val bytes = field.toByteArray(StandardCharsets.UTF_8)
+                digest.update((bytes.size ushr 24).toByte())
+                digest.update((bytes.size ushr 16).toByte())
+                digest.update((bytes.size ushr 8).toByte())
+                digest.update(bytes.size.toByte())
+                digest.update(bytes)
+            }
+        }
+        return digest.digest().joinToString("") { byte -> "%02x".format(byte) }
     }
 
     @Synchronized
@@ -125,7 +145,26 @@ class OrionCapabilityRegistry(
             }
         }
 
-        return try {
+        val argumentsDigest = argumentsDigest(request.arguments)
+        val started = runCatching {
+            auditSink.append(
+                OrionCapabilityAuditEvent(
+                    occurredAtEpochMillis = nowEpochMillis(),
+                    capabilityId = request.capabilityId,
+                    phase = OrionCapabilityAuditEvent.Phase.STARTED,
+                    argumentsSha256 = argumentsDigest,
+                    outcome = "authorized"
+                )
+            )
+        }.getOrDefault(false)
+        if (!started) {
+            return OrionCapabilityResult(
+                OrionCapabilityStatus.EXECUTION_ERROR,
+                "Journal d'audit indisponible : exécution bloquée par sécurité."
+            )
+        }
+
+        val execution = try {
             val output = entry.handler.execute(request.arguments)
             if (output.size > maxArguments || output.any { (key, value) ->
                     key.isBlank() || key.length > 128 || value.length > maxValueCharacters
@@ -144,5 +183,27 @@ class OrionCapabilityRegistry(
                 "La capacité a échoué. Aucune réussite n'est déclarée."
             )
         }
+        val finished = runCatching {
+            auditSink.append(
+                OrionCapabilityAuditEvent(
+                    occurredAtEpochMillis = nowEpochMillis(),
+                    capabilityId = request.capabilityId,
+                    phase = OrionCapabilityAuditEvent.Phase.FINISHED,
+                    argumentsSha256 = argumentsDigest,
+                    outcome = execution.status.name.lowercase()
+                )
+            )
+        }.getOrDefault(false)
+        if (!finished) {
+            return OrionCapabilityResult(
+                OrionCapabilityStatus.EXECUTION_ERROR,
+                if (execution.status == OrionCapabilityStatus.SUCCESS) {
+                    "Action exécutée, mais sa clôture d'audit n'a pas été persistée. Vérification requise."
+                } else {
+                    "Échec de capacité ; la clôture d'audit n'a pas été persistée."
+                }
+            )
+        }
+        return execution
     }
 }
