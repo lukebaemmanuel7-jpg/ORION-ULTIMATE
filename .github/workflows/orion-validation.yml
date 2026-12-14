@@ -74,6 +74,22 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           test -e /dev/kvm
           ls -l /dev/kvm
+      - name: Reclaim runner disk and pre-create a compact AVD
+        if: steps.scope.outputs.android == 'true'
+        run: |
+          set -euo pipefail
+          # The hosted runner had only 2.2 GB free; the default AVD userdata
+          # requests 7.3 GB and exits before ADB can see the emulator.
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          df -h /
+          echo no | avdmanager create avd --force -n orion-ci --package 'system-images;android-35;google_apis;x86_64' --device pixel_2
+          cat >> "$HOME/.android/avd/orion-ci.avd/config.ini" <<'EOF'
+          disk.dataPartition.size=2048M
+          hw.ramSize=2048
+          hw.cpu.ncore=2
+          vm.heapSize=256
+          EOF
+          grep -E 'disk.dataPartition.size|hw.ramSize|hw.cpu.ncore|vm.heapSize' "$HOME/.android/avd/orion-ci.avd/config.ini"
       - name: Run Android instrumentation tests on API 35 emulator
         if: steps.scope.outputs.android == 'true'
         uses: reactivecircus/android-emulator-runner@v2
@@ -85,9 +101,11 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_2
-          emulator-boot-timeout: 1200
+          avd-name: orion-ci
+          force-avd-creation: false
+          emulator-boot-timeout: 900
           disable-linux-hw-accel: false
-          emulator-options: -no-window -gpu swiftshader_indirect -memory 2048 -partition-size 1024 -no-snapshot -wipe-data -noaudio -no-boot-anim -camera-back none -camera-front none -no-metrics
+          emulator-options: -no-window -gpu swiftshader_indirect -memory 2048 -partition-size 512 -no-snapshot -wipe-data -noaudio -no-boot-anim -camera-back none -camera-front none -no-metrics
           disable-animations: true
           cores: 2
           script: >-
