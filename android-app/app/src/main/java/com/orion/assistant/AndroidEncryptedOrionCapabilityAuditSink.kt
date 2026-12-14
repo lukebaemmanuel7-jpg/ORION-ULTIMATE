@@ -61,7 +61,7 @@ class AndroidEncryptedOrionCapabilityAuditSink(
 
     /** Privacy-preserving CSV export; raw arguments are never present in the journal. */
     fun exportCsv(): String = buildString {
-        append("occurred_at_epoch_ms,capability_id,phase,arguments_sha256,outcome\\n")
+        append("occurred_at_epoch_ms,capability_id,phase,arguments_sha256,outcome\n")
         readAll().forEach { event ->
             val values = listOf(
                 event.occurredAtEpochMillis.toString(),
@@ -71,12 +71,12 @@ class AndroidEncryptedOrionCapabilityAuditSink(
                 event.outcome
             )
             append(values.joinToString(",") { csv(it) })
-            append('\\n')
+            append('\n')
         }
     }
 
     private fun csv(value: String): String =
-        "\\"\\" + value.replace("\\"\\"", "\\"\\"\\"\\"") + "\\"\\""
+        "\"" + value.replace("\"", "\"\"") + "\""
 
     private fun decode(value: String): String =
         String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8)
