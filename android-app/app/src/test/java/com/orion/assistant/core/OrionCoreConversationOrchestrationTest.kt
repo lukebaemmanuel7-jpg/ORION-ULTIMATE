@@ -33,7 +33,8 @@ class OrionCoreConversationOrchestrationTest {
             },
             searchProvider = object : OrionSearchProvider {
                 override fun search(query: String, limit: Int) = listOf(online).take(limit)
-            }
+            },
+            onlineSearchAllowed = { true }
         )
 
         val previous = listOf(OrionConversationTurn(OrionTurnRole.USER, "Contexte antérieur"))
@@ -49,13 +50,96 @@ class OrionCoreConversationOrchestrationTest {
     }
 
     @Test
+    fun coreBoundsRetrievedMemoryAndRejectsMalformedOnlineSources() {
+        var captured: OrionModelRequest? = null
+        val core = OrionCore(
+            modelGateway = object : OrionModelGateway {
+                override fun generate(request: OrionModelRequest): OrionModelResult? {
+                    captured = request
+                    return OrionModelResult("Contexte vérifié.", "test-provider")
+                }
+            },
+            memoryRepository = object : OrionMemoryRepository {
+                override fun search(query: String, limit: Int) = listOf(
+                    OrionKnowledgeItem("   ", "Contenu sans titre"),
+                    OrionKnowledgeItem("Mémoire", "x".repeat(8_000), "memory://long")
+                )
+            },
+            searchProvider = object : OrionSearchProvider {
+                override fun search(query: String, limit: Int) = listOf(
+                    OrionKnowledgeItem("URL mal formée", "Ne doit pas entrer", "https:///missing-host"),
+                    OrionKnowledgeItem("Source valide", "Contenu utile", "https://university.example/topic")
+                ).take(limit)
+            },
+            onlineSearchAllowed = { true }
+        )
+
+        val reply = core.respond("Explique ce sujet avec des références", emptyList())
+
+        assertEquals(OrionReplyState.MODEL_ANSWER, reply.state)
+        assertEquals(1, captured?.memories?.size)
+        assertEquals(4_000, captured?.memories?.single()?.content?.length)
+        assertEquals(listOf("Source valide"), captured?.knowledge?.map { it.title })
+        assertEquals(listOf("Source valide"), reply.references.map { it.title })
+    }
+
+    @Test
+    fun chatRoutesExplicitCalculationToThothBeforeGenericModel() {
+        var modelCalls = 0
+        val specialists = OrionBuiltInSpecialists.create(
+            modelGateway = object : OrionModelGateway {
+                override fun generate(request: OrionModelRequest): OrionModelResult? {
+                    modelCalls++
+                    return OrionModelResult("Réponse générique.", "test-provider")
+                }
+            },
+            memoryRepository = EmptyOrionMemoryRepository,
+            searchProvider = EmptyOrionSearchProvider
+        )
+        val core = OrionCore(
+            modelGateway = UnavailableOrionModelGateway,
+            masterAgent = OrionMasterAgent(specialists)
+        )
+
+        val reply = core.respond("Calcule 2 + 2", emptyList())
+
+        assertEquals(OrionReplyState.MODEL_ANSWER, reply.state)
+        assertTrue(reply.text.contains("4"))
+        assertEquals("orion-master-agent", reply.provider)
+        assertEquals(0, modelCalls)
+    }
+
+    @Test
+    fun chatRoutesTeachingRequestsToPedagogySpecialist() {
+        val specialists = OrionBuiltInSpecialists.create(
+            modelGateway = object : OrionModelGateway {
+                override fun generate(request: OrionModelRequest): OrionModelResult? =
+                    OrionModelResult("Cours structuré avec exercice.", "test-provider")
+            },
+            memoryRepository = EmptyOrionMemoryRepository,
+            searchProvider = EmptyOrionSearchProvider
+        )
+        val core = OrionCore(
+            modelGateway = UnavailableOrionModelGateway,
+            masterAgent = OrionMasterAgent(specialists)
+        )
+
+        val reply = core.respond("Prépare un cours de physique.", emptyList())
+
+        assertEquals(OrionReplyState.MODEL_ANSWER, reply.state)
+        assertEquals("Cours structuré avec exercice.", reply.text)
+        assertEquals("orion-master-agent", reply.provider)
+    }
+
+    @Test
     fun unavailableModelReturnsHonestFallbackAfterRetrieval() {
         val core = OrionCore(
             modelGateway = UnavailableOrionModelGateway,
             searchProvider = object : OrionSearchProvider {
                 override fun search(query: String, limit: Int) =
                     listOf(OrionKnowledgeItem("Source", "Donnée", "https://example.org"))
-            }
+            },
+            onlineSearchAllowed = { true }
         )
 
         val reply = core.respond("Recherche une information récente", emptyList())
@@ -63,6 +147,83 @@ class OrionCoreConversationOrchestrationTest {
         assertEquals(OrionReplyState.MODEL_UNAVAILABLE, reply.state)
         assertTrue(reply.text.contains("aucun modèle"))
         assertEquals(1, reply.references.size)
+    }
+
+    @Test
+    fun conversationalOnlineSearchIsDeniedByDefaultAndWhenPermissionCheckFails() {
+        var providerCalls = 0
+        val provider = object : OrionSearchProvider {
+            override fun search(query: String, limit: Int): List<OrionKnowledgeItem> {
+                providerCalls++
+                return listOf(OrionKnowledgeItem("Remote", "Should not be fetched.", "https://example.org"))
+            }
+        }
+        val denied = OrionCore(
+            modelGateway = object : OrionModelGateway {
+                override fun generate(request: OrionModelRequest) = OrionModelResult("Local answer.", "test")
+            },
+            searchProvider = provider
+        )
+        denied.respond("Recherche une information récente", emptyList())
+        assertEquals(0, providerCalls)
+
+        val permissionFailure = OrionCore(
+            modelGateway = object : OrionModelGateway {
+                override fun generate(request: OrionModelRequest) = OrionModelResult("Local answer.", "test")
+            },
+            searchProvider = provider,
+            onlineSearchAllowed = { error("permission state unavailable") }
+        )
+        permissionFailure.respond("Recherche une autre information récente", emptyList())
+        assertEquals(0, providerCalls)
+    }
+
+    @Test
+    fun coreRecordsOnlyEvidenceBackedSeshatKnowledgeGaps() {
+        val gaps = InMemoryOrionKnowledgeGapStore()
+        val specialists = OrionBuiltInSpecialists.create(
+            modelGateway = UnavailableOrionModelGateway,
+            memoryRepository = EmptyOrionMemoryRepository,
+            searchProvider = EmptyOrionSearchProvider
+        )
+        val core = OrionCore(
+            modelGateway = UnavailableOrionModelGateway,
+            masterAgent = OrionMasterAgent(specialists),
+            knowledgeGapRecorder = gaps
+        )
+
+        val reply = core.respond("Recherche une documentation sur un sujet absent.", emptyList())
+
+        assertEquals(OrionReplyState.MODEL_UNAVAILABLE, reply.state)
+        val evidence = gaps.evidenceSince(0L)
+        assertEquals(1, evidence.size)
+        assertEquals(OrionBuiltInSpecialists.SESHAT, evidence.single().agentId)
+        assertTrue(evidence.single().signal.reason.contains("Aucune connaissance"))
+    }
+
+    @Test
+    fun successfulGenericFallbackDoesNotCreateAFalseWeeklyKnowledgeRequest() {
+        val gaps = InMemoryOrionKnowledgeGapStore()
+        val gateway = object : OrionModelGateway {
+            override fun generate(request: OrionModelRequest) =
+                OrionModelResult("Réponse générale suffisante.", "test-provider")
+        }
+        val specialists = OrionBuiltInSpecialists.create(
+            modelGateway = gateway,
+            memoryRepository = EmptyOrionMemoryRepository,
+            searchProvider = EmptyOrionSearchProvider
+        )
+        val core = OrionCore(
+            modelGateway = gateway,
+            masterAgent = OrionMasterAgent(specialists),
+            knowledgeGapRecorder = gaps
+        )
+
+        val reply = core.respond("Recherche une documentation sur un sujet absent.", emptyList())
+
+        assertEquals(OrionReplyState.MODEL_ANSWER, reply.state)
+        assertTrue(gaps.evidenceSince(0L).isEmpty())
+        assertTrue(gaps.listRequests().isEmpty())
     }
 
     @Test

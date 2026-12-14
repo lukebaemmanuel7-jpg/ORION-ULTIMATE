@@ -24,6 +24,28 @@ class OrionAgentPersonaCatalogTest {
     }
 
     @Test
+    fun connectedScienceResearchAndTeachingAdaptersUseCanonicalPersonaIds() {
+        val available = OrionAgentPersonaCatalog.availableSpecialists(
+            setOf("seshat", "sophia", "thoth")
+        )
+
+        assertEquals(setOf("seshat", "sophia", "thoth"), available.map { it.id }.toSet())
+    }
+
+    @Test
+    fun thothAndSeshatHaveDistinctCanonicalMissions() {
+        val thoth = OrionAgentPersonaCatalog.find("thoth")
+        val seshat = OrionAgentPersonaCatalog.find("seshat")
+
+        assertNotNull(thoth)
+        assertNotNull(seshat)
+        assertTrue(thoth!!.domain.contains("physique"))
+        assertTrue(thoth.domain.contains("chimie"))
+        assertTrue(seshat!!.domain.contains("Recherche"))
+        assertTrue(seshat.mission.contains("provenance"))
+    }
+
+    @Test
     fun onlyRegisteredExecutableAdaptersAreReportedAsAvailable() {
         val available = OrionAgentPersonaCatalog.availableSpecialists(
             setOf("conversation", "memory", "research", "athena", "hephaestus")

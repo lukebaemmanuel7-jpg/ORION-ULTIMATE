@@ -51,9 +51,12 @@ class AndroidKeystorePeerTrustStoreTest {
             explicitlyApproved = true, authorizationTtlSeconds = 120L
         ))
         val grant = trust.listTrustedPeers().single { it.device.deviceId == peer.deviceId }
+        val grantObservedAt = System.currentTimeMillis() / 1000L
         assertTrue("An explicitly approved renewal must extend the prior short grant.",
             grant.expiresAtEpochSeconds > firstExpiry)
-        assertTrue(grant.expiresAtEpochSeconds <= grantTime + 120L)
+        // The implementation reads wall-clock seconds during the grant operation.
+        // Bound against the post-operation observation to avoid a one-second rollover race.
+        assertTrue(grant.expiresAtEpochSeconds <= grantObservedAt + 120L)
         assertTrue(trust.isAuthorized(peer.deviceId, peer.signingKeyId, "sync:write", "KNOWLEDGE"))
         assertFalse(trust.isAuthorized(peer.deviceId, peer.signingKeyId, "sync:write", "PERSONAL"))
 

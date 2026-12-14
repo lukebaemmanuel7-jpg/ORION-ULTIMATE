@@ -3,6 +3,8 @@ package com.orion.assistant.core
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /**
  * Dependency-aware task execution engine for the ORION Master Agent.
@@ -23,14 +25,40 @@ data class OrionAgentPlan(val tasks: List<OrionAgentTask>)
 data class OrionAgentTaskContext(
     val originalRequest: String,
     val task: OrionAgentTask,
-    val dependencyResults: Map<String, OrionAgentTaskResult>
-)
+    val dependencyResults: Map<String, OrionAgentTaskResult>,
+    val collaboration: OrionAgentCollaborationContext? = null,
+    val missionId: String = task.id,
+    val urgentKnowledgeRequestRouter: OrionUrgentKnowledgeRequestRouter? = null,
+    val inboxKnowledge: List<OrionKnowledgeItem> = emptyList(),
+    val learningProgressRepository: OrionLearningProgressRepository? = null,
+    val conversation: List<OrionConversationTurn> = emptyList()
+) {
+    /** Any specialist can ask SESHAT immediately when a concrete mission gap blocks it. */
+    fun requestKnowledgeUrgently(
+        query: String,
+        domain: String,
+        reason: String,
+        recipients: Set<String> = setOf(task.agentId),
+        critical: Boolean = true,
+        maxResults: Int = 5
+    ): OrionKnowledgeAcquisitionResult? = urgentKnowledgeRequestRouter?.request(
+        requesterAgentId = task.agentId,
+        missionId = missionId,
+        query = query,
+        domain = domain,
+        reason = reason,
+        recipients = recipients,
+        critical = critical,
+        maxResults = maxResults
+    )
+}
 
 data class OrionAgentTaskOutcome(
     val success: Boolean,
     val content: String,
     val retryable: Boolean = false,
-    val artifacts: List<OrionKnowledgeItem> = emptyList()
+    val artifacts: List<OrionKnowledgeItem> = emptyList(),
+    val knowledgeGap: OrionKnowledgeGapSignal? = null
 )
 
 fun interface OrionSpecialistAgent {
@@ -46,14 +74,18 @@ data class OrionAgentTaskResult(
     val content: String,
     val attempts: Int,
     val errorCode: String? = null,
-    val artifacts: List<OrionKnowledgeItem> = emptyList()
+    val artifacts: List<OrionKnowledgeItem> = emptyList(),
+    val knowledgeGap: OrionKnowledgeGapSignal? = null,
+    val retryable: Boolean = false
 )
 
 data class OrionMasterAgentResult(
     val success: Boolean,
     val taskResults: Map<String, OrionAgentTaskResult>,
     val executionOrder: List<String>,
-    val errorCode: String? = null
+    val errorCode: String? = null,
+    val collaborationAudit: List<OrionAgentCollaborationAuditEntry> = emptyList(),
+    val missionId: String? = null
 )
 
 class OrionMasterAgent(
@@ -62,7 +94,13 @@ class OrionMasterAgent(
     private val maxAttempts: Int = 2,
     private val maxParallelism: Int = 3,
     private val maxInstructionCharacters: Int = 8_192,
-    private val maxResultCharacters: Int = 16_384
+    private val maxResultCharacters: Int = 16_384,
+    private val maxTaskDurationMillis: Long = 30_000L,
+    private val maxPlanDurationMillis: Long = 90_000L,
+    private val collaborationHub: OrionAgentCollaborationHub = OrionAgentCollaborationHub(),
+    private val urgentKnowledgeRequestRouter: OrionUrgentKnowledgeRequestRouter? = null,
+    private val knowledgeInboxReader: OrionKnowledgeInboxReader = NoOpOrionKnowledgeInboxReader,
+    private val learningProgressRepository: OrionLearningProgressRepository? = null
 ) {
     private val specialists = specialists.toMap()
 
@@ -72,9 +110,19 @@ class OrionMasterAgent(
         require(maxParallelism in 1..8)
         require(maxInstructionCharacters > 0)
         require(maxResultCharacters > 0)
+        require(maxTaskDurationMillis in 100L..300_000L)
+        require(maxPlanDurationMillis in 1_000L..600_000L)
     }
 
-    fun execute(originalRequest: String, plan: OrionAgentPlan): OrionMasterAgentResult {
+    fun execute(
+        originalRequest: String,
+        plan: OrionAgentPlan,
+        conversation: List<OrionConversationTurn> = emptyList(),
+        missionId: String? = null,
+        checkpointListener: ((OrionMissionCheckpoint) -> Boolean)? = null,
+        resumeFrom: OrionMissionCheckpoint? = null,
+        confirmedTaskIds: Set<String> = emptySet()
+    ): OrionMasterAgentResult {
         if (originalRequest.isBlank() || originalRequest.length > maxInstructionCharacters) {
             return rejected("invalid_original_request")
         }
@@ -106,13 +154,173 @@ class OrionMasterAgent(
             }
         }
 
+        val stableMissionId = missionId?.takeIf { it.matches(Regex("[a-zA-Z0-9_-]{1,64}")) }
+            ?: java.util.UUID.randomUUID().toString()
+        if (resumeFrom != null) {
+            val storedTasks = resumeFrom.tasks.associateBy { it.taskId }
+            if (resumeFrom.missionId != stableMissionId ||
+                resumeFrom.objective != originalRequest ||
+                storedTasks.size != tasks.size ||
+                tasks.any { task ->
+                    val stored = storedTasks[task.id]
+                    stored == null || stored.agentId != task.agentId ||
+                        stored.instruction != task.instruction ||
+                        stored.dependsOn != task.dependsOn
+                } ||
+                confirmedTaskIds.any { id ->
+                    val stored = storedTasks[id]
+                    stored == null || !canRetryStoredTask(stored)
+                }
+            ) return rejected("mission_checkpoint_mismatch")
+        }
+        val collaborationSession = collaborationHub.openMission(tasks.map { it.agentId }.toSet(), stableMissionId)
         val results = linkedMapOf<String, OrionAgentTaskResult>()
         val executionOrder = mutableListOf<String>()
-        val pending = tasks.toMutableList()
+        if (resumeFrom != null) {
+            resumeFrom.tasks.forEach { stored ->
+                when (stored.state) {
+                    OrionMissionTaskState.SUCCESS -> {
+                        results[stored.taskId] = OrionAgentTaskResult(
+                            taskId = stored.taskId, agentId = stored.agentId,
+                            state = OrionAgentTaskState.SUCCESS, content = stored.result.orEmpty(),
+                            attempts = stored.attempts,
+                            artifacts = stored.artifacts
+                        )
+                        executionOrder += stored.taskId
+                    }
+                    OrionMissionTaskState.RUNNING, OrionMissionTaskState.NEEDS_CONFIRMATION -> {
+                        if (!canRetryStoredTask(stored)) {
+                            results[stored.taskId] = OrionAgentTaskResult(
+                                taskId = stored.taskId, agentId = stored.agentId,
+                                state = OrionAgentTaskState.FAILED, content = "",
+                                attempts = stored.attempts,
+                                errorCode = stored.errorCode ?: "retry_limit_reached"
+                            )
+                        } else if (stored.taskId !in confirmedTaskIds) {
+                            results[stored.taskId] = OrionAgentTaskResult(
+                                taskId = stored.taskId, agentId = stored.agentId,
+                                state = OrionAgentTaskState.FAILED, content = "",
+                                attempts = stored.attempts,
+                                errorCode = "confirmation_required",
+                                retryable = true
+                            )
+                        }
+                    }
+                    OrionMissionTaskState.FAILED -> {
+                        if (canRetryStoredTask(stored) && stored.taskId !in confirmedTaskIds) {
+                            results[stored.taskId] = OrionAgentTaskResult(
+                                taskId = stored.taskId, agentId = stored.agentId,
+                                state = OrionAgentTaskState.FAILED, content = "",
+                                attempts = stored.attempts,
+                                errorCode = "confirmation_required",
+                                retryable = true
+                            )
+                        } else if (!canRetryStoredTask(stored)) {
+                            results[stored.taskId] = OrionAgentTaskResult(
+                                taskId = stored.taskId, agentId = stored.agentId,
+                                state = OrionAgentTaskState.FAILED, content = "",
+                                attempts = stored.attempts,
+                                errorCode = stored.errorCode ?: "non_retryable_failure"
+                            )
+                        }
+                    }
+                    OrionMissionTaskState.PENDING, OrionMissionTaskState.SKIPPED -> Unit
+                }
+            }
+        }
+        val pending = tasks.filter { it.id !in results }.toMutableList()
+        val runningTaskIds = mutableSetOf<String>()
+        val createdAt = resumeFrom?.createdAtEpochMillis ?: System.currentTimeMillis()
+        var checkpointHealthy = true
+        fun emitCheckpoint(state: OrionMissionState, errorCode: String? = null): Boolean {
+            val now = System.currentTimeMillis()
+            val snapshot = OrionMissionCheckpoint(
+                missionId = stableMissionId,
+                objective = originalRequest.take(16_384),
+                state = state,
+                tasks = tasks.map { task ->
+                    val result = results[task.id]
+                    val taskState = when {
+                        result?.state == OrionAgentTaskState.SUCCESS -> OrionMissionTaskState.SUCCESS
+                        result?.errorCode == "confirmation_required" -> OrionMissionTaskState.NEEDS_CONFIRMATION
+                        result?.state == OrionAgentTaskState.FAILED -> OrionMissionTaskState.FAILED
+                        result?.state == OrionAgentTaskState.SKIPPED -> OrionMissionTaskState.SKIPPED
+                        task.id in runningTaskIds -> OrionMissionTaskState.RUNNING
+                        else -> OrionMissionTaskState.PENDING
+                    }
+                    val taskAttempts = result?.attempts
+                        ?: resumeFrom?.tasks?.firstOrNull { it.taskId == task.id }?.attempts
+                        ?: 0
+                    OrionMissionTaskCheckpoint(
+                        taskId = task.id,
+                        agentId = task.agentId,
+                        state = taskState,
+                        attempts = taskAttempts,
+                        retryable = result?.retryable
+                            ?: (task.id in runningTaskIds && taskAttempts < maxAttempts),
+                        result = result?.content?.takeIf { it.isNotBlank() }?.take(maxResultCharacters),
+                        errorCode = result?.errorCode,
+                        updatedAtEpochMillis = now,
+                        instruction = task.instruction.take(maxInstructionCharacters),
+                        dependsOn = task.dependsOn,
+                        artifacts = result?.artifacts.orEmpty().take(32)
+                    )
+                },
+                createdAtEpochMillis = createdAt,
+                updatedAtEpochMillis = now,
+                lastErrorCode = errorCode
+            )
+            val saved = runCatching { checkpointListener?.invoke(snapshot) ?: true }.getOrDefault(false)
+            checkpointHealthy = checkpointHealthy && saved
+            return saved
+        }
+        val planDeadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(maxPlanDurationMillis)
+        if (!emitCheckpoint(OrionMissionState.RUNNING)) {
+            return rejected("mission_checkpoint_persistence_failed")
+        }
 
         while (pending.isNotEmpty()) {
-            val ready = pending.filter { task -> task.dependsOn.all { it in results } }
-            if (ready.isEmpty()) return rejected("cyclic_or_unresolvable_dependencies")
+            if (!checkpointHealthy) {
+                pending.forEach { task ->
+                    results[task.id] = OrionAgentTaskResult(
+                        taskId = task.id, agentId = task.agentId,
+                        state = OrionAgentTaskState.FAILED, content = "",
+                        attempts = 0, errorCode = "mission_checkpoint_persistence_failed"
+                    )
+                }
+                pending.clear()
+                break
+            }
+            if (System.nanoTime() >= planDeadlineNanos) {
+                pending.forEach { task ->
+                    results[task.id] = OrionAgentTaskResult(
+                        taskId = task.id,
+                        agentId = task.agentId,
+                        state = OrionAgentTaskState.SKIPPED,
+                        content = "",
+                        attempts = 0,
+                        errorCode = "plan_execution_timeout"
+                    )
+                }
+                pending.clear()
+                break
+            }
+            val readyCandidates = pending.filter { task -> task.dependsOn.all { it in results } }
+            if (readyCandidates.isEmpty()) return rejected("cyclic_or_unresolvable_dependencies")
+
+            // HARMONIA is the synthesis coordinator. When it is independently
+            // ready alongside other specialists, defer it to the next layer so
+            // their completed RESULT messages are available before its inbox is
+            // read. Explicit dependencies still govern plans where HARMONIA is
+            // intentionally an upstream prerequisite.
+            val ready = if (
+                readyCandidates.any { it.agentId == "harmonia" } &&
+                readyCandidates.any { it.agentId != "harmonia" }
+            ) {
+                readyCandidates.filterNot { it.agentId == "harmonia" }
+            } else {
+                readyCandidates
+            }
             pending.removeAll(ready.toSet())
 
             val executable = mutableListOf<Pair<OrionAgentTask, Map<String, OrionAgentTaskResult>>>()
@@ -127,31 +335,79 @@ class OrionMasterAgent(
                         attempts = 0,
                         errorCode = "dependency_failed"
                     )
+                    if (!emitCheckpoint(OrionMissionState.RUNNING, "dependency_failed")) {
+                        return rejected("mission_checkpoint_persistence_failed")
+                    }
                 } else {
                     executable += task to dependencyResults
                 }
             }
 
             if (executable.isEmpty()) continue
+            runningTaskIds += executable.map { it.first.id }
+            if (!emitCheckpoint(OrionMissionState.RUNNING)) {
+                return rejected("mission_checkpoint_persistence_failed")
+            }
+            val initialAttemptsByTask = executable.associate { (task, _) ->
+                task.id to (resumeFrom?.tasks?.firstOrNull { it.taskId == task.id }?.let { stored ->
+                    if (stored.state == OrionMissionTaskState.RUNNING ||
+                        stored.state == OrionMissionTaskState.NEEDS_CONFIRMATION
+                    ) maxOf(stored.attempts, 1) else stored.attempts
+                } ?: 0)
+            }
             val pool = Executors.newFixedThreadPool(minOf(maxParallelism, executable.size))
             try {
                 val futures = executable.map { (task, dependencies) ->
                     pool.submit(Callable {
-                        executeTask(originalRequest, task, dependencies)
+                        executeTask(
+                            originalRequest,
+                            task,
+                            dependencies,
+                            collaborationSession,
+                            conversation.takeLast(12).map { it.copy(content = it.content.take(2_000)) },
+                            initialAttempts = initialAttemptsByTask.getValue(task.id),
+                            attemptLimit = if (checkpointListener != null) {
+                                (initialAttemptsByTask.getValue(task.id) + 1).coerceAtMost(maxAttempts)
+                            } else maxAttempts
+                        )
                     })
                 }
                 futures.forEachIndexed { index, future ->
                     val task = executable[index].first
+                    val remainingPlanNanos = planDeadlineNanos - System.nanoTime()
+                    val taskBudgetNanos = minOf(
+                        TimeUnit.MILLISECONDS.toNanos(maxTaskDurationMillis),
+                        remainingPlanNanos
+                    )
                     val taskResult = try {
-                        future.get()
+                        if (taskBudgetNanos <= 0L) throw TimeoutException()
+                        future.get(taskBudgetNanos, TimeUnit.NANOSECONDS)
+                    } catch (_: TimeoutException) {
+                        // A specialist must never hold the CORE orchestration thread indefinitely.
+                        future.cancel(true)
+                        OrionAgentTaskResult(
+                            taskId = task.id,
+                            agentId = task.agentId,
+                            state = OrionAgentTaskState.FAILED,
+                            content = "",
+                            attempts = (initialAttemptsByTask.getValue(task.id) + 1).coerceAtMost(maxAttempts),
+                            retryable = initialAttemptsByTask.getValue(task.id) + 1 < maxAttempts,
+                            errorCode = if (System.nanoTime() >= planDeadlineNanos) {
+                                "plan_execution_timeout"
+                            } else {
+                                "agent_execution_timeout"
+                            }
+                        )
                     } catch (_: InterruptedException) {
+                        future.cancel(true)
                         Thread.currentThread().interrupt()
                         OrionAgentTaskResult(
                             taskId = task.id,
                             agentId = task.agentId,
                             state = OrionAgentTaskState.FAILED,
                             content = "",
-                            attempts = 0,
+                            attempts = (initialAttemptsByTask.getValue(task.id) + 1).coerceAtMost(maxAttempts),
+                            retryable = initialAttemptsByTask.getValue(task.id) + 1 < maxAttempts,
                             errorCode = "execution_interrupted"
                         )
                     } catch (_: ExecutionException) {
@@ -160,42 +416,96 @@ class OrionMasterAgent(
                             agentId = task.agentId,
                             state = OrionAgentTaskState.FAILED,
                             content = "",
-                            attempts = 0,
+                            attempts = (initialAttemptsByTask.getValue(task.id) + 1).coerceAtMost(maxAttempts),
+                            retryable = initialAttemptsByTask.getValue(task.id) + 1 < maxAttempts,
                             errorCode = "agent_execution_failed"
                         )
                     }
                     results[task.id] = taskResult
+                    runningTaskIds -= task.id
+                    if (!emitCheckpoint(OrionMissionState.RUNNING, taskResult.errorCode)) {
+                        futures.drop(index + 1).forEach { it.cancel(true) }
+                        return rejected("mission_checkpoint_persistence_failed")
+                    }
                     if (taskResult.state == OrionAgentTaskState.SUCCESS) {
                         executionOrder += task.id
                     }
                 }
             } finally {
                 pool.shutdownNow()
+                try {
+                    pool.awaitTermination(100, TimeUnit.MILLISECONDS)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                }
             }
         }
 
         val allSucceeded = results.size == tasks.size &&
             results.values.all { it.state == OrionAgentTaskState.SUCCESS }
+        emitCheckpoint(
+            if (allSucceeded && checkpointHealthy) OrionMissionState.COMPLETED else OrionMissionState.FAILED,
+            if (allSucceeded && checkpointHealthy) null else if (!checkpointHealthy)
+                "mission_checkpoint_persistence_failed" else "one_or_more_tasks_failed"
+        )
+        val missionSucceeded = allSucceeded && checkpointHealthy
         return OrionMasterAgentResult(
-            success = allSucceeded,
+            success = missionSucceeded,
             taskResults = results.toMap(),
             executionOrder = executionOrder.toList(),
-            errorCode = if (allSucceeded) null else "one_or_more_tasks_failed"
+            errorCode = when {
+                missionSucceeded -> null
+                !checkpointHealthy -> "mission_checkpoint_persistence_failed"
+                else -> "one_or_more_tasks_failed"
+            },
+            collaborationAudit = collaborationSession.auditSnapshot(),
+            missionId = collaborationSession.missionId
         )
     }
 
     private fun executeTask(
         originalRequest: String,
         task: OrionAgentTask,
-        dependencyResults: Map<String, OrionAgentTaskResult>
+        dependencyResults: Map<String, OrionAgentTaskResult>,
+        collaborationSession: OrionAgentCollaborationSession,
+        conversation: List<OrionConversationTurn>,
+        initialAttempts: Int = 0,
+        attemptLimit: Int = maxAttempts
     ): OrionAgentTaskResult {
         val agent = specialists.getValue(task.agentId)
-        var attempts = 0
+        val boundedAttemptLimit = attemptLimit.coerceIn(1, maxAttempts)
+        var attempts = initialAttempts.coerceIn(0, maxAttempts)
         var outcome: OrionAgentTaskOutcome? = null
-        while (attempts < maxAttempts) {
+        while (attempts < boundedAttemptLimit) {
             attempts++
             outcome = try {
-                agent.execute(OrionAgentTaskContext(originalRequest, task, dependencyResults))
+                val inboxKnowledge = runCatching {
+                    knowledgeInboxReader.read(task.agentId, task.instruction, limit = 8)
+                }.getOrDefault(emptyList()).take(8)
+                val collaborationContext = collaborationSession.contextFor(task.agentId)
+                val collaborationKnowledge = collaborationContext?.receive(limit = 8).orEmpty().map { message ->
+                    OrionKnowledgeItem(
+                        title = "Message ${message.kind.name} de ${message.fromAgentId} — ${message.purpose}",
+                        content = message.content,
+                        source = "orion://iacs/${message.missionId}/${message.id}"
+                    )
+                }
+                agent.execute(
+                    OrionAgentTaskContext(
+                        originalRequest = originalRequest,
+                        task = task,
+                        dependencyResults = dependencyResults,
+                        collaboration = collaborationContext,
+                        missionId = collaborationSession.missionId,
+                        urgentKnowledgeRequestRouter = urgentKnowledgeRequestRouter,
+                        inboxKnowledge = (inboxKnowledge + collaborationKnowledge).take(16),
+                        learningProgressRepository = learningProgressRepository,
+                        conversation = conversation
+                    )
+                )
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                OrionAgentTaskOutcome(false, "", retryable = false)
             } catch (_: Exception) {
                 OrionAgentTaskOutcome(false, "", retryable = true)
             }
@@ -213,6 +523,22 @@ class OrionMasterAgent(
                 (artifact.source == null || artifact.source.length <= maxResultCharacters)
         }
         val success = outcome?.success == true && validOutput != null && validArtifacts
+        if (success) {
+            val peers = collaborationSession.participantIds() - task.agentId
+            val receiver = when {
+                "harmonia" in peers -> "harmonia"
+                "conversation" in peers -> "conversation"
+                else -> null
+            }
+            if (receiver != null) {
+                collaborationSession.contextFor(task.agentId)?.send(
+                    toAgentId = receiver,
+                    kind = OrionAgentMessageKind.RESULT,
+                    purpose = "completed-specialist-result",
+                    content = validOutput.orEmpty().take(1_500)
+                )
+            }
+        }
         return OrionAgentTaskResult(
             taskId = task.id,
             agentId = task.agentId,
@@ -222,12 +548,23 @@ class OrionMasterAgent(
             errorCode = if (success) null else when {
                 outcome?.success == true && !validArtifacts -> "invalid_agent_artifacts"
                 outcome?.success == true -> "invalid_agent_output"
-                outcome?.retryable == true -> "retry_limit_reached"
+                outcome?.retryable == true && attempts >= maxAttempts -> "retry_limit_reached"
+                outcome?.retryable == true -> "retry_pending_confirmation"
                 else -> "agent_execution_failed"
             },
-            artifacts = if (success) artifacts.toList() else emptyList()
+            artifacts = if (success) artifacts.toList() else emptyList(),
+            knowledgeGap = outcome?.knowledgeGap,
+            retryable = outcome?.retryable == true && attempts < maxAttempts
         )
     }
+
+    private fun canRetryStoredTask(task: OrionMissionTaskCheckpoint): Boolean =
+        task.attempts < maxAttempts && (
+            task.retryable || task.state in setOf(
+                OrionMissionTaskState.RUNNING,
+                OrionMissionTaskState.NEEDS_CONFIRMATION
+            )
+        )
 
     private fun rejected(code: String) = OrionMasterAgentResult(
         success = false,

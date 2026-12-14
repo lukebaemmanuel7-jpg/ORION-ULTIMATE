@@ -208,6 +208,103 @@ class AndroidEncryptedOrionDataRepositoryTest {
         assertTrue(ocr.extractPdf(pdfBytes).contains("ORION", ignoreCase = true))
     }
 
+    @Test
+    fun encryptedConversationSessionsRemainIsolatedAcrossReloadAndDeletion() {
+        val root = File(context.cacheDir, "orion-conversation-sessions-${System.nanoTime()}")
+        val knowledge = File(root, "knowledge.enc")
+        val history = File(root, "history.enc")
+        try {
+            val first = AndroidEncryptedOrionDataRepository(knowledge, history)
+            assertTrue(first.saveConversationHistory("session_empty", emptyList()))
+            assertTrue(first.saveConversationHistory("session_alpha", listOf("MOI: sujet alpha")))
+            assertTrue(first.saveConversationHistory("session_beta", listOf("MOI: sujet beta")))
+            assertTrue(first.saveConversationHistory("session_alpha", listOf(
+                "MOI: sujet alpha", "ORION: réponse alpha"
+            )))
+            assertEquals(listOf("MOI: sujet alpha", "ORION: réponse alpha"),
+                first.loadConversationHistory("session_alpha"))
+            assertEquals(listOf("MOI: sujet beta"), first.loadConversationHistory("session_beta"))
+            assertEquals(setOf("session_alpha", "session_beta", "session_empty"), first.listConversationIds().toSet())
+
+            val restored = AndroidEncryptedOrionDataRepository(knowledge, history)
+            assertEquals(listOf("ORION: réponse alpha"), restored.loadConversationHistory("session_alpha", 1))
+            assertEquals(listOf("MOI: sujet beta"), restored.loadConversationHistory("session_beta"))
+            assertTrue(restored.listConversationIds().contains("session_empty"))
+            assertTrue(restored.loadConversationHistory("session_empty").isEmpty())
+            assertTrue(restored.deleteConversation("session_alpha"))
+            assertTrue(restored.loadConversationHistory("session_alpha").isEmpty())
+            assertEquals(listOf("MOI: sujet beta"), restored.loadConversationHistory("session_beta"))
+
+            val afterDeletion = AndroidEncryptedOrionDataRepository(knowledge, history)
+            assertFalse(afterDeletion.listConversationIds().contains("session_alpha"))
+            assertEquals(listOf("MOI: sujet beta"), afterDeletion.loadConversationHistory("session_beta"))
+            assertFalse(afterDeletion.saveConversationHistory("../escape", listOf("invalid id")))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun separateRepositoryInstancesRefreshSharedJournalsBeforeReadModifyWrite() {
+        val root = File(context.cacheDir, "orion-data-multi-instance-${System.nanoTime()}")
+        val knowledge = File(root, "knowledge.enc")
+        val history = File(root, "history.enc")
+        try {
+            val uiRepository = AndroidEncryptedOrionDataRepository(knowledge, history)
+            val workerRepository = AndroidEncryptedOrionDataRepository(knowledge, history)
+
+            assertTrue(uiRepository.save(OrionKnowledgeItem("Alpha", "Connaissance Alpha")))
+            assertTrue(workerRepository.save(OrionKnowledgeItem("Beta", "Connaissance Beta")))
+            assertTrue(uiRepository.save(OrionKnowledgeItem("Gamma", "Connaissance Gamma")))
+
+            assertTrue(uiRepository.saveConversationHistory("session_ui", listOf("UI: première entrée")))
+            assertTrue(workerRepository.saveConversationHistory("session_worker", listOf("Worker: résultat SESHAT")))
+            assertTrue(uiRepository.saveConversationHistory("session_ui", listOf(
+                "UI: première entrée", "UI: seconde entrée"
+            )))
+
+            val restored = AndroidEncryptedOrionDataRepository(knowledge, history)
+            assertEquals(setOf("Alpha", "Beta", "Gamma"), restored.listKnowledge().map { it.title }.toSet())
+            assertEquals(setOf("session_ui", "session_worker"), restored.listConversationIds().toSet())
+            assertEquals(
+                listOf("Worker: résultat SESHAT"),
+                restored.loadConversationHistory("session_worker")
+            )
+            assertEquals(
+                listOf("UI: première entrée", "UI: seconde entrée"),
+                restored.loadConversationHistory("session_ui")
+            )
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun encryptedRepositoryRejectsOversizedEntriesAndCapsConversationCount() {
+        val root = File(context.cacheDir, "orion-data-bounds-${System.nanoTime()}")
+        val knowledge = File(root, "knowledge.enc")
+        val history = File(root, "history.enc")
+        try {
+            val repository = AndroidEncryptedOrionDataRepository(knowledge, history)
+            assertFalse(repository.save(OrionKnowledgeItem("x".repeat(301), "Contenu valide")))
+            assertFalse(repository.save(OrionKnowledgeItem("Titre valide", "x".repeat(8_001))))
+            assertFalse(repository.save(OrionKnowledgeItem("Titre valide", "Contenu valide", "x".repeat(2_001))))
+            assertFalse(repository.saveConversationHistory("oversized", listOf("x".repeat(8_001))))
+
+            repeat(50) { index ->
+                assertTrue(repository.saveConversationHistory("session_$index", listOf("Entrée $index")))
+            }
+            assertFalse(repository.saveConversationHistory("session_51", listOf("Au-delà de la limite")))
+
+            val restored = AndroidEncryptedOrionDataRepository(knowledge, history)
+            assertEquals(50, restored.listConversationIds().size)
+            assertTrue(restored.loadConversationHistory("session_49").contains("Entrée 49"))
+            assertFalse(restored.listConversationIds().contains("session_51"))
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     private fun encode(value: String): String =
         Base64.getUrlEncoder().withoutPadding().encodeToString(value.toByteArray(Charsets.UTF_8))
 }

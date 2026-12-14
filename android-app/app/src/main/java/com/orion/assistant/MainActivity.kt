@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
+import android.os.Build
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.speech.RecognizerIntent
@@ -21,6 +22,16 @@ import android.graphics.drawable.GradientDrawable
 import java.util.Locale
 import org.json.JSONArray
 import com.orion.assistant.core.OrionCore
+import com.orion.assistant.core.OrionMissionState
+import com.orion.assistant.core.OrionMissionTaskState
+import com.orion.assistant.core.OrionAgentPersonaCatalog
+import com.orion.assistant.core.OrionActionConfirmationAuthority
+import com.orion.assistant.core.OrionAutomationEngine
+import com.orion.assistant.core.OrionAutomationExecutor
+import com.orion.assistant.core.OrionAutomationAction
+import com.orion.assistant.core.OrionCapabilityRequest
+import com.orion.assistant.core.OrionCapabilityStatus
+import com.orion.assistant.core.OrionSkillFactoryCapabilities
 import com.orion.assistant.core.OrionFileDataStore
 import com.orion.assistant.core.OrionDataBackupManager
 import com.orion.assistant.core.OrionUnifiedSearchEngine
@@ -31,6 +42,7 @@ import com.orion.assistant.core.OrionModelGatewayRouter
 import com.orion.assistant.core.OrionModelCandidate
 import com.orion.assistant.core.OrionModelRequirements
 import com.orion.assistant.core.OrionCapabilityRegistry
+import com.orion.assistant.core.OrionCapabilityPermission
 import com.orion.assistant.core.OrionRuntimeProfileCapability
 import com.orion.assistant.core.OrionModelRouterDiagnosticsCapability
 import com.orion.assistant.core.OrionKnowledgeCapabilities
@@ -39,6 +51,16 @@ import com.orion.assistant.core.UniversalMemoryCoordinator
 import com.orion.assistant.core.OrionOfficeDocumentParser
 import com.orion.assistant.core.OrionMasterAgent
 import com.orion.assistant.core.OrionBuiltInSpecialists
+import com.orion.assistant.core.OrionModelGatewayReviewCycleFactory
+import com.orion.assistant.core.OrionWatchtowerEngine
+import com.orion.assistant.core.OrionSkillFactory
+import com.orion.assistant.core.OrionManagedSkillDefinition
+import com.orion.assistant.core.OrionSkillStep
+import com.orion.assistant.core.OrionPedagogyEngine
+import com.orion.assistant.core.OrionFlashcard
+import com.orion.assistant.core.OrionRepositoryKnowledgeInbox
+import com.orion.assistant.core.OrionSeshatKnowledgeService
+import com.orion.assistant.core.OrionUrgentKnowledgeRequestRouter
 import com.orion.assistant.core.AndroidKeystoreAuthorityManifestAnchor
 import java.util.concurrent.Executors
 
@@ -48,6 +70,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var content: LinearLayout
     private lateinit var prefs: android.content.SharedPreferences
     private lateinit var securePrefs: AndroidEncryptedOrionPreferences
+    private lateinit var missionJournal: AndroidEncryptedOrionMissionJournal
+    private lateinit var watchStore: AndroidEncryptedOrionWatchStore
+    private lateinit var watchtowerEngine: OrionWatchtowerEngine
+    private lateinit var skillFactory: OrionSkillFactory
+    private lateinit var pedagogyEngine: OrionPedagogyEngine
+    private lateinit var learningStore: AndroidEncryptedOrionLearningStore
+    private lateinit var knowledgeGapStore: AndroidEncryptedOrionKnowledgeGapStore
+    private lateinit var capabilityRegistryForSkills: OrionCapabilityRegistry
+    private lateinit var actionConfirmationAuthority: OrionActionConfirmationAuthority
 
     private var theme = "JARVIS"
     private var page = "ACCUEIL"
@@ -58,6 +89,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private var speechRecognizer: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
+    private var voicePersonaRouter: OrionAndroidVoicePersonaRouter? = null
 
     private lateinit var conversation: LinearLayout
     private lateinit var scroll: ScrollView
@@ -65,6 +97,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var voiceStatus: TextView
 
     private val history = mutableListOf<String>()
+    private var activeConversationId: String = AndroidEncryptedOrionDataRepository.DEFAULT_CONVERSATION_ID
     private lateinit var orionCore: OrionCore
     private lateinit var orionDataStore: OrionFileDataStore
     private lateinit var structuredMemoryRepository: AndroidEncryptedOrionMemoryRepository
@@ -79,11 +112,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val runtimeExecutor = Executors.newSingleThreadExecutor()
     private var termuxRuntimeStatus = "Vérification en cours…"
     private var runtimeStartAttemptedThisSession = false
-    private var speakNextAssistantTurn = false
 
     private val documentImportRequestCode = 202
     private val dataBackupExportRequestCode = 203
     private val dataBackupImportRequestCode = 204
+    private val watchtowerNotificationRequestCode = 205
     private val maxDocumentImportBytes = OrionOfficeDocumentParser.MAX_COMPRESSED_BYTES
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -91,6 +124,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         prefs = getSharedPreferences("orion_settings", MODE_PRIVATE)
         securePrefs = AndroidEncryptedOrionPreferences(java.io.File(filesDir, "data/preferences/settings.enc"))
+        watchStore = AndroidEncryptedOrionWatchStore(securePrefs)
+        watchtowerEngine = OrionWatchtowerEngine(watchStore)
+        skillFactory = OrionSkillFactory(AndroidEncryptedOrionSkillStore(securePrefs))
+        pedagogyEngine = OrionPedagogyEngine()
+        learningStore = AndroidEncryptedOrionLearningStore(securePrefs)
+        knowledgeGapStore = AndroidEncryptedOrionKnowledgeGapStore(securePrefs)
         // One-time migration of the appearance setting. Keep the legacy value
         // until the encrypted write can be read back successfully.
         if (securePrefs.getString("interface") == null && prefs.contains("interface")) {
@@ -111,6 +150,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             prefs.edit().remove("termux_auto_start").apply()
         }
         orionDataStore = OrionFileDataStore(filesDir)
+        missionJournal = AndroidEncryptedOrionMissionJournal(
+            java.io.File(orionDataStore.dataDirectory, "missions")
+        )
         encryptedDataRepository = AndroidEncryptedOrionDataRepository(
             knowledgeJournal = java.io.File(orionDataStore.dataDirectory, "knowledge/knowledge.enc"),
             historyJournal = java.io.File(orionDataStore.dataDirectory, "conversations/history.enc"),
@@ -142,6 +184,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         orionSearchEngine = OrionUnifiedSearchEngine(
             listOf(WikipediaSearchProvider(), DuckDuckGoInstantAnswerProvider(), BingRssSearchProvider())
         )
+        val capabilityPermissionChecker = AndroidOrionCapabilityPermissionChecker(applicationContext)
+        val seshatKnowledgeInbox = OrionRepositoryKnowledgeInbox(encryptedDataRepository)
+        val seshatKnowledgeService = OrionSeshatKnowledgeService(
+            repository = encryptedDataRepository,
+            searchProvider = orionSearchEngine,
+            deliveryPort = seshatKnowledgeInbox,
+            onlineSearchAllowed = {
+                capabilityPermissionChecker.isGranted(OrionCapabilityPermission.NETWORK)
+            }
+        )
+        val urgentKnowledgeRequestRouter = OrionUrgentKnowledgeRequestRouter(
+            service = seshatKnowledgeService,
+            evidenceRecorder = knowledgeGapStore
+        )
         val localModelGateway = TermuxQwenModelGateway(
             bridgeTokenProvider = { securePrefs.getString("termux_bridge_token", null) }
         )
@@ -161,9 +217,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             ),
             runtimeProfileProvider = { runtimeProbe.snapshot() }
         )
+        actionConfirmationAuthority = OrionActionConfirmationAuthority()
         val capabilityRegistry = OrionCapabilityRegistry(
-            permissionChecker = AndroidOrionCapabilityPermissionChecker(applicationContext)
+            permissionChecker = capabilityPermissionChecker,
+            confirmationVerifier = actionConfirmationAuthority
         )
+        capabilityRegistryForSkills = capabilityRegistry
         // Expose measured Android resources through the CORE permission/capability gate.
         OrionRuntimeProfileCapability.register(capabilityRegistry) { runtimeProbe.snapshot() }
         OrionModelRouterDiagnosticsCapability.register(capabilityRegistry) { modelRouter.healthSnapshot() }
@@ -173,12 +232,88 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             universalCoordinator = universalMemoryCoordinator,
             personalMemoryEnabled = { securePrefs.getBoolean("personal_memory_enabled", false) }
         )
+        val automationEngine = OrionAutomationEngine()
+        val automationExecutor = OrionAutomationExecutor { plan ->
+            when (plan.action) {
+                OrionAutomationAction.OPEN_ORION_SECTION -> {
+                    runOnUiThread {
+                        when (plan.target) {
+                            "home" -> showHome()
+                            "memory" -> showMemory()
+                            "learning" -> showLearning()
+                            "watchtower" -> showWatchtower()
+                            "settings" -> showSettings()
+                        }
+                    }
+                    com.orion.assistant.core.OrionAutomationResult(
+                        true, "Section ORION ouverte.", mapOf("section" to plan.target)
+                    )
+                }
+                OrionAutomationAction.CREATE_LOCAL_NOTE -> {
+                    val saved = encryptedDataRepository.save(
+                        OrionKnowledgeItem(
+                            title = plan.title,
+                            content = plan.content,
+                            source = "orion://notes/${java.util.UUID.randomUUID()}"
+                        )
+                    )
+                    if (!saved) throw IllegalStateException("La note n'a pas pu être enregistrée.")
+                    com.orion.assistant.core.OrionAutomationResult(
+                        true, "Note enregistrée dans DATA chiffré.", mapOf("title" to plan.title)
+                    )
+                }
+                OrionAutomationAction.REFRESH_WATCHLIST -> {
+                    val count = watchtowerEngine.listWatches().size
+                    if (count == 0) throw IllegalStateException("Aucune source n'est enregistrée.")
+                    OrionWatchtowerWorkScheduler.enqueueImmediate(this)
+                    com.orion.assistant.core.OrionAutomationResult(
+                        true, "Vérification ponctuelle demandée.", mapOf("sources" to count.toString())
+                    )
+                }
+                OrionAutomationAction.RUN_DIAGNOSTICS -> {
+                    val profile = runtimeProbe.snapshot()
+                        ?: throw IllegalStateException("Le profil matériel n'est pas disponible.")
+                    com.orion.assistant.core.OrionAutomationResult(
+                        true,
+                        "Diagnostic local terminé.",
+                        mapOf(
+                            "ram_available_bytes" to profile.availableRamBytes.toString(),
+                            "storage_available_bytes" to profile.availableStorageBytes.toString(),
+                            "cpu_cores" to profile.cpuCores.toString(),
+                            "network_available" to profile.networkAvailable.toString(),
+                            "battery_percent" to (profile.batteryPercent?.toString() ?: "unknown")
+                        )
+                    )
+                }
+            }
+        }
+
+        val builtInSpecialists = OrionBuiltInSpecialists.create(
+            modelGateway = modelRouter,
+            memoryRepository = structuredMemoryRepository,
+            searchProvider = orionSearchEngine,
+            capabilityRegistry = capabilityRegistry,
+            knowledgeRepository = encryptedDataRepository,
+            knowledgeDeliveryPort = seshatKnowledgeInbox,
+            knowledgeAcquisitionService = seshatKnowledgeService,
+            urgentKnowledgeRequestRouter = urgentKnowledgeRequestRouter,
+            skillFactory = skillFactory,
+            onlineSearchAllowed = {
+                capabilityPermissionChecker.isGranted(OrionCapabilityPermission.NETWORK)
+            },
+            reviewCycleFactory = { knowledge ->
+                OrionModelGatewayReviewCycleFactory.create(
+                    modelGateway = modelRouter,
+                    knowledge = knowledge,
+                    maxAttempts = 2
+                )
+            }
+        )
         val masterAgent = OrionMasterAgent(
-            OrionBuiltInSpecialists.create(
-                modelGateway = modelRouter,
-                memoryRepository = structuredMemoryRepository,
-                searchProvider = orionSearchEngine
-            )
+            specialists = builtInSpecialists,
+            urgentKnowledgeRequestRouter = urgentKnowledgeRequestRouter,
+            knowledgeInboxReader = seshatKnowledgeInbox,
+            learningProgressRepository = learningStore
         )
         orionCore = OrionCore(
             modelGateway = modelRouter,
@@ -186,13 +321,26 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             memoryRepository = structuredMemoryRepository,
             knowledgeRepository = encryptedDataRepository,
             searchProvider = orionSearchEngine,
-            masterAgent = masterAgent
+            masterAgent = masterAgent,
+            skillFactory = skillFactory,
+            watchtowerEngine = watchtowerEngine,
+            automationEngine = automationEngine,
+            automationExecutor = automationExecutor,
+            knowledgeGapRecorder = knowledgeGapStore,
+            learningProgressRepository = learningStore,
+            missionJournal = missionJournal,
+            onlineSearchAllowed = {
+                capabilityPermissionChecker.isGranted(OrionCapabilityPermission.NETWORK)
+            }
         )
 
         theme = securePrefs.getString("interface", "JARVIS") ?: "JARVIS"
 
-        // DATA commun est désormais la source prioritaire de l'historique.
-        history.addAll(encryptedDataRepository.loadConversationHistory(200))
+        // Chaque session Android restaure son propre historique chiffré.
+        activeConversationId = prefs.getString("active_conversation_id", AndroidEncryptedOrionDataRepository.DEFAULT_CONVERSATION_ID)
+            ?.takeIf { Regex("[A-Za-z0-9_-]{1,64}").matches(it) }
+            ?: AndroidEncryptedOrionDataRepository.DEFAULT_CONVERSATION_ID
+        history.addAll(encryptedDataRepository.loadConversationHistory(activeConversationId, 200))
         if (history.isEmpty()) {
             // Migration unique des anciennes préférences vers le DATA durable.
             val orderedHistory = prefs.getString("history_ordered", null)
@@ -216,7 +364,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // En cas d'échec d'écriture du DATA, elles restent disponibles pour réessayer.
         val hasLegacyHistory = prefs.contains("history") || prefs.contains("history_ordered")
         val migrationPersisted = when {
-            history.isNotEmpty() -> encryptedDataRepository.saveConversationHistory(history, 200)
+            history.isNotEmpty() -> encryptedDataRepository.saveConversationHistory(activeConversationId, history, 200)
             hasLegacyHistory -> false
             else -> true
         }
@@ -228,8 +376,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         tts = TextToSpeech(this, this)
 
-        showHome()
+        if (intent.getStringExtra("orion_open_section") == "watchtower") {
+            showWatchtower()
+        } else {
+            showHome()
+        }
+        if (
+            securePrefs.getBoolean("watchtower_auto_enabled", false) &&
+            watchtowerEngine.listWatches().isNotEmpty()
+        ) {
+            OrionWatchtowerWorkScheduler.ensureScheduled(this)
+        }
+        OrionKnowledgeAuditScheduler.ensureScheduled(this)
         refreshTermuxRuntime()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getStringExtra("orion_open_section") == "watchtower") {
+            showWatchtower()
+        }
     }
 
     // ------------------------------------------------
@@ -923,7 +1090,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return row
     }
 
-    private fun processMessage(message: String) {
+    private fun processMessage(message: String, speakResponse: Boolean = false) {
         val trimmed = message.trim()
         if (trimmed.isEmpty()) return
 
@@ -932,7 +1099,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         // Persister immédiatement le message utilisateur, même si le modèle
         // devient indisponible ou si l'activité est interrompue pendant le calcul.
         while (history.size > 200) history.removeAt(0)
-        encryptedDataRepository.saveConversationHistory(history, 200)
+        encryptedDataRepository.saveConversationHistory(activeConversationId, history, 200)
+        val requestConversationId = activeConversationId
 
         // Capture uniquement les demandes explicites de mémorisation.
         // Les formulations usuelles en français sont acceptées sans déclencher
@@ -973,34 +1141,39 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 structuredResult.relation != com.orion.assistant.core.OrionMemoryRelation.DUPLICATE
             finishAssistantTurn(
                 if (saved) "C'est enregistré dans la mémoire locale ORION."
-                else "Cette information est vide ou déjà présente dans la mémoire locale."
+                else "Cette information est vide ou déjà présente dans la mémoire locale.",
+                conversationId = requestConversationId,
+                speakResponse = speakResponse
             )
             return
         }
 
         if (trimmed.contains("paramètre", true)) {
-            finishAssistantTurn("Ouverture des paramètres.")
+            finishAssistantTurn("Ouverture des paramètres.", conversationId = requestConversationId, speakResponse = speakResponse)
             showSettings()
             return
         }
         if (trimmed.contains("module", true)) {
-            finishAssistantTurn("Ouverture des modules.")
+            finishAssistantTurn("Ouverture des modules.", conversationId = requestConversationId, speakResponse = speakResponse)
             showModules()
             return
         }
         if (trimmed.contains("mémoire", true)) {
-            finishAssistantTurn("Ouverture de la mémoire locale.")
+            finishAssistantTurn("Ouverture de la mémoire locale.", conversationId = requestConversationId, speakResponse = speakResponse)
             showMemory()
             return
         }
 
         val pendingView = addMessageView("ORION: Je consulte mes connaissances et prépare une réponse.")
+        val knownSpeakerNames = OrionAgentPersonaCatalog.all().mapTo(mutableSetOf()) {
+            it.displayName.lowercase()
+        }
         val previousTurns = history.dropLast(1).mapNotNull { entry ->
             when {
                 entry.startsWith("MOI:") ->
                     OrionConversationTurn(OrionTurnRole.USER, entry.removePrefix("MOI:").trim())
-                entry.startsWith("ORION:") ->
-                    OrionConversationTurn(OrionTurnRole.ASSISTANT, entry.removePrefix("ORION:").trim())
+                entry.contains(':') && entry.substringBefore(':').trim().lowercase() in knownSpeakerNames ->
+                    OrionConversationTurn(OrionTurnRole.ASSISTANT, entry.substringAfter(':').trim())
                 else -> null
             }
         }
@@ -1016,24 +1189,54 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     if (sources.isEmpty()) reply.text
                     else reply.text + "\n\nSources consultées :\n" + sources.joinToString("\n")
                 }
-                finishAssistantTurn(citedAnswer, pendingView)
+                finishAssistantTurn(citedAnswer, pendingView, reply.speakerAgentId, requestConversationId, speakResponse)
             }
         }
     }
 
-    private fun finishAssistantTurn(answer: String, pendingView: View? = null) {
+    private fun finishAssistantTurn(
+        answer: String,
+        pendingView: View? = null,
+        speakerAgentId: String = "orion",
+        conversationId: String = activeConversationId,
+        speakResponse: Boolean = false
+    ) {
         (pendingView?.parent as? android.view.ViewGroup)?.removeView(pendingView)
-        val response = "ORION: $answer"
-        history.add(response)
-        addMessageView(response)
-        if (speakNextAssistantTurn) {
-            speakNextAssistantTurn = false
-            speak(answer)
+        val speakerName = OrionAgentPersonaCatalog.find(speakerAgentId)?.displayName ?: "ORION"
+        val response = "$speakerName: $answer"
+        val targetHistory = if (conversationId == activeConversationId) history else
+            encryptedDataRepository.loadConversationHistory(conversationId, 200).toMutableList()
+        targetHistory.add(response)
+        while (targetHistory.size > 200) targetHistory.removeAt(0)
+        encryptedDataRepository.saveConversationHistory(conversationId, targetHistory, 200)
+        if (conversationId == activeConversationId) {
+            history.clear()
+            history.addAll(targetHistory)
+            addMessageView(response)
+        }
+        // La lecture vocale appartient à la requête qui l'a demandée.
+        // Une réponse tardive ne doit pas consommer le signal d'une autre requête.
+        if (speakResponse && conversationId == activeConversationId) {
+            speak(answer, speakerAgentId)
         }
 
-        while (history.size > 200) history.removeAt(0)
-        // Texte et voix écrivent dans le même historique persistant DATA.
-        encryptedDataRepository.saveConversationHistory(history, 200)
+        // Le tour est déjà persisté dans la session qui a émis la requête.
+        runCatching {
+            if (knowledgeGapStore.pendingRequests(limit = 1).isNotEmpty()) {
+                OrionKnowledgeAuditScheduler.enqueueImmediate(this)
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::knowledgeGapStore.isInitialized) {
+            runCatching {
+                if (knowledgeGapStore.pendingRequests(limit = 1).isNotEmpty()) {
+                    OrionKnowledgeAuditScheduler.enqueueImmediate(this)
+                }
+            }
+        }
     }
 
     // ------------------------------------------------
@@ -1077,7 +1280,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         addCard(
             "INFORMATIONS",
-            "Reconnaissance française et synthèse vocale Android.",
+            "Reconnaissance française et synthèse vocale Android. Les réponses des spécialistes utilisent leur profil vocal; les voix réellement distinctes dépendent des voix françaises installées sur l'appareil.",
         ) {
             speak("Le système vocal est prêt.")
         }
@@ -1197,9 +1400,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             else -> {
                 // Les demandes vocales générales empruntent le même pipeline CORE
                 // que les messages écrits : contexte, mémoire, recherche et modèle.
-                speakNextAssistantTurn = true
                 showChat()
-                processMessage(command)
+                processMessage(command, speakResponse = true)
             }
         }
     }
@@ -1213,11 +1415,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun speak(message: String) {
+    private fun speak(message: String, speakerAgentId: String = "orion") {
 
         if (tts?.isSpeaking == true) {
             tts?.stop()
         }
+        voicePersonaRouter?.apply(speakerAgentId)
 
         tts?.speak(
             message,
@@ -1231,6 +1434,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         if (status == TextToSpeech.SUCCESS) {
             tts?.language = Locale.FRANCE
+            voicePersonaRouter = tts?.let(::OrionAndroidVoicePersonaRouter)
+            voicePersonaRouter?.apply("orion")
         }
     }
 
@@ -1247,7 +1452,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         addCard(
             "🧠 INTELLIGENCE ARTIFICIELLE",
-            "Moteur IA local : intégration à réaliser.",
+            "Routeur de modèles local Qwen connecté au runtime Termux ; disponibilité liée à l’état du moteur.",
         ) {
             showIntelligence()
         }
@@ -1267,10 +1472,38 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         addCard(
-            "🌐 RECHERCHE",
-            "Recherche distante via Wikipédia en français ; les autres moteurs Web ne sont pas encore raccordés.",
+            "📐 SOPHIA / APPRENTISSAGE",
+            "Fiches de révision issues des connaissances enregistrées, évaluations indicatives et progression chiffrée.",
         ) {
-            showModuleInfo("Recherche", "ORION utilise actuellement l'API publique de Wikipédia FR comme premier fournisseur. Ce n'est pas encore un moteur de recherche Web exhaustif.")
+            showLearning()
+        }
+
+        addCard(
+            "🌐 RECHERCHE",
+            "SESHAT interroge d'abord DATA local, puis les fournisseurs connectés : Wikipédia FR, DuckDuckGo Instant Answers et Bing RSS.",
+        ) {
+            showModuleInfo("Recherche", "SESHAT recherche d'abord dans les connaissances locales chiffrées, puis interroge les fournisseurs connectés (Wikipédia FR, DuckDuckGo Instant Answers et Bing RSS). Les résultats en ligne doivent conserver une source HTTPS.")
+        }
+
+        addCard(
+            "🧠 SESHAT / AUDIT HEBDOMADAIRE",
+            "Audit automatique environ tous les 7 jours lorsque le réseau est disponible. Aucune demande sans besoin réel répété sur plusieurs missions.",
+        ) {
+            showKnowledgeGaps()
+        }
+
+        addCard(
+            "🔭 WATCHTOWER",
+            "Veille périodique WorkManager, récupération HTTPS bornée et notifications Android sur autorisation.",
+        ) {
+            showWatchtower()
+        }
+
+        addCard(
+            "🛠 COMPÉTENCES DYNAMIQUES",
+            "Compétences déclaratives versionnées, activation approuvée et exécution limitée aux capacités CORE autorisées.",
+        ) {
+            showSkills()
         }
 
         addCard(
@@ -1288,11 +1521,697 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         addCard(
-            "⚙ SYSTÈME",
-            "Commandes Android avec autorisations.",
+            "🛠 AUTOMATISATION",
+            "Actions Android typées, diagnostic local, notes chiffrées et confirmations à usage unique.",
         ) {
-            showModuleInfo("Système", "Les actions Android seront ajoutées progressivement.")
+            showAutomation()
         }
+    }
+
+    private fun showKnowledgeGaps() {
+        page = "SESHAT"
+        createBase("SESHAT / CONNAISSANCES")
+        addTitle("AUDIT HEBDOMADAIRE DES BESOINS")
+
+        val cutoff = System.currentTimeMillis() - 7L * 24 * 60 * 60 * 1_000L
+        val recentEvidence = knowledgeGapStore.evidenceSince(cutoff)
+        val allRequests = knowledgeGapStore.listRequests()
+            .sortedByDescending { it.createdAtMillis }
+        val requests = allRequests.take(30)
+        val pending = allRequests.filter {
+            it.status == com.orion.assistant.core.OrionKnowledgeGapRequestStatus.PENDING
+        }
+
+        addCard(
+            "CONTRÔLE",
+            "Indices réels sur 7 jours : ${recentEvidence.size}\nDemandes en attente : ${pending.size}\nDemandes enregistrées : ${requests.size}\n\nSeuil normal : au moins deux missions distinctes pour le même agent et le même besoin. Les lacunes bloquantes peuvent déclencher une demande urgente."
+        ) {}
+
+        content.addView(makeButton("EXÉCUTER L'AUDIT MAINTENANT").apply {
+            setOnClickListener {
+                OrionKnowledgeAuditScheduler.enqueueImmediate(this@MainActivity)
+                Toast.makeText(
+                    this@MainActivity,
+                    "Audit SESHAT planifié. Sans preuve suffisante, aucune demande ne sera créée.",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        })
+
+        if (pending.isEmpty()) {
+            addCard("AUCUNE DEMANDE EN ATTENTE", "SESHAT ne crée pas de demandes artificielles. Les besoins sont enregistrés uniquement à partir de lacunes signalées par les agents.") {}
+        } else {
+            addTitle("DEMANDES EN ATTENTE")
+            pending.forEach { request ->
+                addCard(
+                    "${request.agentId.uppercase()} — ${request.query}",
+                    "Domaine : ${request.domain}\nPriorité : ${request.priority}\nMissions concernées : ${request.missionIds.size}\nBesoin : ${request.need}"
+                ) {}
+            }
+        }
+
+        val fulfilled = requests.filter {
+            it.status == com.orion.assistant.core.OrionKnowledgeGapRequestStatus.FULFILLED
+        }.take(5)
+        if (fulfilled.isNotEmpty()) {
+            addTitle("DERNIÈRES DEMANDES TRAITÉES")
+            fulfilled.forEach { request ->
+                addCard(
+                    "${request.agentId.uppercase()} — ${request.query}",
+                    "Traité par SESHAT · ${request.missionIds.size} missions à l'origine de la demande."
+                ) {}
+            }
+        }
+    }
+
+    private fun showLearning() {
+        page = "APPRENTISSAGE"
+        createBase("SOPHIA / APPRENTISSAGE")
+        addTitle("RÉVISION ET PROGRESSION")
+
+        val cards = learningStore.loadDeck()
+        val assessments = learningStore.loadAssessments()
+        val progress = pedagogyEngine.progress(cards, assessments)
+        addCard(
+            "PROGRESSION",
+            "Fiches : ${progress.totalCards}\nTentées : ${progress.attemptedCards}\nMaîtrisées : ${progress.masteredCards}\n\nÉvaluation indicative par correspondance de notions ; elle ne remplace pas une correction experte."
+        ) {}
+
+        val topicInput = EditText(this).apply {
+            hint = "Sujet (ex. loi d'Ohm, mécanique, chimie)"
+            setSingleLine(true)
+        }
+        content.addView(topicInput)
+        content.addView(makeButton("GÉNÉRER DES FICHES DEPUIS DATA").apply {
+            setOnClickListener {
+                val topic = topicInput.text.toString().trim()
+                if (topic.isBlank()) {
+                    Toast.makeText(this@MainActivity, "Indique un sujet.", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                val result = runCatching {
+                    val sources = encryptedDataRepository.search(topic, 40)
+                    pedagogyEngine.createFlashcards(sources)
+                }
+                result.onSuccess { generated ->
+                    if (generated.isEmpty()) {
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Aucune connaissance locale correspondante. Enregistre d'abord des sources ou des notes dans DATA.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    } else {
+                        learningStore.upsertDeck(generated)
+                        Toast.makeText(this@MainActivity, "${generated.size} fiches créées à partir de DATA.", Toast.LENGTH_SHORT).show()
+                        showLearning()
+                    }
+                }.onFailure {
+                    Toast.makeText(this@MainActivity, it.message ?: "Création des fiches impossible.", Toast.LENGTH_LONG).show()
+                }
+            }
+        })
+
+        if (cards.isEmpty()) {
+            addCard("AUCUN PAQUET DE RÉVISION", "Les fiches sont créées uniquement à partir de connaissances déjà enregistrées et sourcées.") {}
+        } else {
+            addTitle("FICHES — ${cards.size}")
+            cards.forEach { card ->
+                val assessment = assessments[card.id]
+                val status = assessment?.let { "Dernier résultat : ${it.scorePercent} %" } ?: "Pas encore évaluée"
+                addCard(
+                    card.question,
+                    "$status\nSource : ${card.source ?: "Connaissance locale"}"
+                ) {
+                    showLearningAnswerDialog(card)
+                }
+            }
+            content.addView(makeButton("EFFACER LE PAQUET DE RÉVISION").apply {
+                setOnClickListener {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Effacer ce paquet ?")
+                        .setMessage("Les fiches et leurs évaluations seront supprimées du stockage chiffré.")
+                        .setNegativeButton("Annuler", null)
+                        .setPositiveButton("Effacer") { _, _ ->
+                            learningStore.saveDeck(emptyList())
+                            showLearning()
+                        }
+                        .show()
+                }
+            })
+        }
+    }
+
+    private fun showLearningAnswerDialog(card: OrionFlashcard) {
+        val answerInput = EditText(this).apply {
+            hint = "Écris ta réponse ici"
+            minLines = 4
+            maxLines = 8
+            gravity = Gravity.TOP
+        }
+        AlertDialog.Builder(this)
+            .setTitle(card.question)
+            .setView(answerInput)
+            .setNegativeButton("Fermer", null)
+            .setPositiveButton("ÉVALUER") { _, _ ->
+                val result = runCatching {
+                    pedagogyEngine.assessAnswer(card, answerInput.text.toString())
+                }
+                result.onSuccess { assessment ->
+                    learningStore.saveAssessment(card.id, assessment)
+                    val matched = assessment.matchedConcepts.joinToString(", ").ifBlank { "aucun" }
+                    val missing = assessment.missingConcepts.joinToString(", ").ifBlank { "aucun" }
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Évaluation indicative : ${assessment.scorePercent} %")
+                        .setMessage(
+                            "${assessment.feedback}\n\nNotions repérées : $matched\nNotions à revoir : $missing\n\nRéponse de référence :\n${card.answer}"
+                        )
+                        .setPositiveButton("Continuer") { _, _ -> showLearning() }
+                        .show()
+                }.onFailure {
+                    Toast.makeText(this@MainActivity, it.message ?: "Évaluation impossible.", Toast.LENGTH_LONG).show()
+                }
+            }
+            .show()
+    }
+
+    private fun showAutomation() {
+        page = "AUTOMATISATION"
+        createBase("AUTOMATISATION")
+        addTitle("ACTIONS CONTRÔLÉES PAR LE CORE")
+        addCard(
+            "GARDE-FOUS",
+            "ORION ne lance aucun shell ni commande arbitraire. Les actions sensibles affichent leur contenu exact et exigent une confirmation ponctuelle liée à cette action."
+        ) {}
+
+        content.addView(makeButton("LANCER UN DIAGNOSTIC LOCAL").apply {
+            setOnClickListener {
+                executeAutomationCapability("automation.run_diagnostics", emptyMap())
+            }
+        })
+        content.addView(makeButton("RAFRAÎCHIR LA VEILLE MAINTENANT").apply {
+            setOnClickListener {
+                executeAutomationCapability("automation.refresh_watchlist", emptyMap())
+            }
+        })
+        content.addView(makeButton("CRÉER UNE NOTE PRIVÉE").apply {
+            setOnClickListener { showAutomationNoteDialog() }
+        })
+        content.addView(makeButton("OUVRIR UNE SECTION ORION").apply {
+            setOnClickListener {
+                val labels = arrayOf("Accueil", "Mémoire", "Apprentissage", "Watchtower", "Paramètres")
+                val targets = arrayOf("home", "memory", "learning", "watchtower", "settings")
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Choisir la section")
+                    .setItems(labels) { _, index ->
+                        val target = targets[index]
+                        confirmAutomationCapability(
+                            capabilityId = "automation.open_section",
+                            arguments = mapOf("target" to target),
+                            summary = "Ouvrir la section « ${labels[index]} »."
+                        )
+                    }
+                    .setNegativeButton("Annuler", null)
+                    .show()
+            }
+        })
+    }
+
+    private fun showAutomationNoteDialog() {
+        val titleInput = EditText(this).apply {
+            hint = "Titre de la note"
+            setSingleLine(true)
+        }
+        val bodyInput = EditText(this).apply {
+            hint = "Contenu de la note"
+            minLines = 3
+            maxLines = 8
+            gravity = Gravity.TOP
+        }
+        val form = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20f), dp(8f), dp(20f), 0)
+            addView(titleInput)
+            addView(bodyInput)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Nouvelle note privée")
+            .setView(form)
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Continuer") { _, _ ->
+                val arguments = mapOf(
+                    "title" to titleInput.text.toString().trim(),
+                    "content" to bodyInput.text.toString().trim()
+                )
+                confirmAutomationCapability(
+                    capabilityId = "automation.create_note",
+                    arguments = arguments,
+                    summary = "Enregistrer la note « ${arguments["title"]} » dans DATA chiffré."
+                )
+            }
+            .show()
+    }
+
+    private fun confirmAutomationCapability(
+        capabilityId: String,
+        arguments: Map<String, String>,
+        summary: String
+    ) {
+        val details = arguments["content"]?.take(500)?.let { "\n\nContenu :\n$it" }.orEmpty()
+        AlertDialog.Builder(this)
+            .setTitle("Confirmation requise")
+            .setMessage(summary + details + "\n\nCette autorisation sera valable une seule fois pour cette action exacte.")
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Confirmer") { _, _ ->
+                val token = actionConfirmationAuthority.issueAfterUserApproval(capabilityId, arguments)
+                executeAutomationCapability(capabilityId, arguments, token)
+            }
+            .show()
+    }
+
+    private fun executeAutomationCapability(
+        capabilityId: String,
+        arguments: Map<String, String>,
+        confirmationToken: String? = null
+    ) {
+        val result = orionCore.executeCapability(
+            OrionCapabilityRequest(
+                capabilityId = capabilityId,
+                arguments = arguments,
+                confirmationToken = confirmationToken
+            )
+        )
+        val details = result.data.entries.take(5).joinToString("\n") { "${it.key} : ${it.value}" }
+        val message = if (details.isBlank()) result.message else result.message + "\n" + details
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    }
+
+    private fun showWatchtower() {
+        page = "WATCHTOWER"
+        createBase("WATCHTOWER")
+        addTitle("VEILLE DES SOURCES")
+
+        val autoEnabled = securePrefs.getBoolean("watchtower_auto_enabled", false)
+        val monitoringActive = autoEnabled
+        val alertsEnabled = areWatchtowerNotificationsEnabled()
+        addCard(
+            "ÉTAT DU MOTEUR",
+            "Sources chiffrées et contrôles HTTPS planifiés par Android. " +
+                "Le suivi continue même si les notifications sont désactivées. " +
+                (if (alertsEnabled) "Alertes locales autorisées." else "Alertes locales désactivées : les changements ne déclencheront pas de notification.") +
+                " L'intervalle minimal demandé est de 15 minutes."
+        ) {}
+        content.addView(makeButton(
+            if (monitoringActive) "DÉSACTIVER LA VEILLE AUTOMATIQUE" else "ACTIVER / RÉACTIVER LA VEILLE AUTOMATIQUE"
+        ).apply {
+            setOnClickListener {
+                if (monitoringActive) {
+                    securePrefs.putBoolean("watchtower_auto_enabled", false)
+                    OrionWatchtowerWorkScheduler.cancel(this@MainActivity)
+                    Toast.makeText(this@MainActivity, "Vérifications automatiques désactivées.", Toast.LENGTH_SHORT).show()
+                    showWatchtower()
+                } else {
+                    enableWatchtowerMonitoring()
+                }
+            }
+        })
+
+        content.addView(makeButton("AJOUTER UNE SOURCE HTTPS").apply {
+            setOnClickListener {
+                val topicInput = EditText(this@MainActivity).apply {
+                    hint = "Sujet à surveiller"
+                    setSingleLine(true)
+                }
+                val urlInput = EditText(this@MainActivity).apply {
+                    hint = "https://site.example/page"
+                    setSingleLine(true)
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                        android.text.InputType.TYPE_TEXT_VARIATION_URI
+                }
+                val form = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(20f), dp(8f), dp(20f), 0)
+                    addView(topicInput)
+                    addView(urlInput)
+                }
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Nouvelle veille")
+                    .setView(form)
+                    .setNegativeButton("Annuler", null)
+                    .setPositiveButton("Enregistrer") { _, _ ->
+                        val result = runCatching {
+                            watchtowerEngine.addWatch(
+                                url = urlInput.text.toString(),
+                                topic = topicInput.text.toString()
+                            )
+                        }
+                        result.onSuccess {
+                            if (securePrefs.getBoolean("watchtower_auto_enabled", false)) {
+                                OrionWatchtowerWorkScheduler.ensureScheduled(this@MainActivity)
+                            }
+                            Toast.makeText(this@MainActivity, "Source ajoutée à la veille.", Toast.LENGTH_SHORT).show()
+                            showWatchtower()
+                        }.onFailure {
+                            Toast.makeText(
+                                this@MainActivity,
+                                it.message ?: "Impossible d'ajouter cette source.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                    .show()
+            }
+        })
+
+        val entries = watchtowerEngine.listWatches()
+        addTitle("SOURCES ENREGISTRÉES — ${entries.size}")
+        if (entries.isEmpty()) {
+            addCard("AUCUNE SOURCE", "Ajoute une URL HTTPS publique ou demande à ORION de surveiller un sujet.") {}
+        } else {
+            entries.forEach { entry ->
+                val checked = entry.lastCheckedAtMillis?.let {
+                    java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.FRANCE).format(java.util.Date(it))
+                } ?: "Aucun instantané reçu"
+                addCard(
+                    entry.topic,
+                    "${entry.url}\nFréquence cible : ${entry.intervalMillis / 3_600_000} h\nDernière vérification : $checked"
+                ) {
+                    AlertDialog.Builder(this)
+                        .setTitle("Gérer la veille")
+                        .setMessage("Supprimer cette source de la liste de veille ?")
+                        .setNegativeButton("Annuler", null)
+                        .setPositiveButton("Supprimer") { _, _ ->
+                            watchtowerEngine.removeWatch(entry.id)
+                            if (watchtowerEngine.listWatches().isEmpty()) {
+                                OrionWatchtowerWorkScheduler.cancel(this@MainActivity)
+                            }
+                            showWatchtower()
+                        }
+                        .show()
+                }
+            }
+        }
+    }
+
+    private fun enableWatchtowerMonitoring() {
+        if (watchtowerEngine.listWatches().isEmpty()) {
+            Toast.makeText(this, "Ajoute d'abord une source à surveiller.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                watchtowerNotificationRequestCode
+            )
+            return
+        }
+        // Monitoring is an explicit user choice and does not depend on the
+        // optional notification permission. The worker keeps snapshots current;
+        // the notification layer independently checks the OS grant.
+        activateWatchtowerMonitoring()
+    }
+
+    private fun areWatchtowerNotificationsEnabled(): Boolean {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return false
+        val manager = getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        if (!manager.areNotificationsEnabled()) return false
+        if (Build.VERSION.SDK_INT >= 26) {
+            val channel = manager.getNotificationChannel("orion_watchtower_changes")
+            if (channel != null && channel.importance == android.app.NotificationManager.IMPORTANCE_NONE) return false
+        }
+        return true
+    }
+
+    private fun activateWatchtowerMonitoring() {
+        securePrefs.putBoolean("watchtower_auto_enabled", true)
+        OrionWatchtowerWorkScheduler.ensureScheduled(this)
+        val message = if (areWatchtowerNotificationsEnabled()) {
+            "Veille automatique activée avec alertes. Android peut différer les contrôles pour préserver la batterie."
+        } else {
+            "Veille automatique activée. Les contrôles continueront sans notifications ; autorise-les dans les paramètres Android pour recevoir les alertes."
+        }
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        showWatchtower()
+    }
+
+    private fun showSkills() {
+        page = "COMPÉTENCES"
+        createBase("COMPÉTENCES")
+        addTitle("REGISTRE DES COMPÉTENCES")
+
+        addCard(
+            "FABRIQUE CONTRÔLÉE",
+            "Les compétences assemblent des capacités CORE déjà installées. Aucun code généré n'est compilé ou exécuté dans le processus Android."
+        ) {}
+
+        content.addView(makeButton("PROPOSER UNE COMPÉTENCE").apply {
+            setOnClickListener { showCreateSkillDialog() }
+        })
+
+        val skills = skillFactory.list().sortedWith(compareBy<OrionManagedSkillDefinition> { it.id }.thenBy { it.version })
+        if (skills.isEmpty()) {
+            addCard(
+                "AUCUNE PROPOSITION",
+                "Compose une compétence à partir des diagnostics locaux disponibles. Toute activation demandera une approbation explicite."
+            ) {}
+            return
+        }
+
+        skills.forEach { skill ->
+            addCard(
+                "${skill.title} — v${skill.version} (${skill.state.name})",
+                skill.description + "\nÉtapes : ${skill.steps.size}"
+            ) {}
+
+            when (skill.state) {
+                com.orion.assistant.core.OrionSkillState.DRAFT -> {
+                    content.addView(makeButton("APPROUVER ET ACTIVER").apply {
+                        setOnClickListener {
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("Activer cette compétence ?")
+                                .setMessage("La compétence pourra exécuter uniquement les capacités non destructives déjà installées, chacune soumise aux permissions CORE.")
+                                .setNegativeButton("Annuler", null)
+                                .setPositiveButton("Activer") { _, _ ->
+                                    val arguments = mapOf(
+                                        "id" to skill.id,
+                                        "version" to skill.version.toString()
+                                    )
+                                    val token = actionConfirmationAuthority.issueAfterUserApproval(
+                                        OrionSkillFactoryCapabilities.ACTIVATE_ID,
+                                        arguments
+                                    )
+                                    val result = orionCore.executeCapability(
+                                        OrionCapabilityRequest(
+                                            OrionSkillFactoryCapabilities.ACTIVATE_ID,
+                                            arguments,
+                                            confirmationToken = token
+                                        )
+                                    )
+                                    if (result.status == OrionCapabilityStatus.SUCCESS) showSkills()
+                                    else Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
+                                }
+                                .show()
+                        }
+                    })
+                }
+                com.orion.assistant.core.OrionSkillState.ACTIVE -> {
+                    content.addView(makeButton("EXÉCUTER").apply {
+                        setOnClickListener {
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("Exécuter cette compétence ?")
+                                .setMessage(
+                                    "Les ${skill.steps.size} étapes seront exécutées via le registre CORE. " +
+                                        "Chaque capacité vérifiera à nouveau ses permissions. " +
+                                        "Cette approbation autorise une seule exécution."
+                                )
+                                .setNegativeButton("Annuler", null)
+                                .setPositiveButton("Exécuter") { _, _ ->
+                                    val arguments = mapOf("id" to skill.id)
+                                    val token = actionConfirmationAuthority.issueAfterUserApproval(
+                                        OrionSkillFactoryCapabilities.RUN_ID,
+                                        arguments
+                                    )
+                                    responseExecutor.execute {
+                                        val result = runCatching {
+                                            orionCore.executeCapability(
+                                                OrionCapabilityRequest(
+                                                    OrionSkillFactoryCapabilities.RUN_ID,
+                                                    arguments,
+                                                    confirmationToken = token
+                                                )
+                                            )
+                                        }
+                                        runOnUiThread {
+                                            if (!isFinishing && !isDestroyed) {
+                                                val message = result.fold(
+                                                    onSuccess = { execution ->
+                                                        if (execution.status == OrionCapabilityStatus.SUCCESS) {
+                                                            val completed = execution.data["completed_steps"] ?: "0"
+                                                            val state = if (execution.data["success"] == "true") "terminée" else "interrompue"
+                                                            "Compétence ${skill.id} : $state.\n" +
+                                                                "Étapes traitées : $completed/${skill.steps.size}\n" +
+                                                                (execution.data["step_results"] ?: "")
+                                                        } else execution.message
+                                                    },
+                                                    onFailure = { it.message ?: "Échec de la compétence." }
+                                                )
+                                                AlertDialog.Builder(this@MainActivity)
+                                                    .setTitle("Résultat")
+                                                    .setMessage(message)
+                                                    .setPositiveButton("OK", null)
+                                                    .show()
+                                            }
+                                        }
+                                    }
+                                }
+                                .show()
+                        }
+                    })
+                    content.addView(makeButton("DÉSACTIVER").apply {
+                        setOnClickListener {
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("Désactiver cette compétence ?")
+                                .setNegativeButton("Annuler", null)
+                                .setPositiveButton("Désactiver") { _, _ ->
+                                    val arguments = mapOf(
+                                        "id" to skill.id,
+                                        "version" to skill.version.toString()
+                                    )
+                                    val token = actionConfirmationAuthority.issueAfterUserApproval(
+                                        OrionSkillFactoryCapabilities.DISABLE_ID,
+                                        arguments
+                                    )
+                                    val result = orionCore.executeCapability(
+                                        OrionCapabilityRequest(
+                                            OrionSkillFactoryCapabilities.DISABLE_ID,
+                                            arguments,
+                                            confirmationToken = token
+                                        )
+                                    )
+                                    if (result.status == OrionCapabilityStatus.SUCCESS) showSkills()
+                                    else Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
+                                }
+                                .show()
+                        }
+                    })
+                }
+                com.orion.assistant.core.OrionSkillState.DISABLED -> {
+                    val hasNewerVersion = skills.any { it.id == skill.id && it.version > skill.version }
+                    if (hasNewerVersion) {
+                        content.addView(makeButton("RESTAURER CETTE VERSION").apply {
+                            setOnClickListener {
+                                AlertDialog.Builder(this@MainActivity)
+                                    .setTitle("Restaurer la version ${skill.version} ?")
+                                    .setMessage("Une nouvelle version active sera créée. L'historique existant sera conservé.")
+                                    .setNegativeButton("Annuler", null)
+                                    .setPositiveButton("Restaurer") { _, _ ->
+                                        val arguments = mapOf(
+                                            "id" to skill.id,
+                                            "target_version" to skill.version.toString()
+                                        )
+                                        val token = actionConfirmationAuthority.issueAfterUserApproval(
+                                            OrionSkillFactoryCapabilities.ROLLBACK_ID,
+                                            arguments
+                                        )
+                                        val result = orionCore.executeCapability(
+                                            OrionCapabilityRequest(
+                                                OrionSkillFactoryCapabilities.ROLLBACK_ID,
+                                                arguments,
+                                                confirmationToken = token
+                                            )
+                                        )
+                                        if (result.status == OrionCapabilityStatus.SUCCESS) showSkills()
+                                        else Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_LONG).show()
+                                    }
+                                    .show()
+                            }
+                        })
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showCreateSkillDialog() {
+        val candidates = capabilityRegistryForSkills.available()
+            .filter { it.id in setOf("runtime.profile", "models.router.health") && !it.destructive }
+        if (candidates.isEmpty()) {
+            Toast.makeText(this, "Aucune capacité sûre disponible pour composer une compétence.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val selected = BooleanArray(candidates.size)
+        AlertDialog.Builder(this)
+            .setTitle("Choisir les capacités autorisées")
+            .setMultiChoiceItems(candidates.map { "${it.title} (${it.id})" }.toTypedArray(), selected) { _, which, checked ->
+                selected[which] = checked
+            }
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Continuer") { _, _ ->
+                val steps = candidates.indices.filter { selected[it] }
+                    .take(12)
+                    .map { OrionSkillStep(candidates[it].id) }
+                if (steps.isEmpty()) {
+                    Toast.makeText(this, "Sélectionne au moins une capacité.", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                val idInput = EditText(this).apply {
+                    hint = "Identifiant (ex. diagnostic-quotidien)"
+                    setSingleLine(true)
+                }
+                val titleInput = EditText(this).apply {
+                    hint = "Nom de la compétence"
+                    setSingleLine(true)
+                }
+                val descriptionInput = EditText(this).apply {
+                    hint = "Description et objectif"
+                    minLines = 2
+                    maxLines = 4
+                }
+                val form = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(20f), dp(8f), dp(20f), 0)
+                    addView(idInput)
+                    addView(titleInput)
+                    addView(descriptionInput)
+                }
+                AlertDialog.Builder(this)
+                    .setTitle("Définir la compétence")
+                    .setView(form)
+                    .setNegativeButton("Annuler", null)
+                    .setPositiveButton("Créer le brouillon") { _, _ ->
+                        val id = idInput.text.toString().trim()
+                        val latestVersion = skillFactory.list()
+                            .filter { it.id == id }
+                            .maxOfOrNull { it.version } ?: 0
+                        val arguments = linkedMapOf(
+                            "id" to id,
+                            "version" to (latestVersion + 1).toString(),
+                            "title" to titleInput.text.toString(),
+                            "description" to descriptionInput.text.toString(),
+                            "step_count" to steps.size.toString()
+                        )
+                        steps.forEachIndexed { index, step ->
+                            arguments["step_${index}_capability"] = step.capabilityId
+                            step.arguments.forEach { (key, value) ->
+                                arguments["step_${index}_arg_$key"] = value
+                            }
+                        }
+                        val result = orionCore.executeCapability(
+                            OrionCapabilityRequest(OrionSkillFactoryCapabilities.PROPOSE_ID, arguments)
+                        )
+                        if (result.status == OrionCapabilityStatus.SUCCESS) {
+                            Toast.makeText(this, "Brouillon enregistré. Activation soumise à approbation.", Toast.LENGTH_LONG).show()
+                            showSkills()
+                        } else {
+                            Toast.makeText(this, result.message.ifBlank { "Proposition refusée." }, Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    .show()
+            }
+            .show()
     }
 
     private fun showOrchestration() {
@@ -1477,7 +2396,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                                 encryptedDataRepository.reload()
                                 structuredMemoryRepository.reload()
                                 history.clear()
-                                history.addAll(encryptedDataRepository.loadConversationHistory(200))
+                                history.addAll(encryptedDataRepository.loadConversationHistory(activeConversationId, 200))
                                 if (page == "MESSAGERIE") showChat()
                             }
                             AlertDialog.Builder(this).setMessage(result).setPositiveButton("OK", null).show()
@@ -1602,6 +2521,39 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     // MEMORY
     // ------------------------------------------------
 
+    private fun createConversation() {
+        val id = "c_" + java.util.UUID.randomUUID().toString().replace("-", "").take(20)
+        if (!encryptedDataRepository.saveConversationHistory(id, emptyList())) {
+            AlertDialog.Builder(this).setMessage("Impossible de créer une conversation dans le stockage chiffré.")
+                .setPositiveButton("OK", null).show()
+            return
+        }
+        switchConversation(id)
+    }
+
+    private fun chooseConversation() {
+        val ids = encryptedDataRepository.listConversationIds().distinct()
+        if (ids.isEmpty()) {
+            createConversation()
+            return
+        }
+        val labels = ids.map { id -> if (id == activeConversationId) "● $id (active)" else id }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Choisir une conversation")
+            .setItems(labels) { _, which -> switchConversation(ids[which]) }
+            .setNegativeButton("Annuler", null)
+            .show()
+    }
+
+    private fun switchConversation(conversationId: String) {
+        if (!Regex("[A-Za-z0-9_-]{1,64}").matches(conversationId)) return
+        activeConversationId = conversationId
+        prefs.edit().putString("active_conversation_id", conversationId).apply()
+        history.clear()
+        history.addAll(encryptedDataRepository.loadConversationHistory(conversationId, 200))
+        showChat()
+    }
+
     private fun showMemory() {
 
         page = "MÉMOIRE"
@@ -1619,7 +2571,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addCard("AUCUNE MÉMOIRE", "Les informations explicitement mémorisées apparaîtront ici.") {}
         } else {
             memories.forEach { item ->
-                addCard(item.title, item.content + (item.source?.let { "\\nSource : $it" } ?: "")) {}
+                addCard(item.title, item.content + (item.source?.let { "\nSource : $it" } ?: "")) {}
             }
             content.addView(makeButton("EFFACER LA MÉMOIRE UTILISATEUR").apply {
                 setOnClickListener {
@@ -1642,7 +2594,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addCard("AUCUNE CONNAISSANCE", "Les résultats pertinents acquis par ORION apparaîtront ici.") {}
         } else {
             knowledge.forEach { item ->
-                addCard(item.title, item.content + (item.source?.let { "\\nSource : $it" } ?: "")) {}
+                addCard(item.title, item.content + (item.source?.let { "\nSource : $it" } ?: "")) {}
             }
             content.addView(makeButton("EFFACER LES CONNAISSANCES").apply {
                 setOnClickListener {
@@ -1658,6 +2610,35 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 }
             })
         }
+
+        addTitle("MISSIONS DU CORE")
+        val missions = missionJournal.list(20)
+        if (missions.isEmpty()) {
+            addCard("AUCUNE MISSION ARCHIVÉE", "Les missions orchestrées par les agents apparaîtront ici avec leurs checkpoints.") {}
+        } else {
+            missions.forEach { mission ->
+                val completed = mission.tasks.count { it.state == OrionMissionTaskState.SUCCESS }
+                val uncertain = mission.tasks.count {
+                    ((it.state == OrionMissionTaskState.RUNNING ||
+                        it.state == OrionMissionTaskState.NEEDS_CONFIRMATION) &&
+                        it.attempts < 2) ||
+                        (it.state == OrionMissionTaskState.FAILED && it.retryable && it.attempts < 2)
+                }
+                addCard(
+                    "${mission.state.name} — ${mission.objective.take(72)}",
+                    "${completed}/${mission.tasks.size} tâches réussies • ${uncertain} tâche(s) nécessitant une vérification • ID : ${mission.missionId}"
+                ) { resumeMissionFromUi(mission.missionId) }
+            }
+        }
+
+        addTitle("CONVERSATIONS")
+        content.addView(makeButton("NOUVELLE CONVERSATION").apply {
+            setOnClickListener { createConversation() }
+        })
+        content.addView(makeButton("CHANGER DE CONVERSATION").apply {
+            setOnClickListener { chooseConversation() }
+        })
+        addCard("SESSION ACTIVE", "$activeConversationId — historique isolé et chiffré.") {}
 
         addTitle("HISTORIQUE CONVERSATIONNEL")
         if (history.isEmpty()) {
@@ -1676,7 +2657,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .setNegativeButton("Annuler", null)
                     .setPositiveButton("Effacer") { _, _ ->
                         history.clear()
-                        encryptedDataRepository.clearConversationHistory()
+                        encryptedDataRepository.saveConversationHistory(activeConversationId, emptyList())
                         prefs.edit()
                             .remove("history")
                             .remove("history_ordered")
@@ -1686,6 +2667,65 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .show()
             }
         })
+    }
+
+    private fun resumeMissionFromUi(missionId: String) {
+        val checkpoint = missionJournal.load(missionId) ?: run {
+            Toast.makeText(this, "Checkpoint de mission introuvable.", Toast.LENGTH_LONG).show()
+            showMemory()
+            return
+        }
+        val uncertainTasks = checkpoint.tasks.filter {
+            ((it.state == OrionMissionTaskState.RUNNING ||
+                it.state == OrionMissionTaskState.NEEDS_CONFIRMATION) &&
+                it.attempts < 2) ||
+                (it.state == OrionMissionTaskState.FAILED && it.retryable && it.attempts < 2)
+        }
+        if (uncertainTasks.isEmpty()) {
+            executeMissionResume(missionId, emptySet())
+            return
+        }
+        val labels = uncertainTasks.map { "${it.agentId} / ${it.taskId}" }.toTypedArray()
+        val selected = BooleanArray(labels.size)
+        AlertDialog.Builder(this)
+            .setTitle("Vérifier avant reprise")
+            .setMessage(
+                "Certaines tâches étaient en cours ou ont échoué lors de la dernière sauvegarde. " +
+                    "Elles ne seront pas relancées sans votre confirmation explicite. " +
+                    "Ne sélectionnez une tâche qu'après avoir vérifié qu'une éventuelle action précédente n'a pas déjà été effectuée."
+            )
+            .setMultiChoiceItems(labels, selected) { _, which, checked ->
+                selected[which] = checked
+            }
+            .setNegativeButton("Annuler", null)
+            .setNeutralButton("Reprendre uniquement les tâches sûres") { _, _ ->
+                executeMissionResume(missionId, emptySet())
+            }
+            .setPositiveButton("Confirmer les tâches sélectionnées") { _, _ ->
+                val confirmed = uncertainTasks.filterIndexed { index, _ -> selected[index] }
+                    .map { it.taskId }.toSet()
+                executeMissionResume(missionId, confirmed)
+            }
+            .show()
+    }
+
+    private fun executeMissionResume(missionId: String, confirmedTaskIds: Set<String>) {
+        Toast.makeText(this, "Reprise de la mission demandée…", Toast.LENGTH_SHORT).show()
+        responseExecutor.execute {
+            val result = orionCore.resumeMission(missionId, confirmedTaskIds)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val message = when {
+                    result == null -> "Reprise impossible : checkpoint ou plan incomplet."
+                    result.success -> "Mission terminée. Tous les résultats sont enregistrés."
+                    result.errorCode == "mission_checkpoint_mismatch" ->
+                        "Reprise bloquée : le checkpoint ne correspond plus au plan."
+                    else -> "Mission partiellement reprise : ${result.errorCode ?: "vérification requise"}."
+                }
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                showMemory()
+            }
+        }
     }
 
     // ------------------------------------------------
@@ -1723,7 +2763,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 "Ancre existante illisible ou incohérente. État bloqué par sécurité; aucune réinitialisation automatique."
             AndroidKeystoreAuthorityManifestAnchor.StorageStatus.VALID ->
                 authoritySnapshot?.let {
-                    "Racine épinglée : ${it.rootFingerprintSha256}\\nManifeste v${it.manifestVersion} — ${it.manifestDigestSha256}"
+                    "Racine épinglée : ${it.rootFingerprintSha256}\nManifeste v${it.manifestVersion} — ${it.manifestDigestSha256}"
                 } ?: "Ancre annoncée valide mais état indisponible. Révocation désactivée."
         }
         addCard(
@@ -1904,7 +2944,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             grantResults
         )
 
-        if (requestCode == 101 &&
+        if (requestCode == watchtowerNotificationRequestCode) {
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+                activateWatchtowerMonitoring()
+            } else {
+                // A denied notification permission must not disable monitoring.
+                // Only the delivery of alerts is unavailable.
+                activateWatchtowerMonitoring()
+            }
+        } else if (requestCode == 101 &&
             grantResults.isNotEmpty() &&
             grantResults[0] == PackageManager.PERMISSION_GRANTED
         ) {

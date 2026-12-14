@@ -47,7 +47,8 @@ data class OrionAssistantReply(
     val state: OrionReplyState,
     val provider: String? = null,
     val model: String? = null,
-    val references: List<OrionKnowledgeItem> = emptyList()
+    val references: List<OrionKnowledgeItem> = emptyList(),
+    val speakerAgentId: String = "orion"
 )
 
 interface OrionModelGateway {
@@ -96,13 +97,33 @@ class OrionCore(
     private val retrievalLimit: Int = 5,
     private val searchProvider: OrionSearchProvider = EmptyOrionSearchProvider,
     private val capabilityRegistry: OrionCapabilityRegistry = OrionCapabilityRegistry(),
-    private val masterAgent: OrionMasterAgent? = null
+    private val masterAgent: OrionMasterAgent? = null,
+    private val automationEngine: OrionAutomationEngine = OrionAutomationEngine(),
+    private val automationExecutor: OrionAutomationExecutor? = null,
+    private val skillFactory: OrionSkillFactory = OrionSkillFactory(),
+    private val watchtowerEngine: OrionWatchtowerEngine? = null,
+    private val knowledgeGapRecorder: OrionKnowledgeGapRecorder? = null,
+    private val learningProgressRepository: OrionLearningProgressRepository? = null,
+    private val missionJournal: OrionMissionJournal? = null,
+    private val onlineSearchAllowed: () -> Boolean = { false }
 ) {
     init {
         require(maxHistoryMessages > 0)
         require(maxCharactersPerMessage > 0)
         require(maxContextCharacters > 0)
         require(retrievalLimit > 0)
+        OrionAutomationCapabilities.register(capabilityRegistry, automationEngine, automationExecutor)
+        OrionSkillFactoryCapabilities.register(capabilityRegistry, skillFactory)
+        watchtowerEngine?.let { OrionWatchtowerCapabilities.register(capabilityRegistry, it) }
+        learningProgressRepository?.let { learning ->
+            OrionPedagogyCapabilities.register(
+                registry = capabilityRegistry,
+                engine = OrionPedagogyEngine(),
+                knowledgeRepository = knowledgeRepository,
+                progressRepository = learning,
+                retrievalLimit = 40
+            )
+        }
     }
 
     /** All optional tools are invoked through this CORE-owned permission gate. */
@@ -116,13 +137,89 @@ class OrionCore(
     fun orchestrate(
         originalRequest: String,
         plan: OrionAgentPlan
-    ): OrionMasterAgentResult? = masterAgent?.execute(originalRequest, plan)
+    ): OrionMasterAgentResult? = masterAgent?.execute(
+        originalRequest = originalRequest,
+        plan = plan,
+        checkpointListener = ::persistMissionCheckpoint
+    )
 
     /** Build a conservative specialist plan from a natural-language request. */
     fun orchestrateRequest(originalRequest: String): OrionMasterAgentResult? {
         val configuredAgent = masterAgent ?: return null
         val plan = OrionAgentPlanBuilder.build(originalRequest)
-        return configuredAgent.execute(originalRequest.trim(), plan)
+        return configuredAgent.execute(
+            originalRequest = originalRequest.trim(),
+            plan = plan,
+            checkpointListener = ::persistMissionCheckpoint
+        ).also { execution ->
+            if (!execution.success) recordKnowledgeGapSignals(execution)
+        }
+    }
+
+    private fun persistMissionCheckpoint(checkpoint: OrionMissionCheckpoint): Boolean {
+        // Without a configured journal, preserve legacy in-memory orchestration.
+        // With a journal, a failed durable write blocks further specialist execution.
+        return missionJournal?.save(checkpoint) ?: true
+    }
+
+    /** Rebuild a validated plan from its durable checkpoint and resume only safe pending work. */
+    fun resumeMission(
+        missionId: String,
+        confirmedTaskIds: Set<String> = emptySet()
+    ): OrionMasterAgentResult? {
+        val configuredAgent = masterAgent ?: return null
+        val journal = missionJournal ?: return null
+        val checkpoint = journal.load(missionId) ?: return null
+        if (checkpoint.state == OrionMissionState.COMPLETED) {
+            if (checkpoint.tasks.any { it.state != OrionMissionTaskState.SUCCESS }) return null
+            return OrionMasterAgentResult(
+                success = true,
+                taskResults = checkpoint.tasks.associate { task ->
+                    task.taskId to OrionAgentTaskResult(
+                        taskId = task.taskId,
+                        agentId = task.agentId,
+                        state = if (task.state == OrionMissionTaskState.SUCCESS) OrionAgentTaskState.SUCCESS
+                            else OrionAgentTaskState.SKIPPED,
+                        content = task.result.orEmpty(),
+                        attempts = task.attempts,
+                        errorCode = task.errorCode,
+                        artifacts = task.artifacts
+                    )
+                },
+                executionOrder = checkpoint.tasks.filter { it.state == OrionMissionTaskState.SUCCESS }.map { it.taskId },
+                missionId = checkpoint.missionId
+            )
+        }
+        if (checkpoint.tasks.any { it.instruction.isBlank() }) return null
+        val plan = OrionAgentPlan(checkpoint.tasks.map { task ->
+            OrionAgentTask(
+                id = task.taskId,
+                agentId = task.agentId,
+                instruction = task.instruction,
+                dependsOn = task.dependsOn
+            )
+        })
+        return configuredAgent.execute(
+            originalRequest = checkpoint.objective,
+            plan = plan,
+            missionId = checkpoint.missionId,
+            checkpointListener = ::persistMissionCheckpoint,
+            resumeFrom = checkpoint,
+            confirmedTaskIds = confirmedTaskIds
+        ).also { execution ->
+            if (!execution.success) recordKnowledgeGapSignals(execution)
+        }
+    }
+
+    private fun recordKnowledgeGapSignals(execution: OrionMasterAgentResult) {
+        val missionId = execution.missionId ?: return
+        execution.taskResults.values.forEach { taskResult ->
+            taskResult.knowledgeGap?.let { signal ->
+                runCatching {
+                    knowledgeGapRecorder?.record(taskResult.agentId, missionId, signal)
+                }
+            }
+        }
     }
 
     fun respond(
@@ -135,6 +232,117 @@ class OrionCore(
                 text = "Votre message est vide.",
                 state = OrionReplyState.EMPTY_INPUT
             )
+        }
+
+        // Explicit specialist requests use the same governed Master Agent that
+        // backs the agent console. Ordinary conversation remains on the bounded
+        // retrieval/model path below, avoiding duplicate orchestration.
+        var unresolvedSpecialistResult: OrionMasterAgentResult? = null
+        val configuredMasterAgent = masterAgent
+        val specialistPlan = runCatching {
+            OrionAgentPlanBuilder.build(normalized)
+        }.getOrNull()
+        if (
+            configuredMasterAgent != null &&
+            specialistPlan != null &&
+            specialistPlan.tasks.any { it.agentId != OrionBuiltInSpecialists.CONVERSATION }
+        ) {
+            val specialistResult = runCatching {
+                configuredMasterAgent.execute(
+                    normalized,
+                    specialistPlan,
+                    conversation = boundConversation(previousConversation),
+                    checkpointListener = ::persistMissionCheckpoint
+                )
+            }.getOrNull()
+            if (specialistResult?.success == false) {
+                unresolvedSpecialistResult = specialistResult
+                val researchWasRequested = specialistPlan.tasks.any {
+                    it.agentId == OrionBuiltInSpecialists.SESHAT
+                }
+                if (researchWasRequested) {
+                    // If SESHAT cannot retrieve a source, CORE may still offer a
+                    // clearly-labelled general answer. It must never present that
+                    // answer as researched or source-verified.
+                    val fallback = runCatching {
+                        modelGateway.generate(
+                            OrionModelRequest(
+                                userMessage = normalized +
+                                    "\n\nSESHAT n'a pas récupéré de source exploitable. " +
+                                    "Si tu peux répondre de manière générale, fais-le en signalant explicitement " +
+                                    "que la réponse n'est pas sourcée. N'invente aucune référence et ne prétends " +
+                                    "pas qu'une recherche a abouti.",
+                                conversation = boundConversation(previousConversation),
+                                memories = emptyList(),
+                                knowledge = emptyList()
+                            )
+                        )
+                    }
+                    val fallbackResult = fallback.getOrNull()
+                    if (fallbackResult != null && fallbackResult.answer.isNotBlank()) {
+                        return OrionAssistantReply(
+                            text = "Je n'ai pas pu récupérer de source vérifiable. Voici une réponse générale non sourcée :\n\n" +
+                                fallbackResult.answer.trim().take(12_000),
+                            state = OrionReplyState.MODEL_ANSWER,
+                            provider = fallbackResult.provider,
+                            model = fallbackResult.model
+                        )
+                    }
+                    if (fallback.isSuccess) {
+                        recordKnowledgeGapSignals(specialistResult)
+                        return OrionAssistantReply(
+                            text = fallbackResponse(normalized),
+                            state = OrionReplyState.MODEL_UNAVAILABLE,
+                            provider = "orion-master-agent"
+                        )
+                    }
+                    return OrionAssistantReply(
+                        text = "La recherche SESHAT a échoué et le fournisseur du modèle a rencontré une erreur. Aucune réponse sourcée n'est revendiquée.",
+                        state = OrionReplyState.PROVIDER_ERROR,
+                        provider = "orion-master-agent"
+                    )
+                }
+                recordKnowledgeGapSignals(specialistResult)
+                return OrionAssistantReply(
+                    text = "Le spécialiste ORION sollicité n'a pas pu terminer sa mission. " +
+                        "Le CORE n'a pas remplacé son résultat par une réponse générique. " +
+                        "Code : ${specialistResult.errorCode ?: "specialist_execution_failed"}.",
+                    state = OrionReplyState.PROVIDER_ERROR,
+                    provider = "orion-master-agent"
+                )
+            }
+            if (specialistResult == null) {
+                return OrionAssistantReply(
+                    text = "L'orchestration du spécialiste ORION a échoué avant de produire un résultat vérifiable. Aucune exécution réussie n'est revendiquée.",
+                    state = OrionReplyState.PROVIDER_ERROR,
+                    provider = "orion-master-agent"
+                )
+            }
+            if (specialistResult.success) {
+                val finalTaskId = specialistPlan.tasks.last().id
+                val finalTask = specialistResult.taskResults[finalTaskId]
+                val finalText = finalTask?.content?.trim().orEmpty()
+                if (finalTask?.state == OrionAgentTaskState.SUCCESS && finalText.isNotEmpty()) {
+                    val references = specialistResult.taskResults.values
+                        .flatMap { it.artifacts }
+                        .distinctBy { item ->
+                            item.source?.trim()?.lowercase()
+                                ?: "${item.title.trim().lowercase()}|${item.content.trim().lowercase()}"
+                        }
+                    return OrionAssistantReply(
+                        text = finalText,
+                        state = OrionReplyState.MODEL_ANSWER,
+                        provider = "orion-master-agent",
+                        references = references,
+                        speakerAgentId = finalTask.agentId.takeIf { it != OrionBuiltInSpecialists.CONVERSATION } ?: "orion"
+                    )
+                }
+                return OrionAssistantReply(
+                    text = "La mission du spécialiste a été marquée comme réussie, mais son résultat final est vide ou incohérent. Le CORE refuse de présenter cela comme une réponse valide.",
+                    state = OrionReplyState.PROVIDER_ERROR,
+                    provider = "orion-master-agent"
+                )
+            }
         }
 
         // Each request gets an isolated two-stage Master Agent plan. The first
@@ -153,8 +361,11 @@ class OrionCore(
                 "context-retrieval" to OrionSpecialistAgent {
                     conversationContext = boundConversation(previousConversation)
                     memories = runCatching {
-                        memoryRepository.search(normalized, retrievalLimit).take(retrievalLimit)
+                        memoryRepository.search(normalized, retrievalLimit)
                     }.getOrDefault(emptyList())
+                        .mapNotNull(::boundContextItem)
+                        .distinctBy(::knowledgeIdentity)
+                        .take(retrievalLimit)
 
                     // Validate and deduplicate local hits before online retrieval.
                     val seenSources = mutableSetOf<String>()
@@ -167,9 +378,10 @@ class OrionCore(
                         }
                         .take(retrievalLimit)
 
-                    val onlineKnowledge = if (
-                        localKnowledge.size < retrievalLimit && shouldSearchOnline(normalized)
-                    ) {
+                    val networkAllowed = localKnowledge.size < retrievalLimit &&
+                        shouldSearchOnline(normalized) &&
+                        runCatching { onlineSearchAllowed() }.getOrDefault(false)
+                    val onlineKnowledge = if (networkAllowed) {
                         runCatching {
                             searchProvider.search(normalized, retrievalLimit - localKnowledge.size)
                         }.getOrDefault(emptyList())
@@ -178,18 +390,24 @@ class OrionCore(
                     // Use a fresh set for the merged list: localKnowledge has
                     // already been deduplicated above and must not be filtered out
                     // a second time merely because it was seen during local search.
+                    // Reject malformed non-empty source URLs, but keep source-less
+                    // results: their stable identity is the normalized title + content.
+                    // Validate online hits before merging so an invalid duplicate can never
+                    // suppress a valid local record with the same identity.
+                    val acceptedOnlineKnowledge = onlineKnowledge.filter { item ->
+                        item.source.isNullOrBlank() || isValidHttpsSource(item.source)
+                    }
+                    val onlineKeys = acceptedOnlineKnowledge.mapTo(mutableSetOf(), ::knowledgeIdentity)
                     val mergedSources = mutableSetOf<String>()
-                    knowledge = (localKnowledge + onlineKnowledge)
-                        .filter { item ->
-                            item.title.isNotBlank() && item.content.isNotBlank() &&
-                                mergedSources.add(knowledgeIdentity(item))
-                        }
+                    knowledge = (localKnowledge + acceptedOnlineKnowledge)
+                        .mapNotNull(::boundContextItem)
+                        .filter { item -> mergedSources.add(knowledgeIdentity(item)) }
                         .take(retrievalLimit)
 
                     // Persist only validated online hits that survive deduplication.
                     val persistedKeys = localKnowledge.mapTo(mutableSetOf()) { knowledgeIdentity(it) }
                     knowledge.filter { item ->
-                        item in onlineKnowledge && persistedKeys.add(knowledgeIdentity(item))
+                        knowledgeIdentity(item) in onlineKeys && persistedKeys.add(knowledgeIdentity(item))
                     }.forEach { item ->
                         runCatching { knowledgeRepository.save(item) }
                     }
@@ -253,6 +471,7 @@ class OrionCore(
         )
 
         if (!orchestration.success) {
+            unresolvedSpecialistResult?.let(::recordKnowledgeGapSignals)
             return OrionAssistantReply(
                 text = if (providerFailed) {
                     "Le moteur d'intelligence ORION a rencontré une erreur. Votre demande n'a pas été traitée par un modèle."
@@ -266,6 +485,7 @@ class OrionCore(
 
         val result = modelResult
         if (result == null || result.answer.isBlank()) {
+            unresolvedSpecialistResult?.let(::recordKnowledgeGapSignals)
             return OrionAssistantReply(
                 text = fallbackResponse(normalized),
                 state = OrionReplyState.MODEL_UNAVAILABLE,
@@ -339,6 +559,39 @@ class OrionCore(
         val title = item.title.trim().lowercase().replace(Regex("\\s+"), " ")
         val content = item.content.trim().lowercase().replace(Regex("\\s+"), " ")
         return "content:$title|$content"
+    }
+
+    /**
+     * Bounds untrusted repository/provider content before it enters the model
+     * context. A source URL is metadata, never proof that the content is true.
+     */
+    private fun boundContextItem(item: OrionKnowledgeItem): OrionKnowledgeItem? {
+        val title = item.title.trim().take(300)
+        val content = item.content.trim().take(4_000)
+        val source = item.source?.trim()?.take(2_000)
+        if (title.isBlank() || content.isBlank()) return null
+        return OrionKnowledgeItem(title, content, source)
+    }
+
+    private fun isValidHttpsSource(source: String?): Boolean {
+        if (source.isNullOrBlank()) return false
+        val uri = runCatching { java.net.URI(source.trim()) }.getOrNull() ?: return false
+        if (!uri.scheme.equals("https", ignoreCase = true) ||
+            uri.rawUserInfo != null || uri.isOpaque
+        ) return false
+        val host = uri.host?.trimEnd('.')?.lowercase() ?: return false
+        if (host.isBlank() || '.' !in host ||
+            host == "localhost" || host.endsWith(".localhost") ||
+            host.endsWith(".local") || host.endsWith(".internal") ||
+            host.contains(':') || host.startsWith("[") ||
+            host.split(".").let { parts ->
+                parts.size == 4 && parts.all { part ->
+                    part.isNotEmpty() && part.length <= 3 && part.all(Char::isDigit) &&
+                        part.toIntOrNull()?.let { it in 0..255 } == true
+                }
+            }
+        ) return false
+        return true
     }
 
     private fun String?.ifNullOrRoot(): String? =

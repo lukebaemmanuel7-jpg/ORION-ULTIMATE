@@ -2,7 +2,7 @@ name: ORION — tests JVM et validation Android
 on:
   workflow_dispatch:
   push:
-    branches: ['audit/**', 'integration/**']
+    branches: ['audit/**', 'integration/**', 'feature/**']
     paths:
       - 'android-app/**'
       - 'termux-runtime/**'

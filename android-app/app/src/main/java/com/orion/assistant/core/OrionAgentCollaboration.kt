@@ -1,0 +1,173 @@
+package com.orion.assistant.core
+
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+/**
+ * Bounded, mission-scoped agent-to-agent messaging.
+ *
+ * Messages are explicit and pull-based: sending never starts another agent,
+ * invokes a tool, or recursively delegates work. The CORE creates one session
+ * per plan and only plan participants may exchange messages in that session.
+ */
+enum class OrionAgentMessageKind {
+    KNOWLEDGE, QUESTION, PROGRESS, RESULT, BLOCKER
+}
+
+data class OrionAgentMessage(
+    val id: String,
+    val missionId: String,
+    val fromAgentId: String,
+    val toAgentId: String,
+    val kind: OrionAgentMessageKind,
+    val purpose: String,
+    val content: String,
+    val createdAtNanos: Long
+)
+
+data class OrionAgentMessageReceipt(
+    val accepted: Boolean,
+    val messageId: String? = null,
+    val errorCode: String? = null
+)
+
+data class OrionAgentCollaborationAuditEntry(
+    val messageId: String,
+    val fromAgentId: String,
+    val toAgentId: String,
+    val kind: OrionAgentMessageKind,
+    val purpose: String,
+    val accepted: Boolean,
+    val errorCode: String? = null
+)
+
+/** Agent-facing port. It exposes only the current agent's identity. */
+class OrionAgentCollaborationContext internal constructor(
+    val agentId: String,
+    private val session: OrionAgentCollaborationSession
+) {
+    fun send(
+        toAgentId: String,
+        kind: OrionAgentMessageKind,
+        purpose: String,
+        content: String
+    ): OrionAgentMessageReceipt = session.send(agentId, toAgentId, kind, purpose, content)
+
+    fun receive(limit: Int = 8): List<OrionAgentMessage> =
+        session.receive(agentId, limit)
+}
+
+/** One isolated message space for one CORE orchestration plan. */
+class OrionAgentCollaborationSession internal constructor(
+    val missionId: String,
+    participants: Set<String>,
+    private val maxMessages: Int,
+    private val maxMessageCharacters: Int,
+    private val maxPurposeCharacters: Int,
+    private val messageTtlMillis: Long
+) {
+    private val participants = participants.toSet()
+    private val messages = mutableListOf<OrionAgentMessage>()
+    private val audit = mutableListOf<OrionAgentCollaborationAuditEntry>()
+    private var acceptedMessageCount = 0
+
+    @Synchronized
+    internal fun send(
+        fromAgentId: String,
+        toAgentId: String,
+        kind: OrionAgentMessageKind,
+        purpose: String,
+        content: String
+    ): OrionAgentMessageReceipt {
+        val error = when {
+            fromAgentId !in participants || toAgentId !in participants -> "agent_not_in_mission"
+            fromAgentId == toAgentId -> "self_message_not_allowed"
+            purpose.isBlank() || purpose.length > maxPurposeCharacters -> "invalid_message_purpose"
+            content.isBlank() || content.length > maxMessageCharacters -> "invalid_message_content"
+            acceptedMessageCount >= maxMessages -> "mission_message_budget_exhausted"
+            else -> null
+        }
+        val id = UUID.randomUUID().toString()
+        if (error != null) {
+            if (audit.size < maxMessages * 2) {
+                audit += OrionAgentCollaborationAuditEntry(
+                    id, fromAgentId, toAgentId, kind, purpose.take(maxPurposeCharacters), false, error
+                )
+            }
+            return OrionAgentMessageReceipt(false, errorCode = error)
+        }
+        val message = OrionAgentMessage(
+            id = id,
+            missionId = missionId,
+            fromAgentId = fromAgentId,
+            toAgentId = toAgentId,
+            kind = kind,
+            purpose = purpose,
+            content = content,
+            createdAtNanos = System.nanoTime()
+        )
+        messages += message
+        acceptedMessageCount++
+        if (audit.size < maxMessages * 2) {
+            audit += OrionAgentCollaborationAuditEntry(
+                id, fromAgentId, toAgentId, kind, purpose, true
+            )
+        }
+        return OrionAgentMessageReceipt(true, messageId = id)
+    }
+
+    @Synchronized
+    internal fun receive(agentId: String, limit: Int): List<OrionAgentMessage> {
+        if (agentId !in participants || limit <= 0) return emptyList()
+        val ttlNanos = TimeUnit.MILLISECONDS.toNanos(messageTtlMillis)
+        val now = System.nanoTime()
+        messages.removeAll { now - it.createdAtNanos > ttlNanos }
+        val delivered = messages.asSequence()
+            .filter { it.toAgentId == agentId }
+            .take(limit.coerceAtMost(32))
+            .toList()
+        // Pull semantics: a delivered message is not replayed on the next read.
+        messages.removeAll(delivered.toSet())
+        return delivered
+    }
+
+    fun contextFor(agentId: String): OrionAgentCollaborationContext? =
+        if (agentId in participants) OrionAgentCollaborationContext(agentId, this) else null
+
+    @Synchronized
+    fun auditSnapshot(): List<OrionAgentCollaborationAuditEntry> = audit.toList()
+
+    fun participantIds(): Set<String> = participants.toSet()
+
+    @Synchronized
+    fun messageCount(): Int = acceptedMessageCount
+}
+
+/** CORE-owned factory; defaults are intentionally conservative for mobile. */
+class OrionAgentCollaborationHub(
+    private val maxMessagesPerMission: Int = 64,
+    private val maxMessageCharacters: Int = 4_000,
+    private val maxPurposeCharacters: Int = 240,
+    private val messageTtlMillis: Long = 10 * 60 * 1_000L
+) {
+    init {
+        require(maxMessagesPerMission in 1..512)
+        require(maxMessageCharacters in 1..16_384)
+        require(maxPurposeCharacters in 16..1_024)
+        require(messageTtlMillis in 1_000L..60 * 60 * 1_000L)
+    }
+
+    fun openMission(participants: Set<String>, missionId: String = UUID.randomUUID().toString()): OrionAgentCollaborationSession {
+        require(missionId.matches(Regex("[A-Za-z0-9_-]{1,64}")))
+        require(participants.isNotEmpty() && participants.size <= 32)
+        require(participants.all { it.matches(Regex("[a-zA-Z0-9_-]{1,64}")) })
+        return OrionAgentCollaborationSession(
+            missionId = missionId,
+            participants = participants,
+            maxMessages = maxMessagesPerMission,
+            maxMessageCharacters = maxMessageCharacters,
+            maxPurposeCharacters = maxPurposeCharacters,
+            messageTtlMillis = messageTtlMillis
+        )
+    }
+}

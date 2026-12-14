@@ -51,7 +51,8 @@ class OrionCoreKnowledgePersistenceSmokeTest {
     val reply = OrionCore(
         gateway, TestMemoryRepository(), repository,
         retrievalLimit = 5,
-        searchProvider = TestSearchProvider(listOf(duplicateA, duplicateB, unique, invalid))
+        searchProvider = TestSearchProvider(listOf(duplicateA, duplicateB, unique, invalid)),
+        onlineSearchAllowed = { true }
     ).respond("explique la télécommunication", emptyList())
 
     verify(reply.references.size == 2, "sources dupliquées et entrées invalides exclues")
@@ -62,7 +63,8 @@ class OrionCoreKnowledgePersistenceSmokeTest {
     OrionCore(
         TestModelGateway(), TestMemoryRepository(), localRepository,
         retrievalLimit = 5,
-        searchProvider = TestSearchProvider(listOf(duplicateB, unique))
+        searchProvider = TestSearchProvider(listOf(duplicateB, unique)),
+        onlineSearchAllowed = { true }
     ).respond("question détaillée", emptyList())
     verify(
         localRepository.saved.size == 1 && localRepository.saved.single() == unique,
@@ -73,7 +75,8 @@ class OrionCoreKnowledgePersistenceSmokeTest {
     OrionCore(
         TestModelGateway(), TestMemoryRepository(), limitedRepository,
         retrievalLimit = 1,
-        searchProvider = TestSearchProvider(listOf(duplicateA, unique))
+        searchProvider = TestSearchProvider(listOf(duplicateA, unique)),
+        onlineSearchAllowed = { true }
     ).respond("question détaillée", emptyList())
     verify(
         limitedRepository.saved.size == 1 && limitedRepository.saved.single() == duplicateA,
@@ -89,9 +92,29 @@ class OrionCoreKnowledgePersistenceSmokeTest {
                 OrionKnowledgeItem("A", "Texte", null),
                 OrionKnowledgeItem("a", "Texte", null)
             )
-        )
+        ),
+        onlineSearchAllowed = { true }
     ).respond("question détaillée", emptyList())
     verify(noUrlRepository.saved.size == 1, "éléments sans URL dédupliqués par titre et contenu")
+
+    val malformedSourceRepository = TestKnowledgeRepository()
+    val malformedSourceReply = OrionCore(
+        TestModelGateway(), TestMemoryRepository(), malformedSourceRepository,
+        retrievalLimit = 5,
+        searchProvider = TestSearchProvider(
+            listOf(
+                OrionKnowledgeItem("Source invalide", "Contenu non fiable", "http://insecure.example/page"),
+                OrionKnowledgeItem("Source invalide 2", "Autre contenu", "https://localhost/private"),
+                unique
+            )
+        ),
+        onlineSearchAllowed = { true }
+    ).respond("question détaillée", emptyList())
+    verify(
+        malformedSourceReply.references == listOf(unique) &&
+            malformedSourceRepository.saved == listOf(unique),
+        "les URL non HTTPS et les hôtes locaux sont rejetés sans bloquer les sources valides"
+    )
 
     val caseRepository = TestKnowledgeRepository()
     OrionCore(
@@ -102,7 +125,8 @@ class OrionCoreKnowledgePersistenceSmokeTest {
                 OrionKnowledgeItem("A", "Texte", "https://example.org/Path?Case=UP"),
                 OrionKnowledgeItem("B", "Texte différent", "https://example.org/path?Case=UP")
             )
-        )
+        ),
+        onlineSearchAllowed = { true }
     ).respond("question détaillée", emptyList())
     verify(caseRepository.saved.size == 2, "la casse du chemin URL reste significative")
 
@@ -115,7 +139,8 @@ class OrionCoreKnowledgePersistenceSmokeTest {
     val invalidLocalReply = OrionCore(
         TestModelGateway(), TestMemoryRepository(), invalidLocalRepository,
         retrievalLimit = 2,
-        searchProvider = onlineFallback
+        searchProvider = onlineFallback,
+        onlineSearchAllowed = { true }
     ).respond("question détaillée", emptyList())
     verify(
         onlineFallback.lastRequestedLimit == 2 && invalidLocalReply.references == listOf(unique),

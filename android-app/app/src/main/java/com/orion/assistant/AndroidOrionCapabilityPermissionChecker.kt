@@ -31,9 +31,10 @@ class AndroidOrionCapabilityPermissionChecker(
             val manager = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
             val active = if (Build.VERSION.SDK_INT >= 23) manager?.activeNetwork else null
             val online = if (Build.VERSION.SDK_INT >= 23 && active != null) {
-                manager?.getNetworkCapabilities(active)?.hasCapability(
-                    NetworkCapabilities.NET_CAPABILITY_INTERNET
-                ) == true
+                manager?.getNetworkCapabilities(active)?.let { capabilities ->
+                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                } == true
             } else false
             internetDeclared && online
         }
@@ -46,9 +47,12 @@ class AndroidOrionCapabilityPermissionChecker(
             appContext.checkSelfPermission(Manifest.permission.CAMERA) ==
                 PackageManager.PERMISSION_GRANTED
 
+        // Only navigation among ORION-owned screens is granted here.
+        OrionCapabilityPermission.ORION_NAVIGATION -> true
+
+        OrionCapabilityPermission.DEVICE_ACTION,
         OrionCapabilityPermission.READ_FILES,
         OrionCapabilityPermission.WRITE_FILES,
-        OrionCapabilityPermission.DEVICE_ACTION,
         OrionCapabilityPermission.EXTERNAL_ACCOUNT -> false
     }
 }

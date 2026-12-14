@@ -211,4 +211,95 @@ class AndroidEncryptedOrionUniversalMemoryIntegrationTest {
         }
     }
 
+
+    @Test
+    fun authenticatedJournalTamperingFailsClosedWithoutReplacingTheJournal() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(context.cacheDir, "orion-memory-tamper-test").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val journal = File(directory, "facts.enc")
+        try {
+            val repository = AndroidEncryptedOrionMemoryRepository(
+                encryptedJournal = journal,
+                legacyPlainJournal = null,
+                legacySimpleMemoryJournal = null
+            )
+            val written = repository.remember(
+                subject = "Utilisateur",
+                predicate = "test_integrite",
+                value = "valeur",
+                content = "Cette mémoire doit rester authentifiée.",
+                source = "instrumentation-test",
+                confidence = 1.0,
+                tags = emptySet()
+            )
+            assertEquals(OrionMemoryRelation.NEW, written.relation)
+            val original = journal.readBytes()
+            val damaged = original.copyOf().also {
+                it[it.lastIndex] = (it.last().toInt() xor 0x01).toByte()
+            }
+            journal.writeBytes(damaged)
+
+            // Construction must reject the corrupted AES-GCM journal. It must not
+            // silently create an empty memory or overwrite the evidence.
+            assertTrue(runCatching {
+                AndroidEncryptedOrionMemoryRepository(
+                    encryptedJournal = journal,
+                    legacyPlainJournal = null,
+                    legacySimpleMemoryJournal = null
+                )
+            }.isFailure)
+            assertTrue(journal.readBytes().contentEquals(damaged))
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+
+    @Test
+    fun explicitMemoryClearSurvivesRepositoryRecreation() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(context.cacheDir, "orion-memory-clear-test").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        val journal = File(directory, "facts.enc")
+        try {
+            val repository = AndroidEncryptedOrionMemoryRepository(
+                encryptedJournal = journal,
+                legacyPlainJournal = null,
+                legacySimpleMemoryJournal = null
+            )
+            val coordinator = UniversalMemoryCoordinator(repository) { true }
+            val stored = coordinator.remember(
+                com.orion.assistant.core.MemoryWriteRequest(
+                    domain = MemoryDomain.PERSONAL,
+                    category = "preference",
+                    subject = "Langue",
+                    content = "Français",
+                    source = "explicit-user-memory",
+                    explicitlyRequested = true,
+                    nowEpochMillis = 20
+                )
+            )
+            assertTrue(stored is com.orion.assistant.core.MemoryWriteResult.Stored)
+            assertEquals(1L, repository.count(MemoryDomain.PERSONAL))
+            val cleared = repository.clear()
+            assertTrue("Encrypted memory clear failed: ${repository.lastPersistenceFailure}", cleared)
+            assertEquals(0L, repository.count())
+
+            val restored = AndroidEncryptedOrionMemoryRepository(
+                encryptedJournal = journal,
+                legacyPlainJournal = null,
+                legacySimpleMemoryJournal = null
+            )
+            assertEquals(0L, restored.count())
+            assertTrue(restored.snapshot().isEmpty())
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
 }
