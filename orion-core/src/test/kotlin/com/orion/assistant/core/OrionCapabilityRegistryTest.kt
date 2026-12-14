@@ -90,6 +90,46 @@ class OrionCapabilityRegistryTest {
         assertFalse(events.toString().contains("private phrase"))
     }
 
+    @Test fun permissionAndConfirmationDenialsAreRecordedWithoutRunningHandlers() {
+        val events = mutableListOf<OrionCapabilityAuditEvent>()
+        var executed = false
+        val registry = OrionCapabilityRegistry(
+            permissionChecker = OrionCapabilityPermissionChecker { false },
+            auditSink = OrionCapabilityAuditSink { event -> events += event; true }
+        )
+        registry.register(OrionCapabilityDescriptor(
+            "files.write.secure",
+            "Écrire",
+            requiredPermissions = setOf(OrionCapabilityPermission.WRITE_FILES)
+        )) {
+            executed = true
+            emptyMap()
+        }
+        registry.register(OrionCapabilityDescriptor(
+            "device.reset.secure",
+            "Réinitialiser",
+            destructive = true
+        )) {
+            executed = true
+            emptyMap()
+        }
+
+        assertEquals(
+            OrionCapabilityStatus.PERMISSION_DENIED,
+            registry.execute(OrionCapabilityRequest("files.write.secure")).status
+        )
+        assertEquals(
+            OrionCapabilityStatus.CONFIRMATION_REQUIRED,
+            registry.execute(OrionCapabilityRequest("device.reset.secure")).status
+        )
+        assertFalse(executed)
+        assertEquals(
+            listOf("permission_denied", "confirmation_missing_or_invalid"),
+            events.map { it.outcome }
+        )
+        assertTrue(events.all { it.phase == OrionCapabilityAuditEvent.Phase.REJECTED })
+    }
+
     @Test fun auditCompletionFailureIsNotReportedAsFullySuccessful() {
         var calls = 0
         var executed = false
