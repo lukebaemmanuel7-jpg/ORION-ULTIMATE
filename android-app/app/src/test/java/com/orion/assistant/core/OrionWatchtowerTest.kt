@@ -75,6 +75,7 @@ class OrionWatchtowerTest {
     fun watchtowerSpecialistRegistersOnlySearchResultsWithSafeHttpsSources() {
         val store = InMemoryOrionWatchStore()
         val registry = OrionCapabilityRegistry(
+            auditSink = OrionCapabilityAuditSink { true },
             permissionChecker = OrionCapabilityPermissionChecker {
                 it == OrionCapabilityPermission.WRITE_MEMORY ||
                     it == OrionCapabilityPermission.READ_MEMORY
@@ -115,6 +116,7 @@ class OrionWatchtowerTest {
     fun watchtowerSpecialistDoesNotSearchWhenNetworkPermissionIsDenied() {
         val store = InMemoryOrionWatchStore()
         val registry = OrionCapabilityRegistry(
+            auditSink = OrionCapabilityAuditSink { true },
             permissionChecker = OrionCapabilityPermissionChecker {
                 it == OrionCapabilityPermission.WRITE_MEMORY
             }
@@ -152,6 +154,7 @@ class OrionWatchtowerTest {
         val store = InMemoryOrionWatchStore()
         val engine = OrionWatchtowerEngine(store)
         val registry = OrionCapabilityRegistry(
+            auditSink = OrionCapabilityAuditSink { true },
             permissionChecker = OrionCapabilityPermissionChecker {
                 it == OrionCapabilityPermission.WRITE_MEMORY ||
                     it == OrionCapabilityPermission.READ_MEMORY
@@ -291,6 +294,7 @@ class OrionWatchtowerTest {
         val engine = OrionWatchtowerEngine(InMemoryOrionWatchStore())
         engine.addWatch("https://example.org/private-watch", "Veille privée")
         val registry = OrionCapabilityRegistry(
+            auditSink = OrionCapabilityAuditSink { true },
             permissionChecker = OrionCapabilityPermissionChecker { false }
         )
         OrionWatchtowerCapabilities.register(registry, engine)
