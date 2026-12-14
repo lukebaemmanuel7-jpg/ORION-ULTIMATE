@@ -83,11 +83,14 @@ class AndroidEncryptedOrionPreferences(private val file: File) {
                 output.write(envelope)
                 output.fd.sync()
             }
-            try {
-                Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-            } catch (_: Exception) {
-                Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            }
+            // Never downgrade to a non-atomic replacement: if the filesystem cannot
+            // guarantee an atomic swap, fail closed and preserve the previous file.
+            Files.move(
+                temporary.toPath(),
+                file.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE
+            )
         } finally {
             temporary.delete()
         }
