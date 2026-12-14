@@ -1,7 +1,7 @@
 package com.orion.assistant.core
 
 /** Durable mission lifecycle owned by CORE; execution state is never inferred from UI state. */
-enum class OrionMissionState { PLANNED, RUNNING, PAUSED, COMPLETED, FAILED }
+enum class OrionMissionState { PLANNED, RUNNING, PAUSED, COMPLETED, FAILED, CANCELLED }
 
 enum class OrionMissionTaskState { PENDING, RUNNING, SUCCESS, FAILED, SKIPPED, NEEDS_CONFIRMATION }
 

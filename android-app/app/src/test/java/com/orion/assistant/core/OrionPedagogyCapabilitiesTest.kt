@@ -36,6 +36,7 @@ class OrionPedagogyCapabilitiesTest {
             )
         }
         val registry = OrionCapabilityRegistry(
+            auditSink = OrionCapabilityAuditSink { true },
             permissionChecker = OrionCapabilityPermissionChecker { true }
         )
         val core = OrionCore(
@@ -78,7 +79,7 @@ class OrionPedagogyCapabilitiesTest {
 
     @Test
     fun refusesLearningOperationsWithoutPermission() {
-        val registry = OrionCapabilityRegistry()
+        val registry = OrionCapabilityRegistry(auditSink = OrionCapabilityAuditSink { true })
         val core = OrionCore(
             modelGateway = UnavailableOrionModelGateway,
             capabilityRegistry = registry,
@@ -98,6 +99,7 @@ class OrionPedagogyCapabilitiesTest {
     fun refusesDeckCreationWhenWritePermissionIsMissing() {
         val learning = LearningStore()
         val registry = OrionCapabilityRegistry(
+            auditSink = OrionCapabilityAuditSink { true },
             permissionChecker = OrionCapabilityPermissionChecker { permission ->
                 permission == OrionCapabilityPermission.READ_MEMORY
             }
