@@ -145,4 +145,43 @@ class ConversationIntelligenceTest {
         assertEquals("Quel texte souhaites-tu traduire ?", result.clarificationQuestion)
     }
 
+
+    @Test
+    fun conversationSessionsDoNotShareTurnsOrPendingClarifications() {
+        val first = ConversationSession()
+        val second = ConversationSession()
+
+        first.add(ConversationSession.Role.USER, "Contexte privé de la session A")
+        first.beginClarification(
+            request = "Recherche liée à la session A",
+            question = "Quel sujet pour la session A ?",
+            nowEpochMs = 1_000L
+        )
+        second.add(ConversationSession.Role.USER, "Contexte distinct de la session B")
+
+        assertEquals(
+            listOf("Contexte privé de la session A"),
+            first.recent().map { it.text }
+        )
+        assertEquals(
+            listOf("Contexte distinct de la session B"),
+            second.recent().map { it.text }
+        )
+        assertEquals("Recherche liée à la session A", first.pending(2_000L)?.originalRequest)
+        assertNull(second.pending(2_000L))
+        assertNull(second.appendClarification("Réponse de la session B", 2_000L))
+    }
+
+    @Test
+    fun clearingOneConversationSessionDoesNotChangeAnotherSession() {
+        val first = ConversationSession()
+        val second = ConversationSession()
+        first.add(ConversationSession.Role.USER, "Premier contexte")
+        second.add(ConversationSession.Role.USER, "Second contexte")
+
+        first.clear()
+
+        assertTrue(first.recent().isEmpty())
+        assertEquals(listOf("Second contexte"), second.recent().map { it.text })
+    }
 }

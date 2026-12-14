@@ -168,7 +168,14 @@ class OrionTermuxRuntime:
             knowledge_auto_save_enabled=knowledge_auto_save_enabled,
             memory_cipher=memory_cipher,
         )
+        self.conversation_history_enabled = bool(conversation_history_enabled)
         self.dialogue = OfflineConversationOrchestrator()
+        if self.conversation_history_enabled:
+            restored_turns = [
+                ("assistant" if "assistant" in record.tags else "user", record.content)
+                for record in self.memory.recent_conversations(limit=self.dialogue.session.max_turns)
+            ]
+            self.dialogue.session.restore_turns(restored_turns)
         from orion_termux_reminders import TermuxReminderStore
         self.reminders = TermuxReminderStore(self.data_root / "data")
         from orion_termux_document_adapters import TermuxDocumentAdapters
@@ -182,7 +189,6 @@ class OrionTermuxRuntime:
         self.research = WebResearchOrchestrator(
             WebResearchService(provider), memory_service=self.memory
         )
-        self.conversation_history_enabled = bool(conversation_history_enabled)
         from orion_termux_skill_handlers import build_default_skill_handlers, default_skill_permission
         handlers = build_default_skill_handlers(self)
         if skill_handlers is not None:

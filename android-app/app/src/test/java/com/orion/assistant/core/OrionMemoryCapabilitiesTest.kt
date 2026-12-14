@@ -46,6 +46,7 @@ class OrionMemoryCapabilitiesTest {
         personalMemoryEnabled: () -> Boolean = { true }
     ): OrionCapabilityRegistry {
         val registry = OrionCapabilityRegistry(
+            auditSink = OrionCapabilityAuditSink { true },
             permissionChecker = OrionCapabilityPermissionChecker { allow },
             confirmationVerifier = authority
         )

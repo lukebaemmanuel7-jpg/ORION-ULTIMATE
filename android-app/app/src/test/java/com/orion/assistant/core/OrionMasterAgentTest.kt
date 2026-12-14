@@ -626,6 +626,90 @@ class OrionMasterAgentTest {
         assertEquals(listOf("second"), calls)
         assertEquals(2, confirmedResume.taskResults["second"]?.attempts)
         assertEquals("result-first", confirmedResume.taskResults["first"]?.content)
+
+        val completedCheckpoint = checkpoint.copy(state = OrionMissionState.COMPLETED)
+        val rejectedCompletedResume = master.execute(
+            originalRequest = checkpoint.objective,
+            plan = plan,
+            missionId = checkpoint.missionId,
+            resumeFrom = completedCheckpoint,
+            confirmedTaskIds = setOf("second")
+        )
+        assertEquals("mission_checkpoint_state_not_resumable", rejectedCompletedResume.errorCode)
+    }
+
+
+    @Test
+    fun cancellationBetweenTasksPersistsCancelledCheckpointAndSkipsRemainingWork() {
+        val calls = mutableListOf<String>()
+        val token = OrionMissionCancellationToken()
+        val snapshots = mutableListOf<OrionMissionCheckpoint>()
+        val master = OrionMasterAgent(
+            specialists = mapOf("worker" to OrionSpecialistAgent { context ->
+                calls += context.task.id
+                if (context.task.id == "first") token.cancel()
+                OrionAgentTaskOutcome(true, "completed")
+            })
+        )
+        val result = master.execute(
+            originalRequest = "Cancel between tasks",
+            plan = OrionAgentPlan(listOf(
+                OrionAgentTask("first", "worker", "First"),
+                OrionAgentTask("second", "worker", "Second", setOf("first"))
+            )),
+            missionId = "mission_cancel_boundary",
+            checkpointListener = { snapshots += it; true },
+            cancellationToken = token
+        )
+        assertFalse(result.success)
+        assertEquals("mission_cancelled", result.errorCode)
+        assertEquals(OrionMissionState.CANCELLED, snapshots.last().state)
+        assertEquals(listOf("first"), calls)
+        assertEquals(OrionMissionTaskState.SKIPPED, snapshots.last().tasks.last().state)
+    }
+
+    @Test
+    fun cancellationInterruptsActiveSpecialistAndRequiresConfirmationForUnknownOutcome() {
+        val started = CountDownLatch(1)
+        val token = OrionMissionCancellationToken()
+        val snapshots = mutableListOf<OrionMissionCheckpoint>()
+        val master = OrionMasterAgent(
+            mapOf("worker" to OrionSpecialistAgent { context ->
+                started.countDown()
+                try {
+                    while (!context.cancellationToken.isCancellationRequested) {
+                        Thread.sleep(10)
+                    }
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                }
+                OrionAgentTaskOutcome(true, "late result must not be accepted")
+            })
+        )
+        val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
+        try {
+            val future = executor.submit<OrionMasterAgentResult> {
+                master.execute(
+                    originalRequest = "Cancel active task",
+                    plan = OrionAgentPlan(listOf(OrionAgentTask("active", "worker", "Long operation"))),
+                    missionId = "mission_cancel_active",
+                    checkpointListener = { snapshots += it; true },
+                    cancellationToken = token
+                )
+            }
+            assertTrue(started.await(2, TimeUnit.SECONDS))
+            token.cancel()
+            val result = future.get(3, TimeUnit.SECONDS)
+
+            assertFalse(result.success)
+            assertEquals("mission_cancelled", result.errorCode)
+            assertEquals(OrionAgentTaskState.FAILED, result.taskResults.getValue("active").state)
+            assertEquals("mission_cancelled_outcome_unknown", result.taskResults.getValue("active").errorCode)
+            assertEquals(OrionMissionState.CANCELLED, snapshots.last().state)
+            assertEquals(OrionMissionTaskState.NEEDS_CONFIRMATION, snapshots.last().tasks.single().state)
+        } finally {
+            executor.shutdownNow()
+        }
     }
 
     @Test

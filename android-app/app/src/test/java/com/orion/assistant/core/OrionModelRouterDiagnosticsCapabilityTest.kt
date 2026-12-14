@@ -26,7 +26,7 @@ class OrionModelRouterDiagnosticsCapabilityTest {
                 memories = emptyList(), knowledge = emptyList())
         )
 
-        val registry = OrionCapabilityRegistry()
+        val registry = OrionCapabilityRegistry(auditSink = OrionCapabilityAuditSink { true })
         assertTrue(OrionModelRouterDiagnosticsCapability.register(registry) {
             router.healthSnapshot()
         })
@@ -46,7 +46,7 @@ class OrionModelRouterDiagnosticsCapabilityTest {
 
     @Test
     fun emptyRouterSnapshotIsRepresentedWithoutInventedCandidates() {
-        val registry = OrionCapabilityRegistry()
+        val registry = OrionCapabilityRegistry(auditSink = OrionCapabilityAuditSink { true })
         assertTrue(OrionModelRouterDiagnosticsCapability.register(registry) { emptyMap() })
         val result = registry.execute(
             OrionCapabilityRequest(OrionModelRouterDiagnosticsCapability.ID)

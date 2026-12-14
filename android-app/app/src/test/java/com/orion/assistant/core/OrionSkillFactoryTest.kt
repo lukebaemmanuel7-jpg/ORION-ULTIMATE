@@ -8,7 +8,7 @@ import org.junit.Test
 class OrionSkillFactoryTest {
     @Test
     fun skillRequiresApprovalBeforeActivationAndRunsOnlyRegisteredCapabilities() {
-        val registry = OrionCapabilityRegistry()
+        val registry = OrionCapabilityRegistry(auditSink = OrionCapabilityAuditSink { true })
         var executions = 0
         registry.register(
             OrionCapabilityDescriptor("diagnostic.sample", "Diagnostic local")
@@ -53,6 +53,7 @@ class OrionSkillFactoryTest {
     @Test
     fun proposalCapabilityCreatesDraftFromInstalledSafeCapabilities() {
         val registry = OrionCapabilityRegistry(
+            auditSink = OrionCapabilityAuditSink { true },
             permissionChecker = OrionCapabilityPermissionChecker {
                 it == OrionCapabilityPermission.WRITE_MEMORY
             }
@@ -84,6 +85,7 @@ class OrionSkillFactoryTest {
     fun skillRunRequiresFreshOneTimeUserConfirmation() {
         val authority = OrionActionConfirmationAuthority()
         val registry = OrionCapabilityRegistry(
+            auditSink = OrionCapabilityAuditSink { true },
             permissionChecker = OrionCapabilityPermissionChecker {
                 it == OrionCapabilityPermission.READ_MEMORY ||
                     it == OrionCapabilityPermission.WRITE_MEMORY
@@ -170,7 +172,7 @@ class OrionSkillFactoryTest {
 
     @Test(expected = IllegalArgumentException::class)
     fun activationWithoutExplicitApprovalIsRejected() {
-        val registry = OrionCapabilityRegistry()
+        val registry = OrionCapabilityRegistry(auditSink = OrionCapabilityAuditSink { true })
         registry.register(OrionCapabilityDescriptor("diagnostic.sample", "Diagnostic")) { emptyMap() }
         val factory = OrionSkillFactory()
         factory.propose(
@@ -183,7 +185,7 @@ class OrionSkillFactoryTest {
 
     @Test
     fun rollbackCreatesNewVersionAndPreservesHistory() {
-        val registry = OrionCapabilityRegistry()
+        val registry = OrionCapabilityRegistry(auditSink = OrionCapabilityAuditSink { true })
         registry.register(OrionCapabilityDescriptor("diagnostic.sample", "Diagnostic")) { emptyMap() }
         val factory = OrionSkillFactory()
         factory.propose(

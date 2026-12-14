@@ -22,6 +22,7 @@ class OrionKnowledgeCapabilitiesTest {
         confirmationVerifier: OrionActionConfirmationVerifier = OrionActionConfirmationVerifier { _, _, _ -> false }
     ): OrionCapabilityRegistry {
         val registry = OrionCapabilityRegistry(
+            auditSink = OrionCapabilityAuditSink { true },
             permissionChecker = OrionCapabilityPermissionChecker { permission ->
                 permission == OrionCapabilityPermission.READ_MEMORY ||
                     permission == OrionCapabilityPermission.WRITE_MEMORY
@@ -91,6 +92,7 @@ class OrionKnowledgeCapabilitiesTest {
     fun missingReadPermissionDeniesKnowledgeSearch() {
         val repository = MemoryKnowledgeRepository()
         val registry = OrionCapabilityRegistry(
+            auditSink = OrionCapabilityAuditSink { true },
             permissionChecker = OrionCapabilityPermissionChecker { false }
         )
         OrionKnowledgeCapabilities.register(registry, repository)

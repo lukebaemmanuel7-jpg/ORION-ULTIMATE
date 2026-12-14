@@ -79,6 +79,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var knowledgeGapStore: AndroidEncryptedOrionKnowledgeGapStore
     private lateinit var capabilityRegistryForSkills: OrionCapabilityRegistry
     private lateinit var actionConfirmationAuthority: OrionActionConfirmationAuthority
+    private lateinit var capabilityAuditSink: AndroidEncryptedOrionCapabilityAuditSink
 
     private var theme = "JARVIS"
     private var page = "ACCUEIL"
@@ -116,6 +117,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val documentImportRequestCode = 202
     private val dataBackupExportRequestCode = 203
     private val dataBackupImportRequestCode = 204
+    private val capabilityAuditExportRequestCode = 206
     private val watchtowerNotificationRequestCode = 205
     private val maxDocumentImportBytes = OrionOfficeDocumentParser.MAX_COMPRESSED_BYTES
 
@@ -218,9 +220,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             runtimeProfileProvider = { runtimeProbe.snapshot() }
         )
         actionConfirmationAuthority = OrionActionConfirmationAuthority()
+        capabilityAuditSink = AndroidEncryptedOrionCapabilityAuditSink(securePrefs)
         val capabilityRegistry = OrionCapabilityRegistry(
             permissionChecker = capabilityPermissionChecker,
-            confirmationVerifier = actionConfirmationAuthority
+            confirmationVerifier = actionConfirmationAuthority,
+            auditSink = capabilityAuditSink
         )
         capabilityRegistryForSkills = capabilityRegistry
         // Expose measured Android resources through the CORE permission/capability gate.
@@ -2318,6 +2322,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             documentImportRequestCode -> importTextDocument(uri)
             dataBackupExportRequestCode -> promptBackupPassphrase(uri, exporting = true)
             dataBackupImportRequestCode -> promptBackupPassphrase(uri, exporting = false)
+            capabilityAuditExportRequestCode -> writeCapabilityAuditExport(uri)
         }
     }
 
@@ -2793,6 +2798,22 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 .show()
         }
 
+        addTitle("SÉCURITÉ ET TRAÇABILITÉ")
+
+        addCard(
+            "JOURNAL D’AUDIT DES COMPÉTENCES",
+            "Consulter les événements autorisés et refusés. Les arguments sont remplacés par leur empreinte SHA-256."
+        ) {
+            showCapabilityAudit()
+        }
+
+        addCard(
+            "EXPORTER LE JOURNAL D’AUDIT (CSV)",
+            "Enregistrer une copie CSV du journal. Le fichier contient uniquement les métadonnées et empreintes, jamais les arguments bruts."
+        ) {
+            launchCapabilityAuditExport()
+        }
+
         addTitle("DONNÉES ORION")
 
         addCard(
@@ -2838,6 +2859,75 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         ) {}
     }
 
+
+
+    private fun showCapabilityAudit() {
+        val events = runCatching { capabilityAuditSink.readAll() }.getOrElse { error ->
+            AlertDialog.Builder(this)
+                .setTitle("Journal d’audit indisponible")
+                .setMessage("La lecture a échoué ou les données sont incohérentes. Le journal est conservé sans réinitialisation automatique.\n\n${error.message ?: "Erreur de lecture."}")
+                .setPositiveButton("OK", null)
+                .show()
+            return
+        }
+
+        val formatter = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
+        val body = if (events.isEmpty()) {
+            "Aucun événement enregistré."
+        } else {
+            events.takeLast(100).asReversed().joinToString("\n\n") { event ->
+                val date = formatter.format(java.util.Date(event.occurredAtEpochMillis))
+                "$date\n${event.phase} — ${event.capabilityId}\nRésultat : ${event.outcome}\nEmpreinte arguments : ${event.argumentsSha256}"
+            } + if (events.size > 100) "\n\nAffichage limité aux 100 événements les plus récents (${events.size} au total)." else ""
+        }
+        val text = TextView(this).apply {
+            this.text = body
+            textSize = 13f
+            setTextColor(textColor())
+            setPadding(20, 12, 20, 12)
+        }
+        val scrollView = ScrollView(this).apply { addView(text) }
+        AlertDialog.Builder(this)
+            .setTitle("Journal d’audit (${events.size})")
+            .setView(scrollView)
+            .setPositiveButton("Fermer", null)
+            .show()
+    }
+
+    private fun launchCapabilityAuditExport() {
+        AlertDialog.Builder(this)
+            .setTitle("Exporter le journal d’audit ?")
+            .setMessage("Le CSV contiendra les dates, identifiants de compétences, phases, résultats et empreintes SHA-256. Aucun argument brut ni secret ne sera exporté.")
+            .setNegativeButton("Annuler", null)
+            .setPositiveButton("Continuer") { _, _ ->
+                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "text/csv"
+                    putExtra(Intent.EXTRA_TITLE, "ORION_CAPABILITY_AUDIT.csv")
+                }
+                startActivityForResult(intent, capabilityAuditExportRequestCode)
+            }
+            .show()
+    }
+
+    private fun writeCapabilityAuditExport(uri: Uri) {
+        responseExecutor.execute {
+            val result = runCatching {
+                val csv = capabilityAuditSink.exportCsv()
+                contentResolver.openOutputStream(uri, "w")?.use { output ->
+                    output.write(csv.toByteArray(Charsets.UTF_8))
+                    output.flush()
+                } ?: throw IllegalStateException("Impossible d’écrire dans le fichier sélectionné.")
+            }
+            runOnUiThread {
+                val message = result.fold(
+                    onSuccess = { "Export du journal d’audit terminé." },
+                    onFailure = { "Export impossible : ${it.message ?: "erreur d’écriture"}" }
+                )
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
 
     private fun showFederationAuthorityConsent() {
         val bridgeToken = securePrefs.getString("termux_bridge_token", null)
