@@ -148,9 +148,14 @@ class OrionCore(
      * dispatch, this API requires a journal and fails before specialist execution
      * when durable checkpoint storage is unavailable.
      */
+    private val activeMissionTokens =
+        java.util.concurrent.ConcurrentHashMap<String, OrionMissionCancellationToken>()
+
     fun orchestrateMission(
         originalRequest: String,
-        plan: OrionAgentPlan
+        plan: OrionAgentPlan,
+        missionId: String = java.util.UUID.randomUUID().toString(),
+        cancellationToken: OrionMissionCancellationToken = OrionMissionCancellationToken()
     ): OrionMasterAgentResult? {
         val configuredAgent = masterAgent ?: return null
         if (missionJournal == null) {
@@ -161,14 +166,30 @@ class OrionCore(
                 errorCode = "mission_journal_unavailable"
             )
         }
-        return configuredAgent.execute(
-            originalRequest = originalRequest,
-            plan = plan,
-            checkpointListener = ::persistMissionCheckpoint
-        ).also { execution ->
-            if (!execution.success) recordKnowledgeGapSignals(execution)
+        if (!missionId.matches(Regex("[a-zA-Z0-9_-]{1,64}"))) {
+            return OrionMasterAgentResult(false, emptyMap(), emptyList(), "invalid_mission_id")
+        }
+        if (activeMissionTokens.putIfAbsent(missionId, cancellationToken) != null) {
+            return OrionMasterAgentResult(false, emptyMap(), emptyList(), "mission_already_active", missionId = missionId)
+        }
+        return try {
+            configuredAgent.execute(
+                originalRequest = originalRequest,
+                plan = plan,
+                missionId = missionId,
+                cancellationToken = cancellationToken,
+                checkpointListener = ::persistMissionCheckpoint
+            ).also { execution ->
+                if (!execution.success) recordKnowledgeGapSignals(execution)
+            }
+        } finally {
+            activeMissionTokens.remove(missionId, cancellationToken)
         }
     }
+
+    /** Request cooperative cancellation of a currently executing durable mission. */
+    fun cancelMission(missionId: String): Boolean =
+        activeMissionTokens[missionId]?.cancel() ?: false
 
     /** Build a conservative specialist plan from a natural-language request. */
     fun orchestrateRequest(originalRequest: String): OrionMasterAgentResult? {
@@ -193,7 +214,8 @@ class OrionCore(
     /** Rebuild a validated plan from its durable checkpoint and resume only safe pending work. */
     fun resumeMission(
         missionId: String,
-        confirmedTaskIds: Set<String> = emptySet()
+        confirmedTaskIds: Set<String> = emptySet(),
+        cancellationToken: OrionMissionCancellationToken = OrionMissionCancellationToken()
     ): OrionMasterAgentResult? {
         val configuredAgent = masterAgent ?: return null
         val journal = missionJournal ?: return null
@@ -227,15 +249,21 @@ class OrionCore(
                 dependsOn = task.dependsOn
             )
         })
-        return configuredAgent.execute(
-            originalRequest = checkpoint.objective,
-            plan = plan,
-            missionId = checkpoint.missionId,
-            checkpointListener = ::persistMissionCheckpoint,
-            resumeFrom = checkpoint,
-            confirmedTaskIds = confirmedTaskIds
-        ).also { execution ->
-            if (!execution.success) recordKnowledgeGapSignals(execution)
+        if (activeMissionTokens.putIfAbsent(missionId, cancellationToken) != null) return null
+        return try {
+            configuredAgent.execute(
+                originalRequest = checkpoint.objective,
+                plan = plan,
+                missionId = checkpoint.missionId,
+                checkpointListener = ::persistMissionCheckpoint,
+                resumeFrom = checkpoint,
+                confirmedTaskIds = confirmedTaskIds,
+                cancellationToken = cancellationToken
+            ).also { execution ->
+                if (!execution.success) recordKnowledgeGapSignals(execution)
+            }
+        } finally {
+            activeMissionTokens.remove(missionId, cancellationToken)
         }
     }
 
