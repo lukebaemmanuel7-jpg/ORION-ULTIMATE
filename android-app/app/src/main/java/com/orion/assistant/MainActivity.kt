@@ -62,6 +62,7 @@ import com.orion.assistant.core.OrionRepositoryKnowledgeInbox
 import com.orion.assistant.core.OrionSeshatKnowledgeService
 import com.orion.assistant.core.OrionUrgentKnowledgeRequestRouter
 import com.orion.assistant.core.AndroidKeystoreAuthorityManifestAnchor
+import com.orion.assistant.core.AndroidOrionFederationIdentityService
 import java.util.concurrent.Executors
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
@@ -108,6 +109,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var runtimeProbe: AndroidOrionRuntimeProbe
     private lateinit var termuxRuntimeCoordinator: TermuxRuntimeCoordinator
     private lateinit var authorityManifestAnchor: AndroidKeystoreAuthorityManifestAnchor
+    private lateinit var federationIdentityService: AndroidOrionFederationIdentityService
     private lateinit var documentOcr: AndroidDocumentOcr
     private val responseExecutor = Executors.newSingleThreadExecutor()
     private val runtimeExecutor = Executors.newSingleThreadExecutor()
@@ -181,7 +183,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 securePrefs.putString("termux_runtime_id", runtimeId)
             }
         )
-        authorityManifestAnchor = AndroidKeystoreAuthorityManifestAnchor(applicationContext)
+        federationIdentityService = AndroidOrionFederationIdentityService(applicationContext)
+        authorityManifestAnchor = federationIdentityService.authorityManifestAnchor()
         documentOcr = AndroidDocumentOcr(applicationContext)
         orionSearchEngine = OrionUnifiedSearchEngine(
             listOf(WikipediaSearchProvider(), DuckDuckGoInstantAnswerProvider(), BingRssSearchProvider())
@@ -2757,6 +2760,53 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             else "Jeton enregistré dans les préférences chiffrées. L'identité du runtime est épinglée après vérification."
         ) {
             showTermuxBridgePairing()
+        }
+
+        val localFederatedIdentity = federationIdentityService.existingIdentity()
+        val federationIdentityDetail = localFederatedIdentity?.let {
+            "Identité locale provisionnée.\nAppareil : ${it.deviceId}\nEmpreinte de signature SHA-256 :\n${it.signingKeyId}\nProtocole : v${it.protocolVersion}"
+        } ?: "Aucune identité cryptographique locale. Les clés privées resteront dans Android Keystore et ne seront créées qu'après confirmation explicite."
+        addCard(
+            "IDENTITÉ FÉDÉRÉE LOCALE",
+            federationIdentityDetail
+        ) {
+            if (localFederatedIdentity != null) {
+                AlertDialog.Builder(this)
+                    .setTitle("Identité ORION déjà provisionnée")
+                    .setMessage("L'identité et ses clés sont conservées localement. La clé privée n'est jamais exportée.\n\nEmpreinte : ${localFederatedIdentity.signingKeyId}")
+                    .setPositiveButton("OK", null)
+                    .show()
+            } else {
+                AlertDialog.Builder(this)
+                    .setTitle("Créer l'identité fédérée ?")
+                    .setMessage("Cette opération crée une identité cryptographique propre à cet appareil. Elle ne connecte aucun pair et ne partage aucune donnée. Android 12 ou ultérieur est requis.")
+                    .setNegativeButton("Annuler", null)
+                    .setPositiveButton("Créer l'identité") { _, _ ->
+                        runtimeExecutor.execute {
+                            val created = runCatching {
+                                federationIdentityService.loadOrCreateIdentity("ORION Android")
+                            }
+                            runOnUiThread {
+                                if (isFinishing || isDestroyed) return@runOnUiThread
+                                created.onSuccess { identity ->
+                                    Toast.makeText(
+                                        this,
+                                        "Identité créée. Empreinte SHA-256 : ${identity.signingKeyId}",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                    if (page == "PARAMÈTRES") showSettings()
+                                }.onFailure { error ->
+                                    AlertDialog.Builder(this)
+                                        .setTitle("Identité non créée")
+                                        .setMessage(error.message ?: "Échec de création dans Android Keystore.")
+                                        .setPositiveButton("OK", null)
+                                        .show()
+                                }
+                            }
+                        }
+                    }
+                    .show()
+            }
         }
 
         val authorityStorageStatus = authorityManifestAnchor.storageStatus()
