@@ -117,7 +117,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val documentImportRequestCode = 202
     private val dataBackupExportRequestCode = 203
     private val dataBackupImportRequestCode = 204
-    private val capabilityAuditExportRequestCode = 205
+    private val capabilityAuditExportRequestCode = 206
     private val watchtowerNotificationRequestCode = 205
     private val maxDocumentImportBytes = OrionOfficeDocumentParser.MAX_COMPRESSED_BYTES
 
