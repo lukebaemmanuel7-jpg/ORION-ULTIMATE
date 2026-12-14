@@ -14,9 +14,11 @@ class OrionCapabilityRegistryTest {
     @Test fun requiredPermissionsAreCheckedAtExecutionTime() {
         var allowRead = false
         val registry = OrionCapabilityRegistry(
-            auditSink = OrionCapabilityAuditSink { true },permissionChecker = OrionCapabilityPermissionChecker {
-            it == OrionCapabilityPermission.READ_FILES && allowRead
-        })
+            auditSink = OrionCapabilityAuditSink { true },
+            permissionChecker = OrionCapabilityPermissionChecker {
+                it == OrionCapabilityPermission.READ_FILES && allowRead
+            }
+        )
         assertTrue(registry.register(OrionCapabilityDescriptor(
             id = "files.read", title = "Lire un fichier",
             requiredPermissions = setOf(OrionCapabilityPermission.READ_FILES)
@@ -28,7 +30,10 @@ class OrionCapabilityRegistryTest {
 
     @Test fun destructiveActionRequiresActionBoundOneTimeApproval() {
         val authority = OrionActionConfirmationAuthority()
-        val registry = OrionCapabilityRegistry(confirmationVerifier = authority)
+        val registry = OrionCapabilityRegistry(
+            auditSink = OrionCapabilityAuditSink { true },
+            confirmationVerifier = authority
+        )
         var executed = false
         registry.register(OrionCapabilityDescriptor("device.reset", "Réinitialiser", destructive = true)) {
             executed = true
@@ -163,7 +168,8 @@ class OrionCapabilityRegistryTest {
 
     @Test fun handlerFailureIsContainedAndReported() {
         val registry = OrionCapabilityRegistry(
-            auditSink = OrionCapabilityAuditSink { true },)
+            auditSink = OrionCapabilityAuditSink { true }
+        )
         registry.register(OrionCapabilityDescriptor("network.lookup", "Recherche")) { error("simulated failure") }
         assertEquals(OrionCapabilityStatus.EXECUTION_ERROR,
             registry.execute(OrionCapabilityRequest("network.lookup")).status)
