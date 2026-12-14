@@ -84,6 +84,23 @@ class OrionCapabilityRegistry(
         return digest.digest().joinToString("") { byte -> "%02x".format(byte) }
     }
 
+    private fun recordRejectedAudit(
+        capabilityId: String,
+        arguments: Map<String, String>,
+        outcome: String
+    ): Boolean = runCatching {
+        if (!capabilityId.matches(Regex("[a-z][a-z0-9_.-]{1,63}"))) return@runCatching false
+        auditSink.append(
+            OrionCapabilityAuditEvent(
+                occurredAtEpochMillis = nowEpochMillis(),
+                capabilityId = capabilityId,
+                phase = OrionCapabilityAuditEvent.Phase.REJECTED,
+                argumentsSha256 = argumentsDigest(arguments),
+                outcome = outcome
+            )
+        )
+    }.getOrDefault(false)
+
     @Synchronized
     fun register(descriptor: OrionCapabilityDescriptor, handler: OrionCapabilityHandler): Boolean {
         val id = descriptor.id.trim()
@@ -113,10 +130,13 @@ class OrionCapabilityRegistry(
         )
 
         val entry = synchronized(this) { entries[request.capabilityId] }
-            ?: return OrionCapabilityResult(
-                OrionCapabilityStatus.NOT_FOUND,
-                "Cette capacité n'est pas installée ou n'est pas disponible."
-            )
+            ?: run {
+                recordRejectedAudit(request.capabilityId, request.arguments, "capability_not_found")
+                return OrionCapabilityResult(
+                    OrionCapabilityStatus.NOT_FOUND,
+                    "Cette capacité n'est pas installée ou n'est pas disponible."
+                )
+            }
 
         val permissionsGranted = try {
             entry.descriptor.requiredPermissions.all(permissionChecker::isGranted)
@@ -124,9 +144,11 @@ class OrionCapabilityRegistry(
             false
         }
         if (!permissionsGranted) {
+            val audited = recordRejectedAudit(request.capabilityId, request.arguments, "permission_denied")
             return OrionCapabilityResult(
                 OrionCapabilityStatus.PERMISSION_DENIED,
-                "Autorisation absente ou impossible à vérifier."
+                if (audited) "Autorisation absente ou impossible à vérifier."
+                else "Autorisation refusée ; l'échec de journalisation a également été signalé."
             )
         }
 
@@ -138,9 +160,11 @@ class OrionCapabilityRegistry(
                 false
             }
             if (!confirmed) {
+                val audited = recordRejectedAudit(request.capabilityId, request.arguments, "confirmation_missing_or_invalid")
                 return OrionCapabilityResult(
                     OrionCapabilityStatus.CONFIRMATION_REQUIRED,
-                    "Une confirmation utilisateur récente, unique et liée à cette action est requise."
+                    if (audited) "Une confirmation utilisateur récente, unique et liée à cette action est requise."
+                    else "Confirmation requise ; l'échec de journalisation a également été signalé."
                 )
             }
         }
