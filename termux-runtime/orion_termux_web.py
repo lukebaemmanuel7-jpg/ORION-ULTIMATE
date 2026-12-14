@@ -123,10 +123,10 @@ class OrionWebConsole:
                 if not self.request_slots.acquire(blocking=False):
                     try:
                         request.sendall(
-                            b"HTTP/1.1 503 Service Unavailable\r\n"
-                            b"Connection: close\r\n"
-                            b"Content-Length: 0\r\n"
-                            b"Retry-After: 1\r\n\r\n"
+                            b"HTTP/1.1 503 Service Unavailable\\r\\n"
+                            b"Connection: close\\r\\n"
+                            b"Content-Length: 0\\r\\n"
+                            b"Retry-After: 1\\r\\n\\r\\n"
                         )
                     except OSError:
                         pass
