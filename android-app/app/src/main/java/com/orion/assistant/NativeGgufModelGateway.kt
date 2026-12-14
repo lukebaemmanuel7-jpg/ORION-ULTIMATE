@@ -49,6 +49,7 @@ class NativeGgufModelGateway(private val context: Context) : OrionModelGateway {
         const val CONTEXT_SIZE = 1024
         const val THREADS = 2
         const val MIN_MODEL_BYTES = 16L * 1024 * 1024
+        const val MAX_MODEL_BYTES = 2L * 1024 * 1024 * 1024
         const val MIN_AVAILABLE_RAM_BYTES = 700L * 1024 * 1024
     }
 }
