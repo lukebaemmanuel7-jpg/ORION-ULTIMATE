@@ -157,9 +157,10 @@ class OrionCore(
     }
 
     private fun persistMissionCheckpoint(checkpoint: OrionMissionCheckpoint): Boolean {
-        // Without a configured journal, preserve legacy in-memory orchestration.
-        // With a journal, a failed durable write blocks further specialist execution.
-        return missionJournal?.save(checkpoint) ?: true
+        // Mission execution is durable by contract: never acknowledge a checkpoint
+        // when no journal is configured. The Master Agent then fails closed before
+        // invoking a specialist, rather than silently running an unresumable mission.
+        return missionJournal?.save(checkpoint) ?: false
     }
 
     /** Rebuild a validated plan from its durable checkpoint and resume only safe pending work. */
