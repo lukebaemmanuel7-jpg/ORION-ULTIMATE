@@ -7,7 +7,7 @@ import org.junit.Test
 class OrionRuntimeProfileCapabilityTest {
     @Test
     fun registeredCapabilityReturnsObservedRuntimeValuesThroughCoreGate() {
-        val registry = OrionCapabilityRegistry()
+        val registry = OrionCapabilityRegistry(auditSink = OrionCapabilityAuditSink { true })
         val profile = OrionRuntimeProfile(
             totalRamBytes = 4_000L,
             availableRamBytes = 1_500L,
@@ -36,7 +36,7 @@ class OrionRuntimeProfileCapabilityTest {
 
     @Test
     fun unavailableProbeIsReportedAsUnavailableNotInventedValues() {
-        val registry = OrionCapabilityRegistry()
+        val registry = OrionCapabilityRegistry(auditSink = OrionCapabilityAuditSink { true })
         assertTrue(OrionRuntimeProfileCapability.register(registry) { null })
 
         val result = registry.execute(
@@ -51,7 +51,7 @@ class OrionRuntimeProfileCapabilityTest {
 
     @Test
     fun duplicateRegistrationIsRejected() {
-        val registry = OrionCapabilityRegistry()
+        val registry = OrionCapabilityRegistry(auditSink = OrionCapabilityAuditSink { true })
         assertTrue(OrionRuntimeProfileCapability.register(registry) { null })
         assertEquals(
             false,
