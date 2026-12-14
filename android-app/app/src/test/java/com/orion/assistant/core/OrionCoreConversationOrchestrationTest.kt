@@ -266,4 +266,33 @@ class OrionCoreConversationOrchestrationTest {
         assertEquals(OrionReplyState.EMPTY_INPUT, reply.state)
         assertEquals(0, calls)
     }
+
+    @Test
+    fun missionExecutionFailsClosedWhenDurableJournalIsNotConfigured() {
+        var specialistCalls = 0
+        val master = OrionMasterAgent(
+            specialists = mapOf(
+                "worker" to OrionSpecialistAgent {
+                    specialistCalls++
+                    OrionAgentTaskOutcome(success = true, content = "Mission exécutée.")
+                }
+            )
+        )
+        val core = OrionCore(
+            modelGateway = UnavailableOrionModelGateway,
+            masterAgent = master
+        )
+
+        val result = core.orchestrate(
+            originalRequest = "Mission nécessitant une reprise durable",
+            plan = OrionAgentPlan(
+                listOf(OrionAgentTask("step-1", "worker", "Exécuter l'étape"))
+            )
+        )
+
+        assertFalse(result?.success ?: true)
+        assertEquals("mission_checkpoint_persistence_failed", result?.errorCode)
+        assertEquals(0, specialistCalls)
+    }
+
 }
