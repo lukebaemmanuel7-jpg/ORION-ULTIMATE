@@ -12,6 +12,8 @@ class NativeGgufModelGateway(private val context: Context) : OrionModelGateway {
     private val engine = NativeLlamaEngine()
     private val modelFile = File(File(context.filesDir, "models"), "active.gguf")
     private var loadedPath: String? = null
+    private var loadedLength: Long = -1L
+    private var loadedModifiedAt: Long = -1L
     fun hasImportedModel(): Boolean = modelFile.isFile && modelFile.length() >= MIN_MODEL_BYTES
     fun modelDescription(): String = if (hasImportedModel()) modelFile.name + " · " +
         (modelFile.length() / (1024 * 1024)) + " Mo" else "Aucun modèle GGUF importé"
@@ -21,13 +23,19 @@ class NativeGgufModelGateway(private val context: Context) : OrionModelGateway {
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
         if (memory.availMem < MIN_AVAILABLE_RAM_BYTES) return null
-        if (loadedPath != modelFile.absolutePath) {
+        val currentLength = modelFile.length()
+        val currentModifiedAt = modelFile.lastModified()
+        if (loadedPath != modelFile.absolutePath || loadedLength != currentLength || loadedModifiedAt != currentModifiedAt) {
             engine.nativeUnload()
             if (!engine.nativeLoadModel(modelFile.absolutePath, CONTEXT_SIZE, THREADS)) {
                 loadedPath = null
+                loadedLength = -1L
+                loadedModifiedAt = -1L
                 return null
             }
             loadedPath = modelFile.absolutePath
+            loadedLength = currentLength
+            loadedModifiedAt = currentModifiedAt
         }
         val prompt = buildString {
             append("Tu es ORION, le majordome numérique personnel. Réponds en français par défaut, avec calme et précision. N'invente aucune action ni source.\n")
@@ -44,6 +52,8 @@ class NativeGgufModelGateway(private val context: Context) : OrionModelGateway {
     fun unload() = synchronized(lock) {
         if (NativeLlamaEngine.available) runCatching { engine.nativeUnload() }
         loadedPath = null
+        loadedLength = -1L
+        loadedModifiedAt = -1L
     }
     companion object {
         const val CONTEXT_SIZE = 1024
