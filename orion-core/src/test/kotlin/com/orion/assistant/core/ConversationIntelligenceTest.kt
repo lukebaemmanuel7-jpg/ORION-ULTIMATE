@@ -145,7 +145,6 @@ class ConversationIntelligenceTest {
         assertEquals("Quel texte souhaites-tu traduire ?", result.clarificationQuestion)
     }
 
-}
 
     @Test
     fun conversationSessionsDoNotShareTurnsOrPendingClarifications() {
