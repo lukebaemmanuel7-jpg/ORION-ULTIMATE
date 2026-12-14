@@ -166,6 +166,7 @@ class OrionSeshatKnowledgeServiceTest {
 
     @Test fun seshatAcquisitionIsExposedThroughPermissionGatedCoreCapabilities() {
         val registry = OrionCapabilityRegistry(
+            auditSink = OrionCapabilityAuditSink { true },
             permissionChecker = OrionCapabilityPermissionChecker {
                 it == OrionCapabilityPermission.READ_MEMORY ||
                     it == OrionCapabilityPermission.WRITE_MEMORY
