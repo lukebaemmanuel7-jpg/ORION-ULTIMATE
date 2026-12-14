@@ -444,4 +444,28 @@ class OrionCoreConversationOrchestrationTest {
         }
     }
 
+    @Test
+    fun approvedMcpServerIsExposedOnlyThroughCoreCapabilityRegistry() {
+        var transportCalls = 0
+        val registry = OrionCapabilityRegistry(auditSink = OrionCapabilityAuditSink { true })
+        val core = OrionCore(
+            modelGateway = UnavailableOrionModelGateway,
+            capabilityRegistry = registry
+        )
+        val registered = core.registerApprovedMcpServer(
+            OrionMcpServerDefinition("approved", listOf(OrionMcpToolDefinition("lookup", "Recherche"))),
+            OrionMcpTransport { _, _, arguments, _ ->
+                transportCalls++
+                mapOf("answer" to (arguments["query"] ?: "vide"))
+            }
+        )
+        assertEquals(listOf("mcp.approved.lookup"), registered.registeredCapabilityIds)
+        val result = core.executeCapability(
+            OrionCapabilityRequest("mcp.approved.lookup", mapOf("query" to "ORION"))
+        )
+        assertEquals(OrionCapabilityStatus.SUCCESS, result.status)
+        assertEquals("ORION", result.data["answer"])
+        assertEquals(1, transportCalls)
+    }
+
 }

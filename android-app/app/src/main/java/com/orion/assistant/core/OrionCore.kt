@@ -148,6 +148,22 @@ class OrionCore(
      * dispatch, this API requires a journal and fails before specialist execution
      * when durable checkpoint storage is unavailable.
      */
+    private val mcpAdapters = java.util.concurrent.ConcurrentHashMap<String, OrionMcpCapabilityAdapter>()
+
+    /** Register tools only from host-supplied, explicitly approved MCP server definitions. */
+    fun registerApprovedMcpServer(
+        server: OrionMcpServerDefinition,
+        transport: OrionMcpTransport
+    ): OrionMcpRegistrationResult {
+        if (!server.id.matches(Regex("[a-z][a-z0-9_-]{0,31}"))) {
+            return OrionMcpCapabilityAdapter(capabilityRegistry, transport).registerApprovedServer(server)
+        }
+        val adapter = mcpAdapters.computeIfAbsent(server.id) {
+            OrionMcpCapabilityAdapter(capabilityRegistry, transport)
+        }
+        return adapter.registerApprovedServer(server)
+    }
+
     private val activeMissionTokens =
         java.util.concurrent.ConcurrentHashMap<String, OrionMissionCancellationToken>()
 
