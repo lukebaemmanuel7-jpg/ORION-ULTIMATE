@@ -47,7 +47,12 @@ class OrionAutomationEngineTest {
 
     @Test
     fun coreRegistersPreviewCapabilityButDoesNotEnableExecutionWithoutHostAdapter() {
-        val core = OrionCore(modelGateway = UnavailableOrionModelGateway)
+        val core = OrionCore(
+            modelGateway = UnavailableOrionModelGateway,
+            capabilityRegistry = OrionCapabilityRegistry(
+                auditSink = OrionCapabilityAuditSink { true }
+            )
+        )
         val descriptor = core.availableCapabilities().firstOrNull {
             it.id == OrionAutomationCapabilities.PREVIEW_ID
         }
