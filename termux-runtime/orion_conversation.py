@@ -246,6 +246,15 @@ class ConversationSession:
             self.turns.append((role, clean))
             self.turns = self.turns[-self.max_turns:]
 
+    def restore_turns(self, turns: list[tuple[str, str]]) -> int:
+        """Restore a bounded, validated history into this runtime-local session."""
+        self.turns.clear()
+        for role, text in turns[-self.max_turns:]:
+            if role not in {"user", "assistant"} or not isinstance(text, str):
+                continue
+            self.add(role, text)
+        return len(self.turns)
+
     def previous_user_text(self) -> str | None:
         return next((text for role, text in reversed(self.turns) if role == "user"), None)
 
