@@ -234,6 +234,13 @@ class OrionWebConsole:
             def do_POST(self):
                 if not self._local_request():
                     return self._json(403, {"error": "Accès local uniquement."})
+                # This server deliberately supports Content-Length framing only.
+                # Reject ambiguous/chunked framing before reading any request body.
+                if self.headers.get("Transfer-Encoding") is not None:
+                    return self._json(400, {"error": "Encadrement HTTP non pris en charge."})
+                content_lengths = self.headers.get_all("Content-Length", [])
+                if len(content_lengths) > 1:
+                    return self._json(400, {"error": "Longueur HTTP ambiguë."})
                 authorization = self.headers.get("Authorization", "")
                 supplied_token = authorization[len("Bearer "):].strip() if authorization.startswith("Bearer ") else None
                 if not urlsplit(self.path).path.startswith("/api/") or not owner.authenticator.authenticate_token(supplied_token):
