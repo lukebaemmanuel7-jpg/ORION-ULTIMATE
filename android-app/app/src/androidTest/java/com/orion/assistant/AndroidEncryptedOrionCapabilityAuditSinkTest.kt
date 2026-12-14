@@ -81,4 +81,39 @@ class AndroidEncryptedOrionCapabilityAuditSinkTest {
             File(file.parentFile, file.name + ".tmp").delete()
         }
     }
+    @Test
+    fun csvExportNeutralizesSpreadsheetFormulaCells() {
+        val file = File(context.cacheDir, "orion-audit-formula-" + System.nanoTime() + ".enc")
+        try {
+            val sink = AndroidEncryptedOrionCapabilityAuditSink(
+                AndroidEncryptedOrionPreferences(file)
+            )
+            val outcomes = listOf(
+                "=1+1", "+1+1", "-1+1", "@SUM(A1:A2)",
+                " =1+1", "\t=1+1", "\r=1+1", "\n=1+1"
+            )
+            val events = outcomes.map { outcome ->
+                OrionCapabilityAuditEvent(
+                    1L,
+                    "files.read.secure",
+                    OrionCapabilityAuditEvent.Phase.FINISHED,
+                    "c".repeat(64),
+                    outcome
+                )
+            }
+            events.forEach { assertTrue(sink.append(it)) }
+            val csv = sink.exportCsv()
+            outcomes.forEach { outcome ->
+                assertTrue(
+                    "Formula-like outcome must be prefixed with an apostrophe: " + outcome,
+                    csv.contains("\"'" + outcome.replace("\"", "\"\"") + "\"")
+                )
+            }
+            assertEquals(events, sink.readAll())
+        } finally {
+            file.delete()
+            File(file.parentFile, file.name + ".tmp").delete()
+        }
+    }
+
 }
