@@ -645,7 +645,7 @@ class OrionMasterAgentTest {
             originalRequest = "Cancel between tasks",
             plan = OrionAgentPlan(listOf(
                 OrionAgentTask("first", "worker", "First"),
-                OrionAgentTask("second", "worker", "Second")
+                OrionAgentTask("second", "worker", "Second", setOf("first"))
             )),
             missionId = "mission_cancel_boundary",
             checkpointListener = { snapshots += it; true },
