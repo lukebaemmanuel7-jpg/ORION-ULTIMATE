@@ -2809,6 +2809,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             }
         }
 
+        addCard(
+            "PAIRS FÉDÉRÉS ET RÉVOCATION LOCALE",
+            "Consulter les appareils approuvés, leurs autorisations et retirer explicitement la confiance locale. Une révocation locale bloque immédiatement leur accès et purge les éléments de synchronisation associés."
+        ) {
+            showFederationPeers()
+        }
+
         val authorityStorageStatus = authorityManifestAnchor.storageStatus()
         val authoritySnapshot = authorityManifestAnchor.snapshot()
         val authorityDetail = when (authorityStorageStatus) {
@@ -2977,6 +2984,65 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 Toast.makeText(this, message, Toast.LENGTH_LONG).show()
             }
         }
+    }
+
+
+    private fun showFederationPeers() {
+        val peers = runCatching { federationIdentityService.peerTrustStore().listTrustedPeers() }
+            .getOrElse { error ->
+                AlertDialog.Builder(this).setTitle("Registre fédéré indisponible")
+                    .setMessage(error.message ?: "Impossible de lire le registre chiffré.")
+                    .setPositiveButton("OK", null).show()
+                return
+            }
+        if (peers.isEmpty()) {
+            AlertDialog.Builder(this).setTitle("Aucun pair fédéré")
+                .setMessage("Aucun appareil distant n'est actuellement enregistré. La création de l'identité locale ne suffit pas à appairer un pair.")
+                .setPositiveButton("OK", null).show()
+            return
+        }
+        val now = System.currentTimeMillis() / 1000L
+        val labels = peers.map { peer ->
+            val state = when {
+                peer.expiresAtEpochSeconds == 0L -> "RÉVOQUÉ"
+                peer.expiresAtEpochSeconds <= now -> "EXPIRÉ"
+                else -> "APPROUVÉ"
+            }
+            "${peer.device.displayName} — $state\nID : ${peer.device.deviceId}\nSHA-256 : ${peer.device.signingKeyId}\nPermissions : ${peer.permissions.sorted().joinToString().ifBlank { "aucune" }}\nDomaines : ${peer.allowedDomains.sorted().joinToString().ifBlank { "aucun" }}"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Registre de confiance fédéré")
+            .setItems(labels.toTypedArray()) { _, index ->
+                val peer = peers[index]
+                if (peer.expiresAtEpochSeconds == 0L || peer.expiresAtEpochSeconds <= now) {
+                    AlertDialog.Builder(this).setTitle("Pair non actif")
+                        .setMessage("Ce pair est déjà révoqué ou son autorisation a expiré. Aucune action de synchronisation ne sera autorisée.")
+                        .setPositiveButton("OK", null).show()
+                } else {
+                    AlertDialog.Builder(this)
+                        .setTitle("Révoquer la confiance locale ?")
+                        .setMessage("ORION va écrire un tombstone chiffré, retirer les permissions et purger les éléments de synchronisation associés. Cette opération n'envoie pas à elle seule un événement de révocation à l'appareil distant.\n\n${peer.device.deviceId}")
+                        .setNegativeButton("Annuler", null)
+                        .setPositiveButton("Révoquer") { _, _ ->
+                            runtimeExecutor.execute {
+                                val result = federationIdentityService.revokePeer(
+                                    peer.device.deviceId, explicitlyApproved = true
+                                )
+                                runOnUiThread {
+                                    if (isFinishing || isDestroyed) return@runOnUiThread
+                                    Toast.makeText(
+                                        this,
+                                        "Révocation locale : $result",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                    if (page == "PARAMÈTRES") showSettings()
+                                }
+                            }
+                        }.show()
+                }
+            }
+            .setPositiveButton("Fermer", null)
+            .show()
     }
 
     private fun showFederationAuthorityConsent() {
