@@ -20,3 +20,8 @@ fun interface OrionCapabilityAuditSink {
 object NoOpOrionCapabilityAuditSink : OrionCapabilityAuditSink {
     override fun append(event: OrionCapabilityAuditEvent): Boolean = true
 }
+
+/** Default for hosts that have not wired durable audit storage: deny execution. */
+object UnavailableOrionCapabilityAuditSink : OrionCapabilityAuditSink {
+    override fun append(event: OrionCapabilityAuditEvent): Boolean = false
+}
