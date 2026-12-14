@@ -13,11 +13,13 @@ import java.security.MessageDigest
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** SAF importer for GGUF files. Keeps the previous active model until a complete replacement is ready. */
 class GgufModelManagerActivity : Activity() {
     private lateinit var status: TextView
     private val pickerRequest = 7412
+    private val importInProgress = AtomicBoolean(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -53,16 +55,26 @@ class GgufModelManagerActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != pickerRequest || resultCode != RESULT_OK) return
         val uri: Uri = data?.data ?: return
+        if (!importInProgress.compareAndSet(false, true)) {
+            status.text = "Un import GGUF est déjà en cours. Patiente avant d'en lancer un autre."
+            return
+        }
         status.text = "Importation en cours…"
-        Thread {
-            val result = runCatching { importModel(uri) }
-            runOnUiThread {
-                status.text = result.fold(
-                    { "Modèle GGUF importé : ${it.first / (1024 * 1024)} Mo. SHA-256 : ${it.second}" },
-                    { "Échec de l'import : ${it.message ?: "erreur inconnue"}" }
-                )
-            }
-        }.start()
+        try {
+            Thread {
+                val result = runCatching { importModel(uri) }
+                importInProgress.set(false)
+                runOnUiThread {
+                    status.text = result.fold(
+                        { "Modèle GGUF importé : ${it.first / (1024 * 1024)} Mo. SHA-256 : ${it.second}" },
+                        { "Échec de l'import : ${it.message ?: "erreur inconnue"}" }
+                    )
+                }
+            }.start()
+        } catch (error: RuntimeException) {
+            importInProgress.set(false)
+            status.text = "Impossible de démarrer l'import GGUF : ${error.message ?: "erreur inconnue"}"
+        }
     }
 
     private fun importModel(uri: Uri): Pair<Long, String> {
