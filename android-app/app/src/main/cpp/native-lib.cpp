@@ -1,6 +1,7 @@
 #include <jni.h>
 #include <android/log.h>
 #include <algorithm>
+#include <cstdint>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -88,8 +89,15 @@ Java_com_orion_assistant_NativeLlamaEngine_nativeGenerate(JNIEnv * env, jobject,
         llama_sampler_accept(sampler, token);
         if (llama_vocab_is_eog(vocab, token)) break;
         char piece[512];
-        const int n = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, false);
-        if (n > 0) output.append(piece, static_cast<size_t>(n));
+        int n = llama_token_to_piece(vocab, token, piece, sizeof(piece), 0, false);
+        if (n < 0) {
+            std::vector<char> expanded(static_cast<size_t>(-n));
+            n = llama_token_to_piece(vocab, token, expanded.data(),
+                                     static_cast<int32_t>(expanded.size()), 0, false);
+            if (n > 0) output.append(expanded.data(), static_cast<size_t>(n));
+        } else if (n > 0) {
+            output.append(piece, static_cast<size_t>(n));
+        }
         batch.n_tokens = 1; batch.token[0] = token;
         batch.pos[0] = count + i; batch.n_seq_id[0] = 1;
         batch.seq_id[0][0] = 0; batch.logits[0] = true;
