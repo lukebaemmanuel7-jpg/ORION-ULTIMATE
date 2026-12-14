@@ -295,4 +295,45 @@ class OrionCoreConversationOrchestrationTest {
         assertEquals(0, specialistCalls)
     }
 
+
+    @Test
+    fun missionExecutionPersistsRunningAndCompletedCheckpoints() {
+        val checkpoints = mutableListOf<OrionMissionCheckpoint>()
+        val journal = object : OrionMissionJournal {
+            override fun save(checkpoint: OrionMissionCheckpoint): Boolean {
+                checkpoints += checkpoint
+                return true
+            }
+            override fun load(missionId: String): OrionMissionCheckpoint? =
+                checkpoints.lastOrNull { it.missionId == missionId }
+            override fun list(limit: Int): List<OrionMissionCheckpoint> = checkpoints.take(limit)
+            override fun delete(missionId: String): Boolean =
+                checkpoints.removeAll { it.missionId == missionId }
+        }
+        val master = OrionMasterAgent(
+            specialists = mapOf(
+                "worker" to OrionSpecialistAgent {
+                    OrionAgentTaskOutcome(success = true, content = "Étape validée.")
+                }
+            )
+        )
+        val core = OrionCore(
+            modelGateway = UnavailableOrionModelGateway,
+            masterAgent = master,
+            missionJournal = journal
+        )
+
+        val result = core.orchestrate(
+            originalRequest = "Mission persistante",
+            plan = OrionAgentPlan(
+                listOf(OrionAgentTask("step-1", "worker", "Exécuter l'étape"))
+            )
+        )
+
+        assertTrue(result?.success == true)
+        assertTrue(checkpoints.any { it.state == OrionMissionState.RUNNING })
+        assertEquals(OrionMissionState.COMPLETED, checkpoints.last().state)
+        assertEquals(OrionMissionTaskState.SUCCESS, checkpoints.last().tasks.single().state)
+    }
+
 }
