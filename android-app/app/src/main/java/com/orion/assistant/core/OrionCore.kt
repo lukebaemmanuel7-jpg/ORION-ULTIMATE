@@ -140,8 +140,35 @@ class OrionCore(
     ): OrionMasterAgentResult? = masterAgent?.execute(
         originalRequest = originalRequest,
         plan = plan,
-        checkpointListener = ::persistMissionCheckpoint
+        checkpointListener = missionJournal?.let { ::persistMissionCheckpoint }
     )
+
+    /**
+     * Execute an explicitly durable mission. Unlike conversational specialist
+     * dispatch, this API requires a journal and fails before specialist execution
+     * when durable checkpoint storage is unavailable.
+     */
+    fun orchestrateMission(
+        originalRequest: String,
+        plan: OrionAgentPlan
+    ): OrionMasterAgentResult? {
+        val configuredAgent = masterAgent ?: return null
+        if (missionJournal == null) {
+            return OrionMasterAgentResult(
+                success = false,
+                taskResults = emptyMap(),
+                executionOrder = emptyList(),
+                errorCode = "mission_journal_unavailable"
+            )
+        }
+        return configuredAgent.execute(
+            originalRequest = originalRequest,
+            plan = plan,
+            checkpointListener = ::persistMissionCheckpoint
+        ).also { execution ->
+            if (!execution.success) recordKnowledgeGapSignals(execution)
+        }
+    }
 
     /** Build a conservative specialist plan from a natural-language request. */
     fun orchestrateRequest(originalRequest: String): OrionMasterAgentResult? {
@@ -150,7 +177,7 @@ class OrionCore(
         return configuredAgent.execute(
             originalRequest = originalRequest.trim(),
             plan = plan,
-            checkpointListener = ::persistMissionCheckpoint
+            checkpointListener = missionJournal?.let { ::persistMissionCheckpoint }
         ).also { execution ->
             if (!execution.success) recordKnowledgeGapSignals(execution)
         }
