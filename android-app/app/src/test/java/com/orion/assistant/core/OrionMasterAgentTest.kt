@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -93,7 +94,7 @@ class OrionMasterAgentTest {
 
     @Test
     fun failedDependencySkipsDependentTaskButIndependentTaskContinues() {
-        val calls = mutableListOf<String>()
+        val calls = ConcurrentHashMap.newKeySet<String>()
         val master = OrionMasterAgent(
             mapOf("agent" to OrionSpecialistAgent { context ->
                 calls += context.task.id
@@ -118,8 +119,7 @@ class OrionMasterAgentTest {
         assertEquals(OrionAgentTaskState.SKIPPED, result.taskResults["dependent"]?.state)
         assertEquals(OrionAgentTaskState.SUCCESS, result.taskResults["independent"]?.state)
         // These tasks are independent and may execute concurrently; assert membership, not order.
-        assertEquals(setOf("fail", "independent"), calls.toSet())
-        assertEquals(2, calls.size)
+        assertEquals(setOf("fail", "independent"), calls)
     }
 
     @Test
