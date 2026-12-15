@@ -117,7 +117,7 @@ class AndroidGitHubRestBackend(
         // Once the network request starts, failures remain fail-closed/ambiguous.
         require(
             credentials.accessToken()?.let {
-                it.isNotBlank() && it.length <= 512 && !it.contains('\\n') && !it.contains('\\r')
+                it.isNotBlank() && it.length <= 512 && it.none { ch -> ch == 10.toChar() || ch == 13.toChar() }
             } == true
         ) { "github_credentials_unavailable" }
         val decision = writeAttemptLedger.begin(idempotencyKey, fingerprint)
