@@ -127,13 +127,13 @@ Les tests couvrent les codes autorisés, les erreurs internes, les dépendances 
 
 ## Archivage chiffré des arbres de missions terminés
 
-Le journal actif conserve une limite stricte de 256 tâches. Pour éviter toute suppression automatique ou le blocage permanent de la file après saturation, le store expose un archivage explicite vers un second `EncryptedFileOrionAgentTaskStore`, placé dans le sous-dossier `archive/` et chiffré avec la même clé Keystore.
+Le journal actif conserve une limite stricte de 256 tâches. Pour éviter toute suppression automatique ou le blocage permanent de la file après saturation, le store expose un archivage explicite vers un second `EncryptedFileOrionAgentTaskStore`, placé dans le sous-dossier `archive/` et chiffré avec la même clé Keystore. L'archive est plafonnée à 512 tâches et 32 Mio; à capacité atteinte, elle refuse les nouvelles archives sans écraser les anciennes.
 
 - Seuls les arbres complets dont toutes les tâches sont terminales (`COMPLETED`, `FAILED`, `BLOCKED` ou `SUSPENDED`) et antérieures à la date de coupure sont éligibles.
 - Les arbres parent/enfants et les tâches QA liées sont déplacés ensemble; une mission encore active ou incomplète reste dans le journal opérationnel.
 - L'archive conserve les tâches, les liens parentaux et les 32 dernières transitions de chaque tâche.
 - Le déplacement suit une stratégie copie-d'abord puis retrait du journal actif. En cas d'interruption entre les deux écritures, une copie peut rester dans les deux journaux, mais aucune donnée n'est perdue; la reprise reconnaît la copie identique.
 - Le panneau Android permet d'archiver explicitement les missions terminées depuis au moins 30 jours, par lots de 20, et de consulter les archives.
-- L'export JSON d'audit inclut désormais les tâches actives et archivées, sans prompts, livrables, titres/objectifs ni secrets.
+- L'export JSON d'audit inclut désormais les tâches actives et jusqu'à 512 tâches archivées, sans prompts, livrables, titres/objectifs ni secrets.
 
 L'archivage ne s'exécute jamais automatiquement et n'efface aucune mission. Les tests de migration, d'interruption, de capacité et de non-duplication doivent encore être exécutés avec la suite CORE avant de déclarer cette capacité validée.
