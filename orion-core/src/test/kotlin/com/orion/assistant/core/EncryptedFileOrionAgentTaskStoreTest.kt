@@ -19,16 +19,16 @@ class EncryptedFileOrionAgentTaskStoreTest {
     @Test fun survivesRestartAndDoesNotExposePromptInPlaintext() {
         val root = Files.createTempDirectory("orion-agent-store")
         val secret = key()
-        val first = EncryptedFileOrionAgentTaskStore(root, secret)
+        val first = EncryptedFileOrionAgentTaskStore(root, secret, nowEpochMillis = { 1_800_000_000_200L })
         assertTrue(first.enqueue(task()))
         val raw = Files.readAllBytes(root.resolve("agent-tasks.enc"))
         assertFalse(raw.toString(Charsets.ISO_8859_1).contains("Inspect existing contracts"))
 
-        val second = EncryptedFileOrionAgentTaskStore(root, secret)
+        val second = EncryptedFileOrionAgentTaskStore(root, secret, nowEpochMillis = { 1_800_000_000_200L })
         val claimed = assertNotNull(second.claimNext(1_800_000_000_100L))
         assertEquals(OrionAgentTaskStatus.RUNNING, claimed.status)
         assertTrue(second.complete(claimed.id, "Audit completed"))
-        val afterRestart = EncryptedFileOrionAgentTaskStore(root, secret)
+        val afterRestart = EncryptedFileOrionAgentTaskStore(root, secret, nowEpochMillis = { 1_800_000_000_200L })
         assertEquals(OrionAgentTaskStatus.COMPLETED, afterRestart.snapshot().single().status)
         assertEquals("Audit completed", afterRestart.snapshot().single().output)
     }
