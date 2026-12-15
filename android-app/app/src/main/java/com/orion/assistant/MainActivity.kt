@@ -155,20 +155,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             prefs.edit().remove("termux_auto_start").apply()
         }
         orionDataStore = OrionFileDataStore(filesDir)
-        missionJournal = AndroidEncryptedOrionMissionJournal(
-            java.io.File(orionDataStore.dataDirectory, "missions")
-        )
+        val orionApplication = application as OrionApplication
+        missionJournal = orionApplication.missionJournal
         encryptedDataRepository = AndroidEncryptedOrionDataRepository(
             knowledgeJournal = java.io.File(orionDataStore.dataDirectory, "knowledge/knowledge.enc"),
             historyJournal = java.io.File(orionDataStore.dataDirectory, "conversations/history.enc"),
             legacyKnowledgeJournal = java.io.File(orionDataStore.dataDirectory, "knowledge/knowledge.tsv"),
             legacyHistoryJournal = java.io.File(orionDataStore.dataDirectory, "conversations/history.tsv")
         )
-        structuredMemoryRepository = AndroidEncryptedOrionMemoryRepository(
-            encryptedJournal = java.io.File(orionDataStore.dataDirectory, "memory/facts.enc"),
-            legacyPlainJournal = java.io.File(orionDataStore.dataDirectory, "memory/facts.tsv"),
-            legacySimpleMemoryJournal = java.io.File(orionDataStore.dataDirectory, "memory/memory.tsv")
-        )
+        structuredMemoryRepository = orionApplication.structuredMemoryRepository
         // Universal CORE memory uses the same Keystore-encrypted journal; no
         // second durable store is created. Personal writes stay opt-in by default.
         universalMemoryCoordinator = UniversalMemoryCoordinator(
@@ -204,7 +199,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             service = seshatKnowledgeService,
             evidenceRecorder = knowledgeGapStore
         )
-        val orionApplication = application as OrionApplication
         nativeGgufModelGateway = orionApplication.nativeGgufModelGateway
         val modelRouter = orionApplication.modelRouter
         val agentRuntime = orionApplication.agentRuntime
