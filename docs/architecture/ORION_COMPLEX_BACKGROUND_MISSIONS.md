@@ -23,11 +23,12 @@ Le CORE applique désormais le cycle suivant :
 - L'ancien format de tâches reste lisible : le champ statut est déjà sérialisé comme chaîne.
 - Le verrouillage inter-processus du store reste responsable de la transition atomique.
 - Les enfants sont persistés avant que le parent passe en attente.
+- Si un Worker retrouve une tâche `RUNNING` encore dans son délai de bail de dix minutes, il ajoute un réveil différé à onze minutes. Cela évite d'épuiser les reprises immédiates avant que le store puisse récupérer une tâche interrompue.
 - Une interruption ne doit pas faire passer prématurément le parent à COMPLETED.
 
 ## Limites actuelles
 
-- Le Worker Android reste séquentiel et soumis aux fenêtres d'exécution et contraintes d'Android/WorkManager.
+- Le Worker Android reste séquentiel et soumis aux fenêtres d'exécution et contraintes d'Android/WorkManager; le réveil différé ne garantit pas une exécution à l'heure exacte.
 - Il n'existe pas encore de parallélisme multi-processus, d'ordonnanceur cloud permanent ni de reprise utilisateur interactive.
 - L'agrégation actuelle est un résumé borné des sorties; une étape de synthèse dédiée par le responsable reste à ajouter. La revue QA de niveau mission est maintenant planifiée après la transition du parent vers `COMPLETED`.
 - Les agents n'ont pas d'accès autonome à GitHub, au shell, aux déploiements ou aux actions sensibles.
