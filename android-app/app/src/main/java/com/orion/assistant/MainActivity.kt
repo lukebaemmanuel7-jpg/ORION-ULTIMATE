@@ -2603,6 +2603,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         addTitle("SUPERVISION DES AGENTS IA")
+        content.addView(makeButton("LANCER UNE MISSION COMPLEXE").apply {
+            setOnClickListener { showNewAgentMissionDialog() }
+        })
         val agentTasks = agentRuntime.taskStore.snapshot()
         val agentCounts = agentTasks.groupingBy { it.status }.eachCount()
         addCard(
@@ -2702,6 +2705,71 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     .show()
             }
         })
+    }
+
+    private fun showNewAgentMissionDialog() {
+        val teams = com.orion.assistant.core.OrionAgentOrganization.teams()
+            .filterNot { it.independent }
+        val labels = teams.map { it.displayName }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Choisir l'équipe responsable")
+            .setItems(labels) { _, selected ->
+                val team = teams.getOrNull(selected) ?: return@setItems
+                val objectiveInput = android.widget.EditText(this).apply {
+                    hint = "Décris le résultat attendu, les contraintes et les critères de réussite."
+                    minLines = 4
+                    maxLines = 8
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                        android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                        android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                    setPadding(32, 24, 32, 24)
+                }
+                AlertDialog.Builder(this)
+                    .setTitle("Nouvelle mission — ${team.displayName}")
+                    .setMessage("Le responsable IA planifiera la mission et la répartira uniquement entre ses collaborateurs autorisés. QA-01 sera chargé de la revue indépendante.")
+                    .setView(object : android.widget.FrameLayout(this) {
+                        init { addView(objectiveInput) }
+                    })
+                    .setNegativeButton("Annuler", null)
+                    .setPositiveButton("Créer la mission", null)
+                    .create()
+                    .also { dialog ->
+                        dialog.setOnShowListener {
+                            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                                val objective = objectiveInput.text?.toString()?.trim().orEmpty()
+                                if (objective.isBlank() || objective.length > 12_000) {
+                                    objectiveInput.error = "Saisis un objectif de 1 à 12 000 caractères."
+                                    return@setOnClickListener
+                                }
+                                dialog.dismiss()
+                                runtimeExecutor.execute {
+                                    val missionId = "mission-" + java.util.UUID.randomUUID().toString().lowercase()
+                                    val accepted = agentRuntime.orchestrator.submitMission(
+                                        id = missionId,
+                                        teamId = team.id,
+                                        title = objective.take(150),
+                                        objective = objective
+                                    )
+                                    if (accepted) OrionAgentWorkScheduler.schedule(applicationContext)
+                                    runOnUiThread {
+                                        if (!isFinishing && !isDestroyed) {
+                                            Toast.makeText(
+                                                this,
+                                                if (accepted) "Mission enregistrée. Réveil de la file demandé."
+                                                else "Mission refusée : vérifie l'équipe, l'objectif et les autorisations.",
+                                                Toast.LENGTH_LONG
+                                            ).show()
+                                            if (accepted) showMemory()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        dialog.show()
+                    }
+            }
+            .setNegativeButton("Fermer", null)
+            .show()
     }
 
     private fun resumeMissionFromUi(missionId: String) {
