@@ -140,7 +140,9 @@ class EncryptedFileOrionAgentTaskStoreTest {
 
     @Test fun failedChildImmediatelyFailsPersistedParentMission() {
         val root = Files.createTempDirectory("orion-agent-parent-failure")
-        val store = EncryptedFileOrionAgentTaskStore(root, key())
+        val store = EncryptedFileOrionAgentTaskStore(
+            root, key(), nowEpochMillis = { 1_800_000_000_600L }
+        )
         assertTrue(store.enqueue(task("task-parent")))
         val parent = assertNotNull(store.claimNext(1_800_000_000_100L))
         val child = task("task-child", 1_800_000_000_200L).copy(
@@ -207,7 +209,9 @@ class EncryptedFileOrionAgentTaskStoreTest {
         assertEquals("Original deliverable", suspended.output)
         assertEquals("qa_review_blocked", suspended.errorCode)
 
-        val reopened = EncryptedFileOrionAgentTaskStore(root, secret)
+        val reopened = EncryptedFileOrionAgentTaskStore(
+            root, secret, nowEpochMillis = { 1_800_000_000_600L }
+        )
         assertFalse(reopened.resumeSuspended(claimed.id, " "))
         assertTrue(reopened.resumeSuspended(claimed.id, "Revise the deliverable using the reviewed findings."))
         val resumed = reopened.snapshot().single()
