@@ -83,13 +83,15 @@ L'adaptateur Android utilise maintenant `AndroidGitHubWriteAttemptLedger`, un re
 Cette stratégie est volontairement conservatrice : après un résultat réseau ambigu, une vérification humaine de GitHub est nécessaire. Elle ne prétend pas réconcilier automatiquement le commit distant.
 
 ### Journal de sécurité local
-Le fichier JSONL est maintenant limité à 1 MiB. À la limite, l'ajout échoue et le gateway bloque l'opération (fail-closed). Aucune ancienne entrée n'est supprimée ni tournée automatiquement. Une procédure d'export/archivage contrôlée reste à définir.
+Le fichier JSONL est maintenant limité à 1 MiB. À la limite, l'ajout échoue et le gateway bloque l'opération (fail-closed). Aucune ancienne entrée n'est supprimée ni tournée automatiquement. Une procédure d'export/archivage contrôlée reste à définir; le journal refuse les nouvelles entrées à 1 Mio au lieu de supprimer silencieusement des preuves.
 
 ### Sémantique UI
-L'action `REPLACE_FILE_AND_COMMIT` effectue un remplacement intégral via l'API GitHub Contents et crée un commit immédiatement après confirmation. L'écran l'indique explicitement. Le nom du contrat CORE demeure à renommer dans une modification coordonnée ultérieure.
+L'action `REPLACE_FILE_AND_COMMIT` effectue un remplacement intégral via l'API GitHub Contents et crée un commit immédiatement après confirmation. L'écran l'indique explicitement. Le contrat CORE utilise désormais le nom explicite `REPLACE_FILE_AND_COMMIT`.
 
 ### Limites restantes
-- Le booléen `confirmedByUser` n'est pas une preuve cryptographique d'un geste humain; le gateway n'est toutefois pas enregistré comme outil des agents.
+- L'approbation est désormais créée par le callback positif d'un dialogue détenu par `AndroidHumanGitHubApprovalStore`; aucune API d'émission ne reçoit de booléen `confirmedByUser`.
+- Les trois écritures (remplacement de fichier, création de branche et ouverture de PR) passent par le même registre idempotent. Un résultat réseau ambigu reste bloqué en `OUTCOME_UNKNOWN` jusqu'à réconciliation humaine.
+- Le registre de tentatives est limité à 256 entrées et échoue en mode fermé à capacité atteinte.
 - Les nouvelles modifications n'ont pas encore été compilées ni testées.
 - Aucun jeton réel n'est configuré et aucune opération GitHub n'a été exécutée depuis ORION.
 
