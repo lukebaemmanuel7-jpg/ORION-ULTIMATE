@@ -90,7 +90,11 @@ class EncryptedFileOrionAgentTaskStoreTest {
     @Test fun archivesWholeCompletedMissionTreeAndSurvivesRestart() {
         val root = Files.createTempDirectory("orion-agent-archive")
         val secret = key()
-        val store = EncryptedFileOrionAgentTaskStore(root, secret)
+        val store = EncryptedFileOrionAgentTaskStore(
+            root,
+            secret,
+            nowEpochMillis = { 1_800_000_000_400L }
+        )
         val parent = task()
         assertTrue(store.enqueue(parent))
         assertNotNull(store.claimNext(1_800_000_000_100L))
