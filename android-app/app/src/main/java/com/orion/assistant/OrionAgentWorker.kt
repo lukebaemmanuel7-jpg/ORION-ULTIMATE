@@ -65,7 +65,13 @@ class OrionAgentWorker(
             // A task left RUNNING after a process/storage failure must not be
             // silently reported as a healthy, drained queue. Let bounded retry
             // and the store's interrupted-task recovery path reconcile it.
-            if (stillRunning && result == null) return retryOrFail("task_recovery_pending")
+            if (stillRunning && result == null) {
+                // The encrypted store recovers RUNNING tasks after its 10-minute
+                // lease. A bounded immediate retry could exhaust before that lease
+                // expires, leaving no future worker to perform recovery.
+                OrionAgentWorkScheduler.appendRecovery(applicationContext)
+                return Result.success(output("task_recovery_scheduled"))
+            }
             if (moreQueued) OrionAgentWorkScheduler.append(applicationContext)
             Result.success(output(
                 if (result == null) "queue_empty" else result.status.name.lowercase(),
@@ -98,7 +104,11 @@ class OrionAgentWorker(
 object OrionAgentWorkScheduler {
     private const val UNIQUE_WORK_NAME = "orion-agent-task-queue"
 
-    private fun request() = OneTimeWorkRequestBuilder<OrionAgentWorker>()
+    private fun request(initialDelayMillis: Long = 0L) =
+        OneTimeWorkRequestBuilder<OrionAgentWorker>()
+        .apply {
+            if (initialDelayMillis > 0L) setInitialDelay(initialDelayMillis, TimeUnit.MILLISECONDS)
+        }
         .setConstraints(
             Constraints.Builder()
                 .setRequiresBatteryNotLow(true)
@@ -123,4 +133,17 @@ object OrionAgentWorkScheduler {
             UNIQUE_WORK_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, request()
         )
     }
+
+    /**
+     * Wake after the encrypted store's 10-minute RUNNING lease so interrupted
+     * work can be recovered even after WorkManager's bounded retry budget.
+     */
+    internal fun appendRecovery(context: Context) {
+        WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+            UNIQUE_WORK_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE,
+            request(RECOVERY_WAKE_DELAY_MILLIS)
+        )
+    }
+
+    private const val RECOVERY_WAKE_DELAY_MILLIS = 11L * 60L * 1000L
 }
