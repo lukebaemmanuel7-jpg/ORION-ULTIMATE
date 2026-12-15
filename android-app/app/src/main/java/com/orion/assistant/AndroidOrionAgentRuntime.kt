@@ -118,17 +118,11 @@ class AndroidOrionAgentRuntime private constructor(
         qaTask: OrionPersistedAgentTask,
         review: com.orion.assistant.core.OrionQaReview
     ): Boolean {
-        if (review.verdict != com.orion.assistant.core.OrionQaVerdict.NEEDS_WORK ||
-            qaTask.teamId != "qa-01" || qaTask.agentId != "qa.core"
-        ) return false
+        if (qaTask.teamId != "qa-01" || qaTask.agentId != "qa.core") return false
         val sourceId = qaTask.parentTaskId ?: return false
         val source = taskStore.snapshot().firstOrNull { it.id == sourceId } ?: return false
-        if (source.status != com.orion.assistant.core.OrionAgentTaskStatus.COMPLETED ||
-            source.teamId == "qa-01" || source.agentId.startsWith("qa.") || source.id.startsWith("fix-")
-        ) return false
-        val correctionId = "fix-" + java.util.UUID.nameUUIDFromBytes(
-            source.id.toByteArray(Charsets.UTF_8)
-        ).toString().lowercase()
+        if (!com.orion.assistant.core.OrionQaRemediationPolicy.mayRemediate(source, review)) return false
+        val correctionId = com.orion.assistant.core.OrionQaRemediationPolicy.correctionTaskId(source.id)
         val snapshot = taskStore.snapshot()
         if (snapshot.any { it.id == correctionId }) return true
         val findings = review.findings.joinToString("\n") { "- $it" }
