@@ -11,7 +11,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class EncryptedFileOrionPersistedAgentTaskStoreTest {
+class EncryptedFileOrionAgentTaskStoreTest {
     private fun key() = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
     private fun task(id: String = "task-01", now: Long = 1_800_000_000_000L) =
         OrionPersistedAgentTask(id, "core-01", "core.lead", "Audit CORE", "Inspect existing contracts", now)
@@ -19,34 +19,34 @@ class EncryptedFileOrionPersistedAgentTaskStoreTest {
     @Test fun survivesRestartAndDoesNotExposePromptInPlaintext() {
         val root = Files.createTempDirectory("orion-agent-store")
         val secret = key()
-        val first = EncryptedFileOrionPersistedAgentTaskStore(root, secret, nowEpochMillis = { 1_800_000_000_200L })
+        val first = EncryptedFileOrionAgentTaskStore(root, secret, nowEpochMillis = { 1_800_000_000_200L })
         assertTrue(first.enqueue(task()))
         val raw = Files.readAllBytes(root.resolve("agent-tasks.enc"))
         assertFalse(raw.toString(Charsets.ISO_8859_1).contains("Inspect existing contracts"))
 
-        val second = EncryptedFileOrionPersistedAgentTaskStore(root, secret, nowEpochMillis = { 1_800_000_000_200L })
+        val second = EncryptedFileOrionAgentTaskStore(root, secret, nowEpochMillis = { 1_800_000_000_200L })
         val claimed = assertNotNull(second.claimNext(1_800_000_000_100L))
         assertEquals(OrionAgentTaskStatus.RUNNING, claimed.status)
         assertTrue(second.complete(claimed.id, "Audit completed"))
-        val afterRestart = EncryptedFileOrionPersistedAgentTaskStore(root, secret, nowEpochMillis = { 1_800_000_000_200L })
+        val afterRestart = EncryptedFileOrionAgentTaskStore(root, secret, nowEpochMillis = { 1_800_000_000_200L })
         assertEquals(OrionAgentTaskStatus.COMPLETED, afterRestart.snapshot().single().status)
         assertEquals("Audit completed", afterRestart.snapshot().single().output)
     }
 
     @Test fun rejectsWrongKeyAndTamperedCiphertext() {
         val root = Files.createTempDirectory("orion-agent-tamper")
-        val store = EncryptedFileOrionPersistedAgentTaskStore(root, key())
+        val store = EncryptedFileOrionAgentTaskStore(root, key())
         assertTrue(store.enqueue(task()))
         val bytes = Files.readAllBytes(root.resolve("agent-tasks.enc"))
         bytes[bytes.lastIndex] = (bytes.last().toInt() xor 0x01).toByte()
         Files.write(root.resolve("agent-tasks.enc"), bytes)
-        val reopened = EncryptedFileOrionPersistedAgentTaskStore(root, key())
+        val reopened = EncryptedFileOrionAgentTaskStore(root, key())
         assertTrue(runCatching { reopened.snapshot() }.isFailure)
     }
 
     @Test fun recoversStaleRunningTaskAndBoundsAttempts() {
         val root = Files.createTempDirectory("orion-agent-recovery")
-        val store = EncryptedFileOrionPersistedAgentTaskStore(root, key(), staleRunningAfterMillis = 1_000L, maxAttempts = 2)
+        val store = EncryptedFileOrionAgentTaskStore(root, key(), staleRunningAfterMillis = 1_000L, maxAttempts = 2)
         assertTrue(store.enqueue(task()))
         assertEquals(1, store.claimNext(1_800_000_000_100L)?.attempt)
         assertEquals(2, store.claimNext(1_800_000_001_200L)?.attempt)
@@ -58,8 +58,8 @@ class EncryptedFileOrionPersistedAgentTaskStoreTest {
     @Test fun twoStoreInstancesCannotClaimTheSameTask() {
         val root = Files.createTempDirectory("orion-agent-concurrency")
         val secret = key()
-        val first = EncryptedFileOrionPersistedAgentTaskStore(root, secret)
-        val second = EncryptedFileOrionPersistedAgentTaskStore(root, secret)
+        val first = EncryptedFileOrionAgentTaskStore(root, secret)
+        val second = EncryptedFileOrionAgentTaskStore(root, secret)
         assertTrue(first.enqueue(task()))
         val gate = CountDownLatch(1)
         val pool = Executors.newFixedThreadPool(2)
@@ -76,7 +76,7 @@ class EncryptedFileOrionPersistedAgentTaskStoreTest {
 
     @Test fun refusesCompletionForTaskThatWasNotClaimed() {
         val root = Files.createTempDirectory("orion-agent-state")
-        val store = EncryptedFileOrionPersistedAgentTaskStore(root, key())
+        val store = EncryptedFileOrionAgentTaskStore(root, key())
         assertTrue(store.enqueue(task()))
         assertFalse(store.complete("task-01", "not claimed"))
         assertTrue(store.fail("task-01", "invalid_state", blocked = true).not())
