@@ -14,7 +14,8 @@ class OrionReminderReceiver : BroadcastReceiver() {
         val id = intent?.getIntExtra(EXTRA_ID, 0) ?: 0
         val title = intent?.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() } ?: return
         if (id <= 0) return
-        runCatching { OrionReminderScheduler(context).consume(id) }
+        val shouldNotify = runCatching { OrionReminderScheduler(context).consume(id) }.getOrDefault(false)
+        if (!shouldNotify) return
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             manager.getNotificationChannel(CHANNEL_ID) == null
