@@ -106,7 +106,8 @@ class OrionCore(
     private val learningProgressRepository: OrionLearningProgressRepository? = null,
     private val missionJournal: OrionMissionJournal? = null,
     private val onlineSearchAllowed: () -> Boolean = { false },
-    private val agentOrchestrator: OrionAgentOrchestrator? = null
+    private val agentOrchestrator: OrionAgentOrchestrator? = null,
+    private val onAgentTaskQueued: () -> Unit = {}
 ) {
     init {
         require(maxHistoryMessages > 0)
@@ -144,7 +145,11 @@ class OrionCore(
         agentId: String,
         title: String,
         prompt: String
-    ): Boolean = agentOrchestrator?.submit(id, teamId, agentId, title, prompt) ?: false
+    ): Boolean {
+        val accepted = agentOrchestrator?.submit(id, teamId, agentId, title, prompt) ?: false
+        if (accepted) runCatching { onAgentTaskQueued() }
+        return accepted
+    }
 
     /** Execute at most one queued specialist task; invoke from a worker thread. */
     fun executeNextAgentTask(): OrionAgentExecutionResult? = agentOrchestrator?.runNext()
