@@ -241,4 +241,29 @@ class EncryptedFileOrionAgentTaskStoreTest {
         assertEquals("child_task_failed", snapshot.single { it.id == parent.id }.errorCode)
     }
 
+
+    @Test fun resumingSuspendedChildReopensItsFailedWaitingParent() {
+        val root = Files.createTempDirectory("orion-agent-resume-parent")
+        val store = EncryptedFileOrionAgentTaskStore(root, key())
+        assertTrue(store.enqueue(task("task-parent")))
+        val parent = assertNotNull(store.claimNext(1_800_000_000_100L))
+        val child = task("task-child", 1_800_000_000_200L).copy(
+            agentId = "core.architecture", parentTaskId = parent.id
+        )
+        assertTrue(store.enqueueBatch(listOf(child)))
+        assertTrue(store.awaitChildren(parent.id))
+        val claimedChild = assertNotNull(store.claimNext(1_800_000_000_300L))
+        assertTrue(store.complete(claimedChild.id, "Initial output"))
+        assertTrue(store.suspendCompleted(claimedChild.id, "qa_review_blocked"))
+        assertEquals(
+            OrionAgentTaskStatus.FAILED,
+            store.snapshot().single { it.id == parent.id }.status
+        )
+
+        assertTrue(store.resumeSuspended(claimedChild.id, "Apply the QA findings and retry."))
+        val snapshot = store.snapshot()
+        assertEquals(OrionAgentTaskStatus.QUEUED, snapshot.single { it.id == child.id }.status)
+        assertEquals(OrionAgentTaskStatus.WAITING_CHILDREN, snapshot.single { it.id == parent.id }.status)
+    }
+
 }
