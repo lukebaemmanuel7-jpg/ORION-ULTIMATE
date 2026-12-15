@@ -40,3 +40,10 @@ Le CORE applique désormais le cycle suivant :
 - Vérification de migration/lecture du journal chiffré avec le nouvel état.
 - Test Android réel : application en arrière-plan, écran éteint, arrêt du processus et redémarrage.
 - Mesures RAM, batterie, durée et stockage sur l'Infinix cible.
+
+
+## Supervision Android des tâches agent
+
+Le panneau de supervision de l'écran Mémoire lit directement le snapshot du journal chiffré `EncryptedFileOrionAgentTaskStore`, qui reste la source de vérité de l'exécution. Il affiche les compteurs par état, les 40 tâches les plus récentes, l'équipe et l'agent, les tentatives, les erreurs et un extrait des livrables. L'interface ne déduit jamais qu'une tâche a été exécutée à partir de la seule présence d'un travail WorkManager.
+
+Le bouton d'actualisation relit le journal durable. Le bouton de relance ne fait qu'ajouter un réveil WorkManager lorsque des tâches sont en attente; il ne contourne ni l'autorisation CORE, ni les contraintes Android, ni les transitions du journal. Les missions historiques de `OrionMissionJournal` restent séparées: aucune copie parallèle des états agent n'est créée dans ce journal, afin d'éviter deux sources de vérité.
