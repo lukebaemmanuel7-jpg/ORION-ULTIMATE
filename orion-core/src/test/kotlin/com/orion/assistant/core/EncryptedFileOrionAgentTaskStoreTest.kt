@@ -155,6 +155,33 @@ class EncryptedFileOrionAgentTaskStoreTest {
         assertEquals("child_task_failed", failedParent.errorCode)
     }
 
+    @Test fun leafCompletionReconcilesEveryWaitingAncestorInOneTransaction() {
+        val root = Files.createTempDirectory("orion-agent-nested-parent")
+        val store = EncryptedFileOrionAgentTaskStore(root, key())
+        assertTrue(store.enqueue(task("task-root")))
+        val rootTask = assertNotNull(store.claimNext(1_800_000_000_100L))
+
+        val middle = task("task-middle", 1_800_000_000_200L).copy(
+            agentId = "core.project", parentTaskId = rootTask.id
+        )
+        assertTrue(store.enqueueBatch(listOf(middle)))
+        assertTrue(store.awaitChildren(rootTask.id))
+        val middleTask = assertNotNull(store.claimNext(1_800_000_000_300L))
+
+        val leaf = task("task-leaf", 1_800_000_000_400L).copy(
+            agentId = "core.specialist", parentTaskId = middleTask.id
+        )
+        assertTrue(store.enqueueBatch(listOf(leaf)))
+        assertTrue(store.awaitChildren(middleTask.id))
+        val leafTask = assertNotNull(store.claimNext(1_800_000_000_500L))
+        assertTrue(store.complete(leafTask.id, "leaf deliverable"))
+
+        val snapshot = store.snapshot()
+        assertEquals(OrionAgentTaskStatus.COMPLETED, snapshot.single { it.id == middleTask.id }.status)
+        assertEquals(OrionAgentTaskStatus.COMPLETED, snapshot.single { it.id == rootTask.id }.status)
+        assertTrue(snapshot.single { it.id == rootTask.id }.output.orEmpty().contains("leaf deliverable"))
+    }
+
     @Test fun refusesCompletionForTaskThatWasNotClaimed() {
         val root = Files.createTempDirectory("orion-agent-state")
         val store = EncryptedFileOrionAgentTaskStore(root, key())
