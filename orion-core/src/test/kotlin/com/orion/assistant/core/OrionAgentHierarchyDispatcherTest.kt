@@ -23,9 +23,26 @@ class OrionAgentHierarchyDispatcherTest {
             batch.forEach { tasks[it.id] = it }
             return true
         }
-        override fun claimNext(nowEpochMillis: Long): OrionPersistedAgentTask? = null
-        override fun complete(taskId: String, output: String) = false
-        override fun fail(taskId: String, errorCode: String, blocked: Boolean) = false
+        override fun claimNext(nowEpochMillis: Long): OrionPersistedAgentTask? {
+            val next = tasks.values.firstOrNull { it.status == OrionAgentTaskStatus.QUEUED } ?: return null
+            return next.copy(status = OrionAgentTaskStatus.RUNNING, attempt = next.attempt + 1,
+                updatedAtEpochMillis = nowEpochMillis).also { tasks[it.id] = it }
+        }
+        override fun complete(taskId: String, output: String): Boolean {
+            val current = tasks[taskId] ?: return false
+            if (current.status != OrionAgentTaskStatus.RUNNING) return false
+            tasks[taskId] = current.copy(status = OrionAgentTaskStatus.COMPLETED, output = output,
+                updatedAtEpochMillis = 1_800_000_000_500L)
+            return true
+        }
+        override fun fail(taskId: String, errorCode: String, blocked: Boolean): Boolean {
+            val current = tasks[taskId] ?: return false
+            tasks[taskId] = current.copy(
+                status = if (blocked) OrionAgentTaskStatus.BLOCKED else OrionAgentTaskStatus.FAILED,
+                errorCode = errorCode
+            )
+            return true
+        }
     }
 
     private fun parent() = OrionPersistedAgentTask(
@@ -87,6 +104,35 @@ class OrionAgentHierarchyDispatcherTest {
         val result = dispatcher.delegate(parent(), "Review")
         assertFalse(result.accepted)
         assertEquals("delegation_child_schema_invalid", result.errorCode)
+    }
+
+    @Test fun orchestratorRunsDepartmentLeadDelegationAndQueuesProjectLead() {
+        val store = Store()
+        val executor = OrionAgentExecutor { _, _ ->
+            OrionAgentDelegationProtocol.RESPONSE_HEADER +
+                """{"tasks":[{"agentId":"core.contracts","title":"Review contracts","prompt":"Inspect the CORE interfaces."}]}"""
+        }
+        val authorization = OrionAgentAuthorization { true }
+        val dispatcher = OrionAgentHierarchyDispatcher(
+            store, executor, authorization, nowEpochMillis = { 1_800_000_000_100L }
+        )
+        val orchestrator = OrionAgentOrchestrator(
+            store = store,
+            executor = executor,
+            authorization = authorization,
+            nowEpochMillis = { 1_800_000_000_100L },
+            delegationDispatcher = dispatcher
+        )
+        assertTrue(store.enqueue(OrionPersistedAgentTask(
+            id = "task-lead", teamId = "core-01", agentId = "core-01",
+            title = "Coordinate architecture", prompt = OrionAgentDelegationProtocol.wrap("Review CORE"),
+            createdAtEpochMillis = 1_800_000_000_000L
+        )))
+        val result = orchestrator.runNext()
+        assertEquals(OrionAgentTaskStatus.COMPLETED, result?.status)
+        val child = store.tasks.values.single { it.parentTaskId == "task-lead" }
+        assertEquals("core.contracts", child.agentId)
+        assertTrue(child.prompt.startsWith(OrionAgentDelegationProtocol.REQUEST_PREFIX))
     }
 
     @Test fun organizationReturnsOnlyImmediateChildren() {
