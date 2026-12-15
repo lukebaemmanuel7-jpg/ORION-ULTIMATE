@@ -1,0 +1,123 @@
+package com.orion.assistant
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import com.orion.assistant.core.EncryptedFileOrionAgentTaskStore
+import com.orion.assistant.core.OrionAgentModelProvider
+import com.orion.assistant.core.OrionAgentOrchestrator
+import com.orion.assistant.core.OrionAgentOrganization
+import com.orion.assistant.core.OrionAgentProviderRegistry
+import com.orion.assistant.core.OrionModelGateway
+import com.orion.assistant.core.OrionModelRequest
+import com.orion.assistant.core.OrionPersistedAgentTask
+import java.io.File
+import java.security.KeyStore
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+
+/**
+ * Bridges a registered ORION specialist to the existing CORE model gateway.
+ * The gateway/router remains responsible for local-first provider selection.
+ */
+class AndroidOrionModelGatewayAgentProvider(
+    private val agentId: String,
+    private val gateway: OrionModelGateway,
+    private val memories: () -> List<OrionKnowledgeItem> = { emptyList() },
+    private val knowledge: () -> List<OrionKnowledgeItem> = { emptyList() }
+) : OrionAgentModelProvider {
+    override fun generate(prompt: String): String {
+        require(prompt.isNotBlank() && prompt.length <= MAX_PROMPT_CHARACTERS)
+        val role = OrionAgentOrganization.agent(agentId)
+            ?: throw IllegalArgumentException("agent_not_declared")
+        val framedPrompt = buildString {
+            append("Tu es ").append(role.displayName).append(", spécialiste ORION de l'équipe ")
+                .append(role.teamId).append(".\n")
+            append("Responsabilité : ").append(role.responsibility).append("\n")
+            append("Respecte strictement le périmètre de ton rôle. N'affirme jamais avoir exécuté ")
+                .append("une action ou un test qui n'a pas réellement été effectué. Distingue faits, ")
+                .append("hypothèses, limites et résultats. Réponds en français.\n\n")
+            append("MISSION :\n").append(prompt)
+        }
+        val result = gateway.generate(
+            OrionModelRequest(
+                userMessage = framedPrompt,
+                conversation = emptyList(),
+                memories = memories().take(3),
+                knowledge = knowledge().take(4),
+                languageHint = "fr",
+                maxOutputCharacters = MAX_OUTPUT_CHARACTERS
+            )
+        ) ?: throw IllegalStateException("model_unavailable")
+        if (result.answer.isBlank()) throw IllegalStateException("empty_model_response")
+        return result.answer
+    }
+
+    private companion object {
+        const val MAX_PROMPT_CHARACTERS = 16_384
+        const val MAX_OUTPUT_CHARACTERS = 8_000
+    }
+}
+
+/**
+ * Android host composition root. The task journal uses a dedicated non-exportable
+ * Android Keystore key. Only explicitly enabled agents receive provider bindings.
+ * Authorization is injected and remains deny-by-default at the application layer.
+ */
+class AndroidOrionAgentRuntime private constructor(
+    val taskStore: EncryptedFileOrionAgentTaskStore,
+    val providerRegistry: OrionAgentProviderRegistry,
+    val orchestrator: OrionAgentOrchestrator
+) {
+    companion object {
+        fun create(
+            context: Context,
+            gateway: OrionModelGateway,
+            enabledAgentIds: Set<String>,
+            authorizationPolicy: (OrionPersistedAgentTask) -> Boolean
+        ): AndroidOrionAgentRuntime {
+            require(enabledAgentIds.size <= 60)
+            require(enabledAgentIds.all { OrionAgentOrganization.isDeclared(it) })
+            val key = getOrCreateTaskKey()
+            val directory = File(context.applicationContext.noBackupFilesDir, "orion/agent-tasks")
+            val store = EncryptedFileOrionAgentTaskStore(directory.toPath(), key)
+            val registry = OrionAgentProviderRegistry()
+            enabledAgentIds.forEach { agentId ->
+                val role = requireNotNull(OrionAgentOrganization.agent(agentId))
+                check(registry.register(
+                    agentId = agentId,
+                    teamId = role.teamId,
+                    providerId = "android-model-gateway",
+                    modelId = "configured-adaptive-router",
+                    provider = AndroidOrionModelGatewayAgentProvider(agentId, gateway)
+                )) { "agent_provider_registration_failed" }
+            }
+            val orchestrator = OrionAgentOrchestrator(
+                store = store,
+                executor = registry.executor(),
+                authorization = registry.authorization(authorizationPolicy)
+            )
+            return AndroidOrionAgentRuntime(store, registry, orchestrator)
+        }
+
+        private fun getOrCreateTaskKey(): SecretKey {
+            val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+            val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+            generator.init(
+                KeyGenParameterSpec.Builder(
+                    KEY_ALIAS,
+                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+                )
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .setRandomizedEncryptionRequired(true)
+                    .build()
+            )
+            return generator.generateKey()
+        }
+
+        private const val KEY_ALIAS = "orion.agent.tasks.aes256.v1"
+    }
+}
