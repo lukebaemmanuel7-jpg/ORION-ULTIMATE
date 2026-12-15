@@ -3188,6 +3188,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         addTitle("SÉCURITÉ ET TRAÇABILITÉ")
 
         addCard(
+            "EXAMINER UNE OPÉRATION GITHUB",
+            "Lire un fichier ou les exécutions CI, ou examiner une demande de branche, de remplacement de fichier ou de Pull Request. Toute écriture exige une confirmation explicite."
+        ) {
+            startActivity(Intent(this, OrionGitHubOperationReviewActivity::class.java))
+        }
+
+        addCard(
+            "PASSERELLE GITHUB — IDENTIFIANTS ET AUDIT",
+            "Gérer le stockage chiffré du jeton GitHub, le révoquer et consulter le journal local. Les opérations restent réservées à l'interface humaine."
+        ) {
+            startActivity(Intent(this, OrionGitHubSecurityActivity::class.java))
+        }
+
+        addCard(
             "JOURNAL D’AUDIT DES COMPÉTENCES",
             "Consulter les événements autorisés et refusés. Les arguments sont remplacés par leur empreinte SHA-256."
         ) {

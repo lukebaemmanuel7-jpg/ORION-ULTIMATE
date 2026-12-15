@@ -4,6 +4,8 @@ import android.app.Application
 import com.orion.assistant.core.OrionModelCandidate
 import com.orion.assistant.core.OrionModelGatewayRouter
 import com.orion.assistant.core.OrionModelRequirements
+import com.orion.assistant.core.OrionGitHubAuthorizationPolicy
+import com.orion.assistant.core.OrionGitHubToolGateway
 import com.orion.assistant.core.MemoryDomain
 import com.orion.assistant.core.MemorySearchRequest
 
@@ -21,6 +23,18 @@ class OrionApplication : Application() {
     lateinit var structuredMemoryRepository: AndroidEncryptedOrionMemoryRepository
         private set
     lateinit var missionJournal: AndroidEncryptedOrionMissionJournal
+        private set
+    lateinit var githubCredentials: AndroidKeystoreGitHubCredentialProvider
+        private set
+    lateinit var githubApprovals: AndroidHumanGitHubApprovalStore
+        private set
+    lateinit var githubAudit: AndroidFileGitHubAuditSink
+        private set
+    lateinit var githubWriteAttempts: AndroidGitHubWriteAttemptLedger
+        private set
+    lateinit var githubAuditFile: java.io.File
+        private set
+    internal lateinit var githubGateway: OrionGitHubToolGateway
         private set
 
     /** Idempotent searchable projection; the encrypted task journal remains authoritative. */
@@ -41,6 +55,17 @@ class OrionApplication : Application() {
             legacySimpleMemoryJournal = java.io.File(dataDirectory, "memory/memory.tsv")
         )
         missionJournal = AndroidEncryptedOrionMissionJournal(java.io.File(dataDirectory, "missions"))
+        githubCredentials = AndroidKeystoreGitHubCredentialProvider(applicationContext)
+        githubApprovals = AndroidHumanGitHubApprovalStore(applicationContext)
+        githubAudit = AndroidFileGitHubAuditSink(applicationContext)
+        githubAuditFile = java.io.File(filesDir, "orion-github-audit.jsonl")
+        githubWriteAttempts = AndroidGitHubWriteAttemptLedger(applicationContext)
+        githubGateway = OrionGitHubToolGateway(
+            backend = AndroidGitHubRestBackend(githubCredentials, githubWriteAttempts),
+            policy = OrionGitHubAuthorizationPolicy(),
+            audit = githubAudit,
+            approvalVerifier = githubApprovals
+        )
         val runtimeProbe = AndroidOrionRuntimeProbe(applicationContext)
         nativeGgufModelGateway = NativeGgufModelGateway(applicationContext)
         val localModelGateway = TermuxQwenModelGateway(
