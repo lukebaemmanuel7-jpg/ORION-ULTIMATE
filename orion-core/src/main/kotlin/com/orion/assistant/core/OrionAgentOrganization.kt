@@ -110,7 +110,7 @@ object OrionAgentOrganization {
         lead("android-01", "ANDROID-01", "android-01", "Owns Android app, APK and JARVIS interface."),
         project("android.native", "Native Runtime Lead", "android-01", "android-01", "Owns native GGUF runtime and model packaging."),
         project("android.experience", "Experience Lead", "android-01", "android-01", "Owns Android UI and interaction design."),
-        specialist("android.ggu f", "GGUF Runtime Specialist", "android-01", "android.native", "Validates native inference and model lifecycle."),
+        specialist("android.gguf", "GGUF Runtime Specialist", "android-01", "android.native", "Validates native inference and model lifecycle."),
         specialist("android.build", "APK Build Specialist", "android-01", "android.native", "Validates Gradle, SDK, NDK and packaging."),
         specialist("android.jarvis", "JARVIS UI Specialist", "android-01", "android.experience", "Maintains the JARVIS interface and accessibility."),
 
@@ -143,9 +143,17 @@ object OrionAgentOrganization {
             } == true
         }) { "Every team must have exactly one declared department lead." }
         require(roleDefinitions.all { role ->
-            role.teamId in teamsById &&
+            role.id.matches(Regex("[a-z][a-z0-9_.-]{1,63}")) &&
+                role.displayName.isNotBlank() && role.displayName.length <= 96 &&
+                role.responsibility.isNotBlank() && role.responsibility.length <= 240 &&
+                role.teamId in teamsById &&
                 (role.parentAgentId == null || rolesById[role.parentAgentId]?.teamId == role.teamId)
-        }) { "Agent hierarchy contains an unknown or cross-team parent." }
+        }) { "Agent hierarchy contains an invalid role, unknown or cross-team parent." }
+        require(teamDefinitions.all { team ->
+            roleDefinitions.count {
+                it.teamId == team.id && it.level == OrionAgentOrganizationLevel.DEPARTMENT_LEAD
+            } == 1
+        }) { "Each team must have exactly one department lead." }
         require(roleDefinitions.filter { it.level == OrionAgentOrganizationLevel.DEPARTMENT_LEAD }
             .all { it.parentAgentId == null })
         require(roleDefinitions.filter { it.level == OrionAgentOrganizationLevel.PROJECT_LEAD }
