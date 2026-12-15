@@ -1251,6 +1251,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         content.addView(voiceStatus)
 
+        val languageButton = makeButton(
+            if (currentVoiceLanguage() == "en") "LANGUE : ENGLISH (US) — CHANGER" else "LANGUE : FRANÇAIS — CHANGER"
+        )
+        languageButton.setOnClickListener {
+            val next = if (currentVoiceLanguage() == "fr") "en" else "fr"
+            prefs.edit().putString("voice_language", next).apply()
+            speechRecognizer?.cancel()
+            speechRecognizer?.destroy()
+            speechRecognizer = null
+            showVoice()
+        }
+        content.addView(languageButton)
+
         val listen = makeButton("🎙 PARLER À ORION")
 
         listen.setOnClickListener {
@@ -1271,18 +1284,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         addCard(
             "INFORMATIONS",
-            "Reconnaissance française et synthèse vocale Android. Les réponses des spécialistes utilisent leur profil vocal; les voix réellement distinctes dépendent des voix françaises installées sur l'appareil.",
+            "Reconnaissance vocale sur l'appareil (sans envoi audio au cloud), en français ou en anglais. Le pack de langue hors ligne doit être installé dans les services vocaux Android. La synthèse vocale utilise les voix système installées.",
         ) {
             speak("Le système vocal est prêt.")
         }
     }
 
+    private fun currentVoiceLanguage(): String =
+        prefs.getString("voice_language", "fr")?.takeIf { it == "en" } ?: "fr"
+
     private fun startListening() {
 
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
+        ) {
+            updateVoiceStatus("RECONNAISSANCE HORS LIGNE INDISPONIBLE — ANDROID 12+ ET PACK VOCAL REQUIS")
             Toast.makeText(
                 this,
-                "Reconnaissance vocale indisponible",
+                "La reconnaissance hors ligne nécessite Android 12+ et un pack vocal installé.",
                 Toast.LENGTH_LONG
             ).show()
             return
@@ -1300,7 +1319,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         if (speechRecognizer == null) {
 
-            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this)
+            speechRecognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
 
             speechRecognizer?.setRecognitionListener(
                 object : RecognitionListener {
@@ -1320,7 +1339,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     }
 
                     override fun onError(error: Int) {
-                        updateVoiceStatus("EN ATTENTE")
+                        val status = when (error) {
+                            SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
+                            SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
+                                "PACK ${if (currentVoiceLanguage() == "fr") "FRANÇAIS" else "ANGLAIS"} HORS LIGNE INDISPONIBLE"
+                            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "AUTORISATION MICROPHONE REQUISE"
+                            SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "MOTEUR VOCAL OCCUPÉ"
+                            SpeechRecognizer.ERROR_NO_MATCH -> "AUCUNE PAROLE RECONNUE"
+                            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "AUCUNE PAROLE DÉTECTÉE"
+                            else -> "ERREUR VOCALE ($error)"
+                        }
+                        updateVoiceStatus(status)
                     }
 
                     override fun onResults(results: Bundle?) {
@@ -1357,7 +1386,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
             )
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (currentVoiceLanguage() == "fr") "fr-FR" else "en-US")
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         }
 
