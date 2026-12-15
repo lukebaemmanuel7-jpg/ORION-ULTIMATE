@@ -2637,6 +2637,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                     append("\nTentatives : ").append(task.attempt)
                     append(" • Mise à jour : ").append(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(task.updatedAtEpochMillis)))
                     task.parentTaskId?.let { append("\nMission parente : ").append(it) }
+                    if (task.transitions.isNotEmpty()) {
+                        append("\n\nHISTORIQUE DES TRANSITIONS (")
+                            .append(task.transitions.size).append("/32)")
+                        task.transitions.takeLast(8).forEach { event ->
+                            append("\n• ")
+                                .append(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(event.atEpochMillis)))
+                                .append(" — ")
+                                .append(event.fromStatus?.name ?: "CRÉATION")
+                                .append(" → ")
+                                .append(event.toStatus.name)
+                                .append(" [").append(event.reasonCode).append("]")
+                        }
+                    }
                     qaReviewsByTask[task.id]?.let { review ->
                         append("\nRevue QA-01 : ").append(review.verdict.name)
                         review.findings.forEach { append("\n• ").append(it) }
