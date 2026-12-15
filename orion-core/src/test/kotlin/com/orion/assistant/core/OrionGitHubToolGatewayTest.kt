@@ -10,7 +10,7 @@ class OrionGitHubToolGatewayTest {
         var calls = 0
         override fun readFile(branch: String, path: String): String { calls++; return "file:$path" }
         override fun readCi(branch: String): String { calls++; return "ci:green" }
-        override fun proposePatch(branch: String, path: String, patch: String, idempotencyKey: String): String {
+        override fun replaceFileAndCommit(branch: String, path: String, patch: String, idempotencyKey: String): String {
             calls++; return "patch:$idempotencyKey"
         }
         override fun createBranch(branch: String, baseBranch: String): String { calls++; return branch }
@@ -95,7 +95,7 @@ class OrionGitHubToolGatewayTest {
         val backend = Backend()
         val gateway = OrionGitHubToolGateway(backend, OrionGitHubAuthorizationPolicy(), Audit())
         assertEquals("approval_required", gateway.execute(
-            request(OrionGitHubOperation.PROPOSE_PATCH, patch = "*** Begin Patch")
+            request(OrionGitHubOperation.REPLACE_FILE_AND_COMMIT, patch = "*** Begin Patch")
         ).resultCode)
         assertEquals("approval_required", gateway.execute(
             request(OrionGitHubOperation.CREATE_BRANCH, path = null)
@@ -113,7 +113,7 @@ class OrionGitHubToolGatewayTest {
             OrionGitHubApprovalVerifier { _, _ -> false }
         )
         val result = gateway.execute(request(
-            OrionGitHubOperation.PROPOSE_PATCH, patch = "*** Begin Patch", approvalId = "approval-forged"
+            OrionGitHubOperation.REPLACE_FILE_AND_COMMIT, patch = "*** Begin Patch", approvalId = "approval-forged"
         ))
         assertEquals("approval_invalid", result.resultCode)
         assertEquals(0, backend.calls)
@@ -124,7 +124,7 @@ class OrionGitHubToolGatewayTest {
             Backend(), OrionGitHubAuthorizationPolicy(), Audit(), approvedVerifier()
         )
         val result = gateway.execute(request(
-            OrionGitHubOperation.PROPOSE_PATCH, agentId = "qa.security",
+            OrionGitHubOperation.REPLACE_FILE_AND_COMMIT, agentId = "qa.security",
             patch = "*** Begin Patch", approvalId = "approval-1"
         ))
         assertEquals("qa_write_forbidden", result.resultCode)
@@ -137,7 +137,7 @@ class OrionGitHubToolGatewayTest {
             backend, OrionGitHubAuthorizationPolicy(), audit, approvedVerifier()
         )
         val result = gateway.execute(request(
-            OrionGitHubOperation.PROPOSE_PATCH, patch = "*** Begin Patch",
+            OrionGitHubOperation.REPLACE_FILE_AND_COMMIT, patch = "*** Begin Patch",
             approvalId = "approval-20261215"
         ))
         assertTrue(result.success)
@@ -156,7 +156,7 @@ class OrionGitHubToolGatewayTest {
 
     @Test fun rejectsOversizedPatchAndInvalidRunId() {
         val policy = OrionGitHubAuthorizationPolicy(maxPatchCharacters = 10)
-        val large = request(OrionGitHubOperation.PROPOSE_PATCH, patch = "x".repeat(11),
+        val large = request(OrionGitHubOperation.REPLACE_FILE_AND_COMMIT, patch = "x".repeat(11),
             approvalId = "approval-1")
         assertEquals("patch_size_invalid", policy.validate(large))
         assertEquals("invalid_run_id", policy.validate(large.copy(runId = "short")))
@@ -168,7 +168,7 @@ class OrionGitHubToolGatewayTest {
             Backend(), OrionGitHubAuthorizationPolicy(), audit, approvedVerifier()
         )
         val secretLikePatch = "token=never-log-this"
-        gateway.execute(request(OrionGitHubOperation.PROPOSE_PATCH, patch = secretLikePatch,
+        gateway.execute(request(OrionGitHubOperation.REPLACE_FILE_AND_COMMIT, patch = secretLikePatch,
             approvalId = "approval-2"))
         assertFalse(audit.entries.toString().contains(secretLikePatch))
     }
