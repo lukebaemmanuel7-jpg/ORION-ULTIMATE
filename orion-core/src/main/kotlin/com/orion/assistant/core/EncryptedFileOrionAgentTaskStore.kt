@@ -91,6 +91,34 @@ class EncryptedFileOrionAgentTaskStore(
             }
             dirty = true
         }
+        // Reconcile parent missions only after every persisted child is terminal.
+        tasks.values.filter { it.status == OrionAgentTaskStatus.WAITING_CHILDREN }.toList().forEach { parent ->
+            val children = tasks.values.filter { it.parentTaskId == parent.id }
+            if (children.isNotEmpty() && children.all {
+                    it.status in setOf(OrionAgentTaskStatus.COMPLETED, OrionAgentTaskStatus.FAILED, OrionAgentTaskStatus.BLOCKED)
+                }) {
+                val failed = children.filter { it.status != OrionAgentTaskStatus.COMPLETED }
+                tasks[parent.id] = if (failed.isEmpty()) {
+                    val summary = children.sortedBy { it.createdAtEpochMillis }
+                        .joinToString("\\n") { "• ${it.title}: ${it.output.orEmpty().take(4_000)}" }
+                        .take(MAX_OUTPUT)
+                    parent.copy(
+                        status = OrionAgentTaskStatus.COMPLETED,
+                        output = "Travaux délégués terminés (\${children.size}/\${children.size}).\\n$summary",
+                        errorCode = null,
+                        updatedAtEpochMillis = nowEpochMillis
+                    )
+                } else {
+                    parent.copy(
+                        status = OrionAgentTaskStatus.FAILED,
+                        errorCode = "child_task_failed",
+                        updatedAtEpochMillis = nowEpochMillis
+                    )
+                }
+                dirty = true
+            }
+        }
+
         val next = tasks.values.filter { it.status == OrionAgentTaskStatus.QUEUED }
             .minWithOrNull(compareBy<OrionPersistedAgentTask> { it.createdAtEpochMillis }.thenBy { it.id })
         if (next == null) {
@@ -102,6 +130,24 @@ class EncryptedFileOrionAgentTaskStore(
         tasks[claimed.id] = claimed
         writeAll(tasks.values.toList())
         claimed
+    }
+
+    override fun awaitChildren(taskId: String): Boolean = exclusive {
+        runCatching {
+            val tasks = readAll().associateBy { it.id }.toMutableMap()
+            val current = tasks[taskId] ?: return@runCatching false
+            if (current.status != OrionAgentTaskStatus.RUNNING) return@runCatching false
+            val children = tasks.values.filter { it.parentTaskId == taskId }
+            if (children.isEmpty()) return@runCatching false
+            tasks[taskId] = current.copy(
+                status = OrionAgentTaskStatus.WAITING_CHILDREN,
+                output = null,
+                errorCode = null,
+                updatedAtEpochMillis = nowEpochMillis()
+            )
+            writeAll(tasks.values.toList())
+            true
+        }.getOrDefault(false)
     }
 
     override fun complete(taskId: String, output: String): Boolean = exclusive {
@@ -235,6 +281,7 @@ class EncryptedFileOrionAgentTaskStore(
             when (task.status) {
                 OrionAgentTaskStatus.QUEUED -> task.output == null
                 OrionAgentTaskStatus.RUNNING -> task.output == null && task.attempt > 0
+                OrionAgentTaskStatus.WAITING_CHILDREN -> task.output == null && task.errorCode == null && task.attempt > 0
                 OrionAgentTaskStatus.COMPLETED -> task.output != null && task.errorCode == null
                 OrionAgentTaskStatus.FAILED, OrionAgentTaskStatus.BLOCKED ->
                     task.output == null && task.errorCode != null
