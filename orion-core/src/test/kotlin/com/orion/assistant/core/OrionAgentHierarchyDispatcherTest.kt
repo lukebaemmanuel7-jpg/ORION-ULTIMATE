@@ -98,6 +98,24 @@ class OrionAgentHierarchyDispatcherTest {
         assertEquals(1, store.tasks.size)
     }
 
+    @Test fun rejectsWholeDelegationBatchWhenAChildProviderIsNotEnabled() {
+        val store = Store()
+        store.tasks["task-parent"] = parent()
+        val dispatcher = OrionAgentHierarchyDispatcher(
+            store = store,
+            executor = OrionAgentExecutor { _, _ ->
+                OrionAgentDelegationProtocol.RESPONSE_HEADER +
+                    """{"tasks":[{"agentId":"core.contracts","title":"Review contracts","prompt":"Inspect contracts."}]}"""
+            },
+            authorization = OrionAgentAuthorization { it.agentId == "core-01" },
+            nowEpochMillis = { 1_800_000_000_100L }
+        )
+        val result = dispatcher.delegate(parent(), "Review CORE architecture")
+        assertFalse(result.accepted)
+        assertEquals("delegation_child_not_authorized", result.errorCode)
+        assertEquals(setOf("task-parent"), store.tasks.keys)
+    }
+
     @Test fun rejectsMalformedAndOversizedDelegationPlans() {
         val store = Store()
         store.tasks["task-parent"] = parent()
