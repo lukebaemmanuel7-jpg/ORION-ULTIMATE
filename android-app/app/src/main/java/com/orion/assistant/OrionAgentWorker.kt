@@ -59,8 +59,12 @@ class OrionAgentWorker(
                     }
                 }
             }
-            val moreQueued = snapshot.any { it.status == OrionAgentTaskStatus.QUEUED }
-            val stillRunning = snapshot.any { it.status == OrionAgentTaskStatus.RUNNING }
+            // Parent QA tasks are enqueued after the first snapshot; refresh the
+            // durable queue view so the final QA task cannot be stranded until an
+            // unrelated future submission.
+            val finalSnapshot = app.agentRuntime.taskStore.snapshot()
+            val moreQueued = finalSnapshot.any { it.status == OrionAgentTaskStatus.QUEUED }
+            val stillRunning = finalSnapshot.any { it.status == OrionAgentTaskStatus.RUNNING }
 
             // A task left RUNNING after a process/storage failure must not be
             // silently reported as a healthy, drained queue. Schedule a wake-up
