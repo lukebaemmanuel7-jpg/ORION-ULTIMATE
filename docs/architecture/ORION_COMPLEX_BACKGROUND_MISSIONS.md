@@ -47,3 +47,12 @@ Le CORE applique désormais le cycle suivant :
 Le panneau de supervision de l'écran Mémoire lit directement le snapshot du journal chiffré `EncryptedFileOrionAgentTaskStore`, qui reste la source de vérité de l'exécution. Il affiche les compteurs par état, les 40 tâches les plus récentes, l'équipe et l'agent, les tentatives, les erreurs et un extrait des livrables. L'interface ne déduit jamais qu'une tâche a été exécutée à partir de la seule présence d'un travail WorkManager.
 
 Le bouton d'actualisation relit le journal durable. Le bouton de relance ne fait qu'ajouter un réveil WorkManager lorsque des tâches sont en attente; il ne contourne ni l'autorisation CORE, ni les contraintes Android, ni les transitions du journal. Les missions historiques de `OrionMissionJournal` restent séparées: aucune copie parallèle des états agent n'est créée dans ce journal, afin d'éviter deux sources de vérité.
+
+
+## Mémoire opérationnelle des agents
+
+Les sorties de tâches COMPLETED sont projetées de façon déterministe dans le domaine chiffré TASK du dépôt mémoire universel déjà partagé avec le CORE. La projection est limitée aux livrables non vides de 10 000 caractères maximum; elle conserve le titre, le résultat, l'équipe, l'agent et les horodatages, mais jamais le prompt ni les codes d'erreur. Les tâches en attente, en cours, échouées ou bloquées ne sont pas mémorisées comme livrables.
+
+Cette mémoire est un index de recherche secondaire et idempotent : le journal chiffré des tâches reste l'autorité pour les états, les tentatives et la reprise. Les résultats de missions parentes agrégées sont également projetés lorsqu'elles passent à COMPLETED. Le fournisseur des agents ne reçoit que des résultats recherchés dans MemoryDomain.TASK (trois au maximum); les domaines personnels, conversationnels et système restent exclus de cette injection.
+
+La projection est couverte par des tests CORE portant sur l'isolation du domaine, le déterminisme, le rejet des tâches non terminées et les limites de taille. Ces tests sont ajoutés mais doivent encore être exécutés dans un environnement de build.
