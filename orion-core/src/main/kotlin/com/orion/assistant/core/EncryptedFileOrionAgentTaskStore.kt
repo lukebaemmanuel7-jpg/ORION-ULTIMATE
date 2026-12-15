@@ -104,7 +104,7 @@ class EncryptedFileOrionAgentTaskStore(
                         .take(MAX_OUTPUT)
                     parent.copy(
                         status = OrionAgentTaskStatus.COMPLETED,
-                        output = "Travaux délégués terminés (\${children.size}/\${children.size}).\\n$summary",
+                        output = "Travaux délégués terminés (\${children.size}/\${children.size}).\n$summary",
                         errorCode = null,
                         updatedAtEpochMillis = nowEpochMillis
                     )
