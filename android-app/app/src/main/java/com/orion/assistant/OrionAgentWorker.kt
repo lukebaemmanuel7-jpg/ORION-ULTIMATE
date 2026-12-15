@@ -34,6 +34,9 @@ class OrionAgentWorker(
                 val completed = app.agentRuntime.taskStore.snapshot()
                     .firstOrNull { it.id == result.taskId }
                 if (completed != null && !result.output.isNullOrBlank()) {
+                    // A failed projection must not erase or retry an already committed task.
+                    // The encrypted task journal remains authoritative; memory is auxiliary.
+                    app.rememberCompletedTask(completed)
                     val role = com.orion.assistant.core.OrionAgentOrganization.agent(completed.agentId)
                     if (role?.level == com.orion.assistant.core.OrionAgentOrganizationLevel.SPECIALIST &&
                         role.teamId != "qa-01"
@@ -52,6 +55,7 @@ class OrionAgentWorker(
                     beforeRun[current.id]?.status == OrionAgentTaskStatus.WAITING_CHILDREN
             }
             completedParents.forEach { parent ->
+                app.rememberCompletedTask(parent)
                 val role = com.orion.assistant.core.OrionAgentOrganization.agent(parent.agentId)
                 if (role != null && role.teamId != "qa-01" && !parent.output.isNullOrBlank()) {
                     if (!app.agentRuntime.enqueueIndependentQaReview(parent, parent.output)) {
