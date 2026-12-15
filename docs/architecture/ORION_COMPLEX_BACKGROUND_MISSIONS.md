@@ -56,3 +56,12 @@ Les sorties de tâches COMPLETED sont projetées de façon déterministe dans le
 Cette mémoire est un index de recherche secondaire et idempotent : le journal chiffré des tâches reste l'autorité pour les états, les tentatives et la reprise. Les résultats de missions parentes agrégées sont également projetés lorsqu'elles passent à COMPLETED. Le fournisseur des agents ne reçoit que des résultats recherchés dans MemoryDomain.TASK (trois au maximum); les domaines personnels, conversationnels et système restent exclus de cette injection.
 
 La projection est couverte par des tests CORE portant sur l'isolation du domaine, le déterminisme, le rejet des tâches non terminées et les limites de taille. Ces tests sont ajoutés mais doivent encore être exécutés dans un environnement de build.
+
+
+## Soumission guidée des missions complexes
+
+Le CORE expose `submitMission` : une mission doit cibler une équipe déclarée et son responsable de département exact. Le groupe QA indépendant ne peut pas être choisi comme équipe de réalisation. L'objectif est borné à 12 000 caractères et enregistré comme tâche racine via le protocole de délégation existant; aucune génération de plan n'est exécutée au moment de la soumission. Le plan est produit par le responsable uniquement lorsque le Worker réclame la tâche et après contrôle d'autorisation.
+
+L'écran de supervision Android permet de choisir une équipe et de saisir l'objectif. Après persistance de la mission racine, l'application demande un réveil WorkManager. Ce réveil reste soumis aux contraintes Android et ne garantit pas une exécution immédiate ou permanente. QA-01 est ajouté automatiquement par le Worker pour contrôler les livrables des spécialistes et des missions parentes.
+
+Tests CORE ajoutés pour les soumissions valides, les équipes inconnues, QA indépendant, les responsables non conformes, les équipes incompatibles et les objectifs trop longs. Exécution et compilation encore requises.
