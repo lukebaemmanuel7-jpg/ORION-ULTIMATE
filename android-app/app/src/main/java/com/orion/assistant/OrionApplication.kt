@@ -4,6 +4,8 @@ import android.app.Application
 import com.orion.assistant.core.OrionModelCandidate
 import com.orion.assistant.core.OrionModelGatewayRouter
 import com.orion.assistant.core.OrionModelRequirements
+import com.orion.assistant.core.OrionGitHubAuthorizationPolicy
+import com.orion.assistant.core.OrionGitHubToolGateway
 
 /**
  * Process-level composition root shared by the foreground UI and WorkManager.
@@ -15,6 +17,17 @@ class OrionApplication : Application() {
     lateinit var nativeGgufModelGateway: NativeGgufModelGateway
         private set
     lateinit var agentRuntime: AndroidOrionAgentRuntime
+        private set
+    lateinit var githubCredentials: AndroidKeystoreGitHubCredentialProvider
+        private set
+    lateinit var githubApprovals: AndroidHumanGitHubApprovalStore
+        private set
+    lateinit var githubAudit: AndroidFileGitHubAuditSink
+        private set
+    lateinit var githubAuditFile: java.io.File
+        private set
+    /** Host-composed gateway; deliberately not registered with agent providers. */
+    internal lateinit var githubGateway: OrionGitHubToolGateway
         private set
 
     override fun onCreate() {
@@ -53,6 +66,16 @@ class OrionApplication : Application() {
                 )
             ),
             runtimeProfileProvider = { runtimeProbe.snapshot() }
+        )
+        githubCredentials = AndroidKeystoreGitHubCredentialProvider(applicationContext)
+        githubApprovals = AndroidHumanGitHubApprovalStore(applicationContext)
+        githubAudit = AndroidFileGitHubAuditSink(applicationContext)
+        githubAuditFile = java.io.File(filesDir, "orion-github-audit.jsonl")
+        githubGateway = OrionGitHubToolGateway(
+            backend = AndroidGitHubRestBackend(githubCredentials),
+            policy = OrionGitHubAuthorizationPolicy(),
+            audit = githubAudit,
+            approvalVerifier = githubApprovals
         )
         agentRuntime = AndroidOrionAgentRuntime.create(
             context = applicationContext,
