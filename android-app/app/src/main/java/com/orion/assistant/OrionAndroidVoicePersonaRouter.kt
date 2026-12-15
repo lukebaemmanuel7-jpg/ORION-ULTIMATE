@@ -8,7 +8,8 @@ import java.util.Locale
 data class OrionVoiceSelection(
     val agentId: String,
     val installedVoiceName: String?,
-    val availableFrenchVoices: Int,
+    val availableVoices: Int,
+    val languageTag: String,
     val speechRate: Float,
     val pitch: Float,
     val distinctInstalledVoice: Boolean
@@ -25,6 +26,11 @@ class OrionAndroidVoicePersonaRouter(
     private data class Delivery(val rate: Float, val pitch: Float)
 
     private val personaOrder = OrionAgentPersonaCatalog.all().map { it.id }
+    private var speechLocale: Locale = Locale.FRANCE
+
+    fun setLanguage(language: String) {
+        speechLocale = if (language == "en") Locale.US else Locale.FRANCE
+    }
 
     private val delivery = mapOf(
         "orion" to Delivery(1.00f, 1.00f),
@@ -62,13 +68,13 @@ class OrionAndroidVoicePersonaRouter(
         val persona = OrionAgentPersonaCatalog.find(catalogId)
         val resolvedId = persona?.id ?: "orion"
         val profile = delivery[resolvedId] ?: Delivery(1.00f, 1.00f)
-        textToSpeech.language = Locale.FRANCE
+        textToSpeech.language = speechLocale
 
-        val frenchVoices = textToSpeech.voices.orEmpty()
-            .filter { it.locale.language.equals("fr", ignoreCase = true) }
-            .sortedWith(compareBy<Voice>({ it.locale.country != "FR" }, { it.name }))
+        val matchingVoices = textToSpeech.voices.orEmpty()
+            .filter { it.locale.language.equals(speechLocale.language, ignoreCase = true) }
+            .sortedWith(compareBy<Voice>({ it.locale.country != speechLocale.country }, { it.name }))
         val voiceIndex = personaOrder.indexOf(resolvedId).let { if (it < 0) 0 else it }
-        val selected = frenchVoices.getOrNull(voiceIndex % frenchVoices.size.coerceAtLeast(1))
+        val selected = matchingVoices.getOrNull(voiceIndex % matchingVoices.size.coerceAtLeast(1))
         if (selected != null) textToSpeech.voice = selected
 
         textToSpeech.setSpeechRate(profile.rate)
@@ -76,10 +82,11 @@ class OrionAndroidVoicePersonaRouter(
         return OrionVoiceSelection(
             agentId = resolvedId,
             installedVoiceName = selected?.name,
-            availableFrenchVoices = frenchVoices.size,
+            availableVoices = matchingVoices.size,
+            languageTag = speechLocale.toLanguageTag(),
             speechRate = profile.rate,
             pitch = profile.pitch,
-            distinctInstalledVoice = voiceIndex < frenchVoices.size && selected != null
+            distinctInstalledVoice = voiceIndex < matchingVoices.size && selected != null
         )
     }
 }
