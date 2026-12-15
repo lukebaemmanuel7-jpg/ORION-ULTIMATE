@@ -198,8 +198,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             deliveryPort = seshatKnowledgeInbox,
             onlineSearchAllowed = {
                 capabilityPermissionChecker.isGranted(OrionCapabilityPermission.NETWORK)
-            },
-            agentOrchestrator = agentRuntime.orchestrator
+            }
         )
         val urgentKnowledgeRequestRouter = OrionUrgentKnowledgeRequestRouter(
             service = seshatKnowledgeService,
@@ -362,7 +361,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             missionJournal = missionJournal,
             onlineSearchAllowed = {
                 capabilityPermissionChecker.isGranted(OrionCapabilityPermission.NETWORK)
-            }
+            },
+            agentOrchestrator = agentRuntime.orchestrator
         )
 
         theme = securePrefs.getString("interface", "JARVIS") ?: "JARVIS"
