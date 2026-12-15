@@ -204,47 +204,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             service = seshatKnowledgeService,
             evidenceRecorder = knowledgeGapStore
         )
-        nativeGgufModelGateway = NativeGgufModelGateway(applicationContext)
-        val localModelGateway = TermuxQwenModelGateway(
-            bridgeTokenProvider = { securePrefs.getString("termux_bridge_token", null) }
-        )
-        val modelRouter = OrionModelGatewayRouter(
-            candidates = listOf(
-                OrionModelCandidate(
-                    id = "android-native-gguf",
-                    gateway = nativeGgufModelGateway,
-                    requirements = OrionModelRequirements(
-                        minimumAvailableRamBytes = NativeGgufModelGateway.MIN_AVAILABLE_RAM_BYTES,
-                        minimumCpuCores = 4,
-                        requiredAbi = "arm64-v8a",
-                        localOnly = true,
-                        preferred = true
-                    )
-                ),
-                OrionModelCandidate(
-                    id = "termux-qwen-local",
-                    gateway = localModelGateway,
-                    requirements = OrionModelRequirements(
-                        minimumAvailableRamBytes = 768L * 1024L * 1024L,
-                        minimumCpuCores = 4,
-                        requiredAbi = "arm64-v8a",
-                        localOnly = true,
-                        preferred = true
-                    )
-                )
-            ),
-            runtimeProfileProvider = { runtimeProbe.snapshot() }
-        )
-        // Register the declared specialist roles through the existing local-first model router.
-        // They share the configured gateway and execute one durable task at a time.
-        val agentRuntime = AndroidOrionAgentRuntime.create(
-            context = applicationContext,
-            gateway = modelRouter,
-            enabledAgentIds = com.orion.assistant.core.OrionAgentOrganization.roles().map { it.id }.toSet(),
-            authorizationPolicy = { task ->
-                com.orion.assistant.core.OrionAgentOrganization.agent(task.agentId)?.teamId == task.teamId
-            }
-        )
+        val orionApplication = application as OrionApplication
+        nativeGgufModelGateway = orionApplication.nativeGgufModelGateway
+        val modelRouter = orionApplication.modelRouter
+        val agentRuntime = orionApplication.agentRuntime
         actionConfirmationAuthority = OrionActionConfirmationAuthority()
         capabilityAuditSink = AndroidEncryptedOrionCapabilityAuditSink(securePrefs)
         val capabilityRegistry = OrionCapabilityRegistry(
