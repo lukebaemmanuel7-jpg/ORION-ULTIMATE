@@ -3,7 +3,6 @@ package com.orion.assistant.core
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class OrionGitHubToolGatewayTest {
@@ -36,7 +35,6 @@ class OrionGitHubToolGatewayTest {
         branch: String = "feature/orion-agent-work",
         path: String? = "orion-core/src/main/kotlin/Example.kt",
         patch: String? = null,
-        approved: Boolean = false,
         approvalId: String? = null
     ) = OrionGitHubRequest(
         runId = "run-20261215-0001",
@@ -47,9 +45,10 @@ class OrionGitHubToolGatewayTest {
         patch = patch,
         title = "ORION change",
         body = "Reviewed proposal",
-        userApproved = approved,
         approvalId = approvalId
     )
+
+    private fun approvedVerifier() = OrionGitHubApprovalVerifier { id, _ -> id.startsWith("approval-") }
 
     @Test fun permitsReadOfAllowedSourceAndRecordsIt() {
         val backend = Backend()
@@ -81,11 +80,12 @@ class OrionGitHubToolGatewayTest {
         assertTrue(policy.isAllowedPath("orion-core/src/test/kotlin/SafeTest.kt"))
     }
 
-    @Test fun requiresExplicitApprovalForEveryWriteOperation() {
+    @Test fun requiresApprovalForEveryWriteOperation() {
         val backend = Backend()
         val gateway = OrionGitHubToolGateway(backend, OrionGitHubAuthorizationPolicy(), Audit())
-        val patch = request(OrionGitHubOperation.PROPOSE_PATCH, patch = "*** Begin Patch")
-        assertEquals("approval_required", gateway.execute(patch).resultCode)
+        assertEquals("approval_required", gateway.execute(
+            request(OrionGitHubOperation.PROPOSE_PATCH, patch = "*** Begin Patch")
+        ).resultCode)
         assertEquals("approval_required", gateway.execute(
             request(OrionGitHubOperation.CREATE_BRANCH, path = null)
         ).resultCode)
@@ -95,23 +95,40 @@ class OrionGitHubToolGatewayTest {
         assertEquals(0, backend.calls)
     }
 
-    @Test fun qaCannotModifyRepositoryEvenWithApproval() {
-        val gateway = OrionGitHubToolGateway(Backend(), OrionGitHubAuthorizationPolicy(), Audit())
-        val result = gateway.execute(
-            request(OrionGitHubOperation.PROPOSE_PATCH, agentId = "qa.security",
-                patch = "*** Begin Patch", approved = true, approvalId = "approval-1")
+    @Test fun rejectsForgedApprovalEvenWhenAgentProvidesAnApprovalId() {
+        val backend = Backend()
+        val gateway = OrionGitHubToolGateway(
+            backend, OrionGitHubAuthorizationPolicy(), Audit(),
+            OrionGitHubApprovalVerifier { _, _ -> false }
         )
+        val result = gateway.execute(request(
+            OrionGitHubOperation.PROPOSE_PATCH, patch = "*** Begin Patch", approvalId = "approval-forged"
+        ))
+        assertEquals("approval_invalid", result.resultCode)
+        assertEquals(0, backend.calls)
+    }
+
+    @Test fun qaCannotModifyRepositoryEvenWithApproval() {
+        val gateway = OrionGitHubToolGateway(
+            Backend(), OrionGitHubAuthorizationPolicy(), Audit(), approvedVerifier()
+        )
+        val result = gateway.execute(request(
+            OrionGitHubOperation.PROPOSE_PATCH, agentId = "qa.security",
+            patch = "*** Begin Patch", approvalId = "approval-1"
+        ))
         assertEquals("qa_write_forbidden", result.resultCode)
     }
 
     @Test fun approvedPatchIsAuditedAndUsesRunIdAsIdempotencyKey() {
         val backend = Backend()
         val audit = Audit()
-        val gateway = OrionGitHubToolGateway(backend, OrionGitHubAuthorizationPolicy(), audit)
-        val result = gateway.execute(
-            request(OrionGitHubOperation.PROPOSE_PATCH, patch = "*** Begin Patch",
-                approved = true, approvalId = "approval-20261215")
+        val gateway = OrionGitHubToolGateway(
+            backend, OrionGitHubAuthorizationPolicy(), audit, approvedVerifier()
         )
+        val result = gateway.execute(request(
+            OrionGitHubOperation.PROPOSE_PATCH, patch = "*** Begin Patch",
+            approvalId = "approval-20261215"
+        ))
         assertTrue(result.success)
         assertEquals("patch:run-20261215-0001", result.reference)
         assertEquals(2, audit.entries.size)
@@ -129,17 +146,19 @@ class OrionGitHubToolGatewayTest {
     @Test fun rejectsOversizedPatchAndInvalidRunId() {
         val policy = OrionGitHubAuthorizationPolicy(maxPatchCharacters = 10)
         val large = request(OrionGitHubOperation.PROPOSE_PATCH, patch = "x".repeat(11),
-            approved = true, approvalId = "approval-1")
+            approvalId = "approval-1")
         assertEquals("patch_size_invalid", policy.validate(large))
         assertEquals("invalid_run_id", policy.validate(large.copy(runId = "short")))
     }
 
     @Test fun auditDoesNotContainPatchContents() {
         val audit = Audit()
-        val gateway = OrionGitHubToolGateway(Backend(), OrionGitHubAuthorizationPolicy(), audit)
+        val gateway = OrionGitHubToolGateway(
+            Backend(), OrionGitHubAuthorizationPolicy(), audit, approvedVerifier()
+        )
         val secretLikePatch = "token=never-log-this"
         gateway.execute(request(OrionGitHubOperation.PROPOSE_PATCH, patch = secretLikePatch,
-            approved = true, approvalId = "approval-2"))
+            approvalId = "approval-2"))
         assertFalse(audit.entries.toString().contains(secretLikePatch))
     }
 }
