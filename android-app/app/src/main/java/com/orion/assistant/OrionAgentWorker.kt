@@ -40,12 +40,13 @@ class OrionAgentWorker(
                     val review = com.orion.assistant.core.OrionQaVerdictProtocol.parse(result.output)
                     qaOutcome = review?.verdict?.name?.lowercase() ?: "qa_invalid_verdict"
                     if (review?.verdict == com.orion.assistant.core.OrionQaVerdict.NEEDS_WORK) {
+                        val reviewedTaskId = completed.parentTaskId.orEmpty()
                         // One deterministic correction pass at most; its own QA review
                         // is queued after completion, but cannot create another correction.
-                        if (!app.agentRuntime.enqueueCorrection(completed, review)) {
-                            qaOutcome = "needs_work_correction_not_queued"
-                        } else {
-                            qaOutcome = "needs_work_correction_queued"
+                        qaOutcome = when {
+                            reviewedTaskId.startsWith("fix-") -> "needs_work_limit_reached"
+                            app.agentRuntime.enqueueCorrection(completed, review) -> "needs_work_correction_queued"
+                            else -> "needs_work_correction_not_queued"
                         }
                     }
                 }
