@@ -105,18 +105,28 @@ class AndroidGitHubRestBackend(
         if (expectedSha != null) {
             require(expectedSha.matches(Regex("[a-fA-F0-9]{40}"))) { "invalid_expected_blob_sha" }
         }
-        val fingerprint = sha256("$branch\\n$path\\n$content\\n${expectedSha.orEmpty()}")
+        // Canonical structured encoding avoids delimiter collisions in arbitrary file content.
+        val fingerprintPayload = JSONObject()
+            .put("branch", branch)
+            .put("path", path)
+            .put("content", content)
+            .put("expectedBlobSha", expectedSha ?: JSONObject.NULL)
+            .toString()
+        val fingerprint = sha256(fingerprintPayload)
+        // Avoid consuming a ledger slot when no credential is provisioned.
+        // Once the network request starts, failures remain fail-closed/ambiguous.
+        require(!credentials.accessToken().isNullOrBlank()) { "github_credentials_unavailable" }
         val decision = writeAttemptLedger.begin(idempotencyKey, fingerprint)
         when (decision.state) {
-                OrionGitHubWriteAttemptState.STARTED -> Unit
-                OrionGitHubWriteAttemptState.ALREADY_COMPLETED ->
-                    return decision.reference ?: throw IllegalStateException("github_completed_reference_missing")
-                OrionGitHubWriteAttemptState.OUTCOME_UNKNOWN ->
-                    throw IllegalStateException("github_write_outcome_unknown_manual_reconciliation_required")
-                OrionGitHubWriteAttemptState.KEY_CONFLICT ->
-                    throw IllegalStateException("github_write_idempotency_key_conflict")
-                OrionGitHubWriteAttemptState.STORAGE_UNAVAILABLE ->
-                    throw IllegalStateException("github_write_ledger_unavailable")
+            OrionGitHubWriteAttemptState.STARTED -> Unit
+            OrionGitHubWriteAttemptState.ALREADY_COMPLETED ->
+                return decision.reference ?: throw IllegalStateException("github_completed_reference_missing")
+            OrionGitHubWriteAttemptState.OUTCOME_UNKNOWN ->
+                throw IllegalStateException("github_write_outcome_unknown_manual_reconciliation_required")
+            OrionGitHubWriteAttemptState.KEY_CONFLICT ->
+                throw IllegalStateException("github_write_idempotency_key_conflict")
+            OrionGitHubWriteAttemptState.STORAGE_UNAVAILABLE ->
+                throw IllegalStateException("github_write_ledger_unavailable")
             OrionGitHubWriteAttemptState.CAPACITY_REACHED ->
                 throw IllegalStateException("github_write_ledger_capacity_reached")
         }
