@@ -2,10 +2,8 @@ package com.orion.assistant.core
 
 /**
  * Narrow, host-injected boundary for repository operations.
- *
- * This module deliberately contains no GitHub token, HTTP client, shell access,
- * or credentials. A trusted host adapter owns authentication and talks to the
- * GitHub API. Model output is always treated as untrusted input.
+ * No GitHub token, HTTP client, shell access, or credentials live in this CORE
+ * contract. A trusted host adapter owns authentication. Model output is untrusted.
  */
 enum class OrionGitHubOperation { READ_FILE, READ_CI, PROPOSE_PATCH, CREATE_BRANCH, OPEN_PULL_REQUEST }
 
@@ -18,8 +16,7 @@ data class OrionGitHubRequest(
     val patch: String? = null,
     val title: String? = null,
     val body: String? = null,
-    val approvalId: String? = null,
-    val userApproved: Boolean = false
+    val approvalId: String? = null
 )
 
 data class OrionGitHubAuditEntry(
@@ -43,9 +40,18 @@ fun interface OrionGitHubAuditSink {
 interface OrionGitHubBackend {
     fun readFile(branch: String, path: String): String
     fun readCi(branch: String): String
+    /**
+     * Must parse the patch, reject multi-file/path-mismatched changes, and
+     * enforce the same protected-path policy before creating any Git object.
+     */
     fun proposePatch(branch: String, path: String, patch: String, idempotencyKey: String): String
     fun createBranch(branch: String, baseBranch: String): String
     fun openPullRequest(headBranch: String, baseBranch: String, title: String, body: String): String
+}
+
+/** Human approval verifier. Must bind approvalId to this exact run, agent, action, branch and payload. */
+fun interface OrionGitHubApprovalVerifier {
+    fun isApproved(approvalId: String, request: OrionGitHubRequest): Boolean
 }
 
 data class OrionGitHubResult(
@@ -55,10 +61,7 @@ data class OrionGitHubResult(
     val reference: String? = null
 )
 
-/**
- * Server-side authorization policy. Never rely on model instructions or UI
- * filtering as the security boundary.
- */
+/** Server-side authorization policy. Never rely on model instructions or UI filtering. */
 class OrionGitHubAuthorizationPolicy(
     private val maxPatchCharacters: Int = 64_000,
     private val maxBodyCharacters: Int = 8_000
@@ -81,7 +84,7 @@ class OrionGitHubAuthorizationPolicy(
             OrionGitHubOperation.READ_CI -> Unit
             OrionGitHubOperation.PROPOSE_PATCH -> {
                 if (role.teamId == "qa-01") return "qa_write_forbidden"
-                if (!request.userApproved || request.approvalId.isNullOrBlank()) return "approval_required"
+                if (request.approvalId.isNullOrBlank()) return "approval_required"
                 val path = request.path ?: return "path_required"
                 if (!isAllowedPath(path)) return "path_not_allowed"
                 val patch = request.patch ?: return "patch_required"
@@ -90,14 +93,14 @@ class OrionGitHubAuthorizationPolicy(
             }
             OrionGitHubOperation.CREATE_BRANCH -> {
                 if (role.teamId == "qa-01") return "qa_write_forbidden"
-                if (!request.userApproved || request.approvalId.isNullOrBlank()) return "approval_required"
+                if (request.approvalId.isNullOrBlank()) return "approval_required"
                 if (!request.branch.startsWith("feature/") && !request.branch.startsWith("agent/")) {
                     return "branch_not_allowed"
                 }
             }
             OrionGitHubOperation.OPEN_PULL_REQUEST -> {
                 if (role.teamId == "qa-01") return "qa_write_forbidden"
-                if (!request.userApproved || request.approvalId.isNullOrBlank()) return "approval_required"
+                if (request.approvalId.isNullOrBlank()) return "approval_required"
                 val title = request.title ?: return "title_required"
                 val body = request.body ?: return "body_required"
                 if (title.isBlank() || title.length > 160 || body.length > maxBodyCharacters) {
@@ -143,13 +146,15 @@ class OrionGitHubAuthorizationPolicy(
 }
 
 /**
- * Executes only policy-approved requests. A failed pre-operation audit write
- * blocks the operation. Audit records intentionally omit patch and file content.
+ * Executes policy-approved requests. The approval verifier is a trusted host
+ * dependency, not a boolean supplied by an agent. A failed pre-operation audit
+ * write blocks the operation. Audit records omit patch and file contents.
  */
 class OrionGitHubToolGateway(
     private val backend: OrionGitHubBackend,
     private val policy: OrionGitHubAuthorizationPolicy,
     private val audit: OrionGitHubAuditSink,
+    private val approvalVerifier: OrionGitHubApprovalVerifier = OrionGitHubApprovalVerifier { _, _ -> false },
     private val nowEpochMillis: () -> Long = System::currentTimeMillis,
     private val baseBranch: String = "integration/orion-nine-workstreams-final-20261214"
 ) {
@@ -158,6 +163,13 @@ class OrionGitHubToolGateway(
         if (denied != null) {
             record(request, false, denied)
             return OrionGitHubResult(false, denied)
+        }
+        if (requiresApproval(request.operation)) {
+            val approvalId = request.approvalId!!
+            if (!runCatching { approvalVerifier.isApproved(approvalId, request) }.getOrDefault(false)) {
+                record(request, false, "approval_invalid")
+                return OrionGitHubResult(false, "approval_invalid")
+            }
         }
         if (!record(request, true, "requested")) {
             return OrionGitHubResult(false, "audit_unavailable")
@@ -187,6 +199,11 @@ class OrionGitHubToolGateway(
             OrionGitHubResult(false, "backend_operation_failed")
         }
     }
+
+    private fun requiresApproval(operation: OrionGitHubOperation): Boolean =
+        operation == OrionGitHubOperation.PROPOSE_PATCH ||
+            operation == OrionGitHubOperation.CREATE_BRANCH ||
+            operation == OrionGitHubOperation.OPEN_PULL_REQUEST
 
     private fun record(request: OrionGitHubRequest, allowed: Boolean, code: String): Boolean =
         runCatching {
