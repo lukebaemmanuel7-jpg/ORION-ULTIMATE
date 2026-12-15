@@ -15,18 +15,30 @@ class NativeGgufModelGateway(private val context: Context) : OrionModelGateway {
     private var loadedPath: String? = null
     private var loadedLength: Long = -1L
     private var loadedModifiedAt: Long = -1L
+    @Volatile private var generationDiagnostic: String? = null
+    fun lastGenerationDiagnostic(): String? = generationDiagnostic
     fun hasImportedModel(): Boolean = modelFile.isFile &&
         modelFile.length() in MIN_MODEL_BYTES..MAX_MODEL_BYTES
     fun modelDescription(): String = if (hasImportedModel()) modelFile.name + " · " +
         (modelFile.length() / (1024 * 1024)) + " Mo" else "Aucun modèle GGUF importé"
 
     override fun generate(request: OrionModelRequest): OrionModelResult? = synchronized(lock) {
-        if (!NativeLlamaEngine.available || !hasImportedModel()) return null
+        if (!NativeLlamaEngine.available) {
+            generationDiagnostic = "Bibliothèque native llama.cpp indisponible."
+            return null
+        }
+        if (!hasImportedModel()) {
+            generationDiagnostic = "Aucun modèle GGUF valide n'est importé."
+            return null
+        }
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
         val currentLength = modelFile.length()
         val requiredMemory = OrionModelMemoryAdmissionPolicy.minimumAvailableBytes(currentLength) ?: return null
-        if (memory.availMem < requiredMemory) return null
+        if (memory.availMem < requiredMemory) {
+            generationDiagnostic = "RAM insuffisante pour charger ce modèle sans risque."
+            return null
+        }
         val currentModifiedAt = modelFile.lastModified()
         if (loadedPath != modelFile.absolutePath || loadedLength != currentLength || loadedModifiedAt != currentModifiedAt) {
             engine.nativeUnload()
@@ -49,7 +61,12 @@ class NativeGgufModelGateway(private val context: Context) : OrionModelGateway {
             }
             append("Utilisateur: ").append(request.userMessage.take(1400)).append("\nORION:")
         }
-        val answer = runCatching { engine.nativeGenerate(prompt, 192) }.getOrNull()?.trim()?.takeIf { it.isNotBlank() } ?: return null
+        val answer = runCatching { engine.nativeGenerate(prompt, 192) }.getOrNull()?.trim()?.takeIf { it.isNotBlank() }
+        if (answer == null) {
+            generationDiagnostic = "Génération native interrompue : délai maximal de 90 secondes dépassé ou erreur de décodage."
+            return null
+        }
+        generationDiagnostic = null
         OrionModelResult(answer, "llama.cpp natif · APK", modelFile.nameWithoutExtension)
     }
     fun unload() = synchronized(lock) {
