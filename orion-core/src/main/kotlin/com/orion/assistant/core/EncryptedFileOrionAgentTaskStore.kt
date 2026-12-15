@@ -51,7 +51,7 @@ class EncryptedFileOrionPersistedAgentTaskStore(
 
     override fun enqueue(task: OrionPersistedAgentTask): Boolean = exclusive {
         runCatching {
-            require(valid(task) && task.status == OrionPersistedAgentTaskStatus.QUEUED && task.attempt == 0)
+            require(valid(task) && task.status == OrionAgentTaskStatus.QUEUED && task.attempt == 0)
             val tasks = readAll().associateBy { it.id }.toMutableMap()
             if (tasks.containsKey(task.id) || tasks.size >= maxTasks) return@runCatching false
             tasks[task.id] = task
@@ -65,26 +65,26 @@ class EncryptedFileOrionPersistedAgentTaskStore(
         val tasks = readAll().associateBy { it.id }.toMutableMap()
         var dirty = false
         tasks.values.toList().filter {
-            it.status == OrionPersistedAgentTaskStatus.RUNNING &&
+            it.status == OrionAgentTaskStatus.RUNNING &&
                 nowEpochMillis >= it.updatedAtEpochMillis &&
                 nowEpochMillis - it.updatedAtEpochMillis >= staleRunningAfterMillis
         }.forEach { stale ->
             tasks[stale.id] = if (stale.attempt >= maxAttempts) {
-                stale.copy(status = OrionPersistedAgentTaskStatus.FAILED,
+                stale.copy(status = OrionAgentTaskStatus.FAILED,
                     errorCode = "agent_execution_interrupted", updatedAtEpochMillis = nowEpochMillis)
             } else {
-                stale.copy(status = OrionPersistedAgentTaskStatus.QUEUED,
+                stale.copy(status = OrionAgentTaskStatus.QUEUED,
                     errorCode = "agent_execution_interrupted", updatedAtEpochMillis = nowEpochMillis)
             }
             dirty = true
         }
-        val next = tasks.values.filter { it.status == OrionPersistedAgentTaskStatus.QUEUED }
+        val next = tasks.values.filter { it.status == OrionAgentTaskStatus.QUEUED }
             .minWithOrNull(compareBy<OrionPersistedAgentTask> { it.createdAtEpochMillis }.thenBy { it.id })
         if (next == null) {
             if (dirty) writeAll(tasks.values.toList())
             return@exclusive null
         }
-        val claimed = next.copy(status = OrionPersistedAgentTaskStatus.RUNNING,
+        val claimed = next.copy(status = OrionAgentTaskStatus.RUNNING,
             attempt = next.attempt + 1, errorCode = null, updatedAtEpochMillis = nowEpochMillis)
         tasks[claimed.id] = claimed
         writeAll(tasks.values.toList())
@@ -96,8 +96,8 @@ class EncryptedFileOrionPersistedAgentTaskStore(
             require(output.isNotBlank() && output.length <= MAX_OUTPUT)
             val tasks = readAll().associateBy { it.id }.toMutableMap()
             val current = tasks[taskId] ?: return@runCatching false
-            if (current.status != OrionPersistedAgentTaskStatus.RUNNING) return@runCatching false
-            tasks[taskId] = current.copy(status = OrionPersistedAgentTaskStatus.COMPLETED,
+            if (current.status != OrionAgentTaskStatus.RUNNING) return@runCatching false
+            tasks[taskId] = current.copy(status = OrionAgentTaskStatus.COMPLETED,
                 output = output, errorCode = null, updatedAtEpochMillis = nowEpochMillis())
             writeAll(tasks.values.toList())
             true
@@ -109,9 +109,9 @@ class EncryptedFileOrionPersistedAgentTaskStore(
             require(errorCode.matches(ERROR_PATTERN))
             val tasks = readAll().associateBy { it.id }.toMutableMap()
             val current = tasks[taskId] ?: return@runCatching false
-            if (current.status != OrionPersistedAgentTaskStatus.RUNNING) return@runCatching false
+            if (current.status != OrionAgentTaskStatus.RUNNING) return@runCatching false
             tasks[taskId] = current.copy(
-                status = if (blocked) OrionPersistedAgentTaskStatus.BLOCKED else OrionPersistedAgentTaskStatus.FAILED,
+                status = if (blocked) OrionAgentTaskStatus.BLOCKED else OrionAgentTaskStatus.FAILED,
                 errorCode = errorCode, updatedAtEpochMillis = nowEpochMillis())
             writeAll(tasks.values.toList())
             true
@@ -152,7 +152,7 @@ class EncryptedFileOrionPersistedAgentTaskStore(
                 id = payload.readText(64), teamId = payload.readText(64),
                 agentId = payload.readText(64), title = payload.readText(160),
                 prompt = payload.readText(MAX_PROMPT), createdAtEpochMillis = payload.readLong(),
-                status = OrionPersistedAgentTaskStatus.valueOf(payload.readText(16)), attempt = payload.readInt(),
+                status = OrionAgentTaskStatus.valueOf(payload.readText(16)), attempt = payload.readInt(),
                 output = if (payload.readBoolean()) payload.readText(MAX_OUTPUT) else null,
                 errorCode = if (payload.readBoolean()) payload.readText(64) else null,
                 updatedAtEpochMillis = payload.readLong()
@@ -214,10 +214,10 @@ class EncryptedFileOrionPersistedAgentTaskStore(
             (task.output == null || (task.output.isNotBlank() && task.output.length <= MAX_OUTPUT)) &&
             (task.errorCode == null || task.errorCode.matches(ERROR_PATTERN)) &&
             when (task.status) {
-                OrionPersistedAgentTaskStatus.QUEUED -> task.output == null
-                OrionPersistedAgentTaskStatus.RUNNING -> task.output == null && task.attempt > 0
-                OrionPersistedAgentTaskStatus.COMPLETED -> task.output != null && task.errorCode == null
-                OrionPersistedAgentTaskStatus.FAILED, OrionPersistedAgentTaskStatus.BLOCKED ->
+                OrionAgentTaskStatus.QUEUED -> task.output == null
+                OrionAgentTaskStatus.RUNNING -> task.output == null && task.attempt > 0
+                OrionAgentTaskStatus.COMPLETED -> task.output != null && task.errorCode == null
+                OrionAgentTaskStatus.FAILED, OrionAgentTaskStatus.BLOCKED ->
                     task.output == null && task.errorCode != null
             }
 
