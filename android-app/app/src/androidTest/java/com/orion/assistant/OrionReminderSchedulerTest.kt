@@ -29,6 +29,7 @@ class OrionReminderSchedulerTest {
 
             assertTrue(scheduler.cancel(reminder.id))
             assertTrue(scheduler.pending().isEmpty())
+            assertTrue(!scheduler.consume(reminder.id))
             assertTrue(!scheduler.cancel(reminder.id))
         } finally {
             scheduler.pending().forEach { scheduler.cancel(it.id) }
