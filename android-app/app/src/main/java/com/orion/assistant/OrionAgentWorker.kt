@@ -28,6 +28,7 @@ class OrionAgentWorker(
             ?: return Result.failure(output("runtime_unavailable"))
 
         return try {
+            val beforeRun = app.agentRuntime.taskStore.snapshot().associateBy { it.id }
             val result = app.agentRuntime.orchestrator.runNext()
             if (result?.status == OrionAgentTaskStatus.COMPLETED) {
                 val completed = app.agentRuntime.taskStore.snapshot()
@@ -44,6 +45,20 @@ class OrionAgentWorker(
             }
 
             val snapshot = app.agentRuntime.taskStore.snapshot()
+            // A child completion can also finish one or more waiting parent missions.
+            // Queue independent QA for those newly completed aggregate deliverables.
+            val completedParents = snapshot.filter { current ->
+                current.status == OrionAgentTaskStatus.COMPLETED &&
+                    beforeRun[current.id]?.status == OrionAgentTaskStatus.WAITING_CHILDREN
+            }
+            completedParents.forEach { parent ->
+                val role = com.orion.assistant.core.OrionAgentOrganization.agent(parent.agentId)
+                if (role?.teamId != "qa-01" && !parent.output.isNullOrBlank()) {
+                    if (!app.agentRuntime.enqueueIndependentQaReview(parent, parent.output)) {
+                        return Result.retry()
+                    }
+                }
+            }
             val moreQueued = snapshot.any { it.status == OrionAgentTaskStatus.QUEUED }
             val stillRunning = snapshot.any { it.status == OrionAgentTaskStatus.RUNNING }
 
