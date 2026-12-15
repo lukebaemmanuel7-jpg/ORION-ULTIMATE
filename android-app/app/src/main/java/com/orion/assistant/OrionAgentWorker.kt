@@ -50,10 +50,10 @@ object OrionAgentWorkScheduler {
         .addTag(UNIQUE_WORK_NAME)
         .build()
 
-    /** Initial enqueue is idempotent while an existing queue worker is active. */
+    /** Append a wake-up so submissions racing with a running worker cannot be lost. */
     fun schedule(context: Context) {
         WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
-            UNIQUE_WORK_NAME, ExistingWorkPolicy.KEEP, request()
+            UNIQUE_WORK_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, request()
         )
     }
 
